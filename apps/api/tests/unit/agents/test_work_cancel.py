@@ -13,12 +13,12 @@ from app.agents.core.background.executor_progress import progress_key
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX, AgentTag
-from app.constants.browser_native import BrowserEnd
+from app.constants.browser import BrowserEnd
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
 from app.models.work_cancel_models import WorkCancelled
-from app.services.browser.native import sinks
-from app.services.browser.native.ending import Ending
-from app.services.browser.native.sinks import CardSink
+from app.services.browser import sinks
+from app.services.browser.ending import Ending
+from app.services.browser.sinks import CardSink
 from shared.py.conversation_wire import ToolDataEntry
 from tests.helpers import captured_wide_event
 from tests.work_cancel_fakes import (

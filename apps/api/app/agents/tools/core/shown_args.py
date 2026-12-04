@@ -21,8 +21,8 @@ from pydantic import TypeAdapter, ValidationError
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
-from app.services.browser.native.secrets import RunSecrets
-from app.services.browser.native.steps import BrowserStep, Type
+from app.services.browser.secrets import RunSecrets
+from app.services.browser.steps import BrowserStep, Type
 
 _SECRETS: TypeAdapter[dict[str, BrowserSecret]] = TypeAdapter(dict[str, BrowserSecret])
 _STEPS: TypeAdapter[list[BrowserStep]] = TypeAdapter(list[BrowserStep])

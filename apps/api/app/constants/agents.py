@@ -17,7 +17,7 @@ disagree.
 from enum import StrEnum
 import re
 
-from app.constants.browser_native import BROWSER_SESSION_TOOLS
+from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 
 

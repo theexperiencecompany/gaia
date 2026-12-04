@@ -168,8 +168,8 @@ from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services import analytics_service, conversation_service, conversation_stop_service
 from app.services.browser.handoff_buttons import decide_handoff_by_button
-from app.services.browser.native.store import NativeBrowserRecord, PendingHandoff, save_record
 from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
@@ -2043,7 +2043,7 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
         live_ws=None,
         start_domain="news.test",
     )
-    waiting = NativeBrowserRecord(
+    waiting = BrowserRecord(
         user_id=rig.user_id,
         host=host,
         task="Log in and upvote",

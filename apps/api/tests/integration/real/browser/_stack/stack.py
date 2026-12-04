@@ -324,7 +324,7 @@ class BrowserStack:
             **({} if self.real_models else self._fake_model_environment()),
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
-            "BROWSER_FALLBACK_HOST_URL": self.chrome.url,
+            "BROWSER_CHROME_HOST_URL": self.chrome.url,
             "HOST": self.public_url,
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,

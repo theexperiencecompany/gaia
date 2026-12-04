@@ -11,11 +11,11 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Final, Literal
 
-from app.constants.browser_native import (
+from app.constants.browser import (
     ALWAYS_ASKED_KINDS,
     SUBMIT_KIND_ARGUMENT,
+    BrowserTool,
     IrreversibleKind,
-    NativeBrowserTool,
     NotFinal,
 )
 from app.constants.cache import EXECUTOR_BUSY_TTL
@@ -46,7 +46,7 @@ class GateComputedArgument:
 
 #: The one gate-computed argument of each tool that has one: allowing one browser send never allows a payment.
 GATE_COMPUTED_ARGUMENTS: Final[dict[str, GateComputedArgument]] = {
-    NativeBrowserTool.SUBMIT: GateComputedArgument(
+    BrowserTool.SUBMIT: GateComputedArgument(
         argument=SUBMIT_KIND_ARGUMENT,
         allowable=frozenset(IrreversibleKind) - ALWAYS_ASKED_KINDS,
         always_asked=frozenset(ALWAYS_ASKED_KINDS),

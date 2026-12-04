@@ -30,7 +30,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.browser_native import SNAPSHOT_TOOLS
+from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,

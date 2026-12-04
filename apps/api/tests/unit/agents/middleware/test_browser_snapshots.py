@@ -24,12 +24,12 @@ from app.agents.middleware.browser_snapshots import (
     ToolCallHandler,
     retired_snapshots,
 )
-from app.constants.browser_native import (
+from app.constants.browser import (
     BROWSER_SESSION_TOOLS,
     SNAPSHOT_COLLAPSED_STUB,
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,
-    NativeBrowserTool,
+    BrowserTool,
 )
 from app.override.langgraph_bigtool.utils import State
 
@@ -40,7 +40,7 @@ def _page(body: str) -> str:
     return f"{SNAPSHOT_MARKER}{body}{SNAPSHOT_END_MARKER}"
 
 
-def _result(content: str, name: str = NativeBrowserTool.ACT, n: int = 0) -> ToolMessage:
+def _result(content: str, name: str = BrowserTool.ACT, n: int = 0) -> ToolMessage:
     return ToolMessage(content=content, name=name, tool_call_id=f"call-{n}", id=f"result-{n}")
 
 
@@ -78,10 +78,8 @@ class TestRetiredSnapshots:
         body = f"docs on the {SNAPSHOT_MARKER} tag"
         thread: list[AnyMessage] = [
             HumanMessage(content="buy the mug"),
-            _result(
-                f"Opened shop.test\n{_page('[1] Mugs')}\nGuessed: none", NativeBrowserTool.OPEN
-            ),
-            _result("Read: the price is $8", NativeBrowserTool.READ, n=1),
+            _result(f"Opened shop.test\n{_page('[1] Mugs')}\nGuessed: none", BrowserTool.OPEN),
+            _result("Read: the price is $8", BrowserTool.READ, n=1),
             _result(f"Clicked Docs\n{_page(body)}\nGuessed: the {SNAPSHOT_END_MARKER} field", n=2),
         ]
 
@@ -91,13 +89,13 @@ class TestRetiredSnapshots:
             (
                 "result-0",
                 "call-0",
-                NativeBrowserTool.OPEN,
+                BrowserTool.OPEN,
                 f"Opened shop.test\n{SNAPSHOT_COLLAPSED_STUB}\nGuessed: none",
             ),
             (
                 "result-2",
                 "call-2",
-                NativeBrowserTool.ACT,
+                BrowserTool.ACT,
                 f"Clicked Docs\n{SNAPSHOT_COLLAPSED_STUB}\nGuessed: the {SNAPSHOT_END_MARKER} field",
             ),
         ]
@@ -106,7 +104,7 @@ class TestRetiredSnapshots:
         thread: list[AnyMessage] = [
             _result(f"Clicked\n{SNAPSHOT_COLLAPSED_STUB}", n=1),
             _result(f"Searched\n{_page('raw html')}", "web_search", n=2),
-            _result(f"Read\n{_page('the page text')}", NativeBrowserTool.READ, n=3),
+            _result(f"Read\n{_page('the page text')}", BrowserTool.READ, n=3),
         ]
 
         assert retired_snapshots(thread) == []
@@ -115,7 +113,7 @@ class TestRetiredSnapshots:
 class TestBrowserResult:
     async def test_a_new_page_rewrites_the_older_ones_in_the_thread_and_stays_whole(self) -> None:
         thread: list[AnyMessage] = [
-            _result(f"Opened\n{_page('[1] Home')}", NativeBrowserTool.OPEN),
+            _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN),
             _result(f"Clicked\n{_page('[2] Cart')}", n=1),
         ]
         newest = _result(f"Clicked Pay\n{_page('[3] Pay')}", n=2)
@@ -130,26 +128,24 @@ class TestBrowserResult:
         assert "selected_tool_ids" not in update
 
     async def test_a_result_without_a_page_passes_through_untouched(self) -> None:
-        thread: list[AnyMessage] = [_result(f"Opened\n{_page('[1] Home')}", NativeBrowserTool.OPEN)]
-        read = _result("Read: $8", NativeBrowserTool.READ, n=1)
+        thread: list[AnyMessage] = [_result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN)]
+        read = _result("Read: $8", BrowserTool.READ, n=1)
 
         assert await _call(read, thread) is read
 
     async def test_the_first_page_browser_open_returns_binds_the_session_tools_once(self) -> None:
-        opened = _result(f"Opened\n{_page('[1] Home')}", NativeBrowserTool.OPEN)
+        opened = _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN)
 
         first = _update(await _call(opened, []))
         again = _update(await _call(opened, [], selected=list(first["selected_tool_ids"])))  # type: ignore[call-overload]  # a list of tool ids
 
         assert [m.content for m in first["messages"]] == [opened.content]  # type: ignore[attr-defined]  # the update's messages list
         assert first["selected_tool_ids"] == [tool.value for tool in BROWSER_SESSION_TOOLS]
-        assert NativeBrowserTool.OPEN not in first["selected_tool_ids"]  # type: ignore[operator]  # a list of tool ids
+        assert BrowserTool.OPEN not in first["selected_tool_ids"]  # type: ignore[operator]  # a list of tool ids
         assert "selected_tool_ids" not in again
 
     async def test_an_open_that_returned_no_page_binds_nothing(self) -> None:
-        refused = _result(
-            "I can't open http://localhost: not a public site.", NativeBrowserTool.OPEN
-        )
+        refused = _result("I can't open http://localhost: not a public site.", BrowserTool.OPEN)
 
         assert await _call(refused, []) is refused
 
@@ -194,9 +190,9 @@ async def test_older_pages_stay_stubbed_in_the_checkpoint_across_runs_and_after_
 
     # Two executor runs on one thread, as call_executor makes them in one conversation.
     runs: list[list[AnyMessage]] = [
-        [SystemMessage(content="static"), _model_call(NativeBrowserTool.OPEN, 0)],
-        [HumanMessage(content="next task"), _model_call(NativeBrowserTool.ACT, 1)],
-        [_model_call(NativeBrowserTool.ACT, 2)],
+        [SystemMessage(content="static"), _model_call(BrowserTool.OPEN, 0)],
+        [HumanMessage(content="next task"), _model_call(BrowserTool.ACT, 1)],
+        [_model_call(BrowserTool.ACT, 2)],
     ]
     for run in runs:
         await graph.ainvoke(State(messages=run), config)

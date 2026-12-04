@@ -5,7 +5,7 @@ the conversation whose browser it is (for a handoff decision) and the host's
 live-view WebSocket URL (so the proxy needs no round-trip). The same entry is
 kept under the id of the handoff the browser waits on, so a handoff's button
 finds its conversation from an opaque id. Both are part of the live browser's
-record (native/store.py): written, renewed and deleted with it, so they live
+record (store.py): written, renewed and deleted with it, so they live
 exactly as long as the browser (and its handoff) does.
 """
 

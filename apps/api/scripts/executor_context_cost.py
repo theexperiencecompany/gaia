@@ -44,7 +44,7 @@ from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.tools.core.registry import UNKNOWN_TOOL_CATEGORY, ToolRegistry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
 from app.config.settings import settings
-from app.constants.browser_native import SNAPSHOT_END_MARKER, SNAPSHOT_MARKER
+from app.constants.browser import SNAPSHOT_END_MARKER, SNAPSHOT_MARKER
 from app.helpers.message_helpers import create_system_message
 from app.override.langgraph_bigtool.utils import State
 

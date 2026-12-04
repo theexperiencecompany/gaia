@@ -33,7 +33,7 @@ from app.constants.llm import (
     LLMProviderName,
     ModelUse,
 )
-from app.services.browser.native.driver.chat_model import build_text_model
+from app.services.browser.driver.chat_model import build_text_model
 
 pytestmark = pytest.mark.integration
 

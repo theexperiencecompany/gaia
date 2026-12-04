@@ -12,8 +12,8 @@ from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
+from app.services.browser.live import settle_handoff
 from app.services.browser.live_code import revoke_handoff_live_code
-from app.services.browser.native.live import settle_handoff
 from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.mongo_log_base import not_found
 from app.services.conversation.send import send_message

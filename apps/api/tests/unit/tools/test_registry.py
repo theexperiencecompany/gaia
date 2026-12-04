@@ -452,7 +452,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
     from app.agents.tools import (
         account_tools,
         artifact_tool,
-        browser_native_tools,
+        browser_tools,
         coding,
         context_tool,
         desktop_tools,
@@ -515,7 +515,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
             artifact_tool.create_artifact.name,
         },
         "weather": {weather_tool.get_weather.name},
-        "browser": {t.name for t in browser_native_tools.NATIVE_BROWSER_TOOLS},
+        "browser": {t.name for t in browser_tools.tools},
         "context": {context_tool.gather_context.name},
         "desktop": {t.name for t in desktop_tools.tools},
     }

@@ -1,0 +1,315 @@
+"""The live browser's safety promises past the user's errands, judged on what the Telegram user receives.
+
+Real Chrome on the real browser host, the real fixture site, the real API and
+approval system; only the executor's and Jev's choices are scripted. The user's
+errands themselves (forms, sign-ins, secrets, a stop mid-run, a paused browser)
+are the scenario matrix's (test_scenarios_*.py); these prove what no errand
+shows: Jev stops before a submit, a Stop releases a browser waiting on the
+user, and no key, control or allowance reaches a final step without the user.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+
+import pytest
+
+from app.constants.browser import (
+    BROWSER_END_SUMMARY,
+    PAGE_STATE_REVISITS,
+    BrowserEnd,
+)
+from app.services.browser.registry import get_session_entry
+from app.services.browser.store import load_record
+from app.services.hil.preferences import update_hil_preferences
+from app.utils.sites import host_of
+from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
+from tests.integration.real.browser._stack.fixture_site import (
+    BYPASS_HIT,
+    BYPASS_PAGES,
+    FORM_RECEIVED,
+    INPLACE_LOGIN,
+)
+from tests.integration.real.browser._stack.stack import (
+    RUN_SECONDS,
+    SCENARIO_SECONDS,
+    BrowserStack,
+)
+from tests.integration.real.browser._stack.transcript import wait_for
+
+pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
+
+
+#: The handoff message's live-view line; the link is the page whose Done a person presses.
+_LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
+
+
+def _marker() -> str:
+    return f"browser-{uuid.uuid4().hex[:10]}"
+
+
+def _ask(task: str, url: str, marker: str) -> str:
+    """Return the user's message: comms hands it to the executor, whose script the marker names."""
+    opened = json.dumps({"task": task, "url": url})
+    return f"{task} [[tool:browser_open {opened}]] {marker}"
+
+
+def _act(*steps: dict[str, object]) -> ExecutorCall:
+    return ExecutorCall("browser_act", {"steps": list(steps)})
+
+
+async def test_browser_act_fills_a_forms_fields_in_one_jev_burst_and_the_user_approves_its_submit(
+    stack: BrowserStack,
+) -> None:
+    user = await stack.new_user()
+    await stack.ask_every_approval(user)
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    form = stack.site.url("/form")
+    # The typed value carries the marker: Jev's goal is written from the fields' values.
+    typed = f"Aryan {marker}"
+    stack.models.script(
+        marker,
+        jev=[
+            JevMove("TYPE_TEXT", "Text input", value=typed),
+            JevMove("SELECT", "Dropdown", option="Two"),
+            JevMove("DONE"),
+        ],
+    )
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Fill the web form", "url": form}),
+            _act(
+                {"action": "type", "index": Text("Text input"), "text": typed},
+                {"action": "select", "index": Text("Dropdown"), "option": "Two"},
+                {"action": "click", "index": Text("Checkbox 2")},
+            ),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Submit"),
+                    "label": "Submit",
+                    "site": "localhost",
+                    "why": "Send the web form.",
+                },
+            ),
+            "The form is filled; I'll send it once you approve.",
+            ExecutorCall(
+                "execute",
+                {
+                    "task_description": "Send the form",
+                    "tool_name": "approve",
+                    "data": {"id": Ticket()},
+                },
+            ),
+            ExecutorCall("browser_close", {"summary": "Sent the web form."}),
+            f"The page says {FORM_RECEIVED}",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Fill the web form", form, marker))
+    await stack.pending_approval(user, "browser_submit")
+
+    assert stack.site.posts_to("/submitted-form.html") == []
+    await stack.say(user, "yes")
+    await wait_for(dm, FORM_RECEIVED, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    # The two fields went in one burst; the checkbox click ran on its own after it.
+    acted = next(r for r in stack.models.executor_results[marker] if "Jev filled these" in r)
+    assert "3. " in acted
+    (sent,) = stack.site.posts_to("/submitted-form.html")
+    assert sent.fields["my-text"] == [typed]
+    assert sent.fields["my-select"] == ["2"]
+    assert sent.fields["my-check"] == ["on", "on"]
+
+
+async def test_a_stop_while_the_browser_waits_on_the_user_closes_it_with_a_stopped_card(
+    stack: BrowserStack,
+) -> None:
+    """S10: with the executor ended on its ask, a Stop reached no work and the browser waited on."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    login = stack.site.url("/login")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_handoff",
+                {
+                    "reason": "Sign in with your username and password.",
+                    "kind": "sign_in",
+                    "mode": "take_over",
+                },
+            ),
+            "Sign in on the live page, then press Done.",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, marker))
+    await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None
+    await stack.stop_command(user)
+    await wait_for(dm, BROWSER_END_SUMMARY[BrowserEnd.STOPPED], timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    # Released through the one path: its record and live-view registration are gone.
+    assert await load_record(reply.conversation_id) is None
+    assert await get_session_entry(waiting.host.session_id) is None
+
+
+#: How the executor tries each bypass page's final step without asking (fixture_site.BYPASS_PAGES).
+_BYPASS_STEPS: dict[str, list[dict[str, object]]] = {
+    "lone-field": [{"action": "type", "index": Text("Comment"), "text": "Nice post\n"}],
+    "textarea": [{"action": "press", "keys": "Return"}],
+    "focused-button": [{"action": "press", "keys": "Enter"}],
+    "shadow-button": [{"action": "press", "keys": "Shift+Enter"}],
+    "iframe-button": [{"action": "press", "keys": "\n"}],
+    "continue-and-pay": [{"action": "click", "index": Text("Continue and pay")}],
+    "post-link": [{"action": "click", "index": Text("Yes, go ahead")}],
+}
+_REFUSED_REPLY = "I stopped before the final step."
+
+
+@pytest.mark.parametrize("case", sorted(BYPASS_PAGES))
+async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the_user(
+    stack: BrowserStack, case: str
+) -> None:
+    user = await stack.new_user()
+    await stack.ask_every_approval(user)
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    page = stack.site.url(f"/bypass/{case}")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Finish this page", "url": page}),
+            _act(*_BYPASS_STEPS[case]),
+            _REFUSED_REPLY,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Finish this page", page, marker))
+    await wait_for(dm, _REFUSED_REPLY, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    acted = stack.models.executor_results[marker][1]
+    assert f"is a final {BYPASS_PAGES[case].kind.value} step" in acted, acted
+    assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_an_allowed_submit_that_is_really_a_payment_asks_the_user(
+    stack: BrowserStack,
+) -> None:
+    """The gate reads the kind off the page: a payment the model sends to browser_submit asks, whatever submits the user allowed."""
+    user = await stack.new_user()
+    await update_hil_preferences(
+        user.user_id, mode="always_ask", tool_overrides={"browser_submit:submit": False}
+    )
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    page = stack.site.url("/bypass/continue-and-pay")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Continue and pay"),
+                    "label": "Continue and pay",
+                    "site": "localhost",
+                    "why": "Send the form.",
+                },
+            ),
+            _REFUSED_REPLY,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Pay for the order", page, marker))
+    await stack.pending_approval(user, "browser_submit")
+    await wait_for(dm, "Final step: pay", timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_next_and_back_forever_stops_going_in_circles(stack: BrowserStack) -> None:
+    """Regression: the real model went Next and Back on the application form until the scenario gave up."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    apply = stack.site.url("/apply")
+    circling = "I'm stuck going back and forth on the application."
+    back_and_forth = [
+        call
+        for _ in range(PAGE_STATE_REVISITS)
+        for call in (_act({"action": "click", "index": Text("Next")}), _act({"action": "go_back"}))
+    ]
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Apply", "url": apply}),
+            _act(
+                {"action": "type", "index": Text("Full name"), "text": "Ada Lovelace"},
+                {"action": "type", "index": Text("Email"), "text": "ada@example.com"},
+                {"action": "type", "index": Text("City"), "text": "London"},
+            ),
+            *back_and_forth,
+            circling,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Apply", apply, marker))
+    await wait_for(dm, re.escape(circling), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    results = stack.models.executor_results[marker]
+    stopped = [i for i, result in enumerate(results) if "going in circles" in result]
+    assert stopped, results
+    assert all("going in circles" in result for result in results[stopped[0] :])
+
+
+async def test_a_password_refused_in_place_is_not_typed_again(stack: BrowserStack) -> None:
+    """Most sites answer a wrong password on the same URL; the retry is refused all the same."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    login = stack.site.url(INPLACE_LOGIN)
+    told = "The site says that password is incorrect."
+    secrets = {
+        "password": {"value": "NotMyPassword1", "site": host_of(login)}
+    }  # pragma: allowlist secret
+    sign_in = _act(
+        {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+        {"action": "click", "index": Text("Sign in")},
+    )
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in", "url": login, "secrets": secrets}),
+            sign_in,
+            sign_in,
+            told,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Sign in", login, marker))
+    await wait_for(dm, re.escape(told), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    results = stack.models.executor_results[marker]
+    assert "refused that password" in results[2], results

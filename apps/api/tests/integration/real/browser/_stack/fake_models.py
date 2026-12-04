@@ -59,8 +59,8 @@ _TEXT_ATTRIBUTES = ("value", "aria-label", "placeholder", "title", "alt", "name"
 _FIELD_TAGS = frozenset({"input", "select", "textarea"})
 _TOGGLE = re.compile(r"\btype=(?:checkbox|radio)\b")
 _WEBPAGE_CONTENT = re.compile(r"<webpage_content>(.*?)</webpage_content>", re.DOTALL)
-#: The tool that marks a request as a native-browser executor's, and what its results carry.
-_NATIVE_OPEN = "browser_open"
+#: The tool that marks a request as a browser executor's, and what its results carry.
+_BROWSER_OPEN = "browser_open"
 _SNAPSHOT = "<page>"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
 #: The tools and triggers stores are built for vectors this long.
@@ -96,7 +96,7 @@ class Ticket:
 
 @dataclass(frozen=True)
 class ExecutorCall:
-    """One tool call the executor makes on a native-browser run.
+    """One tool call the executor makes on a browser run.
 
     Any value that is a Text is resolved to the element number the newest page
     snapshot in the request gives it, and a Ticket to the newest approval ticket's id,
@@ -109,7 +109,7 @@ class ExecutorCall:
 
 @dataclass(frozen=True)
 class ExecutorScript:
-    """The executor's turns for one native-browser run, in order: a tool call, or a reply that ends a run.
+    """The executor's turns for one browser run, in order: a tool call, or a reply that ends a run.
 
     One turn per assistant message, so a reply that parks the run (waiting on an
     approval) is followed, once a wake starts the next run, by the turn after it.
@@ -252,7 +252,7 @@ class FakeModels:
         self.tool_calls: list[str] = []
         self._runs: dict[str, RunScript] = {}
         self._executor_runs: dict[str, ExecutorScript] = {}
-        #: Each native-browser tool result the executor was shown, by run marker, in order.
+        #: Each browser tool result the executor was shown, by run marker, in order.
         self.executor_results: dict[str, list[str]] = {}
         self._server: LocalServer | None = None
 
@@ -272,7 +272,7 @@ class FakeModels:
         self._scenario_markers.add(marker)
 
     def script_executor(self, marker: str, turns: list[ExecutorCall | str]) -> None:
-        """Script the executor of the native-browser run whose task carries marker."""
+        """Script the executor of the browser run whose task carries marker."""
         self._executor_runs[marker] = ExecutorScript(turns=turns)
         self._scenario_markers.add(marker)
 
@@ -395,8 +395,8 @@ class FakeModels:
         )
 
     def _executor_step(self, parsed: Any) -> Any:
-        """Answer a native-browser executor from its script: the turn after the ones it already took."""
-        if _NATIVE_OPEN not in parsed.available_tools:
+        """Answer a browser executor from its script: the turn after the ones it already took."""
+        if _BROWSER_OPEN not in parsed.available_tools:
             return None
         messages: list[dict[str, Any]] = parsed.messages
         texts = [_directives.message_text(m) for m in messages]

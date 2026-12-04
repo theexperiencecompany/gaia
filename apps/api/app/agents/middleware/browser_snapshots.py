@@ -1,6 +1,6 @@
 """What a browser result writes to the executor's thread besides itself.
 
-Every native browser tool that reads the page answers with what it did and then
+Every browser tool that reads the page answers with what it did and then
 the page between SNAPSHOT_MARKER tags. A page read earlier is stale, so when a
 new one arrives each older result is rewritten in the thread, under its own
 message id, to its own lines with the page swapped for SNAPSHOT_COLLAPSED_STUB:
@@ -20,7 +20,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.middleware.compaction import as_tool_message_command
-from app.constants.browser_native import (
+from app.constants.browser import (
     SNAPSHOT_COLLAPSED_STUB,
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,

@@ -1,6 +1,6 @@
 import os
 
-from app.services.browser.native.driver.browser_use_env import (
+from app.services.browser.driver.browser_use_env import (
     BROWSER_USE_EVENT_TIMEOUTS,
     BROWSER_USE_PHONE_HOME_OFF,
 )

@@ -5,6 +5,7 @@ from collections.abc import Coroutine
 
 import pytest
 
+from app.constants.browser import BROWSER_AGENT_NAME
 from app.services.browser import metering
 from app.services.browser.metering import ModelCall, meter_call
 from app.services.llm_metering import LLMCallContext, TokenUsage
@@ -39,7 +40,7 @@ async def test_a_call_is_charged_to_the_user_in_the_background(
         cached_tokens=900,
     )
 
-    meter_call(call, user_id="u1", root_request_id="req-1", agent_name="browser_native")
+    meter_call(call, user_id="u1", root_request_id="req-1", agent_name=BROWSER_AGENT_NAME)
 
     [(task, name)] = spawned
     assert name == "browser_meter_call"
@@ -54,7 +55,7 @@ async def test_a_call_is_charged_to_the_user_in_the_background(
             "root_request_id": "req-1",
             "provider_cost": 0.0031,
             "context": LLMCallContext(
-                agent_name="browser_native", background=False, charge_to_budget=True
+                agent_name=BROWSER_AGENT_NAME, background=False, charge_to_budget=True
             ),
         }
     ]

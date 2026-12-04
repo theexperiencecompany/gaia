@@ -34,8 +34,8 @@ from shared.py.wide_events import log
 
 
 def chrome_host_url() -> str:
-    """Return the Chrome host a browser opens on: BROWSER_FALLBACK_HOST_URL when set, else the primary host."""
-    return settings.BROWSER_FALLBACK_HOST_URL or settings.BROWSER_HOST_URL
+    """Return the Chrome host every browser opens on: BROWSER_CHROME_HOST_URL, or BROWSER_HOST_URL when it runs Chrome itself."""
+    return settings.BROWSER_CHROME_HOST_URL or settings.BROWSER_HOST_URL
 
 
 class BrowserHostSession(BaseModel):

@@ -1,6 +1,6 @@
 """Answer in place of the executor's model once its run must stop driving the browser.
 
-The rules live in services/browser/native/run_stop.py: the user's site could not
+The rules live in services/browser/run_stop.py: the user's site could not
 be reached, or the run used its time cap. Checked before every executor model
 call of a thread that drove a browser, so no model turn follows a stop: the run
 ends with the stop's one message, which is its answer.
@@ -13,11 +13,11 @@ from collections.abc import Awaitable, Callable
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, ToolMessage
 
-from app.constants.browser_native import BROWSER_TOOLS
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.llm import STOP_ANSWER_METADATA_KEY
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import current_run_config
-from app.services.browser.native.run_stop import stop_run
+from app.services.browser.run_stop import stop_run
 
 
 class BrowserStopMiddleware(AgentMiddleware):

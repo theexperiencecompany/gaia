@@ -45,13 +45,13 @@ from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
 from app.services.browser import handoff_buttons
 from app.services.browser.live_code import mint_live_code
-from app.services.browser.native.store import (
-    NativeBrowserRecord,
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import (
+    BrowserRecord,
     PendingHandoff,
     load_record,
     save_record,
 )
-from app.services.browser.session import BrowserHostSession
 from app.services.browser.takeover_token import (
     TAKEOVER_TOKEN_TTL_SECONDS,
     takeover_token_ttl_seconds,
@@ -124,8 +124,8 @@ def _make_login(domain: str) -> BrowserLoginResponse:
     )
 
 
-def _browser_record(session_id: str, user_id: str = USER_ID) -> NativeBrowserRecord:
-    return NativeBrowserRecord(
+def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
+    return BrowserRecord(
         user_id=user_id,
         host=BrowserHostSession(
             session_id=session_id,

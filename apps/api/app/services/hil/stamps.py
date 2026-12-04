@@ -20,20 +20,20 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
 from pydantic import TypeAdapter
 
-from app.constants.browser_native import (
+from app.constants.browser import (
     SUBMIT_FORM_ARGUMENT,
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_SESSION_ARGUMENT,
     SUBMIT_TERMS_ARGUMENT,
-    NativeBrowserTool,
+    BrowserTool,
     NotFinal,
     SubmitKind,
 )
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.services.browser.native.approval import SubmitApproval, approved_target
-from app.services.browser.native.irreversible import Gesture, accepted_terms, final_kind
+from app.services.browser.approval import SubmitApproval, approved_target
+from app.services.browser.irreversible import Gesture, accepted_terms, final_kind
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
@@ -73,7 +73,7 @@ async def _submit_stamps(
 
 
 #: How each tool with a gate-computed argument (GATE_COMPUTED_ARGUMENTS) is stamped.
-_STAMPS: dict[str, _Stamp] = {NativeBrowserTool.SUBMIT: _submit_stamps}
+_STAMPS: dict[str, _Stamp] = {BrowserTool.SUBMIT: _submit_stamps}
 
 
 async def stamped(

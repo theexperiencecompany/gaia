@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from app.services.browser.native.store import load_record
+from app.services.browser.store import load_record
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
 from tests.integration.real.browser._stack.scenario import Play, act, scenario
 from tests.integration.real.browser._stack.scenario_site import BROKEN, BROKEN_STATUS

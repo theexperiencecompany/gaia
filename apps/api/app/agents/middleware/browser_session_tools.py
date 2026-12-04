@@ -13,7 +13,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.middleware.browser_snapshots import ToolCallHandler, has_snapshot
-from app.constants.browser_native import BROWSER_SESSION_TOOLS, NativeBrowserTool
+from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 
 
 class _BoundTools(BaseModel):
@@ -31,7 +31,7 @@ class BrowserSessionToolsMiddleware(AgentMiddleware):
         self, request: ToolCallRequest, handler: ToolCallHandler
     ) -> ToolMessage | Command[str]:
         result = await handler(request)
-        if not isinstance(result, ToolMessage) or result.name != NativeBrowserTool.OPEN:
+        if not isinstance(result, ToolMessage) or result.name != BrowserTool.OPEN:
             return result
         if not has_snapshot(result):
             return result

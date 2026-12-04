@@ -5,14 +5,14 @@ logged-in pages, so they must never be persisted as base64 in the conversation
 document (Mongo bloat). With credentials they go to a Cloudflare R2 bucket and
 are referenced by their public URL, which is the only thing persisted; R2 is on
 Cloudflare's edge and free-tier, and the upload runs off the browser loop's
-critical path (native/cards.py). Without credentials they go to Redis and
+critical path (cards.py). Without credentials they go to Redis and
 are served back through a short code (see shot_store), so a run with no object
 store still produces real URLs for web and bots alike.
 
 Best-effort throughout: a failed upload falls back to Redis, and only a frame
 neither took returns None, which leaves the step without a photo rather than
 failing the run. A frame is published as the driver captured it: a JPEG at
-BROWSER_NATIVE_SHOT_WIDTH.
+BROWSER_SHOT_WIDTH.
 """
 
 import asyncio

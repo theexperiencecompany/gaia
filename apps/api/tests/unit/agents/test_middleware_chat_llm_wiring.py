@@ -49,7 +49,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.browser_native import SNAPSHOT_TOOLS
+from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.llm import EXECUTOR_RECURSION_LIMIT
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,

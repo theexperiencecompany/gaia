@@ -20,7 +20,7 @@ from shared.py.approvals import ApprovalOutcome
 PRIMARY_HOST = "http://obscura-host"
 CHROME_HOST = "http://chrome-host"
 FEEDS = ("browser:job:events:j1", "browser:job:events:j2")
-SURVIVORS = ("browser:native:x", "browser:sess:y", "arq:queue:default")
+SURVIVORS = ("browser:live:x", "browser:sess:y", "arq:queue:default")
 JOB_KEYS = (
     "browser:job:j1",
     "browser:job:latest:conv-1",
@@ -121,7 +121,7 @@ def ledger() -> Iterator[_Ledger]:
 @pytest.fixture
 def hosts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "BROWSER_HOST_URL", PRIMARY_HOST)
-    monkeypatch.setattr(settings, "BROWSER_FALLBACK_HOST_URL", CHROME_HOST)
+    monkeypatch.setattr(settings, "BROWSER_CHROME_HOST_URL", CHROME_HOST)
 
 
 @pytest.fixture

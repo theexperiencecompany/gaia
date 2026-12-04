@@ -34,7 +34,7 @@ from scripts._cli import apply_requested
 from shared.py.approvals import ApprovalOutcome
 
 #: The old job path's keys, which the app no longer defines. A job id has no colon, so the
-#: browser:jobs: pattern is separate from browser:job: and neither reaches browser:native: or browser:sess:.
+#: browser:jobs: pattern is separate from browser:job: and neither reaches browser:live: or browser:sess:.
 JOB_KEY_PATTERN = "browser:job:*"
 JOB_SET_PATTERN = "browser:jobs:*"
 HANDOFF_KEY_PATTERN = "browser:handoff:*"
