@@ -93,7 +93,6 @@ def test_the_closed_vocabularies_are_exactly_these() -> None:
     assert _values(MessageState) == {"sending", "sent", "failed"}
     assert _values(Disposition) == {"include", "skip"}
     assert _values(PrerenderedKind) == {
-        "compose_degraded",
         "account_linked",
         "first_contact",
         "generic_preview",

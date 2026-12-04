@@ -61,9 +61,7 @@ from app.services.outbox.models import (
 from app.services.outbox.policy import is_answer, must_include
 from app.services.outbox.prerendered import (
     GREETING_KINDS,
-    PrerenderedKind,
     prerendered_parts,
-    prerendered_text,
 )
 from app.services.outbox.router import ChatChannel, InApp, ProactiveTarget, Route
 from shared.py.wide_events import log
@@ -267,22 +265,19 @@ def _validate(result: ComposeResult, items: list[OutboxItemDocument]) -> str | N
     return None
 
 
-def _plain_line(item: OutboxItemDocument) -> str:
-    """Return what the plain render says of one item: the producer's own words for the user, where it wrote them."""
+def _plain_lines(item: OutboxItemDocument) -> list[str]:
+    """Return what the plain render may say of one item: the producer's own words for the user, where it wrote them."""
     report = item.report
     if _is_verbatim(item):
-        return cast(RunReport, report).result
+        return [cast(RunReport, report).result]
     if isinstance(report, NoticeReport) and report.display is not None:
-        return report.display.line
-    return "; ".join(facts_of(report))
+        return [report.display.line]
+    return facts_of(report)
 
 
-def _degraded_parts(items: list[OutboxItemDocument], locale: str) -> list[str]:
-    lines = [prerendered_text(PrerenderedKind.COMPOSE_DEGRADED, locale)]
-    lines.extend(
-        f"{item.report.subject.label}: {_plain_line(item)}" for item in items if _must_say(item)
-    )
-    return ["\n".join(lines)]
+async def _safe_lines(item: OutboxItemDocument, user_id: str) -> list[str]:
+    """Return the item's plain lines that name no GAIA internals: a line that does is not told."""
+    return [line for line in _plain_lines(item) if not await leaked_internals(user_id, [line])]
 
 
 def _said_as_written(item: OutboxItemDocument) -> bool:
@@ -409,8 +404,8 @@ async def _word(
     ]
     await _flag_leaking_facts(items, user_id)
     violation: str | None = None
-    leaked: list[str] = []
     for _ in range(COMPOSE_MAX_ATTEMPTS):
+        leaked: list[str] = []
         if violation is not None:
             messages.append(
                 HumanMessage(content=f"That answer broke a rule: {violation}. Answer again.")
@@ -430,15 +425,16 @@ async def _word(
         if violation is None:
             return _composed(result)
     if leaked:
-        return _leak_unresolved(items, leaked, user_id=user_id, locale=locale)
+        return await _leak_unresolved(items, leaked, user_id=user_id)
     OUTBOX_COMPOSE_DEGRADED.inc()
     log.error(
-        f"{LogTag.NOTIFICATION} Outbox compose broke its contract twice; sending the degraded render",
+        f"{LogTag.NOTIFICATION} Outbox compose broke its contract twice ({violation}); "
+        "sending the degraded render",
         user_id=user_id,
         item_count=len(items),
         violation=violation,
     )
-    return _degraded(items, locale)
+    return await _degraded(items, user_id)
 
 
 async def _flag_leaking_facts(items: list[OutboxItemDocument], user_id: str) -> None:
@@ -455,27 +451,35 @@ async def _flag_leaking_facts(items: list[OutboxItemDocument], user_id: str) -> 
             )
 
 
-def _degraded(items: list[OutboxItemDocument], locale: str) -> Composed:
+async def _degraded(items: list[OutboxItemDocument], user_id: str) -> Composed:
+    """Say what must be said from the items' own lines, with no label and no preamble; an item with no clean line is dropped."""
+    told: dict[str, list[str]] = {}
+    for item in items:
+        if _must_say(item) and (lines := await _safe_lines(item, user_id)):
+            told[item.report_id] = lines
+    unsayable = any(_must_say(item) and item.report_id not in told for item in items)
     return Composed(
-        parts=_degraded_parts(items, locale),
-        included=[item.report_id for item in items if _must_say(item)],
-        skipped=[item.report_id for item in items if not _must_say(item)],
+        parts=["\n".join(line for lines in told.values() for line in lines)] if told else [],
+        included=list(told),
+        skipped=[item.report_id for item in items if item.report_id not in told],
         degraded=True,
+        skip_reason=DropReason.LEAK_UNRESOLVED if unsayable else DropReason.COMPOSE_SKIPPED,
     )
 
 
-def _leak_unresolved(
-    items: list[OutboxItemDocument], leaked: list[str], *, user_id: str, locale: str
+async def _leak_unresolved(
+    items: list[OutboxItemDocument], leaked: list[str], *, user_id: str
 ) -> Composed:
-    """Say what must be said from the facts alone and drop the rest: the composer kept naming internals."""
+    """Say what must be said from the items' own lines and drop the rest: the composer kept naming internals."""
     OUTBOX_INTERNALS_LEAKED.labels(where="composed").inc()
     log.error(
-        f"{LogTag.NOTIFICATION} Outbox compose kept naming GAIA internals through the recompose",
+        f"{LogTag.NOTIFICATION} Outbox compose kept naming GAIA internals through the recompose: "
+        f"{', '.join(leaked)}",
         user_id=user_id,
         item_count=len(items),
         leaked=leaked,
     )
-    return replace(_degraded(items, locale), skip_reason=DropReason.LEAK_UNRESOLVED)
+    return replace(await _degraded(items, user_id), skip_reason=DropReason.LEAK_UNRESOLVED)
 
 
 def _composed(result: ComposeResult) -> Composed:

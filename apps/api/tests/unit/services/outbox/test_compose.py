@@ -1,5 +1,6 @@
 """Compose: the contract a composed message must keep, the retry, the degraded render, and the thread write."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
@@ -121,6 +122,7 @@ async def _compose(
     *,
     requested_unavailable: ConversationSource | None = None,
     leaks: list[list[str]] | None = None,
+    guard: Callable[[list[str]], list[str]] | None = None,
     target: InApp = InApp(reason="no_chat_app"),
 ):
     """Compose items; leaks lists what the internals guard finds in each answer's parts, in order (none by default)."""
@@ -131,7 +133,13 @@ async def _compose(
         patch(f"{MODULE}.outbox_messages_repository.recent_sent", AsyncMock(return_value=[])),
         patch(
             f"{MODULE}.leaked_internals",
-            AsyncMock(side_effect=lambda *_: leaks.pop(0) if leaks else []),
+            AsyncMock(
+                side_effect=lambda _user, texts: guard(texts)
+                if guard
+                else leaks.pop(0)
+                if leaks
+                else []
+            ),
         ),
     ):
         return await compose(
@@ -190,8 +198,7 @@ async def test_two_broken_answers_send_the_plain_render_and_count_it() -> None:
     counter.inc.assert_called_once_with()
     assert composed.degraded is True
     assert composed.included == ["must"] and composed.skipped == ["optional"]
-    assert "Label must: fact must" in composed.parts[0]
-    assert "fact optional" not in composed.parts[0]
+    assert composed.parts == ["fact must"]
 
 
 async def test_the_plain_render_says_a_notice_in_the_line_its_producer_wrote_for_the_user() -> None:
@@ -207,8 +214,53 @@ async def test_the_plain_render_says_a_notice_in_the_line_its_producer_wrote_for
 
     composed = await _compose(_model(bad, bad), [MUST.model_copy(update={"report": report})])
 
-    assert "Label must: Your morning summary failed again." in composed.parts[0]
-    assert note not in composed.parts[0]
+    assert composed.parts == ["Your morning summary failed again."]
+
+
+async def test_the_plain_render_names_no_internals_and_opens_with_no_label_or_preamble() -> None:
+    """Regression G2-12: it opened "I couldn't word this one properly", labelled with the user's prompt and told tool narration."""
+    leaky = "The workflow setup assistant also asked which inbox."
+    clean = "Gmail is not connected, so nothing was set up."
+    report = MUST.report.model_copy(
+        update={
+            "facts": [leaky, clean],
+            "subject": MUST.report.subject.model_copy(
+                update={"label": "Every morning at 7 summarize my email"}
+            ),
+        }
+    )
+    bad = _result(("must", "skip"), parts=[])
+
+    composed = await _compose(
+        _model(bad, bad),
+        [MUST.model_copy(update={"report": report})],
+        guard=lambda texts: ["assistant"] if "assistant" in " ".join(texts) else [],
+    )
+
+    assert composed.parts == [clean]
+    assert composed.included == ["must"]
+
+
+async def test_an_item_whose_every_line_names_internals_is_dropped_not_told() -> None:
+    report = MUST.report.model_copy(update={"facts": ["the todo tool reported nothing saved"]})
+    bad = _result(("must", "skip"), parts=[])
+
+    composed = await _compose(
+        _model(bad, bad),
+        [MUST.model_copy(update={"report": report})],
+        guard=lambda texts: ["todo tool reported"] if "todo tool" in " ".join(texts) else [],
+    )
+
+    assert composed.parts == [] and composed.included == []
+    assert composed.skipped == ["must"] and composed.skip_reason is DropReason.LEAK_UNRESOLVED
+
+
+async def test_the_contract_violation_is_in_the_log_message_when_the_plain_render_is_sent() -> None:
+    bad = _result(("must", "skip"), parts=[])
+    with patch(f"{MODULE}.log") as log:
+        await _compose(_model(bad, bad), [MUST])
+
+    assert "item must must be said and cannot be skipped" in log.error.call_args.args[0]
 
 
 async def test_a_message_naming_internals_is_asked_again_with_what_leaked_stated() -> None:
@@ -344,6 +396,17 @@ class TestHowTheMessageIsAddressed:
         assert "What the user said themselves" in COMPOSE_RULES
         assert "never say GAIA cannot confirm it" in COMPOSE_RULES
         assert "only when a fact shows its read failed" in COMPOSE_RULES
+
+    def test_doubt_is_voiced_only_when_an_item_carries_it(self) -> None:
+        """Regression I2-08: "I can't confirm it was set successfully" over the fact "was successfully set"."""
+        assert "Never voice doubt the items do not carry" in COMPOSE_RULES
+        assert "stated as done, with no hedge" in COMPOSE_RULES
+
+    def test_a_must_say_item_is_never_skipped_for_an_earlier_message_that_told_something_like_it(
+        self,
+    ) -> None:
+        """Regression I2-13: the follow-up cutoff reminder was skipped twice against the first one."""
+        assert "A must_say item is never skipped" in COMPOSE_RULES
 
     def test_a_review_problem_names_only_what_the_facts_leave_unconfirmed(self) -> None:
         assert "name what the facts leave unconfirmed" in COMPOSE_RULES

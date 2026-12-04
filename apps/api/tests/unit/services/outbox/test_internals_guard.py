@@ -47,6 +47,8 @@ async def _leaks(*texts: str, todo: bool = False, run: bool = False) -> list[str
         ("the executor agent finished", ["executor agent"]),
         ("a subagent made a tool call", ["subagent", "tool call"]),
         ("cancel task_id 12", ["task_id"]),
+        ("The workflow setup assistant also asked which inbox", ["setup assistant also asked"]),
+        ("the todo tool reported that it saved nothing", ["todo tool reported"]),
         (
             "The report says Renew my passport was added",
             ["The report says"],

@@ -32,8 +32,8 @@ def test_the_connected_confirmation_names_the_platform_and_points_at_help() -> N
 
 
 def test_a_locale_with_no_copy_is_said_in_the_default_locale() -> None:
-    assert prerendered_text(PrerenderedKind.COMPOSE_DEGRADED, "hi") == prerendered_text(
-        PrerenderedKind.COMPOSE_DEGRADED, "en"
+    assert prerendered_text(PrerenderedKind.GENERIC_PREVIEW, "hi") == prerendered_text(
+        PrerenderedKind.GENERIC_PREVIEW, "en"
     )
 
 
@@ -52,7 +52,7 @@ def test_a_first_contact_says_the_bubbles_its_producer_built() -> None:
         {"kind": PrerenderedKind.ACCOUNT_LINKED, "platform": "Telegram", "bubbles": ["x"]},
         {"kind": PrerenderedKind.FIRST_CONTACT},
         {"kind": PrerenderedKind.FIRST_CONTACT, "bubbles": ["x"], "platform": "Telegram"},
-        {"kind": PrerenderedKind.COMPOSE_DEGRADED, "platform": "Telegram"},
+        {"kind": PrerenderedKind.GENERIC_PREVIEW, "platform": "Telegram"},
     ],
 )
 def test_a_message_must_carry_exactly_what_its_kind_needs(fields: dict[str, object]) -> None:

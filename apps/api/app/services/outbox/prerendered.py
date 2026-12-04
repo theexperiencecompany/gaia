@@ -16,7 +16,6 @@ from app.constants.outbox import DEFAULT_LOCALE
 class PrerenderedKind(StrEnum):
     """A message the outbox may say without composing it."""
 
-    COMPOSE_DEGRADED = "compose_degraded"
     ACCOUNT_LINKED = "account_linked"
     FIRST_CONTACT = "first_contact"
     GENERIC_PREVIEW = "generic_preview"
@@ -48,9 +47,6 @@ class PrerenderedMessage(BaseModel):
 
 
 _COPY: Final[Mapping[PrerenderedKind, Mapping[str, str]]] = {
-    PrerenderedKind.COMPOSE_DEGRADED: {
-        "en": "I couldn't word this one properly, so here it is plainly:",
-    },
     PrerenderedKind.GENERIC_PREVIEW: {
         "en": "Something needs your attention.",
     },

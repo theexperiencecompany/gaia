@@ -23,7 +23,9 @@ _UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 _TOOL_NAME_CANDIDATE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b")
 _AGENT_TAG_RE = re.compile(r"</?(?:" + "|".join(tag.value for tag in AgentTag) + r")\b")
 _VOCABULARY_RE = re.compile(
-    r"\b(?:executor (?:agent|tier|run|lock)s?|subagents?|tool calls?|task_ids?)\b", re.IGNORECASE
+    r"\b(?:executor (?:agent|tier|run|lock)s?|subagents?|tool calls?|task_ids?"
+    r"|\w+ (?:tool|assistant|agent)s? (?:also )?(?:reported|returned|asked|said|saved))\b",
+    re.IGNORECASE,
 )
 
 #: A composer narrating its input instead of speaking to the user: "the report says", "the user's approval".
