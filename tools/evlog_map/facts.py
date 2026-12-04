@@ -280,7 +280,7 @@ def _collect_handler_facts(
     methods: tuple[str, ...],
     paths: tuple[str, ...],
     log_aliases: frozenset[str],
-    boundary_calls: frozenset[str],
+    entered_helpers: frozenset[str],
 ) -> HandlerFacts:
     deco_line = func.decorator_list[0].lineno if func.decorator_list else func.lineno
     facts = HandlerFacts(
@@ -291,7 +291,7 @@ def _collect_handler_facts(
         methods=methods,
         route_path=next((p for p in paths if p), paths[0]),
         route_paths=paths,
-        has_boundary=_opens_boundary(func, boundary_calls),
+        has_boundary=_opens_boundary(func, entered_helpers),
     )
     except_clauses: list[ast.ExceptHandler] = []
     for node in _iter_own_scope(func):
@@ -341,22 +341,26 @@ def _record_log_call(facts: HandlerFacts, node: ast.Call, method: str | None) ->
 
 
 def _opens_boundary(
-    func: ast.FunctionDef | ast.AsyncFunctionDef, boundary_calls: frozenset[str]
+    func: ast.FunctionDef | ast.AsyncFunctionDef, entered_helpers: frozenset[str]
 ) -> bool:
-    """Whether the function, nested scopes included, calls a boundary or a helper opening one."""
-    return any(
-        isinstance(node, ast.Call) and _call_name(node) in boundary_calls
-        for node in _iter_nested(func)
-    )
+    """Whether the function, nested scopes included, calls a boundary or enters a helper opening one."""
+    for node in _iter_nested(func):
+        if isinstance(node, ast.Call) and _call_name(node) in BOUNDARY_CALLS:
+            return True
+        if isinstance(node, ast.withitem) and isinstance(node.context_expr, ast.Call):
+            callee = node.context_expr.func
+            if isinstance(callee, ast.Name) and callee.id in entered_helpers:
+                return True
+    return False
 
 
 def _boundary_helpers(tree: ast.Module) -> frozenset[str]:
-    """Module-level functions that open a boundary: a handler entering one has a boundary."""
+    """Module-level functions that open a boundary: entering one with ``with`` enters it."""
     return frozenset(
         node.name
         for node in tree.body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and _opens_boundary(node, BOUNDARY_CALLS)
+        and _opens_boundary(node, frozenset())
     )
 
 
@@ -429,7 +433,7 @@ def collect_file_facts(
     facts.router_prefix = mount_prefix + _own_router_prefix(tree)
     log_aliases = _wide_event_log_aliases(tree)
     imperative_routes = _registered_routes(tree)
-    boundary_calls = BOUNDARY_CALLS | _boundary_helpers(tree)
+    entered_helpers = _boundary_helpers(tree)
 
     _record_names(facts, tree)
 
@@ -443,7 +447,7 @@ def collect_file_facts(
             route_paths = tuple(facts.router_prefix + p for _, p in routes)
             facts.handlers.append(
                 _collect_handler_facts(
-                    node, kind, methods, route_paths, log_aliases, boundary_calls
+                    node, kind, methods, route_paths, log_aliases, entered_helpers
                 )
             )
         elif is_worker_module and isinstance(node, ast.AsyncFunctionDef):
@@ -452,7 +456,7 @@ def collect_file_facts(
             task_path = f"{path.stem}:{node.name}"
             facts.handlers.append(
                 _collect_handler_facts(
-                    node, "worker", (), (task_path,), log_aliases, boundary_calls
+                    node, "worker", (), (task_path,), log_aliases, entered_helpers
                 )
             )
 
@@ -463,7 +467,7 @@ def collect_file_facts(
             entry_path = f"{path.stem}:{qualname}"
             facts.handlers.append(
                 _collect_handler_facts(
-                    func, "voice", (), (entry_path,), log_aliases, boundary_calls
+                    func, "voice", (), (entry_path,), log_aliases, entered_helpers
                 )
             )
 
