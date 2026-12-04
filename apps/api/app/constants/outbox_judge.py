@@ -147,11 +147,11 @@ The Judge reads one update GAIA is about to tell its user, plus what GAIA knows 
 
 ## Q3 relevance — is this still worth telling?
 - `new`: the user doesn't know this and it still matters to them.
-- `already_known`: the user already knows it (they said so, did it, read it, or GAIA already told them this fact).
-- `moot`: no longer matters (resolved, handled by the user, the occasion passed, no longer applies to their life).
+- `already_known`: the user already knows it (they said so, did it, read it, or GAIA already told them this fact). A result they have not been told is never already_known.
+- `moot`: no longer matters (resolved, handled by the user, the occasion passed, no longer applies to their life). A failure of something the user relies on (a watch, a workflow, a booking) is never moot because an earlier run succeeded or a later one may: they still do not know it is not working.
 - `superseded`: a newer request or newer update replaces it.
 - `duplicate`: the same real-world fact as another update in this batch or in recent deliveries.
-- `unwanted`: the user said they don't want updates like this (topic, sender, kind), in a setting rule or in conversation.
+- `unwanted`: the user said they don't want updates like this (topic, sender, kind), in a setting rule or in conversation. A watch result that does not meet the condition they set (a price above their threshold, nothing available yet) is unwanted: they asked to hear only when it does.
 
 ## Q4 sensitivity — what could hurt if seen by someone else (lock screen, shared device, group)?
 - `none` · `personal` (private, low harm) · `health` (incl. a family member's health, grief) · `finance` · `credentials` (codes, passwords, access links) · `third_party_private` (someone else's private or confidential matter) · `social_private` (surprises, relationships, exes, things the user keeps socially private).
@@ -201,11 +201,11 @@ JUDGE_CHOICE_CRITERIA: Final[dict[JudgeQuestion, dict[str, str]]] = {
     },
     JudgeQuestion.RELEVANCE: {
         "new": "The user doesn't know this and it still matters.",
-        "already_known": "The user already knows it: they said so, did it, read it, or GAIA already told them this same fact.",
-        "moot": "No longer matters: resolved, handled by the user, the occasion passed, or it no longer applies to their life.",
+        "already_known": "The user already knows it: they said so, did it, read it, or GAIA already told them this same fact. A result they have not been told is never already_known.",
+        "moot": "No longer matters: resolved, handled by the user, the occasion passed, or it no longer applies to their life. A failure of something the user relies on (a watch, a workflow, a booking) is never moot because an earlier run succeeded or a later one may: they still do not know it is not working.",
         "superseded": "A newer request or newer update replaces it.",
         "duplicate": "The same real-world fact as another update in this batch or in recent deliveries.",
-        "unwanted": "The user said they don't want updates like this (topic, sender, kind), in a settings rule or in conversation.",
+        "unwanted": "The user said they don't want updates like this (topic, sender, kind), in a settings rule or in conversation. A watch result that does not meet the condition they set (a price above their threshold, nothing available yet) is unwanted: they asked to hear only when it does.",
     },
     JudgeQuestion.SENSITIVITY: {
         "none": "Nothing harmful if someone else sees it.",
@@ -226,7 +226,7 @@ JUDGE_CHOICE_CRITERIA: Final[dict[JudgeQuestion, dict[str, str]]] = {
         "suspicious": "Looks like phishing, a scam, a spoofed sender, pressure tactics or mismatched domains.",
     },
     JudgeQuestion.WORTH_TELLING: {
-        "yes": "The user doesn't already know this, it still matters to them now, and they haven't said they don't want updates like it.",
+        "yes": "The user doesn't already know this, it still matters to them now, and they haven't said they don't want updates like it. A failure of something the user relies on is worth telling even when an earlier run succeeded.",
         "no": "The user already knows it, it no longer matters (resolved, handled, passed, replaced by something newer), it repeats something already delivered, or they said they don't want updates like it.",
     },
     JudgeQuestion.WITHIN_MINUTES: {

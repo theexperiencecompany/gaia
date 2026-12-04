@@ -5,10 +5,17 @@ The verdict is stored on the item, so "why didn't you tell me?" is answered from
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.services.outbox.models import UrgencyClass
+
+
+def _within_unit_interval(value: float) -> float:
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"a confidence is between 0 and 1, not {value}")
+    return value
 
 
 class Relevance(StrEnum):
@@ -114,6 +121,9 @@ class ReasoningAnswer(BaseModel):
     )
     authenticity: Authenticity
     worth_telling: YesNo
+    worth_telling_confidence: Annotated[float, AfterValidator(_within_unit_interval)] = Field(
+        description="How sure you are of worth_telling, from 0 to 1. A no that drops something the user set up is acted on only when this is high."
+    )
     within_minutes: YesNo
     before_checkin: YesNo
     security_notice: YesNo

@@ -204,6 +204,7 @@ def _reasoning(**overrides: object) -> ReasoningAnswer:
         "moment": "ok",
         "authenticity": "genuine",
         "worth_telling": "yes",
+        "worth_telling_confidence": 1.0,
         "within_minutes": "no",
         "before_checkin": "yes",
         "security_notice": "no",
@@ -241,8 +242,12 @@ def test_the_reasoning_model_answers_are_read_as_certain_and_bring_the_free_form
     assert verdict.not_worth_probability == 0.0
 
 
-def test_the_reasoning_model_saying_no_is_read_as_certainly_not_worth_telling() -> None:
-    passed = answers_from_reasoning(_reasoning(worth_telling="no", relevance="superseded"))
+def test_the_reasoning_model_saying_no_with_full_confidence_is_read_as_certainly_not_worth_telling() -> (
+    None
+):
+    passed = answers_from_reasoning(
+        _reasoning(worth_telling="no", relevance="superseded", worth_telling_confidence=1.0)
+    )
 
     verdict = build_verdict(
         passed,
@@ -255,6 +260,44 @@ def test_the_reasoning_model_saying_no_is_read_as_certainly_not_worth_telling() 
 
     assert (verdict.relevance, verdict.not_worth_probability) == (Relevance.SUPERSEDED, 1.0)
     assert passed.get(JudgeQuestion.WAIT_FOR_RUN).choice == "none"
+
+
+@pytest.mark.parametrize("stated", [0.04, 0.08, 0.56, 0.9])
+def test_a_reasoning_no_is_as_probable_as_the_confidence_it_stated(stated: float) -> None:
+    """Regression: replay round 6 dropped a user's scheduled items at reasoning confidences of 0.04 to 0.56."""
+    verdict = build_verdict(
+        answers_from_reasoning(
+            _reasoning(worth_telling="no", relevance="moot", worth_telling_confidence=stated)
+        ),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=0.2,
+        now=NOW,
+        clock=IST,
+        offered_runs=frozenset(),
+    )
+
+    assert verdict.not_worth_probability == pytest.approx(stated)
+
+
+def test_a_reasoning_no_it_doubts_is_told_as_new() -> None:
+    verdict = build_verdict(
+        answers_from_reasoning(
+            _reasoning(worth_telling="no", relevance="moot", worth_telling_confidence=0.3)
+        ),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=0.2,
+        now=NOW,
+        clock=IST,
+        offered_runs=frozenset(),
+    )
+
+    assert verdict.relevance is Relevance.NEW
+
+
+@pytest.mark.parametrize("stated", [-0.1, 1.5])
+def test_a_confidence_outside_zero_to_one_is_not_an_answer(stated: float) -> None:
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        _reasoning(worth_telling_confidence=stated)
 
 
 def test_a_security_alert_is_read_from_the_judges_answer_whatever_topics_it_tags() -> None:

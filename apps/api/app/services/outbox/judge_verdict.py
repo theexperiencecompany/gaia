@@ -1,7 +1,8 @@
 """Reading the Judge's answers into a JudgeVerdict: pure, so every threshold is provable without a model.
 
 Both passes answer the same questions. The Decisions API returns a probability per choice; the
-reasoning model returns one choice, read as a probability of 1 for it and 0 for the rest.
+reasoning model returns one choice, read as a probability of 1 for it and 0 for the rest, except a
+worth_telling of no, which carries the confidence the model stated for it.
 """
 
 from collections.abc import Mapping, Set
@@ -100,10 +101,13 @@ def answers_from_reasoning(answer: ReasoningAnswer) -> PassAnswers:
         JudgeQuestion.SECURITY_NOTICE: answer.security_notice.value,
         JudgeQuestion.WAIT_FOR_RUN: answer.wait_for_run or JUDGE_NO_WAIT,
     }
-    return PassAnswers(
-        answers={question: ChoiceAnswer(choice) for question, choice in chosen.items()},
-        free_form=answer,
-    )
+    answers = {question: ChoiceAnswer(choice) for question, choice in chosen.items()}
+    if answer.worth_telling is YesNo.NO:
+        stated = answer.worth_telling_confidence
+        answers[JudgeQuestion.WORTH_TELLING] = ChoiceAnswer(
+            YesNo.NO, {YesNo.NO: stated, YesNo.YES: 1 - stated}
+        )
+    return PassAnswers(answers=answers, free_form=answer)
 
 
 @dataclass(frozen=True, slots=True)

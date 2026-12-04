@@ -1186,6 +1186,55 @@ async def test_the_judge_finding_an_update_moot_records_it_and_keeps_the_why(
     assert tl.sinks.bot == [] and tl.sinks.ws == []
 
 
+def _reasoned_moot(tl: OutboxTimeline, confidence: float) -> JudgeVerdict:
+    return build_verdict(
+        answers_from_reasoning(
+            ReasoningAnswer(
+                urgency="routine",
+                deadline="none",
+                relevance="moot",
+                sensitivity="none",
+                moment="ok",
+                authenticity="genuine",
+                worth_telling="no",
+                worth_telling_confidence=confidence,
+                within_minutes="no",
+                before_checkin="no",
+                security_notice="no",
+                wait_for_run=None,
+                reason="the occasion seems to have passed",
+                relevance_ref=None,
+                same_fact_key="the-brief",
+                corrects=None,
+                valid_until=None,
+                topics=[],
+                rules_applied=[],
+            )
+        ),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=0.08,
+        now=tl.clock.current,
+        clock=user_clock(AuthenticatedUser(user_id=USER)),
+        offered_runs=frozenset(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("confidence", "state"), [(0.08, ItemState.SENT), (0.97, ItemState.DROPPED)]
+)
+async def test_the_users_own_item_is_dropped_on_a_reasoning_no_only_when_it_was_sure(
+    tl: OutboxTimeline, confidence: float, state: ItemState
+) -> None:
+    """Regression: replay round 6 dropped a scheduled brief as moot at a reasoning confidence of 0.08."""
+    tl.world.app_chat("web-1")
+    tl.judge.verdicts["run-1"] = _reasoned_moot(tl, confidence)
+
+    await tl.submit(_run("run-1", OutcomeState.DONE, initiative=Initiative.ASKED))
+    await tl.drain()
+
+    assert await _states(tl) == {"run-1": state}
+
+
 async def test_an_answer_the_judge_calls_known_is_told_when_the_ledger_holds_no_telling(
     tl: OutboxTimeline,
 ) -> None:
@@ -1543,6 +1592,7 @@ async def test_an_item_with_a_stated_cutoff_is_told_before_it_though_quiet_hours
                 moment="ok",
                 authenticity="genuine",
                 worth_telling="yes",
+                worth_telling_confidence=1.0,
                 within_minutes="no",
                 before_checkin="no",
                 security_notice="no",
@@ -1887,6 +1937,7 @@ def _overnight_verdict(tl: OutboxTimeline, *, valid_until: datetime) -> JudgeVer
                 moment="ok",
                 authenticity="genuine",
                 worth_telling="yes",
+                worth_telling_confidence=1.0,
                 within_minutes="no",
                 before_checkin="yes",
                 security_notice="no",

@@ -321,6 +321,7 @@ def _reasoned() -> ReasoningAnswer:
         moment=Moment.OK,
         authenticity=Authenticity.GENUINE,
         worth_telling=YesNo.YES,
+        worth_telling_confidence=1.0,
         within_minutes=YesNo.NO,
         before_checkin=YesNo.YES,
         security_notice=YesNo.NO,

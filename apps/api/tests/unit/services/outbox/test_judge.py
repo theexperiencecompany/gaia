@@ -83,6 +83,7 @@ def _reasoned(**overrides: Any) -> PassAnswers:
         "moment": "ok",
         "authenticity": "genuine",
         "worth_telling": "yes",
+        "worth_telling_confidence": 1.0,
         "within_minutes": "yes",
         "before_checkin": "yes",
         "security_notice": "no",
