@@ -24,12 +24,14 @@ from langchain_core.messages import AIMessage, AIMessageChunk
 import pytest
 
 from app.agents.core.held_replies import HeldReplies, announces_tool_call, drop_retracted_text
+from app.constants.comms import RAW_OUTPUT_LOG_MAX_CHARS
 from app.constants.general import NEW_MESSAGE_BREAKER
 from app.helpers.agent_helpers import execute_graph_silent, execute_graph_streaming
 from tests.helpers import (
     GraphStreamEvent,
     ScriptedGraph,
     agent_update_event,
+    captured_wide_event,
     message_chunk_event,
 )
 
@@ -268,6 +270,70 @@ _WORKING_EVENTS = [
     message_chunk_event(message_id="m1", content="working on it."),
     agent_update_event(AIMessage(id="m1", content="working on it.")),
 ]
+
+
+@pytest.mark.unit
+class TestADirectiveBesideTextLogsTheRawOutput:
+    """The next live run must show what the model sent, as received, when a directive was dropped beside text."""
+
+    async def test_the_content_blocks_as_received_reach_the_warning(self) -> None:
+        held = HeldReplies()
+        blocks = [
+            {"type": "reasoning", "summary": [{"type": "summary_text", "text": "weigh it"}]},
+            {"type": "text", "text": "Booked for 8pm. <SILENCE>done</SILENCE>"},
+        ]
+        held.hold(AIMessageChunk(content=blocks, id="run-1"), {})
+
+        async with captured_wide_event() as event:
+            held.settle([AIMessage(content="x", id="run-1")], "")
+
+        (warning,) = event["warnings"]
+        assert json.loads(warning["raw_output"]) == blocks
+
+    async def test_the_raw_output_is_cut_to_the_constant(self) -> None:
+        held = HeldReplies()
+        text = "Booked it for tonight. " * 400 + "<SILENCE>done</SILENCE>"
+        held.hold(AIMessageChunk(content=text, id="run-1"), {})
+
+        async with captured_wide_event() as event:
+            held.settle([AIMessage(content="x", id="run-1")], "")
+
+        (warning,) = event["warnings"]
+        assert len(warning["raw_output"]) == RAW_OUTPUT_LOG_MAX_CHARS
+
+    async def test_a_plain_reply_logs_nothing(self) -> None:
+        held = HeldReplies()
+        held.hold(AIMessageChunk(content="Booked.", id="run-1"), {})
+
+        async with captured_wide_event() as event:
+            held.settle([AIMessage(content="x", id="run-1")], "")
+
+        assert "warnings" not in event
+
+
+@pytest.mark.unit
+class TestReasoningBlocksAreNotReplyText:
+    """A Responses API stream carries reasoning and output_text blocks side by side; only the latter is a reply."""
+
+    def test_a_reasoning_block_is_never_held_as_reply_text(self) -> None:
+        held = HeldReplies()
+        reasoning = AIMessageChunk(
+            content=[
+                {
+                    "type": "reasoning",
+                    "summary": [{"index": 0, "type": "summary_text", "text": "(analysis) plan"}],
+                    "index": 0,
+                }
+            ],
+            id="run-1",
+        )
+        answer = AIMessageChunk(
+            content=[{"type": "text", "text": "Booked.", "index": 1}], id="run-1"
+        )
+
+        assert held.hold(reasoning, {}).text == ""
+        assert held.hold(answer, {}).text == "Booked."
+        assert held.texts == {"run-1": "Booked."}
 
 
 @pytest.mark.unit

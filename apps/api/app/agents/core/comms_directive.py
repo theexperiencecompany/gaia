@@ -73,6 +73,10 @@ _EMOJI = TypeAdapter(Emoji)
 _EMOJI_GLUE = frozenset({"\u200d", "\ufe0f", "\u20e3"})
 # Symbols, plus the modifier symbols that carry skin tones.
 _EMOJI_CATEGORIES = frozenset({"So", "Sk"})
+# Fewer letters than this beside a directive is a leftover fragment ("ly"), not a reply.
+_MIN_REPLY_LETTERS = 3
+# Symbols (emoji) and letters of scripts without alphabets: a word can be two characters.
+_DENSE_SCRIPT_CATEGORIES = _EMOJI_CATEGORIES | {"Lo"}
 # A whole parenthetical or bracketed span: the model's aside to itself, never addressed to a user.
 _ASIDE_RE = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 # A run of three or more whitespace-only lines is padding, not formatting.
@@ -105,9 +109,12 @@ def _bare_reaction(reply: str) -> CommsDirective | None:
 
 
 def _is_user_text(text: str) -> bool:
-    """Whether text beside a directive says anything to the user: an aside or filler does not."""
+    """Whether text beside a directive says anything to the user: an aside, filler or stray fragment does not."""
     prose = _ASIDE_RE.sub("", text)
-    return any(char.isalnum() or unicodedata.category(char) in _EMOJI_CATEGORIES for char in prose)
+    letters = sum(char.isalnum() for char in prose)
+    return letters >= _MIN_REPLY_LETTERS or any(
+        unicodedata.category(char) in _DENSE_SCRIPT_CATEGORIES for char in prose
+    )
 
 
 def _tidy_reply(reply: str) -> str:
@@ -240,20 +247,33 @@ def visible_comms_text_so_far(text: str) -> str:
     )
 
 
-def interpret_comms_output(text: str) -> CommsDirective:
-    """Classify comms' final narration text as a reply, a silence, or a reaction.
-
-    Only directives, or directives beside an aside or filler that says nothing to
-    a user, make the first directive the outcome. Beside real text they are
-    dropped from the reply and logged as the model's confusion. A reply is what
-    a user may see of it, whitespace-tidied, so bare breaks reply with nothing.
-    """
+def _scan_directives(text: str) -> tuple[list[CommsDirective], bool]:
+    """Return every directive in a message, and whether any text beside them says something to a user."""
     directives: list[CommsDirective] = []
     has_text = False
     for bubble in split_message_bubbles(text):
         bubble_text, found = _split_directives(bubble)
         directives.extend(found)
         has_text = has_text or _is_user_text(bubble_text)
+    return directives, has_text
+
+
+def has_directive_beside_text(text: str) -> bool:
+    """Whether a message has a directive and real text together: the case interpret_comms_output drops it in."""
+    directives, has_text = _scan_directives(text)
+    return bool(directives) and has_text
+
+
+def interpret_comms_output(text: str) -> CommsDirective:
+    """Classify comms' final narration text as a reply, a silence, or a reaction.
+
+    Only directives, or directives beside an aside, filler or a stray fragment
+    that say nothing to a user, make the first directive the outcome. Beside
+    real text they are dropped from the reply and logged as the model's
+    confusion. A reply is what a user may see of it, whitespace-tidied, so
+    bare breaks reply with nothing.
+    """
+    directives, has_text = _scan_directives(text)
     if not directives:
         reply = _tidy_reply(visible_comms_text(text))
         return _bare_reaction(reply) or CommsDirective(CommsDirectiveKind.REPLY, reply)

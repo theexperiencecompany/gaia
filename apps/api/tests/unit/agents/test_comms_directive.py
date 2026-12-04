@@ -5,6 +5,7 @@ from itertools import pairwise
 import pytest
 
 from app.agents.core.comms_directive import (
+    has_directive_beside_text,
     interpret_comms_output,
     visible_comms_text,
     visible_comms_text_so_far,
@@ -216,8 +217,8 @@ class TestADirectiveBesideAReplyIsNeverDelivered:
 
     def test_a_last_bubble_that_only_starts_like_a_tag_is_kept(self) -> None:
         """Held while streaming because it could have become one; once the reply ends, it is text."""
-        d = interpret_comms_output(f"<SILENCE>x</SILENCE>{BREAK}Re")
-        assert (d.kind, d.payload) == (CommsDirectiveKind.REPLY, "Re")
+        d = interpret_comms_output(f"<SILENCE>x</SILENCE>{BREAK}React soon")
+        assert (d.kind, d.payload) == (CommsDirectiveKind.REPLY, "React soon")
 
     @pytest.mark.regression
     def test_a_directive_written_inside_a_reply_bubble_is_dropped(self) -> None:
@@ -327,6 +328,41 @@ class TestADirectiveBesideAReplyIsNeverDelivered:
         directive = interpret_comms_output("Set (daily at 8pm).<SILENCE>x</SILENCE>")
 
         assert directive == CommsDirective(CommsDirectiveKind.REPLY, "Set (daily at 8pm).")
+
+
+I2_04_ANALYSIS = (
+    "(analysis) \u4ee3? We have same user sent follow-up timestamp now Friday 3:31pm. "
+    "Task just handed, result eventually. Missing all details. Better asked question now?"
+)
+
+
+@pytest.mark.regression
+class TestAStrayFragmentNeverBeatsADirective:
+    """Replay M2-09: the fragment "ly" went out as the reply beside the silence the model meant."""
+
+    @pytest.mark.parametrize("fragment", ["ly", " ly\n", "ly \n \n"])
+    def test_a_stray_fragment_beside_a_silence_does_not_replace_it(self, fragment: str) -> None:
+        text = f"{fragment}<SILENCE>brief set up</SILENCE>"
+
+        assert interpret_comms_output(text) == CommsDirective(
+            CommsDirectiveKind.SILENCE, "brief set up"
+        )
+
+    def test_a_short_cjk_reply_beside_a_directive_is_still_a_reply(self) -> None:
+        d = interpret_comms_output("\u597d\u7684 <SILENCE>x</SILENCE>")
+
+        assert d.kind == CommsDirectiveKind.REPLY
+
+    def test_long_prose_beside_a_directive_is_a_reply_whatever_it_says(self) -> None:
+        """Replay I2-04: prose that is really the model's analysis passes the general rule, so it is logged instead."""
+        d = interpret_comms_output(f"{I2_04_ANALYSIS}<SILENCE>handoff running</SILENCE>")
+
+        assert (d.kind, d.payload) == (CommsDirectiveKind.REPLY, I2_04_ANALYSIS)
+
+    def test_a_directive_beside_text_is_reported_as_one(self) -> None:
+        assert has_directive_beside_text(f"{I2_04_ANALYSIS}<SILENCE>x</SILENCE>")
+        assert not has_directive_beside_text("ly<SILENCE>x</SILENCE>")
+        assert not has_directive_beside_text(I2_04_ANALYSIS)
 
 
 class TestVisibleCommsText:

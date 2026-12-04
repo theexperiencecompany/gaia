@@ -12,13 +12,18 @@ module that consumes the "messages" stream without it.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+import json
 from typing import NamedTuple
 
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.core.comms_directive import has_directive_beside_text
+from app.constants.comms import RAW_OUTPUT_LOG_MAX_CHARS
+from app.constants.log_tags import LogTag
 from app.models.agent_models import StreamChunkMetadata
 from app.utils.message_breaks import append_message_bubble
+from shared.py.wide_events import log
 
 
 class MessageBoundaryEvent(BaseModel):
@@ -89,6 +94,8 @@ class HeldReplies:
     tool_call_ids: set[str] = field(default_factory=set)
     #: The message id each node run is streaming, to spot a retried model attempt.
     attempt_by_node_run: dict[str, str] = field(default_factory=dict)
+    #: Content blocks as the provider sent them, by message id, for the dropped-directive warning.
+    raw_content: dict[str, list[object]] = field(default_factory=dict)
 
     def hold(
         self, chunk: AIMessage, metadata: StreamChunkMetadata, *, reply_tier: bool = True
@@ -102,6 +109,9 @@ class HeldReplies:
             return HeldChunk(message_id, "")
         abandoned_id = self._retract_abandoned_attempt(message_id, metadata)
         self.texts[message_id] = self.texts.get(message_id, "") + text
+        self.raw_content.setdefault(message_id, []).extend(
+            [chunk.content] if isinstance(chunk.content, str) else chunk.content
+        )
         return HeldChunk(message_id, text, abandoned_id)
 
     def _retract_abandoned_attempt(
@@ -120,6 +130,7 @@ class HeldReplies:
         if previous is None or previous == message_id or previous not in self.texts:
             return None
         del self.texts[previous]
+        self.raw_content.pop(previous, None)
         return previous
 
     def mark_announced(self, message: AIMessage) -> None:
@@ -140,7 +151,15 @@ class HeldReplies:
             return complete_message, None, False
         boundary_id = boundary.id or ""
         held = self.texts.pop(boundary_id, "")
+        raw_content = self.raw_content.pop(boundary_id, [])
         discarded = boundary_id in self.tool_call_ids or announces_tool_call(boundary)
+        if held and not discarded and has_directive_beside_text(held):
+            log.warning(
+                f"{LogTag.AGENT} comms wrote a directive beside text; raw model output",
+                raw_output=json.dumps(raw_content, default=str, ensure_ascii=False)[
+                    :RAW_OUTPUT_LOG_MAX_CHARS
+                ],
+            )
         if held and not discarded:
             complete_message = append_message_bubble(complete_message, held)
         return complete_message, boundary_id, discarded

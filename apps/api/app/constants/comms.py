@@ -16,6 +16,9 @@ LEGACY_REACT_KEYWORD = "REACT"
 #: Names a model has written the reaction tag under (seen live); each is still a reaction.
 REACTION_TAG_ALIASES = frozenset({LEGACY_REACT_KEYWORD, "REACTION"})
 
+#: Longest raw model output a dropped-directive warning carries, in characters.
+RAW_OUTPUT_LOG_MAX_CHARS = 4000
+
 #: The directives as the prompts show them to comms.
 SILENCE_DIRECTIVE = f"<{SILENCE_TAG}>brief reason</{SILENCE_TAG}>"
 EMOJI_DIRECTIVE = f"<{EMOJI_TAG}>one emoji</{EMOJI_TAG}>"
