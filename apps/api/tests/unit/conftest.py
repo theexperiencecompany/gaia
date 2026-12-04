@@ -254,7 +254,7 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
-            "app.agents.tools.executor_tool.answer_in_chat",
+            "app.agents.tools.executor_tool.question_answered_in_chat",
             AsyncMock(return_value=None),
             create=True,
         ),

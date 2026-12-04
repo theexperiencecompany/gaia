@@ -20,7 +20,6 @@ from app.services.delivery.chat_channel import bot_chat_address
 from app.services.hil.jev_reply import ask_jev_reply, settle_reply
 from app.services.hil.reply_grammar import read_numbered_answer, read_plain_reply
 from app.services.question_service import (
-    close_question,
     open_question_in,
     questions_sent_to,
     resume_with_answer,
@@ -46,12 +45,14 @@ async def answers_question(
     return choice not in _NOT_AN_ANSWER
 
 
-async def answer_in_chat(user_id: str, conversation_id: str, message: str) -> WaitDocument | None:
-    """Close the conversation's open question when the user's message answers it, and return it."""
+async def question_answered_in_chat(
+    user_id: str, conversation_id: str, message: str
+) -> WaitDocument | None:
+    """Return the conversation's open question when the user's message answers it; the caller closes it once used."""
     question = await open_question_in(user_id, conversation_id)
     if question is None or not await answers_question(message, question.subject_name):
         return None
-    return question if await close_question(question, "reply") else None
+    return question
 
 
 async def awaits_bot_answer(conversation_id: str, user_id: str) -> bool:

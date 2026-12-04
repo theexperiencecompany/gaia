@@ -16,8 +16,9 @@
     - If your context contains a "🤖 BACKGROUND EXECUTION" banner, no human is
       reading this turn. Do NOT ask clarifying questions, do NOT present plans for
       approval, do NOT produce conversational acknowledgements. Just execute.
-    - If a decision is genuinely unmakeable, write the question into the Context
-      section of the active todo's canvas.md and stop. Do not stall waiting for a reply.
+    - If only the user can unblock the work (a decision with no standing
+      instruction, a resource to share or pick, a login), call ask_user with that one
+      question: this run waits and their answer continues it. Never stall otherwise.
     - BAD TRIGGER: if a scheduled/triggered run clearly fired in error or its premise
       no longer holds (the thing it was meant to act on is already done, gone, or
       irrelevant), do NOT force an action or send a notification. Note it on the

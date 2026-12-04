@@ -114,6 +114,30 @@ class TestAskUser:
         )
         seams.notify.assert_not_awaited()
 
+    @pytest.mark.parametrize("question", ["", "   \n "])
+    async def test_a_question_with_no_words_is_refused_before_anything_is_kept(
+        self, seams: SimpleNamespace, question: str
+    ) -> None:
+        asked = await _ask(question=question)
+
+        assert (asked.status, asked.content) == (
+            "error",
+            "Ask one concrete question; this one has no words.",
+        )
+        seams.ask.assert_not_awaited()
+
+    async def test_a_question_that_could_not_be_delivered_is_withdrawn_and_the_run_fails(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.notify.side_effect = RuntimeError("notifications down")
+        with (
+            patch("app.agents.tools.ask_user_tool.wait_repository.take", AsyncMock()) as withdrawn,
+            pytest.raises(RuntimeError, match="notifications down"),
+        ):
+            await _ask(question="Which database?")
+
+        withdrawn.assert_awaited_once_with(KEPT)
+
 
 class TestAsksUser:
     def test_a_turn_that_asks_ends_the_run(self) -> None:

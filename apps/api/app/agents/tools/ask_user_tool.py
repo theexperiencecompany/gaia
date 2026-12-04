@@ -10,11 +10,12 @@ from typing import Annotated
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
+from app.db.repositories.waits import wait_repository
 from app.models.agent_config import get_user_id, read_agent_configurable
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question
@@ -25,16 +26,15 @@ from app.utils.agent_utils import ToolCallView
 class AskUserArgs(BaseModel):
     """The question ask_user puts to the user, as the model sent it."""
 
-    question: str = Field(min_length=1)
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     choices: list[str] | None = None
 
     @property
     def worded(self) -> str:
         """The question as the user reads it, its choices after it."""
-        question = self.question.strip()
         if not self.choices:
-            return question
-        return f"{question} ({' / '.join(choice.strip() for choice in self.choices)})"
+            return self.question
+        return f"{self.question} ({' / '.join(choice.strip() for choice in self.choices)})"
 
 
 @tool(
@@ -64,7 +64,10 @@ async def ask_user(
         "connecting it continues the run with no message needed.",
     ] = None,
 ) -> str:
-    args = AskUserArgs(question=question, choices=choices)
+    try:
+        args = AskUserArgs(question=question, choices=choices)
+    except ValidationError as e:
+        raise ToolException("Ask one concrete question; this one has no words.") from e
     integration = None
     if resume_when_connected is not None:
         integration = get_integration_by_id(resume_when_connected.lower())
@@ -85,7 +88,12 @@ async def ask_user(
         await wait_for_user(
             run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
         )
-    await notify_question_pending(asked, tool_call_id)
+    try:
+        await notify_question_pending(asked, tool_call_id)
+    except Exception:
+        # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
+        await wait_repository.take(asked)
+        raise
     return args.worded
 
 

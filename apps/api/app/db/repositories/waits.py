@@ -115,10 +115,16 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
             {"$set": {"claimed_by": job_id, "claimed_at": now}},
         )
 
-    async def take(self, wait_id: str, *, user_id: str) -> WaitDocument | None:
-        """Remove the live wait and return it; None when another taker or its expiry came first."""
+    async def take(self, wait: WaitDocument) -> WaitDocument | None:
+        """Remove this ask of the wait while live and return it; None when another taker, its expiry or a newer ask came first."""
         raw = await self._raw_collection().find_one_and_delete(
-            {**self._identity_filter(wait_id), "user_id": user_id, "$or": _live_by_condition()}
+            {
+                **self._identity_filter(wait.id),
+                "user_id": wait.user_id,
+                # A repeat ask refreshes created_at; taking the older one must leave it.
+                "created_at": wait.created_at,
+                "$or": _live_by_condition(),
+            }
         )
         return None if raw is None else self._to_model(raw)
 

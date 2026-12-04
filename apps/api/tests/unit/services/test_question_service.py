@@ -125,7 +125,7 @@ class TestClosing:
         ):
             assert await close_question(asked, "event") is True
 
-        take.assert_awaited_once_with("w1", user_id=USER)
+        take.assert_awaited_once_with(asked)
         capture.assert_called_once_with(
             UserId(USER), QuestionAnswered(via="event", waiter="todo", waited_minutes=120)
         )

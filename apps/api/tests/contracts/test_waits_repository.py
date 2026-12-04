@@ -303,12 +303,23 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         await _ask(repo)
         [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
 
-        first, second = await asyncio.gather(
-            repo.take(asked.id, user_id=USER), repo.take(asked.id, user_id=USER)
-        )
+        first, second = await asyncio.gather(repo.take(asked), repo.take(asked))
 
         assert [taken is not None for taken in (first, second)].count(True) == 1
         assert await repo.find_met(USER, QUESTION, "todo-chat") == []
+
+    async def test_taking_an_older_ask_leaves_the_newer_one_open(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _asked_ago(raw_collection, timedelta(minutes=5))
+        [older] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+        await _ask(repo)
+
+        assert await repo.take(older) is None
+        [newer] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+        assert newer.id == older.id and newer.created_at > older.created_at
+        assert await repo.take(newer) == newer
 
     async def test_an_expired_question_or_another_users_take_gets_nothing(
         self, repo: WaitsRepository, raw_collection: WaitsCollection
@@ -316,9 +327,9 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         await _ask(repo)
         [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
 
-        assert await repo.take(asked.id, user_id=OTHER) is None
+        assert await repo.take(asked.model_copy(update={"user_id": OTHER})) is None
         await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
-        assert await repo.take(asked.id, user_id=USER) is None
+        assert await repo.take(asked) is None
 
     async def test_deleting_the_chat_drops_its_questions_and_nothing_else(
         self, repo: WaitsRepository, raw_collection: WaitsCollection

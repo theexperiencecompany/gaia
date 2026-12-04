@@ -101,7 +101,7 @@ async def take_question_of(
 
 async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
     """Close this question once; False when its answer, or its expiry, came first."""
-    closed = await wait_repository.take(question.id, user_id=question.user_id)
+    closed = await wait_repository.take(question)
     if closed is None:
         return False
     waited = datetime.now(UTC) - closed.created_at

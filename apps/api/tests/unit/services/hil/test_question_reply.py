@@ -16,10 +16,10 @@ from app.models.message_models import MessageDict
 from app.models.wait_models import WaitDocument
 from app.services.hil.question_reply import (
     answer_from_bot_reply,
-    answer_in_chat,
     answers_question,
     awaits_bot_answer,
     confirms_irreversible,
+    question_answered_in_chat,
 )
 
 MODULE = "app.services.hil.question_reply"
@@ -116,33 +116,31 @@ class TestInChat:
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=_question())),
             patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.UNRELATED)),
-            patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed,
         ):
-            answered = await answer_in_chat(USER, "chat-todo-1", "what's the weather tomorrow?")
+            answered = await question_answered_in_chat(
+                USER, "chat-todo-1", "what's the weather tomorrow?"
+            )
 
         assert answered is None
-        closed.assert_not_awaited()
 
-    async def test_a_real_answer_closes_the_question(self) -> None:
+    async def test_a_real_answer_names_the_question_it_answers(self) -> None:
         asked = _question()
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=asked)) as opened,
             patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.AMEND)) as classifier,
-            patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed,
         ):
-            answered = await answer_in_chat(USER, "chat-todo-1", "the tasks one")
+            answered = await question_answered_in_chat(USER, "chat-todo-1", "the tasks one")
 
         assert answered is asked
         assert classifier.await_args.args[1] == {1: "Answer GAIA's question: Which database?"}
         opened.assert_awaited_once_with(USER, "chat-todo-1")
-        closed.assert_awaited_once_with(asked, "reply")
 
     async def test_with_no_question_open_nothing_is_read(self) -> None:
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=None)),
             patch(f"{MODULE}.ask_jev_reply", AsyncMock()) as classifier,
         ):
-            assert await answer_in_chat(USER, "chat", "the tasks one") is None
+            assert await question_answered_in_chat(USER, "chat", "the tasks one") is None
 
         classifier.assert_not_awaited()
 

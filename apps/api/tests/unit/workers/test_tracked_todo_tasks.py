@@ -541,6 +541,30 @@ class TestExecuteTrackedTodoLock:
 
         pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
 
+    async def test_an_answer_drained_behind_another_event_still_continues_the_run_that_asked(
+        self,
+    ):
+        """The answer can be buffered behind an earlier event while a run held the lock."""
+        inner = AsyncMock(return_value="success:todo-1")
+        answer = _answered()
+        later = _GMAIL_ORIGIN.model_copy(update={"subscription_id": "sub-later"})
+        with (
+            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=_pool())),
+            patch(
+                f"{MODULE}._take_trigger_events",
+                AsyncMock(return_value=[_GMAIL_ORIGIN, answer, later]),
+            ),
+            patch(f"{MODULE}._execute_todo_with_retry", inner),
+            patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)) as held,
+        ):
+            await execute_tracked_todo({}, "todo-1", _GMAIL_ORIGIN, trigger_window=None)
+
+        inner.assert_awaited_once_with("todo-1", answer)
+        assert [c.args for c in held.await_args_list] == [
+            ("todo-1", _GMAIL_ORIGIN),
+            ("todo-1", later),
+        ]
+
     async def test_an_unparseable_stamp_runs_ungated_and_is_logged_against_its_todo(
         self, fake_redis
     ):
@@ -1634,6 +1658,8 @@ class TestATodoWaitingOnItsQuestion:
             "'Share the Hospitality Program Tasks database with GAIA?'",
         ) in _recorded(activity)
 
+    # A cron recurrence counts from now, not from the anchor: the clock is pinned past the anchor.
+    @time_machine.travel(datetime(2026, 12, 4, 5, 0, tzinfo=UTC), tick=False)
     async def test_a_held_fire_moves_to_the_next_occurrence_on_the_owners_clock(self, activity):
         anchor = datetime(2026, 12, 4, 4, 5, tzinfo=UTC)  # 09:35 in Kolkata, a Friday
 

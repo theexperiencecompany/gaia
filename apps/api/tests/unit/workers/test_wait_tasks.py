@@ -128,9 +128,8 @@ class TestResumeWaiter:
         await resume_waiter(CTX, USER, "w1")
 
         seams.open_question.assert_awaited_once_with(USER, WaiterKind.TODO, "todo-1")
-        question, entry, via = seams.answer.await_args.args
-        assert (question, via) == (asked, "event")
-        assert entry.startswith("The user just connected Gmail.")
+        # Only what the user did: the fresh wake's read-only rule would contradict "carry on".
+        seams.answer.assert_awaited_once_with(asked, "The user just connected Gmail.", "event")
         seams.enqueue.assert_not_awaited()
         seams.settle.assert_awaited_once()
 

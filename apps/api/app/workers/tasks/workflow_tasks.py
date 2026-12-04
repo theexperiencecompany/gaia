@@ -1678,18 +1678,14 @@ async def _retire_ownerless_workflow(workflow: Workflow, workflow_id: str) -> st
     return f"Workflow {workflow_id} retired: its owner is not a user"
 
 
-async def _skip_asking_fire(
-    workflow: Workflow, workflow_id: str, trigger_type: str, *, answers: bool
-) -> str | None:
+async def _skip_asking_fire(workflow: Workflow, workflow_id: str, trigger_type: str) -> str | None:
     """Skip a scheduled fire while the workflow's last run waits on the user's answer, or None.
 
-    Any other fire (the event the question waited on, a run the user started) closes the
-    question and runs: it is the answer, or a new run that replaces the one that asked.
+    Any other fire (the event the question waited on, a run the user started) runs and, once
+    it can start, closes the question: it is the answer, or a new run that replaces the one
+    that asked.
     """
     if trigger_type != TriggerType.SCHEDULE.value:
-        await take_question_of(
-            workflow.user_id, WaiterKind.WORKFLOW, workflow_id, "event" if answers else "new_run"
-        )
         return None
     question = await open_question_of(workflow.user_id, WaiterKind.WORKFLOW, workflow_id)
     if question is None:
@@ -1859,9 +1855,7 @@ async def _execute_workflow_fire(workflow_id: str, context: dict[str, object] | 
             or await _admit_fire(
                 workflow, workflow_id, trigger_type, stamp.scheduled_for, actual_fire_utc
             )
-            or await _skip_asking_fire(
-                workflow, workflow_id, trigger_type, answers=stamp.wait_met is not None
-            )
+            or await _skip_asking_fire(workflow, workflow_id, trigger_type)
         )
         if skipped:
             return skipped
@@ -1883,6 +1877,14 @@ async def _execute_workflow_fire(workflow_id: str, context: dict[str, object] | 
         context, skip_reason = await _drain_trigger_events(batch_key, context, workflow_id)
         if skip_reason:
             return skip_reason
+        # Past every gate, so a refused fire leaves the question for a later one to answer. A
+        # scheduled fire gets here only with none open (_skip_asking_fire), so it closes nothing.
+        await take_question_of(
+            workflow.user_id,
+            WaiterKind.WORKFLOW,
+            workflow_id,
+            "event" if stamp.wait_met is not None else "new_run",
+        )
 
         # Create execution record at start (before running, so the failure
         # handler below can reference it).

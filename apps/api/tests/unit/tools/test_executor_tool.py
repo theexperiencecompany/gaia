@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 import json
 import re
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import fakeredis.aioredis
@@ -313,16 +313,21 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     """Stand in for the waits store: each conversation's open question, taken once."""
     questions: dict[str, WaitDocument] = {}
 
-    async def answer_in_chat(
+    async def question_answered_in_chat(
         user_id: str, conversation_id: str, message: str
     ) -> WaitDocument | None:
         # Only the conversation's own user can answer its question, and only with a message.
         asked = questions.get(conversation_id)
         if asked is None or asked.user_id != user_id or not message:
             return None
-        return questions.pop(conversation_id)
+        return asked
 
-    monkeypatch.setattr(executor_tool, "answer_in_chat", answer_in_chat)
+    async def close_question(question: WaitDocument, via: str) -> bool:
+        assert via == "reply"
+        return questions.pop(question.subject_id, None) is not None
+
+    monkeypatch.setattr(executor_tool, "question_answered_in_chat", question_answered_in_chat)
+    monkeypatch.setattr(executor_tool, "close_question", close_question)
     return questions
 
 
@@ -485,6 +490,28 @@ class TestIrreversibleApprovalNeedsAnAsk:
 
         assert IRREVERSIBLE_APPROVED_BRIEF in first
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
+
+    @pytest.mark.parametrize(
+        "dispatched",
+        [AsyncMock(side_effect=RuntimeError("redis down")), AsyncMock(return_value=None)],
+        ids=["failed", "stopped"],
+    )
+    async def test_an_answer_no_run_took_leaves_the_question_open(
+        self,
+        fake_redis: AsyncRedisCommands,
+        open_questions: dict[str, WaitDocument],
+        dispatched: AsyncMock,
+    ) -> None:
+        open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
+        if dispatched.side_effect is None:
+            dispatched.return_value = executor_tool._NOT_STARTED_STOPPED
+
+        with patch.object(executor_tool, "_dispatch_executor", dispatched):
+            await call_executor_with(
+                config=await turn_config(user_request="tuesday please"), task="book it"
+            )
+
+        assert CONVERSATION_ID in open_questions
 
     async def test_a_dispatch_with_no_user_message_answers_nothing(
         self,

@@ -51,7 +51,8 @@ from app.services.conversation.work_log import (
     record_gaia_stop,
     record_work_started,
 )
-from app.services.hil.question_reply import answer_in_chat, confirms_irreversible
+from app.services.hil.question_reply import confirms_irreversible, question_answered_in_chat
+from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
@@ -207,7 +208,7 @@ async def call_executor(
     # The user's own message answers the question the conversation's work waits on only when it
     # really answers it; any other message is a new request and the question stays open.
     said = base_configurable.get("user_request") or ""
-    question = await answer_in_chat(user_id, conversation_id, said) if said else None
+    question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
     confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
     composed_task = compose_executor_brief(
@@ -242,6 +243,9 @@ async def call_executor(
         return f"Error starting task: {e!s}"
     if dispatched != _NOT_STARTED_STOPPED:
         close(config, Closing.HANDED, for_messages)
+        # Answered only once the answer reached a run; a dispatch that failed leaves it open.
+        if question is not None:
+            await close_question(question, "reply")
     return dispatched
 
 

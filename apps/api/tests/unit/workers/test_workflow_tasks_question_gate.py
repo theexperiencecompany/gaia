@@ -34,14 +34,18 @@ def _workflow() -> MagicMock:
 
 
 async def _fire(
-    context: dict[str, Any], *, rearm_error: Exception | None = None
+    context: dict[str, Any],
+    *,
+    rearm_error: Exception | None = None,
+    budget_error: Exception | None = None,
 ) -> tuple[str, MagicMock, AsyncMock, AsyncMock, AsyncMock]:
     onboarded = UserDocument.model_validate({"onboarding": {"completed": True}})
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=onboarded)),
         patch(f"{MODULE}.pause_workflow_before_fire", AsyncMock(return_value=[])),
-        patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
+        patch(f"{MODULE}.enforce_cost_budget", AsyncMock(side_effect=budget_error)),
+        patch(f"{MODULE}._record_run_failure", AsyncMock(return_value="failed")),
         patch(f"{MODULE}.create_execution", AsyncMock()) as create,
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(return_value=("conv-1", []))) as run,
         patch(f"{MODULE}.complete_execution", AsyncMock()),
@@ -83,6 +87,16 @@ class TestAWorkflowWaitingOnItsQuestion:
 
         take.assert_awaited_once_with(USER_ID, WaiterKind.WORKFLOW, "wf-1", "new_run")
         run.assert_awaited_once()
+
+    async def test_a_run_the_user_starts_that_cannot_run_leaves_the_question_open(self) -> None:
+        """A refused fire closed the question with no run to answer it, so nothing ever did."""
+        result, _scheduler, run, take, _opened = await _fire(
+            {"trigger_type": "manual"}, budget_error=RuntimeError("daily budget spent")
+        )
+
+        assert result == "failed"
+        run.assert_not_awaited()
+        take.assert_not_awaited()
 
     async def test_a_held_fire_whose_rearm_fails_still_skips_and_names_its_workflow(self) -> None:
         with patch(f"{MODULE}.log") as log:

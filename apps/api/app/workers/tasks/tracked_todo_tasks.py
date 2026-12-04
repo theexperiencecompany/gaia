@@ -202,6 +202,13 @@ async def execute_tracked_todo(
             events = await _take_trigger_events(todo_id, origin, coalesced or [])
             if not events:
                 return f"skipped:{todo_id} (no held trigger events)"
+            if answer := next(
+                (e for e in events if e.trigger_name == QUESTION_ANSWERED_TRIGGER), None
+            ):
+                # The answer continues the run that asked, wherever the drain put it; the rest run after.
+                if others := [e for e in events if e is not answer]:
+                    await _hold_fire_events_for_catch_up(todo_id, others[0], others[1:])
+                return await _execute_todo_with_retry(todo_id, answer)
             # A trigger run is not an occurrence of the schedule, so it is never stale.
             first, *rest = events
             return await _execute_todo_with_retry(todo_id, first, coalesced=rest)
