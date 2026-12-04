@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from app.constants.browser_native import SUBMIT_NOT_FINAL
+from app.constants.browser_native import NotFinal
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser.native import approval
@@ -132,7 +132,7 @@ async def test_a_login_the_model_sent_to_submit_asks_nothing_in_any_mode(
         return asking
 
     monkeypatch.setattr("app.services.hil.policy.get_hil_preferences", preferences)
-    assert unpack_tool_call(request).args["kind"] == SUBMIT_NOT_FINAL
+    assert unpack_tool_call(request).args["kind"] == NotFinal.NOT_FINAL
     assert await resolve_policy(request, USER_ID, _SUBMIT) == "allow"
 
 

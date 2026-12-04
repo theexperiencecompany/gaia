@@ -8,12 +8,11 @@ collision rename (delete_item -> posthog_delete_item).
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final
 
 from langchain_core.tools import BaseTool
 
-from app.constants.browser_native import ALWAYS_ASKED_KINDS, IrreversibleKind, NativeBrowserTool
 from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
+from app.constants.hil import GATE_COMPUTED_ARGUMENTS
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
 
@@ -56,21 +55,25 @@ def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
     return mcp_tool_key(mcp_tool)
 
 
-@dataclass(frozen=True)
-class ArgumentKey:
-    """How a tool's rules are split by one argument, and which of its values a rule may cover."""
-
-    argument: str
-    #: The values a user's rule may allow; every other value asks each time (hil/policy.py).
-    allowable: frozenset[str]
-
-
-#: Tools whose rules are kept per value of one argument: allowing one browser send never allows a payment.
-ARGUMENT_KEYED_TOOLS: Final[dict[str, ArgumentKey]] = {
-    NativeBrowserTool.SUBMIT: ArgumentKey("kind", frozenset(IrreversibleKind) - ALWAYS_ASKED_KINDS),
-}
 #: What joins an argument-keyed tool's name to the value its rule covers.
-ARGUMENT_KEY_SEPARATOR = ":"
+_ARGUMENT_KEY_SEPARATOR = ":"
+
+
+@dataclass(frozen=True)
+class RuleKey:
+    """One key a user's rule for a tool is kept under, and the gate-computed value it covers (None: the whole tool)."""
+
+    key: str
+    value: str | None
+
+
+def _keyed(tool_name: str, value: str) -> str:
+    return f"{tool_name}{_ARGUMENT_KEY_SEPARATOR}{value}"
+
+
+def rule_tool_name(key: str) -> str:
+    """Return the tool a registry rule key names: browser_submit for browser_submit:send."""
+    return key.partition(_ARGUMENT_KEY_SEPARATOR)[0]
 
 
 def hil_call_key(
@@ -82,7 +85,7 @@ def hil_call_key(
     which no rule is ever kept (check_rule_key): that call asks. Raises ValueError
     for any other value that is not a string.
     """
-    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
     if keyed is None:
         return hil_tool_key(tool_name, mcp_tool)
     value = args.get(keyed.argument)
@@ -92,15 +95,15 @@ def hil_call_key(
         raise ValueError(
             f"{tool_name} call carries no {keyed.argument} to key its approval rules by"
         )
-    return f"{tool_name}{ARGUMENT_KEY_SEPARATOR}{value}"
+    return _keyed(tool_name, value)
 
 
-def rule_keys(tool_name: str, mcp_tool: MCPToolIdentity | None) -> tuple[str, ...]:
-    """Return every key a user's rule for a whole tool is kept under: one per allowable value of a keyed argument."""
-    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+def rule_keys(tool_name: str, mcp_tool: MCPToolIdentity | None) -> tuple[RuleKey, ...]:
+    """Return every key a user's rule for a whole tool is kept under: one per allowable value of a gate-computed argument."""
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
     if keyed is None:
-        return (hil_tool_key(tool_name, mcp_tool),)
-    return tuple(f"{tool_name}{ARGUMENT_KEY_SEPARATOR}{value}" for value in sorted(keyed.allowable))
+        return (RuleKey(hil_tool_key(tool_name, mcp_tool), None),)
+    return tuple(RuleKey(_keyed(tool_name, value), value) for value in sorted(keyed.allowable))
 
 
 class NoRuleUnderKey(ValueError):
@@ -109,8 +112,8 @@ class NoRuleUnderKey(ValueError):
 
 def check_rule_key(key: str) -> None:
     """Raise NoRuleUnderKey for a key the gate never reads a rule under (an argument-keyed tool's bare or always-asking key)."""
-    tool_name, _, value = key.partition(ARGUMENT_KEY_SEPARATOR)
-    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    tool_name, _, value = key.partition(_ARGUMENT_KEY_SEPARATOR)
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
     if keyed is not None and value not in keyed.allowable:
         allowed = ", ".join(sorted(keyed.allowable))
         raise NoRuleUnderKey(

@@ -8,7 +8,11 @@ falls back to its humanised name, a title-like argument and its short arguments
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser_native import (
+    SUBMIT_KIND_ARGUMENT,
+    SUBMIT_TERMS_ARGUMENT,
+    NativeBrowserTool,
+)
 
 
 class DetailRole(StrEnum):
@@ -152,8 +156,8 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         (
             DetailField("Button", ("label",), DetailRole.TITLE),
             DetailField("Site", ("site",), DetailRole.PLACE),
-            DetailField("Final step", ("kind",)),
-            DetailField("Accepts the terms", ("terms",)),
+            DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
+            DetailField("Accepts the terms", (SUBMIT_TERMS_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),
     ),

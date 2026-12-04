@@ -17,8 +17,7 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
-from app.constants.browser_native import ALWAYS_ASKED_KINDS, SUBMIT_NOT_FINAL, NativeBrowserTool
-from app.constants.hil import ALWAYS_ASK_TOOLS
+from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
@@ -40,15 +39,18 @@ class _AnyValue(enum.Enum):
 ANY_VALUE: Final = _AnyValue.SENTINEL
 
 # A hit on every listed (arg -> value, or any of a frozenset) pair forces the ask: a disconnect,
-# an arbitrary MCP server_url, a browser payment or delete, or a click whose kind was unread (None).
+# an arbitrary MCP server_url, or a gate-computed value that always asks or was unread (None).
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
     "connect_integration": {"server_url": ANY_VALUE},
-    NativeBrowserTool.SUBMIT: {"kind": frozenset({*ALWAYS_ASKED_KINDS, None})},
+    **{
+        tool: {spec.argument: frozenset({*spec.always_asked, None})}
+        for tool, spec in GATE_COMPUTED_ARGUMENTS.items()
+    },
 }
 # The same match clears the call in every mode: a browser click the rules call harmless asks nothing.
 ARGUMENT_CLEARED_TOOLS: dict[str, dict[str, object]] = {
-    NativeBrowserTool.SUBMIT: {"kind": SUBMIT_NOT_FINAL},
+    tool: {spec.argument: spec.cleared_by} for tool, spec in GATE_COMPUTED_ARGUMENTS.items()
 }
 
 

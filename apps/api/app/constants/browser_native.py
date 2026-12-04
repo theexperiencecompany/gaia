@@ -27,8 +27,20 @@ class IrreversibleKind(StrEnum):
     DELETE = "delete"
 
 
-#: The kind the gate stamps on a browser_submit whose element the rules call harmless: nothing to approve.
-SUBMIT_NOT_FINAL = "not_final"
+class NotFinal(StrEnum):
+    """The kind the gate stamps on a browser_submit whose element the rules call harmless: nothing to approve."""
+
+    NOT_FINAL = "not_final"
+
+
+#: browser_submit's kind as the approval gate stamps it: what the click commits, or not final.
+SubmitKind = IrreversibleKind | NotFinal
+#: The browser_submit arguments the gate stamps: the final kind of the element it clicks, the terms it accepts.
+SUBMIT_KIND_ARGUMENT = "kind"
+SUBMIT_TERMS_ARGUMENT = "terms"
+#: The host context and the page state (URL, digest of field values) the user was asked on.
+SUBMIT_SESSION_ARGUMENT = "session"
+SUBMIT_FORM_ARGUMENT = "form"
 #: The final steps no "always allow" waives: browser_submit asks before each one (hil/policy.py).
 ALWAYS_ASKED_KINDS: frozenset[IrreversibleKind] = frozenset(
     {IrreversibleKind.PAY, IrreversibleKind.DELETE}
