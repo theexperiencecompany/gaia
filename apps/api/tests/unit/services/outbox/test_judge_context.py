@@ -13,7 +13,6 @@ import pytest
 
 from app.constants.agents import OutcomeState
 from app.constants.attention_profile import DEFAULT_ATTENTION_PROFILE
-from app.constants.outbox_attention import DEFAULT_UNSOLICITED_BUDGET
 from app.constants.outbox_judge import (
     JUDGE_BATCH_MAX,
     JUDGE_CALENDAR_EVENTS_MAX,
@@ -264,11 +263,18 @@ async def test_the_users_clock_comes_from_their_timezone_and_quiet_hours() -> No
 
     assert state["user"]["timezone"] == "Asia/Kolkata"
     assert (state["user"]["usual_wake"], state["user"]["usual_sleep"]) == ("07:00", "23:00")
-    assert state["attention_settings"] == {
-        "quiet_hours": "23:00-07:00",
-        "unsolicited_budget_per_day": DEFAULT_UNSOLICITED_BUDGET,
-        "rules": [],
-    }
+
+
+async def test_the_judge_is_shown_the_users_rules_and_never_the_rails_settings() -> None:
+    """Regression: a Judge shown quiet hours held an item for a bad moment that outlived them."""
+    settings = AttentionSettings(dnd_until=NOW + timedelta(hours=2), rules=["No news on Sundays"])
+    with _world():
+        with patch(
+            f"{MODULE}.attention_settings_repository.read", AsyncMock(return_value=settings)
+        ):
+            state = await _build()
+
+    assert state["attention_settings"] == {"rules": ["No news on Sundays"]}
 
 
 async def test_the_attention_profile_is_read_for_the_user() -> None:

@@ -57,9 +57,7 @@ def _context(runs: list[RunView] | None = None) -> JudgeContext:
         told_facts=[],
         memory=[],
         calendar=None,
-        attention_settings=SettingsView(
-            quiet_hours="22:00-08:00", unsolicited_budget_per_day=6, rules=[]
-        ),
+        attention_settings=SettingsView(rules=[]),
         presence=PresenceView(last_active_surface=None, last_active_at=None, active_surfaces={}),
         upcoming_runs=runs or [],
         held_items=[],

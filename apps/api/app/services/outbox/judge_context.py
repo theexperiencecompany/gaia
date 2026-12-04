@@ -395,14 +395,8 @@ def _pending_asks(todos: list[TodoDocument]) -> list[PendingAskView]:
     ]
 
 
-def _settings_view(quiet: QuietHours, settings: AttentionSettings) -> SettingsView:
-    hours = f"{quiet.start_hour:02d}:00-{quiet.end_hour:02d}:00" if quiet.enabled else "off"
-    return SettingsView(
-        quiet_hours=hours,
-        unsolicited_budget_per_day=settings.max_unsolicited_per_day,
-        dnd_until=settings.dnd_until,
-        rules=settings.rules,
-    )
+def _settings_view(settings: AttentionSettings) -> SettingsView:
+    return SettingsView(rules=settings.rules)
 
 
 async def build_judge_context(
@@ -463,7 +457,7 @@ async def build_judge_context(
         told_facts=_told_fact_views(told_facts),
         memory=memories,
         calendar=calendar,
-        attention_settings=_settings_view(quiet, settings),
+        attention_settings=_settings_view(settings),
         presence=_presence_view(presence),
         upcoming_runs=runs,
         held_items=held,

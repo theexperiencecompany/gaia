@@ -108,7 +108,9 @@ class ReasoningAnswer(BaseModel):
     deadline: Deadline
     relevance: Relevance
     sensitivity: Sensitivity
-    moment: Moment
+    moment: Moment = Field(
+        description="Situational only (grief, a meeting, driving). Never the hour of day: the Rails own quiet hours, do-not-disturb and the budget."
+    )
     authenticity: Authenticity
     worth_telling: YesNo
     within_minutes: YesNo

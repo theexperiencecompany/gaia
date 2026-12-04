@@ -77,9 +77,8 @@ class CalendarEventView(_View):
 
 
 class SettingsView(_View):
-    quiet_hours: str
-    unsolicited_budget_per_day: int
-    dnd_until: datetime | None = None
+    """The user's own rules; quiet hours, do-not-disturb and the daily budget are the Rails', never shown."""
+
     rules: list[str]
 
 

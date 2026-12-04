@@ -83,6 +83,7 @@ from app.services.outbox.judge_context_models import RunView
 from app.services.outbox.judge_models import (
     Deadline,
     JudgePass,
+    JudgeVerdict,
     Moment,
     ReasoningAnswer,
     Relevance,
@@ -1717,6 +1718,30 @@ async def test_b2_an_update_in_quiet_hours_is_held_and_told_after_they_end(
     assert await _states(tl) == {"run-1": ItemState.SENT}
     [message] = await tl.ledger()
     assert message.sent_at == tl.clock.current
+
+
+async def test_an_item_judged_across_the_end_of_quiet_hours_is_told_at_once_not_held_again(
+    tl: OutboxTimeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a Judge that started in quiet hours and cited them held the item 20 minutes past their end."""
+    quiet_ends = 23 * 60
+    judge = tl.judge
+
+    async def judged_as_quiet_hours_end(report: OutboxReport) -> JudgeVerdict | None:
+        await tl.at(quiet_ends + 0.5)
+        return await judge(report)
+
+    monkeypatch.setattr("app.services.outbox.intake.judge_report", judged_as_quiet_hours_end)
+    judge.verdicts["run-1"] = verdict(urgency=UrgencyClass.ROUTINE, moment=Moment.OK)
+
+    await tl.at(quiet_ends - 5)
+    await tl.submit(_routine("run-1", "todo-1", quiet_ends - 5))
+    await tl.drain()
+    await tl.at(quiet_ends - 4)
+    await tl.drain()
+
+    assert tl.sinks.held == []
+    assert await _states(tl) == {"run-1": ItemState.SENT}
 
 
 async def test_a16_an_answer_that_lands_at_2am_for_a_user_who_is_away_is_the_first_message_of_the_morning(
