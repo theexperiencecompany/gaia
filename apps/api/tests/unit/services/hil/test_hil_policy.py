@@ -691,6 +691,56 @@ class TestAlwaysGate:
             assert await has_pausing_sibling(request, USER_ID, "call-1") is True
 
 
+class TestUserWordsGroundedTools:
+    """update_user_instructions is forced-ask, but the user's own words can authorize it."""
+
+    TOOL = "update_user_instructions"
+
+    def registry(self, name: str):
+        return AsyncMock(
+            return_value=SimpleNamespace(
+                get_tool_meta=lambda tool: SimpleNamespace(always_gate=tool == name)
+            )
+        )
+
+    @pytest.mark.parametrize("mode", ["auto", "always_allow"])
+    async def test_the_intent_judge_decides_instead_of_a_blanket_ask(self, mode: str) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=self.registry(self.TOOL)),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs(mode))),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, self.TOOL) == "auto"
+
+    async def test_always_ask_mode_still_asks(self) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=self.registry(self.TOOL)),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_ask"))),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, self.TOOL) == "ask"
+
+    async def test_an_unreadable_preference_store_still_asks(self) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=self.registry(self.TOOL)),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(side_effect=RuntimeError("down"))),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, self.TOOL) == "ask"
+
+    async def test_other_forced_ask_tools_are_never_judged(self) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=self.registry("update_preferences")),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, "update_preferences") == "ask"
+
+    async def test_a_subagents_integration_instructions_are_never_judged(self) -> None:
+        name = "update_integration_instructions"
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=self.registry(name)),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, name) == "ask"
+
+
 class TestArgumentGate:
     """manage_linked_account: disconnect confirms; generate_link does not."""
 

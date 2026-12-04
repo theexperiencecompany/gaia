@@ -43,6 +43,12 @@ ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
 }
 
 
+# Forced-ask tools whose risk is untrusted text reaching them: the judge's quote-grounding
+# lets the user's own words authorize the save, anything else still asks. A subagent's
+# update_integration_instructions mines untrusted data and has no user words, so it stays out.
+USER_WORDS_GROUNDED_TOOLS: frozenset[str] = frozenset({"update_user_instructions"})
+
+
 async def _stamp_registry() -> ToolRegistry | None:
     """Return the registry the forced-ask stamp is read from, or None when unreachable.
 
@@ -138,6 +144,11 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     """
     call = unpack_tool_call(request)
     if await asks_every_time(tool_name, call.args):
+        if (
+            tool_name in USER_WORDS_GROUNDED_TOOLS
+            and (await _preferences(user_id)).mode != "always_ask"
+        ):
+            return "auto"
         return "ask"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow":
