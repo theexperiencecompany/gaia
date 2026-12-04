@@ -29,6 +29,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.conversations import CONVERSATION_ID
 from app.models.device_token_models import PlatformType
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase
@@ -132,9 +133,15 @@ class UserOnboardingRow(Base):
         server_default="[]",
         comment="The clarifying questions' answers as asked, read whole",
     )
-    first_message_conversation_id: Mapped[str | None] = mapped_column(Text)
-    getting_started_conversation_id: Mapped[str | None] = mapped_column(Text)
-    holo_conversation_id: Mapped[str | None] = mapped_column(Text)
+    first_message_conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
+    )
+    getting_started_conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
+    )
+    holo_conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
+    )
     starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
     starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     first_message: Mapped[str | None] = mapped_column(Text)
@@ -278,7 +285,6 @@ class PendingPlatformRegistrationRow(Base):
 
     __table_args__ = (
         object_id(),
-        one_of("platform", members(Platform)),
         UniqueConstraint("platform", "platform_user_id"),
         Index("ix_pending_platform_registrations_user_id_platform", "user_id", "platform"),
         Index("ix_pending_platform_registrations_created_at", "created_at"),
