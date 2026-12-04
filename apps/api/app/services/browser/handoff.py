@@ -24,7 +24,6 @@ from app.constants.browser import (
     HandoffStatus,
     SensitiveCategory,
 )
-from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.chat_models import SourceCategory
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.cards import show_handoff
@@ -36,6 +35,7 @@ from app.services.browser.handoff_notify import (
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff, UserStep
+from app.services.conversation.bot_followers import followed_session
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.delivery.unwatched import unwatched_chat
 
@@ -98,7 +98,8 @@ async def _asked_in(owner: BrowserOwner, reach: ChatChannel | None) -> AskedIn |
         return AskedIn.UNWATCHED
     if owner.source is None or SourceCategory.from_source(owner.source) is not SourceCategory.BOT:
         return None
-    session = await bot_session_repository.get_by_conversation_id(owner.conversation_id)
+    session = await followed_session(owner.conversation_id)
+    # No session follows it: unwatched_chat reached the user instead, or nothing can.
     if session is None:
-        raise RuntimeError(f"Bot conversation {owner.conversation_id} has no bot session.")
+        return None
     return AskedIn.GROUP if session.in_group else AskedIn.DM

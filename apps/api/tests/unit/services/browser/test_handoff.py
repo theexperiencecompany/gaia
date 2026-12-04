@@ -403,12 +403,33 @@ async def test_a_take_over_names_the_run_that_asked_as_the_one_that_met_the_step
     assert (saved.user_step.url, saved.user_step.met_by) == ("https://accounts.test/login", "run-1")
 
 
-async def test_a_bot_chats_kind_is_read_off_its_own_session(
+async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_results_go(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """/new, a merged DM or an unlink left the chat with no session: the hand-off raised instead of asking."""
     looked_up = AsyncMock(return_value=None)
     monkeypatch.setattr(bot_session_repository, "get_by_conversation_id", looked_up)
+    monkeypatch.setattr(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
+    )
     browser = await _browser(ConversationSource.TELEGRAM)
-    with pytest.raises(RuntimeError, match="Bot conversation c1 has no bot session"):
-        await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
-    looked_up.assert_awaited_once_with("c1")
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    [card] = shown.cards
+    assert card.chat_ask[0] == "Which size?"
+    assert "/c/c1" in card.chat_ask[-1]
+    [sent] = shown.sent
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    looked_up.assert_awaited_with("c1")
+
+
+async def test_a_bot_chat_its_session_follows_is_not_sent_the_ask_again(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
+    )
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+    assert shown.sent == []
+    assert shown.cards[0].chat_ask[-1] == BROWSER_HANDOFF_ANSWER_PROMPT

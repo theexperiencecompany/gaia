@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import NAMESPACE_URL, uuid5
 
 import time_machine
@@ -57,8 +57,10 @@ def _request(channels: list[ChannelConfig]) -> NotificationRequest:
 
 
 @contextmanager
-def _user_whose_chat_app_is_telegram(source: ConversationSource) -> Iterator[AsyncMock]:
-    """Only USER_ID's own conversation has a source, and only USER_ID reaches Telegram."""
+def _user_whose_chat_app_is_telegram(
+    source: ConversationSource, *, followed: bool = True
+) -> Iterator[AsyncMock]:
+    """Only USER_ID's own conversation has a source, and only USER_ID reaches Telegram; followed says whether a bot session follows it."""
 
     async def get_source(conversation_id: str, *, user_id: str) -> ConversationSource | None:
         return source if (conversation_id, user_id) == (CONVERSATION_ID, USER_ID) else None
@@ -73,6 +75,10 @@ def _user_whose_chat_app_is_telegram(source: ConversationSource) -> Iterator[Asy
     with (
         patch(f"{UNWATCHED}.conversation_repository.get_source", new=get_source),
         patch(f"{UNWATCHED}.resolve_proactive_target", new=resolve_proactive_target),
+        patch(
+            f"{UNWATCHED}.followed_session",
+            new=AsyncMock(return_value=MagicMock() if followed else None),
+        ),
         patch(f"{MODULE}.notification_service.notify", new=AsyncMock()) as notify,
     ):
         yield notify
@@ -84,6 +90,19 @@ async def test_an_approval_in_a_bot_followed_chat_is_only_pushed() -> None:
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(_request([ChannelConfig(channel_type="push")]))
+
+
+@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
+async def test_an_approval_in_a_bot_chat_no_session_follows_also_goes_to_the_users_chat_app() -> (
+    None
+):
+    """After /new, a merged DM or an unlink, nothing renders the old chat: only the push reached the user."""
+    with _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM, followed=False) as notify:
+        await notify_approval_pending(APPROVAL)
+
+    notify.assert_awaited_once_with(
+        _request([ChannelConfig(channel_type="push"), ChannelConfig(channel_type="telegram")])
+    )
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
