@@ -10,10 +10,11 @@
  */
 
 import type { ToolTimeline } from "../../api/generated";
-import type {
-  BrowserHandoffSnapshot,
-  BrowserStepSnapshot,
-  BrowserTaskSnapshot,
+import {
+  type BrowserHandoffSnapshot,
+  type BrowserStepSnapshot,
+  type BrowserTaskSnapshot,
+  HANDOFF_TAKE_OVER,
 } from "../../conversation/browser-cards.types";
 import { cardData } from "../../conversation/selectors";
 import { isChatGone } from "../utils/failure-reasons";
@@ -147,7 +148,7 @@ export class BrowserProgress {
     const link = handoff.live_view_url
       ? `Open the live browser: ${handoff.live_view_url}\n`
       : "";
-    const takesOver = handoff.mode === "take_over";
+    const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
     const prompt = this.requester.inTheChat
       ? takesOver
         ? BROWSER_HANDOFF_DONE_PROMPT

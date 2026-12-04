@@ -2,6 +2,7 @@
 
 import { Accordion, AccordionItem, Chip, Separator } from "@heroui/react";
 import { AiWebBrowsingIcon, Alert01Icon, CheckmarkCircle02Icon } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { accordionVariants } from "@/components/shared/accordionVariants";
@@ -78,7 +79,7 @@ function useBrowserSidePanel({
   // panel once per handoff (desktop only; mobile keeps the in-card flow).
   const autoOpenedHandoffRef = useRef<string | null>(null);
   useEffect(() => {
-    if (pendingHandoff?.mode !== "take_over" || isMobile) return;
+    if (pendingHandoff?.mode !== HANDOFF_TAKE_OVER || isMobile) return;
     if (autoOpenedHandoffRef.current === pendingHandoff.handoff_id) return;
     autoOpenedHandoffRef.current = pendingHandoff.handoff_id;
     openPanel();

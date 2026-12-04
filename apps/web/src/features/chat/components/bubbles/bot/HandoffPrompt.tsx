@@ -11,6 +11,7 @@ import {
   ShieldUserIcon,
   StopCircleIcon,
 } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { browserApi } from "@/features/browser/api/browserApi";
@@ -98,9 +99,8 @@ export function HandoffPrompt({
   handoff: BrowserHandoffSnapshot;
   surface: LiveSurface;
 }) {
-  const takesOver = handoff.mode === "take_over";
-  // A category this bundle predates still asks the user to take over.
-  const takeOver = HANDOFF_META[handoff.category] ?? HANDOFF_META.none;
+  const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
+  const takeOver = HANDOFF_META[handoff.category];
   const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
   const inline = surface.kind !== "panel";
   const isMobile = useIsMobile();
