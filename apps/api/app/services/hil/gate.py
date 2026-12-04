@@ -382,20 +382,29 @@ async def _user_asked_for_a_rule(
     """
     if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
         return False
-    decision = await judge_intent(
-        AutoContext(user_id=context.user_id),
-        user_messages=context.user_messages,
-        call=JudgedCall(
-            tool_name=call.name,
-            description=tool_description(tool_of(request)),
-            args=call.args,
-            summary=describe_call(
-                call.name, call.args, None, call.account, clock=_user_clock(request)
-            ).headline,
-        ),
-        prior_calls=[],
-        judge=JevIntentJudge(),
-    )
+    try:
+        decision = await judge_intent(
+            AutoContext(user_id=context.user_id),
+            user_messages=context.user_messages,
+            call=JudgedCall(
+                tool_name=call.name,
+                description=tool_description(tool_of(request)),
+                args=call.args,
+                summary=describe_call(
+                    call.name, call.args, None, call.account, clock=_user_clock(request)
+                ).headline,
+            ),
+            prior_calls=[],
+            judge=JevIntentJudge(),
+        )
+    except Exception as e:  # an approval gate must fail closed: unjudged is unasked
+        log.error(
+            f"{LogTag.HIL} Rule request judge failed; refusing the rule",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return False
     return decision.outcome == "accept"
 
 

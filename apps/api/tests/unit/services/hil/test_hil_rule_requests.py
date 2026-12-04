@@ -71,3 +71,17 @@ async def test_revoking_a_permission_needs_no_rule_request(gate_seams: GateSeams
     await decide_tool_call(request)
 
     gate_seams.ledger.register.assert_awaited_once()
+
+
+async def test_a_rule_whose_judge_fails_is_refused_as_unasked(gate_seams: GateSeams) -> None:
+    """A4: the intent judge's failure escaped the gate instead of failing closed."""
+    gate_seams.judge.side_effect = TimeoutError("judge timed out")
+    request = gated_request(
+        name="set_approval_rule", args=_RULE, user_messages=["stop asking me about Notion"]
+    )
+
+    refused = await decide_tool_call(request)
+
+    assert refused is not None
+    assert refused.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+    gate_seams.ledger.register.assert_not_awaited()
