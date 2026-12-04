@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from functools import partial
 import json
-from typing import Literal, NamedTuple, TypedDict, cast
+from typing import Literal, NamedTuple, TypedDict, cast, override
 
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain.agents.middleware.summarization import (
@@ -325,6 +325,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         ]
         return self._should_summarize(counted, self.token_counter(counted))
 
+    @override
     def _should_summarize_based_on_reported_tokens(
         self, messages: list[AnyMessage], threshold: float
     ) -> bool:

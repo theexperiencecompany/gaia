@@ -57,11 +57,7 @@ from app.agents.middleware.summarization import (
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
-from app.constants.summarization import (
-    SUMMARY_INPUT_BUDGET_FRACTION,
-    WORKER_FOLD_KEEP_TOKENS,
-    WORKER_FOLD_TRIGGER_TOKENS,
-)
+from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.services.storage import JuiceFSUnavailable
 from shared.py.wide_events import log
 from tests.helpers import SilentAfterStream, sse_response, workers_ai_over
@@ -1543,8 +1539,10 @@ async def test_a_worker_with_a_large_fixed_prefix_folds_once_at_the_history_trig
         request = count_tokens_approximately(messages)
         messages = [*messages, *_reported_step(call, request, provider)]
 
+    # Read off the stack the factory built, so the test runs against any version of the bounds.
+    (_, trigger), (_, keep) = mw.trigger, mw.keep
     first = folds[0]
-    assert history_at_call[first] >= WORKER_FOLD_TRIGGER_TOKENS
-    assert history_at_call[first - 1] < WORKER_FOLD_TRIGGER_TOKENS
+    assert history_at_call[first] >= trigger
+    assert history_at_call[first - 1] < trigger
     assert folds == [first], "the run folded again on the calls right after its fold"
-    assert _history_tokens(messages) <= WORKER_FOLD_KEEP_TOKENS + 4 * _STEP_TOKENS
+    assert _history_tokens(messages) <= keep + 4 * _STEP_TOKENS

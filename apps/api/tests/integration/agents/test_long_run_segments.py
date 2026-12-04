@@ -13,8 +13,8 @@ from langchain_core.tools import tool
 import pytest
 
 from app.agents.core.subagents import spawn_agent
+from app.agents.middleware.factory import ContextOptions
 from app.constants.llm import LOOP_GUARD_STOP_REPEAT
-from app.constants.summarization import WORKER_FOLD_KEEP_TOKENS, WORKER_FOLD_TRIGGER_TOKENS
 from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
 
 #: Distinct side effects the long run makes: about 120 supersteps against the spawn's 30.
@@ -26,12 +26,15 @@ EFFECT_TOKENS = EFFECT_OUTPUT_CHARS // 4
 PREFIX_TOKENS = 47_000
 #: The spawn's own system prompt and task, on top of the padded prefix.
 SPAWN_PROMPT_TOKENS = 2_000
-#: A worker call's context bound: the fixed prefix, the history trigger and one tool output.
-MAX_REQUEST_TOKENS = (
-    PREFIX_TOKENS + SPAWN_PROMPT_TOKENS + WORKER_FOLD_TRIGGER_TOKENS + EFFECT_TOKENS
+#: The worker stack's own fold bounds, read through its options so any version of them is tested.
+(_, FOLD_TRIGGER_TOKENS), (_, FOLD_KEEP_TOKENS) = (
+    ContextOptions().summarization_trigger,
+    ContextOptions().summarization_keep,
 )
+#: A worker call's context bound: the fixed prefix, the history trigger and one tool output.
+MAX_REQUEST_TOKENS = PREFIX_TOKENS + SPAWN_PROMPT_TOKENS + FOLD_TRIGGER_TOKENS + EFFECT_TOKENS
 #: Each fold frees at least the trigger less the kept tail, so the run folds at most this often.
-MAX_FOLDS = EFFECTS * EFFECT_TOKENS // (WORKER_FOLD_TRIGGER_TOKENS - WORKER_FOLD_KEEP_TOKENS) + 1
+MAX_FOLDS = EFFECTS * EFFECT_TOKENS // (FOLD_TRIGGER_TOKENS - FOLD_KEEP_TOKENS) + 1
 
 
 @pytest.fixture(autouse=True)
