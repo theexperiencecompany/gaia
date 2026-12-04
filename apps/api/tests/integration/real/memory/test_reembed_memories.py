@@ -191,7 +191,11 @@ async def test_self_host_cutover_copies_its_local_vectors_and_recalls_the_same(
         await reembed_memories.run(dry_run=False, drop_legacy=True, user_id=memory_user)
 
     plan = await reembed_memories.run(dry_run=True, drop_legacy=False, user_id=memory_user)
-    assert (plan["memory_vectors"].copy, plan["memories"].copy, plan["memories"].embed) == (1, 2, 0)
+    assert (
+        plan[reembed_memories.LEGACY_TABLE].copy,
+        plan["memories"].copy,
+        plan["memories"].embed,
+    ) == (1, 2, 0)
     assert (plan["conversation_chunks"].copy, plan["conversation_chunks"].embed) == (1, 0)
     assert plan["episodes"].embed == 1
     assert await _stored(MemoryEmbedding, memory_user, LOCAL_EMBEDDING_MODEL.name) == {}
@@ -234,7 +238,7 @@ async def test_cloud_cutover_copies_the_fast_lane_vectors_and_embeds_only_the_re
     embedded = _use_hosted(monkeypatch)
 
     plan = await reembed_memories.run(dry_run=True, drop_legacy=False, user_id=memory_user)
-    assert plan["memory_vectors"].copy == 1
+    assert plan[reembed_memories.LEGACY_TABLE].copy == 1
     assert (plan["memories"].copy, plan["memories"].embed) == (0, 1), (
         "the packed vector covers one fact"
     )
