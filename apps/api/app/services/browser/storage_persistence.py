@@ -7,6 +7,7 @@ on that domain. Cookie, token and localStorage values are never logged, only
 counts and the domain.
 """
 
+from datetime import datetime
 import json
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -75,6 +76,15 @@ async def _saved_profile_for(user_id: str, domain: str) -> BrowserProfileDocumen
         if record is not None:
             return record
     return None
+
+
+async def last_login_saved_on(user_id: str, domain: str) -> datetime | None:
+    """Return when the user last saved a login on domain or any of its subdomains, or None when they have none."""
+    profiles = await browser_profile_repository.list_for_user(user_id)
+    return max(
+        (p.updated_at for p in profiles if p.updated_at and on_site(p.domain, domain)),
+        default=None,
+    )
 
 
 async def load_storage_state(user_id: str, domain: str | None) -> StorageState | None:

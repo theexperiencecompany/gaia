@@ -1272,12 +1272,19 @@ describe("a browser run on a work item", () => {
   });
   // The page did not change: the photo already sent shows it.
   const sameFrame = browserCard({ ...step.data, index: 2, goal: "scroll" });
+  // The API writes the ask; the bot shows its bubbles as they are.
+  const ASK = [
+    "Sign in to finish the booking.",
+    `Open the live browser: ${LINK}`,
+    "Say done here once you're through.",
+  ];
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
+    chat_ask: ASK,
   });
   const result = browserCard({
     kind: "result",
@@ -1319,11 +1326,7 @@ describe("a browser run on a work item", () => {
       { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
       {
         op: "notice",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
+        bubbles: ASK,
       },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
@@ -1400,11 +1403,7 @@ describe("a browser run on a work item", () => {
       { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
       {
         op: "dm",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
+        bubbles: ASK,
       },
       { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
@@ -1428,11 +1427,7 @@ describe("a browser run on a work item", () => {
       { op: "notice", bubbles: [`Step 1 · open the booking page\n${SHOT}`] },
       {
         op: "notice",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
+        bubbles: ASK,
       },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);

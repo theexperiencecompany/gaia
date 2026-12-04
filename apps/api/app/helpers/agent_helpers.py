@@ -285,7 +285,7 @@ class AgentThread:
 
     recursion_limit: int = AGENT_RECURSION_LIMIT
     """Max LangGraph steps before GraphRecursionError. Defaults to the comms/subagent
-    cap; the executor passes EXECUTOR_RECURSION_LIMIT for its longer tool loops."""
+    cap; the executor passes EXECUTOR_SEGMENT_STEPS for its longer tool loops."""
 
 
 @dataclass(frozen=True)

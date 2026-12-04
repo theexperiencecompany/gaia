@@ -7115,6 +7115,7 @@ export interface components {
             } | null;
             /** Impersonated */
             impersonated?: boolean | null;
+            impersonator?: components["schemas"]["Impersonator"] | null;
             /** Inactive Email Count */
             inactive_email_count?: number | null;
             /** Integration Scan States */
@@ -8253,6 +8254,8 @@ export interface components {
         BrowserHandoffSnapshot: {
             /** @default none */
             category?: components["schemas"]["SensitiveCategory"];
+            /** Chat Ask */
+            chat_ask?: string[];
             /** Handoff Id */
             handoff_id: string;
             /**
@@ -12258,6 +12261,16 @@ export interface components {
             response: string;
         };
         /**
+         * Impersonator
+         * @description The WorkOS dashboard member signed in as this user, and the reason they gave.
+         */
+        Impersonator: {
+            /** Email */
+            email: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ImportedCookie
          * @description One cookie in a Playwright storage_state. Field aliases match Playwright's
          *     camelCase exactly, so a dump ``by_alias`` re-emits the shape the browser host
@@ -15862,7 +15875,7 @@ export interface components {
          * @description What a message GAIA sends on its own initiative is, which decides if quiet hours hold it.
          * @enum {string}
          */
-        ProactiveMessageClass: "routine" | "user_timed" | "user_triggered" | "urgent";
+        ProactiveMessageClass: "routine" | "user_timed" | "user_triggered" | "urgent" | "expiring";
         /**
          * ProgressBlock
          * @description Where one of the user's goals stands.
@@ -18464,7 +18477,7 @@ export interface components {
         };
         /**
          * StandingPermission
-         * @description A permission the user granted, on an approval card, to run calls without asking.
+         * @description A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
          *
          *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
          *     integration. grant is the user's words, the only text the judge reads to match a call.
@@ -22594,6 +22607,7 @@ export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
 export type HistoryUsagePeriod = components['schemas']['HistoryUsagePeriod'];
 export type ImageData = components['schemas']['ImageData'];
 export type ImageToTextResponse = components['schemas']['ImageToTextResponse'];
+export type Impersonator = components['schemas']['Impersonator'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];
 export type ImportedLocalStorageItem = components['schemas']['ImportedLocalStorageItem'];
 export type ImportedOrigin = components['schemas']['ImportedOrigin'];

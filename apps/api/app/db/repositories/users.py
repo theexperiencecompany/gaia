@@ -63,6 +63,7 @@ from app.models.user_models import (
     UserUpdate,
 )
 from app.utils.email_utils import canonical_email
+from app.utils.errors import AppError
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 
 _SOCIAL_PROFILES_FIELD = "onboarding.social_profiles"
@@ -418,13 +419,40 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
             return_document=False,
         )
 
-    async def add_standing_permission(self, user_id: str, permission: StandingPermission) -> None:
-        """Append one standing permission; the others stay exactly as they were."""
-        await self._apply_raw_update(
+    async def add_standing_permission(
+        self, user_id: str, permission: StandingPermission
+    ) -> StandingPermission:
+        """Append one standing permission, or give the one with the same reach these newest words; return it.
+
+        Two identical grants in one turn run at once: the check and the append are one write.
+        """
+        appended = await self._apply_raw_update(
             {"_id": self._id_value(user_id)},
             {"$push": {_STANDING_PERMISSIONS_FIELD: permission.model_dump(mode="json")}},
+            extra_filter={
+                _STANDING_PERMISSIONS_FIELD: {"$not": {"$elemMatch": permission.reach()}}
+            },
             return_document=False,
         )
+        if appended is not None:
+            return permission
+        # The judge matches calls on the grant's words, so the user's newest wording is the one kept.
+        user = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$set": {f"{_STANDING_PERMISSIONS_FIELD}.$[same].grant": permission.grant}},
+            array_filters=[{f"same.{key}": value for key, value in permission.reach().items()}],
+        )
+        if user is None:
+            raise LookupError(f"no user {user_id} to hold a standing permission")
+        held = HILPreferences(**(user.hil_preferences or {}))
+        same = next((p for p in held.standing_permissions if p.reach() == permission.reach()), None)
+        if same is None:
+            raise AppError(
+                message="That permission was removed while it was being saved",
+                fix="Ask the user to confirm it again if they still want it",
+                status_code=409,
+            )
+        return same
 
     async def remove_standing_permission(
         self, user_id: str, permission_id: str

@@ -199,8 +199,9 @@ class SubAgentFactory:
         # Subagents can never spawn sub-subagents — create_subagent_middleware
         # structurally omits the spawn middleware (only the executor spawns).
         middleware = create_subagent_middleware(
+            chat_llm=llm,
             agent_name=name,
-            subagent=SubagentStackOptions(llm=llm, tool_space=tool_space),
+            subagent=SubagentStackOptions(tool_space=tool_space),
         )
 
         # Create todo tools and register them in the scoped tool registry

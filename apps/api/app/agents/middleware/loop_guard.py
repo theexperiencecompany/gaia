@@ -3,8 +3,10 @@
 Tracks identical failures (same tool + args failing, by status or by an error body),
 same-tool failures, and repeats (the same tool + args issued again this run,
 whatever the outcome). Warn thresholds append an in-band note to the
-ToolMessage; in a background run (no user present) stop thresholds skip the
-call and return a synthetic error. Interactive runs only warn.
+ToolMessage; stop thresholds skip the call and return a synthetic error (failure
+stops in background runs only). A successful call whose (tool, args) and result
+are both new to the run is stamped LOOP_GUARD_PROGRESS_KWARG: the subagent
+runner counts those per segment to tell a working run from a stuck one.
 
 Counters are keyed by run (thread_id + root_request_id): the graph is a
 per-process singleton, and the executor keeps one thread per conversation
@@ -26,9 +28,11 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.agents.core.subagents.call_record import tool_call_failed
+from app.agents.middleware.compaction import as_tool_message_command
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     LOOP_GUARD_MAX_TRACKED_RUNS,
+    LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
@@ -50,7 +54,7 @@ RunKey = tuple[str, str]
 class _RunCounters:
     """Call and failure tallies for a single run."""
 
-    __slots__ = ("calls", "identical", "last_failure_key", "per_tool")
+    __slots__ = ("calls", "identical", "last_failure_key", "per_tool", "results")
 
     def __init__(self) -> None:
         # (tool_name, args_hash) -> consecutive identical-argument failures
@@ -65,13 +69,15 @@ class _RunCounters:
         # consecutive or not: interleaving reset a consecutive-only count while a
         # live run issued one query 14 times.
         self.calls: dict[tuple[str, str], int] = {}
+        # (tool_name, result hash) of every successful result this run.
+        self.results: set[tuple[str, str]] = set()
 
 
 class LoopGuardMiddleware(AgentMiddleware):
-    """Nudge a model looping on a tool call; halt it in a background run.
+    """Nudge a model looping on a tool call, then halt it; stamp the calls that make progress.
 
-    Blocking is decided per call from the run's execution_mode: the executor
-    graph is one per-process singleton shared by both run kinds.
+    Failure stops are decided per call from the run's execution_mode: the
+    executor graph is one per-process singleton shared by both run kinds.
     """
 
     def __init__(self, max_tracked_runs: int = LOOP_GUARD_MAX_TRACKED_RUNS) -> None:
@@ -122,24 +128,25 @@ class LoopGuardMiddleware(AgentMiddleware):
                 )
                 return stopped
 
-            if repeat >= LOOP_GUARD_STOP_REPEAT:
-                log.warning(
-                    f"{LogTag.AGENT} Loop guard hard-stopped tool — redundant duplicate call not executed",
-                    tool_name=tool_name,
-                    repeat=repeat,
-                )
-                return ToolMessage(
-                    content=(
-                        f"[Loop guard] Blocked without executing: `{tool_name}` has already been "
-                        f"called {repeat} times this run with identical arguments (limit "
-                        f"{LOOP_GUARD_STOP_REPEAT}). Re-running it will return the same result — "
-                        "reuse the earlier result, or if the task is done, stop and report it."
-                    ),
-                    tool_call_id=tool_call_id,
-                    name=tool_name,
-                    status="error",
-                    additional_kwargs={"loop_guard_stopped": True},
-                )
+        # A repeat returns what the run already has, so it is refused whoever is watching.
+        if repeat >= LOOP_GUARD_STOP_REPEAT:
+            log.warning(
+                f"{LogTag.AGENT} Loop guard hard-stopped tool — redundant duplicate call not executed",
+                tool_name=tool_name,
+                repeat=repeat,
+            )
+            return ToolMessage(
+                content=(
+                    f"[Loop guard] Blocked without executing: `{tool_name}` has already been "
+                    f"called {repeat} times this run with identical arguments (limit "
+                    f"{LOOP_GUARD_STOP_REPEAT}). Re-running it will return the same result — "
+                    "reuse the earlier result, or if the task is done, stop and report it."
+                ),
+                tool_call_id=tool_call_id,
+                name=tool_name,
+                status="error",
+                additional_kwargs={"loop_guard_stopped": True},
+            )
 
         result = await handler(request)
         # Only failures feed the loop counters; a success breaks the consecutive
@@ -147,6 +154,11 @@ class LoopGuardMiddleware(AgentMiddleware):
         # never trips the identical guard.
         if not isinstance(result, ToolMessage) or not tool_call_failed(result):
             counters.last_failure_key = None
+            # spawn_subagent and other state-writing tools answer with a Command around their message.
+            matched = as_tool_message_command(result)
+            message = matched[1] if matched is not None else result
+            if isinstance(message, ToolMessage):
+                self._note_progress(counters, tool_name, message, first_call=repeat == 1)
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.
@@ -224,6 +236,16 @@ class LoopGuardMiddleware(AgentMiddleware):
                 "errors and reconsider your strategy instead of calling it again the same way.]"
             )
         return None
+
+    @staticmethod
+    def _note_progress(
+        counters: _RunCounters, tool_name: str, result: ToolMessage, *, first_call: bool
+    ) -> None:
+        """Stamp result as progress when its call and its result are both new to the run."""
+        result_key = (tool_name, LoopGuardMiddleware._args_key(result.text))
+        if first_call and result_key not in counters.results:
+            result.additional_kwargs = {**result.additional_kwargs, LOOP_GUARD_PROGRESS_KWARG: True}
+        counters.results.add(result_key)
 
     @staticmethod
     def _append_note(result: ToolMessage, note: str) -> None:

@@ -56,7 +56,7 @@ Compare backlink profiles: [your domain] vs [competitor domains]
 
 ## Data Sources
 
-> See [CONNECTORS.md](../../CONNECTORS.md) for tool category placeholders.
+> Tool categories are placeholders (`~~link database`, `~~SEO tool`) — substitute the ones you have connected.
 
 **With ~~link database + ~~SEO tool connected:**
 Automatically pull comprehensive backlink profiles including referring domains, anchor text distribution, link quality metrics (DA/DR), link velocity, and toxic link detection from ~~link database. Competitor backlink data from ~~SEO tool for gap analysis.
@@ -600,12 +600,3 @@ If you acquire links from top 10 opportunities:
 
 - [Link Quality Rubric](./references/link-quality-rubric.md) — Quality scoring matrix with weighted factors and toxic link identification criteria
 - [Outreach Templates](./references/outreach-templates.md) — Email frameworks, subject line formulas, and response rate benchmarks
-
-## Related Skills
-
-- [domain-authority-auditor](../../cross-cutting/domain-authority-auditor/) — Backlink data feeds directly into CITE C dimension; run after this analysis for full domain scoring
-- [competitor-analysis](../../research/competitor-analysis/) — Full competitor analysis
-- [content-gap-analysis](../../research/content-gap-analysis/) — Create linkable content
-- [alert-manager](../alert-manager/) — Set up link alerts
-- [performance-reporter](../performance-reporter/) — Include in reports
-- [entity-optimizer](../../cross-cutting/entity-optimizer/) — Branded backlinks strengthen entity signals

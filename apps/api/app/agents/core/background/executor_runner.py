@@ -20,7 +20,6 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from langgraph.errors import GraphRecursionError
 from langsmith import traceable
 
 from app.agents.core.background.confirmation_gate import record_confirmation_asked
@@ -66,7 +65,6 @@ from app.constants.executor import (
     EXECUTOR_CRASH_MESSAGE,
     EXECUTOR_ERROR_NO_ANSWER,
     EXECUTOR_ERROR_PREP_FAILED,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
@@ -392,20 +390,10 @@ async def _execute_executor(
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
+        if outcome.stalled:
+            # Its report is the turn's ending, so a job it left running must not speak after it.
+            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(outcome.text, "final", ctx=ctx, stopped=outcome.stopped)
-    except GraphRecursionError as e:
-        # The executor exhausted its recursion budget. Log the real cause loudly,
-        # but hand comms a friendly message instead of the raw traceback string so
-        # the user sees actionable guidance rather than an internal error.
-        log.error(
-            f"{LogTag.AGENT} Executor hit recursion limit",
-            stream_id=stream_id,
-            error=str(e),
-        )
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
-        return _ExecutorResult(
-            EXECUTOR_STEP_LIMIT_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
-        )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
         # empty) is not a story, so comms invented one and offered to re-run work
@@ -650,6 +638,7 @@ async def _log_work_finished(
                 cards.tool_data,
                 note=outcome_delivery_note(review.declared, review.problem),
                 nothing_for_user=review.nothing_for_user,
+                result_follows=review.result_follows,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
                 blocked=review.declared is OutcomeState.BLOCKED,

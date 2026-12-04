@@ -212,8 +212,8 @@ class TestALinkInTheWriteUp:
                 todo=_todo(), write_up=f"Deploy failed. [The log]({link_placeholder(target)})"
             ) as seams,
             patch(
-                "app.services.links.placeholders.short_link_repository.get_live_for_target",
-                AsyncMock(return_value=live),
+                "app.services.links.placeholders.short_link_repository.live_for_owner",
+                AsyncMock(return_value=[live]),
             ),
         ):
             await deliver(seams, SCHEDULED, "report")

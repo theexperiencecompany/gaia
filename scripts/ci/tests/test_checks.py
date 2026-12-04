@@ -1339,58 +1339,66 @@ def test_v3_usage_and_each_wrapper_in_its_own_file_pass(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# skills-symlink: .claude/skills is a view of .agents/skills, never a copy
+# claude-view-symlink: .claude/skills and .claude/rules are views of .agents/*,
+# never copies
 # ---------------------------------------------------------------------------
 
 
-def _skills_repo(tmp_path: Path) -> Path:
+def _views_repo(tmp_path: Path) -> Path:
     repo = _repo(tmp_path)
     _add_text(repo, ".agents/skills/demo/SKILL.md", "# demo\n")
+    _add_text(repo, ".agents/rules/general.md", "# rules\n")
     (repo / ".claude").mkdir()
+    for view in ("skills", "rules"):
+        (repo / f".claude/{view}").symlink_to(f"../.agents/{view}")
     return repo
 
 
-def test_skills_symlink_passes_on_the_symlink(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
-    (repo / ".claude/skills").symlink_to("../.agents/skills")
+def test_claude_view_symlink_passes_on_the_symlinks(tmp_path: Path) -> None:
+    repo = _views_repo(tmp_path)
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 0, process.stderr
 
 
-def test_skills_symlink_fails_on_a_copied_directory(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
-    shutil.copytree(repo / ".agents/skills", repo / ".claude/skills")
+@pytest.mark.parametrize("view", ["skills", "rules"])
+def test_claude_view_symlink_fails_on_a_copied_directory(tmp_path: Path, view: str) -> None:
+    repo = _views_repo(tmp_path)
+    (repo / f".claude/{view}").unlink()
+    shutil.copytree(repo / f".agents/{view}", repo / f".claude/{view}")
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
     assert "is a real directory, not a symlink" in process.stderr
 
 
-def test_skills_symlink_fails_when_it_points_elsewhere(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
+def test_claude_view_symlink_fails_when_it_points_elsewhere(tmp_path: Path) -> None:
+    repo = _views_repo(tmp_path)
     (repo / "other").mkdir()
+    (repo / ".claude/skills").unlink()
     (repo / ".claude/skills").symlink_to("../other")
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
     assert "not .agents/skills" in process.stderr
 
 
-@pytest.mark.parametrize("missing", [".claude/skills", ".agents/skills"])
-def test_skills_symlink_fails_when_either_end_is_missing(tmp_path: Path, missing: str) -> None:
-    repo = _skills_repo(tmp_path)
-    (repo / ".claude/skills").symlink_to("../.agents/skills")
+@pytest.mark.parametrize(
+    "missing",
+    [".claude/skills", ".agents/skills", ".claude/rules", ".agents/rules"],
+)
+def test_claude_view_symlink_fails_when_either_end_is_missing(tmp_path: Path, missing: str) -> None:
+    repo = _views_repo(tmp_path)
     target = repo / missing
     if target.is_symlink():
         target.unlink()
     else:
         shutil.rmtree(target)
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
 

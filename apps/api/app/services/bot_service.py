@@ -13,6 +13,7 @@ from app.decorators import enforce_cost_budget, enforce_tiered_limit
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
+from app.services.conversation.work_artifacts import adopt_existing_artifacts
 from app.services.conversation_service import create_conversation_service
 from app.services.limit_upsell import capture_limit_hit
 from shared.py.analytics import PlatformIdentity
@@ -161,7 +162,12 @@ class BotService:
             description=f"{platform.capitalize()} Chat",
             source=ConversationSource(platform),
         )
-        await create_conversation_service(conversation, user)
+        await create_conversation_service(conversation, user, artifacts_unseeded=not is_new_session)
+        if not is_new_session:
+            # Recreated doc, same session id: adopt on-disk files silently so the
+            # next work does not reconcile months-old files as new.
+            adopted = await adopt_existing_artifacts(user.user_id, conversation_id)
+            log.set(bot={"artifacts_adopted": adopted})
 
         log.set(
             bot={

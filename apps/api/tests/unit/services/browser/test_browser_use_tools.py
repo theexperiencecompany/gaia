@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 from browser_use.agent.views import ActionResult
 from browser_use.tools.registry.views import ActionModel
@@ -11,11 +12,18 @@ from browser_use.tools.service import Tools
 from pydantic import PrivateAttr
 import pytest
 
-from app.constants.browser import BROWSER_CODE_BOXES_TO_JEV
+from app.constants.browser import (
+    BROWSER_ANSWER_AFTER_STEP,
+    BROWSER_CODE_BOXES_TO_JEV,
+    BROWSER_REQUIRED_FIELDS_ASK,
+    SensitiveCategory,
+)
+from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.schemas.browser import BrowserAction
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.browser_use_tools import GaiaTools
 from app.services.browser.jev.tool import Bursts, JevDelegate, register_jev
+from app.services.browser.missing_value import MissingValueLookup
 
 pytestmark = pytest.mark.unit
 
@@ -63,6 +71,7 @@ class _Page(GaiaBrowserSession):
 
     _title: str | None = PrivateAttr(default=None)
     _elements: dict[int, Any] = PrivateAttr(default_factory=dict)
+    _empty_required: list[str] = PrivateAttr(default_factory=list)
 
     def __init__(
         self, url: str | None, title: str | None = None, elements: dict[int, Any] | None = None
@@ -79,10 +88,19 @@ class _Page(GaiaBrowserSession):
     async def get_element_by_index(self, index: int) -> Any:
         return self._elements.get(index)
 
+    async def empty_required_fields(self) -> list[str]:
+        return self._empty_required
+
+
+async def _lets_done_stand(fields: list[str]) -> None:
+    return None
+
 
 async def _act(name: str, params: dict[str, Any], page: _Page) -> ActionResult:
     action = _Actions(**{name: params})
-    return await GaiaTools().act(action=action, browser_session=page, sensitive_data=SECRETS)
+    return await GaiaTools(fill_required=_lets_done_stand).act(
+        action=action, browser_session=page, sensitive_data=SECRETS
+    )
 
 
 async def test_the_input_action_gets_the_secret_values_on_its_site(
@@ -97,7 +115,9 @@ async def test_the_input_action_gets_the_secret_values_on_its_site(
         "extraction_schema": {"type": "object"},
     }
 
-    await GaiaTools().act(action, page, sensitive_data=SECRETS, **context)
+    await GaiaTools(fill_required=_lets_done_stand).act(
+        action, page, sensitive_data=SECRETS, **context
+    )
 
     # Everything else reaches Browser-Use as it was given.
     assert browser_use.calls == [
@@ -231,7 +251,7 @@ async def _typed(
     browser_use: _BrowserUse, elements: dict[int, Any], index: int, *, jev: bool = True
 ) -> ActionResult:
     """Type one character into the element at index, on a run whose tools have jev or not."""
-    tools = GaiaTools()
+    tools = GaiaTools(fill_required=_lets_done_stand)
     if jev:
         register_jev(tools, JevDelegate(runner_for=_no_bursts, emit=_no_emit))
     page = _Page("https://github.com/login/device", elements=elements)
@@ -301,3 +321,142 @@ async def test_an_element_the_page_no_longer_has_is_left_to_browser_use(
 
     assert result.error is None
     assert len(browser_use.calls) == 1
+
+
+def _recall(found: dict[str, str]) -> AsyncMock:
+    """Memory recall that confidently knows the fields in found and nothing else."""
+
+    async def _recalled(user_id: str, field: str, **_: Any) -> MemorySearchResult:
+        memory = found.get(field)
+        return MemorySearchResult(
+            memories=[MemoryEntry(content=memory)] if memory else [],
+            has_confident_match=memory is not None,
+        )
+
+    return AsyncMock(side_effect=_recalled)
+
+
+class _Asked:
+    def __init__(self) -> None:
+        self.reasons: list[str] = []
+
+    async def __call__(self, reason: str, category: SensitiveCategory) -> str:
+        self.reasons.append(reason)
+        return BROWSER_ANSWER_AFTER_STEP
+
+
+async def _done_over(empty: list[str], lookup: MissingValueLookup) -> ActionResult:
+    page = _Page("https://example.test/form")
+    page._empty_required = empty
+    action = _Actions(done={"text": "Filled the form.", "success": True})
+    tools = GaiaTools(fill_required=lookup.fill_required)
+    return await tools.act(action=action, browser_session=page, sensitive_data=SECRETS)
+
+
+async def test_a_done_over_empty_required_fields_gets_their_values_from_memory(
+    browser_use: _BrowserUse,
+) -> None:
+    """Regression: page 2 of a form was reported done with phone and city empty, both in memory."""
+    asked = _Asked()
+    memory = {"Phone": "Aryan's phone is +91 98765 43210", "City": "Aryan lives in Surat"}
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", _recall(memory)):
+        result = await _done_over(["Phone", "City"], MissingValueLookup("user-1", asked))
+
+    assert browser_use.calls == []
+    assert result.error is not None
+    assert all(value in result.error for value in memory.values())
+    assert asked.reasons == []
+
+
+async def test_required_fields_memory_lacks_go_to_the_user_in_one_handoff(
+    browser_use: _BrowserUse,
+) -> None:
+    asked = _Asked()
+    memory = {"Phone": "Aryan's phone is +91 98765 43210"}
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", _recall(memory)):
+        result = await _done_over(["Phone", "City", "Pincode"], MissingValueLookup("user-1", asked))
+
+    assert browser_use.calls == []
+    assert asked.reasons == [BROWSER_REQUIRED_FIELDS_ASK.format(fields="City, Pincode")]
+    assert result.error is not None
+    assert BROWSER_ANSWER_AFTER_STEP in result.error
+
+
+async def test_a_field_memory_answered_but_left_empty_goes_to_the_user_next(
+    browser_use: _BrowserUse,
+) -> None:
+    """The e2e run: memory had a hit for Phone, the agent typed nothing and its next done passed."""
+    asked = _Asked()
+    lookup = MissingValueLookup("user-1", asked)
+    recall = _recall({"Phone": "Aryan's phone is +91 98765 43210"})
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", recall):
+        await _done_over(["Phone"], lookup)
+        second = await _done_over(["Phone"], lookup)
+
+    assert recall.await_count == 1
+    assert asked.reasons == [BROWSER_REQUIRED_FIELDS_ASK.format(fields="Phone")]
+    assert second.error is not None
+
+
+async def test_a_done_over_fields_the_user_was_already_asked_for_proceeds(
+    browser_use: _BrowserUse,
+) -> None:
+    asked = _Asked()
+    lookup = MissingValueLookup("user-1", asked)
+    recall = _recall({})
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", recall):
+        await _done_over(["City"], lookup)
+        await _done_over(["City"], lookup)
+
+    assert recall.await_count == 1
+    assert len(asked.reasons) == 1
+    assert len(browser_use.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("params", "empty"),
+    [
+        ({"text": "Filled the form."}, []),
+    ],
+)
+async def test_a_done_with_nothing_required_left_empty_or_no_success_claim_runs(
+    browser_use: _BrowserUse, params: dict[str, Any], empty: list[str]
+) -> None:
+    page = _Page("https://example.test/form")
+    page._empty_required = empty
+    asked = _Asked()
+
+    action = _Actions(done=params)
+    tools = GaiaTools(fill_required=MissingValueLookup("user-1", asked).fill_required)
+    await tools.act(action=action, browser_session=page, sensitive_data=SECRETS)
+
+    assert len(browser_use.calls) == 1
+    assert asked.reasons == []
+
+
+def test_the_run_offers_no_file_writing_actions_but_keeps_reading_one_back() -> None:
+    offered = GaiaTools(fill_required=_lets_done_stand).registry.registry.actions
+
+    assert offered.keys().isdisjoint({"write_file", "replace_file", "save_as_pdf"})
+    assert {"read_file", "upload_file", "extract"} <= offered.keys()
+
+
+async def test_a_done_giving_up_over_an_empty_required_choice_asks_the_user(
+    browser_use: _BrowserUse,
+) -> None:
+    """Regression: Next was blocked by an empty required Stage select, and done(success=false) ended the run."""
+    asked = _Asked()
+    page = _Page("https://example.test/form")
+    page._empty_required = ["Stage"]
+    action = _Actions(done={"text": "Could not find a way forward.", "success": False})
+    tools = GaiaTools(fill_required=MissingValueLookup(None, asked).fill_required)
+
+    result = await tools.act(action=action, browser_session=page, sensitive_data=SECRETS)
+
+    assert browser_use.calls == []
+    assert asked.reasons == [BROWSER_REQUIRED_FIELDS_ASK.format(fields="Stage")]
+    assert result.error is not None

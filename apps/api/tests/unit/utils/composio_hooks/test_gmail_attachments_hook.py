@@ -30,6 +30,7 @@ from app.utils.composio_hooks.gmail_hooks import (
     _compose_recipient_ready,
     _compose_recipients,
     _normalize_compose_body,
+    _normalize_compose_recipients,
     _pending_draft_card,
     _stream_compose_preview,
     gmail_compose_before_hook,
@@ -314,9 +315,10 @@ class TestComposeRecipientReady:
         assert _compose_recipient_ready("GMAIL_REPLY_TO_THREAD", {}) is True
 
     def test_maps_to_into_recipient_email(self):
-        args = {"to": "a@b.com", "subject": "s", "body": "b"}
-        assert _compose_recipient_ready("GMAIL_SEND_EMAIL", args) is True
+        args: dict[str, object] = {"to": "a@b.com", "subject": "s", "body": "b"}
+        _normalize_compose_recipients("GMAIL_SEND_EMAIL", args)
         assert args["recipient_email"] == "a@b.com"
+        assert _compose_recipient_ready("GMAIL_SEND_EMAIL", args) is True
 
     def test_not_ready_without_recipient(self):
         assert _compose_recipient_ready("GMAIL_SEND_EMAIL", {"subject": "s"}) is False
