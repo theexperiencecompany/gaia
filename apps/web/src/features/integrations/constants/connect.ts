@@ -27,3 +27,12 @@ export const AccountOutcome = {
   RECONNECTED: "reconnected",
   ALREADY_CONNECTED: "already_connected",
 } as const;
+
+const INTEGRATIONS_PATH = "/integrations";
+
+/** The integrations page with one integration's sidebar open; refresh refetches a list that may not hold it yet. */
+export const integrationPagePath = (
+  integrationId: string,
+  { refresh = false }: { refresh?: boolean } = {},
+) =>
+  `${INTEGRATIONS_PATH}?id=${encodeURIComponent(integrationId)}${refresh ? "&refresh=true" : ""}`;

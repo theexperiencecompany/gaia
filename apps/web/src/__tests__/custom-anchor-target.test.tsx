@@ -55,3 +55,57 @@ describe("CustomAnchor target", () => {
     expect(renderedTarget("https://docs.heygaia.io/setup")).toBe("_blank");
   });
 });
+
+// jsdom lays nothing out, so these pin the classes the browser check measured:
+// a 400-char OAuth link rendered 2443px wide in a 736px bubble before them.
+describe("CustomAnchor width", () => {
+  const LONG_URL = `https://api.resend.com/oauth/authorize?${"client_id%3D".repeat(30)}`;
+  const capped = (el: Element | null) =>
+    el?.className.split(" ").includes("max-w-full");
+
+  // A flex item is blockified, so an element around the label puts line breaks around the
+  // link when the reply is read (the screen-over-time e2e, copy-paste).
+  const labelIsBareText = (link: Element, label: string) =>
+    link.childNodes.length === 1 &&
+    link.firstChild?.nodeType === Node.TEXT_NODE &&
+    link.textContent === label;
+
+  it("ends a bare URL in an ellipsis inside a link no wider than its line", () => {
+    const { getByRole } = render(
+      <CustomAnchor href={LONG_URL}>{LONG_URL}</CustomAnchor>,
+      { wrapper },
+    );
+    const link = getByRole("link");
+
+    expect(link.className).toContain("truncate");
+    expect(link.className).toContain("inline-block");
+    expect(capped(link)).toBe(true);
+    expect(capped(link.parentElement)).toBe(true);
+    expect(labelIsBareText(link, LONG_URL)).toBe(true);
+  });
+
+  it("lets a worded label wrap instead of cutting it off", () => {
+    const { getByRole } = render(
+      <CustomAnchor href={LONG_URL}>sign in to Dodo</CustomAnchor>,
+      { wrapper },
+    );
+    const link = getByRole("link");
+
+    expect(link.className).not.toContain("truncate");
+    expect(link.className).toContain("wrap-anywhere");
+    expect(labelIsBareText(link, "sign in to Dodo")).toBe(true);
+  });
+
+  it("wraps a label without spaces that is not a URL, such as Japanese text", () => {
+    const label = "ドードーにサインインする";
+    const { getByRole } = render(
+      <CustomAnchor href={LONG_URL}>{label}</CustomAnchor>,
+      { wrapper },
+    );
+    const link = getByRole("link");
+
+    expect(link.className).not.toContain("truncate");
+    expect(link.className).toContain("wrap-anywhere");
+    expect(labelIsBareText(link, label)).toBe(true);
+  });
+});
