@@ -431,19 +431,29 @@ class BrowserStack:
         """
         deadline = time.monotonic() + timeout
         quiet = 0
+        holding = "nothing checked yet"
         while time.monotonic() < deadline:
-            idle = await get_lock_holder(conversation_id) is None and not await self._work_open(
-                conversation_id
-            )
-            drained = idle and await self.bot.drained(deadline - time.monotonic())
-            quiet = quiet + 1 if drained else 0
+            holder = await get_lock_holder(conversation_id)
+            open_work = await self._open_work(conversation_id)
+            if holder is not None:
+                holding = f"the busy lock, held by {holder}"
+            elif open_work:
+                holding = f"work started and never finished: {sorted(open_work)}"
+            elif not await self.bot.drained(deadline - time.monotonic()):
+                holding = "the bot, still answering or with deliveries queued"
+            else:
+                holding = ""
+            quiet = 0 if holding else quiet + 1
             if quiet >= 2:
                 return
             await asyncio.sleep(1.0)
-        raise AssertionError(f"{conversation_id} never went quiet within {timeout}s\n{self.logs()}")
+        raise AssertionError(
+            f"{conversation_id} never went quiet within {timeout}s; last held by {holding}\n"
+            f"{self.logs()}"
+        )
 
-    async def _work_open(self, conversation_id: str) -> bool:
-        """Whether the conversation log holds work started that has not finished; detached work (a subagent, a replay) logs no finish."""
+    async def _open_work(self, conversation_id: str) -> set[str]:
+        """Return the task ids of work the conversation log shows started and not finished; detached work (a subagent, a replay) logs no finish."""
         if self.mongo is None:
             raise RuntimeError("the stack's Mongo client is made when it starts")
         entries = self.mongo.get_collection(CONVERSATION_ENTRIES_COLLECTION)
@@ -460,7 +470,7 @@ class BrowserStack:
         finished = await entries.distinct(
             "task_id", {"conversation_id": conversation_id, "kind": EntryKind.WORK_FINISHED.value}
         )
-        return bool(set(started) - set(finished))
+        return set(started) - set(finished)
 
     def live_view(self, live_url: str) -> AbstractAsyncContextManager[LiveViewer]:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
