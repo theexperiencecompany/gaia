@@ -39,6 +39,7 @@ from scripts.migrate_scout_recipes import (
 from scripts.migrate_todo_delivery import migrate as migrate_todo_delivery
 from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
+from scripts.reembed_memories import run as fill_memory_vectors
 from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
 
 #: Order matters: shapes are migrated before anything reads them, activity is backfilled before
@@ -58,6 +59,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("migrate_scout_recipes", migrate_scout_recipes),
     ("contract_brief_schedule_kinds", contract_brief_schedule_kinds),
     ("contract_scout_recipes", contract_scout_recipes),
+    ("fill_memory_vectors", fill_memory_vectors),
 )
 
 #: How often the runner applying a step refreshes its claim.

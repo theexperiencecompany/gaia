@@ -188,9 +188,9 @@ async def test_self_host_cutover_copies_its_local_vectors_and_recalls_the_same(
     ids, vectors = await _seed_legacy(legacy, memory_user)
 
     with pytest.raises(SystemExit, match="still missing"):
-        await reembed_memories.run(dry_run=False, drop_legacy=True, user_id=memory_user)
+        await reembed_memories.run(True, drop_legacy=True, user_id=memory_user)
 
-    plan = await reembed_memories.run(dry_run=True, drop_legacy=False, user_id=memory_user)
+    plan = await reembed_memories.run(False, user_id=memory_user)
     assert (
         plan[reembed_memories.LEGACY_TABLE].copy,
         plan["memories"].copy,
@@ -200,7 +200,7 @@ async def test_self_host_cutover_copies_its_local_vectors_and_recalls_the_same(
     assert plan["episodes"].embed == 1
     assert await _stored(MemoryEmbedding, memory_user, LOCAL_EMBEDDING_MODEL.name) == {}
 
-    filled = await reembed_memories.run(dry_run=False, drop_legacy=False, user_id=memory_user)
+    filled = await reembed_memories.run(True, user_id=memory_user)
     assert filled["memories"].written == 2 and filled["conversation_chunks"].written == 1
 
     local = await _stored(MemoryEmbedding, memory_user, LOCAL_EMBEDDING_MODEL.name)
@@ -218,10 +218,10 @@ async def test_self_host_cutover_copies_its_local_vectors_and_recalls_the_same(
     transcripts = await memory_engine.recall_transcripts(memory_user, "dentist on friday")
     assert transcripts and transcripts[0][1] == CHUNK
 
-    rerun = await reembed_memories.run(dry_run=False, drop_legacy=False, user_id=memory_user)
+    rerun = await reembed_memories.run(True, user_id=memory_user)
     assert all(tally.written == 0 for tally in rerun.values())
 
-    await reembed_memories.run(dry_run=False, drop_legacy=True, user_id=memory_user)
+    await reembed_memories.run(True, drop_legacy=True, user_id=memory_user)
     for base in reembed_memories.LEGACY_CHROMA_COLLECTIONS:
         with pytest.raises(NotFoundError):
             await legacy.get_collection(reembed_memories._legacy_name(base))
@@ -237,7 +237,7 @@ async def test_cloud_cutover_copies_the_fast_lane_vectors_and_embeds_only_the_re
     ids, vectors = await _seed_legacy(legacy, memory_user)
     embedded = _use_hosted(monkeypatch)
 
-    plan = await reembed_memories.run(dry_run=True, drop_legacy=False, user_id=memory_user)
+    plan = await reembed_memories.run(False, user_id=memory_user)
     assert plan[reembed_memories.LEGACY_TABLE].copy == 1
     assert (plan["memories"].copy, plan["memories"].embed) == (0, 1), (
         "the packed vector covers one fact"
@@ -245,7 +245,7 @@ async def test_cloud_cutover_copies_the_fast_lane_vectors_and_embeds_only_the_re
     assert plan["conversation_chunks"].embed == 1
     assert embedded == []
 
-    await reembed_memories.run(dry_run=False, drop_legacy=False, user_id=memory_user)
+    await reembed_memories.run(True, user_id=memory_user)
     assert sorted(embedded) == sorted([FACTS[1], SUMMARY, CHUNK])
 
     hosted = await _stored(MemoryEmbedding, memory_user, HOSTED_EMBEDDING_MODEL.name)
@@ -261,6 +261,6 @@ async def test_cloud_cutover_copies_the_fast_lane_vectors_and_embeds_only_the_re
     )
     assert hits[0][0] == str(ids[1])
 
-    rerun = await reembed_memories.run(dry_run=False, drop_legacy=False, user_id=memory_user)
+    rerun = await reembed_memories.run(True, user_id=memory_user)
     assert all(tally.written == 0 for tally in rerun.values())
     assert len(embedded) == 3

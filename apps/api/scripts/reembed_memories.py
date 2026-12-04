@@ -400,11 +400,13 @@ def _chunk_writer(model: str) -> Writer:
     return write
 
 
-async def run(*, dry_run: bool, drop_legacy: bool, user_id: str | None) -> dict[str, Tally]:
-    """Fill (or with dry_run only measure) every memory vector of the active model."""
+async def run(
+    apply: bool, *, drop_legacy: bool = False, user_id: str | None = None
+) -> dict[str, Tally]:
+    """Fill (without apply only measure) every memory vector of the active model; a release step."""
     model = active_model().name
     reuse = model == LEGACY_CHROMA_MODEL
-    measure_only = dry_run or drop_legacy
+    measure_only = not apply or drop_legacy
     legacy_memories = await _legacy_collection(LEGACY_CHROMA_MEMORIES_COLLECTION)
     legacy_chunks = await _legacy_collection(LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION)
 
@@ -475,7 +477,7 @@ async def main() -> None:
         parser.error("--drop-legacy drops whole stores; it cannot be scoped to one user")
 
     boot_process()
-    await run(dry_run=args.dry_run, drop_legacy=args.drop_legacy, user_id=args.user_id)
+    await run(not args.dry_run, drop_legacy=args.drop_legacy, user_id=args.user_id)
 
 
 if __name__ == "__main__":
