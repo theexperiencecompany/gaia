@@ -163,7 +163,7 @@ The OpenAPI document is a build output (`apps/api/openapi.json`, written by `mis
 - **Every router is mounted with `tags=[...]`**, because the operation id is `<router_tag>_<function_name>` (`app/core/openapi.py`), not FastAPI's path-derived default: moving a route must not rename the client type generated from it. Ids must be unique — an alias path served by the same handler is `include_in_schema=False`.
 - **Errors are `ErrorEnvelope`** (`app/schemas/errors.py`): every non-2xx body — `AppError`, `HTTPException` (string or structured `detail`), validation, the crash handler, the middlewares — renders `{message, code?, why?, fix?, errors?, ...context}` through `error_response`, and every router mount declares it for 4xx/5xx/422 via `ERROR_RESPONSES`. Put the machine-readable value in `code`; nothing nests under `detail` any more.
 
-After changing a route or a model, run `mise api:types` and commit both artifacts (the prek hook does it on commit); the CI `api-schema` lane regenerates and fails on drift.
+After changing a route or a model, run `mise api:types` and commit both artifacts (the pre-push `mise ci:local` and CI fail on drift if you forget); the CI `api-schema` lane regenerates and fails on drift.
 
 ## Entitlements — Every New Route Is Paywalled Until You Say Otherwise
 
@@ -666,11 +666,11 @@ Self-host sets `local_workspace`: files live in a Docker volume. Code runs in lo
 
 ## Pre-commit Hooks & Security Scanners
 
-The API pre-commit config (`.pre-commit-config.yaml`) runs: **ruff**, **ruff-format**, **bandit**, **pip-audit**, **mypy**, and **gaia-python-lints** (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
+The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, and **gaia-python-lints** on the staged files (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
 
 ### Bandit
 
-Bandit runs `uvx bandit -r app` on every commit. When it flags a genuine false positive:
+Bandit runs in the pre-push `mise ci:local` and in CI. When it flags a genuine false positive:
 
 1. Confirm it is actually a false positive — read the rule, understand why Bandit is triggering.
 2. Suppress inline using `# nosec B<rule_id>` (prefer explicit rule IDs over bare `# nosec`).

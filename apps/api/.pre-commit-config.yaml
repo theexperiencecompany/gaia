@@ -13,6 +13,8 @@ repos:
         types_or: [python, pyi]
         stages: [pre-commit]
         priority: 0
+        # One process over every staged file; batches ran one per core, each resolving its own env.
+        require_serial: true
       - id: ruff-format
         name: ruff format
         entry: mise exec -- uv run --frozen --no-build --isolated --only-group lint ruff format --force-exclude
@@ -25,25 +27,10 @@ repos:
   # ("Running hooks for `apps/api`"), so entries are relative to apps/api —
   # repo-root tools live at ../../tools. Root-relative paths here fail with
   # "can't open file 'apps/api/tools/...'" the moment a hook actually fires.
+        # One process over every staged file; batches ran one per core, each resolving its own env.
+        require_serial: true
   - repo: local
     hooks:
-      - id: bandit
-        name: Bandit Security Check
-        language: system
-        # Load [tool.bandit] skips from the root pyproject.toml — bandit's config
-        # discovery only looks in the hook cwd (apps/api), which has no section.
-        entry: mise exec -- bash -c "uv run --frozen --no-build --isolated --only-group lint bandit -c \"$(git rev-parse --show-toplevel)/pyproject.toml\" -r app --exclude app/agents/prompts"
-        types: [python]
-        pass_filenames: false
-        priority: 0
-
-      - id: pip-audit
-        name: Pip Audit
-        language: system
-        entry: mise exec -- bash -c "uv export --no-dev --frozen --no-emit-header 2>/dev/null | uv run --frozen --no-build --isolated --only-group lint pip-audit --disable-pip --no-deps -r /dev/stdin"
-        pass_filenames: false
-        priority: 0
-
       - id: outbound-topology-parity
         name: Outbound topology parity (Python <-> TypeScript)
         language: system
@@ -64,9 +51,11 @@ repos:
         # interpreter replaces the system python3 (3.9 on macOS crashes ast.parse
         # on the app's 3.10+ syntax). tools/lints/*.py is outside apps/api and
         # cannot be matched here; the root config must guard that side.
-        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py app tests
+        # Only the staged files: every rule is per-file, and the whole tree took 99s
+        # (CI's custom-lints check still scans it all).
+        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py
         files: ^(app|tests)/.*\.py$
-        pass_filenames: false
+        require_serial: true
         priority: 0
 
       - id: gaia-import-cost
@@ -92,28 +81,4 @@ repos:
         entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/check_ignore_whys.py
         files: ^pyproject\.toml$
         pass_filenames: false
-        priority: 0
-
-  - repo: local
-    hooks:
-      - id: gaia-mypy
-        name: Mypy (pinned to uv.lock version)
-        language: system
-        # Same mypy as CI, same environment, same config — anything less
-        # disagrees with the lane. uvx runs mypy in an isolated venv WITHOUT
-        # the app's dependencies, so pydantic/langchain resolve to Any and it
-        # invents no-any-return / unused-ignore errors on code the lane
-        # passes; and cwd=apps/api has no [tool.mypy], so the root config has
-        # to be named explicitly. `uv run --frozen` pins the version from
-        # uv.lock, which is what the uvx pin was reaching for.
-        entry: mise exec -- bash -c 'uv run --project . --frozen --group backend --group dev mypy --config-file ../../pyproject.toml --ignore-missing-imports "$@"' --
-        # apps/api-relative: this nested config runs with cwd=apps/api, so
-        # ^apps/api/app/ can never match and the hook would always skip.
-        # `.py` is load-bearing: `^app/` alone also matches the SKILL.md files
-        # under app/agents/skills/ and the Jinja templates under app/templates/,
-        # and mypy then dies with a syntax error on Markdown and HTML —
-        # "Unterminated string literal", "Invalid character '—'" — which reads
-        # as broken Python rather than a scope mistake.
-        files: ^app/.*\.py$
-        pass_filenames: true
         priority: 0

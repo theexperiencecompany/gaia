@@ -198,27 +198,26 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[start:])
 
 
+@cache
+def _parse(path: Path) -> ast.Module:
+    """Parse a file once per run; the base resolver and the structured-output scan both read it."""
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
 def _scan(path: Path) -> _Module:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    classes = {
-        node.name: [_base_ref(base) for base in node.bases]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef)
-    }
-    imports = {
-        alias.asname or alias.name: (node.module, alias.name)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module
-        for alias in node.names
-    }
-    module_aliases = {
-        alias.asname or alias.name.partition(".")[0]: alias.name
-        if alias.asname
-        else alias.name.partition(".")[0]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
-        for alias in node.names
-    }
+    classes: dict[str, list[str]] = {}
+    imports: dict[str, tuple[str, str]] = {}
+    module_aliases: dict[str, str] = {}
+    for node in ast.walk(_parse(path)):
+        if isinstance(node, ast.ClassDef):
+            classes[node.name] = [_base_ref(base) for base in node.bases]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                imports[alias.asname or alias.name] = (node.module, alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                head = alias.name.partition(".")[0]
+                module_aliases[alias.asname or head] = alias.name if alias.asname else head
     return _Module(classes, imports, module_aliases)
 
 
@@ -337,9 +336,7 @@ def _app_structured_output_names(app_root: Path) -> frozenset[str]:
     paths = sorted(app_root.rglob("*.py")) if app_root.is_dir() else []
     names: set[str] = set()
     for path in paths:
-        names.update(
-            _module_signals(ast.parse(path.read_text(encoding="utf-8"))).structured_output_refs
-        )
+        names.update(_module_signals(_parse(path)).structured_output_refs)
     return frozenset(names)
 
 
@@ -487,9 +484,7 @@ def check(files: list[Path]) -> list[Violation]:
     # Each file is parsed and walked for its runtime signals once, then reused
     # for the node walk below — the base resolver still re-scans ``files``
     # itself (it also needs each class's bases/imports, not just its tree).
-    trees = {
-        path: ast.parse(path.read_text(encoding="utf-8"), filename=str(path)) for path in files
-    }
+    trees = {path: _parse(path) for path in files}
     signals = {path: _module_signals(tree) for path, tree in trees.items()}
     ctx = _TreeContext(
         runtime_base=_runtime_base_resolver(files, app_root),
