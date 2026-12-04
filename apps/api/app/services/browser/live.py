@@ -27,7 +27,7 @@ from typing import TypeVar
 
 from redis.exceptions import RedisError
 
-from app.agents.core.background.executor_queue import get_lock_holder
+from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
 from app.constants.browser import (
     BROWSER_AGENT_NAME,
     BROWSER_MAX_LIVE_PER_USER,
@@ -200,9 +200,19 @@ class LiveBrowser:
         """Hold the browser for one tool call, saved afterwards unless that call released it."""
         async with self.lock:
             self.this_run()
+            self.record.task_id = await _driving_task(self.owner)
             yield self
             if _LIVE.get(self.owner.conversation_id) is self:
                 await self.touch()
+
+
+async def _driving_task(owner: BrowserOwner) -> str | None:
+    """Return the executor task whose run is owner's, read off the conversation's busy lock; None when owner's run holds no lock."""
+    holder = await get_lock_holder(owner.conversation_id)
+    if holder is None:
+        return None
+    stream_id, task_id = parse_lock_value(holder)
+    return task_id if task_id and stream_id == owner.stream_id else None
 
 
 #: This process's live browsers, by conversation.

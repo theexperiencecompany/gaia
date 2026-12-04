@@ -2,6 +2,8 @@
 
 cancel_named_work cancels exactly the tasks it is given: a logged Stop's CancelWork
 names the work it covers, and the cancel_executor tool names the one task the user means.
+The browser is closed when the stop covers the task that drove it last, or when a
+full Stop finds it not driven by a run the Stop spared.
 """
 
 from collections.abc import Collection
@@ -21,6 +23,7 @@ from app.models.work_cancel_models import WorkCancelled
 from app.services.browser.ending import Ending
 from app.services.browser.live import end_browser
 from app.services.browser.sinks import ended_work_sink
+from app.services.browser.store import load_record
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from shared.py.wide_events import log
 
@@ -34,18 +37,20 @@ async def cancel_named_work(
     task_ids: Collection[str],
     *,
     approval_ids: Collection[str],
+    full_stop: bool,
     redirect: str | None = None,
 ) -> WorkCancelled:
-    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on and the browser they drive."""
+    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on and the browser they drive.
+
+    full_stop is a logged Stop's cancel, which also closes the browser waiting between runs.
+    """
     inbox = ExecutorInbox(conversation_id)
     lock_value = await _held_lock(conversation_id)
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
     named = running_task_id is not None and running_task_id in task_ids
-    # The browser the stopped work drives: the running run's, or one waiting on its approvals.
     # Before the run is cut, so its result card joins the stopped work's own cards.
-    stops_browser = named or (lock_value is None and bool(approval_ids))
-    browser_closed = stops_browser and await _close_browser(
-        conversation_id, user_id, running_task_id if named else None
+    browser_closed = await _close_browser(
+        conversation_id, user_id, task_ids, running_task_id, full_stop=full_stop
     )
     subagents: list[RunningSubagent] = []
     if named and lock_value is not None:
@@ -70,15 +75,35 @@ async def cancel_named_work(
 
 
 async def stop_idle_browser(conversation_id: str, user_id: str) -> WorkCancelled:
-    """Release the browser waiting between runs; a run holding the conversation keeps the browser it drives."""
-    if await _held_lock(conversation_id) is not None:
-        return WorkCancelled()
-    return WorkCancelled(browser_closed=await _close_browser(conversation_id, user_id, None))
+    """Release the browser as a Stop covering no work: kept only when the running run drives it."""
+    lock_value = await _held_lock(conversation_id)
+    running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
+    closed = await _close_browser(conversation_id, user_id, (), running_task_id, full_stop=True)
+    return WorkCancelled(browser_closed=closed)
 
 
-async def _close_browser(conversation_id: str, user_id: str, task_id: str | None) -> bool:
-    """Release the conversation's browser as stopped: its card joins the stopped task's cards, else a notice."""
-    show = ended_work_sink(conversation_id, user_id, task_id)
+async def _close_browser(
+    conversation_id: str,
+    user_id: str,
+    stopped: Collection[str],
+    running_task_id: str | None,
+    *,
+    full_stop: bool,
+) -> bool:
+    """Release the browser as stopped when the stop covers its task, or a full Stop spared no run driving it.
+
+    Its card joins the stopped running task's cards when that task drove it, else it is a notice.
+    """
+    record = await load_record(conversation_id)
+    if record is None:
+        return False
+    owner = record.task_id
+    covered = owner in stopped
+    spared_driver = owner is not None and owner == running_task_id
+    if not (covered or (full_stop and not spared_driver)):
+        return False
+    card_task = owner if covered and owner == running_task_id else None
+    show = ended_work_sink(conversation_id, user_id, card_task)
     return await end_browser(conversation_id, Ending.of(BrowserEnd.STOPPED), show)
 
 
@@ -142,4 +167,5 @@ async def _settle(conversation_id: str, work: WorkCancelled, redirect: str | Non
         pending=len(work.pending_task_ids),
         subagents=len(work.subagent_ids),
         approvals=len(work.approval_ids),
+        browser_closed=work.browser_closed,
     )

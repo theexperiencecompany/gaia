@@ -1561,3 +1561,22 @@ async def test_a_pause_is_kept_for_a_day_and_then_forgotten(
         "c1", PausedBrowser(user_id=_USER, task=_TASK, source=None, url="https://shop.test/")
     )
     assert 0 < await fake_redis.ttl(f"{BROWSER_PAUSED_PREFIX}c1") <= BROWSER_PAUSED_SECONDS
+
+
+async def test_a_tool_call_records_the_task_whose_run_drives_the_browser(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    """B1: a Stop could not tell which task's browser it was, so a cancel closed another task's."""
+    owner = replace(_OWNER, stream_id="stream-1")
+    browser, _ = await open_browser(owner, "https://shop.test/", _TASK, {}, _free)
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream-1:task-1")
+    async with browser.in_use():
+        pass
+    saved = await load_record("c1")
+    assert saved is not None and saved.task_id == "task-1"
+
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream-2:task-2")
+    async with browser.in_use():
+        pass
+    saved = await load_record("c1")
+    assert saved is not None and saved.task_id is None

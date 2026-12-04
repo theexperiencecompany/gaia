@@ -200,7 +200,11 @@ class _CancellingEffects(RecordingEffects):
     ) -> WorkCancelled:
         await super().cancel_work(conversation_id, user_id, cancel)
         return await cancel_named_work(
-            conversation_id, user_id, cancel.task_ids, approval_ids=cancel.approval_ids
+            conversation_id,
+            user_id,
+            cancel.task_ids,
+            approval_ids=cancel.approval_ids,
+            full_stop=True,
         )
 
 

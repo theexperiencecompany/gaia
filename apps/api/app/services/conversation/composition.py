@@ -108,7 +108,11 @@ class RuntimeEffects:
     ) -> WorkCancelled:
         """Cancel exactly the named tasks, running or queued, and close the approvals they wait on."""
         return await cancel_named_work(
-            conversation_id, user_id, cancel.task_ids, approval_ids=cancel.approval_ids
+            conversation_id,
+            user_id,
+            cancel.task_ids,
+            approval_ids=cancel.approval_ids,
+            full_stop=True,
         )
 
     async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:

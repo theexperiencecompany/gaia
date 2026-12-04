@@ -439,7 +439,12 @@ async def cancel_executor(
         if task_ids:
             approvals = await approvals_awaited_by(conversation_id, user_id, task_ids)
             work = await cancel_named_work(
-                conversation_id, user_id, task_ids, approval_ids=approvals, redirect=message
+                conversation_id,
+                user_id,
+                task_ids,
+                approval_ids=approvals,
+                full_stop=False,
+                redirect=message,
             )
         else:
             step = configurable["conversation_step"]

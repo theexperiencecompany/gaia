@@ -117,6 +117,8 @@ class BrowserRecord(BaseModel):
     refused_secrets: list[str] = Field(default_factory=list)
     #: What the executor run driving it now did on it; the next run starts a new tally.
     run: BrowserRun = Field(default_factory=BrowserRun)
+    #: The executor task whose run drove it last, read off the busy lock; a Stop covering it closes it.
+    task_id: str | None = None
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None
