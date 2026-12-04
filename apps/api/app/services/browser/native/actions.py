@@ -1,7 +1,7 @@
-"""Run the executor's browser steps by element number, each through Browser-Use's own action.
+"""Run the executor's browser steps by element number, each through the driver.
 
 A sequence stops at the first failure, at the first page change (later numbers
-belong to the old page, Browser-Use's multi_act rule), and before any step
+belong to the old page), and before any step
 irreversible.py calls final: that one is the user's to approve through
 browser_submit, which clicks it with click_approved. Every step that ran shows
 its own step card.
@@ -57,6 +57,7 @@ from app.services.browser.native.steps import (
     Navigate,
     Press,
     Select,
+    StepKind,
     Tense,
     Type,
     caption,
@@ -136,13 +137,12 @@ class _Performed:
 async def _run(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> _Performed:
-    """Run one step through Browser-Use's own action, showing no card yet."""
+    """Run one step through the driver, showing no card yet."""
     driver = browser.driver
     label = element.label if element is not None else None
-    name, params = step.browser_use, step.browser_use_params()
     before = (await driver.url(), driver.focused_tab())
-    outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
-    action = BrowserAction(name=name, inputs=params, target=label)
+    outcome = await driver.run_step(step, browser.secrets.sensitive_data() or None)
+    action = BrowserAction(name=step.action, inputs=step.inputs(), target=label)
     described = caption([action], Tense.PAST)
     _note_password(browser, step, element)
     moved = (await driver.url(), driver.focused_tab()) != before
@@ -189,7 +189,7 @@ async def _show(browser: NativeBrowser, performed: _Performed) -> None:
 async def _perform(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> _Performed:
-    """Run one step through Browser-Use's own action and show its step card."""
+    """Run one step through the driver and show its step card."""
     performed = await _run(browser, step, element)
     await _show(browser, performed)
     return performed
@@ -390,11 +390,7 @@ async def _filled(
     shown: list[BrowserAction] = []
     for step, element in fields:
         _note_guess(browser, step, element.label)
-        shown.append(
-            BrowserAction(
-                name=step.browser_use, inputs=step.browser_use_params(), target=element.label
-            )
-        )
+        shown.append(BrowserAction(name=step.action, inputs=step.inputs(), target=element.label))
     await _show_card(browser, shown)
     lines = [
         f"{position}. {caption([action], Tense.PAST)}" for position, action in enumerate(shown, 1)
@@ -494,7 +490,7 @@ async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> li
     An approval covers what the click commits, never a step that is the user's alone.
     """
     index = await approved_index(browser, approval)
-    return await _run_sequence(browser, [Click(action="click", index=index)], _users_own)
+    return await _run_sequence(browser, [Click(action=StepKind.CLICK, index=index)], _users_own)
 
 
 def guessed_lines(browser: NativeBrowser) -> list[str]:

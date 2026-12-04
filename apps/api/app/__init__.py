@@ -1,6 +1,9 @@
 import os
 
-from app.constants.browser import BROWSER_USE_EVENT_TIMEOUTS, BROWSER_USE_PHONE_HOME_OFF
+from app.services.browser.native.driver.browser_use_env import (
+    BROWSER_USE_EVENT_TIMEOUTS,
+    BROWSER_USE_PHONE_HOME_OFF,
+)
 
 # Set here, not in an entrypoint: every GAIA process imports this package before
 # anything can import browser_use, and the API imports it before app.patches.

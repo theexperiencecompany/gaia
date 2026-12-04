@@ -19,7 +19,7 @@ from app.services.browser.native import actions, jev
 from app.services.browser.native.actions import run_steps
 from app.services.browser.native.jev import FormField
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.steps import BrowserStep, Click, Select, Type
+from app.services.browser.native.steps import BrowserStep, Click, Select, StepKind, Type
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
     browser_owner,
@@ -104,8 +104,8 @@ async def _withhold(seams: _Seams, action: PageAction, text: str | None = None) 
 
 
 _FIELDS: list[FormField] = [
-    (Type(action="type", index=1, text="Ada"), element("Name")),
-    (Select(action="select", index=2, option="Founder"), element("Role", tag="select")),
+    (Type(action=StepKind.TYPE, index=1, text="Ada"), element("Name")),
+    (Select(action=StepKind.SELECT, index=2, option="Founder"), element("Role", tag="select")),
 ]
 
 
@@ -156,7 +156,7 @@ class TestFillFields:
     ) -> None:
         secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
         fields: list[FormField] = [
-            (Type(action="type", index=1, text="card_pin"), element("PIN")),
+            (Type(action=StepKind.TYPE, index=1, text="card_pin"), element("PIN")),
             _FIELDS[0],
         ]
 
@@ -165,7 +165,7 @@ class TestFillFields:
 
     async def test_a_value_with_a_double_quote_is_declined(self, seams: _Seams) -> None:
         fields: list[FormField] = [
-            (Type(action="type", index=1, text='The "Ada" Co'), element("Company")),
+            (Type(action=StepKind.TYPE, index=1, text='The "Ada" Co'), element("Company")),
             _FIELDS[0],
         ]
 
@@ -175,7 +175,7 @@ class TestFillFields:
     async def test_a_secret_named_by_its_placeholder_runs(self, seams: _Seams) -> None:
         secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
         fields: list[FormField] = [
-            (Type(action="type", index=1, text="<secret>card_pin</secret>"), element("PIN"))
+            (Type(action=StepKind.TYPE, index=1, text="<secret>card_pin</secret>"), element("PIN"))
         ]
 
         await jev.fill_fields(native_browser(secrets=secrets), fields)
@@ -371,8 +371,8 @@ def _form_driver() -> FakeDriver:
 
 
 _TWO_FIELDS: list[BrowserStep] = [
-    Type(action="type", index=1, text="Ada"),
-    Type(action="type", index=2, text="ada@shop.test"),
+    Type(action=StepKind.TYPE, index=1, text="Ada"),
+    Type(action=StepKind.TYPE, index=2, text="ada@shop.test"),
 ]
 
 
@@ -404,9 +404,9 @@ class TestFormBurst:
         lines = await run_steps(
             native_browser(driver),
             [
-                Type(action="type", index=1, text="Ada"),
-                Select(action="select", index=3, option="Founder"),
-                Click(action="click", index=5),
+                Type(action=StepKind.TYPE, index=1, text="Ada"),
+                Select(action=StepKind.SELECT, index=3, option="Founder"),
+                Click(action=StepKind.CLICK, index=5),
             ],
         )
 
@@ -432,7 +432,7 @@ class TestFormBurst:
     async def test_one_field_runs_on_its_own(self, seams: _Seams, act_cards: list[_Card]) -> None:
         driver = _form_driver()
 
-        await run_steps(native_browser(driver), [Type(action="type", index=1, text="Ada")])
+        await run_steps(native_browser(driver), [Type(action=StepKind.TYPE, index=1, text="Ada")])
 
         assert seams.bursts == []
         assert [name for name, _, _ in driver.acted] == ["input"]
@@ -444,7 +444,10 @@ class TestFormBurst:
 
         await run_steps(
             native_browser(driver),
-            [Type(action="type", index=1, text="1"), Type(action="type", index=2, text="2")],
+            [
+                Type(action=StepKind.TYPE, index=1, text="1"),
+                Type(action=StepKind.TYPE, index=2, text="2"),
+            ],
         )
 
         assert seams.bursts == []
@@ -457,7 +460,10 @@ class TestFormBurst:
 
         lines = await run_steps(
             native_browser(driver),
-            [Type(action="type", index=1, text="Ada"), Type(action="type", index=2, text="Hi\n")],
+            [
+                Type(action=StepKind.TYPE, index=1, text="Ada"),
+                Type(action=StepKind.TYPE, index=2, text="Hi\n"),
+            ],
         )
 
         assert seams.bursts == []
@@ -472,8 +478,8 @@ class TestFormBurst:
         await run_steps(
             browser,
             [
-                Type(action="type", index=1, text="Ada"),
-                Type(action="type", index=2, text="ada@shop.test", guessed=True),
+                Type(action=StepKind.TYPE, index=1, text="Ada"),
+                Type(action=StepKind.TYPE, index=2, text="ada@shop.test", guessed=True),
             ],
         )
 
@@ -490,8 +496,8 @@ class TestFormBurst:
         await run_steps(
             browser,
             [
-                Type(action="type", index=1, text="ada@shop.test"),
-                Type(action="type", index=2, text="<secret>password</secret>"),
+                Type(action=StepKind.TYPE, index=1, text="ada@shop.test"),
+                Type(action=StepKind.TYPE, index=2, text="<secret>password</secret>"),
             ],
         )
 
@@ -519,8 +525,8 @@ class TestFormBurst:
         lines = await run_steps(
             browser,
             [
-                Type(action="type", index=1, text="ada@shop.test"),
-                Type(action="type", index=2, text="s3cret!"),
+                Type(action=StepKind.TYPE, index=1, text="ada@shop.test"),
+                Type(action=StepKind.TYPE, index=2, text="s3cret!"),
             ],
         )
 

@@ -23,6 +23,7 @@ from app.services.browser.native.driver.page import (
 )
 from app.services.browser.native.driver.session import GaiaBrowserSession
 from app.services.browser.native.driver.tab import CdpTab
+from app.services.browser.native.steps import Click, Press, StepKind, Type
 
 # --- _page_read ------------------------------------------------------------------
 
@@ -352,23 +353,37 @@ def _registry(
     return registry
 
 
-async def test_act_runs_the_named_registry_action_with_the_drivers_files(
+async def test_a_step_runs_as_its_registry_action_with_the_drivers_files(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     driver, session = _driver()
     registry = _registry(monkeypatch, driver, ActionResult(error="boom", extracted_content="read"))
-    reader = cast(MeteredChatModel, object())
-    outcome = await driver.act("click", {"index": 3}, SECRETS, reader=reader)
+    outcome = await driver.run_step(Click(action=StepKind.CLICK, index=3), SECRETS)
     assert (outcome.error, outcome.content) == ("boom", "read")
     [call] = registry.calls
     action = call["action"]
     assert hasattr(action, "model_dump")
     assert action.model_dump(exclude_unset=True) == {"click": {"index": 3}}
     assert call["browser_session"] is session
-    assert call["page_extraction_llm"] is reader
+    assert call["page_extraction_llm"] is None
     # Only input is given secret values: every other action keeps the placeholder.
     assert call["sensitive_data"] is None
     assert call["file_system"] is driver._files
+    await driver.disconnect()
+
+
+async def test_a_page_read_runs_extract_with_its_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    driver, _ = _driver()
+    registry = _registry(monkeypatch, driver, ActionResult(extracted_content=READ))
+    reader = cast(MeteredChatModel, object())
+    await driver.extract("price", reader)
+    [call] = registry.calls
+    action = call["action"]
+    assert hasattr(action, "model_dump")
+    assert action.model_dump(exclude_unset=True) == {
+        "extract": {"query": "price", "extract_links": False, "start_from_char": 0}
+    }
+    assert call["page_extraction_llm"] is reader
     await driver.disconnect()
 
 
@@ -377,7 +392,7 @@ async def test_an_input_gets_the_secret_values_on_its_site(
 ) -> None:
     driver, _ = _driver()
     registry = _registry(monkeypatch, driver)
-    await driver.act("input", {"index": 3, "text": "<secret>pw</secret>"}, SECRETS)
+    await driver.run_step(Type(action=StepKind.TYPE, index=3, text="<secret>pw</secret>"), SECRETS)
     [call] = registry.calls
     assert call["sensitive_data"] == SECRETS
     await driver.disconnect()
@@ -388,7 +403,9 @@ async def test_an_action_the_secret_guard_refuses_never_reaches_browser_use(
 ) -> None:
     driver, _ = _driver()
     registry = _registry(monkeypatch, driver)
-    outcome = await driver.act("send_keys", {"keys": "<secret>pw</secret>"}, SECRETS)
+    outcome = await driver.run_step(
+        Press(action=StepKind.PRESS, keys="<secret>pw</secret>"), SECRETS
+    )
     assert registry.calls == []
     assert outcome.error == "pw is typed only into its field, never as keys; nothing was typed."
     assert outcome.content is None
@@ -399,28 +416,33 @@ async def test_an_extract_carries_the_pages_real_title(monkeypatch: pytest.Monke
     """The page's markdown has no <title>: asked for it, extract said "Not available"."""
     driver, session = _driver()
     _registry(monkeypatch, driver, ActionResult(extracted_content=READ))
-    titled = await driver.act("extract", {"query": "title"}, None)
+    reader = cast(MeteredChatModel, object())
+    titled = await driver.extract("title", reader)
     session.title = None
-    untitled = await driver.act("extract", {"query": "title"}, None)
+    untitled = await driver.extract("title", reader)
     assert titled.content == f"<page_title>\nCart\n</page_title>\n{READ}"
     assert untitled.content == READ
     await driver.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("name", "params", "result"),
+    ("extracts", "result"),
     [
-        ("click", {"index": 1}, ActionResult(extracted_content="Clicked First result")),
-        ("extract", {"query": "a"}, ActionResult(extracted_content=READ, error="page changed")),
-        ("extract", {"query": "a"}, ActionResult(extracted_content=None)),
+        (False, ActionResult(extracted_content="Clicked First result")),
+        (True, ActionResult(extracted_content=READ, error="page changed")),
+        (True, ActionResult(extracted_content=None)),
     ],
 )
 async def test_any_other_result_is_left_as_browser_use_gave_it(
-    monkeypatch: pytest.MonkeyPatch, name: str, params: dict[str, object], result: ActionResult
+    monkeypatch: pytest.MonkeyPatch, extracts: bool, result: ActionResult
 ) -> None:
     driver, _ = _driver()
     _registry(monkeypatch, driver, result)
-    outcome = await driver.act(name, params, None)
+    outcome = (
+        await driver.extract("a", cast(MeteredChatModel, object()))
+        if extracts
+        else await driver.run_step(Click(action=StepKind.CLICK, index=1), None)
+    )
     assert (outcome.error, outcome.content) == (result.error, result.extracted_content)
     await driver.disconnect()
 

@@ -29,6 +29,7 @@ from app.services.browser.native.steps import (
     Press,
     Scroll,
     Select,
+    StepKind,
     Tense,
     Type,
     caption,
@@ -86,7 +87,7 @@ async def test_an_unknown_element_after_a_snapshot_says_to_take_a_fresh_one(
     driver = FakeDriver()
     browser = native_browser(driver)
     browser.snapshotted = True
-    lines = await run_steps(browser, [Click(action="click", index=5)])
+    lines = await run_steps(browser, [Click(action=StepKind.CLICK, index=5)])
     assert lines == [f"1. {UNKNOWN_ELEMENT.format(index=5)}"]
     assert driver.acted == []
     assert shown == []
@@ -98,7 +99,7 @@ async def test_an_unknown_element_before_any_snapshot_says_to_take_one_first(
     driver = FakeDriver({1: _NAME})
     lines = await run_steps(
         native_browser(driver),
-        [Type(action="type", index=1, text="Ada"), Click(action="click", index=5)],
+        [Type(action=StepKind.TYPE, index=1, text="Ada"), Click(action=StepKind.CLICK, index=5)],
     )
     assert lines[1] == f"2. {NO_SNAPSHOT_YET}"
     assert [name for name, _, _ in driver.acted] == ["input"]
@@ -108,7 +109,7 @@ async def test_a_final_click_is_refused_and_nothing_after_it_runs(shown: list[_S
     driver = FakeDriver({1: _NAME, 3: _PAY})
     lines = await run_steps(
         native_browser(driver),
-        [Click(action="click", index=3), Type(action="type", index=1, text="Ada")],
+        [Click(action=StepKind.CLICK, index=3), Type(action=StepKind.TYPE, index=1, text="Ada")],
     )
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=3, label='Pay $20', kind='pay')}"]
     assert driver.acted == []
@@ -172,7 +173,7 @@ async def test_a_retyped_value_that_changes_nothing_is_never_kept_in_the_runs_vi
 ) -> None:
     """B15: the loop guard keyed a no-op step by its JSON, so a literal password landed in Redis."""
     browser = native_browser(FakeDriver({1: _NAME}))
-    retype = Type(action="type", index=1, text="hunter22-literal")
+    retype = Type(action=StepKind.TYPE, index=1, text="hunter22-literal")
 
     await run_steps(browser, [retype])
     await run_steps(browser, [retype])
@@ -186,13 +187,9 @@ async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]
     driver = FakeDriver({1: _NAME})
     driver.moves["input"] = "https://shop.test/cart?typed"
     browser = native_browser(driver)
-    await run_steps(browser, [Type(action="type", index=1, text="Ada")])
+    await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text="Ada")])
     described = caption(
-        [
-            BrowserAction(
-                name="input", inputs={"index": 1, "text": "Ada", "clear": True}, target="Name"
-            )
-        ],
+        [BrowserAction(name="type", inputs={"index": 1, "text": "Ada"}, target="Name")],
         Tense.PAST,
     )
     assert shown == [
@@ -200,8 +197,8 @@ async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]
             caption=described,
             actions=[
                 BrowserAction(
-                    name="input",
-                    inputs={"index": 1, "text": "Ada", "clear": True},
+                    name="type",
+                    inputs={"index": 1, "text": "Ada"},
                     target="Name",
                 )
             ],
@@ -214,7 +211,7 @@ async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]
 
 async def test_a_step_on_no_element_looks_none_up(shown: list[_Shown]) -> None:
     driver = FakeDriver({2: _NAME})
-    lines = await run_steps(native_browser(driver), [Scroll(action="scroll")])
+    lines = await run_steps(native_browser(driver), [Scroll(action=StepKind.SCROLL)])
     assert driver.acted == [("scroll", {"down": True, "pages": 1.0, "index": None}, None)]
     assert shown[0].actions[0].target is None
     assert lines == [
@@ -226,7 +223,7 @@ async def test_secrets_reach_the_action_only_when_the_run_has_some(shown: list[_
     driver = FakeDriver({1: _NAME})
     secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     await run_steps(
-        native_browser(driver, secrets=secrets), [Type(action="type", index=1, text="Ada")]
+        native_browser(driver, secrets=secrets), [Type(action=StepKind.TYPE, index=1, text="Ada")]
     )
     assert driver.acted[0][2] == secrets.sensitive_data()
 
@@ -237,14 +234,10 @@ async def test_a_failed_step_says_so_masked_and_stops_the_sequence(shown: list[_
     secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     lines = await run_steps(
         native_browser(driver, secrets=secrets),
-        [Type(action="type", index=1, text="Ada"), Click(action="click", index=1)],
+        [Type(action=StepKind.TYPE, index=1, text="Ada"), Click(action=StepKind.CLICK, index=1)],
     )
     described = caption(
-        [
-            BrowserAction(
-                name="input", inputs={"index": 1, "text": "Ada", "clear": True}, target="Name"
-            )
-        ],
+        [BrowserAction(name="type", inputs={"index": 1, "text": "Ada"}, target="Name")],
         Tense.PAST,
     )
     assert lines == [f"1. {described}: failed: field <secret>pw</secret> is gone"]
@@ -255,7 +248,7 @@ async def test_a_failed_step_says_so_masked_and_stops_the_sequence(shown: list[_
 async def test_what_a_step_read_is_said_collapsed_and_cut(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.outcomes["click"] = ActionOutcome(error=None, content="a  b\n" + "x" * 700)
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
     detail = lines[0].split(": ", 1)[1]
     assert detail.startswith("a b xxx")
     assert len(detail) == 600
@@ -265,7 +258,7 @@ async def test_what_a_step_read_is_said_collapsed_and_cut(shown: list[_Shown]) -
 async def test_a_result_of_exactly_the_cap_is_not_cut(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.outcomes["click"] = ActionOutcome(error=None, content="y" * 600)
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
     assert lines[0].endswith(": " + "y" * 600)
 
 
@@ -277,9 +270,9 @@ async def test_a_page_change_stops_the_sequence_and_says_how_many_were_skipped(
     lines = await run_steps(
         native_browser(driver),
         [
-            Click(action="click", index=1),
-            Type(action="type", index=2, text="a"),
-            Type(action="type", index=2, text="b"),
+            Click(action=StepKind.CLICK, index=1),
+            Type(action=StepKind.TYPE, index=2, text="a"),
+            Type(action=StepKind.TYPE, index=2, text="b"),
         ],
     )
     assert lines[1] == PAGE_CHANGED_STOP.format(count=2)
@@ -291,7 +284,7 @@ async def test_a_tab_switch_is_a_page_change(shown: list[_Shown]) -> None:
     driver.switches["click"] = "CD34"
     lines = await run_steps(
         native_browser(driver),
-        [Click(action="click", index=1), Click(action="click", index=1)],
+        [Click(action=StepKind.CLICK, index=1), Click(action=StepKind.CLICK, index=1)],
     )
     assert lines[1] == PAGE_CHANGED_STOP.format(count=1)
 
@@ -299,7 +292,7 @@ async def test_a_tab_switch_is_a_page_change(shown: list[_Shown]) -> None:
 async def test_a_page_change_on_the_last_step_says_nothing_more(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.moves["click"] = "https://shop.test/next"
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
     assert len(lines) == 1
 
 
@@ -307,7 +300,10 @@ async def test_steps_on_an_unchanged_page_all_run(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     lines = await run_steps(
         native_browser(driver),
-        [Type(action="type", index=1, text="a"), Type(action="type", index=1, text="b")],
+        [
+            Type(action=StepKind.TYPE, index=1, text="a"),
+            Type(action=StepKind.TYPE, index=1, text="b"),
+        ],
     )
     assert [line[:2] for line in lines] == ["1.", "2."]
 
@@ -318,9 +314,9 @@ async def test_a_guessed_value_is_recorded_under_its_field(shown: list[_Shown]) 
     await run_steps(
         browser,
         [
-            Type(action="type", index=1, text="Ada", guessed=True),
-            Type(action="type", index=2, text="42", guessed=True),
-            Type(action="type", index=1, text="Ada Lovelace"),
+            Type(action=StepKind.TYPE, index=1, text="Ada", guessed=True),
+            Type(action=StepKind.TYPE, index=2, text="42", guessed=True),
+            Type(action=StepKind.TYPE, index=1, text="Ada Lovelace"),
         ],
     )
     assert browser.record.guesses == {"Name": "Ada", "[2]": "42"}
@@ -332,7 +328,7 @@ async def test_typing_on_a_label_replaces_what_its_field_holds(shown: list[_Show
     driver = FakeDriver({18: element("Email", tag="label", input_type=""), 3: element("Email")})
     driver.label_fields[18] = 3
     lines = await run_steps(
-        native_browser(driver), [Type(action="type", index=18, text="ada@work.test")]
+        native_browser(driver), [Type(action=StepKind.TYPE, index=18, text="ada@work.test")]
     )
     assert [(name, params["index"]) for name, params, _ in driver.acted] == [("input", 3)]
     assert lines == ["1. Filled Email"]
@@ -344,7 +340,7 @@ _REFUSED = ActionOutcome(error="net::ERR_CONNECTION_REFUSED", content=None)
 async def test_a_page_that_fails_to_load_once_is_opened_on_the_retry(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED]
-    opening = Navigate(action="navigate", url="https://shop.test/checkout")
+    opening = Navigate(action=StepKind.NAVIGATE, url="https://shop.test/checkout")
     lines = await open_page(native_browser(driver), opening)
     assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/checkout"] * 2
     assert lines == ["1. Opened the page"]
@@ -353,7 +349,7 @@ async def test_a_page_that_fails_to_load_once_is_opened_on_the_retry(shown: list
 async def test_a_page_that_fails_twice_is_told_with_its_error(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED, _REFUSED]
-    opening = Navigate(action="navigate", url="https://shop.test/checkout")
+    opening = Navigate(action=StepKind.NAVIGATE, url="https://shop.test/checkout")
     lines = await open_page(native_browser(driver), opening)
     assert len(driver.acted) == 2
     assert lines == ["1. Opened the page: failed: net::ERR_CONNECTION_REFUSED"]
@@ -366,7 +362,7 @@ async def test_a_failed_open_and_its_retry_show_no_card_captioned_as_done(
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED, _REFUSED]
     await open_page(
-        native_browser(driver), Navigate(action="navigate", url="https://shop.test/checkout")
+        native_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/checkout")
     )
     assert shown == []
 
@@ -375,7 +371,7 @@ async def test_an_open_that_loads_on_its_retry_shows_one_card(shown: list[_Shown
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED]
     await open_page(
-        native_browser(driver), Navigate(action="navigate", url="https://shop.test/checkout")
+        native_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/checkout")
     )
     assert [card.caption for card in shown] == ["Opened the page"]
 
@@ -383,7 +379,7 @@ async def test_an_open_that_loads_on_its_retry_shows_one_card(shown: list[_Shown
 async def test_a_step_that_failed_shows_no_card(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: element("Details", tag="button", input_type="")})
     driver.outcomes["click"] = ActionOutcome(error="Element is not clickable", content=None)
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
     assert shown == []
     assert "failed: Element is not clickable" in lines[0]
 
@@ -395,8 +391,8 @@ def test_no_guesses_say_nothing() -> None:
 async def test_a_password_typed_into_a_password_field_is_learned(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: element("Password", input_type="password"), 2: _NAME})
     browser = native_browser(driver)
-    await run_steps(browser, [Type(action="type", index=1, text="s3cret!")])
-    await run_steps(browser, [Type(action="type", index=2, text="Ada")])
+    await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text="s3cret!")])
+    await run_steps(browser, [Type(action=StepKind.TYPE, index=2, text="Ada")])
     assert "s3cret!" not in browser.secrets.redact("pw s3cret!")
     assert "Ada" in browser.secrets.redact("name Ada")
 
@@ -410,7 +406,9 @@ def _field(button_label: str, *, substantial: bool) -> PageElement:
 async def test_enter_in_a_long_form_is_refused(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.focused_on = _field("", substantial=True)
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Control+ENTER")])
+    lines = await run_steps(
+        native_browser(driver), [Press(action=StepKind.PRESS, keys="Control+ENTER")]
+    )
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='submit')}"]
     assert driver.acted == []
 
@@ -418,7 +416,7 @@ async def test_enter_in_a_long_form_is_refused(shown: list[_Shown]) -> None:
 async def test_enter_on_a_focused_pay_button_is_refused_as_a_payment(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.focused_on = element("Place order", tag="button", input_type="button")
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Enter")])
+    lines = await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Enter")])
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='pay')}"]
     assert driver.acted == []
 
@@ -431,20 +429,20 @@ async def test_enter_that_commits_nothing_runs(
 ) -> None:
     driver = FakeDriver()
     driver.focused_on = focused
-    await run_steps(native_browser(driver), [Press(action="press", keys="Enter")])
+    await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Enter")])
     assert driver.acted == [("send_keys", {"keys": "Enter"}, None)]
 
 
 async def test_a_key_other_than_enter_is_never_classified(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.focused_on = _field("Place order", substantial=False)
-    await run_steps(native_browser(driver), [Press(action="press", keys="Tab")])
+    await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Tab")])
     assert driver.acted == [("send_keys", {"keys": "Tab"}, None)]
 
 
 async def test_typing_into_a_final_looking_field_is_not_refused(shown: list[_Shown]) -> None:
     driver = FakeDriver({3: _PAY})
-    await run_steps(native_browser(driver), [Type(action="type", index=3, text="x")])
+    await run_steps(native_browser(driver), [Type(action=StepKind.TYPE, index=3, text="x")])
     assert [name for name, _, _ in driver.acted] == ["input"]
 
 
@@ -458,9 +456,9 @@ async def test_a_secret_another_process_holds_types_nothing_and_is_asked_for_aga
     lines = await run_steps(
         browser,
         [
-            Type(action="type", index=1, text="ada"),
-            Type(action="type", index=2, text="<secret>pw</secret>"),
-            Click(action="click", index=1),
+            Type(action=StepKind.TYPE, index=1, text="ada"),
+            Type(action=StepKind.TYPE, index=2, text="<secret>pw</secret>"),
+            Click(action=StepKind.CLICK, index=1),
         ],
     )
     assert [name for name, _, _ in driver.acted] == ["input"]
@@ -475,7 +473,7 @@ async def test_every_spelling_of_enter_in_a_long_form_is_refused(
 ) -> None:
     driver = FakeDriver()
     driver.focused_on = _field("", substantial=True)
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys=keys)])
+    lines = await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys=keys)])
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='submit')}"]
     assert driver.acted == []
 
@@ -485,7 +483,9 @@ async def test_a_line_break_typed_into_a_long_forms_field_is_refused(
     text: str, shown: list[_Shown]
 ) -> None:
     driver = FakeDriver({1: _field("", substantial=True)})
-    lines = await run_steps(native_browser(driver), [Type(action="type", index=1, text=text)])
+    lines = await run_steps(
+        native_browser(driver), [Type(action=StepKind.TYPE, index=1, text=text)]
+    )
     assert lines[0].startswith("1. [1] (Name) is a final submit step"), lines
     assert driver.acted == []
 
@@ -496,7 +496,7 @@ async def test_a_key_that_activates_a_focused_pay_button_is_refused(
 ) -> None:
     driver = FakeDriver()
     driver.focused_on = element("Place order", tag="button", input_type="button")
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys=keys)])
+    lines = await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys=keys)])
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='pay')}"]
     assert driver.acted == []
 
@@ -507,18 +507,18 @@ async def test_space_ticking_a_standalone_consent_box_is_refused(shown: list[_Sh
         update={"toggle_texts": ("I agree to the Terms",)}
     )
     driver.focused_on = box
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Space")])
+    lines = await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Space")])
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='agree')}"]
 
 
 async def test_space_typed_into_a_long_forms_field_runs(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.focused_on = _field("", substantial=True)
-    await run_steps(native_browser(driver), [Press(action="press", keys="Space")])
+    await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Space")])
     assert driver.acted == [("send_keys", {"keys": "Space"}, None)]
 
 
 async def test_choosing_an_option_on_a_final_looking_element_runs(shown: list[_Shown]) -> None:
     driver = FakeDriver({4: element("Place order", tag="select", input_type="")})
-    await run_steps(native_browser(driver), [Select(action="select", index=4, option="Two")])
+    await run_steps(native_browser(driver), [Select(action=StepKind.SELECT, index=4, option="Two")])
     assert [name for name, _, _ in driver.acted] == ["select_dropdown"]

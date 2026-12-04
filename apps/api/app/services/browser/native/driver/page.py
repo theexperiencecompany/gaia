@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
 import shutil
@@ -34,7 +33,7 @@ from cdp_use.cdp.runtime.commands import CallFunctionOnReturns
 from cdp_use.cdp.runtime.types import RemoteObject
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from app.constants.browser import BrowserEngine, BrowserUseAction
+from app.constants.browser import BrowserEngine
 from app.constants.browser_native import BROWSER_NATIVE_SHOT_QUALITY, BROWSER_NATIVE_SHOT_WIDTH
 from app.services.browser.native.driver.chat_model import MeteredChatModel
 from app.services.browser.native.driver.secret_guard import (
@@ -45,6 +44,13 @@ from app.services.browser.native.driver.secret_guard import (
 from app.services.browser.native.driver.session import GaiaBrowserSession
 from app.services.browser.native.driver.stalled_loads import StalledLoads
 from app.services.browser.native.driver.tab import CdpTab
+from app.services.browser.native.driver.vocabulary import (
+    BrowserUseAction,
+    BrowserUseCall,
+    extract_call,
+    step_call,
+)
+from app.services.browser.native.steps import BrowserStep
 
 # A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
 # A form reports its controls, frames, default button (what Enter presses) and toggles' texts;
@@ -500,25 +506,35 @@ class PageDriver:
         )
         return cdp, reply["result"]
 
-    async def act(
+    async def run_step(
+        self, step: BrowserStep, sensitive_data: SensitiveData | None
+    ) -> ActionOutcome:
+        """Run one executor step as its Browser-Use action (vocabulary.step_call)."""
+        return await self._act(step_call(step), sensitive_data, reader=None)
+
+    async def extract(self, query: str, reader: MeteredChatModel) -> ActionOutcome:
+        """Answer query from the page's text, read by reader."""
+        return await self._act(extract_call(query), None, reader=reader)
+
+    async def _act(
         self,
-        name: str,
-        params: Mapping[str, object],
+        call: BrowserUseCall,
         sensitive_data: SensitiveData | None,
         *,
-        reader: MeteredChatModel | None = None,
+        reader: MeteredChatModel | None,
     ) -> ActionOutcome:
-        """Run one Browser-Use action by its registry name; reader is the model a page read (extract) uses.
+        """Run one Browser-Use action; reader is the model a page read (extract) uses.
 
         Secret values reach input alone, on their own site (secret_guard); an extract's
         result carries the page's real title, which the markdown it reads lacks.
         """
+        name, params = call.name, call.params
         secrets = sensitive_data or {}
         if refused := secret_refusal(name, params, secrets, focused_url(self._session)):
             return ActionOutcome(error=refused, content=None)
         model = self._tools.registry.create_action_model()
         result = await self._tools.act(
-            action=model(**{name: dict(params)}),
+            action=model(**{name.value: dict(params)}),
             browser_session=self._session,
             page_extraction_llm=reader,
             sensitive_data=secrets if name == BrowserUseAction.INPUT else None,

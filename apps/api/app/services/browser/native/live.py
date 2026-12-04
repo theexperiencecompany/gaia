@@ -66,7 +66,7 @@ from app.services.browser.native.driver.page import PASSWORD_SET, FieldValue, Pa
 from app.services.browser.native.ending import Ending, finish
 from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.native.sinks import CardSink, ended_work_sink, notice_sink
-from app.services.browser.native.steps import Navigate
+from app.services.browser.native.steps import Navigate, StepKind
 from app.services.browser.native.store import (
     BrowserRun,
     NativeBrowserRecord,
@@ -402,10 +402,10 @@ async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> NativeBrowser:
 
 async def _reopen(browser: NativeBrowser, paused: PausedBrowser) -> None:
     """Take a newly opened browser to the paused page and put its fields back."""
-    opening = Navigate(action="navigate", url=paused.url)
+    opening = Navigate(action=StepKind.NAVIGATE, url=paused.url)
     browser.record.guesses = dict(paused.guesses)
     browser.record.secret_names = list(paused.secret_names)
-    navigated = await browser.driver.act(opening.browser_use, opening.browser_use_params(), None)
+    navigated = await browser.driver.run_step(opening, None)
     if navigated.error:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
     fillable = [field for field in paused.fields if field.value != PASSWORD_SET]

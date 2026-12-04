@@ -24,7 +24,7 @@ from app.services.browser.native.driver.page import (
     SignInPage,
 )
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.steps import Click, Navigate, Press, Type
+from app.services.browser.native.steps import Click, Navigate, Press, StepKind, Type
 from app.services.browser.native.user_only import Typed, user_only_step
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
@@ -117,7 +117,7 @@ async def test_browser_act_refuses_the_robot_box_and_points_to_a_captcha_handoff
     driver = FakeDriver({3: _checkbox("I'm not a robot"), 4: element("Name")})
     lines = await run_steps(
         native_browser(driver),
-        [Click(action="click", index=3), Type(action="type", index=4, text="Ada")],
+        [Click(action=StepKind.CLICK, index=3), Type(action=StepKind.TYPE, index=4, text="Ada")],
     )
     expected = USER_ONLY_REFUSED[UserOnlyStep.HUMAN_CHECK].format(
         index=3, label="I'm not a robot", error=SECURITY_WARNING_UNNAMED
@@ -129,7 +129,7 @@ async def test_browser_act_refuses_the_robot_box_and_points_to_a_captcha_handoff
 
 async def test_browser_act_never_clicks_through_a_certificate_warning() -> None:
     driver = FakeDriver({7: _proceed_link()})
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=7)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=7)])
     assert lines == [
         "1. "
         + USER_ONLY_REFUSED[UserOnlyStep.SECURITY_WARNING].format(
@@ -142,7 +142,7 @@ async def test_browser_act_never_clicks_through_a_certificate_warning() -> None:
 async def test_enter_on_a_focused_proceed_link_is_refused_too() -> None:
     driver = FakeDriver({})
     driver.focused_on = _proceed_link()
-    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Enter")])
+    lines = await run_steps(native_browser(driver), [Press(action=StepKind.PRESS, keys="Enter")])
     assert _CERT_ERROR in lines[0]
     assert driver.acted == []
 
@@ -150,7 +150,7 @@ async def test_enter_on_a_focused_proceed_link_is_refused_too() -> None:
 async def test_a_guessed_username_is_not_typed() -> None:
     driver = FakeDriver({3: element("Username", form=_SIGN_IN)})
     lines = await run_steps(
-        native_browser(driver), [Type(action="type", index=3, text="admin", guessed=True)]
+        native_browser(driver), [Type(action=StepKind.TYPE, index=3, text="admin", guessed=True)]
     )
     assert "Never guess an account" in lines[0]
     assert driver.acted == []
@@ -191,8 +191,8 @@ async def test_a_guessed_code_is_not_typed_and_the_users_own_is() -> None:
     owner = browser_owner(user_id="u1", conversation_id="c1", said_by_user=("the code is 482913",))
     browser = native_browser(driver, owner=owner)
 
-    guessed = await run_steps(browser, [Type(action="type", index=3, text="123456")])
-    given = await run_steps(browser, [Type(action="type", index=3, text="482913")])
+    guessed = await run_steps(browser, [Type(action=StepKind.TYPE, index=3, text="123456")])
+    given = await run_steps(browser, [Type(action=StepKind.TYPE, index=3, text="482913")])
 
     assert "Never guess a code" in guessed[0]
     assert [params["text"] for _, params, _ in driver.acted] == ["482913"]
@@ -207,9 +207,9 @@ async def test_a_password_the_site_refused_is_never_sent_again() -> None:
 
     await run_steps(
         browser,
-        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+        [Type(action=StepKind.TYPE, index=4, text=_REFUSED), Click(action=StepKind.CLICK, index=5)],
     )
-    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+    again = await run_steps(browser, [Type(action=StepKind.TYPE, index=4, text=_REFUSED)])
 
     assert "refused that password" in again[0]
     assert [name for name, _, _ in driver.acted] == ["input", "click"]
@@ -222,9 +222,9 @@ async def test_a_password_the_site_took_may_be_typed_again_later() -> None:
 
     await run_steps(
         browser,
-        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+        [Type(action=StepKind.TYPE, index=4, text=_REFUSED), Click(action=StepKind.CLICK, index=5)],
     )
-    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+    again = await run_steps(browser, [Type(action=StepKind.TYPE, index=4, text=_REFUSED)])
 
     assert "refused" not in again[0]
     assert browser.record.refused_secrets == []
@@ -238,7 +238,7 @@ async def test_next_and_back_forever_stops_going_in_circles() -> None:
     said: list[list[str]] = []
     for turn in range(2 * PAGE_STATE_REVISITS):
         driver.moves["click"] = pages[turn % 2]
-        said.append(await run_steps(browser, [Click(action="click", index=1)]))
+        said.append(await run_steps(browser, [Click(action=StepKind.CLICK, index=1)]))
 
     circling = GOING_IN_CIRCLES.format(page=browser.record.task, count=PAGE_STATE_REVISITS)
     assert said[2 * PAGE_STATE_REVISITS - 2][-1] == circling
@@ -252,10 +252,10 @@ async def test_a_new_run_starts_counting_afresh() -> None:
     driver.moves["click"] = "https://shop.test/apply/2"
     browser = native_browser(driver, owner=browser_owner("u1", "c1", stream_id="run-1"))
     for _ in range(PAGE_STATE_REVISITS - 1):
-        await run_steps(browser, [Click(action="click", index=1)])
+        await run_steps(browser, [Click(action=StepKind.CLICK, index=1)])
     browser.owner = browser_owner("u1", "c1", stream_id="run-2")
 
-    lines = await run_steps(browser, [Click(action="click", index=1)])
+    lines = await run_steps(browser, [Click(action=StepKind.CLICK, index=1)])
 
     assert "going in circles" not in lines[-1]
 
@@ -282,9 +282,9 @@ async def test_a_password_refused_in_place_is_never_sent_again(page: SignInPage)
 
     await run_steps(
         browser,
-        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+        [Type(action=StepKind.TYPE, index=4, text=_REFUSED), Click(action=StepKind.CLICK, index=5)],
     )
-    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+    again = await run_steps(browser, [Type(action=StepKind.TYPE, index=4, text=_REFUSED)])
 
     assert "refused that password" in again[0]
     assert [name for name, _, _ in driver.acted] == ["input", "click"]
@@ -297,7 +297,7 @@ async def test_a_sign_in_still_answering_in_place_waits_for_its_answer() -> None
 
     await run_steps(
         browser,
-        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+        [Type(action=StepKind.TYPE, index=4, text=_REFUSED), Click(action=StepKind.CLICK, index=5)],
     )
 
     assert browser.record.refused_secrets == []
@@ -310,7 +310,9 @@ async def test_opening_the_page_a_reopened_browser_is_on_keeps_its_fields() -> N
     browser = native_browser(driver)
     browser.resume_note = "Reopened on https://shop.test/apply, its fields re-filled."
 
-    lines = await open_page(browser, Navigate(action="navigate", url="https://shop.test/apply"))
+    lines = await open_page(
+        browser, Navigate(action=StepKind.NAVIGATE, url="https://shop.test/apply")
+    )
 
     assert lines == [f"1. {ALREADY_ON_PAGE.format(url='https://shop.test/apply')}"]
     assert driver.acted == []
@@ -321,7 +323,7 @@ async def test_opening_the_page_the_browser_is_on_answers_without_reloading_it()
     driver = FakeDriver({}, url="about:blank")
     driver.moves["navigate"] = "https://shop.test/apply"
     browser = native_browser(driver)
-    opening = Navigate(action="navigate", url="https://shop.test/apply/")
+    opening = Navigate(action=StepKind.NAVIGATE, url="https://shop.test/apply/")
 
     await open_page(browser, opening)
     again = await open_page(browser, opening)
@@ -337,7 +339,7 @@ async def test_the_same_action_that_changes_nothing_stops_going_in_circles() -> 
     browser = native_browser(driver)
 
     said = [
-        await run_steps(browser, [Click(action="click", index=1)])
+        await run_steps(browser, [Click(action=StepKind.CLICK, index=1)])
         for _ in range(PAGE_STATE_REVISITS + 1)
     ]
 
@@ -355,7 +357,7 @@ async def test_a_step_held_by_the_page_s_validation_names_the_field_that_holds_i
         BlockingField(label="Email", missing=False, message="Please include an '@'."),
     ]
 
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
 
     assert lines[-1] == PAGE_HELD.format(
         fields="required field City is empty; Email: Please include an '@'."
@@ -368,7 +370,7 @@ async def test_a_step_that_moves_on_names_no_field() -> None:
     driver.moves["click"] = "https://shop.test/apply/2"
     driver.blocking = [BlockingField(label="City", missing=True, message="")]
 
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    lines = await run_steps(native_browser(driver), [Click(action=StepKind.CLICK, index=1)])
 
     assert not any("did not move" in line for line in lines)
 
@@ -405,7 +407,7 @@ async def test_the_users_site_unreachable_on_open_and_retry_ends_the_run_with_it
     """Regression: a Telegram run wandered 12 minutes (example.com, searches) on a site that refused connections."""
     browser = _down()
 
-    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    lines = await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_URL))
 
     assert _opened(browser) == [_USERS_URL, _USERS_URL]
     assert lines[-1] == "I couldn't reach shop.test: ERR_CONNECTION_REFUSED"
@@ -418,7 +420,7 @@ async def test_a_server_error_on_the_users_site_is_tried_once_more_then_ends_the
     owner = browser_owner("u1", "c1", stream_id="run-1", said_by_user=("shop.test is down?",))
     browser = native_browser(driver, owner=owner)
 
-    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    lines = await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_URL))
 
     assert _opened(browser) == [_USERS_URL, _USERS_URL]
     assert lines[-1] == "I couldn't reach shop.test: HTTP 503"
@@ -431,7 +433,7 @@ async def test_a_client_error_page_is_not_unreachable() -> None:
     owner = browser_owner("u1", "c1", stream_id="run-1", said_by_user=("shop.test/cart",))
     browser = native_browser(driver, owner=owner)
 
-    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    lines = await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_URL))
 
     assert _opened(browser) == [_USERS_URL]
     assert not any("couldn't reach" in line for line in lines)
@@ -439,10 +441,12 @@ async def test_a_client_error_page_is_not_unreachable() -> None:
 
 async def test_once_the_users_site_is_unreachable_the_run_opens_no_site_they_never_gave() -> None:
     browser = _down()
-    await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_URL))
 
-    opened = await open_page(browser, Navigate(action="navigate", url=_DETOUR))
-    acted = await run_steps(browser, [Navigate(action="navigate", url="https://www.google.com")])
+    opened = await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_DETOUR))
+    acted = await run_steps(
+        browser, [Navigate(action=StepKind.NAVIGATE, url="https://www.google.com")]
+    )
 
     assert _opened(browser) == [_USERS_URL, _USERS_URL]
     assert _DETOUR in opened[-1]
@@ -452,10 +456,10 @@ async def test_once_the_users_site_is_unreachable_the_run_opens_no_site_they_nev
 async def test_an_unreachable_site_the_user_never_gave_does_not_end_the_run() -> None:
     browser = _down(said="Find me a cheap flight to Pune")
 
-    lines = await open_page(browser, Navigate(action="navigate", url="https://flights.test"))
+    lines = await open_page(browser, Navigate(action=StepKind.NAVIGATE, url="https://flights.test"))
     _driver(browser).outcomes.clear()
     _driver(browser).loaded = None
-    await open_page(browser, Navigate(action="navigate", url=_DETOUR))
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_DETOUR))
 
     assert not any("couldn't reach" in line for line in lines)
     assert _opened(browser)[-1] == _DETOUR
@@ -463,12 +467,12 @@ async def test_an_unreachable_site_the_user_never_gave_does_not_end_the_run() ->
 
 async def test_the_next_run_may_open_any_site_again() -> None:
     browser = _down()
-    await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_URL))
     browser.owner = browser_owner("u1", "c1", stream_id="run-2", said_by_user=("try again",))
     _driver(browser).outcomes.clear()
     _driver(browser).loaded = None
 
-    await open_page(browser, Navigate(action="navigate", url=_DETOUR))
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_DETOUR))
 
     assert _opened(browser)[-1] == _DETOUR
 
@@ -480,7 +484,7 @@ async def test_the_url_the_user_wrote_is_opened_as_they_wrote_it(asked: str) -> 
     said = "Apply for the role at https://localhost:9797/apply, my name is Ada."
     browser = native_browser(driver, owner=browser_owner("u1", "c1", said_by_user=(said,)))
 
-    await open_page(browser, Navigate(action="navigate", url=asked))
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=asked))
 
     assert _opened(browser) == ["https://localhost:9797/apply"]
 
@@ -490,6 +494,8 @@ async def test_a_url_the_user_never_wrote_is_opened_as_asked() -> None:
     said = "Apply at https://localhost:9797/apply"
     browser = native_browser(driver, owner=browser_owner("u1", "c1", said_by_user=(said,)))
 
-    await open_page(browser, Navigate(action="navigate", url="http://localhost:9797/careers"))
+    await open_page(
+        browser, Navigate(action=StepKind.NAVIGATE, url="http://localhost:9797/careers")
+    )
 
     assert _opened(browser) == ["http://localhost:9797/careers"]

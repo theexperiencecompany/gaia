@@ -20,7 +20,13 @@ from app.services.browser.native.driver.page import (
     PageRead,
     SignInPage,
 )
+from app.services.browser.native.driver.vocabulary import (
+    BrowserUseCall,
+    extract_call,
+    step_call,
+)
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.steps import BrowserStep
 from app.services.browser.native.store import NativeBrowserRecord
 from app.services.browser.session import BrowserHostSession
 
@@ -149,15 +155,16 @@ class FakeDriver:
     async def labelled_field(self, index: int) -> int:
         return self.label_fields.get(index, index)
 
-    async def act(
-        self,
-        name: str,
-        params: Mapping[str, object],
-        sensitive_data: object,
-        *,
-        reader: object = None,
-    ) -> ActionOutcome:
-        self.acted.append((name, dict(params), sensitive_data))
+    async def run_step(self, step: BrowserStep, sensitive_data: object) -> ActionOutcome:
+        return self._act(step_call(step), sensitive_data, None)
+
+    async def extract(self, query: str, reader: object) -> ActionOutcome:
+        return self._act(extract_call(query), None, reader)
+
+    def _act(self, call: BrowserUseCall, sensitive_data: object, reader: object) -> ActionOutcome:
+        """Record the Browser-Use action the real driver would run, and answer as the test set it to."""
+        name = call.name
+        self.acted.append((name, dict(call.params), sensitive_data))
         self.readers.append(reader)
         if name in self.moves:
             self.current_url = self.moves[name]

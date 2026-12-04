@@ -16,8 +16,8 @@ from urllib.parse import urlsplit
 from browser_use.utils import match_url_with_domain_pattern
 from pydantic import TypeAdapter
 
-from app.constants.browser import BrowserUseAction
 from app.services.browser.native.driver.session import GaiaBrowserSession
+from app.services.browser.native.driver.vocabulary import BrowserUseAction
 from app.utils.sites import PLACEHOLDER
 
 SensitiveData = dict[str, str | dict[str, str]]

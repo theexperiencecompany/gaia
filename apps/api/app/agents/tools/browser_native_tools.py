@@ -54,7 +54,7 @@ from app.services.browser.native.live import (
 from app.services.browser.native.read import read_page
 from app.services.browser.native.sinks import stream_sink
 from app.services.browser.native.snapshot import take_snapshot
-from app.services.browser.native.steps import BrowserStep, Navigate
+from app.services.browser.native.steps import BrowserStep, Navigate, StepKind
 from app.templates.docstrings.browser_native_docs import (
     BROWSER_ACT,
     BROWSER_CLOSE,
@@ -110,7 +110,7 @@ async def browser_open(
     secrets: dict[str, BrowserSecret] | None = None,
 ) -> str:
     try:
-        opening = Navigate(action="navigate", url=url)
+        opening = Navigate(action=StepKind.NAVIGATE, url=url)
     except ValidationError as exc:
         error: ErrorDetails = exc.errors()[0]
         return UNSAFE_URL.format(url=url, error=error["msg"])

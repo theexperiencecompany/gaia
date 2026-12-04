@@ -116,23 +116,6 @@ class BrowserLoginSource(StrEnum):
     IMPORT = "import"
 
 
-class BrowserUseAction(StrEnum):
-    """The Browser-Use actions GAIA runs by name: each executor step's, and the page read's."""
-
-    NAVIGATE = "navigate"
-    CLICK = "click"
-    INPUT = "input"
-    SEND_KEYS = "send_keys"
-    SELECT_DROPDOWN = "select_dropdown"
-    DROPDOWN_OPTIONS = "dropdown_options"
-    SCROLL = "scroll"
-    GO_BACK = "go_back"
-    WAIT = "wait"
-    SWITCH = "switch"
-    CLOSE = "close"
-    EXTRACT = "extract"
-
-
 # A host session lives on a lease its live browser renews while its record lives, paused
 # or not; one it stops renewing (its process died) is disposed when the lease runs out.
 BROWSER_SESSION_LEASE_SECONDS = 90.0
@@ -360,24 +343,3 @@ BROWSER_HOST_KEY_HEADER = "X-Host-Key"
 # The header a host client sends its own deadline in, so the host finishes or gives
 # up inside it instead of working on for a caller that has stopped listening.
 BROWSER_HOST_DEADLINE_HEADER = "X-Host-Deadline"
-
-
-# Browser-Use's own env switches (browser_use/config.py), forced off in every GAIA
-# process: the telemetry sends usage to its PostHog, the version check costs a
-# PyPI request (up to 3 s) on every run. Cloud sync follows telemetry's value.
-BROWSER_USE_PHONE_HOME_OFF: dict[str, str] = {
-    "ANONYMIZED_TELEMETRY": "false",
-    "BROWSER_USE_VERSION_CHECK": "false",
-}
-
-# Browser-Use's own per-event budgets (its TIMEOUT_<Event> overrides), as defaults
-# an operator's environment still overrides. They are process-wide: Browser-Use
-# creates these events itself, so no budget can be set per session.
-BROWSER_USE_EVENT_TIMEOUTS: dict[str, str] = {
-    # A first capture of a very long page took 24 to 35 s on Obscura (2026-09-19),
-    # past Browser-Use's 15 s.
-    "TIMEOUT_ScreenshotEvent": "60",
-    # Every step's state read carries that screenshot: its budget plus Browser-Use's
-    # own 30 s for the rest of the read.
-    "TIMEOUT_BrowserStateRequestEvent": "90",
-}

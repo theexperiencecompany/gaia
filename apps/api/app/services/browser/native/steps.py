@@ -1,20 +1,19 @@
-"""The steps the executor may take on a page, a closed set: each names the Browser-Use action it runs as and says its own caption.
+"""The steps the executor may take on a page, a closed set: each is one StepKind and says its own caption.
 
-A step's fields are that action's parameters (Select's option is its text);
-action and guessed are the executor's own and never reach Browser-Use. A step's
-caption is what the user reads on its card: it names the fields and controls a
-step touched, never what was typed into them.
+A step's fields are its inputs; action and guessed are the executor's own. The
+driver maps a step onto the browser engine's action (driver/vocabulary.py). A
+step's caption is what the user reads on its card: it names the fields and
+controls a step touched, never what was typed into them.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Annotated, ClassVar, Literal, assert_never, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.constants.browser import BrowserUseAction
 from app.schemas.browser import BrowserAction
 from app.utils.url_safety import assert_safe_url_shape
 
@@ -22,11 +21,27 @@ _GUESSED = Field(
     default=False,
     description="True when nothing the user said, saved or remembered gives this and you inferred it.",
 )
-#: The executor's own fields, which Browser-Use's actions do not take.
+#: The executor's own fields, which are no input of the step.
 _OWN_FIELDS = frozenset({"action", "guessed"})
 #: The most fields or options a caption names before it counts the rest.
 _MAX_NAMED = 3
 _NEXT_PAGE_LABELS = frozenset({"next", "next page"})
+
+
+class StepKind(StrEnum):
+    """What a step does: its action field, and the name its card action carries."""
+
+    CLICK = "click"
+    TYPE = "type"
+    SELECT = "select"
+    LIST_OPTIONS = "list_options"
+    PRESS = "press"
+    SCROLL = "scroll"
+    GO_BACK = "go_back"
+    NAVIGATE = "navigate"
+    SWITCH_TAB = "switch_tab"
+    CLOSE_TAB = "close_tab"
+    WAIT = "wait"
 
 
 class Tense(Enum):
@@ -83,14 +98,12 @@ def _inputs(group: list[BrowserAction], key: str) -> list[str]:
 
 
 class _Step(BaseModel):
-    #: The Browser-Use registry action this step runs as.
-    browser_use: ClassVar[BrowserUseAction]
     #: What the step says it does, whatever its parameters.
     verb: ClassVar[_Verb]
 
-    def browser_use_params(self) -> dict[str, object]:
-        """Return the Browser-Use action's parameters."""
-        return self.model_dump(exclude=set(_OWN_FIELDS), by_alias=True)
+    def inputs(self) -> dict[str, object]:
+        """Return the step's inputs: every field but the executor's own."""
+        return self.model_dump(exclude=set(_OWN_FIELDS))
 
     @classmethod
     def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
@@ -104,9 +117,8 @@ class _OnElement(_Step):
 
 
 class Click(_OnElement):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.CLICK
     verb: ClassVar[_Verb] = _Verb(present="Clicking", past="Clicked")
-    action: Literal["click"]
+    action: Literal[StepKind.CLICK]
 
     @classmethod
     def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
@@ -123,15 +135,10 @@ class Click(_OnElement):
 
 
 class Type(_OnElement):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.INPUT
     verb: ClassVar[_Verb] = _Verb(present="Filling", past="Filled")
-    action: Literal["type"]
+    action: Literal[StepKind.TYPE]
     text: str
     guessed: bool = _GUESSED
-
-    def browser_use_params(self) -> dict[str, object]:
-        """Return input's parameters: it replaces what the field held."""
-        return {**super().browser_use_params(), "clear": True}
 
     @classmethod
     def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
@@ -143,33 +150,28 @@ class Type(_OnElement):
 
 
 class Select(_OnElement):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.SELECT_DROPDOWN
     verb: ClassVar[_Verb] = _Verb(present="Choosing", past="Chose")
-    action: Literal["select"]
-    option: str = Field(
-        serialization_alias="text", description="The visible text of the option to pick."
-    )
+    action: Literal[StepKind.SELECT]
+    option: str = Field(description="The visible text of the option to pick.")
     guessed: bool = _GUESSED
 
     @classmethod
     def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
         """Name the options chosen: an option is a choice on the page, not something typed."""
-        options = _inputs(group, "text")
+        options = _inputs(group, "option")
         if options:
             return [cls.verb(tense, _names(options, quoted=True))]
         return [cls.verb(tense, _counted(len(group), "an option", "options"))]
 
 
 class ListOptions(_OnElement):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.DROPDOWN_OPTIONS
     verb: ClassVar[_Verb] = _Verb(present="Checking the page", past="Checked the page")
-    action: Literal["list_options"]
+    action: Literal[StepKind.LIST_OPTIONS]
 
 
 class Press(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.SEND_KEYS
     verb: ClassVar[_Verb] = _Verb(present="Pressing", past="Pressed")
-    action: Literal["press"]
+    action: Literal[StepKind.PRESS]
     keys: str = Field(description='Keys to press, e.g. "Enter", "Tab", "Escape", "Control+a".')
 
     @classmethod
@@ -180,25 +182,22 @@ class Press(_Step):
 
 
 class Scroll(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.SCROLL
     verb: ClassVar[_Verb] = _Verb(present="Scrolling", past="Scrolled")
-    action: Literal["scroll"]
+    action: Literal[StepKind.SCROLL]
     down: bool = True
     pages: float = 1.0
     index: int | None = Field(default=None, description="Scroll inside this element instead.")
 
 
 class GoBack(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.GO_BACK
     verb: ClassVar[_Verb] = _Verb(present="Going back", past="Went back")
-    action: Literal["go_back"]
+    action: Literal[StepKind.GO_BACK]
 
 
 class Navigate(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.NAVIGATE
     #: Never the host: the user gave the URL, and the card already shows the page.
     verb: ClassVar[_Verb] = _Verb(present="Opening the page", past="Opened the page")
-    action: Literal["navigate"]
+    action: Literal[StepKind.NAVIGATE]
     url: str
     new_tab: bool = False
 
@@ -211,23 +210,20 @@ class Navigate(_Step):
 
 
 class SwitchTab(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.SWITCH
     verb: ClassVar[_Verb] = _Verb(present="Switching tabs", past="Switched tabs")
-    action: Literal["switch_tab"]
+    action: Literal[StepKind.SWITCH_TAB]
     tab_id: str
 
 
 class CloseTab(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.CLOSE
     verb: ClassVar[_Verb] = _Verb(present="Closing a tab", past="Closed a tab")
-    action: Literal["close_tab"]
+    action: Literal[StepKind.CLOSE_TAB]
     tab_id: str
 
 
 class Wait(_Step):
-    browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.WAIT
     verb: ClassVar[_Verb] = _Verb(present="Waiting for the page", past="Waited for the page")
-    action: Literal["wait"]
+    action: Literal[StepKind.WAIT]
     seconds: int = Field(default=2, ge=1, le=10)
 
 
@@ -245,9 +241,10 @@ BrowserStep = Annotated[
     | Wait,
     Field(discriminator="action"),
 ]
-#: Each step class by the Browser-Use action it runs as: how a card's action finds its caption.
-_BY_ACTION: dict[str, type[_Step]] = {
-    step.browser_use: step for step in get_args(get_args(BrowserStep)[0])
+#: Each step class by its kind: how a card's action finds its caption.
+_BY_KIND: dict[str, type[_Step]] = {
+    get_args(step.model_fields["action"].annotation)[0]: step
+    for step in get_args(get_args(BrowserStep)[0])
 }
 
 
@@ -257,9 +254,7 @@ def caption(actions: list[BrowserAction], tense: Tense) -> str:
     for action in actions:
         by_kind.setdefault(action.name, []).append(action)
     phrases = [
-        phrase
-        for name, group in by_kind.items()
-        for phrase in _BY_ACTION[name].phrases(group, tense)
+        phrase for name, group in by_kind.items() for phrase in _BY_KIND[name].phrases(group, tense)
     ]
     unique = list(dict.fromkeys(phrases))
     if not unique:

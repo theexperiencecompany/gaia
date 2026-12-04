@@ -31,7 +31,7 @@ from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.sinks import CardSink
-from app.services.browser.native.steps import BrowserStep, Click, Navigate, Scroll
+from app.services.browser.native.steps import BrowserStep, Click, Navigate, Scroll, StepKind
 from app.services.browser.native.store import load_record
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
@@ -236,7 +236,7 @@ class TestBrowserOpen:
         assert native.opened == [(_SAFE_URL, "buy the mug", secrets)]
         assert native.owners[0].user_id == _USER
         assert native.sessions_shown == ["buy the mug"]
-        assert native.ran == [[Navigate(action="navigate", url=_SAFE_URL)]]
+        assert native.ran == [[Navigate(action=StepKind.NAVIGATE, url=_SAFE_URL)]]
         assert native.snapshots == 1
         assert await _touched(native)
 
@@ -263,7 +263,7 @@ class TestBrowserOpen:
     async def test_an_unsafe_url_is_refused_before_any_browser_opens(self, native: _Native) -> None:
         url = "file:///etc/passwd"
         with pytest.raises(ValidationError) as refused:
-            Navigate(action="navigate", url=url)
+            Navigate(action=StepKind.NAVIGATE, url=url)
 
         answer = await _call(tools.browser_open, {"task": "read it", "url": url})
 
@@ -316,7 +316,9 @@ class TestBrowserTools:
         )
 
         assert answer == f"Clicked [1] Pay\n{GUESSED_VALUES_HEADER}\n- Size: M\n{_SNAPSHOT}"
-        assert native.ran == [[Click(action="click", index=1), Scroll(action="scroll", down=True)]]
+        assert native.ran == [
+            [Click(action=StepKind.CLICK, index=1), Scroll(action=StepKind.SCROLL, down=True)]
+        ]
         assert await _touched(native)
 
     async def test_submit_clicks_the_approved_element(self, native: _Native) -> None:

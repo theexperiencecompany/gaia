@@ -82,7 +82,7 @@ def _step(browser: NativeBrowser, caption: str, photo: bytes | None = b"jpeg") -
     show_step(
         browser,
         caption=caption,
-        actions=[BrowserAction(name="input", inputs={"index": 2, "text": _SECRET}, target="pw")],
+        actions=[BrowserAction(name="type", inputs={"index": 2, "text": _SECRET}, target="pw")],
         url=f"https://shop.test/?p={_SECRET}",
         title="Cart",
         photo=photo,
@@ -123,7 +123,7 @@ async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_f
     assert _SECRET not in str(card)
     assert card["goal"] == "Typed [hidden]"
     assert card["actions"] == [
-        {"name": "input", "inputs": {"index": 2, "text": "[hidden]"}, "target": "pw"}
+        {"name": "type", "inputs": {"index": 2, "text": "[hidden]"}, "target": "pw"}
     ]
     assert card["url"] == "https://shop.test/?p=[hidden]"
     assert card["title"] == "Cart"

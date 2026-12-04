@@ -17,42 +17,6 @@ def _step(**fields: object) -> BrowserStep:
     return _STEP.validate_python(fields)
 
 
-@pytest.mark.parametrize(
-    ("fields", "action", "params"),
-    [
-        ({"action": "click", "index": 3}, "click", {"index": 3}),
-        (
-            {"action": "type", "index": 2, "text": "Ada"},
-            "input",
-            {"index": 2, "text": "Ada", "clear": True},
-        ),
-        (
-            {"action": "select", "index": 4, "option": "Blue", "guessed": True},
-            "select_dropdown",
-            {"index": 4, "text": "Blue"},
-        ),
-        ({"action": "list_options", "index": 4}, "dropdown_options", {"index": 4}),
-        ({"action": "press", "keys": "Enter"}, "send_keys", {"keys": "Enter"}),
-        ({"action": "scroll"}, "scroll", {"down": True, "pages": 1.0, "index": None}),
-        ({"action": "go_back"}, "go_back", {}),
-        (
-            {"action": "navigate", "url": "https://a.test"},
-            "navigate",
-            {"url": "https://a.test", "new_tab": False},
-        ),
-        ({"action": "switch_tab", "tab_id": "AB12"}, "switch", {"tab_id": "AB12"}),
-        ({"action": "close_tab", "tab_id": "AB12"}, "close", {"tab_id": "AB12"}),
-        ({"action": "wait"}, "wait", {"seconds": 2}),
-    ],
-)
-def test_each_step_runs_as_its_browser_use_action_with_only_that_actions_params(
-    fields: dict[str, object], action: str, params: dict[str, object]
-) -> None:
-    step = _step(**fields)
-    assert step.browser_use == action
-    assert step.browser_use_params() == params
-
-
 @pytest.mark.parametrize("seconds", [0, 11])
 def test_a_wait_outside_one_to_ten_seconds_is_refused(seconds: int) -> None:
     with pytest.raises(ValidationError):
@@ -61,7 +25,7 @@ def test_a_wait_outside_one_to_ten_seconds_is_refused(seconds: int) -> None:
 
 @pytest.mark.parametrize("seconds", [1, 10])
 def test_a_wait_at_either_bound_is_taken(seconds: int) -> None:
-    assert _step(action="wait", seconds=seconds).browser_use_params() == {"seconds": seconds}
+    assert _step(action="wait", seconds=seconds).inputs() == {"seconds": seconds}
 
 
 @pytest.mark.parametrize(
@@ -117,9 +81,9 @@ def test_opening_a_page_never_repeats_its_host(url: str | None) -> None:
 
 def test_a_step_filling_several_fields_names_them_once_without_their_values() -> None:
     shown = _now(
-        _act("input", "Name", text="Aryan"),
-        _act("input", "Phone", text="+91 98200 12345"),
-        _act("input", "Role", text="Founder"),
+        _act("type", "Name", text="Aryan"),
+        _act("type", "Phone", text="+91 98200 12345"),
+        _act("type", "Role", text="Founder"),
     )
 
     assert shown == "Filling Name, Phone and Role"
@@ -132,17 +96,17 @@ def test_a_step_filling_several_fields_names_them_once_without_their_values() ->
 def test_a_step_filling_one_field_names_it_without_its_value(
     target: str | None, shown: str
 ) -> None:
-    assert _now(_act("input", target, text="blue shoes")) == shown
+    assert _now(_act("type", target, text="blue shoes")) == shown
 
 
 def test_a_long_form_names_the_first_fields_and_counts_the_rest() -> None:
-    fields = [_act("input", label, text="x") for label in ("A", "B", "C", "D", "E")]
+    fields = [_act("type", label, text="x") for label in ("A", "B", "C", "D", "E")]
 
     assert _now(*fields) == "Filling A, B, C and 2 more"
 
 
 def test_a_field_label_spread_over_lines_reads_as_one_line() -> None:
-    assert _now(_act("input", "Message\n  box", text="hi")) == "Filling Message box"
+    assert _now(_act("type", "Message\n  box", text="hi")) == "Filling Message box"
 
 
 @pytest.mark.parametrize("target", ["Next", "next page"])
@@ -159,9 +123,9 @@ def test_a_step_of_several_kinds_reads_as_one_sentence_in_the_order_they_ran() -
 def test_a_burst_reads_in_the_past_naming_fields_options_and_the_move_on() -> None:
     shown = caption(
         [
-            _act("input", "Name", text="Aryan"),
-            _act("input", "Email", text="a@x.test"),
-            _act("select_dropdown", text="AI / ML"),
+            _act("type", "Name", text="Aryan"),
+            _act("type", "Email", text="a@x.test"),
+            _act("select", option="AI / ML"),
             _act("click", "Next"),
         ],
         Tense.PAST,
