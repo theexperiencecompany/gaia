@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 
 from app.config.settings import settings
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser import BrowserTool
 from app.constants.chat import ConversationSource
 from app.constants.hil import HIL_JEV_ACCEPT_LINE
 from app.constants.providers import CredentialProviderName
@@ -99,7 +99,7 @@ async def test_auto_mode_and_the_instant_reaction_are_answered_by_the_stack(
 
     verdict, *_ = await ask_jev(
         user_messages=["Use the browser for this."],
-        call=JudgedCall(tool_name=NativeBrowserTool.SUBMIT, description="", args={}, summary=""),
+        call=JudgedCall(tool_name=BrowserTool.SUBMIT, description="", args={}, summary=""),
         prior_calls=[],
         auto=AutoContext(user_id="u"),
     )

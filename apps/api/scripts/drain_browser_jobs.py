@@ -19,7 +19,6 @@ The browser_tasks collection is untouched: the new code keeps writing it.
 import asyncio
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import cast
 
 from pydantic import BaseModel
 
@@ -35,7 +34,7 @@ from scripts._cli import apply_requested
 from shared.py.approvals import ApprovalOutcome
 
 #: The old job path's keys, which the app no longer defines. A job id has no colon, so the
-#: browser:jobs: pattern is separate from browser:job: and neither reaches browser:native: or browser:sess:.
+#: browser:jobs: pattern is separate from browser:job: and neither reaches browser:live: or browser:sess:.
 JOB_KEY_PATTERN = "browser:job:*"
 JOB_SET_PATTERN = "browser:jobs:*"
 HANDOFF_KEY_PATTERN = "browser:handoff:*"
@@ -110,10 +109,16 @@ async def _held_sessions() -> set[str]:
     return sessions
 
 
+def _job_id(member: object) -> str:
+    """Decode one arq queue member; the pool reads raw bytes, so anything else is a misread queue."""
+    if not isinstance(member, bytes):
+        raise TypeError(f"{BROWSER_QUEUE} member is {type(member).__name__}, not bytes")
+    return member.decode()
+
+
 async def _queued_browser_jobs() -> list[str]:
     pool = await RedisPoolManager.get_pool()
-    members = cast(list[bytes], await pool.zrange(BROWSER_QUEUE, 0, -1))
-    return [member.decode() for member in members]
+    return [_job_id(member) for member in await pool.zrange(BROWSER_QUEUE, 0, -1)]
 
 
 async def _pending_browser_approvals() -> dict[tuple[str, str], list[str]]:

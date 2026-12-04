@@ -32,7 +32,7 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser_native import BROWSER_RUN_CAP_SECONDS
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -291,10 +291,10 @@ class Settings(BrowserHostSettings):
     # CDP with an authenticated screencast live view. Reached internally by
     # service name; override locally to http://localhost:8930.
 
-    # The Chromium host when BROWSER_HOST_URL runs Obscura: every default user's run
-    # opens here and Obscura runs fall back here. It runs BROWSER_ENGINE=chromium with
+    # The Chromium host every browser opens on when BROWSER_HOST_URL runs Obscura;
+    # unset, browsers open on BROWSER_HOST_URL. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
-    BROWSER_FALLBACK_HOST_URL: str | None = None
+    BROWSER_CHROME_HOST_URL: str | None = None
     # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
     # browser stack tier shortens it to reach the cap inside a test.
     BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS

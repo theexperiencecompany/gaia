@@ -263,10 +263,11 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
                 name=tool.name,
                 description=tool.tool.description,
                 destructive=bool(tool.destructive),
-                approval_key=key,
+                approval_key=rule.key,
+                rule_value=rule.value,
             )
             for tool in category_obj.tools
-            for key in rule_keys(tool.name, mcp_tool_identity(tool.tool))
+            for rule in rule_keys(tool.name, mcp_tool_identity(tool.tool))
         ]
 
     stored = await get_integration_tools(integration_id)

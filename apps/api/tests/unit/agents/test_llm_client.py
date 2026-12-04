@@ -55,7 +55,11 @@ from pydantic import BaseModel, Field, SecretStr
 import pytest
 import tenacity
 
-from app.agents.llm import client as client_module, exceptions as llm_exceptions
+from app.agents.llm import (
+    client as client_module,
+    exceptions as llm_exceptions,
+    wire as wire_module,
+)
 from app.agents.llm.chatbot import chatbot
 from app.agents.llm.client import (
     _MODEL_FIELD,
@@ -4023,25 +4027,25 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
 
     def test_an_openrouter_runnable_is_recognised_through_its_wrappers(self) -> None:
         """The predicate must see through with_structured_output/bind_tools — a fallback is never a bare client."""
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         client = ChatOpenRouter(model="m", api_key=SecretStr("k"))
 
-        assert _is_openrouter_wire(client) is True
-        assert _is_openrouter_wire(client.bind_tools([])) is True
-        assert _is_openrouter_wire(client.with_structured_output(_Extracted)) is True
+        assert is_openrouter_wire(client) is True
+        assert is_openrouter_wire(client.bind_tools([])) is True
+        assert is_openrouter_wire(client.with_structured_output(_Extracted)) is True
 
     @pytest.mark.regression
     def test_a_chatopenrouter_at_a_non_openrouter_base_is_not_openrouter_wire(self) -> None:
         """OpenAI rejects the unknown session_id kwarg, so only OpenRouter's own endpoint is wire."""
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         custom_openai = ChatOpenRouter(
             model="gpt-4.1-mini", api_key=SecretStr("k"), base_url="https://api.openai.com/v1"
         )
 
-        assert _is_openrouter_wire(custom_openai) is False
-        assert _is_openrouter_wire(custom_openai.bind_tools([])) is False
+        assert is_openrouter_wire(custom_openai) is False
+        assert is_openrouter_wire(custom_openai.bind_tools([])) is False
 
     @pytest.mark.regression
     def test_bind_session_id_skips_a_custom_openai_lane(self) -> None:
@@ -4065,24 +4069,24 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
         assert getattr(bound, "kwargs", {}).get("session_id") == "conv-1-comms"
 
     def test_another_provider_is_not_mistaken_for_openrouter(self) -> None:
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         other = create_fake_llm(["ok"])
 
-        assert _is_openrouter_wire(other) is False
-        assert _is_openrouter_wire(other.bind()) is False
+        assert is_openrouter_wire(other) is False
+        assert is_openrouter_wire(other.bind()) is False
 
     def test_the_walk_terminates_on_a_self_generating_object(self) -> None:
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         """A mock invents a fresh child for every attribute access, so an
         open-ended walk never converges — it hung this file's suite for eight
         minutes. The walk follows only the two real wrapper types, bounded."""
-        assert _is_openrouter_wire(NonCallableMagicMock()) is False
+        assert is_openrouter_wire(NonCallableMagicMock()) is False
 
     def test_a_wrapper_stack_deeper_than_the_bound_is_not_assumed_openrouter(self) -> None:
         """Running out of hops means the walk never saw an OpenRouter client, so answering yes would bind session_id onto an unknown provider and fail."""
-        from app.agents.llm.client import _WIRE_WALK_MAX_HOPS, _is_openrouter_wire
+        from app.agents.llm.wire import _WIRE_WALK_MAX_HOPS, is_openrouter_wire
 
         node: Runnable = create_fake_llm(["ok"])
         for _ in range(_WIRE_WALK_MAX_HOPS + 1):
@@ -4090,7 +4094,7 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
             binding.bound = node
             node = binding
 
-        assert _is_openrouter_wire(node) is False
+        assert is_openrouter_wire(node) is False
 
     async def test_a_gemini_fallback_is_invoked_without_the_sticky_key(self) -> None:
         """The regression itself: a Gemini structured fallback with a session on the config must reach the model, not raise on an unsupported argument."""
@@ -4670,35 +4674,34 @@ class TestWithUsageHandler:
 
 @pytest.mark.unit
 class TestIsOpenAIWire:
-    """_is_openai_wire decides whether prompt_cache_key may be bound; only OpenAI's own API takes it."""
+    """is_openai_wire decides whether prompt_cache_key may be bound; only OpenAI's own API takes it."""
 
     def test_default_base_is_openai(self) -> None:
-        assert client_module._is_openai_wire(ChatOpenAI(model="m", api_key=SecretStr("k")))
+        assert wire_module.is_openai_wire(ChatOpenAI(model="m", api_key=SecretStr("k")))
 
     def test_an_explicit_openai_base_is_openai(self) -> None:
         node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="https://api.openai.com/v1")
-        assert client_module._is_openai_wire(node) is True
+        assert wire_module.is_openai_wire(node) is True
 
     def test_another_openai_compatible_base_is_not_openai(self) -> None:
         node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
-        assert client_module._is_openai_wire(node) is False
+        assert wire_module.is_openai_wire(node) is False
 
     def test_a_proxy_path_naming_openai_is_not_openai(self) -> None:
         node = ChatOpenAI(
             model="m", api_key=SecretStr("k"), base_url="https://proxy.example/api.openai.com/v1"
         )
-        assert client_module._is_openai_wire(node) is False
+        assert wire_module.is_openai_wire(node) is False
 
     def test_a_non_openai_client_is_not_openai(self) -> None:
         assert (
-            client_module._is_openai_wire(ChatOpenRouter(model="m", api_key=SecretStr("k")))
-            is False
+            wire_module.is_openai_wire(ChatOpenRouter(model="m", api_key=SecretStr("k"))) is False
         )
 
 
 @pytest.mark.unit
 class TestIsOpenrouterWire:
-    """_is_openrouter_wire decides whether the sticky session_id may be bound.
+    """is_openrouter_wire decides whether the sticky session_id may be bound.
 
     Only true when the client talks to OpenRouter's own endpoint — a ChatOpenRouter
     aimed at another OpenAI-compatible base (the DEV_LLM_* lane) must say no, since
@@ -4708,7 +4711,7 @@ class TestIsOpenrouterWire:
     def test_default_base_is_openrouter(self) -> None:
         # No base set = OpenRouter's own default endpoint.
         node = ChatOpenRouter(model="m", api_key=SecretStr("k"))
-        assert client_module._is_openrouter_wire(node) is True
+        assert wire_module.is_openrouter_wire(node) is True
 
     def test_explicit_openrouter_base_is_openrouter(self) -> None:
         # base set but pointing at openrouter.ai — exercises the substring match,
@@ -4716,7 +4719,7 @@ class TestIsOpenrouterWire:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://openrouter.ai/api/v1"
         )
-        assert client_module._is_openrouter_wire(node) is True
+        assert wire_module.is_openrouter_wire(node) is True
 
     def test_non_openrouter_base_is_not_openrouter(self) -> None:
         # A ChatOpenRouter aimed at another OpenAI-compatible endpoint is NOT
@@ -4724,13 +4727,13 @@ class TestIsOpenrouterWire:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://api.openai.com/v1"
         )
-        assert client_module._is_openrouter_wire(node) is False
+        assert wire_module.is_openrouter_wire(node) is False
 
     def test_a_proxy_path_naming_openrouter_is_not_openrouter(self) -> None:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://proxy.example/openrouter.ai/v1"
         )
-        assert client_module._is_openrouter_wire(node) is False
+        assert wire_module.is_openrouter_wire(node) is False
 
     def test_walks_through_a_binding_to_a_non_openrouter_client(self) -> None:
         inner = ChatOpenRouter(
@@ -4738,7 +4741,7 @@ class TestIsOpenrouterWire:
         )
         binding = NonCallableMagicMock(spec=RunnableBinding)
         binding.bound = inner
-        assert client_module._is_openrouter_wire(binding) is False
+        assert wire_module.is_openrouter_wire(binding) is False
 
 
 _NO_LANE: RunnableConfig | None = None

@@ -209,7 +209,7 @@ backend = [
   "prometheus-fastapi-instrumentator>=7.0.0",
   "prometheus-client>=0.20.0",
   # Browser automation: the Browser-Use session, DOM and actions the executor's
-  # browser drives over gaia-browser-host (services/browser/native/driver.py).
+  # browser drives over gaia-browser-host (services/browser/driver/).
   # Pinned to 0.11.13 — later releases exact-pin openai==2.16, which conflicts
   # with litellm's openai>=2.20 requirement.
   "browser-use==0.11.13",

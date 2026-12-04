@@ -8,16 +8,16 @@ import json
 
 import pytest
 
-from app.constants.browser_native import SUBMIT_NOT_FINAL
+from app.constants.browser import NotFinal
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
-from app.services.browser.native import approval
-from app.services.browser.native.driver.page import FormField, PageElement, PageForm
-from app.services.browser.native.live import BrowserPeek, NativeBrowser
+from app.services.browser import approval
+from app.services.browser.driver.page import FormField, PageElement, PageForm
+from app.services.browser.live import BrowserPeek, LiveBrowser
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
-from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
+from tests.unit.services.browser.conftest import FakeDriver, element, live_browser
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request, make_tool
 
 _PAY = element("Pay $20", tag="button", input_type="")
@@ -32,7 +32,7 @@ _ARGS: dict[str, object] = {
 }
 
 
-def _live(monkeypatch: pytest.MonkeyPatch, browser: NativeBrowser | None) -> None:
+def _live(monkeypatch: pytest.MonkeyPatch, browser: LiveBrowser | None) -> None:
     @asynccontextmanager
     async def peeked(user_id: str, conversation_id: str) -> AsyncIterator[BrowserPeek | None]:
         assert (user_id, conversation_id) == (USER_ID, CONVERSATION_ID)
@@ -47,8 +47,8 @@ def _live(monkeypatch: pytest.MonkeyPatch, browser: NativeBrowser | None) -> Non
 
 def _snapshotted(
     elements: dict[int, PageElement], url: str = "https://shop.test/cart"
-) -> NativeBrowser:
-    browser = native_browser(FakeDriver(elements, url=url))
+) -> LiveBrowser:
+    browser = live_browser(FakeDriver(elements, url=url))
     browser.snapshotted = True
     return browser
 
@@ -132,7 +132,7 @@ async def test_a_login_the_model_sent_to_submit_asks_nothing_in_any_mode(
         return asking
 
     monkeypatch.setattr("app.services.hil.policy.get_hil_preferences", preferences)
-    assert unpack_tool_call(request).args["kind"] == SUBMIT_NOT_FINAL
+    assert unpack_tool_call(request).args["kind"] == NotFinal.NOT_FINAL
     assert await resolve_policy(request, USER_ID, _SUBMIT) == "allow"
 
 

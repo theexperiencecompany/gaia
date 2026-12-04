@@ -5,6 +5,7 @@ import pytest
 from app.services.hil.tool_key import (
     MCPToolIdentity,
     NoRuleUnderKey,
+    RuleKey,
     check_rule_key,
     hil_call_key,
     hil_tool_key,
@@ -88,14 +89,16 @@ class TestHilCallKey:
 class TestRuleKeys:
     def test_a_browser_submit_rule_lives_under_each_kind_a_user_may_allow(self) -> None:
         assert rule_keys("browser_submit", None) == (
-            "browser_submit:agree",
-            "browser_submit:send",
-            "browser_submit:submit",
+            RuleKey("browser_submit:agree", "agree"),
+            RuleKey("browser_submit:send", "send"),
+            RuleKey("browser_submit:submit", "submit"),
         )
 
     def test_any_other_tools_rule_lives_under_its_key(self) -> None:
         identity = MCPToolIdentity(integration_id="srv_a", server_name="delete_item")
-        assert rule_keys("posthog_delete_item", identity) == ("mcp:srv_a:delete_item",)
+        assert rule_keys("posthog_delete_item", identity) == (
+            RuleKey("mcp:srv_a:delete_item", None),
+        )
 
     @pytest.mark.parametrize(
         "key", ["browser_submit", "browser_submit:pay", "browser_submit:delete"]

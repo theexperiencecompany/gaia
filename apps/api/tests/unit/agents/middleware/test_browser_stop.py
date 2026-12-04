@@ -9,7 +9,7 @@ import pytest
 
 from app.agents.middleware import browser_stop
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser import BrowserTool
 from app.constants.llm import STOP_ANSWER_METADATA_KEY
 
 pytestmark = pytest.mark.unit
@@ -40,7 +40,7 @@ async def _ask(
 def _drove() -> list[AnyMessage]:
     return [
         HumanMessage(content="check shop.test"),
-        ToolMessage(content="1. Opened shop.test", name=NativeBrowserTool.OPEN, tool_call_id="1"),
+        ToolMessage(content="1. Opened shop.test", name=BrowserTool.OPEN, tool_call_id="1"),
     ]
 
 

@@ -80,7 +80,7 @@ from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import agent_run_lifecycle
-from app.services.browser.native.live import after_run
+from app.services.browser.live import after_run
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before

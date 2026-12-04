@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.core.subagents.call_record import successful_call_lines
 from app.agents.tools.core.shown_args import shown_tool_args
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser import BrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.utils.agent_utils import format_tool_call_entry
 
@@ -18,7 +18,7 @@ TYPED_PASSWORD = "s3cret-typed-into-a-password-field"
 
 def _open_call() -> dict[str, object]:
     return {
-        "name": NativeBrowserTool.OPEN,
+        "name": BrowserTool.OPEN,
         "id": "tc-open",
         "args": {
             "task": "Sign in to GitHub",
@@ -30,7 +30,7 @@ def _open_call() -> dict[str, object]:
 
 def _act_call() -> dict[str, object]:
     return {
-        "name": NativeBrowserTool.ACT,
+        "name": BrowserTool.ACT,
         "id": "tc-act",
         "args": {
             "steps": [
@@ -98,7 +98,7 @@ def test_the_run_record_carries_no_credential() -> None:
 def test_arguments_that_are_not_the_tools_shape_are_masked_whole() -> None:
     malformed = {"steps": [{"action": "type", "text": TYPED_PASSWORD}]}
 
-    assert TYPED_PASSWORD not in str(shown_tool_args(NativeBrowserTool.ACT, malformed))
+    assert TYPED_PASSWORD not in str(shown_tool_args(BrowserTool.ACT, malformed))
 
 
 _SECRETS = {"github_password": {"value": PASSWORD, "site": "github.com"}}
@@ -108,8 +108,8 @@ _SECRETS = {"github_password": {"value": PASSWORD, "site": "github.com"}}
 @pytest.mark.parametrize(
     ("tool", "args"),
     [
-        (NativeBrowserTool.ACT, {"steps": [{"action": "click", "index": 5}], "secrets": _SECRETS}),
-        (NativeBrowserTool.OPEN, {"task": f"Sign in with {PASSWORD}", "url": "https://github.com"}),
+        (BrowserTool.ACT, {"steps": [{"action": "click", "index": 5}], "secrets": _SECRETS}),
+        (BrowserTool.OPEN, {"task": f"Sign in with {PASSWORD}", "url": "https://github.com"}),
     ],
     ids=["act", "task"],
 )
@@ -126,7 +126,7 @@ def test_an_execute_proxied_browser_calls_record_carries_no_credential() -> None
         "name": EXECUTE_TOOL_NAME,
         "id": "tc-exec",
         "args": {
-            "tool_name": NativeBrowserTool.ACT,
+            "tool_name": BrowserTool.ACT,
             "data": {
                 "steps": [{"action": "type", "index": 4, "text": TYPED_PASSWORD}],
                 "secrets": _SECRETS,

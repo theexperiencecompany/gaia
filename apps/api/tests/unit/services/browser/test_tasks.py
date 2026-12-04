@@ -19,7 +19,7 @@ from app.services.browser.tasks import (
     list_browser_tasks,
     record_browser_task,
 )
-from tests.unit.services.browser.native.conftest import record
+from tests.unit.services.browser.conftest import record
 
 
 def _result(**kw: object) -> BrowserResultSnapshot:

@@ -34,6 +34,14 @@ from app.constants.browser import (
     JevStop,
 )
 from app.constants.log_tags import LogTag
+from app.services.browser.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.driver.chat_model import TextModelError
 from app.services.browser.jev.decision import (
     GENERATE,
     NONE_VALUE,
@@ -54,6 +62,7 @@ from app.services.browser.jev.page import (
     FieldUnfocused,
     FinalStepWithheld,
     Frame,
+    JevActionKind,
     PageAction,
     PageLoading,
     PageState,
@@ -61,21 +70,13 @@ from app.services.browser.jev.page import (
     typed_text,
 )
 from app.services.browser.jev.questions import TEXT_VALUE
-from app.services.browser.jev.secrets import (
+from app.services.browser.metering import MeterFn, ModelCall
+from app.services.browser.secrets import (
     RunSecrets,
     SecretWithheld,
     holds_placeholder,
     is_placeholder,
 )
-from app.services.browser.metering import MeterFn, ModelCall
-from app.services.browser.native.driver.cdp import (
-    EngineScriptError,
-    PageScriptError,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
-)
-from app.services.browser.native.driver.chat_model import TextModelError
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
 
@@ -430,7 +431,7 @@ class JevRunner:
             return None
         return (
             JEV_SECRET_DIFFERS
-            if action["kind"] == "secret"
+            if action["kind"] == JevActionKind.SECRET
             else json.dumps(self._secrets.mask(held))
         )
 

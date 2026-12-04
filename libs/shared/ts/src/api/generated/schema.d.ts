@@ -12751,6 +12751,11 @@ export interface components {
             destructive?: boolean;
             /** Name */
             name: string;
+            /**
+             * Rule Value
+             * @description The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.
+             */
+            rule_value?: string | null;
         };
         /**
          * IntegrationToolsResponse

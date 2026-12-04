@@ -10,7 +10,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from app.constants.browser_native import BROWSER_RATE_LIMIT_FEATURE
+from app.constants.browser import BROWSER_RATE_LIMIT_FEATURE
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,

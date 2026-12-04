@@ -15,14 +15,22 @@ import pytest
 from app.constants.browser import (
     JEV_BURST_MAX_ACTIONS,
     JEV_SECRET_DIFFERS,
-    JEV_SECRET_NAME_TYPED,
     JEV_SECRET_WRITTEN,
     JEV_STALE_LIMIT,
     JEV_UNCHANGED_LIMIT,
+    SECRET_NAME_TYPED,
     JevOperation,
     JevStop,
 )
 from app.schemas.browser import BrowserSecret
+from app.services.browser.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.driver.chat_model import TextModelError
 from app.services.browser.jev import loop as loop_mod
 from app.services.browser.jev.decision import (
     GENERATE,
@@ -42,20 +50,13 @@ from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner, 
 from app.services.browser.jev.page import (
     Covered,
     FieldUnfocused,
+    JevActionKind,
     PageAction,
     PageLoading,
     PageState,
 )
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import ModelCall
-from app.services.browser.native.driver.cdp import (
-    EngineScriptError,
-    PageScriptError,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
-)
-from app.services.browser.native.driver.chat_model import TextModelError
+from app.services.browser.secrets import RunSecrets
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.jev.conftest import (
     BUTTON,
@@ -71,7 +72,7 @@ pytestmark = pytest.mark.unit
 
 SECRET = "hunter2-secret"
 MASKED = "<secret>password</secret>"
-SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down", delta=560)
+SCROLL = PageAction(id="scroll_down", kind=JevActionKind.SCROLL, label="Scroll down", delta=560)
 
 
 def _secrets(site: str = "site.test") -> RunSecrets:
@@ -356,7 +357,9 @@ async def test_actions_that_change_nothing_end_the_burst(monkeypatch: pytest.Mon
 async def test_toggling_the_page_between_two_states_ends_the_burst(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    menu = PageAction(id="e9", node=9, kind="click", label="Menu", role="button", value="")
+    menu = PageAction(
+        id="e9", node=9, kind=JevActionKind.CLICK, label="Menu", role="button", value=""
+    )
     shut, opened = (replace(page_state(), text=text, fingerprint=text) for text in ("shut", "open"))
     page = FakePage(shut, opened, shut, opened, shut)
     run = _run(monkeypatch, page, *[decision(JevOperation.CLICK, menu)] * 4)
@@ -370,7 +373,9 @@ async def test_toggling_the_page_between_two_states_ends_the_burst(
 async def test_repeating_one_move_on_a_page_that_changes_each_time_is_progress_not_a_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    add = PageAction(id="e9", node=9, kind="click", label="Add to cart", role="button", value="")
+    add = PageAction(
+        id="e9", node=9, kind=JevActionKind.CLICK, label="Add to cart", role="button", value=""
+    )
     carts = [replace(page_state(url="https://shop.test/"), text=f"{n} in cart") for n in range(5)]
     carts = [replace(cart, fingerprint=cart.text) for cart in carts]
     page = FakePage(*carts)
@@ -467,7 +472,7 @@ async def test_a_blank_tab_with_no_page_to_open_ends_the_burst_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression: from about:blank, Jev reopened about:blank to its action budget."""
-    wait = PageAction(id="wait", kind="wait", label="Wait for the page to update")
+    wait = PageAction(id="wait", kind=JevActionKind.WAIT, label="Wait for the page to update")
     blank = replace(page_state(url="about:blank"), actions=[wait])
     page = FakePage(blank)
     run = _run(monkeypatch, page, decision(JevOperation.DONE))
@@ -516,7 +521,7 @@ async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(
     size = PageAction(
         id="e7",
         node=7,
-        kind="select",
+        kind=JevActionKind.SELECT,
         label="Size",
         role="combobox",
         value="m",
@@ -579,10 +584,10 @@ async def test_a_page_the_burst_outran_resets_only_when_an_input_lands(
 
 
 LINK_TO_B = PageAction(
-    id="e9", node=9, kind="click", label="B", role="link", href="https://site.test/b"
+    id="e9", node=9, kind=JevActionKind.CLICK, label="B", role="link", href="https://site.test/b"
 )
 LINK_TO_C = PageAction(
-    id="e10", node=10, kind="click", label="C", role="link", href="https://site.test/c"
+    id="e10", node=10, kind=JevActionKind.CLICK, label="C", role="link", href="https://site.test/c"
 )
 
 
@@ -728,7 +733,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
     link = PageAction(
         id="e4",
         node=4,
-        kind="click",
+        kind=JevActionKind.CLICK,
         label=f"Signed in as {SECRET}",
         role="link",
         ident=SECRET,
@@ -736,12 +741,17 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         value=SECRET,
     )
     named = PageAction(
-        id="e5", node=5, kind="fill", label=f"Name for {SECRET}", role="textbox", value=SECRET
+        id="e5",
+        node=5,
+        kind=JevActionKind.FILL,
+        label=f"Name for {SECRET}",
+        role="textbox",
+        value=SECRET,
     )
     choice = PageAction(
         id="e6",
         node=6,
-        kind="select",
+        kind=JevActionKind.SELECT,
         label="Account",
         role="combobox",
         value="a",
@@ -967,7 +977,7 @@ async def test_a_secrets_name_is_never_typed_as_its_value(
 
     assert (result.stop, result.detail) == (
         JevStop.SECRET_WITHHELD,
-        JEV_SECRET_NAME_TYPED.format(name="password"),
+        SECRET_NAME_TYPED.format(name="password"),
     )
     assert (page.typed, result.steps) == ([], [])
     [warning] = event["warnings"]
@@ -1000,7 +1010,7 @@ async def test_each_step_names_its_target_where_a_link_points_and_the_page_it_wa
     link = PageAction(
         id="e4",
         node=4,
-        kind="click",
+        kind=JevActionKind.CLICK,
         label="Docs",
         role="link",
         ident="docs-link",
@@ -1096,7 +1106,9 @@ async def test_a_click_that_opens_a_tab_continues_on_that_tab(
 async def test_every_jev_call_is_metered_as_it_lands(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pay = PageAction(id="e1", node=1, kind="click", label=f"Pay {SECRET}", role="button")
+    pay = PageAction(
+        id="e1", node=1, kind=JevActionKind.CLICK, label=f"Pay {SECRET}", role="button"
+    )
     evaluation = JevEvaluation(
         answers={},
         provider="vercel",

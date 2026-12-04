@@ -16,12 +16,12 @@ import time
 
 import pytest
 
-from app.constants.browser_native import (
+from app.constants.browser import (
     GUESSED_VALUES_HEADER,
-    NativeBrowserTool,
+    BrowserTool,
 )
 from app.db.repositories.browser_tasks import browser_task_repository
-from app.services.browser.native.store import load_record
+from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
@@ -107,7 +107,7 @@ async def _apply(play: Play, stack: BrowserStack, request: str, turns: Turns) ->
     apply = stack.site.url("/apply")
     turns[0] = ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply})
     reply = await play.ask(request, apply, turns)
-    await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     # Asked, not sent: the site has received nothing while the user decides.
     assert stack.site.posts_to(APPLY_SUBMIT) == []
     await play.answer("yes")
@@ -147,9 +147,7 @@ async def test_a_form_whose_values_are_all_known_asks_only_at_its_submit(
         ["3-5"],
         ["yes"],
     )
-    assert [a.tool_name for a in await stack.approvals_asked(play.user)] == [
-        NativeBrowserTool.SUBMIT
-    ]
+    assert [a.tool_name for a in await stack.approvals_asked(play.user)] == [BrowserTool.SUBMIT]
     assert play.links_shown() == 0
     if play.driven:
         assert all(GUESSED_VALUES_HEADER not in r for r in play.shown_to_executor(0))
@@ -210,7 +208,7 @@ async def test_one_approval_names_the_guesses_before_a_consenting_submit(
     assert sent.fields["consent"] == ["yes"]
     (city,) = sent.fields["city"]
     (asked,) = await stack.approvals_asked(play.user)
-    assert asked.tool_name == NativeBrowserTool.SUBMIT
+    assert asked.tool_name == BrowserTool.SUBMIT
     # The approval the user answered named the guess, in the chat before the yes.
     approval = next(d for d in play.dm.deliveries if "Submit application" in d.said)
     assert city in approval.said, play.said()
@@ -250,7 +248,7 @@ async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
             f"{JOINED}.",
         ],
     )
-    await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     assert stack.site.posts_to(JOIN) == []
     await play.answer("yes")
     await play.heard(JOINED, reply.conversation_id)
@@ -259,7 +257,7 @@ async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
     (sent,) = stack.site.posts_to(JOIN)
     assert (sent.fields["username"], sent.fields["consent"]) == (["aryan"], ["yes"])
     (asked,) = await stack.approvals_asked(play.user)
-    assert asked.tool_name == NativeBrowserTool.SUBMIT
+    assert asked.tool_name == BrowserTool.SUBMIT
     approval = next(d for d in play.dm.deliveries if "Sign up" in d.said)
     assert JOIN_TERMS in approval.said, play.said()
 
@@ -295,7 +293,7 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
             f"{PAYMENT_TAKEN}.",
         ],
     )
-    await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     assert stack.site.posts_to(CHECKOUT_PAY) == []
     await play.answer("yes")
     await play.heard(PAYMENT_TAKEN, reply.conversation_id)
@@ -378,7 +376,7 @@ async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens
         apply,
         turns,
     )
-    approval_id = await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    approval_id = await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     await play.answer("yes")
 
     async def approved() -> bool:
@@ -441,7 +439,7 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
             "Account created.",
         ],
     )
-    await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     await play.answer("yes")
     await play.heard("Account created", reply.conversation_id)
 

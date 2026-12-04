@@ -136,7 +136,7 @@ def _make_llm() -> MagicMock:
 
 
 def _openrouter_wire_runnable() -> MagicMock:
-    """Build a MagicMock that _is_openrouter_wire recognizes as OpenRouter-wire.
+    """Build a MagicMock that is_openrouter_wire recognizes as OpenRouter-wire.
 
     _bind_session_id binds the sticky key only onto such a client (spec
     ChatOpenRouter with openrouter_api_base unset); a plain MagicMock is not

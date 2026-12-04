@@ -522,7 +522,7 @@
         "docsUrl": null
       },
       {
-        "name": "BROWSER_FALLBACK_HOST_URL",
+        "name": "BROWSER_CHROME_HOST_URL",
         "required": false,
         "category": "Browser Host",
         "description": "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",

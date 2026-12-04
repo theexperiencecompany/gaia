@@ -247,5 +247,5 @@ class TestBrowserSubmitKinds:
         assert refused.value.status_code == 400
         assert refused.value.why == (
             "a rule on browser_submit covers one of browser_submit:agree, "
-            "browser_submit:send, browser_submit:submit; a payment or a delete always asks"
+            "browser_submit:send, browser_submit:submit; any other always asks"
         )

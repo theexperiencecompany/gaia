@@ -2,9 +2,10 @@
 
 browser_submit's kind is what the click commits (pay, delete, submit, ...) and its
 terms are the terms it accepts, both read off the live element by irreversible.py;
-the gate asks by the kind, keys the user's rules by it, and its question names the
-terms. Whatever the model wrote there is replaced. An element the rules call
-harmless (a Login, a Next) stamps SUBMIT_NOT_FINAL, which asks nothing. A kind that
+the gate asks by the kind, keys the user's rules by it (constants/hil.py,
+GATE_COMPUTED_ARGUMENTS), and its question names the terms. Whatever the model
+wrote there is replaced. An element the rules call harmless (a Login, a Next)
+stamps NotFinal.NOT_FINAL, which asks nothing. A kind that
 cannot be read (no live browser, no such element, a page that moved, an error) is
 None, which asks every time: the gate fails closed. The session and form stamps
 bind the approval to the browser and the field values the user was asked on. The
@@ -13,28 +14,32 @@ or a page that changed since the user was asked runs nothing. Reading them never
 changes the browser.
 """
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
 from pydantic import TypeAdapter
 
-from app.constants.browser_native import SUBMIT_NOT_FINAL, NativeBrowserTool
+from app.constants.browser import (
+    SUBMIT_FORM_ARGUMENT,
+    SUBMIT_KIND_ARGUMENT,
+    SUBMIT_SESSION_ARGUMENT,
+    SUBMIT_TERMS_ARGUMENT,
+    BrowserTool,
+    NotFinal,
+    SubmitKind,
+)
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.services.browser.native.approval import SubmitApproval, approved_target
-from app.services.browser.native.irreversible import Gesture, accepted_terms, final_kind
+from app.services.browser.approval import SubmitApproval, approved_target
+from app.services.browser.irreversible import Gesture, accepted_terms, final_kind
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
 _SUBMIT_APPROVAL: TypeAdapter[SubmitApproval] = TypeAdapter(SubmitApproval)
-#: The browser_submit arguments the gate stamps: the final kind of the element it clicks, the terms it accepts.
-SUBMIT_KIND_ARGUMENT = "kind"
-SUBMIT_TERMS_ARGUMENT = "terms"
-#: The host context and the page state (URL, digest of field values) the user was asked on.
-SUBMIT_SESSION_ARGUMENT = "session"
-SUBMIT_FORM_ARGUMENT = "form"
+#: Compute a call's gate-computed arguments from its args, its user and its conversation.
+_Stamp = Callable[[Mapping[str, object], str, str], Awaitable[dict[str, object]]]
 
 
 async def _submit_stamps(
@@ -57,28 +62,34 @@ async def _submit_stamps(
                 SUBMIT_FORM_ARGUMENT,
             )
         )
-    kind = final_kind(target.element, Gesture.CLICK)
+    final: SubmitKind | None = final_kind(target.element, Gesture.CLICK)
+    kind: SubmitKind = NotFinal.NOT_FINAL if final is None else final
     return {
-        SUBMIT_KIND_ARGUMENT: SUBMIT_NOT_FINAL if kind is None else kind.value,
+        SUBMIT_KIND_ARGUMENT: kind.value,
         SUBMIT_TERMS_ARGUMENT: list(accepted_terms(target.element)),
         SUBMIT_SESSION_ARGUMENT: target.session_id,
         SUBMIT_FORM_ARGUMENT: target.page_state,
     }
 
 
+#: How each tool with a gate-computed argument (GATE_COMPUTED_ARGUMENTS) is stamped.
+_STAMPS: dict[str, _Stamp] = {BrowserTool.SUBMIT: _submit_stamps}
+
+
 async def stamped(
     tool_name: str, args: dict[str, object], user_id: str, conversation_id: str
 ) -> dict[str, object]:
     """Return args with every gate-computed argument of tool_name set from the live world."""
-    if tool_name != NativeBrowserTool.SUBMIT:
+    stamp = _STAMPS.get(tool_name)
+    if stamp is None:
         return args
-    return {**args, **await _submit_stamps(args, user_id, conversation_id)}
+    return {**args, **await stamp(args, user_id, conversation_id)}
 
 
 async def stamped_request(request: ToolCallRequest) -> ToolCallRequest:
     """Return the request with its call's gate-computed arguments stamped, an execute-proxied call's inside its data."""
     call = unpack_tool_call(request)
-    if call.name != NativeBrowserTool.SUBMIT:
+    if call.name not in _STAMPS:
         return request
     configurable: AgentConfigurable = configurable_of(request)
     user_id = configurable.get("user_id")

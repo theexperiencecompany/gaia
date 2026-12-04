@@ -45,13 +45,13 @@ from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
 from app.services.browser import handoff_buttons
 from app.services.browser.live_code import mint_live_code
-from app.services.browser.native.store import (
-    NativeBrowserRecord,
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import (
+    BrowserRecord,
     PendingHandoff,
     load_record,
     save_record,
 )
-from app.services.browser.session import BrowserHostSession
 from app.services.browser.takeover_token import (
     TAKEOVER_TOKEN_TTL_SECONDS,
     takeover_token_ttl_seconds,
@@ -124,8 +124,8 @@ def _make_login(domain: str) -> BrowserLoginResponse:
     )
 
 
-def _browser_record(session_id: str, user_id: str = USER_ID) -> NativeBrowserRecord:
-    return NativeBrowserRecord(
+def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
+    return BrowserRecord(
         user_id=user_id,
         host=BrowserHostSession(
             session_id=session_id,
@@ -142,7 +142,7 @@ def _browser_record(session_id: str, user_id: str = USER_ID) -> NativeBrowserRec
     )
 
 
-_HANDOFF = "sess-1~h1"
+_HANDOFF = "h1"
 
 
 @dataclass
@@ -235,8 +235,8 @@ class TestDecideBrowserHandoff:
         ("handoff_id", "user_id", "code", "detail"),
         [
             (_HANDOFF, "intruder", 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
-            ("sess-1~other", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
-            ("gone~h1", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
+            ("other", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
+            ("gone", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
         ],
     )
     async def test_another_users_or_a_gone_handoff_is_refused(
@@ -303,7 +303,7 @@ class TestDecideBrowserHandoff:
     ) -> None:
         orphan = _browser_record("sess-2")
         orphan.handoff = PendingHandoff(
-            handoff_id="sess-2~h2",
+            handoff_id="h2",
             category=SensitiveCategory.NONE,
             mode=HandoffMode.TAKE_OVER,
             url="https://shop.test/",
@@ -312,7 +312,7 @@ class TestDecideBrowserHandoff:
 
         with pytest.raises(ConversationNotFoundError) as refused:
             await handoff_buttons.decide_handoff_by_button(
-                "sess-2~h2", HandoffDecision.CONTINUE, USER_ID, None
+                "h2", HandoffDecision.CONTINUE, USER_ID, None
             )
 
         assert refused.value.meta == {"conversation_id": "c-gone"}
@@ -321,7 +321,7 @@ class TestDecideBrowserHandoff:
     async def test_a_live_page_whose_handoff_is_gone_says_so(
         self, button_world: _ButtonWorld
     ) -> None:
-        code = await mint_live_code("sess-1", USER_ID, "sess-1~expired")
+        code = await mint_live_code("sess-1", USER_ID, "expired")
 
         with pytest.raises(HTTPException) as exc:
             await live_view_ep.decide_live_view_handoff(

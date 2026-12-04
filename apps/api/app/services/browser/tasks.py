@@ -9,11 +9,11 @@ broken thumbnail. Store what happened; do not recompute what might not exist.
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskResponse
-from app.services.browser.native.store import NativeBrowserRecord
+from app.services.browser.store import BrowserRecord
 
 
 async def record_browser_task(
-    conversation_id: str, record: NativeBrowserRecord, result: BrowserResultSnapshot
+    conversation_id: str, record: BrowserRecord, result: BrowserResultSnapshot
 ) -> None:
     """Persist a released browser (any outcome) so it appears in the user's history."""
     await browser_task_repository.create(

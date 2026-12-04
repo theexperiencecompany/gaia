@@ -795,10 +795,10 @@ class TestIntegrationToolApprovalKey:
         ):
             rows = await get_integration_tool_list("browser")
 
-        assert [row.approval_key for row in rows] == [
-            "browser_submit:agree",
-            "browser_submit:send",
-            "browser_submit:submit",
+        assert [(row.approval_key, row.rule_value) for row in rows] == [
+            ("browser_submit:agree", "agree"),
+            ("browser_submit:send", "send"),
+            ("browser_submit:submit", "submit"),
         ]
         assert {row.name for row in rows} == {"browser_submit"}
 

@@ -25,10 +25,10 @@ from app.constants.browser import BrowserEngine
 from app.constants.http import API_V1_PREFIX
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
-from app.services.browser.native.store import NativeBrowserRecord, save_record
 from app.services.browser.replay import create_replay_link
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.shot_store import store_step_screenshot
+from app.services.browser.store import BrowserRecord, save_record
 from app.services.browser.takeover_token import create_takeover_token
 
 
@@ -43,9 +43,7 @@ async def _register(session_id: str, user_id: str, *, live_ws: str | None) -> No
         live_ws=live_ws,
         start_domain=None,
     )
-    browser = NativeBrowserRecord(
-        user_id=user_id, host=host, task="Look", source=None, opened_at=0.0
-    )
+    browser = BrowserRecord(user_id=user_id, host=host, task="Look", source=None, opened_at=0.0)
     await save_record(f"c-{session_id}", browser)
 
 

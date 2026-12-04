@@ -6,10 +6,18 @@ the tool registry (app/agents/tools/core/registry.py), the single source of trut
 for every tool in the app.
 """
 
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from typing import Final, Literal
 
+from app.constants.browser import (
+    ALWAYS_ASKED_KINDS,
+    SUBMIT_KIND_ARGUMENT,
+    BrowserTool,
+    IrreversibleKind,
+    NotFinal,
+)
 from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -20,6 +28,31 @@ from app.constants.integrations import (
     UNPUBLISH_INTEGRATION_TOOL,
 )
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
+
+
+@dataclass(frozen=True)
+class GateComputedArgument:
+    """A tool argument the approval gate computes from the live world (hil/stamps.py) and keys the user's rules by.
+
+    A value in always_asked, or None (unread), asks every time; cleared_by asks
+    nothing; a user's rule may cover each value in allowable, under its own key.
+    """
+
+    argument: str
+    allowable: frozenset[str]
+    always_asked: frozenset[str]
+    cleared_by: str
+
+
+#: The one gate-computed argument of each tool that has one: allowing one browser send never allows a payment.
+GATE_COMPUTED_ARGUMENTS: Final[dict[str, GateComputedArgument]] = {
+    BrowserTool.SUBMIT: GateComputedArgument(
+        argument=SUBMIT_KIND_ARGUMENT,
+        allowable=frozenset(IrreversibleKind) - ALWAYS_ASKED_KINDS,
+        always_asked=frozenset(ALWAYS_ASKED_KINDS),
+        cleared_by=NotFinal.NOT_FINAL,
+    ),
+}
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
 ApprovalDecision = Literal["approve", "deny"]

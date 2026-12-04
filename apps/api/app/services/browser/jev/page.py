@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import dataclass
+from enum import StrEnum
 import hashlib
 import json
 from pathlib import Path
@@ -24,9 +25,9 @@ from app.constants.browser import (
     JEV_SETTLE_MAX_SECONDS,
     JEV_WAIT_SECONDS,
 )
+from app.services.browser.driver.cdp import DocumentReplaced, StalePage
+from app.services.browser.driver.tab import CdpTab, Point, TabInput
 from app.services.browser.exceptions import BrowserAutomationError
-from app.services.browser.native.driver.cdp import DocumentReplaced, StalePage
-from app.services.browser.native.driver.tab import CdpTab, Point, TabInput
 
 _ASSETS = Path(__file__).parent
 _SNAPSHOT_JS = (_ASSETS / "snapshot.js").read_text()
@@ -58,7 +59,17 @@ _NOT_SETTLED = "The page did not settle."
 _MOVED_ON = "The page changed since this decision."
 _NOT_FOCUSED = "The field did not take focus when clicked; nothing was typed."
 
-ActionKind = Literal["click", "fill", "secret", "select", "scroll", "wait", "enter"]
+
+class JevActionKind(StrEnum):
+    """What a snapshot target takes, as snapshot.js names it."""
+
+    CLICK = "click"
+    FILL = "fill"
+    SECRET = "secret"  # nosec B105 -- an action kind, not a credential
+    SELECT = "select"
+    SCROLL = "scroll"
+    WAIT = "wait"
+    ENTER = "enter"
 
 
 class Covered(StalePage):
@@ -95,7 +106,7 @@ class PageAction(TypedDict):
     """One executable target from the snapshot; ids are code-owned, never model-written."""
 
     id: str
-    kind: ActionKind
+    kind: JevActionKind
     label: str
     node: NotRequired[int]
     role: NotRequired[str]
@@ -237,7 +248,7 @@ class JevPage:
             return
 
     async def _until_quiet(self, action: PageAction, tab_input: TabInput) -> None:
-        if action["kind"] == "wait":
+        if action["kind"] == JevActionKind.WAIT:
             # A navigation ends the wait as any other change would.
             with contextlib.suppress(DocumentReplaced):
                 await self._tab.evaluate(_WAIT.call(JEV_WAIT_SECONDS))
@@ -305,9 +316,11 @@ class JevPage:
         if not await self.fresh(page, action):
             raise StalePage(_MOVED_ON)
         tab_input = await self._tab.input()
-        if action["kind"] == "wait" or (action["kind"] == "scroll" and "node" not in action):
+        if action["kind"] == JevActionKind.WAIT or (
+            action["kind"] == JevActionKind.SCROLL and "node" not in action
+        ):
             self._after_input = (action, tab_input)
-            if action["kind"] == "scroll":
+            if action["kind"] == JevActionKind.SCROLL:
                 await tab_input.wheel(action["delta"], None)
             return None
         if text is not None and action.get("input_type") in _SET_IN_PAGE:
@@ -331,12 +344,12 @@ class JevPage:
     ) -> str | None:
         """Send the input a reachable target takes: none for a set dropdown, Enter, the wheel, or a press."""
         kind = action["kind"]
-        if kind == "select":
+        if kind == JevActionKind.SELECT:
             return None
-        if kind == "enter":
+        if kind == JevActionKind.ENTER:
             await tab_input.enter()
             return None
-        if kind == "scroll":
+        if kind == JevActionKind.SCROLL:
             await tab_input.wheel(action["delta"], point)
             return None
         await tab_input.press(point)

@@ -107,13 +107,13 @@ live value is genuinely required.
 
 ## Browser automation
 
-Gates, in order: the unit tests of the native path (`tests/unit/services/browser/`,
-`native/` and `jev/` included), the Obscura conformance suite
+Gates, in order: the unit tests of the browser (`tests/unit/services/browser/`,
+`driver/` and `jev/` included), the Obscura conformance suite
 (`tests/integration/real/test_obscura_conformance.py`), and the browser stack
 (`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
 whose user scenarios are `test_scenarios_signin.py`, `test_scenarios_tasks.py` and
 `test_scenarios_stops.py`, and whose
-safety promises past them are `test_native_browser.py`. The stack runs the API as a process
+safety promises past them are `test_live_browser.py`. The stack runs the API as a process
 (the executor and its browser tools run there), a Chrome and an Obscura host, one
 fake model server that scripts the executor's calls and Jev's moves, and a two-origin
 fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
@@ -121,7 +121,7 @@ fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
 user's live view and links work only where a deployed proxy forwards them, and
 judges each scenario on the Telegram user's transcript read off the outbound
 queue. Its models are scripted, so it proves plumbing and promises, never model
-judgement. There is no real-model browser eval for the native path yet: the old one drove
+judgement. There is no real-model browser eval for the browser yet: the old one drove
 the retired Browser-Use job and was deleted with it.
 
 Unit tests here carry invariants and regressions only: an owner-checked lease, a final

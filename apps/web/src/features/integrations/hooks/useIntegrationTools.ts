@@ -18,14 +18,14 @@ export interface IntegrationToolEntry {
 }
 
 /**
- * A rule the server keeps per argument value (approval key `browser_submit:send`)
+ * A rule the server keeps per argument value (its `rule_value`, e.g. `send`)
  * names that value after the tool's label, so each row says what it allows.
  */
-function ruleLabel(label: string, name: string, approvalKey: string): string {
-  const prefix = `${name}:`;
-  return approvalKey.startsWith(prefix)
-    ? `${label}: ${toTitleCase(approvalKey.slice(prefix.length))}`
-    : label;
+function ruleLabel(
+  label: string,
+  ruleValue: string | null | undefined,
+): string {
+  return ruleValue ? `${label}: ${toTitleCase(ruleValue)}` : label;
 }
 
 export interface UseIntegrationToolsReturn {
@@ -64,7 +64,7 @@ export const useIntegrationTools = (
       const label = toTitleCase(stripped || formatted);
       return {
         name: tool.name,
-        label: ruleLabel(label, tool.name, tool.approval_key),
+        label: ruleLabel(label, tool.rule_value),
         mentionLabel: label,
         destructive: tool.destructive ?? false,
         approvalKey: tool.approval_key,

@@ -15,13 +15,13 @@ import time
 
 import pytest
 
-from app.constants.browser_native import (
+from app.constants.browser import (
     BROWSER_END_SUMMARY,
-    BROWSER_NATIVE_RECORD_PREFIX,
+    BROWSER_RECORD_PREFIX,
     BrowserEnd,
 )
-from app.services.browser.native.store import load_record
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
+from app.services.browser.store import load_record
 from app.utils.sites import host_of
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
 from tests.integration.real.browser._stack.fixture_site import (
@@ -423,7 +423,7 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     waiting.deadline = time.time() - 1
     assert stack.redis is not None
     await stack.redis.set(
-        f"{BROWSER_NATIVE_RECORD_PREFIX}{reply.conversation_id}",
+        f"{BROWSER_RECORD_PREFIX}{reply.conversation_id}",
         waiting.model_dump_json(),
         keepttl=True,
     )

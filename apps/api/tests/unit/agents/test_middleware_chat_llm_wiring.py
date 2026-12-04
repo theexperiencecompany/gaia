@@ -21,6 +21,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
 from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
@@ -48,7 +49,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.browser_native import SNAPSHOT_TOOLS
+from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.llm import EXECUTOR_RECURSION_LIMIT
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
@@ -508,6 +509,7 @@ class TestExecutorStackComposition:
 
         assert _types(stack) == [
             BrowserSnapshotMiddleware,
+            BrowserSessionToolsMiddleware,
             BrowserStopMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,

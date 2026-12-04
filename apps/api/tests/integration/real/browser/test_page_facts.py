@@ -3,7 +3,7 @@
 The page reads its own facts (driver.page.FACTS, FOCUSED_FACTS_SCRIPT) and
 irreversible.final_kind decides, exactly as browser_act, Jev and browser_submit
 do; only Browser-Use's numbering of elements is left out (the stack tier,
-test_native_browser.py, drives that).
+test_live_browser.py, drives that).
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse
 from starlette.routing import Route
 
-from app.constants.browser_native import IrreversibleKind, UserOnlyStep
-from app.services.browser.native.driver.page import (
+from app.constants.browser import IrreversibleKind, UserOnlyStep
+from app.services.browser.driver.page import (
     BLOCKING_FIELDS_SCRIPT,
     FACTS,
     FOCUSED_FACTS_SCRIPT,
@@ -31,13 +31,13 @@ from app.services.browser.native.driver.page import (
     PageElement,
     SignInPage,
 )
-from app.services.browser.native.irreversible import (
+from app.services.browser.irreversible import (
     Gesture,
     accepted_terms,
     final_kind,
     pressed_gestures,
 )
-from app.services.browser.native.user_only import sign_in_refused, user_only_step
+from app.services.browser.user_only import sign_in_refused, user_only_step
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_PAGES,

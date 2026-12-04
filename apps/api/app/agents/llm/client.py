@@ -3,10 +3,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, partial
-import hashlib
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
-from urllib.parse import urlparse
 
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
@@ -22,10 +20,8 @@ from langchain_core.messages.ai import InputTokenDetails, OutputTokenDetails, Us
 from langchain_core.outputs import LLMResult
 from langchain_core.runnables import (
     Runnable,
-    RunnableBinding,
     RunnableConfig,
     RunnableLambda,
-    RunnableSequence,
 )
 from langchain_core.runnables.utils import ConfigurableField
 from langchain_core.utils.function_calling import convert_to_openai_tool
@@ -39,7 +35,6 @@ from app.agents.llm.dev_lane import (
     build_custom_chat_model,
     custom_endpoint,
     custom_lane_forced,
-    routes_by_session,
 )
 from app.agents.llm.exceptions import (
     LLM_FALLBACK_EXCEPTIONS,
@@ -62,6 +57,7 @@ from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
 from app.agents.llm.types import LLMFallback, LLMProvider, ProviderLLM
+from app.agents.llm.wire import bind_sticky_session, is_openai_wire, wire_client
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
 from app.constants.llm import (
@@ -88,9 +84,7 @@ from app.constants.llm import (
     MODEL_KWARGS_FIELD_ID,
     OLLAMA_PLACEHOLDER_API_KEY,
     OPENAI_MAX_OUTPUT_TOKENS,
-    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     OPENAI_REASONING_EFFORT,
-    OPENCODE_SESSION_HEADER,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
     OPENROUTER_DEV_APP_TITLE,
@@ -1100,89 +1094,6 @@ def _materialize_fallback(fallback: LLMFallback) -> Runnable | None:
     return fallback() if callable(fallback) and not isinstance(fallback, Runnable) else fallback
 
 
-#: How many wrapper hops to follow looking for the underlying client. Two is
-#: what production builds (sequence -> binding -> model); the margin absorbs a
-#: future wrapper without ever letting the walk run away.
-_WIRE_WALK_MAX_HOPS = 6
-
-
-def _wire_client(runnable: Runnable) -> object:
-    """Return the chat model runnable ultimately calls, or None when the walk finds none.
-
-    A tool-bound or structured runnable arrives wrapped, so the two wrappers
-    LangChain builds are walked rather than type-checked: bind_tools/bind yield
-    a RunnableBinding, with_structured_output a RunnableSequence. Bounded,
-    since walking arbitrary attributes could hang on an object that generates them.
-    """
-    node: object = runnable
-    for _ in range(_WIRE_WALK_MAX_HOPS):
-        if isinstance(node, RunnableBinding):
-            node = node.bound
-        elif isinstance(node, RunnableSequence):
-            node = node.first
-        else:
-            return node
-    return None
-
-
-def _is_default_or_host(base: object, host: str) -> bool:
-    """Whether a client's base URL is unset (the SDK default) or points at exactly host."""
-    return base is None or urlparse(str(base)).hostname == host
-
-
-def _is_openrouter_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenRouter's own service, the only one that understands session_id."""
-    client = _wire_client(runnable)
-    if not isinstance(client, ChatOpenRouter):
-        return False
-    # A ChatOpenRouter aimed at another OpenAI-compatible endpoint (the sim stub) rejects it.
-    base = client.openrouter_api_base
-    return _is_default_or_host(base, "openrouter.ai")
-
-
-def _is_openai_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenAI's own API, the only one that understands prompt_cache_key."""
-    client = _wire_client(runnable)
-    if not isinstance(client, ChatOpenAI):
-        return False
-    base = client.openai_api_base
-    return _is_default_or_host(base, "api.openai.com")
-
-
-def _is_opencode_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenCode's gateway, which routes a request only by its session header."""
-    client = _wire_client(runnable)
-    return isinstance(client, ChatOpenAI) and routes_by_session(client.openai_api_base)
-
-
-def _fit_openai_cache_key(key: str) -> str:
-    """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
-
-    A digest of the same key is the same digest, so the chain still lands on one cache.
-    """
-    if len(key) <= OPENAI_PROMPT_CACHE_KEY_MAX_CHARS:
-        return key
-    return hashlib.sha256(key.encode()).hexdigest()
-
-
-def bind_sticky_session(runnable: Runnable, key: str | None) -> Runnable:
-    """Bind key as the sticky-routing session in the one form runnable's endpoint speaks; unchanged when it speaks none.
-
-    Bound, not passed in config: a config value is dropped before the wire, a bind
-    survives bind_tools. Each form goes only to the client that understands it:
-    any other endpoint rejects the unknown field and fails the call.
-    """
-    if not key:
-        return runnable
-    if _is_openrouter_wire(runnable):
-        return runnable.bind(session_id=key)
-    if _is_openai_wire(runnable):
-        return runnable.bind(prompt_cache_key=_fit_openai_cache_key(key))
-    if _is_opencode_wire(runnable):
-        return runnable.bind(extra_headers={OPENCODE_SESSION_HEADER: key})
-    return runnable
-
-
 def _primary_leg(
     label: str, provider: LLMProviderName | None, primary: Runnable
 ) -> dict[str, object]:
@@ -1277,14 +1188,14 @@ def _call_provider(runnable: Runnable, config: RunnableConfig | None) -> LLMProv
     named = configurable.get("provider")
     if named in LLMProviderName:
         return LLMProviderName(named)
-    client = _wire_client(runnable)
+    client = wire_client(runnable)
     if isinstance(client, ChatOpenRouter):
         return LLMProviderName.OPENROUTER
     if isinstance(client, ChatGoogleGenerativeAI):
         return LLMProviderName.GEMINI
     if isinstance(client, ChatWorkersAI):
         return LLMProviderName.CLOUDFLARE
-    if _is_openai_wire(runnable):
+    if is_openai_wire(runnable):
         return LLMProviderName.OPENAI
     return None
 
@@ -1312,7 +1223,7 @@ def _requested_model(runnable: Any) -> str:  # noqa: ANN401 -- any Runnable shap
     the runnable is a chat model on the graph lane but a with_structured_output
     sequence on the auxiliary one, and a sequence names no model itself.
     """
-    client = _wire_client(runnable)
+    client = wire_client(runnable)
     for attribute in ("model_name", "model"):
         value = getattr(client, attribute, None)
         if isinstance(value, str) and value:
@@ -1987,7 +1898,7 @@ def _structured_tool_choice(llm: BaseChatModel) -> str:
     Offered, OpenAI models answer in prose instead: gpt-6-luna on the Responses API
     3 of 3, gpt-5.6-luna on OpenAI's chat completions on every follow-up.
     """
-    forced = isinstance(llm, ChatOpenAI) and (llm.use_responses_api or _is_openai_wire(llm))
+    forced = isinstance(llm, ChatOpenAI) and (llm.use_responses_api or is_openai_wire(llm))
     return "required" if forced else "auto"
 
 
