@@ -4556,6 +4556,18 @@
             "default": null,
             "title": "Live View Url"
           },
+          "login_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Login Note"
+          },
           "mode": {
             "$ref": "#/components/schemas/HandoffMode"
           },

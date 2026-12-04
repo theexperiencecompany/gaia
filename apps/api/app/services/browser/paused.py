@@ -15,6 +15,7 @@ from app.constants.browser import BROWSER_PAUSED_PREFIX, BROWSER_PAUSED_SECONDS
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
 from app.services.browser.driver.page import FieldValue
+from app.services.browser.store import UserStep
 
 
 class PausedBrowser(BaseModel):
@@ -27,8 +28,8 @@ class PausedBrowser(BaseModel):
     fields: list[FieldValue] = Field(default_factory=list)
     guesses: dict[str, str] = Field(default_factory=dict)
     secret_names: list[str] = Field(default_factory=list)
-    #: The record's user_step_url, kept so a reopened browser still names the site it waited on.
-    user_step_url: str | None = None
+    #: The record's user_step, kept so a reopened browser still names the step it waited on.
+    user_step: UserStep | None = None
 
 
 def _key(conversation_id: str) -> str:

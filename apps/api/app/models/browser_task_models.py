@@ -23,6 +23,8 @@ class BrowserTaskDocument(UserScopedDocument):
     end: BrowserEnd | None = None
     #: The registrable domain of the last step only the user could take there; None when it met none.
     handoff_domain: str | None = None
+    #: Released while that step still waited on the user (paused unanswered): the site is held.
+    user_step_waiting: bool = False
     session_id: str
     steps: int = 0
     #: Browser actions executed, Jev's and the agent's: the work the run did. A step

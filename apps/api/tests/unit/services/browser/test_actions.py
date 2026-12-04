@@ -153,7 +153,8 @@ async def test_an_approved_click_on_the_users_own_step_is_never_clicked(
     assert driver.acted == []
     assert said in lines[0]
     # A bot check waits on the user, so unattended runs are held from its site; a warning does not.
-    assert browser.record.user_step_url == (
+    step = browser.record.user_step
+    assert (step.url if step else None) == (
         "https://shop.test/checkout" if holds_the_site else None
     )
 

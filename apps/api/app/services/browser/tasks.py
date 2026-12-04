@@ -26,6 +26,7 @@ async def record_browser_task(
     conversation_id: str, record: BrowserRecord, result: BrowserResultSnapshot, end: BrowserEnd
 ) -> None:
     """Persist a released browser (any outcome) so it appears in the user's history."""
+    step = record.user_step
     await browser_task_repository.create(
         BrowserTaskDocument(
             user_id=record.user_id,
@@ -34,7 +35,10 @@ async def record_browser_task(
             status=result.status,
             success=result.success,
             end=end,
-            handoff_domain=_domain(record.user_step_url),
+            handoff_domain=_domain(step.url) if step else None,
+            user_step_waiting=step is not None
+            and step.waiting
+            and end in BROWSER_ENDS_WAITING_ON_USER,
             session_id=record.host.session_id,
             steps=result.steps,
             actions=record.actions,
@@ -47,25 +51,26 @@ async def record_browser_task(
 
 
 async def site_waiting_on_user(user_id: str, url: str | None, run: str | None) -> str | None:
-    """Return url's domain when a step only the user can take there still waits on them; None when a run may go.
+    """Return url's domain when a step only the user can take there is still unresolved; None when a run may go.
 
-    It waits while a live browser another run left waits on the user with its last
-    user-only step on the domain, and after the user's newest such browser there was
-    released still waiting (paused), until a login they save on the domain frees it.
+    Unresolved: a live browser another run met it in still waits on the user for it, or
+    the user's newest browser that met one there was paused with it waiting. A step the
+    user took in a live browser there, or a login they saved there since, frees the site.
     Every unattended run (any todo, workflow or trigger) is held on it, so the user is asked once.
     """
     domain = _domain(url)
     if domain is None:
         return None
     for record in (await user_records(user_id)).values():
-        if (
-            record.waiting_on_user()
-            and record.run.stream_id != run
-            and _domain(record.user_step_url) == domain
-        ):
+        step = record.user_step
+        if step is None or _domain(step.url) != domain:
+            continue
+        if not step.waiting:
+            return None
+        if record.waiting_on_user() and step.met_by != run:
             return domain
     last = await browser_task_repository.latest_handoff_on(user_id, domain)
-    if last is None or last.end not in BROWSER_ENDS_WAITING_ON_USER:
+    if last is None or not last.user_step_waiting:
         return None
     saved_at = await last_login_saved_on(user_id, domain)
     if saved_at is None or (last.created_at is not None and saved_at <= last.created_at):

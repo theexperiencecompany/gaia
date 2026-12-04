@@ -1330,6 +1330,35 @@ describe("a browser run on a work item", () => {
     ]);
   });
 
+  it("shows the login note the API wrote under a sign-in's ask, as written", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    const signIn = browserCard({
+      ...handoff.data,
+      saves_login: true,
+      login_note: "The API's own words about the saved login.",
+    });
+
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11")]),
+      insertFrame(running([session, signIn])),
+    ]);
+
+    expect(calls.filter((call) => call.op === "notice")).toEqual([
+      {
+        op: "notice",
+        bubbles: [
+          `Sign in to finish the booking.\nThe API's own words about the saved login.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
+        ],
+      },
+    ]);
+  });
+
   it("asks a question the user answers in chat as one message with no live link", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(

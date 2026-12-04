@@ -6,6 +6,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.browser import (
+    BROWSER_LOGIN_SAVED_NOTE,
     HANDOFF_ASKED,
     HandoffDecision,
     HandoffKind,
@@ -284,3 +285,15 @@ async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the
     assert answered is not None
     await answered.touch()
     assert await live.attached_browser(replace(rerun, stream_id="run-4")) is not None
+
+
+async def test_a_sign_in_that_saves_its_login_carries_the_note_every_chat_app_shows(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await hand_over(browser, "Pay", HandoffKind.PAYMENT, HandoffMode.TAKE_OVER)
+    sign_in, payment = shown.cards
+    assert sign_in.login_note == BROWSER_LOGIN_SAVED_NOTE
+    assert payment.login_note is None

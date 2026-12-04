@@ -8267,6 +8267,11 @@ export interface components {
              * @default null
              */
             live_view_url?: string | null;
+            /**
+             * Login Note
+             * @default null
+             */
+            login_note?: string | null;
             mode: components["schemas"]["HandoffMode"];
             /** Reason */
             reason: string;

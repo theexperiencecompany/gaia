@@ -50,6 +50,17 @@ class PendingHandoff(BaseModel):
     asked_by: str | None = None
 
 
+class UserStep(BaseModel):
+    """A step only the user could take here: a take-over handoff, or a sign-in, bot check or one-time code refused."""
+
+    #: The page it was met on, whose site unattended runs are held from while it waits.
+    url: str
+    #: The executor run that met it; a later run reaching the browser is the user's answer.
+    met_by: str | None = None
+    #: Whether the user has yet to take it.
+    waiting: bool = True
+
+
 class BrowserRun(BaseModel):
     """What one executor run did on the browser: the rules that stop a run read it."""
 
@@ -97,9 +108,8 @@ class BrowserRecord(BaseModel):
     handoff: PendingHandoff | None = None
     #: The executor's run ended waiting on the user (an ask or an approval).
     awaiting_user: bool = False
-    #: The page of the last step only the user could take here (a take-over handoff, or a sign-in,
-    #: bot check or one-time code refused). Kept once they act, so its history row frees the site.
-    user_step_url: str | None = None
+    #: The last step only the user could take here; kept once taken, so its history row frees the site.
+    user_step: UserStep | None = None
 
     def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
         """Clear the waiting hand-off as the user decided; a sign-in they carried on from is marked held for its site.
@@ -115,7 +125,13 @@ class BrowserRecord(BaseModel):
         ):
             self.host.mark_authenticated(handoff.url)
         self.handoff = None
+        self.answered_by_user()
         return HANDOFF_DECISION_STATUS[decision]
+
+    def answered_by_user(self) -> None:
+        """Mark the step only the user could take as taken: they answered, so its site waits on nothing."""
+        if self.user_step is not None:
+            self.user_step = self.user_step.model_copy(update={"waiting": False})
 
     def waiting_on_user(self) -> bool:
         """Whether the executor waits on the user's word: an ask, an approval, a handoff."""
