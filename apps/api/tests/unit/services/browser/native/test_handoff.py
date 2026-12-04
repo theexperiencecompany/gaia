@@ -10,9 +10,10 @@ from app.constants.chat import ConversationSource
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.native import handoff, live
-from app.services.browser.native.handoff import hand_over, handoff_session, settle_handoff
-from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.handoff import hand_over
+from app.services.browser.native.live import NativeBrowser, settle_handoff
 from app.services.browser.native.store import load_record, save_record
+from app.services.browser.registry import get_handoff_entry
 from tests.unit.services.browser.native.conftest import FakeDriver, browser_owner, native_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -68,7 +69,8 @@ async def test_a_handoff_shows_its_card_records_it_and_returns_at_once(shown: _S
     )
     assert card.saves_login is settings.BROWSER_PERSIST_LOGINS
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
-    assert handoff_session(card.handoff_id) == "s1"
+    entry = await get_handoff_entry(card.handoff_id)
+    assert entry is not None and (entry.owner, entry.conversation_id) == (_USER, "c1")
     saved = await load_record("c1")
     assert saved is not None and saved.handoff is not None
     assert (saved.handoff.handoff_id, saved.handoff.url) == (
@@ -129,8 +131,9 @@ async def test_a_decision_on_a_handoff_the_browser_no_longer_waits_on_settles_no
     browser = await _browser()
     await hand_over(browser, "Sign in", NativeHandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     handoff_id = shown.cards[0].handoff_id
-    assert await settle_handoff("c1", "s1~other", HandoffDecision.CONTINUE) is None
+    assert await settle_handoff("c1", "other", HandoffDecision.CONTINUE) is None
     assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE) is not None
+    assert await get_handoff_entry(handoff_id) is None
     assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE) is None
     assert await settle_handoff("c2", handoff_id, HandoffDecision.CONTINUE) is None
     assert browser.record.handoff is None

@@ -6,7 +6,8 @@ the record: a process holding an older one lost the race, and Redis wins. Its
 deadline is the idle window, or the window the user has to answer while the
 executor waits on them; its holder releases it once that passes, and its TTL
 outlasts the deadline by a grace the holder always checks within. The session
-registry entry (registry.py) is written, renewed and deleted with it. Secrets
+registry entries (registry.py), the session's and its waiting handoff's, are
+written, renewed and deleted with it. Secrets
 never leave the process that was given them; only their names are recorded.
 """
 
@@ -35,7 +36,7 @@ from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
-from app.services.browser.registry import SessionRegistryEntry, registry_key
+from app.services.browser.registry import SessionRegistryEntry, handoff_key, registry_key
 from app.services.browser.session import BrowserHostSession
 
 
@@ -100,7 +101,10 @@ class NativeBrowserRecord(BaseModel):
     awaiting_user: bool = False
 
     def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
-        """Clear the waiting hand-off as the user decided; a sign-in they carried on from is saved for its site on release."""
+        """Clear the waiting hand-off as the user decided; a sign-in they carried on from is marked held for its site.
+
+        Saving the held sign-ins is the caller's (live.settle_handoff).
+        """
         handoff = self.handoff
         if handoff is None:
             raise ValueError("No hand-off waits on the user to settle.")
@@ -152,12 +156,16 @@ async def save_record(conversation_id: str, record: NativeBrowserRecord) -> None
     async with redis_cache.client.pipeline() as pipe:
         await pipe.watch(key)
         raw = await pipe.get(key)
-        stored = 0 if raw is None else NativeBrowserRecord.model_validate_json(raw).generation
-        if stored != record.generation:
+        stored = None if raw is None else NativeBrowserRecord.model_validate_json(raw)
+        if (0 if stored is None else stored.generation) != record.generation:
             raise BrowserRecordStale(conversation_id)
         pipe.multi()
         pipe.set(key, written.model_dump_json(), ex=ttl)
         pipe.set(registry_key(record.host.session_id), entry.model_dump_json(), ex=ttl)
+        if stored is not None and stored.handoff is not None and stored.handoff != record.handoff:
+            pipe.delete(handoff_key(stored.handoff.handoff_id))
+        if record.handoff is not None:
+            pipe.set(handoff_key(record.handoff.handoff_id), entry.model_dump_json(), ex=ttl)
         pipe.sadd(_user_key(record.user_id), conversation_id)
         pipe.expire(_user_key(record.user_id), ttl)
         try:
@@ -184,6 +192,8 @@ async def take_record(conversation_id: str) -> NativeBrowserRecord | None:
         return None
     record = NativeBrowserRecord.model_validate_json(raw)
     await redis_cache.client.delete(registry_key(record.host.session_id))
+    if record.handoff is not None:
+        await redis_cache.client.delete(handoff_key(record.handoff.handoff_id))
     await redis_cache.client.srem(_user_key(record.user_id), conversation_id)
     return record
 

@@ -77,8 +77,6 @@ BROWSER_NATIVE_OPENING_MAX_HOLD_SECONDS = 120
 #: A record outlives its deadline by this much, so its holder (checking once a lease
 #: renewal) always finds it past due and releases it instead of finding it gone.
 BROWSER_NATIVE_RELEASE_GRACE_SECONDS = int(3 * BROWSER_SESSION_LEASE_RENEW_SECONDS)
-#: Joins a handoff id to the session it was asked on, so a decision finds its browser.
-BROWSER_NATIVE_HANDOFF_ID_SEPARATOR = "~"
 #: The origin of the notice that says a browser closed while no run was reporting.
 BROWSER_NATIVE_NOTICE_ORIGIN = "browser"
 #: Redis key of a conversation's live browser record.

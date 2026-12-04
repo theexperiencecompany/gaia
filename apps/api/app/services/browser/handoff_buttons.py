@@ -13,8 +13,8 @@ from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.live_code import revoke_handoff_live_code
-from app.services.browser.native.handoff import handoff_session, settle_handoff
-from app.services.browser.registry import get_session_entry
+from app.services.browser.native.live import settle_handoff
+from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.mongo_log_base import not_found
 from app.services.conversation.send import send_message
 from app.services.conversation_stop_service import press_stop
@@ -31,7 +31,7 @@ async def decide_handoff_by_button(
     Returns the status it settled with, None when no browser waits on that
     handoff any more; raises BrowserHandoffNotOwned for another user's handoff.
     """
-    entry = await get_session_entry(handoff_session(handoff_id))
+    entry = await get_handoff_entry(handoff_id)
     if entry is None:
         return None
     if entry.owner != user_id:

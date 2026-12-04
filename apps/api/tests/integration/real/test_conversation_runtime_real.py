@@ -2050,7 +2050,7 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
         source=None,
         opened_at=0.0,
         handoff=PendingHandoff(
-            handoff_id="sess-1~h1",
+            handoff_id="h1",
             category=SensitiveCategory.CREDENTIALS,
             mode=HandoffMode.TAKE_OVER,
             url="https://news.test/login",
@@ -2058,7 +2058,7 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
     )
     await save_record(rig.conversation_id, waiting)
     decided = await decide_handoff_by_button(
-        "sess-1~h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
+        "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )
     await rig.settle()
     assert decided is HandoffStatus.COMPLETED

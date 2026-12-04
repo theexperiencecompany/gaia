@@ -26,7 +26,11 @@ from typing import TypeVar
 from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder
-from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, HandoffDecision
+from app.constants.browser import (
+    BROWSER_SESSION_LEASE_RENEW_SECONDS,
+    HandoffDecision,
+    HandoffStatus,
+)
 from app.constants.browser_native import (
     BROWSER_NATIVE_AGENT_NAME,
     BROWSER_NATIVE_MAX_LIVE_PER_USER,
@@ -280,12 +284,13 @@ async def _answered(browser: NativeBrowser) -> NativeBrowser:
     """Settle a hand-off another run asked as carried on: this run reaching the browser acts on the user's reply.
 
     Their Done on the live page settles it before the run; a reply in chat is
-    settled here, so a sign-in finished either way is saved for its site.
+    settled here.
     """
     handoff = browser.record.handoff
     if handoff is not None and handoff.asked_by != browser.owner.stream_id:
-        browser.record.settle_handoff(HandoffDecision.CONTINUE)
-        await save_open_logins(browser.record.host, browser.owner.user_id)
+        await settle_handoff(
+            browser.owner.conversation_id, handoff.handoff_id, HandoffDecision.CONTINUE
+        )
     return browser
 
 
@@ -434,6 +439,24 @@ async def update_record(
             continue
         return result
     raise BrowserRecordStale(conversation_id)
+
+
+async def settle_handoff(
+    conversation_id: str, handoff_id: str, decision: HandoffDecision
+) -> HandoffStatus | None:
+    """Settle the browser's waiting handoff with decision and save the sign-ins it holds; None when it no longer waits on it."""
+
+    def settle(record: NativeBrowserRecord) -> tuple[HandoffStatus, NativeBrowserRecord] | None:
+        if record.handoff is None or record.handoff.handoff_id != handoff_id:
+            return None
+        return record.settle_handoff(decision), record
+
+    settled = await update_record(conversation_id, settle)
+    if settled is None:
+        return None
+    status, record = settled
+    await save_open_logins(record.host, record.user_id)
+    return status
 
 
 async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
