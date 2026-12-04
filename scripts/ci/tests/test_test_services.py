@@ -300,7 +300,9 @@ def test_prepare_gives_the_lane_and_each_of_its_workers_their_own_vhost(tmp_path
     assert proc.returncode == 0, proc.stderr
     workers = [f"r4_gw{n}" for n in range(16)]
     assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["r4", *workers], "guest")
-    assert "GAIA_RABBITMQ_VHOST_BASE=r4" in (tmp_path / "gaia-test-services-4.env").read_text()
+    written_lane = (tmp_path / "gaia-test-services-4.env").read_text()
+    assert "GAIA_RABBITMQ_VHOST_BASE=r4" in written_lane
+    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written_lane
 
 
 def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
@@ -312,6 +314,7 @@ def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
     assert _provisioned_vhosts(tmp_path) == dict.fromkeys(workers, "guest")
     written = (tmp_path / "gaia-test-services-3.env").read_text()
     assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
+    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written
 
 
 @pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
