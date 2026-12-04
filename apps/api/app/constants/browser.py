@@ -613,6 +613,28 @@ PAGE_HELD = (
 #: How one held field reads in PAGE_HELD: required and empty, or the page's own message.
 PAGE_HELD_MISSING = "required field {label} is empty"
 PAGE_HELD_INVALID = "{label}: {message}"
+#: How many of a run's browser tool results its wide event keeps, newest last.
+BROWSER_LOGGED_RESULTS = 40
+
+
+class StepOutcome(StrEnum):
+    """What ended one browser tool call, logged on its wide event in place of the page's text."""
+
+    DONE = "done"
+    SNAPSHOT = "snapshot"
+    PAGE_CHANGED = "page_changed"
+    HELD = "held"
+    CIRCLING = "circling"
+    FAILED = "failed"
+    UNRUNNABLE = "unrunnable"
+    IRREVERSIBLE_REFUSED = "irreversible_refused"
+    USER_ONLY_REFUSED = "user_only_refused"
+    DETOUR_REFUSED = "detour_refused"
+    ALREADY_ON_PAGE = "already_on_page"
+    NOT_REACHED = "not_reached"
+    APPROVAL_NO_LONGER_HOLDS = "approval_no_longer_holds"
+
+
 #: How many times a run may reach one page state (URL and field values) before it is going in circles.
 PAGE_STATE_REVISITS = 3
 GOING_IN_CIRCLES = (

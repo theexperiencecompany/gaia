@@ -10,6 +10,7 @@ from app.constants.browser import (
     PAGE_CHANGED_STOP,
     PAGE_STATE_REVISITS,
     UNKNOWN_ELEMENT,
+    StepOutcome,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser import actions
@@ -171,6 +172,26 @@ async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circl
     assert said[PAGE_STATE_REVISITS - 1][-1] == circling
     assert said[-1] == [circling]
     assert len(driver.acted) == PAGE_STATE_REVISITS
+
+
+async def test_what_ended_a_step_run_is_kept_as_its_outcome(shown: list[_Shown]) -> None:
+    browser = live_browser(FakeDriver({1: _NAME, 3: _PAY}))
+
+    await run_steps(browser, [Click(action=StepKind.CLICK, index=3)])
+
+    assert browser.outcome is StepOutcome.IRREVERSIBLE_REFUSED
+
+
+async def test_a_run_going_in_circles_is_kept_as_its_outcome() -> None:
+    driver = FakeDriver({3: element("Next", tag="button", input_type="submit")})
+    browser = live_browser(driver)
+    browser.snapshotted = True
+    approval = SubmitApproval(index=3, label="Next", site="shop.test")
+
+    for _ in range(PAGE_STATE_REVISITS + 1):
+        await click_approved(browser, approval)
+
+    assert browser.outcome is StepOutcome.CIRCLING
 
 
 async def test_a_retyped_value_that_changes_nothing_is_never_kept_in_the_runs_visits(

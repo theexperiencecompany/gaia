@@ -33,6 +33,7 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.sinks import CardSink
 from app.services.browser.steps import BrowserStep, Click, Navigate, Scroll, StepKind
 from app.services.browser.store import load_record
+from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import (
     FakeDriver,
     browser_owner,
@@ -340,6 +341,18 @@ class TestBrowserTools:
             [Click(action=StepKind.CLICK, index=1), Scroll(action=StepKind.SCROLL, down=True)]
         ]
         assert await _touched(service)
+
+    async def test_each_call_logs_what_ended_it_and_how_long_its_answer_was(
+        self, service: _BrowserService
+    ) -> None:
+        async with captured_wide_event() as event:
+            answer = await _call(tools.browser_act, {"steps": [{"action": "click", "index": 1}]})
+            snapshot = await _call(tools.browser_snapshot, {})
+
+        assert event["browser"]["tool_results"] == [
+            {"tool": "browser_act", "outcome": "done", "chars": len(answer)},
+            {"tool": "browser_snapshot", "outcome": "snapshot", "chars": len(snapshot)},
+        ]
 
     async def test_submit_clicks_the_approved_element(self, service: _BrowserService) -> None:
         answer = await _call(

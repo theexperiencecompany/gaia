@@ -20,6 +20,7 @@ from pydantic_core import ErrorDetails
 
 from app.constants.browser import (
     BROWSER_CLOSED,
+    BROWSER_LOGGED_RESULTS,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
     UNSAFE_URL,
@@ -27,6 +28,7 @@ from app.constants.browser import (
     BrowserTool,
     HandoffKind,
     HandoffMode,
+    StepOutcome,
 )
 from app.decorators import with_doc
 from app.decorators.rate_limiting import enforce_tiered_limit
@@ -88,8 +90,20 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
     )
 
 
-def _answer(lines: list[str], browser: LiveBrowser, snapshot: str) -> str:
-    return browser.said("\n".join([*lines, *guessed_lines(browser), snapshot]))
+def _answer(tool: BrowserTool, lines: list[str], browser: LiveBrowser, snapshot: str) -> str:
+    return _said(tool, browser, "\n".join([*lines, *guessed_lines(browser), snapshot]))
+
+
+def _said(tool: BrowserTool, browser: LiveBrowser, text: str) -> str:
+    """Return the tool's answer, logging what ended the call and the answer's length, never its text."""
+    said = browser.said(text)
+    results = [
+        *log.get().get("browser", {}).get("tool_results", []),
+        {"tool": tool.value, "outcome": browser.outcome.value, "chars": len(said)},
+    ]
+    log.set_ns("browser", tool_results=results[-BROWSER_LOGGED_RESULTS:])
+    browser.outcome = StepOutcome.DONE
+    return said
 
 
 @asynccontextmanager
@@ -135,7 +149,7 @@ async def browser_open(
             await cards.show_session(browser, task)
         lines = await open_page(browser, opening)
         snapshot = await take_snapshot(browser)
-    return _answer(lines, browser, snapshot)
+    return _answer(BrowserTool.OPEN, lines, browser, snapshot)
 
 
 @tool(BrowserTool.SNAPSHOT)
@@ -143,7 +157,8 @@ async def browser_open(
 async def browser_snapshot(config: RunnableConfig) -> str:
     async with _driving(config) as browser:
         snapshot = await take_snapshot(browser)
-    return browser.said(snapshot)
+        browser.outcome = StepOutcome.SNAPSHOT
+    return _said(BrowserTool.SNAPSHOT, browser, snapshot)
 
 
 @tool(BrowserTool.ACT)
@@ -157,7 +172,7 @@ async def browser_act(
         browser.secrets.add(secrets or {})
         lines = await run_steps(browser, steps)
         snapshot = await take_snapshot(browser)
-    return _answer(lines, browser, snapshot)
+    return _answer(BrowserTool.ACT, lines, browser, snapshot)
 
 
 @tool(BrowserTool.SUBMIT)
@@ -175,9 +190,10 @@ async def browser_submit(
         try:
             lines = await click_approved(browser, approval)
         except ApprovalNoLongerHolds as left:
-            return str(left)
+            browser.outcome = StepOutcome.APPROVAL_NO_LONGER_HOLDS
+            return _said(BrowserTool.SUBMIT, browser, str(left))
         snapshot = await take_snapshot(browser)
-    return _answer(lines, browser, snapshot)
+    return _answer(BrowserTool.SUBMIT, lines, browser, snapshot)
 
 
 @tool(BrowserTool.READ)
@@ -185,7 +201,7 @@ async def browser_submit(
 async def browser_read(config: RunnableConfig, query: str) -> str:
     async with _driving(config) as browser:
         content = await read_page(browser, query)
-    return browser.said(content)
+    return _said(BrowserTool.READ, browser, content)
 
 
 @tool(BrowserTool.HANDOFF)
