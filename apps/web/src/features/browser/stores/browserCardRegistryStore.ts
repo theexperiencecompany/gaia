@@ -60,10 +60,11 @@ export function selectLaterRunPhase(
 ): BrowserCardPhase | null {
   const own = state.entries[key];
   if (!own) return null;
+  const ownSessions = new Set(own.sessionIds);
   let later: BrowserCardEntry | null = null;
   for (const [otherKey, entry] of Object.entries(state.entries)) {
     if (otherKey === key || entry.emittedAt <= own.emittedAt) continue;
-    if (!entry.sessionIds.some((id) => own.sessionIds.includes(id))) continue;
+    if (!entry.sessionIds.some((id) => ownSessions.has(id))) continue;
     if (!later || entry.emittedAt > later.emittedAt) later = entry;
   }
   return later?.phase ?? null;
