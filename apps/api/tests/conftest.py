@@ -315,7 +315,9 @@ _CREDENTIAL_ENV_RE = re.compile(r"(API_KEY|TOKEN|SECRET|_KEY|_SECRET)")
 # Keys the harness provisions with fake values at import time: test
 # fixtures, not developer secrets, backing code paths the suite exercises.
 # Blanking them would break the suite, not make it safer.
-_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET"})
+_HERMETIC_ALLOWLIST = frozenset(
+    {"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET"}
+)
 
 # Live-credential tiers declare the keys their tests need via
 # HERMETIC_ALLOW_KEYS (comma-separated) in their own conftest, before the

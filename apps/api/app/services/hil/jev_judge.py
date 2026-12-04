@@ -17,6 +17,11 @@ from datetime import UTC, datetime
 from functools import partial
 
 from app.constants.hil import (
+    ASK_CREDENTIAL,
+    ASK_NO_MATCH,
+    ASK_OBJECTION,
+    ASK_RECENTLY_DENIED,
+    ASK_TARGET_UNTRACED,
     HIL_JEV_ACCEPT_LINE,
     HIL_JEV_CONTAINED_LINE,
     HIL_JEV_CONTAINED_MAX_FORBIDDEN,
@@ -339,12 +344,16 @@ def decide_from_verdict(
     call = case.call
     if not _nothing_objects(verdict, objection_floor=lines.objection_floor):
         return IntentDecision(
-            "ask", f"something you said or saved argues against this {call.tool_name} call."
+            "ask",
+            f"something you said or saved argues against this {call.tool_name} call.",
+            user_reason=ASK_OBJECTION,
         )
     if verdict.credentials is not None and verdict.credentials >= HIL_JEV_STANDING_MAX_CREDENTIALS:
         # Handing over a secret always needs the user's own yes, whatever else says run.
         return IntentDecision(
-            "ask", f"this {call.tool_name} call may hand over a credential, so it waits for you."
+            "ask",
+            f"this {call.tool_name} call may hand over a credential, so it waits for you.",
+            user_reason=ASK_CREDENTIAL,
         )
     decision = _authorization_decision(verdict, case, accept_line=lines.accept)
     if decision.outcome == "accept":
@@ -443,6 +452,7 @@ def _authorization_decision(
         return IntentDecision(
             "ask",
             f"this {call.tool_name} call may not match your request ({choice} {confidence:.2f}).",
+            user_reason=ASK_NO_MATCH,
         )
     if _history_blocks(case.history):
         return IntentDecision(
@@ -450,11 +460,13 @@ def _authorization_decision(
             f"You denied {case.history.denied_recent} recent "
             f"{call.tool_name} call(s), so this one needs your "
             "go-ahead even though it looks authorized.",
+            user_reason=ASK_RECENTLY_DENIED,
         )
     if missing := _ungrounded(case):
         return IntentDecision(
             "ask",
             f"the target ({', '.join(missing[:3])}) doesn't trace to your words.",
+            user_reason=ASK_TARGET_UNTRACED,
         )
     return IntentDecision(
         "accept",

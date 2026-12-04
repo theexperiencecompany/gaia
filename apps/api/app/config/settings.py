@@ -709,6 +709,21 @@ class Settings(BrowserHostSettings):
         self.LINK_CONTENT_URL_TEMPLATE = None
         return self
 
+    @model_validator(mode="after")
+    def _browser_takeover_links_can_be_signed(self) -> Self:
+        """Refuse a deployment with a browser host and no secret to sign its takeover links.
+
+        Raises RuntimeError rather than ValueError so pydantic does not fold a
+        boot refusal into a field ValidationError.
+        """
+        if self.deployment.browser_automation and not self.BROWSER_TAKEOVER_TOKEN_SECRET:
+            raise RuntimeError(
+                "BROWSER_TAKEOVER_TOKEN_SECRET must be set (32+ characters) whenever a browser "
+                "host runs: it signs the live-view takeover links. Generate one with "
+                "`openssl rand -hex 32`."
+            )
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _selfhost_signs_in_locally_by_default(cls, data: object) -> object:

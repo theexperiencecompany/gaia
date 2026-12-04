@@ -28,6 +28,9 @@ from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
+    ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
@@ -315,7 +318,7 @@ async def _decide_ledger(
                 gated_tool_name=call.name,
                 integration_name=integration_name,
                 args_preview=to_jsonable_python(call.args),
-                auto_reason=AUTO_ASK_NOTE if auto.asked else None,
+                auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
                 always_asks=asks_every_time(call.name, call.args),
             ),
         )
@@ -502,7 +505,7 @@ async def _judge(
     integration = _integration_of(tool, call.name)
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
-        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON)
+        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
@@ -518,9 +521,11 @@ async def _judge(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
+        return IntentDecision(
+            "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+        )
     if sent is not None and sent.draft is None:
-        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
+        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE)
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
@@ -630,6 +635,7 @@ class _AutoVerdict:
     runs: bool = False
     asked: bool = False
     note: str = ""
+    user_reason: str | None = None
 
 
 async def _auto_ledger_verdict(
@@ -659,7 +665,7 @@ async def _auto_ledger_verdict(
         )
         return _AutoVerdict(runs=True)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
-    return _AutoVerdict(asked=True, note=note)
+    return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
 
 
 def _live_envelope_message(

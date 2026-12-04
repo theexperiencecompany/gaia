@@ -171,6 +171,21 @@ STANDING_PERMISSION_MAX_CHARS = 500
 # The note on a card auto mode raised instead of running the call. The judge's own
 # reason names tool slugs and scores, so it stays model-facing; the user reads this.
 AUTO_ASK_NOTE = "GAIA isn't sure you asked for this, so it's checking with you first."
+# Plain-words versions of why auto mode asked, one per check that can ask. They carry no
+# tool names, scores, addresses or arguments: those stay in the model-facing reason.
+ASK_NO_REQUEST = "There's no message from you to check this against, so it's asking first."
+ASK_NEVER_AUTO = "You told GAIA to always ask before this."
+ASK_JUDGE_FAILED = "GAIA couldn't check this against your request, so it's asking first."
+ASK_INSTRUCTIONS_UNREADABLE = "GAIA couldn't read your saved instructions to check this."
+ASK_TOOL_UNRESOLVED = (
+    "GAIA couldn't tell which app this belongs to, so it couldn't check your saved instructions."
+)
+ASK_DRAFT_UNREADABLE = "GAIA couldn't read the draft to check who it goes to."
+ASK_OBJECTION = "Something you said or saved argues against this."
+ASK_CREDENTIAL = "This could hand over a password or key."
+ASK_NO_MATCH = "This doesn't clearly match what you asked for."
+ASK_RECENTLY_DENIED = "You denied something like this recently."
+ASK_TARGET_UNTRACED = "It goes to someone or somewhere you didn't mention."
 
 
 class JevChoice(StrEnum):
