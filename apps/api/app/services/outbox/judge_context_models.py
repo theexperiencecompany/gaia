@@ -32,6 +32,10 @@ class AskView(_View):
     initiative: str
     delivery_timing: str
     may_wake: bool
+    request: str | None = Field(
+        default=None,
+        description="What the user asked this producer to find or do, in their own words.",
+    )
 
 
 class MessageView(_View):

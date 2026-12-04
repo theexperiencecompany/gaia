@@ -85,7 +85,7 @@ from app.services.outbox.judge_models import (
     Relevance,
     Sensitivity,
 )
-from app.services.outbox.judge_verdict import answers_from_reasoning, build_verdict
+from app.services.outbox.judge_verdict import answers_from_reasoning, build_verdict, fact_key_of
 from app.services.outbox.models import (
     ComposeResult,
     DropReason,
@@ -1302,6 +1302,90 @@ async def test_a_watch_that_says_nothing_new_again_is_told_once(tl: OutboxTimeli
         "w3": ItemState.DROPPED,
     }
     assert len(await tl.ledger()) == 1
+
+
+async def test_weaker_finds_of_a_daily_watch_the_judge_is_sure_are_known_are_not_told(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: with no telling in the ledger, a watch's weaker listings were force-sent despite a 0.99 verdict."""
+    tl.world.app_chat("web-1")
+    for weaker in ("l2", "l3"):
+        tl.judge.verdicts[weaker] = verdict(
+            relevance=Relevance.ALREADY_KNOWN, not_worth_probability=0.99
+        )
+
+    for minute, report_id in ((0, "l1"), (30, "l2"), (60, "l3")):
+        listing = _run(
+            report_id,
+            OutcomeState.DONE,
+            subject_id=report_id,
+            minutes=minute,
+            initiative=Initiative.USER_SCHEDULED,
+        )
+        await _told_at(tl, listing, minute)
+
+    assert await _states(tl) == {
+        "l1": ItemState.SENT,
+        "l2": ItemState.DROPPED,
+        "l3": ItemState.DROPPED,
+    }
+    assert len(await tl.ledger()) == 1
+
+
+async def test_a_repeat_the_judge_calls_a_duplicate_is_recorded_when_the_first_was_judged_with_no_key(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: a buyer's second "are you there?" went out as an interrupt because the first, judged by the Decisions pass alone, had no key."""
+    tl.world.app_chat("web-1")
+    first = _run("o3", OutcomeState.DONE, subject_id="o3", initiative=Initiative.USER_SCHEDULED)
+    again = _run(
+        "o4", OutcomeState.DONE, subject_id="o4", minutes=1, initiative=Initiative.USER_SCHEDULED
+    )
+    ends_soon = {"urgency": UrgencyClass.TIMELY, "deadline": Deadline.WITHIN_1H}
+    tl.judge.verdicts["o3"] = verdict(**ends_soon)
+    tl.judge.verdicts["o4"] = verdict(
+        **ends_soon,
+        relevance=Relevance.DUPLICATE,
+        not_worth_probability=1.0,
+        same_fact_key=fact_key_of(first),
+    )
+
+    await _told_at(tl, first, 0)
+    [sent] = await tl.items()
+    await _told_at(tl, again, 1)
+
+    assert sent.judgement is not None and sent.judgement.verdict is not None
+    assert sent.judgement.verdict.same_fact_key == fact_key_of(first)
+    assert await _states(tl) == {"o3": ItemState.SENT, "o4": ItemState.DROPPED}
+    assert len(await tl.ledger()) == 1
+
+
+async def test_a_check_of_the_users_watch_that_found_nothing_is_recorded_not_judged_or_told(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: a table watch's "no tables yet" was judged new and told."""
+    tl.world.app_chat("web-1")
+    empty = system_notice(
+        NoticeOccurrence(
+            user_id=USER,
+            producer=ProducerKind.TODO,
+            subject_kind=SubjectKind.TODO_RUN,
+            kind="table_watch",
+            key="check1",
+            label="Friday restaurant table watch",
+            initiative=Initiative.USER_SCHEDULED,
+        ),
+        outcome=NoticeOutcome.NOTHING_NEW,
+        facts=["Checked the booking site: no tables available for Friday."],
+        display="No tables yet for Friday.",
+    )
+
+    await _told_at(tl, empty, 0)
+
+    [item] = await tl.items()
+    assert (item.state, item.drop_reason) == (ItemState.DROPPED, DropReason.NOTHING_NEW)
+    assert tl.judge.asked == []
+    assert await tl.ledger() == []
 
 
 async def test_an_item_with_a_stated_cutoff_is_told_before_it_though_quiet_hours_start_later(

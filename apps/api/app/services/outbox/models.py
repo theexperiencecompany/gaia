@@ -74,6 +74,8 @@ class NoticeOutcome(StrEnum):
     """Where a notice leaves its subject."""
 
     INFO = "info"
+    #: A check that ran and found nothing new: recorded, and told only to someone who asked for it.
+    NOTHING_NEW = "nothing_new"
     NEEDS_YOU = "needs_you"
     FAILED = "failed"
     #: Where a run is on its way; told only to someone watching it live.

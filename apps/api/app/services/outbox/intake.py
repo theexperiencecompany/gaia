@@ -37,6 +37,7 @@ from app.services.outbox.flush_queue import schedule_flush
 from app.services.outbox.holds import Hold, Placement, Record, Tell
 from app.services.outbox.judge import judge_report
 from app.services.outbox.judge_models import PRIVATE_SENSITIVITIES, ItemJudgement, Moment
+from app.services.outbox.judge_verdict import with_fact_key
 from app.services.outbox.metrics import (
     OUTBOX_ITEMS_DROPPED,
     OUTBOX_ITEMS_HELD,
@@ -93,7 +94,8 @@ async def _judge_and_decide(
     """Have the Judge read the report unless the policy needs no one to, and decide with the Rails."""
     if is_judge_free(report, watched_live=watched_live):
         return decide(report, None, watched_live=watched_live), None
-    verdict = await judge_report(report)
+    judged = await judge_report(report)
+    verdict = with_fact_key(judged, report) if judged is not None else None
     raised = await outbox_items_repository.count_raised_interrupts_since(
         report.recipient, clock.now() - timedelta(seconds=JUDGE_INTERRUPT_CAP_WINDOW_SECONDS)
     )

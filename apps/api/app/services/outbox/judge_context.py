@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from app.constants.attention_profile import DEFAULT_ATTENTION_PROFILE
 from app.constants.chat import USER_MESSAGE_TYPE
 from app.constants.log_tags import LogTag
+from app.constants.outbox import TODO_REPORT_PREFIX
 from app.constants.outbox_judge import (
     HIT_RATE_SAMPLE,
     JUDGE_BATCH_MAX,
@@ -112,6 +113,13 @@ def _item_view(report: OutboxReport) -> ItemView:
         source_excerpt=_excerpt_of(report),
         producer_suggested={"urgency": urgency_of(report).name.lower()},
     )
+
+
+def _request_of(report: OutboxReport, todos: list[TodoDocument]) -> str | None:
+    """Return what the user asked the todo this report comes from to find, so worth is judged against it."""
+    todo = next((t for t in todos if report.subject.series == f"{TODO_REPORT_PREFIX}{t.id}"), None)
+    request = (todo.asked_words or todo.description) if todo else None
+    return _bounded(request, JUDGE_MESSAGE_CHARS) if request else None
 
 
 def _clock_hours(quiet: QuietHours) -> tuple[str, str]:
@@ -439,6 +447,7 @@ async def build_judge_context(
             initiative=report.initiative.value,
             delivery_timing=report.delivery_policy.timing.value,
             may_wake=report.delivery_policy.may_wake,
+            request=_request_of(report, todos),
         ),
         recent_user_messages=messages[0],
         recent_gaia_replies=messages[1],

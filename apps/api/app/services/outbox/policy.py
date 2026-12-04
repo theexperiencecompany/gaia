@@ -156,10 +156,21 @@ def is_waiting_on_its_approvals(report: OutboxReport) -> bool:
     )
 
 
+def _quiet_outcome_reason(report: OutboxReport) -> DropReason | None:
+    """Return why a run or check that nobody asked about this time says nothing worth telling, or None."""
+    match report:
+        case RunReport(report=task_report):
+            return _RECORD_ONLY_OUTCOMES.get(task_report.outcome)
+        case NoticeReport(outcome=NoticeOutcome.NOTHING_NEW):
+            return DropReason.NOTHING_NEW
+        case NoticeReport():
+            return None
+
+
 def record_only_reason(report: OutboxReport, *, watched_live: bool) -> DropReason | None:
     """Return why a report is recorded and never alerted whatever anyone thinks of it, or None.
 
-    These are the Judge-free decisions: nothing for the Judge to read. A run the user asked for is
+    These are the Judge-free decisions: nothing for the Judge to read. A report the user asked for is
     always told, even when it found nothing or was cancelled: they are waiting to hear. watched_live says whether
     the user is on the surface the report's subject lives on now; only progress depends on it.
     """
@@ -167,8 +178,8 @@ def record_only_reason(report: OutboxReport, *, watched_live: bool) -> DropReaso
         return DropReason.NOT_WATCHING
     if is_waiting_on_its_approvals(report):
         return DropReason.ASKED_AS_APPROVAL
-    if isinstance(report, RunReport) and report.initiative is not Initiative.ASKED:
-        reason = _RECORD_ONLY_OUTCOMES.get(report.report.outcome)
+    if report.initiative is not Initiative.ASKED:
+        reason = _quiet_outcome_reason(report)
         if reason is not None:
             return reason
     if not report.delivery_policy.notify and not _requires_user_action(report):
@@ -213,7 +224,7 @@ def _not_worth_telling(
     if reason is None or is_security_notice(verdict):
         return None
     known_from_telling = verdict.relevance in _KNOWN_FROM_TELLING
-    if is_answer(report) and known_from_telling and not told_before:
+    if report.initiative is Initiative.ASKED and known_from_telling and not told_before:
         return None
     # The certainty bar guards the user's own item from a Judge guessing it no longer matters; a
     # repeat of what the ledger shows GAIA already said is not a guess, so it needs no bar.

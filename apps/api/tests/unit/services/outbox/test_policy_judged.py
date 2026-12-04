@@ -52,6 +52,19 @@ def test_an_answer_is_never_called_known_unless_gaia_told_it(relevance: Relevanc
 
 
 @pytest.mark.parametrize("relevance", [Relevance.ALREADY_KNOWN, Relevance.DUPLICATE])
+def test_a_check_the_user_scheduled_is_recorded_as_known_when_the_judge_is_sure_though_the_ledger_shows_no_telling(
+    relevance: Relevance,
+) -> None:
+    """Regression: weaker listings a daily watch found were told, each judged already known with 0.97+ certainty."""
+    scheduled = notice(initiative=Initiative.USER_SCHEDULED)
+    sure = verdict(relevance=relevance, not_worth_probability=0.99)
+    unsure = verdict(relevance=relevance, not_worth_probability=0.6)
+
+    assert decide(scheduled, sure, told_before=False).drop_reason is DropReason(relevance.value)
+    assert decide(scheduled, unsure, told_before=False).kind is DecisionKind.SEND_NOW
+
+
+@pytest.mark.parametrize("relevance", [Relevance.ALREADY_KNOWN, Relevance.DUPLICATE])
 @pytest.mark.parametrize("own", [MY_REMINDER, {"initiative": Initiative.USER_SCHEDULED}])
 def test_a_repeat_of_the_users_own_item_gaia_already_told_is_recorded_without_the_certainty_bar(
     relevance: Relevance, own: dict[str, Any]

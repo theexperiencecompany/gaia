@@ -443,6 +443,34 @@ async def test_the_batch_is_bounded() -> None:
     assert len(state["other_items_in_batch"]) == JUDGE_BATCH_MAX
 
 
+async def test_a_report_from_a_watch_carries_what_the_user_asked_it_to_find() -> None:
+    """Regression: a watch's weaker finds were judged without the user's bar for a good one."""
+    watch = notice(
+        subject={
+            "kind": "todo_run",
+            "id": "t1:run-1",
+            "series": "todo:t1",
+            "label": "Standing desk search",
+        }
+    )
+    with _world() as world:
+        world.todos = [
+            _todo(
+                id="t1",
+                ask_origin={
+                    "conversation_id": "c1",
+                    "user_request": "Message me only when there is a genuinely good deal.",
+                },
+            ),
+            _todo(id="t2", title="Another", description="not this one"),
+        ]
+        state = await _build(watch)
+        unrelated = await _build()
+
+    assert state["ask"]["request"] == "Message me only when there is a genuinely good deal."
+    assert "request" not in unrelated["ask"]
+
+
 async def test_open_subjects_and_pending_asks_span_the_outbox_and_the_users_todos() -> None:
     with _world() as world:
         world.unsettled = [_item("u", age_seconds=600, label="Held digest")]

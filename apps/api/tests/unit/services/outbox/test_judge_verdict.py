@@ -23,10 +23,12 @@ from app.services.outbox.judge_verdict import (
     answers_from_reasoning,
     build_verdict,
     deliver_by,
+    fact_key_of,
+    with_fact_key,
 )
 from app.services.outbox.models import UrgencyClass
 from app.utils.timezone import Timezone
-from tests._harness.judge import NOW, answers, choice
+from tests._harness.judge import NOW, answers, choice, notice, verdict
 
 IST = UserClock(Timezone.parse("Asia/Kolkata"), DEFAULT_QUIET_HOURS)
 
@@ -311,3 +313,36 @@ def test_a_stated_time_with_no_bucket_is_the_deadline() -> None:
 
 def test_a_stated_time_already_past_is_now() -> None:
     assert _deliver_by_for(deadline="none", valid_until=datetime(2026, 11, 9, tzinfo=UTC)) == NOW
+
+
+def test_a_verdict_the_judge_gave_no_key_is_keyed_from_the_reports_own_words() -> None:
+    """Regression: a Decisions-only verdict had no key, so the item it sent could never be matched as told."""
+    outside = notice(facts=["The buyer messaged: 'I'm outside'."])
+    keyed = with_fact_key(verdict(), outside)
+
+    assert keyed.same_fact_key == fact_key_of(outside)
+    assert keyed.same_fact_key.startswith("weekly-price-check-the-buyer-messaged-im-outside")
+    assert (
+        fact_key_of(notice(facts=["The buyer messaged: 'are you there?'."])) != keyed.same_fact_key
+    )
+
+
+def test_two_reports_with_the_same_words_about_different_subjects_get_different_keys() -> None:
+    other = notice(subject={"kind": "todo_run", "id": "other", "label": "Weekly price check"})
+
+    assert fact_key_of(notice()) != fact_key_of(other)
+
+
+def test_the_key_the_judge_named_is_kept() -> None:
+    assert with_fact_key(verdict(same_fact_key="desk-cutoff"), notice()).same_fact_key == (
+        "desk-cutoff"
+    )
+
+
+def test_a_report_in_a_script_with_no_ascii_still_gets_a_distinct_key() -> None:
+    first = fact_key_of(notice(subject={"kind": "todo_run", "id": "s", "label": "नमस्ते"}))
+    second = fact_key_of(
+        notice(subject={"kind": "todo_run", "id": "s", "label": "नमस्ते"}, facts=["कुछ और"])
+    )
+
+    assert first and second and first != second

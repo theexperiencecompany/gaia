@@ -82,6 +82,20 @@ def test_a_user_asked_run_with_nothing_to_tell_is_still_told(outcome: OutcomeSta
     assert (decision.kind, decision.drop_reason) == (DecisionKind.SEND_NOW, None)
 
 
+def test_a_check_that_found_nothing_is_recorded_unless_the_user_asked_for_it() -> None:
+    """Regression: a watch's "no tables yet" notice was judged new and told."""
+    found_nothing = {"outcome": NoticeOutcome.NOTHING_NEW}
+
+    scheduled = decide(_notice(**found_nothing), None)
+    asked = decide(_notice(**found_nothing, initiative=Initiative.ASKED), None)
+
+    assert (scheduled.kind, scheduled.drop_reason) == (
+        DecisionKind.RECORD_ONLY,
+        DropReason.NOTHING_NEW,
+    )
+    assert asked.kind is DecisionKind.SEND_NOW
+
+
 @pytest.mark.parametrize("outcome", [OutcomeState.DONE, OutcomeState.NO_ACTION_NEEDED])
 def test_a_run_with_a_result_is_sent(outcome: OutcomeState) -> None:
     decision = decide(_run(outcome), None)

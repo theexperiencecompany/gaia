@@ -7,6 +7,7 @@ reasoning model returns one choice, read as a probability of 1 for it and 0 for 
 from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
+import hashlib
 
 from app.constants.outbox_judge import (
     JUDGE_GATE_QUESTIONS,
@@ -32,12 +33,15 @@ from app.services.outbox.judge_models import (
     UrgencyAnswer,
     YesNo,
 )
-from app.services.outbox.models import UrgencyClass
+from app.services.outbox.models import OutboxReport, UrgencyClass, facts_of
 from app.utils.timezone import Timezone, as_utc
+from shared.py.utils.slugify import slugify
 
 _NOT_NEW = tuple(relevance for relevance in Relevance if relevance in NOT_WORTH_TELLING)
 _WITHIN_1H = timedelta(hours=1)
 _ONE_DAY = timedelta(days=1)
+_FACT_KEY_SLUG_CHARS = 60
+_FACT_KEY_DIGEST_CHARS = 8
 
 
 class JudgeAnswerError(ValueError):
@@ -231,3 +235,20 @@ def build_verdict(
         not_worth_probability=not_worth,
         decided_by=decided_by,
     )
+
+
+def fact_key_of(report: OutboxReport) -> str:
+    """Return a key naming this report's own fact: readable for the Judge to reuse, unique to the report."""
+    words = f"{report.subject.label} {' '.join(facts_of(report))}"
+    digest = hashlib.sha256(f"{report.subject.id}\n{words}".encode()).hexdigest()
+    return f"{slugify(words, _FACT_KEY_SLUG_CHARS)}-{digest[:_FACT_KEY_DIGEST_CHARS]}".lstrip("-")
+
+
+def with_fact_key(verdict: JudgeVerdict, report: OutboxReport) -> JudgeVerdict:
+    """Return the verdict with a fact key: the Judge's own when it named one, else one made from the report's own words.
+
+    The Decisions pass names no key, and a sent item without one can never be matched as told.
+    """
+    if verdict.same_fact_key is not None:
+        return verdict
+    return verdict.model_copy(update={"same_fact_key": fact_key_of(report)})

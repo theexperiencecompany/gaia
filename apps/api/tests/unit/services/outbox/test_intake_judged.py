@@ -22,6 +22,7 @@ from app.models.task_report_models import TaskReport
 from app.services.outbox.holds import Tell
 from app.services.outbox.intake import process_report
 from app.services.outbox.judge_models import ItemJudgement, JudgeVerdict, Relevance, Sensitivity
+from app.services.outbox.judge_verdict import with_fact_key
 from app.services.outbox.models import (
     DropReason,
     Initiative,
@@ -92,7 +93,7 @@ async def test_an_item_the_judge_finds_moot_is_recorded_with_that_reason_and_nev
     reason = world.repo.drop.await_args.args[2]
     assert reason is DropReason.MOOT
     kept = world.judgement(world.repo.drop)
-    assert kept is not None and kept.verdict == moot
+    assert kept is not None and kept.verdict == with_fact_key(moot, notice())
     world.repo.queue.assert_not_awaited()
     world.flush.assert_not_awaited()
 
@@ -108,7 +109,7 @@ async def test_a_told_item_keeps_the_verdict_the_urgency_and_the_sensitivity() -
     assert kwargs["urgency"] is UrgencyClass.TIMELY
     kept = world.judgement(world.repo.queue)
     assert kept == ItemJudgement(
-        verdict=health,
+        verdict=with_fact_key(health, notice()),
         judge_unavailable=False,
         raised_interrupt=False,
         sensitivity=Sensitivity.HEALTH,
