@@ -39,9 +39,12 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Iterator
 from functools import cache
+import hashlib
+import json
+import os
 from pathlib import Path
 import re
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 from _common import Violation, find_repo_root, ruff_exempt_files
 
@@ -221,11 +224,9 @@ def _scan(path: Path) -> _Module:
     return _Module(classes, imports, module_aliases)
 
 
-@cache
 def _app_modules(app_root: Path) -> dict[str, _Module]:
     """Return every app module's classes and imports, so a single-file run sees indirect bases."""
-    paths = sorted(app_root.rglob("*.py")) if app_root.is_dir() else []
-    return {_module_name(path): _scan(path) for path in paths}
+    return {module: entry.module for module, entry in _app_index(app_root).items()}
 
 
 def _runtime_base_resolver(files: list[Path], app_root: Path) -> RuntimeBase:
@@ -330,14 +331,82 @@ def _module_signals(tree: ast.AST) -> _ModuleSignals:
     return _ModuleSignals(reads_own_doc, frozenset(refs))
 
 
-@cache
 def _app_structured_output_names(app_root: Path) -> frozenset[str]:
     """Return every class name passed to with_structured_output/bind_tools anywhere in the app."""
-    paths = sorted(app_root.rglob("*.py")) if app_root.is_dir() else []
-    names: set[str] = set()
-    for path in paths:
-        names.update(_module_signals(_parse(path)).structured_output_refs)
-    return frozenset(names)
+    return frozenset().union(*(entry.structured_refs for entry in _app_index(app_root).values()))
+
+
+#: Entries written by another version of this rule are never reused.
+_CACHE_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+
+
+class _CachedFile(TypedDict):
+    stamp: list[int]
+    classes: dict[str, list[str]]
+    imports: dict[str, list[str]]
+    module_aliases: dict[str, str]
+    structured_refs: list[str]
+
+
+class _AppFile(NamedTuple):
+    module: _Module
+    structured_refs: frozenset[str]
+
+
+def _read_index_cache(path: Path) -> dict[str, _CachedFile]:
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError:
+        # A half-written or hand-edited cache is rebuilt, never trusted.
+        return {}
+    files: dict[str, _CachedFile] = stored.get("files", {})
+    return files if stored.get("version") == _CACHE_VERSION else {}
+
+
+def _write_index_cache(path: Path, files: dict[str, _CachedFile]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(f".{os.getpid()}.tmp")
+    temporary.write_text(json.dumps({"version": _CACHE_VERSION, "files": files}), encoding="utf-8")
+    Path(temporary).replace(path)
+
+
+@cache
+def _app_index(app_root: Path) -> dict[str, _AppFile]:
+    """Index every app module, rescanning only files whose mtime or size changed since the last run.
+
+    The whole-app index is what lets a one-file run see indirect bases; the cache in
+    apps/api/.lint_cache is what keeps that from costing a full parse on every commit.
+    """
+    cache_path = app_root.parent / ".lint_cache" / "docstring_slop.json"
+    stored = _read_index_cache(cache_path)
+    current: dict[str, _CachedFile] = {}
+    index: dict[str, _AppFile] = {}
+    for path in sorted(app_root.rglob("*.py")) if app_root.is_dir() else []:
+        key = path.relative_to(app_root).as_posix()
+        stat = path.stat()
+        stamp = [stat.st_mtime_ns, stat.st_size]
+        entry = stored.get(key)
+        if entry is None or entry["stamp"] != stamp:
+            scanned = _scan(path)
+            entry = {
+                "stamp": stamp,
+                "classes": scanned.classes,
+                "imports": {name: list(source) for name, source in scanned.imports.items()},
+                "module_aliases": scanned.module_aliases,
+                "structured_refs": sorted(_module_signals(_parse(path)).structured_output_refs),
+            }
+        current[key] = entry
+        module = _Module(
+            entry["classes"],
+            {name: (source[0], source[1]) for name, source in entry["imports"].items()},
+            entry["module_aliases"],
+        )
+        index[_module_name(path)] = _AppFile(module, frozenset(entry["structured_refs"]))
+    if current != stored:
+        _write_index_cache(cache_path, current)
+    return index
 
 
 def _is_runtime_docstring(

@@ -1,34 +1,12 @@
-# Ruff, bandit and pip-audit run from the root pyproject's lint group (uv.lock),
-# the version CI and mise run; tools/lints/check_tool_pins.py fails on a uvx copy.
+# Ruff runs once, from the root config: it resolves each file's own ruff config, apps/api's included.
 # Commit-time only; the pre-push stage belongs to the root ci:local hook.
 default_stages: [pre-commit]
 
 repos:
-  - repo: local
-    hooks:
-      - id: ruff
-        name: ruff check
-        entry: mise exec -- uv run --frozen --no-build --isolated --only-group lint ruff check --force-exclude --fix --exit-non-zero-on-fix
-        language: system
-        types_or: [python, pyi]
-        stages: [pre-commit]
-        priority: 0
-        # One process over every staged file; batches ran one per core, each resolving its own env.
-        require_serial: true
-      - id: ruff-format
-        name: ruff format
-        entry: mise exec -- uv run --frozen --no-build --isolated --only-group lint ruff format --force-exclude
-        language: system
-        types_or: [python, pyi]
-        stages: [pre-commit]
-        priority: 0
-
   # prek runs this nested config with the working directory set to apps/api
   # ("Running hooks for `apps/api`"), so entries are relative to apps/api —
   # repo-root tools live at ../../tools. Root-relative paths here fail with
   # "can't open file 'apps/api/tools/...'" the moment a hook actually fires.
-        # One process over every staged file; batches ran one per core, each resolving its own env.
-        require_serial: true
   - repo: local
     hooks:
       - id: outbound-topology-parity
