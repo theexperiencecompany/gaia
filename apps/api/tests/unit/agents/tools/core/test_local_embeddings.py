@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
-from app.embeddings import engine as memory_embeddings
+from app.embeddings import local as memory_embeddings
 
 
 class _FakeFastEmbedModel:

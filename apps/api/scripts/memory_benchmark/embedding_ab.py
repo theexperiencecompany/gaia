@@ -52,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config.settings import settings
 from app.constants.memory import RERANK_CANDIDATES
-from app.embeddings.engine import embed_local_query_sync, embed_local_sync, rerank_local_sync
+from app.embeddings.local import embed_local_query_sync, embed_local_sync, rerank_local_sync
 
 from .dataset import SCENARIOS
 

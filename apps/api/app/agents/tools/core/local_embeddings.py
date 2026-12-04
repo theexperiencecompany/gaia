@@ -7,7 +7,7 @@ minimal Embeddings interface the catalog store expects.
 
 from langchain_core.embeddings import Embeddings
 
-from app.embeddings.engine import embed_local_query_sync, embed_local_sync
+from app.embeddings.local import embed_local_query_sync, embed_local_sync
 
 
 class FastEmbedEmbeddings(Embeddings):

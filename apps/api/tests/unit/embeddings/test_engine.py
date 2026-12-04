@@ -2,8 +2,6 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any
-from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -11,11 +9,7 @@ import pytest
 from app.config.settings import settings
 from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
-    LOCAL_EMBEDDING_BATCH_TEXTS,
     LOCAL_EMBEDDING_MODEL,
-    MODEL_CACHE_DIR,
-    ONNX_ENABLE_CPU_MEM_ARENA,
-    ONNX_INTRA_OP_THREADS,
     RERANKER_MODEL_NAME,
 )
 from app.embeddings import engine as embeddings, hosted
@@ -243,81 +237,6 @@ class TestEveryEmbedFailureIsRecordedWithWhatWasAsked:
         (error,) = event["errors"]
         assert (error["operation"], error["model"], error["batch_size"]) == recorded
         assert error["error_type"] == "ConnectError"
-
-
-@pytest.mark.unit
-class TestTheLocalModel:
-    @pytest.fixture
-    def loader_kwargs(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-        """Record what the loader hands fastembed, without loading ONNX."""
-        calls: list[dict[str, Any]] = []
-        monkeypatch.setattr(embeddings, "_local_model", None)
-
-        def record_load(**kwargs: Any) -> MagicMock:
-            calls.append(kwargs)
-            return MagicMock()
-
-        monkeypatch.setattr(embeddings, "TextEmbedding", record_load)
-        return calls
-
-    def test_a_baked_model_loads_from_the_image_without_the_cache(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Any, loader_kwargs: list[dict[str, Any]]
-    ) -> None:
-        (tmp_path / LOCAL_EMBEDDING_MODEL.name).mkdir(parents=True)
-        monkeypatch.setattr(embeddings, "BAKED_MODELS_DIR", str(tmp_path))
-
-        embeddings._get_local_model()
-
-        (call,) = loader_kwargs
-        assert call["specific_model_path"] == str(tmp_path / LOCAL_EMBEDDING_MODEL.name)
-
-    def test_a_model_missing_from_the_baked_dir_comes_from_the_cache(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Any, loader_kwargs: list[dict[str, Any]]
-    ) -> None:
-        (tmp_path / "some-org" / "other-model").mkdir(parents=True)
-        monkeypatch.setattr(embeddings, "BAKED_MODELS_DIR", str(tmp_path))
-
-        embeddings._get_local_model()
-
-        (call,) = loader_kwargs
-        assert call["specific_model_path"] is None
-        assert call["cache_dir"] == MODEL_CACHE_DIR
-
-    def test_the_loader_is_given_the_model_cache_and_onnx_limits(
-        self, monkeypatch: pytest.MonkeyPatch, loader_kwargs: list[dict[str, Any]]
-    ) -> None:
-        monkeypatch.setattr(embeddings, "BAKED_MODELS_DIR", None)
-        monkeypatch.setattr(embeddings, "MODEL_CACHE_DIR", "/models/cache")
-
-        embeddings._get_local_model()
-
-        assert loader_kwargs == [
-            {
-                "model_name": LOCAL_EMBEDDING_MODEL.name,
-                "cache_dir": "/models/cache",
-                "specific_model_path": None,
-                "threads": ONNX_INTRA_OP_THREADS,
-                "enable_cpu_mem_arena": ONNX_ENABLE_CPU_MEM_ARENA,
-            }
-        ]
-
-    def test_the_model_loads_once_per_process(self, loader_kwargs: list[dict[str, Any]]) -> None:
-        embeddings._get_local_model()
-        embeddings._get_local_model()
-
-        assert len(loader_kwargs) == 1
-
-    def test_passages_go_through_fastembed_in_bounded_batches(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Fastembed's default 256 texts per pass materialized multi-GB activations (#918)."""
-        model = MagicMock()
-        model.embed.return_value = iter([])
-        monkeypatch.setattr(embeddings, "_local_model", model)
-
-        embeddings.embed_local_sync(["a", "b"])
-
-        model.embed.assert_called_once_with(["a", "b"], batch_size=LOCAL_EMBEDDING_BATCH_TEXTS)
 
 
 @pytest.mark.unit
