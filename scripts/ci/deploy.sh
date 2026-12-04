@@ -62,7 +62,8 @@
 # Env contract:
 #   plan    REF, EVENT_NAME, DOCKER_RELEASE_RESULT (required); API_AFFECTED,
 #           BOTS_AFFECTED, GITHUB_OUTPUT.
-#   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG pin
+#   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG /
+#           GAIA_POSTGRES_TAG pin
 #           the images; empty falls through to the compose file's
 #           ${VAR:-latest} defaults. Needs the `prod` docker context. Dies
 #           before `docker stack deploy` when a rendered image is not in the
