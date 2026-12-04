@@ -207,6 +207,12 @@ USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
         "call browser_handoff(kind='sign_in', mode='take_over') so they sign in themselves."
     ),
 }
+#: The goal browser_act hands Jev for a form's fields: the opening, then each field, joined.
+FORM_GOAL_OPENING = "Fill only these fields, then stop: "
+FORM_GOAL_TYPE = 'type "{value}" into "{label}"'
+FORM_GOAL_CHOOSE = 'choose "{value}" in "{label}"'
+FORM_GOAL_JOIN = "; "
+FORM_GOAL_END = "."
 #: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
 ALREADY_ON_PAGE = (
     "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."

@@ -10,6 +10,13 @@ from __future__ import annotations
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
+from app.constants.browser_native import (
+    FORM_GOAL_CHOOSE,
+    FORM_GOAL_END,
+    FORM_GOAL_JOIN,
+    FORM_GOAL_OPENING,
+    FORM_GOAL_TYPE,
+)
 from app.constants.log_tags import LogTag
 from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
@@ -92,12 +99,12 @@ def _context(browser: NativeBrowser) -> BurstContext:
 
 def _goal(fields: list[FormField]) -> str:
     said = [
-        f'type "{step.text}" into "{element.label}"'
+        FORM_GOAL_TYPE.format(value=step.text, label=element.label)
         if isinstance(step, Type)
-        else f'choose "{step.option}" in "{element.label}"'
+        else FORM_GOAL_CHOOSE.format(value=step.option, label=element.label)
         for step, element in fields
     ]
-    return f"Fill only these fields, then stop: {'; '.join(said)}."
+    return f"{FORM_GOAL_OPENING}{FORM_GOAL_JOIN.join(said)}{FORM_GOAL_END}"
 
 
 def _declined(browser: NativeBrowser, fields: list[FormField], goal: str) -> bool:

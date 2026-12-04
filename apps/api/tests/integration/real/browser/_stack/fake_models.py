@@ -25,6 +25,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from app.constants.browser_native import (
+    FORM_GOAL_CHOOSE,
+    FORM_GOAL_OPENING,
+    FORM_GOAL_TYPE,
+)
 from app.constants.hil import (
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
@@ -65,6 +70,8 @@ _SNAPSHOT = "<page>"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
 #: The tools and triggers stores are built for vectors this long.
 _EMBEDDING_DIMS = 768
+#: A quoted value or label in browser_act's form goal: a value with a quote is never handed to Jev.
+_QUOTED_PART = '(?P<{name}>[^"]*)'
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,35 @@ class ModelCall:
 
     kind: str
     marker: str | None
+
+
+def _goal_pattern(template: str, operation: str) -> str:
+    """Return a field template of the act path's form goal as a regex naming its value and label."""
+    marks = {name: f"\0{name}\0" for name in ("value", "label")}
+    pattern = re.escape(template.format(**marks))
+    for name, mark in marks.items():
+        pattern = pattern.replace(re.escape(mark), _QUOTED_PART.format(name=f"{operation}_{name}"))
+    return pattern
+
+
+_FORM_FIELD = re.compile(
+    f"{_goal_pattern(FORM_GOAL_TYPE, 'TYPE_TEXT')}|{_goal_pattern(FORM_GOAL_CHOOSE, 'SELECT')}"
+)
+
+
+def form_moves(goal: str) -> list[JevMove] | None:
+    """Return the moves that fill browser_act's form goal, field by field, then DONE; None for any other goal."""
+    if not goal.startswith(FORM_GOAL_OPENING):
+        return None
+    moves: list[JevMove] = []
+    for field in _FORM_FIELD.finditer(goal):
+        if field["TYPE_TEXT_label"] is not None:
+            moves.append(
+                JevMove("TYPE_TEXT", field["TYPE_TEXT_label"], value=field["TYPE_TEXT_value"])
+            )
+        else:
+            moves.append(JevMove("SELECT", field["SELECT_label"], option=field["SELECT_value"]))
+    return [*moves, JevMove("DONE")]
 
 
 def _answered(answers: dict[str, Any]) -> JSONResponse:
@@ -251,6 +287,8 @@ class FakeModels:
         #: Every tool comms or the executor was answered with, in order.
         self.tool_calls: list[str] = []
         self._runs: dict[str, RunScript] = {}
+        #: The burst under way for each form goal browser_act handed Jev, which no test scripts.
+        self._form_bursts: dict[str, RunScript] = {}
         self._executor_runs: dict[str, ExecutorScript] = {}
         #: Each native-browser tool result the executor was shown, by run marker, in order.
         self.executor_results: dict[str, list[str]] = {}
@@ -315,8 +353,19 @@ class FakeModels:
                 return run
         return None
 
+    def _form_burst(self, goal: str) -> RunScript | None:
+        """Return the burst filling browser_act's form goal, answered from the goal's own fields."""
+        if goal in self._form_bursts:
+            return self._form_bursts[goal]
+        moves = form_moves(goal)
+        if moves is None:
+            return None
+        self._form_bursts[goal] = RunScript(marker="", jev=moves)
+        return self._form_bursts[goal]
+
     def _fail(self, run: RunScript | None, message: str) -> None:
-        marker = run.marker if run else None
+        # A form burst carries no marker: its faults count in whichever scenario is running.
+        marker = (run.marker if run else None) or None
         self._errors.append(ModelError(marker, f"{marker}: {message}" if marker else message))
 
     async def _chat(self, request: Request) -> Response:
@@ -473,7 +522,16 @@ class FakeModels:
         goals = " ".join(
             json.dumps(question.get("instructions")) for question in questions.values()
         )
-        run = self._marker_in(goals)
+        goal = next(
+            (
+                str(question["instructions"]["goal"])
+                for question in questions.values()
+                if isinstance(question.get("instructions"), dict)
+                and "goal" in question["instructions"]
+            ),
+            "",
+        )
+        run = self._marker_in(goals) or self._form_burst(goal)
         self.calls.append(ModelCall("jev", run.marker if run else None))
         if run is None:
             self._fail(None, f"a Jev decision for no scripted run: {goals[:300]}")
@@ -481,6 +539,9 @@ class FakeModels:
         answers: dict[str, Any] = {}
         if "operation" in questions:
             answers = self._operation(run, questions)
+            if self._form_bursts.get(goal) is run and run.jev_cursor == len(run.jev):
+                # The burst ended on DONE: the same fill asked again is a burst of its own.
+                del self._form_bursts[goal]
         elif "value" in questions:
             answers = {"value": self._value(run, questions["value"])}
         elif "option" in questions:

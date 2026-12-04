@@ -20,6 +20,7 @@ from app.services.browser.native.actions import run_steps
 from app.services.browser.native.jev import FormField
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import BrowserStep, Click, Select, Type
+from tests.integration.real.browser._stack.fake_models import JevMove, form_moves
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
     browser_owner,
@@ -171,6 +172,21 @@ class TestFillFields:
 
         assert await jev.fill_fields(native_browser(), fields) is None
         assert seams.bursts == []
+
+    async def test_the_driven_stacks_fake_jev_fills_exactly_the_fields_the_goal_lists(
+        self, seams: _Seams
+    ) -> None:
+        """Regression: every 2+-field browser_act asked the driven stack's Jev for an unscripted run."""
+        await _fill(native_browser())
+
+        [(goal, _)] = seams.bursts
+
+        assert form_moves(goal) == [
+            JevMove("TYPE_TEXT", "Name", value="Ada"),
+            JevMove("SELECT", "Role", option="Founder"),
+            JevMove("DONE"),
+        ]
+        assert form_moves("add the blue mug to the cart") is None
 
     async def test_a_secret_named_by_its_placeholder_runs(self, seams: _Seams) -> None:
         secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
