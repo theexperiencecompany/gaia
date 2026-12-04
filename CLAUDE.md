@@ -386,10 +386,10 @@ One-shot gate mirror: `mise ci:local` runs the CI checks this change reaches, th
 
 - Local checks are never skipped, only serialized. Before every push, run once locally, one at a time, the lanes the diff can break: the touched test files (`mise test:one`), the lint and type lanes for the changed languages, `mise mutation:one <changed modules>`, and any queue-only lane the diff reaches (see "Before the merge queue" below). Push when they are green.
 - Size the checks to the change, not to fear: the lanes the diff reaches, not a broad sweep "to be safe". A docs-only change runs nothing.
-- One heavy process at a time across all agents. Check the load first; if another agent is running tests, a type-check or a build, wait for it instead of stacking a second one.
+- One heavy command at a time across all agents (a single `nx run-many` with its own `--parallel` counts as one). Check the load first; if another agent is running tests, a type-check or a build, wait for it instead of stacking a second one.
 - Never wait on or poll remote CI between rounds of work. Push and keep going. Read remote CI once, after all the work is done. If it is red, reproduce every failing lane locally, fix them in one batch and push once more. A second red round means finding out why the local pass missed it.
 - A CI infrastructure failure (a runner image, an outage, a lane killed at the per-test cap) gets a re-run, not a code change.
-- Brief subagents with this rule, explicitly: the lanes they run before they push, one at a time. Never tell one to run none. They push and report; they never watch CI.
+- Brief subagents with this rule, explicitly: the lanes they run before they push, one at a time. Never tell one to run none, except for a docs-only change. They push and report; they never watch CI.
 
 **Fix the tool, not just the task.** When tooling gets in the way (a gate that misreports, a script that dies with a raw traceback, a watcher that trips on a superseded run, a fresh worktree that cannot run checks, a hook whose error names no fix), fix the tool at the root instead of routing around it: every papercut you route around costs the next agent the same time. The fix goes in its own PR off `master`, with a test where the tool has a test home. Only a genuinely large fix may wait, and then it is announced loudly to the user, never left in a commit message.
 
