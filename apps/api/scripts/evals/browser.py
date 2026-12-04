@@ -27,6 +27,7 @@ _EVAL_OUT = "BROWSER_EVAL_OUT"
 #: One of these names a model the run can call.
 _MODEL_KEYS = ("DEV_LLM_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY")
 _INDEX = "index.md"
+_PYTEST = ["uv", "run", "--group", "backend", "--group", "dev", "pytest", "-c", "pytest.ini"]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,41 +43,39 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="directory for the transcripts and the index")
     parser.add_argument("--list", action="store_true", help="name the scenarios; run nothing")
     parser.add_argument(
-        "-k", dest="select", type=_keyword, help="pytest -k expression choosing scenarios"
+        "--only",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="run only the scenarios whose test name contains NAME (repeatable)",
     )
     return parser
 
 
-def _keyword(expression: str) -> str:
-    """Refuse a -k expression pytest would read as an option of its own."""
-    if expression.startswith("-"):
-        raise argparse.ArgumentTypeError(f"not a -k expression: {expression!r}")
-    return expression
+def _collect() -> list[str]:
+    """Return every scenario's pytest node id, collected with a fixed argv."""
+    command = [*_PYTEST, "--collect-only", "-q", _SCENARIOS, "-m", _MARK]
+    listing = subprocess.run(  # nosec B603
+        command, cwd=_API_ROOT, check=True, capture_output=True, text=True
+    ).stdout
+    return [line for line in listing.splitlines() if "::" in line]
 
 
-def _pytest_args(select: str | None) -> list[str]:
-    # Attached to its flag, the expression is only ever -k's value.
-    return [_SCENARIOS, "-m", _MARK, "-p", "no:randomly", *([f"-k{select}"] if select else [])]
+def chosen(node_ids: list[str], only: list[str]) -> list[str]:
+    """Keep the node ids whose test name contains any of only; all of them when only is empty."""
+    if not only:
+        return node_ids
+    return [node for node in node_ids if any(name in node.rsplit("::", 1)[-1] for name in only)]
 
 
 def main() -> int:
     args = _parser().parse_args()
+    scenarios = chosen(_collect(), args.only)
+    if not scenarios:
+        _parser().error(f"no scenario name contains any of {args.only}")
     if args.list:
-        command = [
-            "uv",
-            "run",
-            "--group",
-            "backend",
-            "--group",
-            "dev",
-            "pytest",
-            "-c",
-            "pytest.ini",
-            "--collect-only",
-            "-q",
-            *_pytest_args(args.select),
-        ]
-        return subprocess.run(command, cwd=_API_ROOT, check=False).returncode  # nosec B603
+        sys.stdout.write("".join(f"{node}\n" for node in scenarios))
+        return 0
     if args.out is None:
         _parser().error("--out is required to run the scenarios")
     if not any(os.environ.get(key) for key in _MODEL_KEYS):
@@ -91,7 +90,11 @@ def main() -> int:
         "--",
         "bash",
         str(_REPO_ROOT / "scripts" / "dev" / "test-one.sh"),
-        *_pytest_args(args.select),
+        "-m",
+        _MARK,
+        "-p",
+        "no:randomly",
+        *scenarios,
     ]
     env = {**os.environ, _EVAL_OUT: str(out)}
     code = subprocess.run(command, cwd=_API_ROOT, env=env, check=False).returncode  # nosec B603
