@@ -33,6 +33,7 @@ from app.services.mcp.mcp_oauth import (
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
+from tests.helpers import captured_wide_event
 
 AUTH = "https://auth.mcp.example"
 INTEGRATION_ID = "custom_oauth"
@@ -174,6 +175,17 @@ class TestBuildOauthScopeString:
 
         assert self._scope(discovery) == "read offline_access"
 
+    @pytest.mark.regression
+    def test_offline_access_is_added_when_only_the_auth_server_advertises_it(self) -> None:
+        # Manicule: the resource lists ["mcp"], its auth server lists offline_access.
+        # Without offline_access it issues no refresh token and the connection dies in 15 min.
+        discovery = _discovery(
+            metadata=_metadata(scopes=["openid", "profile", "offline_access", "mcp"]),
+            prm=_prm(["mcp"]),
+        )
+
+        assert self._scope(discovery) == "mcp offline_access"
+
     def test_offline_access_is_not_duplicated(self) -> None:
         discovery = _discovery(
             metadata=_metadata(scopes=["offline_access"]), initial_scope="offline_access read"
@@ -207,7 +219,7 @@ class TestBuildOauthAuthUrlNonce:
     async def test_openid_flow_stores_a_16_byte_nonce_and_sends_it(self) -> None:
         store = _token_store()
         store.create_oauth_state.return_value = "state-1"
-        resolved = SimpleNamespace(mcp_config=_config(client_id="cid"))
+        resolved = SimpleNamespace(name="Test MCP", mcp_config=_config(client_id="cid"))
         discovery = _discovery(initial_scope="openid")
 
         with (
@@ -345,7 +357,10 @@ class _Callback:
             patch.object(
                 IntegrationResolver,
                 "resolve",
-                AsyncMock(return_value=resolved or SimpleNamespace(mcp_config=self.config)),
+                AsyncMock(
+                    return_value=resolved
+                    or SimpleNamespace(name="Test MCP", mcp_config=self.config)
+                ),
             ) as resolve,
             patch.object(mcp_oauth, "discover_oauth_config", AsyncMock(return_value=discovered)),
             patch.object(mcp_oauth, "update_user_integration_status", self.status),
@@ -461,6 +476,39 @@ class TestHandleOauthCallback:
             refresh_token=None,
             expires_at=None,
         )
+
+    @respx.mock
+    async def test_a_grant_without_a_refresh_token_is_flagged_at_connect(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        # Manicule's reply: a 15-minute token, no refresh token.
+        flow = _Callback(
+            {"access_token": "opaque", "token_type": "Bearer", "expires_in": 900, "scope": "mcp"}
+        )
+
+        async with captured_wide_event() as event:
+            await flow.run(respx_mock)
+
+        assert event["oauth"] == {
+            "operation": "callback",
+            "provider": "Test MCP",
+            "integration_id": INTEGRATION_ID,
+            "scope_granted": "mcp",
+            "has_refresh_token": False,
+            "expires_in_s": 900,
+        }
+        assert [w["msg"] for w in event["warnings"]] == [
+            f"{LogTag.MCP} OAuth grant cannot be refreshed: the server issued no refresh token, "
+            "so the connection ends when this access token expires"
+        ]
+
+    @respx.mock
+    async def test_a_refreshable_grant_is_not_flagged(self, respx_mock: respx.MockRouter) -> None:
+        async with captured_wide_event() as event:
+            await _Callback().run(respx_mock)
+
+        assert event["oauth"]["has_refresh_token"] is True
+        assert "warnings" not in event
 
     @respx.mock
     async def test_status_flip_failure_is_logged_and_the_connect_still_runs(
