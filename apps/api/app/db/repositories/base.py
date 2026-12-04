@@ -9,12 +9,9 @@ RepositoryError of errors.py. See app/db/repositories/CLAUDE.md.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextvars import ContextVar
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-import functools
-import inspect
-from typing import Any, ClassVar, Generic, ParamSpec, TypeVar
+from typing import Any, ClassVar, Generic, TypeVar
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
@@ -26,6 +23,7 @@ from pymongo.results import UpdateResult
 
 from app.db.mongodb.collections import get_async_collection
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.repositories.translation import translate_public_methods
 from app.models.document_models import MongoDocument, UserScopedDocument
 from app.utils.errors import (
     AppError,
@@ -73,13 +71,7 @@ TUpdate = TypeVar("TUpdate", bound=BaseModel)
 TResult = TypeVar("TResult", bound=BaseModel)
 _REQUIRED_CLASSVARS = ("collection_name", "document_model", "update_model", "uses_object_id")
 
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
 _DUPLICATE_KEY_CODE = 11000
-_TRANSLATES_DRIVER_ERRORS = "__translates_driver_errors__"
-# Set while a public repository call runs, so only the outermost one translates:
-# repository bodies keep catching the driver's own errors (DuplicateKeyError) from nested calls.
-_inside_repository_call: ContextVar[bool] = ContextVar("_inside_repository_call", default=False)
 
 
 def _is_duplicate_key(error: PyMongoError) -> bool:
@@ -92,63 +84,11 @@ def _is_duplicate_key(error: PyMongoError) -> bool:
     )
 
 
-def _repository_error(error: PyMongoError) -> RepositoryError:
+def _mongo_repository_error(error: Exception) -> RepositoryError | None:
+    if not isinstance(error, PyMongoError):
+        return None
     message = f"{type(error).__name__}: {error}"
     return AlreadyExistsError(message) if _is_duplicate_key(error) else RepositoryError(message)
-
-
-def _translating_driver_errors(method: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitable[_R]]:
-    """Raise a driver failure escaping a public repository call as a RepositoryError."""
-
-    @functools.wraps(method)
-    async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
-        if _inside_repository_call.get():
-            return await method(*args, **kwargs)
-        token = _inside_repository_call.set(True)
-        try:
-            return await method(*args, **kwargs)
-        except PyMongoError as error:
-            translated = _repository_error(error)
-            log.set(
-                repository_error={
-                    "operation": f"{type(args[0]).__name__}.{method.__name__}",
-                    "error_type": type(translated).__name__,
-                    "cause_type": type(error).__name__,
-                }
-            )
-            raise translated from error
-        finally:
-            _inside_repository_call.reset(token)
-
-    setattr(wrapper, _TRANSLATES_DRIVER_ERRORS, True)
-    return wrapper
-
-
-def _translate_public_methods(cls: type) -> None:
-    """Wrap every public coroutine method cls defines or inherits unwrapped.
-
-    Refuses a public async generator or static/class coroutine: the wrapper cannot
-    cover them, so a driver error would escape them untranslated.
-    """
-    for name in dir(cls):
-        # A public API name is ASCII; mutmut adds non-ASCII twins (xǁClassǁname__mutmut_orig).
-        if name.startswith("_") or not name.isascii():
-            continue
-        method = inspect.getattr_static(cls, name)
-        target = method.__func__ if isinstance(method, (staticmethod, classmethod)) else method
-        escapes = inspect.isasyncgenfunction(target) or (
-            target is not method and inspect.iscoroutinefunction(target)
-        )
-        if escapes:
-            raise RepositoryMisconfiguredError(
-                message=f"{cls.__name__}.{name} would escape driver-error translation",
-                why="only public async instance methods are wrapped to raise RepositoryError",
-                fix=f"make {name} an async instance method returning a list, or prefix it with _",
-            )
-        if inspect.iscoroutinefunction(method) and not getattr(
-            method, _TRANSLATES_DRIVER_ERRORS, False
-        ):
-            setattr(cls, name, _translating_driver_errors(method))
 
 
 class _BaseRepository(Generic[TDoc, TUpdate]):
@@ -177,7 +117,7 @@ class _BaseRepository(Generic[TDoc, TUpdate]):
 
     def __init_subclass__(cls, abstract: bool = False, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
-        _translate_public_methods(cls)
+        translate_public_methods(cls, _mongo_repository_error)
         if abstract:
             return
         missing = [name for name in _REQUIRED_CLASSVARS if getattr(cls, name, None) is None]

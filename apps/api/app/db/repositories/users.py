@@ -40,8 +40,8 @@ from app.constants.onboarding import (
     HOLO_CONVERSATION_ID_FIELD,
 )
 from app.constants.user_activity import ActivityStatus
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedMongoRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.cached_base import CachedMongoRepository
 from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.onboarding_models import (
     PersistedTriageSummary,

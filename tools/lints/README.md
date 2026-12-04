@@ -131,6 +131,26 @@ secrets or raw user content (tokens, message bodies, email addresses) as a field
 
 ---
 
+## sql-boundary
+
+**Rule:** `sqlalchemy`, `asyncpg`, `psycopg` and `psycopg_pool` may be imported only
+inside `app/db/` and `app/scripts/`, and so may `app.db.postgresql`'s connection
+accessors (`get_db_session`, `get_postgresql_engine`).
+
+**Why:** the Postgres repositories and the unit of work (`app/db/unit_of_work.py`)
+are the only path to Postgres, as the Mongo repositories were to Mongo. A service
+that builds a statement or holds a session splits a table's rules across two
+layers and escapes the transaction its caller opened.
+
+**Fix:** call the domain's repository inside `async with unit_of_work()`; add a
+named finder to the repository when the query you need has none.
+
+**Allowlist:** the memory store, the pre-Alembic tables in `app/models/` and the
+services that query them, the readiness probe, and LangGraph's checkpointer pool.
+An entry leaves when its domain moves behind a repository; none is added.
+
+---
+
 ## repository-boundaries
 
 **Rule:** the repository layer is the only path to MongoDB. Six checks:

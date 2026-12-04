@@ -15,8 +15,8 @@ from pydantic import BaseModel
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, func
 from sqlalchemy.orm import MappedColumn, mapped_column
 
-#: Mongo's ObjectId as the 24 lowercase hex characters every id is stored as.
-OBJECT_ID_PATTERN = "^[0-9a-f]{24}$"
+from shared.py.ids import OBJECT_ID_PATTERN
+
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
 
@@ -52,7 +52,7 @@ def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
 
 def object_id(column: str = "id") -> CheckConstraint:
     """CHECK that column holds an ObjectId-format id."""
-    return CheckConstraint(f"{column} ~ '{OBJECT_ID_PATTERN}'", name=f"{column}_object_id")
+    return CheckConstraint(f"{column} ~ '{OBJECT_ID_PATTERN.pattern}'", name=f"{column}_object_id")
 
 
 def user_id_column() -> MappedColumn[str]:

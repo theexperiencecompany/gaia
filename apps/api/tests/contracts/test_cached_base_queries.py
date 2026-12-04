@@ -6,8 +6,7 @@ from bson import ObjectId
 import pytest
 
 from app.db.redis import redis_cache
-from app.db.repositories.cache import query_arg_hash
-from app.db.repositories.cached_base import cached_query
+from app.db.repositories.cache import cached_query, query_arg_hash
 from tests.contracts.cached_repos import (
     GLOBAL_POLICY,
     QUERY_TTL,

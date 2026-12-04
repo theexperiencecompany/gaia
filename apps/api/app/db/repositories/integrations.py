@@ -12,8 +12,8 @@ from datetime import UTC, datetime
 import re
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedMongoRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.cached_base import CachedMongoRepository
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.integration_models import (

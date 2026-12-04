@@ -49,6 +49,7 @@ import no_service_classes
 import no_silent_fallback
 import repository_boundaries
 import route_contract
+import sql_boundary
 import tool_dump_boundary
 import wide_events_logging
 
@@ -57,6 +58,7 @@ RULES = (
     no_service_classes,
     wide_events_logging,
     repository_boundaries,
+    sql_boundary,
     comms_graph_owner,
     no_silent_fallback,
     tool_dump_boundary,

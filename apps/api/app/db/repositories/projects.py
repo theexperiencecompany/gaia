@@ -1,8 +1,8 @@
 """Repository for the projects collection."""
 
 from app.constants.cache import PROJECT_CACHE_PREFIX
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedUserScopedRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.cached_base import CachedUserScopedRepository
 from app.models.todo_models import ProjectDocument, ProjectUpdate, ProjectWithCount
 
 

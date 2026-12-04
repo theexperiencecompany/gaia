@@ -9,12 +9,9 @@ generation, which orphans that scope's query caches. See CLAUDE.md in this direc
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-import functools
-import inspect
-from typing import Any, ClassVar, TypeVar, cast
+from collections.abc import Mapping, Sequence
+from typing import ClassVar, cast
 
-from pydantic import BaseModel
 from pymongo.errors import BulkWriteError
 
 from app.constants.cache import REPO_GLOBAL_SCOPE
@@ -32,16 +29,9 @@ from app.db.repositories.cache import (
     bump_entity_version,
     bump_generation,
     publish_entity_if_unwritten,
-    query_arg_hash,
     read_entity_version,
-    read_generation,
 )
-from app.models.document_models import MongoDocument
 from app.utils.errors import RepositoryMisconfiguredError
-
-# Bound to the decorated finder itself so cached_query preserves its exact
-# signature — parameter list and return type, | None included.
-_TFinder = TypeVar("_TFinder", bound=Callable[..., Awaitable[Any]])
 
 
 class _CachedRepository(_BaseRepository[TDoc, TUpdate], abstract=True):
@@ -277,41 +267,3 @@ class CachedUserScopedRepository(
         if deleted:
             await self._evict_many(user_id, doc_ids)
         return deleted
-
-
-def cached_query(result_model: type[Any]) -> Callable[[_TFinder], _TFinder]:
-    """Cache a named finder's result under its scope's current generation.
-
-    Key is {method}:{hash(args)} under the scope (user_id, or "global"); a write to that
-    scope bumps the generation and orphans the entry. result_model is the finder's return
-    type, or its non-None part if it may return None, since None is never cached.
-    """
-
-    def decorator(fn: _TFinder) -> _TFinder:
-        finder_params = list(inspect.signature(fn).parameters.values())[1:]
-        signature = inspect.Signature(finder_params)
-
-        @functools.wraps(fn)
-        async def wrapper(
-            self: _CachedRepository[MongoDocument, BaseModel], *args: object, **kwargs: object
-        ) -> object:
-            policy = self.cache_policy
-            bound = signature.bind(*args, **kwargs)
-            bound.apply_defaults()
-            call_args = dict(bound.arguments)
-            scope = str(call_args.get("user_id", REPO_GLOBAL_SCOPE))
-            generation = await read_generation(policy, scope)
-            if generation is None:
-                return await fn(self, *args, **kwargs)
-            key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
-            cached = await get_cache(key, model=result_model)
-            if cached is not None:
-                return cached
-            result = await fn(self, *args, **kwargs)
-            if result is not None:
-                await set_cache(key, result, ttl=policy.query_ttl)
-            return result
-
-        return cast(_TFinder, wrapper)
-
-    return decorator

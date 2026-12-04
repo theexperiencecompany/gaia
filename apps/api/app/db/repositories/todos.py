@@ -25,8 +25,8 @@ from app.constants.todos import (
     InboxDeskAsk,
 )
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedUserScopedRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.cached_base import CachedUserScopedRepository
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     DueRange,

@@ -8,11 +8,10 @@ from app.db.repositories.base import (
     MongoRepository,
     UserScopedRepository,
 )
-from app.db.repositories.cache import CachePolicy
+from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.cached_base import (
     CachedMongoRepository,
     CachedUserScopedRepository,
-    cached_query,
 )
 
 __all__ = [

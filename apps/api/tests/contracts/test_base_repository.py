@@ -22,11 +22,10 @@ import pytest
 
 from app.constants.cache import REPO_ENTITY_TTL, REPO_QUERY_TTL
 from app.db.repositories.base import MongoRepository
-from app.db.repositories.cache import CachePolicy
+from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.cached_base import (
     CachedMongoRepository,
     CachedUserScopedRepository,
-    cached_query,
 )
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.models.document_models import MongoDocument, UserScopedDocument

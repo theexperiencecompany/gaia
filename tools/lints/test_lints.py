@@ -34,6 +34,7 @@ import pytest
 import repository_boundaries
 import route_contract
 import run as lint_runner
+import sql_boundary
 import tool_dump_boundary
 import wide_events_logging
 
@@ -210,6 +211,45 @@ def test_wide_events_import_is_clean(tmp_path: Path) -> None:
 def test_allowlisted_sentry_path_is_clean(tmp_path: Path) -> None:
     path = _write(tmp_path, "app/config/sentry.py", "from loguru import logger as _loguru\n")
     assert wide_events_logging.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# sql-boundary
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "from sqlalchemy import select\n",
+        "import asyncpg\n",
+        "from psycopg_pool import AsyncConnectionPool\n",
+        "from app.db.postgresql import get_db_session\n",
+    ],
+)
+def test_sql_outside_app_db_is_flagged(tmp_path: Path, src: str) -> None:
+    path = _write(tmp_path, "app/services/brand_new_service.py", src)
+    violations = sql_boundary.check([path])
+    assert len(violations) == 1
+    assert "outside app/db/" in violations[0].detail
+
+
+@pytest.mark.parametrize(
+    "rel",
+    ["app/db/repositories/subscriptions.py", "app/scripts/one_shot.py", "app/models/device.py"],
+)
+def test_sql_inside_app_db_scripts_or_allowlist_is_clean(tmp_path: Path, rel: str) -> None:
+    path = _write(tmp_path, rel, "from sqlalchemy import select\n")
+    assert sql_boundary.check([path]) == []
+
+
+def test_unit_of_work_and_startup_hooks_are_not_sql(tmp_path: Path) -> None:
+    src = (
+        "from app.db.unit_of_work import unit_of_work\n"
+        "from app.db.postgresql import close_postgresql_db\n"
+    )
+    path = _write(tmp_path, "app/services/payments/subscription_events.py", src)
+    assert sql_boundary.check([path]) == []
 
 
 # --------------------------------------------------------------------------- #

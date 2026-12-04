@@ -1,0 +1,354 @@
+"""Generic Postgres repository base: the same public contract as MongoRepository, over one table.
+
+Public methods take and return the domain's Pydantic document models; SQL, rows and the
+connection exist only in this layer. Every statement runs in the caller's unit of work, or in a
+short one of its own (app/db/unit_of_work.py). A driver error leaving a public method is a
+RepositoryError, or AlreadyExistsError for a unique violation. The underscore primitives are the
+subclass seam: they take SQLAlchemy clauses and return documents. See CLAUDE.md here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import ClassVar, Generic, TypeVar
+
+import asyncpg
+from pydantic import BaseModel
+from sqlalchemy import (
+    Column as SqlColumn,
+    ColumnElement,
+    Delete,
+    Executable,
+    Select,
+    Table,
+    Update,
+    delete,
+    func,
+    select,
+    update as sql_update,
+)
+from sqlalchemy.dialects.postgresql import Insert as PgInsert, insert as pg_insert
+from sqlalchemy.engine import RowMapping
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from app.db.postgresql import Base
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.repositories.translation import translate_public_methods
+from app.db.unit_of_work import unit_of_work
+from app.models.document_models import MongoDocument, UserScopedDocument
+from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
+from shared.py.ids import is_object_id, new_object_id
+
+TDoc = TypeVar("TDoc", bound=MongoDocument)
+TUserDoc = TypeVar("TUserDoc", bound=UserScopedDocument)
+TUpdate = TypeVar("TUpdate", bound=BaseModel)
+
+#: Postgres's SQLSTATE for a unique or primary-key violation.
+UNIQUE_VIOLATION = "23505"
+#: A Mongo-style sort direction, kept so a ported call site passes the same (field, ±1) pairs.
+DESCENDING = -1
+_REQUIRED_CLASSVARS = ("table", "document_model", "update_model", "uses_object_id")
+_ID = "id"
+_CREATED_AT = "created_at"
+_UPDATED_AT = "updated_at"
+
+
+#: What a failed statement or connection raises: SQLAlchemy wraps statement errors, but a refused
+#: or timed-out connect surfaces as the socket's OSError or asyncpg's own error.
+_DRIVER_ERRORS = (SQLAlchemyError, OSError, asyncpg.PostgresError, asyncpg.InterfaceError)
+
+
+def _postgres_repository_error(error: Exception) -> RepositoryError | None:
+    if not isinstance(error, _DRIVER_ERRORS):
+        return None
+    message = f"{type(error).__name__}: {error}"
+    sqlstate = getattr(getattr(error, "orig", None), "sqlstate", None)
+    if isinstance(error, IntegrityError) and sqlstate == UNIQUE_VIOLATION:
+        return AlreadyExistsError(message)
+    return RepositoryError(message)
+
+
+class _PostgresBase(Generic[TDoc, TUpdate]):
+    """Shared CRUD machinery; subclass PostgresRepository or UserScopedPostgresRepository, not this."""
+
+    table: ClassVar[type[Base]]
+    document_model: type[TDoc]
+    update_model: type[TUpdate]
+    #: The id column holds ObjectId-format ids, generated on insert when the document has none.
+    uses_object_id: ClassVar[bool]
+    #: The column get/update/delete address a row by; a business key (webhook_id) where the code uses one.
+    identity_field: ClassVar[str] = _ID
+    #: Whether the base stamps created_at (when unset) and updated_at on writes.
+    auto_stamp_timestamps: ClassVar[bool] = True
+    _table: ClassVar[Table]
+    _columns: ClassVar[dict[str, SqlColumn[object]]]
+
+    def __init_subclass__(cls, abstract: bool = False, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        translate_public_methods(cls, _postgres_repository_error)
+        if abstract:
+            return
+        missing = [name for name in _REQUIRED_CLASSVARS if getattr(cls, name, None) is None]
+        if missing:
+            raise RepositoryMisconfiguredError(
+                message=f"{cls.__name__} is missing repository ClassVars: {', '.join(missing)}",
+                fix=f"set {', '.join(missing)} on {cls.__name__}",
+            )
+        table = cls.table.__table__
+        if not isinstance(table, Table):
+            raise RepositoryMisconfiguredError(message=f"{cls.__name__}.table maps no Table")
+        cls._table = table
+        cls._columns = {column.name: column for column in table.columns}
+        cls._check_document_fits_table()
+
+    @classmethod
+    def _check_document_fits_table(cls) -> None:
+        """Refuse a document field with no column, or an extra="allow" model: either would drop data."""
+        if cls.document_model.model_config.get("extra") == "allow":
+            raise RepositoryMisconfiguredError(
+                message=f"{cls.document_model.__name__} allows extra fields {cls.table.__name__} cannot store",
+                fix="declare every stored field on the document model",
+            )
+        unmapped = sorted(set(cls.document_model.model_fields) - set(cls._columns))
+        if unmapped:
+            raise RepositoryMisconfiguredError(
+                message=f"{cls.__name__}: {', '.join(unmapped)} have no column in {cls._table.name}",
+                fix="add the columns in a migration, or drop the fields from the document",
+            )
+        if cls.identity_field not in cls._columns:
+            raise RepositoryMisconfiguredError(
+                message=f"{cls.__name__}.identity_field {cls.identity_field!r} is not a column"
+            )
+
+    # ---- ids and row <-> document conversion (the one place rows are handled) ----
+
+    def is_valid_id(self, doc_id: str) -> bool:
+        """Whether doc_id is a well-formed identity for this table."""
+        if self.identity_field == _ID and self.uses_object_id:
+            return is_object_id(doc_id)
+        return bool(doc_id)
+
+    def _column(self, name: str) -> SqlColumn[object]:
+        return self._columns[name]
+
+    def _identity_is(self, doc_id: str) -> ColumnElement[bool]:
+        return self._column(self.identity_field) == doc_id
+
+    def _document_columns(self) -> list[SqlColumn[object]]:
+        return [self._columns[name] for name in self.document_model.model_fields]
+
+    def _document_select(self) -> Select[tuple[object, ...]]:
+        """Return the one SELECT a full document is read with; a table with child rows extends it (json_agg)."""
+        return select(*self._document_columns())
+
+    def _to_model(self, row: RowMapping) -> TDoc:
+        return self.document_model.model_validate(
+            {name: row[self._columns[name]] for name in self.document_model.model_fields}
+        )
+
+    def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
+        """Order as Mongo did: a null sorts below every value, so first ascending and last descending."""
+        return [
+            self._column(field).desc().nulls_last()
+            if direction == DESCENDING
+            else self._column(field).asc().nulls_first()
+            for field, direction in sort
+        ]
+
+    def _insert_values(self, doc: TDoc) -> dict[str, object]:
+        values = doc.model_dump()
+        if not values.get(_ID):
+            if not self.uses_object_id:
+                raise MalformedIdError(
+                    message=f"{type(self).__name__} cannot generate an id; the document must carry one"
+                )
+            values[_ID] = new_object_id()
+        if self.auto_stamp_timestamps:
+            now = datetime.now(UTC)
+            if _CREATED_AT in self._columns and values.get(_CREATED_AT) is None:
+                values[_CREATED_AT] = now
+            if _UPDATED_AT in self._columns:
+                values[_UPDATED_AT] = now
+        return values
+
+    def _set_values(self, update: BaseModel) -> dict[str, object]:
+        values = update.model_dump(exclude_unset=True)
+        if not values:
+            raise EmptyUpdateError(
+                message="update contains no fields to set",
+                why="a write that changes nothing is a bug (a typo'd or empty update)",
+                fix="set at least one field on the update model",
+            )
+        if self.auto_stamp_timestamps and _UPDATED_AT in self._columns:
+            values[_UPDATED_AT] = datetime.now(UTC)
+        return values
+
+    # ---- statement builders and runners (subclasses compose these for named finders) ----
+
+    def _insert_statement(self, doc: TDoc) -> PgInsert:
+        """INSERT for doc; a subclass adds ON CONFLICT (to claim or upsert), then RETURNING the document."""
+        return pg_insert(self._table).values(self._insert_values(doc))
+
+    def _update_statement(self, update: BaseModel, *where: ColumnElement[bool]) -> Update:
+        return (
+            sql_update(self._table)
+            .where(*where)
+            .values(self._set_values(update))
+            .returning(*self._document_columns())
+        )
+
+    def _delete_statement(self, *where: ColumnElement[bool]) -> Delete:
+        return delete(self._table).where(*where)
+
+    async def _one(self, statement: Executable) -> TDoc | None:
+        """Run a statement returning document rows and map the first; None when it returned none."""
+        async with unit_of_work() as uow:
+            row = (await uow.execute(statement)).mappings().first()
+        return None if row is None else self._to_model(row)
+
+    async def _all(self, statement: Executable) -> list[TDoc]:
+        async with unit_of_work() as uow:
+            rows = (await uow.execute(statement)).mappings().all()
+        return [self._to_model(row) for row in rows]
+
+    async def _scalars(self, statement: Executable) -> list[object]:
+        async with unit_of_work() as uow:
+            return list((await uow.execute(statement)).scalars().all())
+
+    async def _rowcount(self, statement: Executable) -> int:
+        async with unit_of_work() as uow:
+            result = await uow.execute(statement)
+        return int(getattr(result, "rowcount", 0))
+
+    # ---- the primitives every public method is built from ----
+
+    async def create(self, doc: TDoc) -> TDoc:
+        return await self._insert(doc)
+
+    async def _insert(self, doc: TDoc) -> TDoc:
+        stored = await self._one(self._insert_statement(doc).returning(*self._document_columns()))
+        if stored is None:
+            raise RepositoryError(f"{self._table.name} insert returned no row")
+        return stored
+
+    async def _fetch(self, doc_id: str, *where: ColumnElement[bool]) -> TDoc | None:
+        return await self._one(self._document_select().where(self._identity_is(doc_id), *where))
+
+    def _owned_by(self, user_id: str) -> ColumnElement[bool]:
+        return self._column("user_id") == user_id
+
+    async def _read_entity(self, doc_id: str, owner: str | None) -> TDoc | None:
+        """Read one document by identity, pinned to owner when given: the read a cached base caches."""
+        return await self._fetch(doc_id, *(() if owner is None else (self._owned_by(owner),)))
+
+    async def _find_one(
+        self, *where: ColumnElement[bool], sort: Sequence[tuple[str, int]] = ()
+    ) -> TDoc | None:
+        statement = self._document_select().where(*where).order_by(*self._order_by(sort)).limit(1)
+        return await self._one(statement)
+
+    async def _find(
+        self,
+        *where: ColumnElement[bool],
+        sort: Sequence[tuple[str, int]] = (),
+        limit: int = 0,
+        skip: int = 0,
+    ) -> list[TDoc]:
+        statement = self._document_select().where(*where).order_by(*self._order_by(sort))
+        if skip:
+            statement = statement.offset(skip)
+        if limit:
+            statement = statement.limit(limit)
+        return await self._all(statement)
+
+    async def _update_one(self, update: BaseModel, *where: ColumnElement[bool]) -> TDoc | None:
+        """UPDATE the row where matches, RETURNING it: None when no row qualified (a refused compare-and-set)."""
+        return await self._one(self._update_statement(update, *where))
+
+    async def _apply_update(
+        self, doc_id: str, update: TUpdate, *where: ColumnElement[bool]
+    ) -> TDoc | None:
+        return await self._update_one(update, self._identity_is(doc_id), *where)
+
+    async def _remove(self, doc_id: str, *where: ColumnElement[bool]) -> bool:
+        return await self._rowcount(self._delete_statement(self._identity_is(doc_id), *where)) > 0
+
+    async def _delete_where(self, *where: ColumnElement[bool]) -> int:
+        """Delete every row matching where; the filter-based sibling of a by-id delete."""
+        return await self._rowcount(self._delete_statement(*where))
+
+    async def _count(self, *where: ColumnElement[bool]) -> int:
+        counted = await self._scalars(select(func.count()).select_from(self._table).where(*where))
+        return int(str(counted[0]))
+
+    async def _exists(self, *where: ColumnElement[bool]) -> bool:
+        found = await self._scalars(
+            select(self._column(self.identity_field)).where(*where).limit(1)
+        )
+        return bool(found)
+
+    async def _distinct(self, field: str, *where: ColumnElement[bool]) -> list[str]:
+        column = self._column(field)
+        return [
+            str(value) for value in await self._scalars(select(column).where(*where).distinct())
+        ]
+
+
+class PostgresRepository(_PostgresBase[TDoc, TUpdate], abstract=True):
+    """Global (non-user-scoped) repository. Every operation is keyed by identity alone."""
+
+    async def get(self, doc_id: str) -> TDoc | None:
+        return await self._read_entity(doc_id, None)
+
+    async def update(self, doc_id: str, update: TUpdate) -> TDoc | None:
+        return await self._apply_update(doc_id, update)
+
+    async def upsert(self, doc_id: str, update: TUpdate) -> None:
+        """Set update's fields on doc_id, inserting the row when it does not exist yet."""
+        if not self.is_valid_id(doc_id):
+            raise MalformedIdError(
+                message=f"cannot upsert {type(self).__name__} under the malformed id {doc_id!r}"
+            )
+        values = self._set_values(update)
+        inserted: dict[str, object] = {**values, self.identity_field: doc_id}
+        if self.identity_field != _ID:
+            inserted[_ID] = new_object_id()
+        statement = (
+            pg_insert(self._table)
+            .values(inserted)
+            .on_conflict_do_update(index_elements=[self._column(self.identity_field)], set_=values)
+        )
+        await self._rowcount(statement)
+
+    async def delete(self, doc_id: str) -> bool:
+        return await self._remove(doc_id)
+
+    async def count(self) -> int:
+        return await self._count()
+
+
+class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=True):
+    """User-scoped repository; every statement pins user_id, so cross-user access returns None/False."""
+
+    async def get(self, doc_id: str, *, user_id: str) -> TUserDoc | None:
+        return await self._read_entity(doc_id, user_id)
+
+    async def update(self, doc_id: str, *, user_id: str, update: TUpdate) -> TUserDoc | None:
+        return await self._apply_update(doc_id, update, self._owned_by(user_id))
+
+    async def delete(self, doc_id: str, *, user_id: str) -> bool:
+        return await self._remove(doc_id, self._owned_by(user_id))
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        sort: Sequence[tuple[str, int]] | None = None,
+        limit: int = 0,
+        skip: int = 0,
+    ) -> list[TUserDoc]:
+        return await self._find(self._owned_by(user_id), sort=sort or (), limit=limit, skip=skip)
+
+    async def count_for_user(self, user_id: str) -> int:
+        return await self._count(self._owned_by(user_id))

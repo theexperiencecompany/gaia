@@ -17,14 +17,23 @@ Serialization rides the model= TypeAdapter path in app/db/redis.py.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+import functools
 import hashlib
+import inspect
 import json
+from typing import Any, Protocol, TypeVar, cast
 
-from app.constants.cache import REPO_ENTITY_TTL, REPO_QUERY_TTL
+from app.constants.cache import REPO_ENTITY_TTL, REPO_GLOBAL_SCOPE, REPO_QUERY_TTL
 from app.constants.log_tags import LogTag
-from app.db.redis import redis_cache, serialize_any
+from app.db.redis import get_cache, redis_cache, serialize_any, set_cache
+from app.db.unit_of_work import written_in_open_unit
 from shared.py.wide_events import log
+
+# Bound to the decorated finder itself so cached_query preserves its exact
+# signature — parameter list and return type, | None included.
+_TFinder = TypeVar("_TFinder", bound=Callable[..., Awaitable[Any]])
 
 
 @dataclass(frozen=True)
@@ -34,6 +43,9 @@ class CachePolicy:
     prefix: str
     entity_ttl: int = REPO_ENTITY_TTL
     query_ttl: int = REPO_QUERY_TTL
+
+    def scope_key(self, scope: str) -> str:
+        return f"{self.prefix}:{scope}"
 
     def entity_key(self, scope: str, doc_id: str) -> str:
         return f"{self.prefix}:{scope}:{doc_id}"
@@ -167,3 +179,46 @@ async def publish_entity_if_unwritten(
             error=str(exc),
             error_type=type(exc).__name__,
         )
+
+
+class _CachedFinderOwner(Protocol):
+    cache_policy: CachePolicy
+
+
+def cached_query(result_model: type[Any]) -> Callable[[_TFinder], _TFinder]:
+    """Cache a named finder's result under its scope's current generation.
+
+    Key is {method}:{hash(args)} under the scope (user_id, or "global"); a write to that
+    scope bumps the generation and orphans the entry. result_model is the finder's return
+    type, or its non-None part if it may return None, since None is never cached. A unit of
+    work that wrote the scope reads past the cache until it commits.
+    """
+
+    def decorator(fn: _TFinder) -> _TFinder:
+        finder_params = list(inspect.signature(fn).parameters.values())[1:]
+        signature = inspect.Signature(finder_params)
+
+        @functools.wraps(fn)
+        async def wrapper(self: _CachedFinderOwner, *args: object, **kwargs: object) -> object:
+            policy = self.cache_policy
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            call_args = dict(bound.arguments)
+            scope = str(call_args.get("user_id", REPO_GLOBAL_SCOPE))
+            if written_in_open_unit(policy.scope_key(scope)):
+                return await fn(self, *args, **kwargs)
+            generation = await read_generation(policy, scope)
+            if generation is None:
+                return await fn(self, *args, **kwargs)
+            key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
+            cached = await get_cache(key, model=result_model)
+            if cached is not None:
+                return cached
+            result = await fn(self, *args, **kwargs)
+            if result is not None:
+                await set_cache(key, result, ttl=policy.query_ttl)
+            return result
+
+        return cast(_TFinder, wrapper)
+
+    return decorator

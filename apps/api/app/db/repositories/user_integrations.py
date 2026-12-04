@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.integrations import IntegrationStatus, ToolsSetup
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedUserScopedRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.cached_base import CachedUserScopedRepository
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,

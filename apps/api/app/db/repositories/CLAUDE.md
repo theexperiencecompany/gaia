@@ -139,3 +139,67 @@ real Redis. It is not a formality: when a `PostgresRepository` later exists, the
 same contract classes run against it, and green-on-both is the proof of behavioral
 equivalence. Never mock the DB or Redis in a contract test; assert on concrete
 values, never on "was called".
+
+## Postgres repositories (the port every collection follows)
+
+Billing (`subscriptions.py`, `processed_webhooks.py`, `checkout_sessions.py`, `plans.py`) is
+the pilot: copy it. The public contract is the Mongo one, so a ported call site does not change.
+
+| Mongo | Postgres |
+|---|---|
+| `MongoRepository` / `UserScopedRepository` | `PostgresRepository` / `UserScopedPostgresRepository` (`postgres_base.py`) |
+| `CachedMongoRepository` / `CachedUserScopedRepository` | `CachedPostgresRepository` / `CachedUserScopedPostgresRepository` (`postgres_cached_base.py`) |
+| `collection_name` | `table = XRow` (from `app/db/tables/`) |
+| `uses_object_id` | same: the `id` column holds ObjectId-format ids, made by `shared.py.ids.new_object_id()` on insert |
+| `identity_field = "_id"` (default) | `identity_field = "id"` (default); a business key names its column |
+| a filter dict | `*where` SQLAlchemy clauses: `XRow.user_id == user_id` |
+| `sort=[("created_at", -1)]` | the same pairs; nulls sort as Mongo did (lowest) |
+
+**The document is the table.** Every field of the document model must be a column (checked at
+import), and `extra="allow"` is refused: a table drops what it has no column for. A table with
+child rows extends `_document_select()` with a `json_agg` subquery and `_to_model()` with its
+mapping, so a read stays one statement (the contract asserts one statement per read).
+
+**Units of work.** `async with unit_of_work() as uow:` (`app/db/unit_of_work.py`) is one
+transaction per service operation. Every repository call inside the block joins it through a
+context variable, however deep the call chain; nested units join the outer one; a call outside
+any unit runs in a short transaction of its own. A context variable rather than a session
+parameter, because the port keeps every call site and service signature as it is, and a
+forgotten session argument would silently run outside the transaction. Statements in one unit
+take turns on its one connection, so an `asyncio.gather` inside a unit is safe. The connection
+is taken on the first statement.
+
+- Side effects (ARQ enqueue, email, PostHog, Redis caches derived from the rows) go through
+  `uow.after_commit(coroutine_factory)`: they run once the outermost unit commits and are dropped
+  if it raises or `uow.discard()` is called. A failing effect does not undo the commit; every
+  effect still runs, then `AfterCommitError` is raised.
+- A failed statement aborts the whole transaction. Never catch a driver error to carry on inside
+  a unit; state the expected conflict in SQL instead (below).
+- Work that must outlive the unit starts from an after-commit effect, not a task spawned inside it.
+
+**Mongo idioms, one to one.** Each is a statement a repository builds from the base's
+`_insert_statement` / `_update_statement` / `_delete_statement` and runs with `_one` / `_all`:
+
+| Mongo | Postgres | example |
+|---|---|---|
+| claim by unique insert (catch `DuplicateKeyError`) | `INSERT ... ON CONFLICT DO NOTHING RETURNING`; no row back means already claimed | `ProcessedWebhooksRepository.claim` |
+| conditional write (a guard in the `find_one_and_update` filter) | `UPDATE ... WHERE <guard> RETURNING` via `_update_one(update, *where)`; None means refused | `SubscriptionsRepository.apply_update_by_dodo_id` |
+| `$inc` upsert | `insert(...).on_conflict_do_update(index_elements=[key], set_={"n": X.n + insert.excluded.n})` | usage port |
+| lease (`find_one_and_update` taking a free item) | `UPDATE ... WHERE id = (SELECT id ... FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING` | conversation port |
+| `upsert(doc_id, update)` | `INSERT ... ON CONFLICT (identity) DO UPDATE` (in the base) | |
+
+A pattern moves into the base only when a second repository needs it.
+
+**Caching.** The cached Postgres bases keep the key families above but refresh after commit: a
+write marks its scope written in the unit, the unit's own later reads of that scope (entity and
+`cached_query` finders) go to Postgres and publish nothing, and the after image, the version bump
+and the generation bump land once the unit commits. A rolled-back write never reaches Redis.
+
+**Errors.** A unique violation is `AlreadyExistsError`; any other statement or connection failure
+(a missing foreign key row, a CHECK, a refused connect) is `RepositoryError`.
+
+**Tests** live in `tests/contracts/postgres/`: real Postgres (a migrated database per xdist
+worker, emptied per test), real Redis, and `make_user` for the users row an owned row references.
+Run them with `mise test:one:services <files>`. SQL and connections stay in `app/db/` (the
+`sql-boundary` lint), and `test_schema_checks.py` fails when an enum gains a member the
+migrations' CHECKs do not admit.

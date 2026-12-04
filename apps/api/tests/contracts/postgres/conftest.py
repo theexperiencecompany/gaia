@@ -1,0 +1,86 @@
+"""Real-Postgres fixtures for the Postgres repository contracts and the billing pilot.
+
+Each xdist worker gets its own database beside DATABASE_URL's (<db>_pgrepo_<worker>), migrated to
+head once, and every test starts from empty tables, so tests may count rows freely. The engine is
+patched into app.db.postgresql.get_postgresql_engine, the seam unit_of_work dials through. Redis
+comes from the contract conftest's autouse fixture.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+import os
+from urllib.parse import urlsplit, urlunsplit
+
+import asyncpg
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
+
+import app.db.postgresql as postgresql_module
+from app.db.tables import metadata
+
+_migrated: set[str] = set()
+
+#: Inserts the users row a user-owned row's foreign key needs, returning its id.
+MakeUser = Callable[[str], Awaitable[str]]
+
+
+def _worker_database_url() -> str:
+    parts = urlsplit(os.environ["DATABASE_URL"])
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    return urlunsplit(parts._replace(path=f"{parts.path}_pgrepo_{worker}"))
+
+
+async def _ensure_migrated(url: str) -> None:
+    if url in _migrated:
+        return
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        exists = await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name)
+        if not exists:
+            await admin.execute(f'CREATE DATABASE "{name}"')
+    finally:
+        await admin.close()
+    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
+    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    async with engine.begin() as connection:
+        await postgresql_module.bootstrap_schema(connection)
+    await engine.dispose()
+    _migrated.add(url)
+
+
+@pytest.fixture
+async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngine]:
+    """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
+    url = _worker_database_url()
+    await _ensure_migrated(url)
+    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
+    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+def make_user(pg_engine: AsyncEngine) -> MakeUser:
+    """Return an inserter of bare users rows: the identity domain is not ported yet."""
+
+    async def insert(user_id: str) -> str:
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
+            )
+        return user_id
+
+    return insert

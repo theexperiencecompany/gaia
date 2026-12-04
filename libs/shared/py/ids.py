@@ -1,0 +1,26 @@
+"""The one generator of new row ids: Mongo's ObjectId format, so every id already issued stays valid.
+
+PostHog distinct ids, Redis keys, Chroma metadata and the checkpointer all hold these ids, so a
+row created after the move to Postgres carries the same 24 lowercase hex characters: a 4-byte
+big-endian creation second followed by 8 random bytes.
+"""
+
+import os
+import re
+import time
+
+#: The format every ObjectId-keyed row's id has; the CHECK on those columns spells the same.
+OBJECT_ID_PATTERN = re.compile(r"^[0-9a-f]{24}$")
+_TIMESTAMP_BYTES = 4
+_RANDOM_BYTES = 8
+
+
+def new_object_id() -> str:
+    """Return a fresh id in ObjectId format, ordered by its creation second."""
+    seconds = int(time.time()).to_bytes(_TIMESTAMP_BYTES, "big")
+    return (seconds + os.urandom(_RANDOM_BYTES)).hex()
+
+
+def is_object_id(value: str) -> bool:
+    """Return whether value is an id in ObjectId format."""
+    return OBJECT_ID_PATTERN.fullmatch(value) is not None
