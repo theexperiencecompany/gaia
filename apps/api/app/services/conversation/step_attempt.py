@@ -195,7 +195,7 @@ def final_reply(attempt: Attempt, outcome: RunOutcome) -> tuple[Reply, bool]:
     if isinstance(outcome, Replied) and not (filled.text or filled.tool_data):
         filled = filled.model_copy(
             update={
-                "text": outcome.text,
+                "text": ReplyText.kept(outcome.text).text,
                 "tool_data": outcome.tool_data,
                 "follow_up_actions": outcome.follow_up_actions,
             }

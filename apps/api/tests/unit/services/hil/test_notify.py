@@ -25,6 +25,7 @@ from app.utils.artifact_utils import FILE_LINKS
 from .conftest import CONVERSATION_ID, USER_ID
 
 MODULE = "app.services.hil.notify"
+UNWATCHED = "app.services.delivery.unwatched"
 
 APPROVAL = GatedApproval(
     approval_id="ap_1",
@@ -70,8 +71,8 @@ def _user_whose_chat_app_is_telegram(source: ConversationSource) -> Iterator[Asy
         return InApp(reason="no_chat_app")
 
     with (
-        patch(f"{MODULE}.conversation_repository.get_source", new=get_source),
-        patch(f"{MODULE}.resolve_proactive_target", new=resolve_proactive_target),
+        patch(f"{UNWATCHED}.conversation_repository.get_source", new=get_source),
+        patch(f"{UNWATCHED}.resolve_proactive_target", new=resolve_proactive_target),
         patch(f"{MODULE}.notification_service.notify", new=AsyncMock()) as notify,
     ):
         yield notify

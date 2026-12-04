@@ -886,7 +886,7 @@ services:
       BROWSER_HOST_FORTRESS: ${BROWSER_HOST_FORTRESS:-false}
       FORTRESS_TIMEZONE: ${FORTRESS_TIMEZONE:-}
       FORTRESS_LANGUAGES: ${FORTRESS_LANGUAGES:-}
-      # Fortress's license: set, its v3 engine; empty, its public v1 engine.
+      # Fortress's license, passed through; the pinned release runs its strongest engine without it too.
       TILION_LICENSE_KEY: ${TILION_LICENSE_KEY:-}
       # http://[user:password@]host:port every engine browses through; empty: direct.
       BROWSER_HOST_EGRESS_PROXY: ${BROWSER_HOST_EGRESS_PROXY:-}

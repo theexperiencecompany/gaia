@@ -144,6 +144,8 @@ class UserContext(TypedDict, total=False):
     id: str
     email: str
     plan: str
+    # The WorkOS dashboard member signed in as this user, on every request of their session.
+    impersonated_by: str
 
 
 class ChatContext(TypedDict, total=False):

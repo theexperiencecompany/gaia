@@ -392,7 +392,7 @@ SIM_STUB_MODEL_NAME = "gaia-sim-stub"
 # Comms' own lane, direct to OpenAI on every plan; beat gpt-5.4-mini/nano on voice and
 # OpenUI at $0.0006 a turn, and gpt-6-luna re-dispatched the executor on every ack.
 COMMS_MODEL_NAME = "gpt-5.6-luna"
-# Chat completions reject function tools with any other effort, and comms always binds tools.
+# Comms texts without thinking; a lane's reasoning key raises it per run.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
 # The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
@@ -400,6 +400,8 @@ OPENAI_MAX_OUTPUT_TOKENS = 16_000
 OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
 # Reasoning tokens count against this cap; matches the OpenRouter agent cap.
 OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
+# The Responses include that returns reasoning encrypted, replayable with store off.
+OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"

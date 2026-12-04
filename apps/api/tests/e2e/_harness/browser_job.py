@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
 import inspect
 import tempfile
@@ -45,10 +46,12 @@ from app.constants.browser import (
     TakeoverKind,
 )
 from app.models.agent_models import InboxEntry
+from app.models.browser_task_models import BrowserTaskDocument
 from app.models.hil_models import HILPreferences
 from app.schemas.browser_job import BrowserJobRequest
 from app.services.browser.browser_use_tools import RequiredFieldsFn
 from app.services.browser.exceptions import BrowserSessionGone
+from app.services.browser.tasks import record_browser_task
 from app.services.browser.tools import EngineSwitchFn, MissingValueFn, TakeoverFn
 from app.services.conversation.work_log import WorkReport
 from app.services.outbound_delivery import OutboundResult
@@ -58,6 +61,8 @@ from shared.py.conversation_wire import ToolDataEntry
 
 #: What the fake CDN hands back for a step screenshot, per step index.
 SHOT_URL_TEMPLATE = "https://cdn.test/shot-{index}.png"
+#: What every host a task names resolves to in this world (example.com's address).
+PUBLIC_ADDRESS = "93.184.216.34"
 
 #: The live-view link a bot conversation is given.
 LIVE_VIEW_LINK = "https://gaia.test/live/take-a-look"
@@ -376,8 +381,35 @@ class JobWorld:
         self.aborted: list[str] = []
         #: Stands in for the login store: each sign-in the job saved.
         self.save_storage_state = AsyncMock()
-        #: Stands in for the task history: each run the job recorded.
-        self.record_browser_task = AsyncMock()
+        #: Each run the job recorded, kept in history as the repository would keep it.
+        self.record_browser_task = AsyncMock(side_effect=record_browser_task)
+        #: Stands in for the browser_tasks collection, oldest first.
+        self.history: list[BrowserTaskDocument] = []
+        #: When the user's login for any site was last saved; None until they save one.
+        self.login_saved_at: datetime | None = None
+
+    async def keep_task(self, doc: BrowserTaskDocument) -> BrowserTaskDocument:
+        """Store a finished run as the repository does: with an id and the time it was written."""
+        kept = doc.model_copy(
+            update={"id": f"task-{len(self.history) + 1}", "created_at": datetime.now(UTC)}
+        )
+        self.history.append(kept)
+        return kept
+
+    async def last_login_saved_on(self, user_id: str, domain: str) -> datetime | None:
+        """Return when the user's login was last saved, the one login this world holds."""
+        return self.login_saved_at
+
+    async def latest_handoff_on(self, user_id: str, domain: str) -> BrowserTaskDocument | None:
+        """Return the user's newest recorded run that handed over on domain, as the repository answers it."""
+        return next(
+            (
+                doc
+                for doc in reversed(self.history)
+                if doc.user_id == user_id and doc.handoff_domain == domain
+            ),
+            None,
+        )
 
     def frames(self, stream_id: str | None = None) -> list[dict[str, Any]]:
         """Return each frame the job's own stream (or a named one) collected."""
@@ -510,7 +542,17 @@ async def browser_job_world(
         patch("app.services.browser.agent_run.open_jev_client", _unused_jev_client),
         patch("app.services.browser.agent_run.JevPage", _Page),
         patch("app.services.browser.job_runner.record_browser_task", world.record_browser_task),
+        patch("app.services.browser.tasks.browser_task_repository.create", world.keep_task),
+        patch(
+            "app.services.browser.tasks.browser_task_repository.latest_handoff_on",
+            world.latest_handoff_on,
+        ),
+        patch("app.services.browser.tasks.last_login_saved_on", world.last_login_saved_on),
+        # Every host a task names resolves public here: the tier never reaches real DNS.
+        patch("app.utils.url_safety._resolve", lambda host, port: [PUBLIC_ADDRESS]),
         patch("app.services.browser.job_runner.capture", MagicMock()),
+        # A run in a chat its client follows: nothing goes to a chat app besides the card.
+        patch("app.services.browser.job_runner.unwatched_chat", AsyncMock(return_value=None)),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(
             "app.services.browser.runner.publish_step_screenshot",

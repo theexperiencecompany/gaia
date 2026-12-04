@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
-import tldextract
 from workos import AsyncWorkOSClient
+from workos.types.user_management import Impersonator as WorkOSImpersonator
 
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client, with_shared_signing_keys
@@ -18,11 +18,13 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.models.user_models import (
     AuthenticatedUser,
+    Impersonator,
     OnboardingPhase,
     OnboardingSubdocument,
     UserDocument,
 )
 from app.utils.errors import AppError
+from app.utils.sites import registrable_domain
 from shared.py.wide_events import log
 
 
@@ -38,12 +40,6 @@ _SESSION_COOKIE_FLAGS = _SessionCookieFlags(path="/", httponly=True, samesite="l
 # The hint carries no secret, so Starlette's default flags (Path=/, SameSite=Lax, not
 # HttpOnly: the web app's JavaScript reads it) are its flags.
 _SESSION_HINT_VALUE = "1"
-
-# Bundled Public Suffix List snapshot, private section included (github.io is a suffix
-# to browsers): never fetched at runtime, so the answer is fixed per release.
-_PUBLIC_SUFFIXES = tldextract.TLDExtract(
-    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
-)
 
 
 def set_session_cookie(
@@ -98,8 +94,8 @@ def session_hint_cookie_domain(api_url: str, frontend_url: str) -> str | None:
     web_host = urlsplit(frontend_url).hostname
     if not api_host or not web_host or api_host == web_host:
         return None
-    site = _PUBLIC_SUFFIXES(api_host).top_domain_under_public_suffix
-    if not site or site != _PUBLIC_SUFFIXES(web_host).top_domain_under_public_suffix:
+    site = registrable_domain(api_host)
+    if not site or site != registrable_domain(web_host):
         return None
     return f".{site}"
 
@@ -173,6 +169,7 @@ def build_user_context(
     impersonated: bool = False,
     bot_authenticated: bool = False,
     dev_bypass: bool = False,
+    impersonator: Impersonator | None = None,
 ) -> AuthenticatedUser:
     """Build the canonical request.state.user from a validated user document; every auth path must go through this one function.
 
@@ -184,6 +181,7 @@ def build_user_context(
         impersonated=impersonated,
         bot_authenticated=bot_authenticated,
         dev_bypass=dev_bypass,
+        impersonator=impersonator,
         email=user_doc.email,
         name=user_doc.name,
         picture=user_doc.picture,
@@ -289,11 +287,13 @@ async def authenticate_workos_session(
         auth_response = await asyncio.to_thread(session.authenticate)
         new_session = None
         workos_user = None
+        workos_impersonator: WorkOSImpersonator | None
 
         # Handle authentication result
         if auth_response.authenticated:
             # Authentication successful
             workos_user = auth_response.user
+            workos_impersonator = auth_response.impersonator
         else:
             # Try to refresh the session
             try:
@@ -310,6 +310,7 @@ async def authenticate_workos_session(
                     return None, None
 
                 workos_user = refresh_result.user
+                workos_impersonator = refresh_result.impersonator
                 new_session = refresh_result.sealed_session
                 if not workos_user:
                     log.error(
@@ -345,7 +346,14 @@ async def authenticate_workos_session(
                 return None, new_session
 
             # Prepare user info for return
-            user_info = build_user_context(user_doc, auth_provider="workos")
+            impersonator = (
+                Impersonator(email=workos_impersonator.email, reason=workos_impersonator.reason)
+                if workos_impersonator
+                else None
+            )
+            user_info = build_user_context(
+                user_doc, auth_provider="workos", impersonator=impersonator
+            )
             return user_info, new_session
 
         except Exception as e:

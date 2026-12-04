@@ -328,6 +328,16 @@ BROWSER_HUMAN_CHECKS = (
     "credentials the task gives is done by the run itself, never handed over. Before you hand "
     "off a login, fill every non-secret field yourself (username, email, the account "
     "identifier), so the user is left only the secret step.\n"
+    # GitHub answers a signed-out visitor to a private repo with a 404: six prod runs
+    # read it as the end and finished unsuccessfully instead of handing the login over.
+    "- A 404, 'page not found', 'access denied' or empty page where the task expects the "
+    "user's own account data (a private repo, an admin dashboard, an order, a workspace), "
+    "while the page shows you are signed out (a 'Sign in' or 'Log in' link or button): many "
+    "sites hide what needs a login behind exactly that page, so it is a login, not a dead end, "
+    "and the login rule above applies: with credentials for the site given as "
+    "<secret>name</secret> placeholders, sign in yourself; otherwise call "
+    f"`{BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER}` with category {TakeoverKind.SIGN_IN}. "
+    "Then retry the page; never finish unsuccessfully on it.\n"
     "- A CAPTCHA, reCAPTCHA, hCaptcha, an 'I'm not a robot' or image-grid challenge, or any "
     f"other bot check: call `{BrowserHandoffAction.SOLVE_CAPTCHA_WITH_HELP}` on the first one "
     "and do what its result says. Never try to solve one yourself or click challenge tiles.\n"
@@ -613,6 +623,15 @@ BROWSER_ENGINE_UNRESPONSIVE_SUMMARY = "The browser stopped responding."
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
+#: The push title of a step a background run's browser waits for the user to finish.
+BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
+#: A chat app's ask to take a step over, one bubble each: the step, the live view, how to answer.
+BROWSER_LOGIN_SAVED_NOTE = (
+    "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
+    "next time. You can remove saved sites anytime in your Browser settings."
+)
+BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
+BROWSER_HANDOFF_REPLY_PROMPT = "Reply here when you're done, or tell me to stop."
 
 # ---------------------------------------------------------------------------
 # Background browser job
@@ -741,6 +760,11 @@ class BrowserRunFailure(StrEnum):
     RUN_CRASHED = "run_crashed"
     #: Its worker died before the run ended; the reaper ended it.
     WORKER_LOST = "worker_lost"
+
+
+#: How a run ends when it stopped at a step only the user can do (a sign-in, a bot check) and
+#: nobody did it: run again unattended, with nothing changed, it stops there again.
+BROWSER_FAILURES_WAITING_ON_USER = frozenset({BrowserRunFailure.HANDOFF_TIMEOUT})
 
 
 class HostRequestFailure(StrEnum):
