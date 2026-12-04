@@ -9,6 +9,7 @@ from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
 from app.embeddings.engine import active_model, embed_batch, embed_query
+from app.models.integration_models import PublicIntegrationSearchHit
 from app.models.vector_db_models import PublicIntegrationEmbedding
 from shared.py.wide_events import VectorContext, log
 
@@ -96,8 +97,10 @@ async def remove_public_integration(integration_id: str) -> None:
     log.info(f"{LogTag.VECTOR} Removed public integration", integration_id=integration_id)
 
 
-async def search_public_integrations(query: str, limit: int = 20) -> list[dict[str, str | float]]:
-    """Search public integrations; returns {integration_id, relevance_score} best first, relevance being cosine similarity."""
+async def search_public_integrations(
+    query: str, limit: int = 20
+) -> list[PublicIntegrationSearchHit]:
+    """Search public integrations, best first; relevance_score is cosine similarity."""
     log.set(vector=VectorContext(operation="query", collection=COLLECTION_NAME, n_results=limit))
     score = cosine_similarity(PublicIntegrationEmbedding.embedding, await embed_query(query))
     statement = (
@@ -110,6 +113,6 @@ async def search_public_integrations(query: str, limit: int = 20) -> list[dict[s
         rows = (await session.execute(statement)).all()
     log.set_ns("vector", result_count=len(rows))
     return [
-        {"integration_id": integration_id, "relevance_score": float(similarity)}
+        PublicIntegrationSearchHit(integration_id=integration_id, relevance_score=float(similarity))
         for integration_id, similarity in rows
     ]

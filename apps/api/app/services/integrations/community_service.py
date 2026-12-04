@@ -8,7 +8,6 @@ from app.constants.public_pages import COMMUNITY_INTEGRATIONS_CACHE_PREFIX
 from app.db.redis import get_cache, set_cache
 from app.db.repositories.integrations import integration_repository
 from app.db.vector.public_integration_store import search_public_integrations
-from app.models.integration_models import PublicIntegrationSearchHit
 from app.schemas.integrations.responses import CommunityListResponse
 from app.services.integrations.integration_service import (
     format_community_integrations,
@@ -46,23 +45,8 @@ async def _search_community_integrations(
     limit: int,
     offset: int,
 ) -> CommunityListResponse:
-    """Search community integrations with semantic search + MongoDB fallback."""
-    # Vector search first; falls back to MongoDB on infra errors since
-    # search_public_integrations raises rather than returning an empty list.
-    try:
-        search_results = await search_public_integrations(
-            query=query,
-            limit=limit,
-        )
-    except Exception as e:
-        log.warning(
-            f"{LogTag.INTEGRATION} Semantic search unavailable, using MongoDB fallback",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        search_results = []
-
-    hits = [PublicIntegrationSearchHit.model_validate(result) for result in search_results]
+    """Search community integrations semantically; a vector-search failure propagates, no hits fall through to a MongoDB regex search."""
+    hits = await search_public_integrations(query=query, limit=limit)
     integration_ids = [hit.integration_id for hit in hits if hit.integration_id]
 
     if integration_ids:

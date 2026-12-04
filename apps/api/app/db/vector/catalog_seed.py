@@ -8,6 +8,8 @@ index call recomputes the diff from the table and retries. Any other failure
 
 from collections.abc import Callable, Collection, Sequence
 
+from google.genai.errors import APIError
+from langchain_google_genai._common import GoogleGenerativeAIError
 from langgraph.store.base import PutOp
 
 from app.constants.catalog import (
@@ -21,7 +23,18 @@ from app.constants.log_tags import LogTag
 from app.db.vector.catalog_store import CatalogStore, DocKey
 from app.embeddings.engine import FAIL_FAST_ERRORS
 from app.utils.redis_lock import DistributedLock
+from shared.py.retry import is_retryable_status
 from shared.py.wide_events import log
+
+
+def _embedder_unreachable(exc: Exception) -> bool:
+    """Whether exc is the embedder being down rather than refusing: the hosted embedder's fail-fast errors, or Gemini's wrapper around a network failure or a retryable status."""
+    if isinstance(exc, FAIL_FAST_ERRORS):
+        return True
+    if not isinstance(exc, GoogleGenerativeAIError):
+        return False
+    cause = exc.__cause__
+    return not isinstance(cause, APIError) or is_retryable_status(cause.code)
 
 
 def _seed_lock(name: str) -> DistributedLock:
@@ -51,7 +64,9 @@ async def seed_catalog(
     async def sync() -> None:
         try:
             result = await store.sync(desired, namespaces=namespaces, keep=keep)
-        except FAIL_FAST_ERRORS as exc:
+        except Exception as exc:
+            if not _embedder_unreachable(exc):
+                raise
             log.error(
                 f"{LogTag.VECTOR} catalog seed could not embed; leaving it for the next retry",
                 lock_name=lock_name,

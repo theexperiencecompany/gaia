@@ -59,3 +59,11 @@ def test_worker_settings_schedules_the_browser_reaper() -> None:
     from app.worker import WorkerSettings
 
     assert "cron:reap_browser_jobs" in {job.name for job in WorkerSettings.cron_jobs}
+
+
+def test_worker_settings_schedules_the_vector_catch_up() -> None:
+    """Registered but unscheduled, a vector the write path missed stays unsearchable forever."""
+    from app.worker import WorkerSettings
+
+    assert "fill_missing_vectors" in _registered_names()
+    assert "cron:fill_missing_vectors" in {job.name for job in WorkerSettings.cron_jobs}

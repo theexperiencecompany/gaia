@@ -3,7 +3,9 @@
 from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock
 
+from google.genai.errors import ClientError, ServerError
 import httpx
+from langchain_google_genai._common import GoogleGenerativeAIError
 import pytest
 
 from app.db.vector import catalog_seed
@@ -54,6 +56,40 @@ async def test_an_unreachable_embedder_leaves_the_catalog_and_logs_an_error(
     assert [error["msg"] for error in event["errors"]] == [
         "[VECTOR] catalog seed could not embed; leaving it for the next retry"
     ]
+
+
+def _gemini_error(cause: BaseException) -> GoogleGenerativeAIError:
+    error = GoogleGenerativeAIError("Error embedding content")
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _gemini_error(httpx.ConnectError("refused")),
+        _gemini_error(ServerError(503, {"error": {"message": "unavailable"}})),
+        _gemini_error(ClientError(429, {"error": {"message": "quota"}})),
+    ],
+)
+async def test_an_unreachable_gemini_embedder_leaves_the_catalog_and_logs_an_error(
+    failure: Exception,
+) -> None:
+    async with captured_wide_event() as event:
+        await seed_catalog(
+            _store(AsyncMock(side_effect=failure)), [], namespaces=["gmail"], lock_name="gmail"
+        )
+
+    assert len(event["errors"]) == 1
+
+
+async def test_a_gemini_refusal_propagates() -> None:
+    refused = _gemini_error(ClientError(403, {"error": {"message": "bad key"}}))
+
+    with pytest.raises(GoogleGenerativeAIError):
+        await seed_catalog(
+            _store(AsyncMock(side_effect=refused)), [], namespaces=["gmail"], lock_name="gmail"
+        )
 
 
 async def test_any_other_failure_propagates() -> None:

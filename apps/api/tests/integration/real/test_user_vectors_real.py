@@ -186,8 +186,8 @@ async def test_public_integrations_rank_by_similarity_and_removal_drops_them() -
     )
 
     hits = await public_integration_store.search_public_integrations("invoice", limit=2)
-    assert [hit["integration_id"] for hit in hits][0] == "invoice-app"
+    assert [hit.integration_id for hit in hits][0] == "invoice-app"
 
     await public_integration_store.remove_public_integration("invoice-app")
     remaining = await public_integration_store.search_public_integrations("invoice", limit=2)
-    assert [hit["integration_id"] for hit in remaining] == ["garden-app"]
+    assert [hit.integration_id for hit in remaining] == ["garden-app"]

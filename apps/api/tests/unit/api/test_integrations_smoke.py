@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 from app.helpers.integration_helpers import ParsedIntegrationSlug
-from app.models.integration_models import Integration
+from app.models.integration_models import Integration, PublicIntegrationSearchHit
 
 _NO_SLUG = ParsedIntegrationSlug(name_part="bad-slug", category=None, shortid=None)
 _LEGACY_SLUG = ParsedIntegrationSlug(name_part="legacy", category=None, shortid="abc123")
@@ -45,10 +45,7 @@ class TestSearchIntegrations:
 
     async def test_search_with_results(self, client):
         search_results = [
-            {
-                "integration_id": INTEGRATION_ID,
-                "relevance_score": 0.95,
-            }
+            PublicIntegrationSearchHit(integration_id=INTEGRATION_ID, relevance_score=0.95)
         ]
 
         with (

@@ -5,19 +5,19 @@ exact and repeatable; everything else (SQL, the pgvector cosine scan, upsert, de
 content-hash diff) is the production code on a real database.
 """
 
-from collections.abc import AsyncGenerator
-from dataclasses import replace
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from typing import cast
 from unittest.mock import AsyncMock
 import uuid
 
+from langchain_core.embeddings import Embeddings
 from langgraph.store.base import GetOp, PutOp, SearchOp
 import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.db.vector import catalog_store
-from app.db.vector.catalog_store import CatalogStore
-from app.embeddings.engine import active_model
+from app.db.vector.catalog_store import CatalogEmbedder, CatalogStore
 from app.models.vector_db_models import CatalogEmbedding
 
 pytestmark = pytest.mark.integration
@@ -31,15 +31,40 @@ def _vector(text: str) -> list[float]:
     return counts if any(counts) else [0.01, 0.01, 0.01, 0.01]
 
 
+class KeywordEmbeddings(Embeddings):
+    """The keyword table as an Embeddings; documents records every batch it embeds."""
+
+    def __init__(self) -> None:
+        self.documents = AsyncMock(side_effect=lambda texts: [_vector(text) for text in texts])
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        raise NotImplementedError
+
+    def embed_query(self, text: str) -> list[float]:
+        raise NotImplementedError
+
+    async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
+        return cast(list[list[float]], await self.documents(texts))
+
+    async def aembed_query(self, text: str) -> list[float]:
+        return _vector(text)
+
+
 @pytest.fixture
-def embed_batch_calls(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    """Replace the embedder with the keyword table; the mock records every batch it embeds."""
-    embed_batch = AsyncMock(side_effect=lambda texts: [_vector(text) for text in texts])
-    monkeypatch.setattr(catalog_store, "embed_batch", embed_batch)
-    monkeypatch.setattr(
-        catalog_store, "embed_query", AsyncMock(side_effect=lambda text: _vector(text))
-    )
-    return embed_batch
+def embedder(monkeypatch: pytest.MonkeyPatch) -> CatalogEmbedder:
+    """Replace the catalog embedder with the keyword table; reassign .model to simulate a model change."""
+    current = CatalogEmbedder("test-keyword-model", KeywordEmbeddings())
+
+    async def catalog_embedder() -> CatalogEmbedder:
+        return current
+
+    monkeypatch.setattr(catalog_store, "catalog_embedder", catalog_embedder)
+    return current
+
+
+@pytest.fixture
+def embed_batch_calls(embedder: CatalogEmbedder) -> AsyncMock:
+    return cast(KeywordEmbeddings, embedder.embeddings).documents
 
 
 @pytest.fixture
@@ -57,6 +82,13 @@ async def store(
             delete(CatalogEmbedding).where(CatalogEmbedding.namespace.like(f"{namespace}%"))
         )
         await session.commit()
+
+
+def _embedder_of(model: str) -> Callable[[], Awaitable[CatalogEmbedder]]:
+    async def catalog_embedder() -> CatalogEmbedder:
+        return CatalogEmbedder(model, KeywordEmbeddings())
+
+    return catalog_embedder
 
 
 def _doc(namespace: str, key: str, description: str) -> PutOp:
@@ -203,8 +235,7 @@ async def test_deleting_a_namespace_removes_its_documents_under_every_model(
     pg_engine: AsyncEngine,
 ) -> None:
     await store.abatch([_doc(namespace, "send", "send an email")])
-    other = replace(active_model(), name="test-other-model")
-    monkeypatch.setattr(catalog_store, "active_model", lambda: other)
+    monkeypatch.setattr(catalog_store, "catalog_embedder", _embedder_of("test-other-model"))
     await store.abatch([_doc(namespace, "send", "send an email")])
     assert await _row_count(pg_engine, namespace) == 2
 
@@ -219,8 +250,7 @@ async def test_a_model_change_fills_in_beside_the_old_vectors(
 ) -> None:
     docs = [_doc(namespace, "send", "send an email")]
     await store.sync(docs, namespaces=[namespace])
-    other = replace(active_model(), name="test-other-model")
-    monkeypatch.setattr(catalog_store, "active_model", lambda: other)
+    monkeypatch.setattr(catalog_store, "catalog_embedder", _embedder_of("test-other-model"))
 
     assert await store.asearch((namespace,), query="email") == []
     result = await store.sync(docs, namespaces=[namespace])

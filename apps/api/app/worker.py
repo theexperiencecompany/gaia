@@ -37,6 +37,7 @@ from app.workers.tasks import (
     cleanup_stuck_personalization,
     deliver_signup_emails,
     execute_workflow_by_id,
+    fill_missing_vectors,
     generate_workflow_steps,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -144,6 +145,7 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -219,6 +221,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _fill_missing_vectors,
     _sweep_expired_briefings,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
@@ -344,6 +347,13 @@ WorkerSettings.cron_jobs = [
         cast(WorkerCoroutine, _sweep_expired_memories),
         hour=2,  # Daily at 02:00 UTC, before the session/checkpoint prunes
         minute=0,
+        second=0,
+    ),
+    # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
+    # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
+    cron(
+        cast(WorkerCoroutine, _fill_missing_vectors),
+        minute=50,
         second=0,
     ),
     # Briefs past their year of retention, each with its edition image (a TTL index

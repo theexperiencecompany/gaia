@@ -14,7 +14,7 @@ import pytest
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.tools.core import retrieval
-from app.models.integration_models import UserToolNamespaces
+from app.models.integration_models import PublicIntegrationSearchHit, UserToolNamespaces
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import tool_naming
@@ -357,11 +357,13 @@ class TestProcessSearchResults:
         assert processed == []
 
     @pytest.mark.asyncio
-    async def test_dict_results_render_as_integration_entries(self):
+    async def test_public_integration_hits_render_as_integration_entries(self):
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
-        public_results = [{"integration_id": "abc", "name": "App", "relevance_score": 0.9}]
+        public_results = [
+            PublicIntegrationSearchHit(integration_id="abc", name="App", relevance_score=0.9)
+        ]
         processed = await _process_search_results(
             [public_results],
             set(),
@@ -1066,7 +1068,9 @@ class TestActivatedNamespaceTools:
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
-        public = [{"integration_id": "linear", "name": "Linear", "relevance_score": 0.7}]
+        public = [
+            PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.7)
+        ]
         processed = await _process_search_results(
             [public],
             set(),

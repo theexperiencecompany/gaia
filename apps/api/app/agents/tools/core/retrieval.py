@@ -26,7 +26,7 @@ from typing import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import InjectedStore
 from langgraph.store.base import BaseStore, SearchItem
-from pydantic import Field, TypeAdapter
+from pydantic import Field
 
 from app.agents.core.subagents.active_integrations import get_active
 from app.agents.core.subagents.integration_resolution import is_per_user_mcp
@@ -456,11 +456,8 @@ class ScoredToolHit(TypedDict):
     score: float | None
 
 
-# One search-fan-out entry: Chroma's SearchItems, or the public-integration store's
-# raw dicts. The consumer discriminates on the first element, casting SearchItems
-# and validating the dicts into PublicIntegrationSearchHit.
-SearchTaskResult: TypeAlias = Union[list[SearchItem], list[dict[str, object]]]
-_PUBLIC_INTEGRATION_HITS = TypeAdapter(list[PublicIntegrationSearchHit])
+# One search-fan-out entry: the store's SearchItems, or the public-integration hits.
+SearchTaskResult: TypeAlias = Union[list[SearchItem], list[PublicIntegrationSearchHit]]
 
 
 class _SubagentPointerValue(TypedDict, total=False):
@@ -849,9 +846,9 @@ async def _process_search_results(
         if not result:
             continue
 
-        if isinstance(result[0], dict):
+        if isinstance(result[0], PublicIntegrationSearchHit):
             processed = _process_public_integration_result(
-                _PUBLIC_INTEGRATION_HITS.validate_python(result)
+                cast(list[PublicIntegrationSearchHit], result)
             )
         else:
             items = cast(list[SearchItem], result)
@@ -1290,11 +1287,13 @@ def _raise_if_every_search_failed(results: list[SearchTaskResult | BaseException
 
 
 def _chroma_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[list[SearchItem]]:
-    """The non-empty Chroma hit lists; public-integration hit lists hold dicts instead."""
+    """The non-empty store hit lists, leaving out the public-integration ones."""
     return [
         cast(list[SearchItem], result)
         for result in results
-        if isinstance(result, list) and result and not isinstance(result[0], dict)
+        if isinstance(result, list)
+        and result
+        and not isinstance(result[0], PublicIntegrationSearchHit)
     ]
 
 
@@ -1303,7 +1302,7 @@ def _search_hit_stats(results: list[SearchTaskResult | BaseException]) -> _Searc
     public_hits = sum(
         len(result)
         for result in results
-        if isinstance(result, list) and result and isinstance(result[0], dict)
+        if isinstance(result, list) and result and isinstance(result[0], PublicIntegrationSearchHit)
     )
     chroma_items = [item for hits in _chroma_hit_lists(results) for item in hits]
     per_namespace_hits = Counter(

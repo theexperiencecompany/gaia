@@ -14,9 +14,10 @@ Sources, in order, each written under (id, model) and skipped where already pres
 
 import argparse
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import date
+from functools import partial
 from pathlib import Path
 import sys
 from typing import Final
@@ -27,12 +28,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from chromadb.api.models.AsyncCollection import AsyncCollection
 from chromadb.errors import NotFoundError
 import numpy as np
-from sqlalchemy import String, select, text
+from sqlalchemy import select, text
 from sqlalchemy.sql import Select
 
 from app.constants.chroma import CHROMA_COLLECTION_SUFFIX
 from app.constants.memory import (
-    HOSTED_EMBEDDING_MODEL,
     LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION,
     LEGACY_CHROMA_MEMORIES_COLLECTION,
     LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION,
@@ -40,22 +40,23 @@ from app.constants.memory import (
 )
 from app.core.provider_registration import boot_process
 from app.db.chroma.chromadb import ChromaClient
-from app.embeddings.engine import active_model, embed_batch
+from app.embeddings.engine import active_model
+from app.embeddings.fill import PAGE, Tally
 from app.memory import vector_store
 from app.memory.pg_store._session import memory_session
-from app.memory.vector_store import ConversationChunk
-from app.models.memory_db_models import (
-    MemoryConversationChunk,
-    MemoryEmbedding,
-    MemoryEpisode,
-    MemoryEpisodeEmbedding,
-    MemoryRecord,
+from app.memory.vector_fill import (
+    Item,
+    Source,
+    Writer,
+    episode_source,
+    fill_source,
+    memories_present,
+    memory_source,
+    present_ids,
 )
+from app.memory.vector_store import ConversationChunk
+from app.models.memory_db_models import MemoryConversationChunk
 
-PAGE: Final = 256
-# OpenAI bills tokens; English text averages ~4 characters a token.
-CHARS_PER_TOKEN: Final = 4
-USD_PER_MILLION_TOKENS: Final = {HOSTED_EMBEDDING_MODEL.name: 0.02}
 #: Every legacy Chroma memory vector was made by the local model.
 LEGACY_CHROMA_MODEL: Final = LOCAL_EMBEDDING_MODEL.name
 LEGACY_TABLE: Final = "memory_vectors"
@@ -64,47 +65,6 @@ LEGACY_CHROMA_COLLECTIONS: Final = (
     LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION,
     LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION,
 )
-
-
-@dataclass(frozen=True)
-class Item:
-    """One vector to store: its key, the text behind it, and a vector when one can be reused."""
-
-    id: str
-    user_id: str
-    text: str
-    vector: list[float] | None = None
-    day: date | None = None
-    source_id: str = ""
-
-
-@dataclass
-class Tally:
-    """What one source needs and what a run did."""
-
-    seen: int = 0
-    present: int = 0
-    copy: int = 0
-    embed: int = 0
-    embed_chars: int = 0
-    written: int = 0
-
-
-Writer = Callable[[str, list[Item], list[list[float]]], Awaitable[None]]
-PresentQuery = Callable[[str, list[str]], Select[tuple[str]]]
-
-
-@dataclass(frozen=True)
-class Source:
-    """One kind of vector to fill: where its items come from, how to tell what exists, how to write."""
-
-    name: str
-    pages: AsyncIterator[list[Item]]
-    present_query: PresentQuery
-    write: Writer
-    reuse_from: AsyncCollection | None = None
-    reuse_carried: bool = False
-    count_packed: bool = False
 
 
 def _legacy_name(base: str) -> str:
@@ -140,28 +100,10 @@ async def _legacy_table_exists() -> bool:
         return bool(result.scalar())
 
 
-def _memories_present(model: str, ids: list[str]) -> Select[tuple[str]]:
-    return select(MemoryEmbedding.memory_id.cast(String)).where(
-        MemoryEmbedding.model == model, MemoryEmbedding.memory_id.in_([uuid.UUID(i) for i in ids])
-    )
-
-
-def _episodes_present(model: str, ids: list[str]) -> Select[tuple[str]]:
-    return select(MemoryEpisodeEmbedding.episode_id.cast(String)).where(
-        MemoryEpisodeEmbedding.model == model,
-        MemoryEpisodeEmbedding.episode_id.in_([uuid.UUID(i) for i in ids]),
-    )
-
-
 def _chunks_present(model: str, ids: list[str]) -> Select[tuple[str]]:
     return select(MemoryConversationChunk.id).where(
         MemoryConversationChunk.model == model, MemoryConversationChunk.id.in_(ids)
     )
-
-
-async def _present(query: PresentQuery, model: str, ids: list[str]) -> set[str]:
-    async with memory_session() as session:
-        return set((await session.execute(query(model, ids))).scalars())
 
 
 async def _packed_present(model: str, ids: list[str]) -> set[str]:
@@ -218,7 +160,7 @@ async def _copy_packed(user_id: str | None, *, dry_run: bool) -> Tally:
         for memory_id, model, owner, vector in rows:
             by_model.setdefault(model, []).append((memory_id, owner, vector))
         for model, entries in by_model.items():
-            present = await _present(_memories_present, model, [entry[0] for entry in entries])
+            present = await present_ids(memories_present, model, [entry[0] for entry in entries])
             missing = [entry for entry in entries if entry[0] not in present]
             tally.present += len(entries) - len(missing)
             tally.copy += len(missing)
@@ -233,58 +175,8 @@ async def _copy_packed(user_id: str | None, *, dry_run: bool) -> Tally:
     return tally
 
 
-async def _memory_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
-    after: uuid.UUID | None = None
-    while True:
-        query = (
-            select(MemoryRecord.id, MemoryRecord.user_id, MemoryRecord.content)
-            .where(MemoryRecord.is_latest.is_(True), MemoryRecord.is_forgotten.is_(False))
-            .order_by(MemoryRecord.id)
-            .limit(PAGE)
-        )
-        if user_id:
-            query = query.where(MemoryRecord.user_id == user_id)
-        if after is not None:
-            query = query.where(MemoryRecord.id > after)
-        async with memory_session() as session:
-            rows = (await session.execute(query)).all()
-        if not rows:
-            return
-        after = rows[-1][0]
-        yield [
-            Item(id=str(memory_id), user_id=owner, text=content)
-            for memory_id, owner, content in rows
-        ]
-
-
-async def _episode_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
-    after: uuid.UUID | None = None
-    while True:
-        query = (
-            select(
-                MemoryEpisode.id, MemoryEpisode.user_id, MemoryEpisode.date, MemoryEpisode.summary
-            )
-            .where(MemoryEpisode.summary.is_not(None))
-            .order_by(MemoryEpisode.id)
-            .limit(PAGE)
-        )
-        if user_id:
-            query = query.where(MemoryEpisode.user_id == user_id)
-        if after is not None:
-            query = query.where(MemoryEpisode.id > after)
-        async with memory_session() as session:
-            rows = (await session.execute(query)).all()
-        if not rows:
-            return
-        after = rows[-1][0]
-        yield [
-            Item(id=str(episode_id), user_id=owner, text=summary or "", day=day)
-            for episode_id, owner, day, summary in rows
-        ]
-
-
 async def _chunk_pages(
-    legacy: AsyncCollection | None, user_id: str | None
+    legacy: AsyncCollection | None, user_id: str | None, *, carry_vectors: bool
 ) -> AsyncIterator[list[Item]]:
     if legacy is None:
         return
@@ -314,70 +206,12 @@ async def _chunk_pages(
                     id=chunk_id,
                     user_id=owner,
                     text=document or "",
-                    vector=[float(x) for x in vector],
+                    vector=[float(x) for x in vector] if carry_vectors else None,
                     day=date.fromisoformat(str(metadata["date"])),
                     source_id=source_id,
                 )
             )
         yield items
-
-
-async def _fill(source: Source, *, model: str, dry_run: bool) -> Tally:
-    tally = Tally()
-    async for items in source.pages:
-        tally.seen += len(items)
-        ids = [item.id for item in items]
-        present = await _present(source.present_query, model, ids)
-        if source.count_packed:
-            present |= await _packed_present(model, ids)
-        missing = [item for item in items if item.id not in present and item.text]
-        tally.present += len(items) - len(missing)
-        if not missing:
-            continue
-        reusable: dict[str, list[float]] = {}
-        if source.reuse_carried:
-            reusable = {item.id: item.vector for item in missing if item.vector is not None}
-        reusable |= await _legacy_vectors(
-            source.reuse_from, [item.id for item in missing if item.id not in reusable]
-        )
-        to_embed = [item for item in missing if item.id not in reusable]
-        tally.copy += len(missing) - len(to_embed)
-        tally.embed += len(to_embed)
-        tally.embed_chars += sum(len(item.text) for item in to_embed)
-        if dry_run:
-            continue
-        vectors = await embed_batch([item.text for item in to_embed])
-        embedded = dict(zip([item.id for item in to_embed], vectors, strict=True))
-        by_user: dict[str, list[Item]] = {}
-        for item in missing:
-            by_user.setdefault(item.user_id, []).append(item)
-        for owner, owned in by_user.items():
-            await source.write(
-                owner, owned, [reusable.get(item.id) or embedded[item.id] for item in owned]
-            )
-        tally.written += len(missing)
-        print(f"  {source.name}: {tally.written} written", flush=True)
-    return tally
-
-
-def _memory_writer(model: str) -> Writer:
-    async def write(owner: str, items: list[Item], vectors: list[list[float]]) -> None:
-        await vector_store.upsert_memories(
-            owner,
-            model,
-            [(uuid.UUID(item.id), vector) for item, vector in zip(items, vectors, strict=True)],
-        )
-
-    return write
-
-
-def _episode_writer(model: str) -> Writer:
-    async def write(owner: str, items: list[Item], vectors: list[list[float]]) -> None:
-        for item, vector in zip(items, vectors, strict=True):
-            if item.day is not None:
-                await vector_store.upsert_episode(owner, item.day, model, vector)
-
-    return write
 
 
 def _chunk_writer(model: str) -> Writer:
@@ -414,34 +248,28 @@ async def run(
         LEGACY_TABLE: await _copy_packed(user_id, dry_run=measure_only),
     }
     sources = (
-        Source(
-            "memories",
-            _memory_pages(user_id),
-            _memories_present,
-            _memory_writer(model),
-            reuse_from=legacy_memories if reuse else None,
-            count_packed=True,
+        replace(
+            memory_source(model, user_id),
+            legacy_vectors=partial(_legacy_vectors, legacy_memories) if reuse else None,
+            legacy_present=_packed_present,
         ),
-        Source("episodes", _episode_pages(user_id), _episodes_present, _episode_writer(model)),
+        episode_source(model, user_id),
         Source(
             "conversation_chunks",
-            _chunk_pages(legacy_chunks, user_id),
+            _chunk_pages(legacy_chunks, user_id, carry_vectors=reuse),
             _chunks_present,
             _chunk_writer(model),
-            reuse_carried=reuse,
         ),
     )
     for source in sources:
-        tallies[source.name] = await _fill(source, model=model, dry_run=measure_only)
+        tallies[source.name] = await fill_source(source, model=model, dry_run=measure_only)
 
-    price = USD_PER_MILLION_TOKENS.get(model, 0.0)
     print(f"model={model} reuse_legacy_vectors={reuse} legacy_table={await _legacy_table_exists()}")
     for name, tally in tallies.items():
-        tokens = tally.embed_chars // CHARS_PER_TOKEN
         print(
             f"{name}: seen={tally.seen} present={tally.present} copy={tally.copy} "
-            f"embed={tally.embed} written={tally.written} est_tokens={tokens} "
-            f"est_usd={tokens * price / 1_000_000:.4f}"
+            f"embed={tally.embed} written={tally.written} est_tokens={tally.est_tokens} "
+            f"est_usd={tally.est_usd(model):.4f}"
         )
 
     if drop_legacy:
