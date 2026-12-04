@@ -20,7 +20,8 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from scripts.evals.core import faults, runner as runner_mod
+from scripts.evals.core import faults
+from scripts.evals.core.journal import RunJournal
 from scripts.evals.core.providers import EvalConfig
 from scripts.evals.core.runner import RunOptions, Suite, run_suite
 from scripts.evals.core.types import Case, CaseRun, InfraError
@@ -83,7 +84,7 @@ async def test_unwrapped_database_outage_aborts_instead_of_burning_the_suite(
     register_suite("raising", suite)
 
     run_dir = await run_suite(eval_config(), RunOptions(suite="raising", no_finalize=True))
-    journal = runner_mod.RunJournal(run_dir.parent, run_dir.name)
+    journal = RunJournal(run_dir.parent, run_dir.name)
     records = journal.records()
 
     assert suite.attempts == 1, (
@@ -108,7 +109,7 @@ async def test_an_outage_is_never_graded_and_never_counted(
 
     from scripts.evals.core.report import _case_errored
 
-    journal = runner_mod.RunJournal(run_dir.parent, run_dir.name)
+    journal = RunJournal(run_dir.parent, run_dir.name)
     records = journal.records()
 
     assert [r for r in records if r.get("status") == "failed"] == [], (
@@ -126,7 +127,7 @@ async def test_a_harness_bug_still_errors_and_the_run_continues(
     register_suite("raising", suite)
 
     run_dir = await run_suite(eval_config(), RunOptions(suite="raising", no_finalize=True))
-    journal = runner_mod.RunJournal(run_dir.parent, run_dir.name)
+    journal = RunJournal(run_dir.parent, run_dir.name)
     records = journal.records()
 
     assert suite.attempts == CASE_COUNT, "a harness bug aborted the run"
