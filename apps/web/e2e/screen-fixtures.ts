@@ -20,7 +20,7 @@ function mongoUri(): string {
   if (E2E_MONGO_URI) return E2E_MONGO_URI;
   if (MONGO_DB_NAME) return `${LOCAL_MONGO_URL}/${MONGO_DB_NAME}`;
   throw new Error(
-    "Cannot tell which Mongo database the API uses: set E2E_MONGO_URI or MONGO_DB_NAME (mise run wt:env writes it per worktree)",
+    "Cannot tell which Mongo database the API uses. In a worktree run `mise run wt:env` (it writes MONGO_DB_NAME); in the main checkout set MONGO_DB_NAME=GAIA (the API default); CI sets E2E_MONGO_URI.",
   );
 }
 
