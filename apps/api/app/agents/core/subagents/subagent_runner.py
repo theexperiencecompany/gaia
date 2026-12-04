@@ -16,6 +16,7 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
+    ToolCall,
     ToolMessage,
 )
 from langchain_core.messages.ai import UsageMetadata
@@ -300,6 +301,8 @@ class _StreamRun:
     turns: list[str] = field(default_factory=list)
     #: Where the running segment's turns start in turns: a cycle is looked for within one segment.
     segment_start: int = 0
+    #: Whether the latest model turn called work tools, so the run goes on past it.
+    turn_continues: bool = False
     #: The latest signal the loop guard stamped on one of its results.
     signal: StallSignal | None = None
     #: Input tokens the run's model calls reported, across its segments.
@@ -384,7 +387,7 @@ def _note_budget_stop(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
 
 
 def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
-    """Count the model turn this agent update ends on, for the run's stall telemetry."""
+    """Count the model turn this agent update ends on, and note whether the run works on past it."""
     turn = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     if turn is None:
         return
@@ -392,6 +395,8 @@ def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
         usage: UsageMetadata = turn.usage_metadata
         run.input_tokens += usage["input_tokens"]
     run.turns.append(turn_signature(turn))
+    calls: list[ToolCall] = turn.tool_calls
+    run.turn_continues = any(call["name"] != FINISH_TASK_NAME for call in calls)
 
 
 def _segment_cycle(run: _StreamRun) -> StallSignal | None:
@@ -680,8 +685,9 @@ async def _drive_segment(
                     # A short cycle of turns (a refused finish retried, A,B,A,B) ends the
                     # segment early; its last turn's calls stay pending for the next one.
                     return _SegmentEnd.STUCK
-                if stream_mode == "updates" and _slot_ended(ctx):
-                    # Between two steps: the checkpoint holds every step it finished.
+                if stream_mode == "updates" and run.turn_continues and _slot_ended(ctx):
+                    # Between two steps of work: the checkpoint holds every step it finished.
+                    # A turn that answers or finishes is let through, so its answer is delivered.
                     return _SegmentEnd.PAUSED
     except GraphRecursionError:
         return _SegmentEnd.STEP_LIMIT
@@ -724,7 +730,7 @@ async def _consume_stream_event(run: _StreamRun, stream_mode: str, payload: obje
 
 def _snapshot_state(snapshot: StateSnapshot) -> State:
     """Return the channels a checkpoint holds. No messages means the thread has never run."""
-    values = getattr(snapshot, "values", None)
+    values = snapshot.values
     return cast(State, values if isinstance(values, dict) else {})
 
 

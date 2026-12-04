@@ -69,7 +69,6 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
 from app.constants.agents import TODO_REARM_TAG, TODO_WAKES_AGAIN_TAG
-from app.constants.conversation import WORK_NOT_CONTINUED_REPORT
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
@@ -111,7 +110,6 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     TodoReportForm,
     TodoWoke,
-    WorkOutcome,
 )
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
@@ -144,7 +142,6 @@ from app.models.trigger_subscription_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
-from app.services.conversation.work_log import WorkReport
 from app.services.hil.jev_client import decisions_url
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -5387,6 +5384,8 @@ def _paused_run() -> PausedTodoRun:
         woke=LoggedEntry(
             seq=4, at=datetime(2026, 12, 4, tzinfo=UTC), entry=TodoWoke(id="todo:w", run=run)
         ),
+        paused_stream_id="s-paused",
+        root_request_id="root-1",
     )
 
 
@@ -5470,16 +5469,10 @@ class TestContinueTrackedTodo:
         pool.set = AsyncMock(return_value=None)
         with (
             self._patched(pool, AsyncMock(), doc=_doc(user_id="user-7")) as handed,
-            patch(f"{MODULE}.record_work_finished", AsyncMock()) as finished,
+            patch(f"{MODULE}.end_paused_work", AsyncMock()) as finished,
         ):
             result = await continue_tracked_todo({}, _paused_run(), len(LOCK_DEFER_BACKOFF))
 
         assert result == f"continuation_dropped:{_paused_run().todo_id} (lock held)"
         handed.assert_not_awaited()
-        finished.assert_awaited_once_with(
-            "conv-todo",
-            "user-7",
-            "task-paused",
-            WorkOutcome.FAILED,
-            WorkReport(WORK_NOT_CONTINUED_REPORT),
-        )
+        finished.assert_awaited_once_with("conv-todo", "user-7", "task-paused", "s-paused")

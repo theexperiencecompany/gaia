@@ -25,6 +25,7 @@ from app.agents.core.subagents.delegation import (
     SUBAGENT_STREAM_ID_PREFIX,
     Delegation,
     SubagentDisplay,
+    _drive,
     delegate,
     runs_in_background,
 )
@@ -268,8 +269,13 @@ class TestABlockingRun:
         assert _events(h.writer) == ["subagent_start", "subagent_end"]
 
     async def test_a_crashed_run_is_resumed_once_on_its_thread_not_redone(self, redis: Any) -> None:
-        delegation = _delegation()
-        with _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h:
+        delegation = replace(
+            _delegation(), integration_metadata=IntegrationMetadata(integration_id="gmail")
+        )
+        with (
+            _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h,
+            patch(f"{MODULE}.thread_messages", AsyncMock(return_value=[])),
+        ):
             result = await delegate(delegation, background=False)
 
         assert result == "done"
@@ -280,6 +286,9 @@ class TestABlockingRun:
             k: v for k, v in first_call.kwargs.items() if k != "ctx"
         }
         assert resumed_call.kwargs["subagent_id"] == delegation.subagent_id
+        assert resumed_call.kwargs["integration_metadata"] == IntegrationMetadata(
+            integration_id="gmail"
+        )
         assert resumed_call.kwargs["stream_writer"] is h.writer
         assert first is delegation.ctx
         assert resumed.initial_state is None
@@ -845,3 +854,24 @@ class TestABackgroundRunsStreamLifecycle:
             await _drain()
 
         assert seen["stream_id"] == seen["own"]
+
+
+async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> None:
+    """The crashed attempt's calls never reach the resumed stream; its thread holds them all."""
+    delegation = _delegation()
+    thread = [
+        AIMessage(content="", tool_calls=[{"name": "GMAIL_SEND", "args": {}, "id": "c1"}]),
+        ToolMessage(content="sent", tool_call_id="c1", name="GMAIL_SEND"),
+    ]
+    resumed = SubagentOutcome(text="done", run_messages=())
+    with (
+        patch(
+            f"{MODULE}.execute_subagent_stream", AsyncMock(side_effect=[RuntimeError("x"), resumed])
+        ),
+        patch(f"{MODULE}.thread_messages", AsyncMock(return_value=thread)) as read,
+    ):
+        outcome = await _drive(delegation, delegation.ctx, MagicMock())
+
+    assert outcome.run_messages == tuple(thread)
+    assert outcome.text == "done"
+    read.assert_awaited_once_with(delegation.ctx)

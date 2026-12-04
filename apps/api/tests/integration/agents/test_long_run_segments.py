@@ -14,7 +14,7 @@ import pytest
 
 from app.agents.core.subagents import spawn_agent
 from app.agents.middleware.factory import ContextOptions
-from app.constants.llm import LOOP_GUARD_REUSED_NOTE, LOOP_GUARD_STOP_REPEAT
+from app.constants.llm import LOOP_GUARD_STOP_REPEAT
 from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
 
 #: Distinct side effects the long run makes: about 120 supersteps against the spawn's 30.
@@ -129,6 +129,7 @@ class RereadingWorker(ScriptedWorker):
         return "partial: triage unfinished"
 
 
+@pytest.mark.regression
 async def test_a_read_a_fold_took_away_is_answered_from_the_run_and_the_run_completes() -> None:
     """Regression: after a fold the run re-fetched data it had, and the repeat guard blocked it."""
     fetches: list[str] = []
@@ -148,7 +149,8 @@ async def test_a_read_a_fold_took_away_is_answered_from_the_run_and_the_run_comp
         return getattr(read, "name", None) == "fetch_thread"
 
     llm = RereadingWorker()
-    with patch("app.agents.middleware.loop_guard.is_read_only", reads_only):
+    # create: on the base this regression is proven against, the guard never asked.
+    with patch("app.agents.middleware.loop_guard.is_read_only", reads_only, create=True):
         run = await run_spawn(llm, [fetch_thread, record_effect], "Triage thread t1.")
 
     reread = next(m for m in reversed(run.tool_messages) if m.name == "fetch_thread")
@@ -156,5 +158,5 @@ async def test_a_read_a_fold_took_away_is_answered_from_the_run_and_the_run_comp
     assert fetches == [THREAD], "the read the run already had was fetched again"
     assert reread.status == "success"
     assert str(reread.content).startswith(f"thread {THREAD}: Ana asks for the invoice")
-    assert LOOP_GUARD_REUSED_NOTE in str(reread.content)
+    assert "already ran earlier in this run" in str(reread.content)
     assert run.result == "triaged the thread"

@@ -74,6 +74,7 @@ from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.tool_cards import FoldedCards
 from app.services.conversation.work_log import Continuing, WorkReport
+from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log, log_context
 from tests.helpers import WideEventRecorder
@@ -1450,4 +1451,81 @@ class TestAContinuationIsQueued:
             item,
             attempt,
             _defer_until=datetime(2026, 12, 4, tzinfo=UTC) + timedelta(seconds=delay),
+        )
+
+
+class TestAPausedRunKeepsItsConversation:
+    """No other run may advance a paused thread before its continuation resumes it."""
+
+    async def test_its_lock_is_kept_for_the_continuation_and_its_session_torn_down(
+        self, boundaries
+    ) -> None:
+        create_session("s1", RunKind.LIVE)
+        with (
+            patch.object(er, "_release_executor_lock", new_callable=AsyncMock) as release,
+            patch.object(er, "_hand_on_pending_work", new_callable=AsyncMock),
+        ):
+            await er._finalize_executor_run(_run(RunKind.LIVE), "", "final", cut=er.RunCut.PAUSED)
+
+        release.assert_not_awaited()
+        assert get_session("s1") is None
+
+    async def test_a_continuation_that_cannot_be_queued_ends_the_work(self) -> None:
+        run = _run(RunKind.LIVE)
+        with (
+            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+            patch.object(
+                er, "queue_continuation", AsyncMock(side_effect=ConnectionError("redis down"))
+            ),
+            patch.object(er, "end_paused_work", new_callable=AsyncMock) as ended,
+        ):
+            cut = await er.run_executor_background(run=run, task="t", configurable={})
+
+        assert cut is er.RunCut.PAUSED
+        ended.assert_awaited_once_with(
+            run.conversation_id, run.user.user_id, run.task_id, run.stream_id
+        )
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestTakingOverAPausedRun:
+    async def test_open_work_is_continued_and_its_kept_lock_handed_over(
+        self, fake_redis: Any
+    ) -> None:
+        held = build_lock_value("queued_s1", "task-1")
+        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}conv-1", held)
+        state = SimpleNamespace(work=[SimpleNamespace(task_id="task-1")])
+        ports = SimpleNamespace(log=SimpleNamespace(state=AsyncMock(return_value=state)))
+        with patch.object(er, "runtime_ports", return_value=ports):
+            assert await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+
+        assert await fake_redis.get(f"{EXECUTOR_BUSY_PREFIX}conv-1") is None
+        ports.log.state.assert_awaited_once_with("conv-1", "user-1")
+
+    async def test_work_a_stop_ended_is_not_continued(self) -> None:
+        state = SimpleNamespace(work=[SimpleNamespace(task_id="another-task")])
+        ports = SimpleNamespace(log=SimpleNamespace(state=AsyncMock(return_value=state)))
+        with patch.object(er, "runtime_ports", return_value=ports):
+            assert not await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+
+    async def test_work_in_a_deleted_chat_is_not_continued(self) -> None:
+        missing = AsyncMock(side_effect=ConversationNotFoundError("conv-1"))
+        ports = SimpleNamespace(log=SimpleNamespace(state=missing))
+        with patch.object(er, "runtime_ports", return_value=ports):
+            assert not await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+
+    async def test_ending_paused_work_frees_its_lock_and_fails_the_work(
+        self, fake_redis: Any
+    ) -> None:
+        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}conv-1", build_lock_value("queued_s1", "t1"))
+        with patch.object(er, "record_work_finished", new_callable=AsyncMock) as finished:
+            await er.end_paused_work("conv-1", "user-1", "t1", "queued_s1")
+
+        assert await fake_redis.get(f"{EXECUTOR_BUSY_PREFIX}conv-1") is None
+        finished.assert_awaited_once_with(
+            "conv-1",
+            "user-1",
+            "t1",
+            WorkOutcome.FAILED,
+            WorkReport(conversation_constants.WORK_NOT_CONTINUED_REPORT),
         )

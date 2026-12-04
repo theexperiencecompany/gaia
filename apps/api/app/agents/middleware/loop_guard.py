@@ -22,7 +22,7 @@ from typing import Any, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import ToolCall, ToolMessage
 from langgraph.types import Command
 
 from app.agents.core.outcome_review import earlier_result
@@ -226,14 +226,16 @@ class LoopGuardMiddleware(AgentMiddleware):
         call = unpack_tool_call(request)
         if call.name in CODING_TOOL_NAMES:
             return None
-        saved = earlier_result(cast(State, request.state or {}), call.name, call.args)
+        raw = raw_tool_call(request)
+        saved = earlier_result(
+            cast(State, request.state or {}), ToolCall(name=raw.name, args=raw.args, id=raw.id)
+        )
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
             return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated read from the run's record")
         log.set_ns("loop_guard", reused_reads=1)
-        raw = raw_tool_call(request)
         return ToolMessage(
             content=f"{saved.result}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}",
             tool_call_id=raw.id,

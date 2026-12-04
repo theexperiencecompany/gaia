@@ -29,8 +29,10 @@ from app.agents.core.background.executor_queue import (
 )
 from app.agents.core.background.executor_runner import (
     RunCut,
+    end_paused_work,
     hold_paused_work,
     run_executor_background,
+    take_over_paused_run,
 )
 from app.agents.core.background.running_registry import stop_stream
 from app.agents.core.background.session import (
@@ -60,7 +62,7 @@ from app.helpers.agent_helpers import (
     background_authorization,
     build_agent_config,
 )
-from app.models.agent_config import AgentConfigurable
+from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.user_models import AuthenticatedUser
@@ -104,6 +106,10 @@ class PausedTodoRun(BaseModel):
     task_id: str
     #: The wake that work answers, whose outcome the continuation delivers.
     woke: LoggedEntry
+    #: The paused run's stream, whose hold on the chat the continuation takes over.
+    paused_stream_id: str
+    #: The run's request id: every slot spends one per-request token ceiling.
+    root_request_id: str | None
 
 
 @dataclass(frozen=True)
@@ -137,6 +143,13 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
     conversation_id = request.conversation_id
     user_id = request.user.user_id
     configurable = await _todo_run_configurable(request, stream_id)
+    if paused is not None:
+        configurable["root_request_id"] = paused.root_request_id
+        if not await take_over_paused_run(
+            conversation_id, user_id, task_id, paused.paused_stream_id
+        ):
+            log.set_ns("tracked_todo", continuation_stopped=True)
+            return None
 
     if not await claim_conversation(conversation_id, build_lock_value(stream_id, task_id)):
         raise ExecutorBusyError(
@@ -170,17 +183,26 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
         name=TODO_EXECUTOR_TASK_NAME,
     )
     if await _wait_for_the_run(conversation_id, stream_id, run_task) is RunCut.PAUSED:
-        await hand_paused_run_to_job(
-            PausedTodoRun(
-                todo_id=request.todo_run.todo_id,
-                user_id=user_id,
-                todo_run=request.todo_run,
-                task=request.task,
-                conversation_id=conversation_id,
-                task_id=task_id,
-                woke=woke,
+        try:
+            await hand_paused_run_to_job(
+                PausedTodoRun(
+                    todo_id=request.todo_run.todo_id,
+                    user_id=user_id,
+                    todo_run=request.todo_run,
+                    task=request.task,
+                    conversation_id=conversation_id,
+                    task_id=task_id,
+                    woke=woke,
+                    paused_stream_id=stream_id,
+                    root_request_id=AgentConfigurableView.model_validate(
+                        configurable
+                    ).root_request_id,
+                )
             )
-        )
+        except Exception as e:
+            # Nothing else would ever continue it: its work ends, and the job's attempt fails.
+            await end_paused_work(conversation_id, user_id, task_id, stream_id)
+            raise TodoRunFailedError("the paused run's continuation could not be queued") from e
         return None
     log_port = runtime_ports().log
     try:

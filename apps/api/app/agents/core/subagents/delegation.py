@@ -10,7 +10,7 @@ Background needs a live conversation (interactive, with a stream). A headless ru
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import time
 from uuid import uuid4
@@ -31,6 +31,7 @@ from app.agents.core.subagents.subagent_runner import (
     SubagentOutcome,
     execute_subagent_stream,
     resume_subagent,
+    thread_messages,
 )
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
@@ -215,12 +216,15 @@ async def _drive(
             subagent_id=delegation.subagent_id,
             error_type=type(e).__name__,
         )
-    return await execute_subagent_stream(
+    outcome = await execute_subagent_stream(
         ctx=resume_subagent(ctx),
         stream_writer=writer,
         integration_metadata=delegation.integration_metadata,
         subagent_id=delegation.subagent_id,
     )
+    # The crashed attempt's calls are on the thread, not in the resumed stream: the call
+    # record is read from the whole thread, so it keeps every call exactly once.
+    return replace(outcome, run_messages=tuple(await thread_messages(ctx)))
 
 
 def _new_stream_id() -> str:

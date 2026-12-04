@@ -287,6 +287,7 @@ def build_run_item(
     configurable: AgentConfigurable,
     identity: RunIdentity,
     workflow_execution_id: str | None = None,
+    paused_stream_id: str | None = None,
 ) -> ExecutorRunItem:
     """Build the one serialized run-context shape the queue and HIL resume store write.
 
@@ -304,6 +305,7 @@ def build_run_item(
         "workflow_execution_id": workflow_execution_id or current_workflow_execution_id(),
         "dispatched_at": identity.dispatched_at.isoformat(),
         "resumes": identity.resumes,
+        "paused_stream_id": paused_stream_id,
     }
 
 

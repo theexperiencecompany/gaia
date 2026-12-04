@@ -1197,6 +1197,7 @@ class TestExecuteWorkflowAsChat:
             "fired": boundaries["accept"].return_value.appended.logged,
             "run": fired.run,
             "trigger_type": "manual",
+            "heal": None,
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
@@ -2753,7 +2754,10 @@ class TestAFireWhoseRunOutlivedItsJob:
             "schedule",
             "exec_1",
             workflow_tasks._RunClosed(
-                "conv_wf", [RecordedCall(tool_name="GMAIL_FETCH")], workflow_tasks.AGENT_RUN_SUMMARY
+                "conv_wf",
+                [RecordedCall(tool_name="GMAIL_FETCH")],
+                workflow_tasks.AGENT_RUN_SUMMARY,
+                healing=False,
             ),
         )
 
@@ -2837,3 +2841,55 @@ async def test_a_fire_whose_run_continues_arms_its_next_occurrence_and_records_n
     assert result == "Workflow wf_morning continues past its time slot"
     rearm.assert_awaited_once_with(scheduler, workflow, "schedule", "wf_morning")
     recorded.assert_not_awaited()
+
+
+async def test_a_heal_that_outlived_its_job_spends_its_attempt_once_it_finishes() -> None:
+    wait = TestAFireWhoseRunOutlivedItsJob._wait().model_copy(
+        update={"heal": workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3)}
+    )
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    with (
+        patch(f"{MODULE}.workflow_scheduler") as scheduler,
+        patch(f"{MODULE}.runtime_ports"),
+        patch(f"{MODULE}.await_outcome", new_callable=AsyncMock),
+        patch(f"{MODULE}._finish_chat_fire", AsyncMock(return_value=[])),
+        patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
+        patch(f"{MODULE}.playbook_repository") as playbooks,
+    ):
+        scheduler.get_task = AsyncMock(return_value=workflow)
+        playbooks.increment_heal_attempts = AsyncMock()
+        await continue_workflow_fire({}, wait)
+
+    closed = recorded.await_args.args[4]
+    assert (closed.summary, closed.healing) == (workflow_tasks.HEAL_RUN_SUMMARY, True)
+    playbooks.increment_heal_attempts.assert_awaited_once_with(
+        "wf_morning", USER_ID, playbook_id="pb-1", revision=3
+    )
+
+
+async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
+    """Regression: the heal check read the display summary, which quiet hours prefix."""
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    fire = workflow_tasks._Fire(
+        workflow=workflow,
+        workflow_id="wf_morning",
+        context={},
+        user=AuthenticatedUser(user_id=USER_ID),
+        execution_id="exec_1",
+        quiet_hours=QuietHoursBypass(reason="the boss replied"),
+    )
+    with (
+        patch(f"{MODULE}._system_run_of", return_value=None),
+        patch(
+            f"{MODULE}._run_workflow",
+            AsyncMock(return_value=("conv_wf", [], workflow_tasks.AGENT_RUN_SUMMARY)),
+        ),
+        patch(f"{MODULE}._rearm_quietly", new_callable=AsyncMock),
+        patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
+        patch(f"{MODULE}.workflow_scheduler"),
+    ):
+        await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
+
+    closed = recorded.await_args.args[4]
+    assert closed.healing is False
+    assert closed.summary.endswith(workflow_tasks.AGENT_RUN_SUMMARY)

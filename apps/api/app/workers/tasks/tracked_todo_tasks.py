@@ -19,6 +19,7 @@ from uuid import uuid4
 from arq import Retry
 from arq.connections import ArqRedis
 
+from app.agents.core.background.executor_runner import end_paused_work
 from app.agents.core.background.todo_run import (
     ExecutorBusyError,
     PausedTodoRun,
@@ -36,7 +37,6 @@ from app.agents.core.background.todo_run_delivery import (
 )
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
-from app.constants.conversation import WORK_NOT_CONTINUED_REPORT
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
@@ -66,7 +66,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
 from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
-from app.models.conversation_log_models import TodoRun, WorkOutcome
+from app.models.conversation_log_models import TodoRun
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -82,7 +82,7 @@ from app.models.trigger_subscription_models import SubscriptionExpiredPayload, T
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
-from app.services.conversation.work_log import WorkReport, logged_decision, record_work_finished
+from app.services.conversation.work_log import logged_decision
 from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.ticket import approval_ticket
@@ -1180,12 +1180,8 @@ async def _defer_continuation(paused: PausedTodoRun, attempt: int, *, reason: st
     """Hand the continuation to a later job, or fail its run loudly past the last backoff step."""
     if attempt >= len(LOCK_DEFER_BACKOFF):
         log.error("tracked_todo.continuation_dropped", todo_id=paused.todo_id, reason=reason)
-        await record_work_finished(
-            paused.conversation_id,
-            paused.user_id,
-            paused.task_id,
-            WorkOutcome.FAILED,
-            WorkReport(WORK_NOT_CONTINUED_REPORT),
+        await end_paused_work(
+            paused.conversation_id, paused.user_id, paused.task_id, paused.paused_stream_id
         )
         return f"continuation_dropped:{paused.todo_id} ({reason})"
     await hand_paused_run_to_job(paused, attempt=attempt + 1, after=LOCK_DEFER_BACKOFF[attempt])

@@ -563,9 +563,9 @@ class TestSearchTodos:
         }
         mock_service.side_effect = lambda query, user_id: by_query[query]
 
-        from app.agents.tools.todo_tool import search_todos
+        from app.agents.tools.todo_tool import SearchTodosResult, search_todos
 
-        result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_todos, SearchTodosResult)(
             config=_make_config(),
             queries=["rent", "passport", "gym"],
         )
@@ -593,9 +593,9 @@ class TestSearchTodos:
         mock_writer_factory.return_value = _writer_mock()
         mock_service.return_value = []
 
-        from app.agents.tools.todo_tool import search_todos
+        from app.agents.tools.todo_tool import SearchTodosResult, search_todos
 
-        result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_todos, SearchTodosResult)(
             config=_make_config(),
             queries=["nonexistent"],
         )
@@ -618,9 +618,9 @@ class TestSearchTodos:
         mock_writer_factory.return_value = _writer_mock()
         mock_service.side_effect = Exception("DB down")
 
-        from app.agents.tools.todo_tool import search_todos
+        from app.agents.tools.todo_tool import SearchTodosResult, search_todos
 
-        result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_todos, SearchTodosResult)(
             config=_make_config(),
             queries=["rent"],
         )
@@ -639,9 +639,9 @@ class TestSearchTodos:
         shared = _make_todo_response(title="Pay rent flat")
         mock_service.return_value = [shared]
 
-        from app.agents.tools.todo_tool import search_todos
+        from app.agents.tools.todo_tool import SearchTodosResult, search_todos
 
-        await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(search_todos, SearchTodosResult)(
             config=_make_config(),
             queries=["rent", "flat"],
         )

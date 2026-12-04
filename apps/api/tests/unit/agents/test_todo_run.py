@@ -255,6 +255,51 @@ class TestARunPastItsTimeSlot:
         )
         seams.finish.assert_not_awaited()
 
+    async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
+        paused = PausedTodoRun(
+            todo_id=REQUEST.todo_run.todo_id,
+            user_id="user-1",
+            todo_run=REQUEST.todo_run,
+            task=REQUEST.task,
+            conversation_id=REQUEST.conversation_id,
+            task_id="task-paused",
+            woke=WOKE,
+            paused_stream_id="s-paused",
+            root_request_id=None,
+        )
+        run, claim = AsyncMock(), AsyncMock(return_value=True)
+        with (
+            patch.object(todo_run, "take_over_paused_run", AsyncMock(return_value=False)),
+            patch.object(todo_run, "claim_conversation", claim),
+            patch.object(todo_run, "run_executor_background", run),
+        ):
+            assert await run_todo_on_executor(replace(REQUEST, continues=paused)) is None
+
+        claim.assert_not_awaited()
+        run.assert_not_awaited()
+        seams.finish.assert_not_awaited()
+
+    async def test_a_hand_off_that_cannot_be_queued_ends_the_work_and_fails_loudly(
+        self, seams: _Seams
+    ) -> None:
+        ended = AsyncMock()
+        with (
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
+            patch.object(
+                todo_run, "run_executor_background", AsyncMock(return_value=RunCut.PAUSED)
+            ),
+            patch.object(
+                todo_run, "hand_paused_run_to_job", AsyncMock(side_effect=ConnectionError("down"))
+            ),
+            patch.object(todo_run, "end_paused_work", ended),
+            pytest.raises(TodoRunFailedError, match="could not be queued"),
+        ):
+            await run_todo_on_executor(REQUEST)
+
+        conversation_id, user_id, task_id, stream_id = ended.await_args.args
+        assert (conversation_id, user_id, task_id) == ("run-conv", "user-1", seams.task_ids[0])
+        assert stream_id
+
     async def test_one_that_paused_itself_is_handed_on(self, seams: _Seams) -> None:
         handed = AsyncMock()
         with (
@@ -280,10 +325,14 @@ class TestARunPastItsTimeSlot:
             conversation_id=REQUEST.conversation_id,
             task_id="task-paused",
             woke=WOKE,
+            paused_stream_id="s-paused",
+            root_request_id="root-1",
         )
         seams.task_ids.append("task-paused")
         run = AsyncMock(return_value=None)
+        take_over = AsyncMock(return_value=True)
         with (
+            patch.object(todo_run, "take_over_paused_run", take_over),
             patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", run),
         ):
@@ -291,8 +340,11 @@ class TestARunPastItsTimeSlot:
                 replace(REQUEST, fresh_thread=True, continues=paused)
             )
 
+        take_over.assert_awaited_once_with("run-conv", "user-1", "task-paused", "s-paused")
         dispatched = run.await_args.kwargs["run"]
         assert (dispatched.task_id, dispatched.resumes) == ("task-paused", True)
+        # Every slot of the run spends one per-request token ceiling.
+        assert run.await_args.kwargs["configurable"]["root_request_id"] == "root-1"
         seams.wake.assert_not_awaited()
         seams.reset.assert_not_awaited()
         assert finished is not None
@@ -705,6 +757,8 @@ async def test_a_first_hand_off_is_due_at_once() -> None:
         conversation_id="run-conv",
         task_id="task-1",
         woke=WOKE,
+        paused_stream_id="s-paused",
+        root_request_id="root-1",
     )
     with (
         patch.object(todo_run, "hold_paused_work", AsyncMock()) as held,
@@ -727,6 +781,8 @@ async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> Non
         conversation_id="run-conv",
         task_id="task-1",
         woke=WOKE,
+        paused_stream_id="s-paused",
+        root_request_id="root-1",
     )
     pool = object()
     with (

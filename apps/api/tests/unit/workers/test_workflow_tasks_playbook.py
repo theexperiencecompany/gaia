@@ -67,7 +67,11 @@ from app.services.conversation.outcome import EntryOutcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.work_log import WorkReport
 from app.services.workflow.conversation_service import build_selected_workflow_data
-from app.services.workflow.execution_service import PlaybookFallbackFailed, PlaybookReplayRefused
+from app.services.workflow.execution_service import (
+    PlaybookFallbackFailed,
+    PlaybookReplayRefused,
+    WorkflowRunContinues,
+)
 from app.services.workflow.notifications import WorkflowRunResult
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.lifecycle import HEAL_STATUSES
@@ -86,6 +90,7 @@ from app.workers.tasks.workflow_tasks import (
     REPLAY_STOPPED_SUMMARY,
     REPLAY_SUMMARY,
     SHORTCUT_DISCARDED_SUMMARY,
+    PendingHeal,
     _fallback_note,
     _in_run_timezone,
     _notify_run_finished,
@@ -166,7 +171,9 @@ def _agent_run(*tool_names: str) -> AsyncMock:
         *,
         execution_id: str,
         replayed: Sequence[RecordedCall] = (),
+        heal: PendingHeal | None = None,
     ) -> tuple[str, list[RecordedCall]]:
+        del heal
         return "conv_1", [*replayed, *(RecordedCall(tool_name=name) for name in tool_names)]
 
     return AsyncMock(side_effect=run)
@@ -578,6 +585,21 @@ def _stopped_replay() -> tuple[str, PlaybookRunResult]:
             trace=[RecordedCall(tool_name="list_events")],
         ),
     )
+
+
+async def test_a_fallback_that_outlives_its_job_continues_and_is_never_recorded_failed() -> None:
+    """A slow fallback hands its wait on: failing it while its run goes on would be a false failure."""
+    workflow = _workflow()
+    harness = _Harness(workflow)
+    harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+    harness.playbook_run = AsyncMock(return_value=_stopped_replay())
+    harness.chat = AsyncMock(side_effect=WorkflowRunContinues("execution continues"))
+
+    with patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify:
+        await _fire(harness)
+
+    harness.complete_execution.assert_not_awaited()
+    notify.assert_not_awaited()
 
 
 async def test_a_fallback_that_raises_still_records_the_replays_calls() -> None:
@@ -2085,7 +2107,16 @@ class TestTheHealRunCarriesTheFireItWasGiven:
             "heal_attempts": 0,
             "llm_calls": 0,
         }
-        assert harness.chat.await_args_list == [_agent_call(harness)]
+        # The heal it is rides with the run, so a run that outlives its job still spends it.
+        assert harness.chat.await_args_list == [
+            call(
+                harness.workflow,
+                AGENT_USER,
+                {},
+                execution_id=harness.execution.execution_id,
+                heal=PendingHeal(playbook_id="pb_1", revision=0),
+            )
+        ]
         assert harness.summary() == HEAL_RUN_SUMMARY
 
 
@@ -2276,6 +2307,7 @@ class TestAnUntrustedReplayHandsOverWithItsRecord:
                 {PLAYBOOK_FALLBACK_CONTEXT_KEY: _fallback_note(result)},
                 execution_id=harness.execution.execution_id,
                 replayed=result.trace,
+                heal=PendingHeal(playbook_id="pb_1", revision=0),
             )
         ]
 

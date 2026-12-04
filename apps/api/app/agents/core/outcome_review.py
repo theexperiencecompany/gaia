@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
-from app.agents.tools.execute.unwrap import unwrap_execute_call
+from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.tools.todo_tools import Todo, open_todos
 from app.constants.agents import (
     OUTCOME_COMPLETE_TOOL,
@@ -319,18 +319,24 @@ class SavedResult(NamedTuple):
     folded: bool
 
 
-def earlier_result(state: State, name: str, args: Mapping[str, object]) -> SavedResult | None:
+def earlier_result(state: State, call: ToolCall) -> SavedResult | None:
     """Return the latest result this run's identical call came back with; None when none did.
 
-    Calls are compared as the tool they really ran, seen through the execute proxy.
+    Calls are compared as the tool they really ran, seen through the execute proxy, and
+    as the connected account they ran as.
     """
     delegation, folded, _ = _state_evidence(state)
-    wanted = (name, call_key(args))
+    wanted = _identity(call)
     for index, work in reversed(list(enumerate(_work_done(delegation, folded)))):
-        ran, ran_args = _effective_call(work.call)
-        if (ran, call_key(ran_args)) == wanted:
+        if _identity(work.call) == wanted:
             return SavedResult(work.result, folded=index < len(folded))
     return None
+
+
+def _identity(call: ToolCall) -> tuple[str, str, str | None]:
+    """Name a call by the tool it really ran, its arguments and the account it ran as."""
+    ran, ran_args = _effective_call(call)
+    return ran, call_key(ran_args), execute_call_note(call["name"], call["args"], "account")
 
 
 def reply_promises_future_work(message: AnyMessage | None) -> bool:

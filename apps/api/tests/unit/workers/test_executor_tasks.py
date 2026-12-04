@@ -1,5 +1,6 @@
 """continue_executor_run: a run paused at its time slot resumes here, or waits its turn, or ends failed."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -7,10 +8,7 @@ import pytest
 
 from app.agents.core.background.executor_runner import RunCut
 from app.constants.cache import EXECUTOR_CONTINUE_BACKOFF
-from app.constants.conversation import WORK_NOT_CONTINUED_REPORT
 from app.models.agent_config import ExecutorRunItem
-from app.models.conversation_log_models import WorkOutcome
-from app.services.conversation.work_log import WorkReport
 from app.workers.tasks import executor_tasks
 from app.workers.tasks.executor_tasks import continue_executor_run
 
@@ -21,7 +19,31 @@ ITEM: ExecutorRunItem = {
     "task_id": "task-1",
     "configurable": {"user_id": "user-1"},
     "resumes": True,
+    "paused_stream_id": "queued_s1",
 }
+
+
+@pytest.fixture(autouse=True)
+def taken_over() -> Iterator[AsyncMock]:
+    """Report the paused run's work still open, its kept lock handed to the continuation."""
+    with patch.object(
+        executor_tasks, "take_over_paused_run", AsyncMock(return_value=True)
+    ) as take_over:
+        yield take_over
+
+
+async def test_work_a_stop_ended_while_paused_is_never_continued(taken_over: AsyncMock) -> None:
+    taken_over.return_value = False
+    with (
+        patch.object(executor_tasks, "prepare_run_from_item", AsyncMock()) as prepare,
+        patch.object(executor_tasks, "run_executor_background", AsyncMock()) as run,
+    ):
+        result = await continue_executor_run({}, "conv-1", ITEM)
+
+    assert result == "continuation_stopped:task-1"
+    taken_over.assert_awaited_once_with("conv-1", "user-1", "task-1", "queued_s1")
+    prepare.assert_not_awaited()
+    run.assert_not_awaited()
 
 
 async def test_a_conversation_it_can_claim_resumes_the_run_here() -> None:
@@ -66,7 +88,7 @@ async def test_a_busy_conversation_retries_the_continuation_later(attempt: int |
     with (
         patch.object(executor_tasks, "prepare_run_from_item", AsyncMock(return_value=None)),
         patch.object(executor_tasks, "queue_continuation", AsyncMock()) as queued,
-        patch.object(executor_tasks, "record_work_finished", AsyncMock()) as finished,
+        patch.object(executor_tasks, "end_paused_work", AsyncMock()) as finished,
     ):
         if attempt is None:
             result = await continue_executor_run({}, "conv-1", ITEM)
@@ -83,16 +105,10 @@ async def test_a_conversation_busy_past_the_last_retry_ends_the_work_failed() ->
     with (
         patch.object(executor_tasks, "prepare_run_from_item", AsyncMock(return_value=None)),
         patch.object(executor_tasks, "queue_continuation", AsyncMock()) as queued,
-        patch.object(executor_tasks, "record_work_finished", AsyncMock()) as finished,
+        patch.object(executor_tasks, "end_paused_work", AsyncMock()) as finished,
     ):
         result = await continue_executor_run({}, "conv-1", ITEM, last)
 
     queued.assert_not_awaited()
-    finished.assert_awaited_once_with(
-        "conv-1",
-        "user-1",
-        "task-1",
-        WorkOutcome.FAILED,
-        WorkReport(WORK_NOT_CONTINUED_REPORT),
-    )
+    finished.assert_awaited_once_with("conv-1", "user-1", "task-1", "queued_s1")
     assert result == "continuation_dropped:task-1"

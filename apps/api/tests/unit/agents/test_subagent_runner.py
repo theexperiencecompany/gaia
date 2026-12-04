@@ -2489,7 +2489,7 @@ class TestTheRunsTurns:
         announced = [m for m in outcome.run_messages if isinstance(m, AIMessage)]
         assert [m.tool_calls[0]["name"] for m in announced] == ["look"]
         assert observe.call_args.kwargs == {"subagent_id": "test", "status": "paused"}
-        assert observe.call_args.args[0] >= 0
+        assert 0 <= observe.call_args.args[0] < 60
 
 
 @pytest.mark.unit
@@ -2530,3 +2530,23 @@ class TestAThreadReadBack:
 
         assert await thread_state(ctx) == {}
         assert await thread_messages(ctx) == []
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAnAnswerPastTheSlot:
+    async def test_a_final_answer_after_the_slot_is_delivered_not_paused(self) -> None:
+        """A run that answers after its slot ended has finished: its answer must not be lost."""
+        answer = ("updates", {"agent": {"messages": [AIMessage(content="all done")]}})
+        graph = _SegmentedGraph(([answer, _reply("all done")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert outcome.paused is False
+
+    async def test_a_finish_after_the_slot_is_delivered_not_paused(self) -> None:
+        graph = _SegmentedGraph(([_turn("finish_task"), _reply("finished")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert outcome.paused is False

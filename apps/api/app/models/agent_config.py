@@ -388,3 +388,5 @@ class ExecutorRunItem(TypedDict, total=False):
     dispatched_at: str
     # True for a continuation: the run resumes its checkpoint instead of starting from task.
     resumes: bool
+    # The paused run's stream, whose hold on the conversation the continuation takes over.
+    paused_stream_id: str | None

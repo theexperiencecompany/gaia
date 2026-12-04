@@ -35,6 +35,7 @@ from app.agents.core.background.executor_channel import (
 from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
+    break_holder_lock,
     build_lock_value,
     build_run_item,
     hold_run_alive,
@@ -70,6 +71,7 @@ from app.constants.cache import (
 )
 from app.constants.conversation import (
     WORK_INTERRUPTED_REPORT,
+    WORK_NOT_CONTINUED_REPORT,
     WORK_STOPPED_BY_GAIA_REPORT,
     WORK_STOPPED_REPORT,
 )
@@ -157,16 +159,56 @@ async def run_executor_background(
     with analytics_context(run_analytics_context(configurable)):
         cut = await _run_executor(run, task, configurable)
     if cut is RunCut.PAUSED and not run.owner_continues:
-        await queue_continuation(
-            run.conversation_id,
-            build_run_item(
-                task=task,
-                configurable=configurable,
-                identity=replace(run.identity, resumes=True),
-                workflow_execution_id=run.workflow_execution_id,
-            ),
+        item = build_run_item(
+            task=task,
+            configurable=configurable,
+            identity=replace(run.identity, resumes=True),
+            workflow_execution_id=run.workflow_execution_id,
+            paused_stream_id=run.stream_id,
         )
+        try:
+            await queue_continuation(run.conversation_id, item)
+        except Exception as e:  # nothing else would ever continue it, so its work ends here
+            log.error(
+                f"{LogTag.AGENT} Paused executor run's continuation could not be queued",
+                conversation_id=run.conversation_id,
+                task_id=run.task_id,
+                error_type=type(e).__name__,
+            )
+            await end_paused_work(
+                run.conversation_id, run.user.user_id, run.task_id or "", run.stream_id
+            )
     return cut
+
+
+async def take_over_paused_run(
+    conversation_id: str, user_id: str, task_id: str, paused_stream_id: str | None
+) -> bool:
+    """Free the lock the paused run kept; return whether its work is still open to continue.
+
+    A Stop, or the chat's deletion, ends the work in the log while the run is paused:
+    then nothing may run for it, and no tool may act after that Stop.
+    """
+    await break_holder_lock(conversation_id, build_lock_value(paused_stream_id, task_id))
+    try:
+        state = await runtime_ports().log.state(conversation_id, user_id)
+    except ConversationNotFoundError:
+        return False
+    return any(work.task_id == task_id for work in state.work)
+
+
+async def end_paused_work(
+    conversation_id: str, user_id: str, task_id: str, paused_stream_id: str | None
+) -> None:
+    """End a paused run's work that no job will continue, and free the lock it kept for one."""
+    await break_holder_lock(conversation_id, build_lock_value(paused_stream_id, task_id))
+    await record_work_finished(
+        conversation_id,
+        user_id,
+        task_id,
+        WorkOutcome.FAILED,
+        WorkReport(WORK_NOT_CONTINUED_REPORT),
+    )
 
 
 async def queue_continuation(conversation_id: str, item: ExecutorRunItem, attempt: int = 0) -> None:
@@ -548,7 +590,11 @@ async def _settle_executor_run(
             run, result_text, result_type, ctx, cut=cut
         )
     finally:
-        await _release_executor_lock(run)
+        if cut is RunCut.PAUSED:
+            # Kept for the continuation, so no other run advances the paused thread meanwhile.
+            teardown_session(run.stream_id)
+        else:
+            await _release_executor_lock(run)
 
     if outcome.decision_waits:
         # Started first, so the log shows this work taken over and only the carry run reports.
