@@ -355,7 +355,8 @@ class TestAuthorizationServerEndpoints:
         assert refreshed is True
         assert client.post.await_args.args[0] == "http://192.168.1.20/token"
 
-    async def _refresh_logging(self, outcome: object) -> list[object]:
+    async def _refresh_warning(self, outcome: object) -> tuple[dict[str, object], str]:
+        """Run a refresh that fails with outcome; return its one warning's fields and full text."""
         store = AsyncMock()
         store.get_refresh_token = AsyncMock(return_value="refresh-tok")
         with (
@@ -373,7 +374,8 @@ class TestAuthorizationServerEndpoints:
                 _discovery_with_endpoints("http://192.168.1.20"),
             )
         assert refreshed is False
-        return warning.call_args_list
+        (logged,) = warning.call_args_list
+        return dict(logged.kwargs), repr(logged)
 
     async def test_a_malformed_refresh_response_logs_its_fields_but_never_its_tokens(
         self,
@@ -386,19 +388,19 @@ class TestAuthorizationServerEndpoints:
             "expires_in": "soon",
         }
 
-        (logged,) = await self._refresh_logging(response)
+        fields, text = await self._refresh_warning(response)
 
-        assert "rt-must-not-leak" not in repr(logged)
-        assert (logged.kwargs["error_type"], logged.kwargs["error"]) == (
+        assert "rt-must-not-leak" not in text
+        assert (fields["error_type"], fields["error"]) == (
             "ValidationError",
             "access_token: Field required; "
             "expires_in: Input should be a valid integer, unable to parse string as an integer",
         )
 
     async def test_any_other_refresh_failure_logs_its_message(self) -> None:
-        (logged,) = await self._refresh_logging(RuntimeError("greenlet_spawn has not been called"))
+        fields, _ = await self._refresh_warning(RuntimeError("greenlet_spawn has not been called"))
 
-        assert (logged.kwargs["error_type"], logged.kwargs["error"]) == (
+        assert (fields["error_type"], fields["error"]) == (
             "RuntimeError",
             "greenlet_spawn has not been called",
         )
