@@ -504,10 +504,12 @@ clean_namespace() {
     || ci_die "Postgres: could not create ${pg_db}"
   echo "Postgres: ${pg_db} created empty"
 
-  flush_redis_stripe "$redis_base" || ci_warn "Redis: flushing DBs from ${redis_base} failed — continuing"
-  drop_mongo_databases "$mongo_prefix" || ci_warn "MongoDB: dropping stale ${mongo_prefix}[_*] failed — continuing"
-  # Fatal, unlike the warnings around it: on the box the collections share one
-  # server with every other lane's, so a listing that failed cleared nothing.
+  # Fatal like the Chroma listing below: a store that was not cleared would start
+  # the suite on the last run's leftovers, which fails as apparent test pollution.
+  flush_redis_stripe "$redis_base" \
+    || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
+  drop_mongo_databases "$mongo_prefix" \
+    || ci_die "MongoDB: could not list or drop stale ${mongo_prefix}[_*] databases in ${MONGO_NAME} — restart it with 'docker restart ${MONGO_NAME}' and re-run"
   reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in '${chroma_suffix}'"
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete

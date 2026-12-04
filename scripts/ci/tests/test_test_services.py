@@ -58,6 +58,9 @@ case "$1" in
   exec)
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
+    # $REC/redis-down and $REC/mongo-down stand in for those servers erroring.
+    [ -f "$REC/redis-down" ] && case "$*" in *redis-cli*) exit 1 ;; esac
+    [ -f "$REC/mongo-down" ] && case "$*" in *mongosh*) exit 1 ;; esac
     exit 0 ;;
 esac
 exit 0
@@ -270,6 +273,22 @@ def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -
     assert proc.returncode != 0
     assert "ChromaDB" in proc.stderr
     assert "no collections" not in proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("marker", "service"),
+    [("redis-down", "Redis"), ("mongo-down", "MongoDB")],
+)
+def test_prepare_fails_when_a_store_cannot_be_cleaned(
+    tmp_path: Path, marker: str, service: str
+) -> None:
+    (tmp_path / marker).touch()
+    env_file = tmp_path / "env"
+    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1", GITHUB_ENV=str(env_file))
+    assert proc.returncode != 0
+    assert service in proc.stderr
+    assert "docker restart" in proc.stderr
+    assert not env_file.exists()
 
 
 def test_reset_warns_but_succeeds_when_chroma_cannot_list(tmp_path: Path) -> None:
