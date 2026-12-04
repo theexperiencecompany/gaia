@@ -37,7 +37,7 @@ const isEmailHref = (href: string) => {
 const displayHref = (href: string) =>
   href.replace(/^(https?:\/\/|mailto:)/, "");
 
-/** A bare URL would stretch its bubble, so it ends in an ellipsis; the span it needs is only for URLs, because a wrapper span makes the rest of the reply read with line breaks around the link. */
+/** A bare URL would stretch its bubble, so its link ends in an ellipsis. */
 const isUnbreakableLabel = (children: ReactNode) =>
   typeof children === "string" &&
   /^(https?:\/\/|mailto:|www\.)\S+$/i.test(children);
@@ -381,6 +381,8 @@ const CustomAnchor = memo(
       target,
     );
 
+    const truncatesLabel = isUnbreakableLabel(children);
+
     return (
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger
@@ -395,7 +397,10 @@ const CustomAnchor = memo(
             ref={elementRef}
             href={href}
             className={cn(
-              "inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 align-bottom text-sm font-medium wrap-anywhere transition-all",
+              "max-w-full cursor-pointer rounded-sm px-1 align-bottom text-sm font-medium transition-all",
+              truncatesLabel
+                ? "inline-block truncate"
+                : "inline-flex items-center gap-1 wrap-anywhere",
               lightBackground ? LIGHT_BUBBLE_LINK : DARK_BUBBLE_LINK,
             )}
             rel="noopener noreferrer"
@@ -409,16 +414,16 @@ const CustomAnchor = memo(
                   width={14}
                   height={14}
                   alt="Favicon"
-                  className={`h-3.5 w-3.5 shrink-0 ${isEmailHref(href) ? "rounded-full" : "rounded-sm"}`}
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isEmailHref(href) ? "rounded-full" : "rounded-sm",
+                    truncatesLabel && "mr-1 inline-block align-[-2px]",
+                  )}
                   src={metadata.favicon}
                   onError={() => handleImageError(metadata.favicon!)}
                 />
               )}
-            {isUnbreakableLabel(children) ? (
-              <span className="min-w-0 truncate">{children}</span>
-            ) : (
-              children
-            )}
+            {children}
           </a>
         </Tooltip.Trigger>
         <Tooltip.Content

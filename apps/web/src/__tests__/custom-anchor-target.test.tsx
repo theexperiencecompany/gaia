@@ -63,37 +63,49 @@ describe("CustomAnchor width", () => {
   const capped = (el: Element | null) =>
     el?.className.split(" ").includes("max-w-full");
 
+  // A flex item is blockified, so an element around the label puts line breaks around the
+  // link when the reply is read (the screen-over-time e2e, copy-paste).
+  const labelIsBareText = (link: Element, label: string) =>
+    link.childNodes.length === 1 &&
+    link.firstChild?.nodeType === Node.TEXT_NODE &&
+    link.textContent === label;
+
   it("ends a bare URL in an ellipsis inside a link no wider than its line", () => {
-    const { getByRole, getByText } = render(
+    const { getByRole } = render(
       <CustomAnchor href={LONG_URL}>{LONG_URL}</CustomAnchor>,
       { wrapper },
     );
     const link = getByRole("link");
 
-    expect(getByText(LONG_URL).className).toContain("truncate");
+    expect(link.className).toContain("truncate");
+    expect(link.className).toContain("inline-block");
     expect(capped(link)).toBe(true);
     expect(capped(link.parentElement)).toBe(true);
+    expect(labelIsBareText(link, LONG_URL)).toBe(true);
   });
 
   it("lets a worded label wrap instead of cutting it off", () => {
-    const { getByText } = render(
+    const { getByRole } = render(
       <CustomAnchor href={LONG_URL}>sign in to Dodo</CustomAnchor>,
       { wrapper },
     );
+    const link = getByRole("link");
 
-    expect(getByText("sign in to Dodo").className).not.toContain("truncate");
+    expect(link.className).not.toContain("truncate");
+    expect(link.className).toContain("wrap-anywhere");
+    expect(labelIsBareText(link, "sign in to Dodo")).toBe(true);
   });
 
   it("wraps a label without spaces that is not a URL, such as Japanese text", () => {
     const label = "ドードーにサインインする";
-    const { getByRole, getByText } = render(
+    const { getByRole } = render(
       <CustomAnchor href={LONG_URL}>{label}</CustomAnchor>,
       { wrapper },
     );
+    const link = getByRole("link");
 
-    expect(getByText(label).className).not.toContain("truncate");
-    expect(getByRole("link").className).toContain("wrap-anywhere");
-    // A span around the text makes a reply read with line breaks around its link (screen-over-time e2e).
-    expect(getByRole("link").querySelector("span")).toBeNull();
+    expect(link.className).not.toContain("truncate");
+    expect(link.className).toContain("wrap-anywhere");
+    expect(labelIsBareText(link, label)).toBe(true);
   });
 });
