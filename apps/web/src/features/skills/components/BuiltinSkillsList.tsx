@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { skillsApi } from "../api/skillsApi";
 import type { BuiltinSkillInfo } from "../api/types";
 import { skillMatchesQuery } from "../utils";
@@ -122,7 +123,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
                   </Chip>
                   <LinkButton
                     variant="accent-soft"
-                    href={`/integrations?id=${encodeURIComponent(group.icon)}`}
+                    href={integrationPagePath(group.icon)}
                     size="sm"
                   >
                     Connect

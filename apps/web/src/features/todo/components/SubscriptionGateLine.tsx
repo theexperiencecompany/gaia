@@ -4,6 +4,7 @@ import type { AuthoredGateView, SystemGateView } from "@shared/api/generated";
 import { useSubscriptionGate } from "@/features/todo/hooks/useSubscriptionGate";
 import { MAIL_TRIGGER_NAMES } from "@/features/workflows/constants/gates";
 import { GateRow } from "@/features/workflows/triggers/components/GateRow";
+import { useTriggerSchemas } from "@/features/workflows/triggers/hooks/useTriggerSchemas";
 
 interface SubscriptionGateLineProps {
   todoId: string;
@@ -24,6 +25,8 @@ export function SubscriptionGateLine({
     subscriptionId,
     gate,
   );
+  const { data: triggerSchemas } = useTriggerSchemas();
+  const source = triggerSchemas?.find(({ slug }) => slug === triggerName)?.name;
 
   return (
     <GateRow
@@ -32,6 +35,7 @@ export function SubscriptionGateLine({
       saved={gate}
       editable={gate.kind === "authored"}
       watchesMail={MAIL_TRIGGER_NAMES.has(triggerName)}
+      source={source}
       onConditionSave={saveCondition}
       onEnabledChange={setEnabled}
     />
