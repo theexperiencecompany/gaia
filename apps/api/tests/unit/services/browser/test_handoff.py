@@ -297,3 +297,30 @@ async def test_a_sign_in_that_saves_its_login_carries_the_note_every_chat_app_sh
     sign_in, payment = shown.cards
     assert sign_in.login_note == BROWSER_LOGIN_SAVED_NOTE
     assert payment.login_note is None
+
+
+async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = AsyncMock(return_value=None)
+    monkeypatch.setattr(handoff, "unwatched_chat", asked)
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    asked.assert_awaited_once_with(_USER, "c1")
+
+
+async def test_a_handoff_in_the_web_chat_gets_no_live_link_on_its_card(shown: _Shown) -> None:
+    browser = await _browser(ConversationSource.WEB)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    assert shown.cards[0].live_view_url is None
+
+
+async def test_a_take_over_names_the_run_that_asked_as_the_one_that_met_the_step(
+    shown: _Shown,
+) -> None:
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    saved = await load_record("c1")
+    assert saved is not None and saved.user_step is not None
+    assert (saved.user_step.url, saved.user_step.met_by) == ("https://accounts.test/login", "run-1")

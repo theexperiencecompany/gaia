@@ -298,6 +298,20 @@ class TestDecideBrowserHandoff:
             (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
         ]
 
+    async def test_a_decision_with_a_note_is_counted_as_carrying_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(handoff_buttons, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CANCEL, USER_ID, "  too slow  "
+        )
+
+        assert captured == [
+            (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=True))
+        ]
+
     async def test_a_done_whose_conversation_is_gone_names_that_conversation(
         self, button_world: _ButtonWorld
     ) -> None:

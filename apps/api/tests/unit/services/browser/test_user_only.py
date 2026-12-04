@@ -104,6 +104,7 @@ def test_a_sign_in_field_is_never_typed_from_a_guess(field: PageElement) -> None
     "ordinary",
     [
         element("City"),
+        element("City").model_copy(update={"ancestry": ("main", "address-row")}),
         _checkbox("Remember me"),
         element("Sign in", tag="button", input_type="submit", form=_SIGN_IN),
         element("Robotics club", tag="a", input_type=""),
@@ -167,7 +168,9 @@ _SECRETS_GIVEN = {"password": BrowserSecret(value="hunter22", site="shop.test")}
     "field",
     [
         _CODE,
+        element("Verification code").model_copy(update={"max_length": 1}),
         element("Verification code").model_copy(update={"max_length": 6}),
+        element("Verification code").model_copy(update={"max_length": 10}),
         element("").model_copy(update={"autocomplete": "one-time-code"}),
         element("Enter OTP").model_copy(update={"inputmode": "numeric"}),
     ],

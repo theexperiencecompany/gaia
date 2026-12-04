@@ -25,6 +25,7 @@ from app.services.browser.cards import (
 )
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
+from app.services.browser.sinks import CardSink
 from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import FakeDriver, live_browser
 
@@ -195,3 +196,43 @@ async def test_a_handoff_card_shows_its_reason_redacted(seams: _Seams) -> None:
         "Type [hidden] yourself",
         HandoffStatus.PENDING.value,
     )
+
+
+@pytest.fixture
+def said(monkeypatch: pytest.MonkeyPatch, seams: _Seams) -> list[str]:
+    """Collect the words every card is shown with, which the notice and chat-app sinks say."""
+    words: list[str] = []
+
+    def stream() -> CardSink:
+        async def show(entry: ToolDataEntry, text: str) -> None:
+            words.append(text)
+            seams.write({"tool_data": entry})
+
+        return show
+
+    monkeypatch.setattr(cards, "stream_sink", stream)
+    return words
+
+
+async def test_a_handoff_card_says_its_redacted_reason(seams: _Seams, said: list[str]) -> None:
+    handoff = BrowserHandoffSnapshot(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        reason=f"Type {_SECRET} yourself",
+        status=HandoffStatus.PENDING,
+    )
+    await show_handoff(_browser(), handoff)
+    assert said == ["Type [hidden] yourself"]
+
+
+async def test_a_session_card_says_its_redacted_task(seams: _Seams, said: list[str]) -> None:
+    await show_session(_browser(), f"Log in with {_SECRET}")
+    assert said == ["Log in with [hidden]"]
+
+
+async def test_a_step_card_says_its_redacted_goal(seams: _Seams, said: list[str]) -> None:
+    browser = _browser()
+    _step(browser, f"Typed {_SECRET}")
+    await _flush(browser)
+    assert said == ["Typed [hidden]"]

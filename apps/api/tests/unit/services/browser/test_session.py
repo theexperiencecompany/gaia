@@ -231,10 +231,35 @@ async def test_a_saved_login_the_site_asks_to_sign_in_over_again_is_not_overwrit
     session = await session_mod.open_host_session(
         host_url=_HOST, user_id="u1", start_url="https://foo.example.com/x"
     )
+    assert session.seeded_domains == {"foo.example.com"}
     session.forget_login("https://foo.example.com/login")
+    assert session.seeded_domains == set()
     await session_mod.release_host_session(session, "u1")
 
     fakes.save_storage_state.assert_not_awaited()
+
+
+async def test_a_session_opened_with_no_saved_login_is_seeded_for_no_site(
+    monkeypatch: pytest.MonkeyPatch,
+    host_client: FakeHostClient,
+) -> None:
+    _make_session_fakes(monkeypatch)
+    session = await session_mod.open_host_session(
+        host_url=_HOST, user_id="u1", start_url="https://foo.example.com/x"
+    )
+    assert session.seeded_domains == set()
+
+
+@pytest.mark.parametrize(
+    ("chrome", "expected"),
+    [("http://chrome-host", "http://chrome-host"), ("", "http://primary-host")],
+)
+def test_chrome_runs_on_its_own_host_when_one_is_set_else_on_the_primary(
+    monkeypatch: pytest.MonkeyPatch, chrome: str, expected: str
+) -> None:
+    monkeypatch.setattr(session_mod.settings, "BROWSER_CHROME_HOST_URL", chrome)
+    monkeypatch.setattr(session_mod.settings, "BROWSER_HOST_URL", "http://primary-host")
+    assert session_mod.chrome_host_url() == expected
 
 
 async def test_a_run_whose_login_takeover_completed_saves_its_state(

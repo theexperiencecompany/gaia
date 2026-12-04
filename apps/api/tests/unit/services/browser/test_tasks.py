@@ -244,12 +244,15 @@ async def test_a_site_whose_newest_user_step_was_left_waiting_holds_unattended_r
         )
     )
     monkeypatch.setattr(tasks.browser_task_repository, "latest_handoff_on", latest)
-    monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=login_saved_at))
+    saved_on = AsyncMock(return_value=login_saved_at)
+    monkeypatch.setattr(tasks, "last_login_saved_on", saved_on)
 
     site = await site_waiting_on_user("u1", "https://admin.shopify.com/orders", "run-2")
 
     assert site == ("shopify.com" if held else None)
     latest.assert_awaited_once_with("u1", "shopify.com")
+    if end is BrowserEnd.PAUSED:
+        saved_on.assert_awaited_once_with("u1", "shopify.com")
 
 
 @pytest.mark.unit
