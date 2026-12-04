@@ -11,6 +11,7 @@ import { toneVariants } from "@/components/shared/tone";
 import { BrowserStatusChip } from "@/features/browser/components/BrowserStatusChip";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import {
+  emittedAtMs,
   selectLaterRunPhase,
   useBrowserCardRegistry,
 } from "@/features/browser/stores/browserCardRegistryStore";
@@ -35,10 +36,15 @@ const accordionStyles = accordionVariants({ density: "compact" });
 
 interface BrowserTaskSectionProps {
   data: BrowserTaskSnapshot[];
+  /** When the server emitted this card: which of two cards on one browser is later. */
+  emittedAt: string | null | undefined;
 }
 
 /** Everything the card derives from its snapshots — folded once per render. */
-function useBrowserTaskState(snapshots: BrowserTaskSnapshot[]) {
+function useBrowserTaskState(
+  snapshots: BrowserTaskSnapshot[],
+  emittedAt: string | null | undefined,
+) {
   const folded = useMemo(() => foldBrowserTask(snapshots), [snapshots]);
   const { cardId, session, steps, result } = folded;
   const ownPhase = useMemo(() => browserCardPhase(folded), [folded]);
@@ -49,8 +55,12 @@ function useBrowserTaskState(snapshots: BrowserTaskSnapshot[]) {
   const publish = useBrowserCardRegistry((state) => state.publish);
   const withdraw = useBrowserCardRegistry((state) => state.withdraw);
   useEffect(() => {
-    publish(instanceKey, folded.sessionIds, ownPhase);
-  }, [publish, instanceKey, folded.sessionIds, ownPhase]);
+    publish(instanceKey, {
+      emittedAt: emittedAtMs(emittedAt),
+      sessionIds: folded.sessionIds,
+      phase: ownPhase,
+    });
+  }, [publish, instanceKey, emittedAt, folded.sessionIds, ownPhase]);
   useEffect(() => () => withdraw(instanceKey), [withdraw, instanceKey]);
   const laterPhase = useBrowserCardRegistry((state) =>
     selectLaterRunPhase(state, instanceKey),
@@ -188,8 +198,11 @@ function ResultFooter({ result }: { result: BrowserResultSnapshot }) {
   );
 }
 
-export default function BrowserTaskSection({ data }: BrowserTaskSectionProps) {
-  const task = useBrowserTaskState(data);
+export default function BrowserTaskSection({
+  data,
+  emittedAt,
+}: BrowserTaskSectionProps) {
+  const task = useBrowserTaskState(data, emittedAt);
   const { session, steps, pendingHandoff, result, phase, live } = task;
   const { surface, closePanel } = useBrowserSidePanel(task);
 

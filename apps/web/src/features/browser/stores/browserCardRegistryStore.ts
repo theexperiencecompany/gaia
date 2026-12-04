@@ -3,47 +3,39 @@ import { devtools } from "zustand/middleware";
 import type { BrowserCardPhase } from "../types";
 
 /**
- * One entry per mounted browser card: the browser sessions its run touched and
- * the status it reports. A later run that picks up a browser an earlier run left
- * waiting on the user reports the same session, so the older card can show the
- * newest status instead of a "waiting on you" that no longer holds.
+ * One entry per mounted browser card: the browser sessions its run touched, when
+ * the card was emitted and the status it reports. A later run that picks up a
+ * browser an earlier run left waiting on the user reports the same session, so
+ * the older card can show the newest status instead of a "waiting on you" that
+ * no longer holds. Which run is later comes from the cards' own timestamps, never
+ * from mount order, which a history reload or a virtualized list scrambles.
  */
 interface BrowserCardEntry {
-  /** Claim order: a card keeps its place for as long as it stays mounted. */
-  seq: number;
+  /** When the card was emitted, in epoch ms; 0 for a card with no timestamp. */
+  emittedAt: number;
   sessionIds: readonly string[];
   phase: BrowserCardPhase;
 }
 
 interface BrowserCardRegistryState {
-  nextSeq: number;
   entries: Record<string, BrowserCardEntry>;
-  publish: (
-    key: string,
-    sessionIds: readonly string[],
-    phase: BrowserCardPhase,
-  ) => void;
+  publish: (key: string, entry: BrowserCardEntry) => void;
   withdraw: (key: string) => void;
+}
+
+/** A card's emission time in epoch ms; a missing or unreadable stamp sorts oldest. */
+export function emittedAtMs(timestamp: string | null | undefined): number {
+  const ms = timestamp ? Date.parse(timestamp) : Number.NaN;
+  return Number.isNaN(ms) ? 0 : ms;
 }
 
 export const useBrowserCardRegistry = create<BrowserCardRegistryState>()(
   devtools(
     (set) => ({
-      nextSeq: 0,
       entries: {},
-      publish: (key, sessionIds, phase) =>
+      publish: (key, entry) =>
         set(
-          (state) => ({
-            nextSeq: state.entries[key] ? state.nextSeq : state.nextSeq + 1,
-            entries: {
-              ...state.entries,
-              [key]: {
-                seq: state.entries[key]?.seq ?? state.nextSeq,
-                sessionIds,
-                phase,
-              },
-            },
-          }),
+          (state) => ({ entries: { ...state.entries, [key]: entry } }),
           false,
           "browserCardRegistry/publish",
         ),
@@ -61,7 +53,7 @@ export const useBrowserCardRegistry = create<BrowserCardRegistryState>()(
   ),
 );
 
-/** The phase of the newest later card on any of these sessions, or null when this card is the newest. */
+/** The phase of the newest card emitted after this one on any of its sessions, or null when this card is the newest. */
 export function selectLaterRunPhase(
   state: BrowserCardRegistryState,
   key: string,
@@ -70,9 +62,9 @@ export function selectLaterRunPhase(
   if (!own) return null;
   let later: BrowserCardEntry | null = null;
   for (const [otherKey, entry] of Object.entries(state.entries)) {
-    if (otherKey === key || entry.seq < own.seq) continue;
+    if (otherKey === key || entry.emittedAt <= own.emittedAt) continue;
     if (!entry.sessionIds.some((id) => own.sessionIds.includes(id))) continue;
-    if (!later || entry.seq > later.seq) later = entry;
+    if (!later || entry.emittedAt > later.emittedAt) later = entry;
   }
   return later?.phase ?? null;
 }

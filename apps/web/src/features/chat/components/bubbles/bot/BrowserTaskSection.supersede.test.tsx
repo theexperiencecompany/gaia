@@ -50,12 +50,28 @@ const laterRun = [
   },
 ] as BrowserTaskSnapshot[];
 
+const EARLIER = "2026-12-05T10:00:00Z";
+const LATER = "2026-12-05T10:05:00Z";
+
 describe("a browser waiting on the user, picked up by a later run", () => {
   it("shows the older card the newest status and drops its stale prompt", () => {
     render(
       <>
-        <BrowserTaskSection data={waitingRun} />
-        <BrowserTaskSection data={laterRun} />
+        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
+        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+      </>,
+    );
+
+    expect(screen.queryByText("Action needed")).toBeNull();
+    expect(screen.queryByText("handoff-prompt")).toBeNull();
+    expect(screen.getAllByText("Working")).toHaveLength(2);
+  });
+
+  it("decides by emission time, not mount order, when the older card mounts last", () => {
+    render(
+      <>
+        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
       </>,
     );
 
@@ -65,7 +81,7 @@ describe("a browser waiting on the user, picked up by a later run", () => {
   });
 
   it("keeps a lone waiting card waiting", () => {
-    render(<BrowserTaskSection data={waitingRun} />);
+    render(<BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />);
 
     expect(screen.getByText("Action needed")).toBeTruthy();
     expect(screen.getByText("handoff-prompt")).toBeTruthy();
