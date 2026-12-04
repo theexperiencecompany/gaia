@@ -13,13 +13,11 @@ from collections.abc import Awaitable, Callable
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, ToolMessage
 
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser_native import BROWSER_TOOLS
 from app.constants.llm import STOP_ANSWER_METADATA_KEY
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import current_run_config
 from app.services.browser.native.run_stop import stop_run
-
-_BROWSER_TOOLS = frozenset(tool.value for tool in NativeBrowserTool)
 
 
 class BrowserStopMiddleware(AgentMiddleware):
@@ -33,7 +31,7 @@ class BrowserStopMiddleware(AgentMiddleware):
         run = read_agent_configurable(current_run_config())
         conversation_id, stream_id = run.conversation_id, run.stream_id
         drove = any(
-            isinstance(message, ToolMessage) and message.name in _BROWSER_TOOLS
+            isinstance(message, ToolMessage) and message.name in BROWSER_TOOLS
             for message in request.messages
         )
         if conversation_id and stream_id and drove:

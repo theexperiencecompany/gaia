@@ -35,6 +35,8 @@ ALWAYS_ASKED_KINDS: frozenset[IrreversibleKind] = frozenset(
 )
 
 
+#: Every browser tool: a thread holding one of their results drove a browser.
+BROWSER_TOOLS: frozenset[str] = frozenset(NativeBrowserTool)
 #: The tools whose result ends in the page's snapshot; only the newest stays in the model's context.
 SNAPSHOT_TOOLS: frozenset[str] = frozenset(
     {

@@ -15,6 +15,7 @@ from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
 from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
@@ -256,9 +257,14 @@ def create_executor_middleware(
             compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
         ),
     )
-    # Outermost tool-call wrapper: it rewrites the thread only after every other
+    # Outermost tool-call wrappers: they rewrite the thread only after every other
     # middleware (HIL, compaction, the loop guard) has handled the raw result.
-    return [BrowserSnapshotMiddleware(), BrowserStopMiddleware(), *stack]
+    return [
+        BrowserSnapshotMiddleware(),
+        BrowserSessionToolsMiddleware(),
+        BrowserStopMiddleware(),
+        *stack,
+    ]
 
 
 def create_comms_middleware(

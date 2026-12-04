@@ -1,4 +1,4 @@
-"""A browser result retires the older page snapshots in the thread itself, and its first page binds the session tools."""
+"""A browser result retires the older page snapshots in the thread itself; browser_open's first page binds the session tools."""
 
 from __future__ import annotations
 
@@ -18,7 +18,12 @@ from langgraph.types import Command
 import pytest
 
 from app.agents.middleware import BigtoolToolRuntime
-from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware, retired_snapshots
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_snapshots import (
+    BrowserSnapshotMiddleware,
+    ToolCallHandler,
+    retired_snapshots,
+)
 from app.constants.browser_native import (
     BROWSER_SESSION_TOOLS,
     SNAPSHOT_COLLAPSED_STUB,
@@ -39,6 +44,15 @@ def _result(content: str, name: str = NativeBrowserTool.ACT, n: int = 0) -> Tool
     return ToolMessage(content=content, name=name, tool_call_id=f"call-{n}", id=f"result-{n}")
 
 
+async def _stack(request: ToolCallRequest, handler: ToolCallHandler) -> ToolMessage | Command[str]:
+    """Run a result through the two browser middlewares as the executor stack orders them."""
+
+    async def bound(inner: ToolCallRequest) -> ToolMessage | Command[str]:
+        return await BrowserSessionToolsMiddleware().awrap_tool_call(inner, handler)
+
+    return await BrowserSnapshotMiddleware().awrap_tool_call(request, bound)
+
+
 async def _call(
     result: ToolMessage, thread: list[AnyMessage], selected: list[str] | None = None
 ) -> ToolMessage | Command[str]:
@@ -51,7 +65,7 @@ async def _call(
         state={"messages": thread, "selected_tool_ids": selected or []},
         runtime=BigtoolToolRuntime.from_graph_context({"configurable": {}}),
     )
-    return await BrowserSnapshotMiddleware().awrap_tool_call(request, handler)
+    return await _stack(request, handler)
 
 
 def _update(answer: ToolMessage | Command[str]) -> dict[str, object]:
@@ -127,6 +141,7 @@ class TestBrowserResult:
         first = _update(await _call(opened, []))
         again = _update(await _call(opened, [], selected=list(first["selected_tool_ids"])))  # type: ignore[call-overload]  # a list of tool ids
 
+        assert [m.content for m in first["messages"]] == [opened.content]  # type: ignore[attr-defined]  # the update's messages list
         assert first["selected_tool_ids"] == [tool.value for tool in BROWSER_SESSION_TOOLS]
         assert NativeBrowserTool.OPEN not in first["selected_tool_ids"]  # type: ignore[operator]  # a list of tool ids
         assert "selected_tool_ids" not in again
@@ -157,7 +172,7 @@ def _thread_graph() -> StateGraph:
             state=state,
             runtime=BigtoolToolRuntime.from_graph_context({"configurable": {}}),
         )
-        answer = await BrowserSnapshotMiddleware().awrap_tool_call(request, handler)
+        answer = await _stack(request, handler)
         assert isinstance(answer, Command)
         return answer
 
