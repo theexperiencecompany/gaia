@@ -256,6 +256,10 @@ COMPLETION_PROMISE_MARKERS: tuple[str, ...] = (
     "in the background",
 )
 
+#: The most failing fields an invalid-arguments error names, and the longest line it writes for one.
+INVALID_ARGUMENTS_MAX_FIELDS = 10
+INVALID_ARGUMENTS_MAX_LINE_CHARS = 200
+
 # Per-tool-call timeout: a hung integration call previously hung the entire run
 # forever (no timeout existed at any dispatch layer). Orchestration tools that
 # legitimately run for minutes are exempt — they own their lifecycle management.
