@@ -28,7 +28,7 @@ export const AccountOutcome = {
   ALREADY_CONNECTED: "already_connected",
 } as const;
 
-export const INTEGRATIONS_PATH = "/integrations";
+const INTEGRATIONS_PATH = "/integrations";
 
 /** The integrations page with one integration's sidebar open; refresh refetches a list that may not hold it yet. */
 export const integrationPagePath = (
