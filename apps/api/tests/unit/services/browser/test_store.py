@@ -2,27 +2,44 @@ import time
 
 import fakeredis.aioredis
 import pytest
+from redis.asyncio.client import Pipeline
+from redis.exceptions import WatchError
 
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
     BROWSER_IDLE_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
+    BROWSER_USER_PREFIX,
+    HandoffDecision,
     HandoffMode,
     SensitiveCategory,
 )
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
-from app.services.browser.registry import SessionRegistryEntry, get_session_entry, session_owner
+from app.services.browser.registry import (
+    SessionRegistryEntry,
+    get_handoff_entry,
+    get_session_entry,
+    handoff_key,
+    session_owner,
+)
 from app.services.browser.store import (
     PendingHandoff,
     load_record,
     save_record,
     take_record,
+    user_records,
 )
 from tests.unit.services.browser.conftest import record
 
 _KEY = f"{BROWSER_RECORD_PREFIX}c1"
+_HANDOFF = PendingHandoff(
+    handoff_id="s1~h",
+    category=SensitiveCategory.CREDENTIALS,
+    mode=HandoffMode.TAKE_OVER,
+    url="https://shop.test/login",
+)
 
 
 async def test_a_saved_record_loads_back_as_the_next_generation(
@@ -102,6 +119,97 @@ async def test_a_save_after_the_browser_was_released_is_refused(
     with pytest.raises(BrowserRecordStale):
         await save_record("c1", saved)
     assert await load_record("c1") is None
+
+
+def test_settling_with_no_handoff_waiting_is_refused_naming_why() -> None:
+    with pytest.raises(ValueError, match=r"^No hand-off waits on the user to settle\.$"):
+        record().settle_handoff(HandoffDecision.CONTINUE)
+
+
+def test_a_browsers_last_use_is_its_deadline_less_its_window() -> None:
+    idle = record()
+    idle.deadline = 10_000.0
+    waiting = record().model_copy(update={"awaiting_user": True, "deadline": 10_000.0})
+
+    assert idle.last_used() == 10_000.0 - BROWSER_IDLE_SECONDS
+    assert waiting.last_used() == 10_000.0 - BROWSER_AWAIT_USER_SECONDS
+
+
+async def test_a_stale_save_names_the_conversation_it_was_refused_for(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    saved = record()
+    await save_record("c1", saved)
+    await take_record("c1")
+
+    with pytest.raises(BrowserRecordStale) as refused:
+        await save_record("c1", saved)
+
+    assert refused.value.conversation_id == "c1"
+
+
+async def test_a_write_that_races_the_commit_is_stale_for_its_conversation(
+    fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def raced(self: Pipeline, raise_on_error: bool = True) -> list[object]:
+        raise WatchError("a watched key changed")
+
+    monkeypatch.setattr(Pipeline, "execute", raced)
+
+    with pytest.raises(BrowserRecordStale) as refused:
+        await save_record("c1", record())
+
+    assert refused.value.conversation_id == "c1"
+
+
+async def test_a_save_lists_the_conversation_under_its_user_for_as_long_as_the_record(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("c1", record(user_id="u7"))
+
+    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u7") == {"c1"}
+    assert await fake_redis.ttl(f"{BROWSER_USER_PREFIX}u7") == await fake_redis.ttl(_KEY)
+
+
+async def test_a_waiting_handoff_is_found_by_its_id_until_the_record_goes(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    saved = record("s9", "u7")
+    saved.handoff = _HANDOFF
+    await save_record("c1", saved)
+
+    assert await get_handoff_entry("s1~h") == SessionRegistryEntry(
+        owner="u7", conversation_id="c1", live_ws="ws://host/live/s9"
+    )
+    assert await fake_redis.ttl(handoff_key("s1~h")) == await fake_redis.ttl(_KEY)
+
+    await take_record("c1")
+
+    assert await get_handoff_entry("s1~h") is None
+    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u7") == set()
+
+
+async def test_a_users_records_are_their_live_browsers_by_conversation(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("c1", record("s1", "u1"))
+    await save_record("c2", record("s2", "u1"))
+    await save_record("c3", record("s3", "u2"))
+
+    mine = await user_records("u1")
+
+    assert {cid: found.host.session_id for cid, found in mine.items()} == {"c1": "s1", "c2": "s2"}
+
+
+async def test_a_users_records_forget_the_conversation_whose_record_lapsed(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("c1", record("s1", "u1"))
+    await save_record("c2", record("s2", "u1"))
+    await fake_redis.delete(f"{BROWSER_RECORD_PREFIX}c2")
+
+    assert list(await user_records("u1")) == ["c1"]
+    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u1") == {"c1"}
 
 
 async def test_the_session_registry_entry_lives_and_goes_with_the_record(

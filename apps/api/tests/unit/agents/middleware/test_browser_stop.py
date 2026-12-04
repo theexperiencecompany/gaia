@@ -19,7 +19,10 @@ _MODEL_SAID = "Let me try example.com instead."
 
 
 async def _ask(
-    monkeypatch: pytest.MonkeyPatch, thread: list[AnyMessage], stop: str | None
+    monkeypatch: pytest.MonkeyPatch,
+    thread: list[AnyMessage],
+    stop: str | None,
+    configurable: dict[str, str] | None = None,
 ) -> tuple[ModelResponse, list[tuple[str, str]]]:
     asked: list[tuple[str, str]] = []
 
@@ -27,13 +30,19 @@ async def _ask(
         asked.append((conversation_id, stream_id))
         return stop
 
-    async def model(_: ModelRequest) -> ModelResponse:
+    request = ModelRequest(model=cast(Any, None), messages=thread)
+
+    async def model(received: ModelRequest) -> ModelResponse:
+        assert received is request
         return ModelResponse(result=[AIMessage(content=_MODEL_SAID)])
 
-    config = RunnableConfig(configurable={"conversation_id": "c1", "stream_id": "run-1"})
+    config = RunnableConfig(
+        configurable=configurable
+        if configurable is not None
+        else {"conversation_id": "c1", "stream_id": "run-1"}
+    )
     monkeypatch.setattr(browser_stop, "stop_run", stop_run)
     monkeypatch.setattr(browser_stop, "current_run_config", lambda: config)
-    request = ModelRequest(model=cast(Any, None), messages=thread)
     return await BrowserStopMiddleware().awrap_model_call(request, model), asked
 
 
@@ -66,6 +75,20 @@ async def test_a_thread_that_drove_no_browser_is_never_checked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     response, asked = await _ask(monkeypatch, [HumanMessage(content="hi")], _STOP)
+
+    assert response.result[0].content == _MODEL_SAID
+    assert asked == []
+
+
+@pytest.mark.parametrize(
+    "configurable",
+    [{"conversation_id": "c1"}, {"stream_id": "run-1"}, {}],
+    ids=["no stream", "no conversation", "neither"],
+)
+async def test_a_run_missing_its_conversation_or_stream_is_never_checked(
+    monkeypatch: pytest.MonkeyPatch, configurable: dict[str, str]
+) -> None:
+    response, asked = await _ask(monkeypatch, _drove(), _STOP, configurable)
 
     assert response.result[0].content == _MODEL_SAID
     assert asked == []

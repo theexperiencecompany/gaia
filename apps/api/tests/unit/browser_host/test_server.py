@@ -46,6 +46,7 @@ class _HostStub:
             )
         )
         self.dispose_context = AsyncMock(return_value={"cookies": [], "origins": []})
+        self.read_storage_state = AsyncMock(return_value={"cookies": [{"name": "sid"}]})
         self.session_info = AsyncMock(return_value=_INFO)
         self.healthz = AsyncMock(
             return_value=HealthResponse(ok=True, sessions=0, engine_up=True, cdp_responsive=True)
@@ -141,6 +142,18 @@ def test_a_dispose_returns_the_state_to_save(client: TestClient, host: _HostStub
 
     assert resp.json() == {"storage_state": {"cookies": [], "origins": []}}
     host.dispose_context.assert_awaited_once_with("abc")
+
+
+def test_the_storage_state_of_an_open_session_is_read_without_disposing_it(
+    client: TestClient, host: _HostStub
+) -> None:
+    with patch("shared.py.wide_events._loguru") as loguru:
+        resp = client.get("/sessions/abc/storage-state")
+
+    assert resp.json() == {"storage_state": {"cookies": [{"name": "sid"}]}}
+    host.read_storage_state.assert_awaited_once_with("abc")
+    host.dispose_context.assert_not_awaited()
+    assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "read_storage_state"}
 
 
 def test_info_returns_the_page(client: TestClient, host: _HostStub) -> None:

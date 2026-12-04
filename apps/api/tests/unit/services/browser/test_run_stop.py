@@ -12,6 +12,7 @@ from app.services.browser import run_stop
 from app.services.browser.ending import Ending
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import BrowserRun, load_record, save_record
+from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import record
 
 pytestmark = pytest.mark.unit
@@ -26,7 +27,14 @@ def ended(
 ) -> list[Ending]:
     endings: list[Ending] = []
 
+    async def shown(entry: ToolDataEntry, words: str) -> None:
+        raise AssertionError("the stop only hands the sink on")
+
+    monkeypatch.setattr(run_stop, "stream_sink", lambda: shown)
+
     async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
+        assert conversation_id == "c1"
+        assert show is shown
         endings.append(ending)
         return True
 
@@ -87,3 +95,26 @@ async def test_another_runs_stop_does_not_end_this_one(ended: list[Ending]) -> N
 
 async def test_no_browser_means_no_stop(ended: list[Ending]) -> None:
     assert await run_stop.stop_run("c1", _RUN) is None
+
+
+def test_the_out_of_time_status_names_the_minutes_the_last_steps_and_the_task() -> None:
+    browser = record()
+    browser.run = BrowserRun(stream_id=_RUN, started_at=100.0)
+    browser.frames = [
+        BrowserTaskFrame(url="1.jpg", caption="Opened shop.test"),
+        BrowserTaskFrame(url="2.jpg", caption="Opened shop.test"),
+        BrowserTaskFrame(url="3.jpg", caption="Typed Ada"),
+        BrowserTaskFrame(url="4.jpg"),
+    ]
+
+    assert run_stop._out_of_time_status(browser, 100.0 + 12 * 60 + 20) == (
+        "I stopped after 12 minutes in the browser on Buy the cart. "
+        "Done: Opened shop.test; Typed Ada. Not done: Buy the cart is not finished."
+    )
+
+
+def test_the_out_of_time_status_says_nothing_was_done_when_no_step_was_captioned() -> None:
+    browser = record()
+    browser.run = BrowserRun(stream_id=_RUN, started_at=0.0)
+
+    assert "Done: nothing yet." in run_stop._out_of_time_status(browser, 60.0)

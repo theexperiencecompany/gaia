@@ -53,18 +53,24 @@ async def _stack(request: ToolCallRequest, handler: ToolCallHandler) -> ToolMess
     return await BrowserSnapshotMiddleware().awrap_tool_call(request, bound)
 
 
-async def _call(
-    result: ToolMessage, thread: list[AnyMessage], selected: list[str] | None = None
-) -> ToolMessage | Command[str]:
-    async def handler(_: ToolCallRequest) -> ToolMessage:
-        return result
-
-    request = ToolCallRequest(
-        tool_call={"id": result.tool_call_id, "name": str(result.name), "args": {}},
+def _request(state: dict[str, object] | None) -> ToolCallRequest:
+    return ToolCallRequest(
+        tool_call={"id": "call-0", "name": BrowserTool.ACT, "args": {}},
         tool=None,
-        state={"messages": thread, "selected_tool_ids": selected or []},
+        state=state,
         runtime=BigtoolToolRuntime.from_graph_context({"configurable": {}}),
     )
+
+
+async def _call(
+    result: ToolMessage | Command[str],
+    thread: list[AnyMessage],
+    selected: list[str] | None = None,
+) -> ToolMessage | Command[str]:
+    async def handler(_: ToolCallRequest) -> ToolMessage | Command[str]:
+        return result
+
+    request = _request({"messages": thread, "selected_tool_ids": selected or []})
     return await _stack(request, handler)
 
 
@@ -143,6 +149,51 @@ class TestBrowserResult:
         assert first["selected_tool_ids"] == [tool.value for tool in BROWSER_SESSION_TOOLS]
         assert BrowserTool.OPEN not in first["selected_tool_ids"]  # type: ignore[operator]  # a list of tool ids
         assert "selected_tool_ids" not in again
+
+    async def test_a_result_an_inner_middleware_wrapped_keeps_its_update_beside_the_retired_pages(
+        self,
+    ) -> None:
+        thread: list[AnyMessage] = [_result(f"Clicked\n{_page('[2] Cart')}", n=1)]
+        opened = _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN, n=2)
+        wrapped = Command(update={"messages": [opened], "selected_tool_ids": ["browser_act"]})
+
+        update = _update(await _call(wrapped, thread))
+
+        assert [m.content for m in update["messages"]] == [  # type: ignore[attr-defined]  # the update's messages list
+            f"Clicked\n{SNAPSHOT_COLLAPSED_STUB}",
+            opened.content,
+        ]
+        assert update["selected_tool_ids"] == ["browser_act"]
+
+    async def test_a_browser_page_with_no_graph_state_is_refused_naming_why(self) -> None:
+        opened = _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN)
+
+        async def handler(_: ToolCallRequest) -> ToolMessage:
+            return opened
+
+        with pytest.raises(ValueError, match=r"^A browser tool ran with no graph state to retire"):
+            await BrowserSnapshotMiddleware().awrap_tool_call(_request(None), handler)
+
+    async def test_the_session_tools_middleware_hands_its_own_request_to_the_tool(self) -> None:
+        request = _request({"messages": [], "selected_tool_ids": []})
+        seen: list[ToolCallRequest] = []
+
+        async def handler(received: ToolCallRequest) -> ToolMessage:
+            seen.append(received)
+            return _result("Read: $8", BrowserTool.READ)
+
+        await BrowserSessionToolsMiddleware().awrap_tool_call(request, handler)
+
+        assert seen == [request]
+
+    async def test_an_open_page_with_no_graph_state_is_refused_naming_why(self) -> None:
+        opened = _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN)
+
+        async def handler(_: ToolCallRequest) -> ToolMessage:
+            return opened
+
+        with pytest.raises(ValueError, match=r"^browser_open ran with no graph state to bind"):
+            await BrowserSessionToolsMiddleware().awrap_tool_call(_request(None), handler)
 
     async def test_an_open_that_returned_no_page_binds_nothing(self) -> None:
         refused = _result("I can't open http://localhost: not a public site.", BrowserTool.OPEN)

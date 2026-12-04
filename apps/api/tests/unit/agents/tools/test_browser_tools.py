@@ -33,6 +33,7 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.sinks import CardSink
 from app.services.browser.steps import BrowserStep, Click, Navigate, Scroll, StepKind
 from app.services.browser.store import load_record
+from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import (
     FakeDriver,
     browser_owner,
@@ -142,9 +143,15 @@ def service(
         mine(browser)
         seen.sessions_shown.append(task)
 
+    async def streamed(entry: ToolDataEntry, words: str) -> None:
+        raise AssertionError("the tool only hands the sink on")
+
     async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
+        assert show is streamed
         seen.ended.append((conversation_id, ending))
         return True
+
+    monkeypatch.setattr(tools, "stream_sink", lambda: streamed)
 
     for name, seam in {
         "open_browser": open_browser,
@@ -200,6 +207,25 @@ class TestOwner:
                 source=ConversationSource.TELEGRAM,
                 stream_id="stream-1",
             )
+        ]
+
+    async def test_the_owner_carries_what_the_user_said_their_messages_then_their_request(
+        self, service: _BrowserService
+    ) -> None:
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": _USER,
+                "conversation_id": "c1",
+                "user_messages": ["open shop.test", "use the red one"],
+                "user_request": "buy the mug",
+            }
+        }
+
+        with pytest.raises(BrowserNotOpen):
+            await _call(tools.browser_snapshot, {}, config)
+
+        assert [owner.said_by_user for owner in service.owners] == [
+            ("open shop.test", "use the red one", "buy the mug")
         ]
 
     async def test_a_background_run_is_an_unattended_owner(self, service: _BrowserService) -> None:
