@@ -73,6 +73,7 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
     ("services/browser/llm.py", "self._inner"): "the browser agent's LLM",
     ("services/browser/jev/loop.py", "self._text_model"): "the browser agent's LLM",
     ("services/mcp/custom_mcp_index.py", "store"): "a LangGraph store batch write",
+    ("agents/tools/core/retrieval.py", "store"): "a LangGraph store batch of searches",
     ("utils/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
     ("services/workflow/playbook/tool_graph.py", "graph"): (
         "a playbook replay or scout learn graph; its tools run in its DynamicToolNode, which "
