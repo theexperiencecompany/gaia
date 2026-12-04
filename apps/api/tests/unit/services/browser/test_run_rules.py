@@ -68,5 +68,9 @@ def test_a_url_with_no_host_is_not_the_users_site() -> None:
 
 def test_a_run_is_out_of_time_exactly_at_its_cap() -> None:
     cap = settings.BROWSER_RUN_CAP_SECONDS
-    assert out_of_time(0.0, cap)
-    assert not out_of_time(0.0, cap - 1)
+    assert out_of_time(100.0, 100.0 + cap)
+    assert not out_of_time(100.0, 100.0 + cap - 1)
+
+
+def test_a_written_url_is_matched_in_lower_case_only_after_its_slashes_are_trimmed() -> None:
+    assert as_written("shop.testX", ("go to https://shop.testx",)) == "https://shop.testx"

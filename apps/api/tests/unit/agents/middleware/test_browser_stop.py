@@ -80,6 +80,17 @@ async def test_a_thread_that_drove_no_browser_is_never_checked(
     assert asked == []
 
 
+async def test_a_thread_that_ran_only_other_tools_is_never_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread: list[AnyMessage] = [ToolMessage(content="results", name="web_search", tool_call_id="1")]
+
+    response, asked = await _ask(monkeypatch, thread, _STOP)
+
+    assert response.result[0].content == _MODEL_SAID
+    assert asked == []
+
+
 @pytest.mark.parametrize(
     "configurable",
     [{"conversation_id": "c1"}, {"stream_id": "run-1"}, {}],
