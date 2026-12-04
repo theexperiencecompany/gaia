@@ -16,7 +16,6 @@ from app.schemas.browser import (
     BrowserSecret,
     BrowserTaskFrame,
 )
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import cards, sinks
 from app.services.browser.native.cards import (
     photograph,
@@ -25,6 +24,7 @@ from app.services.browser.native.cards import (
     show_step,
 )
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.native.conftest import FakeDriver, native_browser
 

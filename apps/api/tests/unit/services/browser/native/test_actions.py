@@ -12,7 +12,6 @@ from app.constants.browser_native import (
     UNKNOWN_ELEMENT,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
 from app.services.browser.native.actions import (
     click_approved,
@@ -23,6 +22,7 @@ from app.services.browser.native.actions import (
 from app.services.browser.native.approval import SubmitApproval
 from app.services.browser.native.driver.page import ActionOutcome, PageElement
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import (
     Click,
     Navigate,

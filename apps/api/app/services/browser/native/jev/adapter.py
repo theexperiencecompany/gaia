@@ -3,7 +3,8 @@
 browser_act hands Jev the typing and choosing steps it was given on one form;
 Jev types each value into its labelled field on its own small model, far faster
 than a step at a time. The tab Jev drives withholds any final action and any
-step that is the user's alone, as browser_act does.
+step that is the user's alone, as browser_act does. What the burst did is said
+in browser_act's answer from the burst's own record (burst_line, stopped_line).
 """
 
 from __future__ import annotations
@@ -11,13 +12,13 @@ from __future__ import annotations
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
 from app.constants.log_tags import LogTag
-from app.services.browser.jev.decision import literals
-from app.services.browser.jev.gateway import open_jev_client
-from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner
-from app.services.browser.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
 from app.services.browser.native.driver.chat_model import build_text_model
 from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import Gesture, final_kind, typed_gestures
+from app.services.browser.native.jev.decision import literals
+from app.services.browser.native.jev.gateway import open_jev_client
+from app.services.browser.native.jev.loop import BurstContext, BurstResult, JevRunner
+from app.services.browser.native.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Select, Type
 from app.services.browser.native.user_only import Typed, user_only_step
@@ -130,3 +131,17 @@ async def fill_fields(browser: NativeBrowser, fields: list[FormField]) -> BurstR
         actions=len(result.steps),
     )
     return result
+
+
+def burst_line(result: BurstResult) -> str:
+    """Say what the burst did, action by action, so a field Jev missed or mistook shows."""
+    taken = "; ".join(step.describe() for step in result.steps) or "none"
+    return f"Jev filled these in one burst. Its actions: {taken}."
+
+
+def stopped_line(result: BurstResult) -> str:
+    """Say that the burst stopped before the fields were filled, so they ran one at a time instead."""
+    return (
+        f"Jev stopped before filling every field ({result.stop.value}: {result.detail}); "
+        "the steps then ran one at a time."
+    )

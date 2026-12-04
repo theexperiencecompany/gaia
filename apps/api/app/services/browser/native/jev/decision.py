@@ -23,7 +23,7 @@ from app.constants.browser import (
     JevOperation,
 )
 from app.services.browser.exceptions import BrowserAutomationError
-from app.services.browser.jev.gateway import (
+from app.services.browser.native.jev.gateway import (
     JevChoiceAnswer,
     JevDecider,
     JevEvaluation,
@@ -31,8 +31,8 @@ from app.services.browser.jev.gateway import (
     JevQuestion,
     JsonInput,
 )
-from app.services.browser.jev.page import PageAction, PageState, SelectOption
-from app.services.browser.jev.questions import (
+from app.services.browser.native.jev.page import PageAction, PageState, SelectOption
+from app.services.browser.native.jev.questions import (
     NEXT_ACTION,
     OPERATIONS,
     OPTION,

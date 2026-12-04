@@ -12,7 +12,6 @@ from app.constants.browser_native import (
     UserOnlyStep,
 )
 from app.schemas.browser import BrowserSecret
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.actions import open_page, run_steps
 from app.services.browser.native.driver.page import (
     ActionOutcome,
@@ -24,6 +23,7 @@ from app.services.browser.native.driver.page import (
     SignInPage,
 )
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import Click, Navigate, Press, StepKind, Type
 from app.services.browser.native.user_only import Typed, user_only_step
 from tests.unit.services.browser.native.conftest import (

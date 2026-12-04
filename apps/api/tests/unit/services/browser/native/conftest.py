@@ -7,7 +7,6 @@ from typing import cast
 
 from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import (
     ActionOutcome,
     BlockingField,
@@ -26,6 +25,7 @@ from app.services.browser.native.driver.vocabulary import (
     step_call,
 )
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import BrowserStep
 from app.services.browser.native.store import NativeBrowserRecord
 from app.services.browser.session import BrowserHostSession

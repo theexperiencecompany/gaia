@@ -11,14 +11,15 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import request_stop
 from app.constants.browser import JevOperation, JevStop
 from app.schemas.browser import BrowserAction, BrowserSecret
-from app.services.browser.jev.loop import BurstContext, BurstResult, JevStep
-from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import MeterFn
-from app.services.browser.native import actions, jev
+from app.services.browser.native import actions
 from app.services.browser.native.actions import run_steps
-from app.services.browser.native.jev import FormField
+from app.services.browser.native.jev import adapter as jev
+from app.services.browser.native.jev.adapter import FormField, burst_line, stopped_line
+from app.services.browser.native.jev.loop import BurstContext, BurstResult, JevStep
+from app.services.browser.native.jev.page import FinalStepWithheld, PageAction, WithholdFn
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import BrowserStep, Click, Select, StepKind, Type
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
@@ -532,3 +533,47 @@ class TestFormBurst:
 
         assert masked_when_jev_ran == [True]
         assert "s3cret!" not in "\n".join(lines)
+
+
+# --- what a burst says in browser_act's answer ---
+
+
+def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
+    return BurstResult(
+        goal="g",
+        done_when="d",
+        stop=stop,
+        detail="It used its budget.",
+        steps=list(steps),
+        url="https://site.test/b",
+        title="B",
+        hidden_frames=[],
+    )
+
+
+def test_each_action_says_what_it_targeted_set_typed_and_whether_the_page_changed() -> None:
+    steps = [
+        JevStep(JevOperation.CLICK, "Next", "next-btn", "https://site.test/b", None, "u", True),
+        JevStep(JevOperation.TYPE_TEXT, "Phone", "", "", "5551234", "u", False, held='"5551"'),
+        JevStep(JevOperation.SELECT, "Size", "", "", None, "u", True, option="Large"),
+        JevStep(JevOperation.SCROLL_DOWN, "Scroll down", "", "", None, "u", None),
+    ]
+
+    assert burst_line(_burst(JevStop.DONE, *steps)) == (
+        "Jev filled these in one burst. Its actions: "
+        "CLICK Next [#next-btn] -> https://site.test/b (page changed); "
+        'TYPE_TEXT Phone = "5551234" (the field holds "5551") (no change); '
+        'SELECT Size -> "Large" (page changed); '
+        "SCROLL_DOWN Scroll down."
+    )
+
+
+def test_a_burst_with_no_actions_says_none() -> None:
+    assert burst_line(_burst(JevStop.DONE)) == "Jev filled these in one burst. Its actions: none."
+
+
+def test_a_burst_that_stopped_short_says_why_and_that_the_steps_ran_one_at_a_time() -> None:
+    assert stopped_line(_burst(JevStop.UNFINISHED)) == (
+        "Jev stopped before filling every field (unfinished: It used its budget.); "
+        "the steps then ran one at a time."
+    )

@@ -274,13 +274,13 @@ JEV_TEXT_OPENROUTER_KEY_MISSING = (
 JEV_PAGE_TEXT_MAX_CHARS = 6000
 JEV_TEXT_VALUE_MAX_CHARS = 2000
 # Stands in for a value typed into a password field wherever the run's text reaches a person.
-JEV_SECRET_MASK = "[hidden]"  # nosec B105 -- the placeholder shown in place of a typed password, not a credential
+SECRET_MASK = "[hidden]"  # nosec B105 -- the placeholder shown in place of a typed password, not a credential
 #: What a step says a password field holds when it is not the secret typed: never its value.
 JEV_SECRET_DIFFERS = "a value other than the secret"  # nosec B105 -- report wording, not a credential
 #: Why a written value is not typed when it names a secret.
 JEV_SECRET_WRITTEN = "The written value names a secret; nothing was typed."  # nosec B105 -- report wording, not a credential
 #: Why a value Jev chose or wrote for a field is not typed when it is a secret's name, not its value.
-JEV_SECRET_NAME_TYPED = (  # nosec B105 -- report wording, not a credential
+SECRET_NAME_TYPED = (  # nosec B105 -- report wording, not a credential
     "The value chosen for this field was {name}, the name of a secret this task was given, not its "
     "value; nothing was typed. A secret is typed only from its <secret>name</secret> placeholder."
 )

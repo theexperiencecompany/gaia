@@ -8,8 +8,8 @@ from app.constants.browser_native import (
     SNAPSHOT_MARKER,
 )
 from app.schemas.browser import BrowserSecret
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import FieldValue, Tab
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.snapshot import render_snapshot, take_snapshot
 from tests.unit.services.browser.native.conftest import PAGE, FakeDriver, native_browser
 

@@ -19,9 +19,9 @@ from typing import get_args
 from pydantic import TypeAdapter, ValidationError
 
 from app.agents.tools.execute.unwrap import unwrap_execute_call
-from app.constants.browser import JEV_SECRET_MASK
+from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import BrowserStep, Type
 
 _SECRETS: TypeAdapter[dict[str, BrowserSecret]] = TypeAdapter(dict[str, BrowserSecret])
@@ -65,10 +65,9 @@ def _masked_secrets(raw: object) -> object:
     try:
         secrets = _SECRETS.validate_python(raw)
     except ValidationError:
-        return JEV_SECRET_MASK
+        return SECRET_MASK
     masked = {
-        name: secret.model_copy(update={"value": JEV_SECRET_MASK})
-        for name, secret in secrets.items()
+        name: secret.model_copy(update={"value": SECRET_MASK}) for name, secret in secrets.items()
     }
     return _SECRETS.dump_python(masked)
 
@@ -77,9 +76,9 @@ def _masked_steps(raw: object) -> object:
     try:
         steps = _STEPS.validate_python(raw)
     except ValidationError:
-        return JEV_SECRET_MASK
+        return SECRET_MASK
     masked = [
-        step.model_copy(update={"text": JEV_SECRET_MASK}) if isinstance(step, Type) else step
+        step.model_copy(update={"text": SECRET_MASK}) if isinstance(step, Type) else step
         for step in steps
     ]
     return _STEPS.dump_python(masked)

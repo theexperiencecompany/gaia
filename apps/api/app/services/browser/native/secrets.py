@@ -2,7 +2,7 @@
 
 The task carries <secret>name</secret> placeholders; only the page ever
 receives a value, and only on the site the executor named for that secret:
-Jev fills a field from here, and the Browser-Use agent through its sensitive_data.
+Jev fills a field from here, and the driver's input through its sensitive_data.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Iterable
 import re
 from urllib.parse import quote, quote_plus, urlsplit
 
-from app.constants.browser import JEV_SECRET_MASK, JEV_SECRET_NAME_TYPED
+from app.constants.browser import SECRET_MASK, SECRET_NAME_TYPED
 from app.schemas.browser import BrowserSecret
 from app.services.browser.exceptions import BrowserAutomationError
 from app.utils.sites import PLACEHOLDER, on_site
@@ -55,7 +55,7 @@ def _masked_by_name(values: dict[str, str]) -> _Replacer:
 
 
 def _masked(values: Iterable[str]) -> _Replacer:
-    return _Replacer({form: JEV_SECRET_MASK for value in values for form in _encodings(value)})
+    return _Replacer({form: SECRET_MASK for value in values for form in _encodings(value)})
 
 
 class SecretWithheld(BrowserAutomationError):
@@ -98,7 +98,7 @@ class RunSecrets:
         """Raise SecretWithheld when typed is a secret's name: its value comes only from its placeholder."""
         name = typed.strip()
         if name in self._values:
-            raise SecretWithheld(JEV_SECRET_NAME_TYPED.format(name=name))
+            raise SecretWithheld(SECRET_NAME_TYPED.format(name=name))
 
     def value_for(self, placeholder: str, url: str) -> str:
         """Return the value placeholder stands for on url's page; raise SecretWithheld off its site."""
@@ -147,7 +147,7 @@ class RunSecrets:
 
     def redact(self, text: str) -> str:
         """Replace every secret value and placeholder with the mask, for text a person reads."""
-        return PLACEHOLDER.sub(JEV_SECRET_MASK, self._redact(text))
+        return PLACEHOLDER.sub(SECRET_MASK, self._redact(text))
 
     def sensitive_data(self) -> dict[str, str | dict[str, str]]:
         """Return the map Browser-Use's agent fills <secret>name</secret> from, each secret under its own site."""

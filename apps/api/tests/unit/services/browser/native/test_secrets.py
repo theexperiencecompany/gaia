@@ -2,9 +2,9 @@
 
 import pytest
 
-from app.constants.browser import JEV_SECRET_MASK
+from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
-from app.services.browser.jev.secrets import RunSecrets, SecretWithheld
+from app.services.browser.native.secrets import RunSecrets, SecretWithheld
 
 pytestmark = pytest.mark.unit
 
@@ -71,11 +71,8 @@ def test_a_model_reads_the_placeholder_and_a_person_the_mask_in_every_form_a_url
     url = "https://example.test/done?pw=p%40ss+word%2B1&raw=p%40ss%20word%2B1"
 
     assert secrets.mask(f"typed {PASSWORD}") == "typed <secret>password</secret>"
-    assert (
-        secrets.redact(url)
-        == f"https://example.test/done?pw={JEV_SECRET_MASK}&raw={JEV_SECRET_MASK}"
-    )
-    assert secrets.redact("<secret>password</secret>") == JEV_SECRET_MASK
+    assert secrets.redact(url) == f"https://example.test/done?pw={SECRET_MASK}&raw={SECRET_MASK}"
+    assert secrets.redact("<secret>password</secret>") == SECRET_MASK
 
 
 def test_masking_twice_leaves_a_placeholder_whole_even_when_it_holds_a_value() -> None:
@@ -105,10 +102,7 @@ def test_a_password_the_task_spelled_out_is_hidden_from_people_once_it_is_typed(
 
     secrets.learn("gaia-test-123")
 
-    assert (
-        secrets.redact(landing)
-        == f"submitted-form.html?my-text=Aryan&my-password={JEV_SECRET_MASK}"
-    )
+    assert secrets.redact(landing) == f"submitted-form.html?my-text=Aryan&my-password={SECRET_MASK}"
 
 
 def test_learning_a_placeholder_or_nothing_changes_nothing() -> None:
@@ -124,16 +118,16 @@ def test_a_secret_inside_a_longer_one_never_splits_it() -> None:
     secrets = _secrets(password="a-secret-x", pin="secret")
 
     assert secrets.mask("typed a-secret-x") == "typed <secret>password</secret>"
-    assert secrets.redact("typed a-secret-x") == f"typed {JEV_SECRET_MASK}"
+    assert secrets.redact("typed a-secret-x") == f"typed {SECRET_MASK}"
     secrets.learn("b-a-secret-x-c")
-    assert secrets.redact("typed b-a-secret-x-c") == f"typed {JEV_SECRET_MASK}"
+    assert secrets.redact("typed b-a-secret-x-c") == f"typed {SECRET_MASK}"
 
 
 def test_a_secret_that_starts_a_longer_one_never_cuts_it_short() -> None:
     secrets = _secrets(password="hunter2-long", pin="hunter2")
 
     assert secrets.mask("hunter2-long") == "<secret>password</secret>"
-    assert secrets.redact("hunter2-long and hunter2") == f"{JEV_SECRET_MASK} and {JEV_SECRET_MASK}"
+    assert secrets.redact("hunter2-long and hunter2") == f"{SECRET_MASK} and {SECRET_MASK}"
 
 
 @pytest.mark.regression

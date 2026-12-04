@@ -59,12 +59,12 @@ from app.services.browser.exceptions import (
     BrowserSessionGone,
     BrowserUnavailableError,
 )
-from app.services.browser.jev.gateway import JevDecider
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import ModelCall, meter_call
 from app.services.browser.native.driver.page import PASSWORD_SET, FieldValue, PageDriver
 from app.services.browser.native.ending import Ending, finish
+from app.services.browser.native.jev.gateway import JevDecider
 from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.sinks import CardSink, ended_work_sink, notice_sink
 from app.services.browser.native.steps import Navigate, StepKind
 from app.services.browser.native.store import (

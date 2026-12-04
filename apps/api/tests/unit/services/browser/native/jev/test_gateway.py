@@ -12,8 +12,8 @@ from app.config.settings import settings
 from app.constants.browser import JEV_GATEWAY_MAX_ATTEMPTS, JEV_GATEWAY_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
 from app.services.browser.exceptions import BrowserUnavailableError
-from app.services.browser.jev import gateway
-from app.services.browser.jev.gateway import (
+from app.services.browser.native.jev import gateway
+from app.services.browser.native.jev.gateway import (
     JevChoiceAnswer,
     JevEvaluationRequest,
     JevGatewayClient,
@@ -103,7 +103,7 @@ async def test_a_transient_429_is_retried_then_succeeds(monkeypatch) -> None:
     async def fake_sleep(seconds: float) -> None:
         sleeps.append(seconds)
 
-    monkeypatch.setattr("app.services.browser.jev.gateway.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("app.services.browser.native.jev.gateway.asyncio.sleep", fake_sleep)
     statuses = iter([429, 503, 200])
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -122,7 +122,7 @@ async def test_a_persistent_429_surfaces_after_the_last_attempt(monkeypatch) -> 
     async def fake_sleep(seconds: float) -> None:
         pass
 
-    monkeypatch.setattr("app.services.browser.jev.gateway.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("app.services.browser.native.jev.gateway.asyncio.sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(429, json={"error": {"message": "rate limited"}})

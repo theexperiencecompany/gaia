@@ -15,38 +15,14 @@ import pytest
 from app.constants.browser import (
     JEV_BURST_MAX_ACTIONS,
     JEV_SECRET_DIFFERS,
-    JEV_SECRET_NAME_TYPED,
     JEV_SECRET_WRITTEN,
     JEV_STALE_LIMIT,
     JEV_UNCHANGED_LIMIT,
+    SECRET_NAME_TYPED,
     JevOperation,
     JevStop,
 )
 from app.schemas.browser import BrowserSecret
-from app.services.browser.jev import loop as loop_mod
-from app.services.browser.jev.decision import (
-    GENERATE,
-    NONE_VALUE,
-    Decision,
-    RecentAction,
-    Situation,
-    describe_field,
-)
-from app.services.browser.jev.gateway import (
-    JevEvaluation,
-    JevEvaluationRequest,
-    JevGatewayError,
-    JevUsage,
-)
-from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner, JevStep
-from app.services.browser.jev.page import (
-    Covered,
-    FieldUnfocused,
-    PageAction,
-    PageLoading,
-    PageState,
-)
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import ModelCall
 from app.services.browser.native.driver.cdp import (
     EngineScriptError,
@@ -56,8 +32,32 @@ from app.services.browser.native.driver.cdp import (
     TabUnavailable,
 )
 from app.services.browser.native.driver.chat_model import TextModelError
+from app.services.browser.native.jev import loop as loop_mod
+from app.services.browser.native.jev.decision import (
+    GENERATE,
+    NONE_VALUE,
+    Decision,
+    RecentAction,
+    Situation,
+    describe_field,
+)
+from app.services.browser.native.jev.gateway import (
+    JevEvaluation,
+    JevEvaluationRequest,
+    JevGatewayError,
+    JevUsage,
+)
+from app.services.browser.native.jev.loop import BurstContext, BurstResult, JevRunner, JevStep
+from app.services.browser.native.jev.page import (
+    Covered,
+    FieldUnfocused,
+    PageAction,
+    PageLoading,
+    PageState,
+)
+from app.services.browser.native.secrets import RunSecrets
 from tests.helpers import captured_wide_event
-from tests.unit.services.browser.jev.conftest import (
+from tests.unit.services.browser.native.jev.conftest import (
     BUTTON,
     ENTER,
     FIELD,
@@ -967,7 +967,7 @@ async def test_a_secrets_name_is_never_typed_as_its_value(
 
     assert (result.stop, result.detail) == (
         JevStop.SECRET_WITHHELD,
-        JEV_SECRET_NAME_TYPED.format(name="password"),
+        SECRET_NAME_TYPED.format(name="password"),
     )
     assert (page.typed, result.steps) == ([], [])
     [warning] = event["warnings"]

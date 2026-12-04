@@ -17,15 +17,6 @@ from app.constants.browser import (
     BrowserEngine,
 )
 from app.constants.log_tags import LogTag
-from app.services.browser.jev import page as page_mod
-from app.services.browser.jev.page import (
-    Covered,
-    FieldUnfocused,
-    JevPage,
-    PageAction,
-    PageLoading,
-    PageState,
-)
 from app.services.browser.native.driver import cdp as cdp_mod, tab as tab_mod
 from app.services.browser.native.driver.cdp import (
     EngineScriptError,
@@ -36,6 +27,15 @@ from app.services.browser.native.driver.cdp import (
 )
 from app.services.browser.native.driver.session import GaiaBrowserSession
 from app.services.browser.native.driver.tab import CdpTab
+from app.services.browser.native.jev import page as page_mod
+from app.services.browser.native.jev.page import (
+    Covered,
+    FieldUnfocused,
+    JevPage,
+    PageAction,
+    PageLoading,
+    PageState,
+)
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit

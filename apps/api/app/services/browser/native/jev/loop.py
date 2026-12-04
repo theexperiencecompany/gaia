@@ -34,7 +34,16 @@ from app.constants.browser import (
     JevStop,
 )
 from app.constants.log_tags import LogTag
-from app.services.browser.jev.decision import (
+from app.services.browser.metering import MeterFn, ModelCall
+from app.services.browser.native.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.native.driver.chat_model import TextModelError
+from app.services.browser.native.jev.decision import (
     GENERATE,
     NONE_VALUE,
     Decision,
@@ -48,8 +57,8 @@ from app.services.browser.jev.decision import (
     masked_json,
     page_address,
 )
-from app.services.browser.jev.gateway import JevDecider, JevEvaluation, JevGatewayError
-from app.services.browser.jev.page import (
+from app.services.browser.native.jev.gateway import JevDecider, JevEvaluation, JevGatewayError
+from app.services.browser.native.jev.page import (
     Covered,
     FieldUnfocused,
     FinalStepWithheld,
@@ -60,22 +69,13 @@ from app.services.browser.jev.page import (
     controls,
     typed_text,
 )
-from app.services.browser.jev.questions import TEXT_VALUE
-from app.services.browser.jev.secrets import (
+from app.services.browser.native.jev.questions import TEXT_VALUE
+from app.services.browser.native.secrets import (
     RunSecrets,
     SecretWithheld,
     holds_placeholder,
     is_placeholder,
 )
-from app.services.browser.metering import MeterFn, ModelCall
-from app.services.browser.native.driver.cdp import (
-    EngineScriptError,
-    PageScriptError,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
-)
-from app.services.browser.native.driver.chat_model import TextModelError
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
 

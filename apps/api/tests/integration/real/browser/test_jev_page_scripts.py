@@ -18,7 +18,7 @@ from playwright.async_api import Page, async_playwright
 import pytest
 import pytest_asyncio
 
-from app.services.browser.jev import page as page_mod
+from app.services.browser.native.jev import page as page_mod
 from tests.integration.real.browser._stack.stack import required_binary
 
 _SNAPSHOT = (Path(page_mod.__file__).parent / "snapshot.js").read_text()

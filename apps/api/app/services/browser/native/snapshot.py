@@ -16,9 +16,9 @@ from app.constants.browser_native import (
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,
 )
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import PageRead
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.secrets import RunSecrets
 
 _TAB_TITLE_CHARS = 40
 _ESCAPED_END = SNAPSHOT_END_MARKER.replace("<", "&lt;")

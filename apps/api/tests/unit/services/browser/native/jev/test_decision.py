@@ -9,8 +9,8 @@ from typing import cast
 import pytest
 
 from app.constants.browser import JEV_MAX_ELEMENTS, JevOperation
-from app.services.browser.jev import decision as decision_mod
-from app.services.browser.jev.decision import (
+from app.services.browser.native.jev import decision as decision_mod
+from app.services.browser.native.jev.decision import (
     GENERATE,
     NONE_VALUE,
     PAGE_TARGET,
@@ -23,14 +23,14 @@ from app.services.browser.jev.decision import (
     decide,
     literals,
 )
-from app.services.browser.jev.gateway import (
+from app.services.browser.native.jev.gateway import (
     JevChoiceAnswer,
     JevEvaluation,
     JevEvaluationRequest,
     JevUsage,
 )
-from app.services.browser.jev.page import PageAction, PageState
-from app.services.browser.jev.questions import (
+from app.services.browser.native.jev.page import PageAction, PageState
+from app.services.browser.native.jev.questions import (
     NEXT_ACTION,
     OPERATIONS,
     OPTION,

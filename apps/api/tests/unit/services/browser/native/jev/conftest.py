@@ -6,10 +6,10 @@ from collections.abc import Iterator
 from typing import Any
 
 from app.constants.browser import JevOperation
-from app.services.browser.jev.decision import Decision
-from app.services.browser.jev.gateway import JevEvaluation
-from app.services.browser.jev.page import PageAction, PageState
 from app.services.browser.native.driver.cdp import StalePage
+from app.services.browser.native.jev.decision import Decision
+from app.services.browser.native.jev.gateway import JevEvaluation
+from app.services.browser.native.jev.page import PageAction, PageState
 
 BUTTON = PageAction(id="e1", node=1, kind="click", label="Next", role="button", value="")
 FIELD = PageAction(id="e2", node=2, kind="fill", label="Name", role="textbox", value="")

@@ -37,8 +37,6 @@ from app.constants.browser_native import (
     IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction
-from app.services.browser.jev.loop import BurstResult
-from app.services.browser.jev.tool import burst_line, stopped_line
 from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.page import BlockingField, PageElement
@@ -48,7 +46,8 @@ from app.services.browser.native.irreversible import (
     pressed_gestures,
     typed_gestures,
 )
-from app.services.browser.native.jev import FormField, fill_fields
+from app.services.browser.native.jev.adapter import FormField, burst_line, fill_fields, stopped_line
+from app.services.browser.native.jev.loop import BurstResult
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.run_rules import as_written, unreachable, users_site
 from app.services.browser.native.steps import (
