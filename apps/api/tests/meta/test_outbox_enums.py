@@ -54,7 +54,14 @@ def test_the_closed_vocabularies_are_exactly_these() -> None:
     }
     assert _values(Initiative) == {"asked", "user_scheduled", "self_initiated"}
     assert _values(DeliveryTiming) == {"the_moment", "at_time", "when_done"}
-    assert _values(NoticeOutcome) == {"info", "needs_you", "failed", "progress"}
+    assert _values(NoticeOutcome) == {
+        "info",
+        "needs_you",
+        "failed",
+        "progress",
+        "late",
+        "nothing_new",
+    }
     assert _values(ComposeMode) == {"answer", "unsolicited", "interrupt"}
     assert _values(ItemState) == {
         "received",
@@ -82,6 +89,8 @@ def test_the_closed_vocabularies_are_exactly_these() -> None:
         "repeat_backoff",
         "leak_unresolved",
         "digested",
+        "asked_as_approval",
+        "user_cancelled",
     }
     assert _values(ItemFailure) == {
         "no_destination",
@@ -89,6 +98,7 @@ def test_the_closed_vocabularies_are_exactly_these() -> None:
         "transport_skipped",
         "transport_failed",
         "recovery_exhausted",
+        "digest_failed",
     }
     assert _values(MessageState) == {"sending", "sent", "failed"}
     assert _values(Disposition) == {"include", "skip"}

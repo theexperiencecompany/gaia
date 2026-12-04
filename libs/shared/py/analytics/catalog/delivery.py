@@ -78,6 +78,7 @@ class DeliveryItemHeld(ServerEvent):
         "in_call",
         "dormant",
         "bad_moment",
+        "user_set",
     ]
     max_class: Literal["background", "routine", "timely", "interrupt"]
 

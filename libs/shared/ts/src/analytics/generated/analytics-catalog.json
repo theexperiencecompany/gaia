@@ -2586,7 +2586,8 @@
               "wait_for_run",
               "in_call",
               "dormant",
-              "bad_moment"
+              "bad_moment",
+              "user_set"
             ],
             "title": "Reason",
             "type": "string"
