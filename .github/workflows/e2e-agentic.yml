@@ -92,6 +92,10 @@ jobs:
       - name: Seed the Dodo test plans
         if: env.DODO_PAYMENTS_API_KEY != ''
         working-directory: apps/api
+        env:
+          # BrowserHostSettings accepts production, development or selfhost;
+          # the harness's ENV=test is only for the app under test.
+          ENV: development
         run: >-
           uv run --frozen --no-sync python scripts/payment_setup.py --apply
           --monthly-product-id pdt_0Nh7pGqJN6NkghMXnbHZC

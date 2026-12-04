@@ -36,6 +36,7 @@ JS = {
     "desktop",
     "mobile",
     "shared-typescript",
+    "tests",
     "usercontent-worker",
     "wake-word",
     "web",

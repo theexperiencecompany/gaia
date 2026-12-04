@@ -1,16 +1,30 @@
 import { createHmac } from "node:crypto";
 import type { Browser } from "@e2e-dev/web";
 import { test as base } from "@e2e-dev/web";
-import type {
-  CreateSubscriptionResponse,
-  DodoWebhookAckResponse,
-  PlanResponse,
-  SubscriptionDocument,
-  UserSubscriptionStatus,
-} from "@gaia/shared/api/generated";
 import { type APIRequest, expect } from "e2e";
 import { mongosh } from "../mongo";
 import { apiUrl } from "./api";
+
+import type {
+  CheckoutSession,
+  CheckoutSessionRow,
+  FreshAccount,
+  Plan,
+  SubscriptionRow,
+  WebhookAck,
+  WebhookDelivery,
+} from "./payments.types";
+
+export type {
+  CheckoutSession,
+  CheckoutSessionRow,
+  FreshAccount,
+  Plan,
+  SubscriptionRow,
+  SubscriptionStatus,
+  WebhookAck,
+  WebhookDelivery,
+} from "./payments.types";
 
 /**
  * The payments stack the e2e suite drives: the real Dodo test checkout (no
@@ -18,36 +32,6 @@ import { apiUrl } from "./api";
  * writes. The plan catalogue is seeded from the Dodo test products by
  * `apps/api/scripts/payment_setup.py`.
  */
-
-export type Plan = PlanResponse;
-
-export type CheckoutSession = CreateSubscriptionResponse;
-
-export type SubscriptionStatus = UserSubscriptionStatus;
-
-export interface FreshAccount {
-  email: string;
-  userId: string;
-}
-
-export interface CheckoutSessionRow {
-  session_id: string;
-  user_id: string;
-  product_id: string | null;
-  created_at: string;
-}
-
-export type SubscriptionRow = Pick<
-  SubscriptionDocument,
-  "dodo_subscription_id" | "user_id" | "status" | "product_id"
->;
-
-export type WebhookAck = DodoWebhookAckResponse;
-
-export interface WebhookDelivery {
-  httpStatus: number;
-  ack: WebhookAck;
-}
 
 function failure(step: string, detail: string): Error {
   return new Error(`${step}: ${detail}`);
