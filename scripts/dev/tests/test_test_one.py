@@ -101,15 +101,16 @@ def test_a_path_outside_apps_api_still_runs_under_its_pytest_config(tmp_path: Pa
 def test_a_mise_shim_is_bypassed_for_the_real_uv(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Regression: the uv shim re-applied .env.worktree over test-services' endpoints (2026-12-03)."""
     root = tmp_path_factory.mktemp("tools")
-    shims = root / "mise" / "shims"
-    shims.mkdir(parents=True)
+    shims = root / "relocated-shims"
+    shims.mkdir()
     real = root / "real-uv"
     log = root / "uv.log"
     real.write_text(f"#!/bin/sh\necho real > {log}\n")
-    (shims / "uv").write_text(f"#!/bin/sh\necho shim > {log}\n")
     (root / "bin").mkdir()
-    (root / "bin" / "mise").write_text(f'#!/bin/sh\n[ "$1 $2" = "which uv" ] && echo {real}\n')
-    for script in (real, shims / "uv", root / "bin" / "mise"):
+    mise = root / "bin" / "mise"
+    mise.write_text(f'#!/bin/sh\n[ "$1 $2" = "which uv" ] && echo {real} || echo shim > {log}\n')
+    (shims / "uv").symlink_to(mise)
+    for script in (real, mise):
         script.chmod(0o755)
     env = {
         **os.environ,
