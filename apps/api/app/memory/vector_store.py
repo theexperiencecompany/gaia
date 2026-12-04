@@ -104,7 +104,7 @@ async def nearest_memories(
     distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
     statement = (
         select(MemoryEmbedding.memory_id, (1 - distance).label("similarity"))
-        .join(MemoryRecord, MemoryRecord.id == MemoryEmbedding.memory_id)
+        .join(MemoryRecord)
         .where(
             MemoryEmbedding.user_id == user_id,
             MemoryEmbedding.model == model,
@@ -175,7 +175,7 @@ async def nearest_episodes(
     similarity = cosine_similarity(model_vector(MemoryEpisodeEmbedding.embedding, model), query)
     statement = (
         select(MemoryEpisode.date, MemoryEpisode.summary, similarity)
-        .join(MemoryEpisode, MemoryEpisode.id == MemoryEpisodeEmbedding.episode_id)
+        .join(MemoryEpisode)
         .where(
             MemoryEpisodeEmbedding.user_id == user_id,
             MemoryEpisodeEmbedding.model == model,
