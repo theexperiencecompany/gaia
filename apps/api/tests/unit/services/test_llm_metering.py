@@ -290,6 +290,24 @@ def test_a_non_finite_price_falls_back_to_the_table(raw: str | float) -> None:
     assert extract_message_cost(AIMessage(content="hi", response_metadata={"cost": raw})) is None
 
 
+def _byok(cost_details: object) -> AIMessage:
+    return AIMessage(
+        content="hi",
+        response_metadata={"cost": 0.0002, "is_byok": True, "cost_details": cost_details},
+    )
+
+
+@pytest.mark.regression
+def test_a_byok_price_adds_what_the_upstream_billed_to_openrouters_fee() -> None:
+    assert extract_message_cost(_byok({"upstream_inference_cost": 0.006})) == pytest.approx(0.0062)
+
+
+@pytest.mark.parametrize("details", [None, {}, {"upstream_inference_cost": "n/a"}], ids=str)
+def test_a_byok_price_without_the_upstream_charge_falls_back_to_the_table(details: object) -> None:
+    """OpenRouter's fee alone is not the call's price: a BYOK reply missing the upstream charge has none."""
+    assert extract_message_cost(_byok(details)) is None
+
+
 def test_a_negative_price_falls_back_to_the_table() -> None:
     assert extract_message_cost(AIMessage(content="hi", response_metadata={"cost": -1.0})) is None
 

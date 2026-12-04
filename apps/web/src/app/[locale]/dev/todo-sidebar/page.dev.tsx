@@ -1,7 +1,7 @@
 "use client";
 
 import type { TriggerSubscriptionView } from "@shared/api/generated";
-import { useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TodoSidebar } from "@/components/layout/sidebar/right-variants/TodoSidebar";
 import { Priority, type Todo } from "@/types/features/todoTypes";
 
@@ -22,6 +22,9 @@ const watch = (
   composio_trigger_ids: [],
   conditions: [],
   cooldown_seconds: 900,
+  expires_at: null,
+  fire_count: 0,
+  max_fires: null,
   created_at: NOW,
   match: "all",
   resolution: "account",
@@ -84,26 +87,29 @@ const TODO: Todo = {
 };
 
 /** The todo sidebar on a tracked todo with two gated watches, for reviewing its layout. */
-export default function TodoSidebarDevPage() {
-  useQueryClient().setQueryData(
-    ["triggerSchemas"],
-    [
-      { slug: "gmail_new_message", name: "New Gmail Message" },
-      { slug: "gmail_email_sent", name: "Email Sent" },
-    ],
-  );
+const FIXTURE_QUERY_CLIENT = new QueryClient();
+FIXTURE_QUERY_CLIENT.setQueryData(
+  ["triggerSchemas"],
+  [
+    { slug: "gmail_new_message", name: "New Gmail Message" },
+    { slug: "gmail_email_sent", name: "Email Sent" },
+  ],
+);
 
+export default function TodoSidebarDevPage() {
   return (
-    <div className="flex min-h-screen justify-end">
-      {/* Sized inline: generate-area-css lists no *.dev.tsx page, so its own utilities never compile. */}
-      <div style={{ width: SIDEBAR_WIDTH_PX, height: "100vh" }}>
-        <TodoSidebar
-          todo={TODO}
-          onUpdate={() => undefined}
-          onDelete={() => undefined}
-          projects={[]}
-        />
+    <QueryClientProvider client={FIXTURE_QUERY_CLIENT}>
+      <div className="flex min-h-screen justify-end">
+        {/* Sized inline: generate-area-css lists no *.dev.tsx page, so its own utilities never compile. */}
+        <div style={{ width: SIDEBAR_WIDTH_PX, height: "100vh" }}>
+          <TodoSidebar
+            todo={TODO}
+            onUpdate={() => undefined}
+            onDelete={() => undefined}
+            projects={[]}
+          />
+        </div>
       </div>
-    </div>
+    </QueryClientProvider>
   );
 }

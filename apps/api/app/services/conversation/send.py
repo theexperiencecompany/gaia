@@ -31,6 +31,7 @@ from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.title import title_conversation
 from app.services.conversation.turn_prep import start_turn_prep
+from app.services.conversation.work_artifacts import adopt_existing_artifacts
 from app.services.conversation_service import create_conversation_service
 from app.services.files import FileService
 from app.services.latency_metrics import observe_turn_steps
@@ -69,11 +70,16 @@ async def open_conversation(
 ) -> bool:
     """Create the conversation the accept found missing; True when this call created it, False when a concurrent first send did."""
     try:
+        # The id came from the caller, so the session dir may already hold files from a
+        # document that was deleted: seed the registry from disk before carding anything.
         await create_conversation_service(
-            ConversationModel(conversation_id=conversation_id, source=source), user
+            ConversationModel(conversation_id=conversation_id, source=source),
+            user,
+            artifacts_unseeded=True,
         )
     except ConversationAlreadyExistsError:
         return False
+    await adopt_existing_artifacts(user.user_id, conversation_id)
     return True
 
 

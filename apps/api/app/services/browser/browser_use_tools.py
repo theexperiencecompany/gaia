@@ -7,6 +7,8 @@ and kept in memory), or an input of a secret's bare name fails and types nothing
 
 Reads: find_elements and search_page results are flagged read-once, or the model
 sees only their count; extract's result carries the page's real title.
+Done: a done, successful or not, while the page's visible required fields are empty
+fails once per field, answered from the user's memory or handed to the user.
 Code boxes: when jev is registered, an input into one box of a code split one
 character per box types nothing and points the agent to jev.
 Pinned to browser-use==0.11.13.
@@ -14,6 +16,7 @@ Pinned to browser-use==0.11.13.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 import json
 from typing import TypedDict
 from urllib.parse import urlsplit
@@ -29,7 +32,11 @@ from browser_use.utils import match_url_with_domain_pattern
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 from typing_extensions import override
 
-from app.constants.browser import BROWSER_CODE_BOXES_TO_JEV, BROWSER_CODE_MIN_BOXES
+from app.constants.browser import (
+    BROWSER_CODE_BOXES_TO_JEV,
+    BROWSER_CODE_MIN_BOXES,
+    BROWSER_EXCLUDED_ACTIONS,
+)
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.jev.tool import JEV_ACTION
 from app.utils.sites import PLACEHOLDER
@@ -40,10 +47,14 @@ _SECRET_TYPING_ACTION = "input"  # nosec B105 -- a Browser-Use action name, not 
 _KEYS_ACTION = "send_keys"
 #: The actions whose matches are otherwise summarised away.
 _READ_ACTIONS = frozenset({"find_elements", "search_page"})
+#: The action that ends the run with its answer.
+_DONE_ACTION = "done"
 #: The action that reads a page's content without its title.
 _EXTRACT_ACTION = "extract"
 
 SensitiveData = dict[str, str | dict[str, str]]
+#: Answers a done that left required fields empty; None lets the done stand.
+RequiredFieldsFn = Callable[[list[str]], Awaitable[str | None]]
 
 
 def _focused_url(browser_session: BrowserSession) -> str | None:
@@ -148,8 +159,21 @@ async def _code_boxes(browser_session: BrowserSession, params: object) -> int:
     return count if count >= BROWSER_CODE_MIN_BOXES else 0
 
 
+async def _empty_required(browser_session: BrowserSession, name: str) -> list[str]:
+    """Return the required fields a done leaves empty, whether or not it claims success; none for any other action."""
+    if name != _DONE_ACTION:
+        return []
+    if not isinstance(browser_session, GaiaBrowserSession):
+        return []
+    return await browser_session.empty_required_fields()
+
+
 class GaiaTools(Tools[None]):
     """The run's actions: secrets only where they are typed, and reads shown in full."""
+
+    def __init__(self, *, fill_required: RequiredFieldsFn) -> None:
+        super().__init__(exclude_actions=list(BROWSER_EXCLUDED_ACTIONS))
+        self._fill_required = fill_required
 
     @override
     async def act(
@@ -173,6 +197,9 @@ class GaiaTools(Tools[None]):
             and (boxes := await _code_boxes(browser_session, params))
         ):
             return ActionResult(error=BROWSER_CODE_BOXES_TO_JEV.format(count=boxes))
+        empty = await _empty_required(browser_session, name)
+        if empty and (answer := await self._fill_required(empty)) is not None:
+            return ActionResult(error=answer)
         result = await super().act(
             action=action,
             browser_session=browser_session,

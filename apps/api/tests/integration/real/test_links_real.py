@@ -49,7 +49,11 @@ from app.models.user_models import AuthenticatedUser
 from app.services.blob_store import LocalVolumeBlobStore
 from app.services.briefing import store as brief_store
 from app.services.links import abuse, content as link_content
-from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
+from app.services.links.placeholders import (
+    UNAVAILABLE_LINK,
+    link_placeholder,
+    resolve_link_placeholders,
+)
 from app.services.links.service import attach_link, revoke_all_links_for_user, share
 from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
@@ -930,7 +934,7 @@ class TestGaiaAttachedLinks:
         delivered = await resolve_link_placeholders(OWNER.user_id, f"[Your plan]({placeholder})")
         assert delivered == f"[Your plan]({settings.SHORTLINK_BASE_URL}/{link.slug})"
         # Another user's reply cannot resolve this owner's placeholder.
-        assert await resolve_link_placeholders(STRANGER.user_id, placeholder) == ""
+        assert await resolve_link_placeholders(STRANGER.user_id, placeholder) == UNAVAILABLE_LINK
 
         viewer.user = OWNER
         rotated = (await client.post(f"/api/v1/l/{link.slug}/rotate")).json()["slug"]
@@ -939,7 +943,7 @@ class TestGaiaAttachedLinks:
         )
         await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, todo_id)})
         assert await resolve_link_placeholders(OWNER.user_id, f"[Your plan]({placeholder})") == (
-            "Your plan"
+            f"Your plan {UNAVAILABLE_LINK}"
         )
 
 

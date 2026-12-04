@@ -5,7 +5,7 @@ an urgent one is queued now, carrying why it could not wait.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
@@ -28,7 +28,6 @@ from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.handlers.gmail import GmailTriggerHandler
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.triggers import TriggerGateDecided
 from tests.helpers import captured_wide_event, trigger_gate_seams
@@ -242,17 +241,9 @@ async def test_matched_workflows_are_gated_at_the_same_time(seams: SimpleNamespa
 
 
 @pytest.fixture
-async def arq() -> AsyncIterator[ArqRedis]:
-    """Serve a real ArqRedis on fakeredis, so a queued run's job and its time are as in production."""
-    server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await server.aclose()
-
-
-@pytest.fixture
-def night(fake_redis: fakeredis.aioredis.FakeRedis, arq: ArqRedis) -> Iterator[SimpleNamespace]:
+def night(
+    fake_redis: fakeredis.aioredis.FakeRedis, arq_queue: ArqRedis
+) -> Iterator[SimpleNamespace]:
     """Gate a workflow with the real queue and batch underneath; the test sets the clock."""
     with (
         trigger_gate_seams(Timezone.parse(KOLKATA)) as gate,
@@ -264,7 +255,7 @@ def night(fake_redis: fakeredis.aioredis.FakeRedis, arq: ArqRedis) -> Iterator[S
             jev=gate.jev,
             claim=claim,
             skipped=gate.workflow_skips,
-            arq=arq,
+            arq=arq_queue,
             redis=fake_redis,
             owner=gate.owner,
         )

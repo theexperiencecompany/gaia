@@ -81,6 +81,7 @@ describe("a job's rule row", () => {
     ],
     ["VIP customers write in", "Only when VIP customers write in"],
     ["I reply to Andrew", "Only when I reply to Andrew"],
+    ["A/B tests fail", "Only when A/B tests fail"],
   ])("reads %j in sentence case", (condition, sentence) => {
     renderRow({
       condition,

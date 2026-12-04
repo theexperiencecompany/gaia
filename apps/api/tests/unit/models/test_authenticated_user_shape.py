@@ -23,6 +23,8 @@ AUTH_CONTEXT_ONLY_KEYS = {
     "user_id",
     "auth_provider",
     "impersonated",
+    # The WorkOS admin who started this session, from the session itself.
+    "impersonator",
     "bot_authenticated",
     "dev_bypass",
 }

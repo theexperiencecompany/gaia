@@ -44,6 +44,7 @@ from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.models.integration_models import UserToolNamespaces
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
+from tests.factories import make_tool_call
 from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM
 
 
@@ -300,8 +301,12 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     )
 
     def _spy_create_subagent_middleware(
-        *, agent_name: str = "provider_subagent", subagent: SubagentStackOptions
+        *,
+        chat_llm: Any,
+        agent_name: str = "provider_subagent",
+        subagent: SubagentStackOptions,
     ) -> list[Any]:
+        captured["chat_llm"] = chat_llm
         captured["agent_name"] = agent_name
         captured["subagent"] = subagent
         return [mw]
@@ -338,7 +343,7 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     options = captured["subagent"]
     assert captured["agent_name"] == "provider_agent"
     assert options.enabled is False
-    assert options.llm is llm
+    assert captured["chat_llm"] is llm
     assert options.registry is None
     assert options.tool_space == "provider_space"
 
@@ -1091,7 +1096,9 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
 
     with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):
         await scoped["execute"].ainvoke(
-            {"task_description": "Run it", "tool_name": "normal_tool", "data": {}},
+            make_tool_call(
+                "execute", {"task_description": "Run it", "tool_name": "normal_tool", "data": {}}
+            ),
             config={"configurable": {}},
         )
 

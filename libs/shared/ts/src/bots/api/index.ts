@@ -1,6 +1,10 @@
 import axios, { type AxiosInstance } from "axios";
 import type {
   ActiveBotConversation,
+  BotCardActionRequest,
+  BotCardActionResult,
+  BotCardPrepareRequest,
+  BotCardPrepareResponse,
   BotDeliveryRecorded,
   BotDeliveryReport,
   BotMessageAccepted,
@@ -21,11 +25,13 @@ import type {
   WorkflowWithIntegrations,
 } from "../../api/generated";
 import type { ConversationFrame } from "../../conversation/types";
+import type { CardSourceEntry } from "../cards/registry";
 import type {
   AuthStatus,
   BotFileData,
   BotUserContext,
   ChatRequest,
+  PlatformName,
 } from "../types";
 import { getErrorReason, getHttpStatus } from "../utils/logger";
 import { isOwnApiUrl } from "../utils/own-api";
@@ -748,6 +754,60 @@ export class GaiaClient {
         headers,
       });
     });
+  }
+
+  /**
+   * Performs the operation behind a tapped card button. The API checks the
+   * action belongs to this user, runs it once, records the tap in the
+   * conversation, and returns the outcome with a user-facing message.
+   */
+  /**
+   * Prepares a bot card entry on the server (minting short-lived connect links
+   * or interactive button action IDs) before the follower renders it.
+   */
+  async prepareBotCard(
+    platform: PlatformName,
+    platformUserId: string,
+    conversationId: string,
+    entry: CardSourceEntry,
+  ): Promise<CardSourceEntry> {
+    const ctx: BotUserContext = { platform, platformUserId };
+    const body: BotCardPrepareRequest = {
+      platform,
+      platform_user_id: platformUserId,
+      conversation_id: conversationId,
+      tool_name: entry.tool_name,
+      data: (entry.data ?? null) as BotCardPrepareRequest["data"],
+    };
+    return this.requestWithAuth(async () => {
+      const { data } = await this.client.post<BotCardPrepareResponse>(
+        "/api/v1/bot/cards/prepare",
+        body,
+        { headers: this.userHeaders(ctx) },
+      );
+      return { tool_name: data.tool_name, data: data.data };
+    }, ctx);
+  }
+
+  async performCardAction(
+    platform: PlatformName,
+    platformUserId: string,
+    actionId: string,
+  ): Promise<BotCardActionResult> {
+    const ctx: BotUserContext = { platform, platformUserId };
+    const body: BotCardActionRequest = {
+      platform,
+      platform_user_id: platformUserId,
+      action_id: actionId,
+    };
+    return this.requestWithAuth(async () => {
+      const { data } = await this.client.post<BotCardActionResult>(
+        "/api/v1/bot/card-action",
+        body,
+        { headers: this.userHeaders(ctx) },
+      );
+      return data;
+    }, ctx);
   }
 
   /**

@@ -328,6 +328,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";
@@ -342,6 +343,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
 @source "../../../../../../libs/shared/ts/src/utils/auth.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
+@source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
@@ -437,6 +439,7 @@
 @source "../../../features/artifacts/print/ArtifactPrintView.tsx";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/components/ImpersonationBanner.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -915,6 +918,7 @@
 @source "../../../features/todo/components/InboxTodosView.tsx";
 @source "../../../features/todo/components/OpenTodoChatButton.tsx";
 @source "../../../features/todo/components/SubscriptionGateLine.tsx";
+@source "../../../features/todo/components/SubscriptionLifetimeLine.tsx";
 @source "../../../features/todo/components/SubTodosSection.tsx";
 @source "../../../features/todo/components/TodoChatBackLink.tsx";
 @source "../../../features/todo/components/TodoItem.tsx";

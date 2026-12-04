@@ -12,7 +12,6 @@ from arq import Retry
 import pytest
 import time_machine
 
-from app.constants.agents import AgentTag
 from app.constants.log_tags import LogTag
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
@@ -22,6 +21,7 @@ from app.constants.waits import (
     WaitCondition,
     WaiterKind,
 )
+from app.models.conversation_log_models import WaitMet
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.wait_models import WaitDocument
 from app.workers.task_envelope import ArqJobContext
@@ -67,7 +67,8 @@ class Seams:
     release: AsyncMock
     require_owner: AsyncMock
     unblock: AsyncMock
-    deliver: AsyncMock
+    accept: AsyncMock
+    ports: MagicMock
     enqueue: AsyncMock
     queue_workflow: AsyncMock
     capture: MagicMock
@@ -84,7 +85,8 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.wait_repository.release", AsyncMock()) as release,
         patch(f"{MODULE}.require_owner", AsyncMock(return_value=user)) as require_owner,
         patch(f"{MODULE}.unblock_integration", AsyncMock()) as unblock,
-        patch(f"{MODULE}.deliver_to_executor", AsyncMock()) as deliver,
+        patch(f"{MODULE}.accept", AsyncMock()) as accept,
+        patch(f"{MODULE}.runtime_ports") as runtime_ports,
         patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
         patch(f"{MODULE}.enqueue_worker_job", AsyncMock()) as enqueue,
         patch(
@@ -101,7 +103,8 @@ def seams() -> Iterator[Seams]:
             release=release,
             require_owner=require_owner,
             unblock=unblock,
-            deliver=deliver,
+            accept=accept,
+            ports=runtime_ports.return_value,
             enqueue=enqueue,
             queue_workflow=queue_workflow,
             capture=capture,
@@ -109,17 +112,23 @@ def seams() -> Iterator[Seams]:
 
 
 class TestResumeWaiter:
-    async def test_a_chat_is_told_what_was_done_and_how_long_ago_it_asked(
+    async def test_a_chat_logs_what_was_done_on_its_conversation_so_it_answers(
         self, seams: Seams
     ) -> None:
+        wait = _wait()
         await resume_waiter(CTX, USER, "w1")
 
-        conversation_id, user, entry = seams.deliver.await_args.args
-        assert (conversation_id, user) == ("conv-1", seams.user)
-        assert seams.deliver.await_args.kwargs == {"tag": AgentTag.WAIT_MET}
-        assert entry.startswith("The user just connected Gmail.")
-        assert "72h5m ago" in entry
-        assert "only read and search" in entry
+        seams.accept.assert_awaited_once_with(
+            seams.ports,
+            "conv-1",
+            USER,
+            WaitMet(
+                id=f"wait_met:w1:{wait.created_at.isoformat()}",
+                condition=WaitCondition.INTEGRATION_CONNECTED,
+                subject_name="Gmail",
+                asked_at=wait.created_at,
+            ),
+        )
         seams.capture.assert_called_once_with(
             UserId(USER),
             WaitResumed(
@@ -137,8 +146,11 @@ class TestResumeWaiter:
         assert (pool, task, todo_id) == (seams.pool, EXECUTE_TRACKED_TODO_TASK, "todo-1")
         assert isinstance(origin, TriggerOrigin)
         assert origin.trigger_name == WAIT_MET_TRIGGER
-        assert str(origin.payload["message"]).startswith("The user just connected Gmail.")
-        seams.deliver.assert_not_awaited()
+        message = str(origin.payload["message"])
+        assert message.startswith("The user just connected Gmail.")
+        assert "72h5m ago" in message
+        assert "only read and search" in message
+        seams.accept.assert_not_awaited()
 
     async def test_a_workflow_gets_a_run_carrying_the_news(self, seams: Seams) -> None:
         seams.claim.return_value = _wait(WaiterKind.WORKFLOW, "wf-1")
@@ -202,12 +214,15 @@ class TestResumeWaiter:
         self, seams: Seams
     ) -> None:
         seams.claim.return_value = _wait(
-            condition=WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, subject_name="PR digest"
+            WaiterKind.WORKFLOW,
+            "wf-1",
+            condition=WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
+            subject_name="PR digest",
         )
         await resume_waiter(CTX, USER, "w1")
 
         seams.unblock.assert_not_awaited()
-        entry = seams.deliver.await_args.args[2]
+        entry = seams.queue_workflow.await_args.kwargs["context"][WAIT_MET_CONTEXT_KEY]
         assert entry.startswith(
             'The user just finished setting up the trigger of the workflow "PR digest".'
         )
@@ -225,7 +240,7 @@ class TestResumeWaiter:
 
         await resume_waiter(CTX, USER, "w1")
 
-        seams.deliver.assert_not_awaited()
+        seams.accept.assert_not_awaited()
         seams.capture.assert_not_called()
 
     async def test_a_first_failed_try_waits_the_base_delay_and_says_why(self, seams: Seams) -> None:
@@ -248,7 +263,7 @@ class TestResumeWaiter:
     async def test_a_cancelled_resume_keeps_the_wait_for_arq_to_rerun_the_job(
         self, seams: Seams
     ) -> None:
-        seams.deliver.side_effect = asyncio.CancelledError
+        seams.accept.side_effect = asyncio.CancelledError
 
         with pytest.raises(asyncio.CancelledError):
             await resume_waiter(CTX, USER, "w1")

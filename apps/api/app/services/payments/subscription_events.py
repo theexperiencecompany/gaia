@@ -548,8 +548,10 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     if row is None:
         if event.kind is SubscriptionEventKind.ACTIVATED:
             return await _create_row(event)
-        log.error(
-            f"{LogTag.PAYMENT} No local subscription matched the Dodo id",
+        # Whether a missing row is an error is the caller's call: it may still be on its way.
+        log.set_ns(
+            "payment",
+            subscription_outcome=SubscriptionEventOutcome.NO_ROW.value,
             event_kind=event.kind.value,
             subscription_id=data.subscription_id,
         )

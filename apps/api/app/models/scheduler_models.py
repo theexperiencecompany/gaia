@@ -55,6 +55,18 @@ class TaskOutcome(str, Enum):
     ENTITLEMENT_BLOCKED = "entitlement_blocked"
 
 
+class EnqueueOutcome(str, Enum):
+    """What arming one occurrence came to; the job id is per occurrence, so a repeat arm is a no-op."""
+
+    ENQUEUED = "enqueued"
+    ALREADY_ENQUEUED = "already_enqueued"
+    NO_POOL = "no_pool"
+
+    @property
+    def armed(self) -> bool:
+        return self is not EnqueueOutcome.NO_POOL
+
+
 class BaseScheduledTask(BaseModel):
     """Base model for any scheduled task; domain models inherit and add their own fields."""
 

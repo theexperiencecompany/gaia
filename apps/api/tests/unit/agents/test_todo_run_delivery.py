@@ -6,10 +6,12 @@ The run through the step runs end to end in tests/integration/real/test_conversa
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import time_machine
 
 from app.agents.core.background import todo_run_delivery as trd
 from app.agents.core.background.todo_run_delivery import (
@@ -210,8 +212,8 @@ class TestALinkInTheWriteUp:
                 todo=_todo(), write_up=f"Deploy failed. [The log]({link_placeholder(target)})"
             ) as seams,
             patch(
-                "app.services.links.placeholders.short_link_repository.get_live_for_target",
-                AsyncMock(return_value=live),
+                "app.services.links.placeholders.short_link_repository.live_for_owner",
+                AsyncMock(return_value=[live]),
             ),
         ):
             await deliver(seams, SCHEDULED, "report")
@@ -759,7 +761,13 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
         seams.activity.assert_not_awaited()
 
 
-_LIVE_BRIEF = SimpleNamespace(id="brief-wf", activated=True)
+# A desk run at 9:07 IST, the user's clock being UTC here; today's brief is still to come.
+_DESK_RAN_AT = datetime(2026, 12, 2, 3, 37, tzinfo=UTC)
+_LIVE_BRIEF = SimpleNamespace(
+    id="brief-wf",
+    activated=True,
+    trigger_config=SimpleNamespace(next_run=_DESK_RAN_AT + timedelta(hours=2)),
+)
 # One finding per line, as the desk's run guidance writes them; a stray blank line holds nothing.
 _DESK_FINDINGS = (
     'Arjun call Tue 4pm · say "add Arjun call" to add it\n'
@@ -777,6 +785,26 @@ def _desk(**fields: object) -> TodoDocument:
 
 class TestABriefTodoFeedsTheMorningBrief:
     """The todo's stored delivery alone decides whether its result waits for the next brief."""
+
+    @pytest.fixture(autouse=True)
+    def _at_the_desks_run(self) -> Iterator[None]:
+        with time_machine.travel(_DESK_RAN_AT, tick=False):
+            yield
+
+    @pytest.mark.regression
+    async def test_findings_made_after_todays_brief_went_are_sent_now(self) -> None:
+        """Regression: a 9:00 desk after a 7:12 brief held its findings a day, behind the next run's."""
+        brief_went = SimpleNamespace(
+            id="brief-wf",
+            activated=True,
+            trigger_config=SimpleNamespace(next_run=_DESK_RAN_AT + timedelta(hours=22)),
+        )
+        with _seams(todo=_desk(), daily_brief=brief_went) as seams:
+            await deliver(seams, SCHEDULED, _DESK_FINDINGS)
+
+        seams.hold.assert_not_awaited()
+        assert seams.send.await_args.args[0].message == _DESK_FINDINGS
+        assert seams.event().outcome == "delivered"
 
     async def test_each_finding_is_held_as_one_brief_item_and_nothing_is_sent(self) -> None:
         with _seams(todo=_desk(), daily_brief=_LIVE_BRIEF) as seams:

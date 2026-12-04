@@ -433,6 +433,8 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "set_approval_rule",
     "grant_standing_permission",
     "revoke_standing_permission",
+    "publish_integration",
+    "unpublish_integration",
 }
 
 
@@ -459,6 +461,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         finish_task_tool,
         flowchart_tool,
         image_tool,
+        inbox_desk_tools,
         instructions_tools,
         integration_account_tools,
         integration_tool,
@@ -489,7 +492,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "documents": {file_tools.search_uploaded_files.name},
         "notifications": {t.name for t in notification_tool.tools},
         "account": {t.name for t in account_tools.tools},
-        "tracked_todos": {t.name for t in tracked_todo_tools.tools},
+        "tracked_todos": {t.name for t in [*tracked_todo_tools.tools, *inbox_desk_tools.tools]},
         "todos": {t.name for t in todo_tool.tools},
         "reminders": {t.name for t in reminder_tool.tools},
         "skills": {t.name for t in skill_tools.tools},
@@ -1080,6 +1083,10 @@ class TestInitializedCategoryContract:
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
+            # Always asks: publishing puts the integration on the public marketplace.
+            "publish_integration": False,
+            # Always asks: taking a public listing down is a visible external change.
+            "unpublish_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1104,6 +1111,8 @@ class TestInitializedCategoryContract:
         assert gated == {
             "approve_device_pairing",
             "disconnect_integration",
+            "publish_integration",
+            "unpublish_integration",
         }
 
 

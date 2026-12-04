@@ -14,7 +14,11 @@ from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.integrations import DISCONNECT_INTEGRATION_TOOL
+from app.constants.integrations import (
+    DISCONNECT_INTEGRATION_TOOL,
+    PUBLISH_INTEGRATION_TOOL,
+    UNPUBLISH_INTEGRATION_TOOL,
+)
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
@@ -335,6 +339,25 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 # The agent's tools for the user's standing permissions; each grant or revoke always asks.
 GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
 REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+UPDATE_USER_INSTRUCTIONS_TOOL = "update_user_instructions"
+#: What a saved standing permission tells the agent: confirm it in one line, with the undo.
+STANDING_PERMISSION_SAVED = (
+    "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
+    "user in one line and tell them to say 'ask me again' to undo it."
+)
+#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
+#: that separates the user from it. A card's button still decides them.
+SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
+    {GRANT_STANDING_PERMISSION_TOOL, REVOKE_STANDING_PERMISSION_TOOL, UPDATE_USER_INSTRUCTIONS_TOOL}
+)
+#: How long a separate-turn consent question waits for its typed yes.
+CONSENT_REPLY_WINDOW = timedelta(minutes=10)
+#: The reason a separate-turn consent question lapsed, told to the work that asked it.
+CONSENT_LAPSED_FEEDBACK = (
+    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
+    "changed. Ask again only if they still want it."
+)
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,
@@ -347,7 +370,9 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         "set_briefing_schedule",
         "approve_device_pairing",
         DISCONNECT_INTEGRATION_TOOL,
-        "update_user_instructions",
+        PUBLISH_INTEGRATION_TOOL,
+        UNPUBLISH_INTEGRATION_TOOL,
+        UPDATE_USER_INSTRUCTIONS_TOOL,
         "update_integration_instructions",
         "set_approval_rule",
         GRANT_STANDING_PERMISSION_TOOL,

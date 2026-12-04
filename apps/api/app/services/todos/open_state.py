@@ -7,18 +7,22 @@ model; the worker repairs a run that ends without one.
 """
 
 from datetime import datetime, timedelta
+import zlib
 
 from app.constants.todos import (
+    CODE_SET_CHECK_SPREAD,
     MAX_HOLD_CHECK_AHEAD,
     MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
     MAX_QUESTION_EXPIRY,
     MAX_REASKS,
+    OPEN_STATE_REPAIR_CHECK,
     NoReplyPlan,
     WaitingOn,
     WakeReason,
 )
 from app.models.todo_models import TodoDocument, TodoUpdate
+from app.services.briefing.formats import opening_line
 from app.services.todos.errors import OpenStateError
 
 # A duration resolved at parse time lands a moment under its limit by validation time.
@@ -89,6 +93,18 @@ def next_check_limit(doc: TodoDocument) -> timedelta:
     return MAX_QUESTION_EXPIRY
 
 
+def spread_offset(todo_id: str) -> timedelta:
+    """Return this todo's stable share of CODE_SET_CHECK_SPREAD, added to any check time code picks."""
+    return timedelta(
+        seconds=zlib.crc32(todo_id.encode()) % int(CODE_SET_CHECK_SPREAD.total_seconds())
+    )
+
+
+def parked_check_at(todo_id: str, now: datetime) -> datetime:
+    """Return when code next looks at a todo it parked: a day out, spread per todo."""
+    return now + OPEN_STATE_REPAIR_CHECK + spread_offset(todo_id)
+
+
 def open_state_problems(doc: TodoDocument, now: datetime) -> list[str]:
     """Everything that keeps this todo from having a valid next step; empty when it has one."""
     if doc.completed or doc.pause_reason is not None:
@@ -147,6 +163,23 @@ def _question_problems(doc: TodoDocument) -> list[str]:
             "Pick 'proceed' with a default_action, or 'hold'."
         )
     return problems
+
+
+def blocked_wait(report: str, title: str, check_at: datetime) -> TodoUpdate:
+    """Stop a recurring todo whose run is blocked on the user and hold on them, as a one-off question does.
+
+    Its hold checks remind them up to MAX_HOLD_CHECKS times, then the todo closes unanswered.
+    """
+    return TodoUpdate(
+        recurrence=None,
+        waiting_on=WaitingOn.USER,
+        question=opening_line(report) or title,
+        if_no_reply=NoReplyPlan.HOLD,
+        default_action=None,
+        hold_checks=0,
+        gaia_retry_count=0,
+        scheduled_at=check_at,
+    )
 
 
 def wake_budget_update(doc: TodoDocument) -> TodoUpdate | None:

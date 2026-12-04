@@ -6,6 +6,7 @@ import re
 import pytest
 
 from app.agents.prompts import todo_prompts
+from app.agents.prompts.subagent_prompts import GMAIL_AGENT_SYSTEM_PROMPT
 from app.agents.prompts.todo_prompts import (
     GMAIL_THREAD_RUN_GUIDANCE,
     INBOX_DESK_DESCRIPTION,
@@ -30,6 +31,7 @@ from app.models.todo_models import TodoModel
 
 FINDING_KINDS = [
     "Today",
+    "Standing work",
     "FYI",
     "Noticed",
     "Suggested",
@@ -253,17 +255,18 @@ def test_the_brief_lists_the_sub_todos_so_the_findings_never_repeat_them() -> No
 
 def test_each_yes_the_desk_needs_is_asked_once_and_never_again() -> None:
     findings = "\n".join(_step(BRIEFING_STEP))
-    asked = todo_constants.INBOX_DESK_ASKED_ONCE
+    tool = todo_constants.RECORD_INBOX_DESK_PROGRESS_TOOL
 
     for ask in todo_constants.InboxDeskAsk:
         assert f"{ask}: when" in findings
     assert (
-        f'Ask it only while no Standing rule settles it and Current State\'s "{asked}:" line '
-        "does not name it, then add its name and today's date to that line"
+        "Ask it only while no Standing rule settles it and your Desk state does not list it as "
+        f'asked, then record it with {tool}(asked="<its name>")'
     ) in findings
     assert "Never ask it again." in findings
-    assert f'edit your canvas.md only for step 6 and the "{asked}:" line' in (
-        INBOX_DESK_RUN_GUIDANCE
+    assert (
+        f"never edit your canvas.md: your Desk state is kept by GAIA, written only with {tool}"
+        in (INBOX_DESK_RUN_GUIDANCE)
     )
 
 
@@ -333,7 +336,39 @@ def test_a_mail_pass_takes_the_same_steps_however_many_threads_it_keeps() -> Non
     assert "when it says truncated, read the threads it did not return in one more call" in (
         _mail_step("d")
     )
-    assert "Save every draft in one turn, as parallel calls" in _mail_step("e")
+    assert "as parallel calls in that one turn" in _mail_step("e")
+
+
+@pytest.mark.regression
+def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_work() -> None:
+    """Regression: a desk spent its pass on Standing-rule cross-checks and returned with no draft saved."""
+    drafting = _mail_step("e")
+    rules = _mail_step("f")
+
+    assert drafting.startswith(
+        "Save drafts as soon as threads are classified: the turn after each d) read"
+    )
+    assert (
+        "before reading anything the drafts do not need (a check the reply rule asks for "
+        "comes first) and before any work for f)"
+    ) in drafting
+    assert "never on when: e)'s drafts are saved first, and no Standing rule delays them" in rules
+    assert rules.index("e)'s drafts are saved first") < rules.index("Then carry out each one")
+
+
+@pytest.mark.regression
+def test_a_thread_left_undrafted_is_drafted_by_its_own_run_today() -> None:
+    """Regression: threads a desk pass never drafted sat undrafted as todos for good."""
+    assert (
+        f"Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State "
+        f"names no fact or file only the user has, is drafted first: {todo_prompts.REPLY_DRAFT_RULE}"
+    ) in _thread_guidance()
+    assert "(a draft call failed) is checked again in '30m'" in _thread_guidance()
+    assert '"draft failed: <the error>"' in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert (
+        f"'30m' for {NEEDS_REPLY_LABEL} with neither (no draft saved, or draft failed), so its "
+        "own run drafts it today"
+    ) in "\n".join(_step(THREAD_TODO_STEP))
 
 
 @pytest.mark.regression
@@ -367,7 +402,7 @@ def test_a_thread_todo_opens_with_its_draft_already_recorded() -> None:
     step = "\n".join(_step(THREAD_TODO_STEP))
 
     assert '"## Current State" holding the line\'s draft (its id, the date it was saved' in step
-    assert '"draft <draft id> saved <YYYY-MM-DD>: <what it says, a few words>"' in (
+    assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
         todo_prompts.INBOX_DESK_MAIL_TASK
     )
     assert "when it already shows a draft (a message whose labels include DRAFT)" in (
@@ -524,7 +559,13 @@ def test_every_gmail_account_is_worked_and_keeps_its_own_cursor() -> None:
     ) in guidance
     assert "Spawn every account's mail subagent" in _step(FETCH_STEP)[0]
     assert "pass account=<account id> to every Gmail call" in todo_prompts.INBOX_DESK_MAIL_TASK
-    assert "holds the last processed time of each Gmail account, under its id" in guidance
+    assert "your Desk state holds the last processed time of each Gmail account, under its id" in (
+        guidance
+    )
+    assert (
+        "call it with processed_at mapping each account id to the fetched_at its subagent returned"
+        in "\n".join(_step(CURSOR_STEP))
+    )
     thread_step = "\n".join(_step(THREAD_TODO_STEP))
     assert "gmail_account=<its account id>" in thread_step
     assert "the line the user's morning brief lists it by, gmail_thread_id" in thread_step
@@ -577,10 +618,31 @@ def test_one_email_is_told_by_who_what_and_where_never_the_briefings_counts() ->
     assert "Never the briefing's counts or sections, and never ids." in form
 
 
-def test_an_alert_says_what_the_saved_draft_says() -> None:
+@pytest.mark.regression
+def test_an_alert_names_the_saved_draft_by_its_gmail_subject_and_says_what_it_says() -> None:
+    """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
     assert (
-        'when a draft is saved, what it says in a few words, like "Draft: yes to Thursday 4pm'
+        "when a draft is saved, its exact Gmail subject, who it is to and what it says in a few "
+        'words, like: Draft "Re: Pitch deck" to priya@acme.com: yes to Thursday 4pm'
     ) in todo_prompts.INBOX_MAIL_ALERT_FORM
+
+
+@pytest.mark.regression
+def test_every_report_of_a_saved_draft_names_its_gmail_subject_and_recipient() -> None:
+    """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
+    naming = todo_prompts.SAVED_DRAFT_NAMING
+    task = todo_prompts.INBOX_DESK_MAIL_TASK
+
+    assert naming.startswith("by its exact Gmail subject in quotes and who it is to")
+    assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
+        task
+    )
+    assert 'each draft named "<its exact Gmail subject>" to <recipient>' in task
+    assert f"A line that names one saved draft names it {naming}." in "\n".join(
+        _step(BRIEFING_STEP)
+    )
+    assert f"name it {naming}" in GMAIL_AGENT_SYSTEM_PROMPT
+    assert "the date you saved it and its exact Gmail subject" in _thread_guidance()
 
 
 def test_where_is_said_only_when_it_tells_the_user_something() -> None:
@@ -849,9 +911,7 @@ def test_an_action_todo_is_due_on_its_deadline_or_today_and_gets_no_draft() -> N
         "otherwise today, waiting_on='event' (the thread watch wakes it) with "
         "scheduled_at=that due date as its backup check (tomorrow when it is today)"
     ) in step
-    assert _mail_step("e").startswith(
-        "Save every draft in one turn, as parallel calls. For each TO_REPLY thread:"
-    )
+    assert "For each TO_REPLY thread:" in _mail_step("e")
 
 
 def test_action_needed_is_the_users_move_not_a_block() -> None:
@@ -866,3 +926,17 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
 
     assert f"{ACTION_NEEDED_LABEL} (the user must act themselves" in guidance
     assert f"An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up" in guidance
+
+
+@pytest.mark.regression
+def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> None:
+    """Regression: a desk told to review its Follow Ups label and draft by 10:00 only triaged new mail."""
+    rules_step = _mail_step("f")
+
+    assert "<the desk's Standing rules word for word, or none>" in rules_step
+    assert "carry out each one that asks for work on this account's mail" in rules_step
+    assert "rule: <the Standing rule, in a few words> | <" in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert "The Standing rules are every line of canvas.md's Standing rules" in (
+        "\n".join(_step(FETCH_STEP))
+    )
+    assert "one line per rule line a subagent returned" in _briefing_line("Standing work")

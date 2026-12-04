@@ -17,9 +17,11 @@ from app.agents.core.background.folded_stream import close_folded_stream, open_f
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.work_cancel import cancel_named_work
+from app.agents.tools.core.registry import ToolRegistry
 from app.api.v1.endpoints.bot_links import _persist_first_contact
 from app.constants.briefing import BriefingKind
 from app.constants.chat import ConversationSource
+from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.agent_models import RunningSubagent
@@ -39,6 +41,9 @@ from app.models.conversation_log_models import (
 from app.models.conversation_models import ConversationDocument
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, WorkItem, WorkStatus
 from app.models.integration_card_models import ConnectOption
+from app.models.playbook_models import PlaybookDocument, ToolStep
+from app.models.user_models import AuthenticatedUser
+from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.briefing.conversation import post_brief_message
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import RuntimePorts
@@ -48,8 +53,11 @@ from app.services.conversation.sweeper import sweep_conversations
 from app.services.conversation.work_deltas import WorkDeltas
 from app.services.conversation.work_log import record_user_stop
 from app.services.onboarding.first_conversation import FirstConversation
+from app.services.workflow.playbook.runner import PlaybookRunResult
+from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.seeding_utils import seed_first_conversation
+from app.workers.tasks.workflow_tasks import execute_workflow_as_playbook
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolDataEntry
 from tests.conftest import FAKE_USER
@@ -363,6 +371,59 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
         if isinstance(item, WorkItem)
     ]
     assert work.status is WorkStatus.CANCELLED
+
+
+@pytest.mark.regression
+async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_shows_done(
+    mongo_log: MongoConversationLog,
+) -> None:
+    """Regression for Sentry GAIA-BACKEND-49K: the replay's WorkStarted failed validation in an empty log."""
+    user_id = str(ObjectId())
+    workflow = Workflow(
+        delivery=WorkflowDelivery.NOW,
+        id=f"wf_{uuid4().hex}",
+        user_id=user_id,
+        title="Daily agenda",
+        description="Mail the agenda",
+        prompt="Mail me today's agenda",
+        steps=[WorkflowStep(id="s1", title="Read", description="Read it", category="calendar")],
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+    )
+    playbook = PlaybookDocument(
+        playbook_id="pb_1",
+        workflow_id=workflow.id or "",
+        user_id=user_id,
+        workflow_hash=workflow_hash(workflow.prompt, workflow.steps),
+        description="Mail the day's agenda",
+        steps=[ToolStep(id="events", tool="list_events", args={})],
+        result_brief="Say what happened.",
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    replayed = PlaybookRunResult(ok=True, text="Agenda sent.")
+    registry = ToolRegistry()
+    registry.setup()
+    with (
+        patch("app.workers.tasks.workflow_tasks.run_playbook", AsyncMock(return_value=replayed)),
+        patch("app.utils.agent_utils.get_tool_registry", AsyncMock(return_value=registry)),
+    ):
+        conversation_id, result = await execute_workflow_as_playbook(
+            workflow,
+            AuthenticatedUser(user_id=user_id, timezone="UTC"),
+            {},
+            playbook,
+            execution_id="exec_1",
+        )
+
+    assert result is replayed
+    entries = await conversation_log_repository.read_log(conversation_id, user_id=user_id)
+    [work] = [
+        item
+        for item in project_screen(conversation_id, entries or [], FILE_LINKS)
+        if isinstance(item, WorkItem)
+    ]
+    assert work.status is WorkStatus.DONE
+    assert (await mongo_log.state(conversation_id, user_id)).work == ()
 
 
 async def _card_status(user_id: str, conversation_id: str) -> object:

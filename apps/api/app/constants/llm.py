@@ -40,6 +40,15 @@ class LLMProviderKey(StrEnum):
     CLOUDFLARE = "cloudflare_llm"
 
 
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
+
+
 class ModelUse(StrEnum):
     """What a one-shot model call is for; resolve_model maps it to a provider, model and routing."""
 
@@ -122,6 +131,7 @@ class LaneConfig(TypedDict):
     model: str | None
     reasoning: OpenRouterReasoning | None
     provider_pin: OpenRouterModelKwargs | None
+    # Derived from model on every read; still written so an older worker can read the lane.
     max_input_tokens: int
 
 
@@ -146,6 +156,10 @@ DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 # call ("Baidu", "StreamLake", ...), unlike model_provider (LangChain-owned,
 # stamped with the aggregator's own name). Set by openrouter_provider_name_patch.
 PROVIDER_NAME_METADATA_KEY = "provider_name"
+# Whether an OpenRouter call ran on our own provider key (BYOK): then its cost is only
+# OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
+# key, and the response_metadata key openrouter_provider_name_patch copies it to.
+OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on the reply the budget wall writes in place of a
 # model call; the accounting middleware meters nothing for a reply carrying it.
 BUDGET_STOP_METADATA_KEY = "budget_stop"
@@ -164,18 +178,14 @@ FALLBACK_MODEL_METADATA_KEY = "gaia_fallback_model"
 # more storage but faster reconstruction; higher = less storage, deeper replay.
 MESSAGES_SNAPSHOT_FREQUENCY = 50
 
-# Runaway loops are the main driver of long, expensive traces; capping tail
-# risk keeps p95 cost predictable. Legitimate tasks that need more steps
-# should split work across spawns rather than chew through recursion budget.
-AGENT_RECURSION_LIMIT = 40  # Comms + workers (routing / focused work)
-# The executor runs long multi-step tool loops across several integrations, so 40
-# truncates real work with GraphRecursionError. Both the graph runtime limit and
-# the accounting middleware's denominator read this, so they stay in sync.
-EXECUTOR_RECURSION_LIMIT = 100
-# Spawned subagents run sweep slices (fetch, mine, read, report). The Inbox desk mail
-# pass measures 18 supersteps with the wrap-up window; at 15 a slice was stopped after
-# four tool calls, so 30 leaves room for a second fetch and retries.
-SUBAGENT_RECURSION_LIMIT = 30
+# Capped tiers (comms, workflow authoring, scout learns) end at their limit; a run the
+# subagent runner drives continues past it, one segment at a time, while it makes progress.
+AGENT_RECURSION_LIMIT = 40  # Comms; a provider subagent's segment
+# The executor runs long multi-step tool loops across several integrations. Both the
+# graph runtime limit and the accounting middleware's denominator read this.
+EXECUTOR_SEGMENT_STEPS = 100
+# Spawned subagents run sweep slices (fetch, mine, read, report).
+SPAWN_SEGMENT_STEPS = 30
 # The workflow authoring subagent only discovers integrations/triggers then emits
 # JSON, never executes, so a handful of discovery calls is plenty. On hitting the
 # limit the runner forces a final answer instead of crashing ("stop wandering").
@@ -183,11 +193,19 @@ WORKFLOW_SUBAGENT_RECURSION_LIMIT = 20
 # Emit a ``recursion_high_water_mark`` wide event when a run uses ≥80% of
 # its limit so we can tune the cap from real traffic.
 RECURSION_HWM_FRACTION = 0.80
-# Remaining supersteps (this fraction of the run's limit, floored) at which acall_model
+# Remaining supersteps (this fraction of a capped run's limit, floored) at which acall_model
 # starts showing the wrap-up notice, so the model answers before GraphRecursionError.
-# Executor: 20 of 100, ~10 model turns — a fixed 6 left a looping model only 3.
+# Never shown to a segmented run, whose limit is not its end.
 RECURSION_WRAPUP_REMAINING_FRACTION = 0.2
 RECURSION_WRAPUP_MIN_STEPS = 6
+# Consecutive segments with no progress (loop_guard's progress stamp) before a
+# segmented run winds down with one tool-less report call and ends stalled.
+NO_PROGRESS_SEGMENTS = 2
+# What a stalled run's report call is told: its tools are gone, so it reports.
+NO_PROGRESS_WRAPUP_NOTICE = (
+    "[System notice: this run has stopped making progress and its tools are gone. "
+    "Report what you finished, what is left, and what you kept repeating.]"
+)
 
 # Nudges the executor on unconfirmed work (a pending tracked todo, or no real
 # tool ran). Scoped to the CURRENT delegation — counting the executor thread
@@ -237,6 +255,10 @@ COMPLETION_PROMISE_MARKERS: tuple[str, ...] = (
     "working on it now",
     "in the background",
 )
+
+#: The most failing fields an invalid-arguments error names, and the longest line it writes for one.
+INVALID_ARGUMENTS_MAX_FIELDS = 10
+INVALID_ARGUMENTS_MAX_LINE_CHARS = 200
 
 # Per-tool-call timeout: a hung integration call previously hung the entire run
 # forever (no timeout existed at any dispatch layer). Orchestration tools that
@@ -293,8 +315,8 @@ LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
 DEFAULT_LLM_TEMPERATURE = 0.1
 
 # Context window of the default model, in input tokens; update whenever
-# DEFAULT_MODEL_NAME changes. Middleware built at graph-build time keeps
-# fractional triggers denominated in THIS window even under a different model.
+# DEFAULT_MODEL_NAME changes. Summarization and compaction measure a run against
+# it capped at the run's model price tier (model_pricing.input_token_budget).
 DEFAULT_MAX_TOKENS = 1_000_000
 # Changing the default model is high blast radius: update DEFAULT_MAX_TOKENS
 # (else fractional-token middleware fails to build) and add a MODEL_PRICING entry.
@@ -351,8 +373,15 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
+# Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
+WHISPER_MODEL_NAME: Final = "whisper-1"
+# The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
+AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
@@ -367,7 +396,7 @@ SIM_STUB_MODEL_NAME = "gaia-sim-stub"
 # Comms' own lane, direct to OpenAI on every plan; beat gpt-5.4-mini/nano on voice and
 # OpenUI at $0.0006 a turn, and gpt-6-luna re-dispatched the executor on every ack.
 COMMS_MODEL_NAME = "gpt-5.6-luna"
-# Chat completions reject function tools with any other effort, and comms always binds tools.
+# Comms texts without thinking; a lane's reasoning key raises it per run.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
 # The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
@@ -375,6 +404,8 @@ OPENAI_MAX_OUTPUT_TOKENS = 16_000
 OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
 # Reasoning tokens count against this cap; matches the OpenRouter agent cap.
 OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
+# The Responses include that returns reasoning encrypted, replayable with store off.
+OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
@@ -557,7 +588,7 @@ REQUEST_TOKEN_COUNTER_TTL_SECONDS = 30 * 60
 
 # --- Tool-loop guardrails (LoopGuardMiddleware) ---------------------------------
 # "Identical" = same tool+args; "same_tool" = any failure of that tool. WARN appends an
-# in-band nudge; STOP (background runs only) skips the call with a synthetic error.
+# in-band nudge; STOP skips the call (failure stops in background runs only).
 LOOP_GUARD_WARN_IDENTICAL = 2
 LOOP_GUARD_WARN_SAME_TOOL = 3
 LOOP_GUARD_STOP_IDENTICAL = 5
@@ -571,3 +602,6 @@ LOOP_GUARD_STOP_REPEAT = 6
 # (thread_id + root_request_id) and bounded to the most recent N runs (LRU) to keep
 # memory flat.
 LOOP_GUARD_MAX_TRACKED_RUNS = 512
+# The additional_kwargs flag the loop guard stamps on a tool result that moved its run
+# forward: its call and its result are both new to the run.
+LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"

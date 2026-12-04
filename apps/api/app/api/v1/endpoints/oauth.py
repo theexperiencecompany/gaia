@@ -39,6 +39,7 @@ from app.services.oauth.oauth_state_service import (
     validate_and_consume_oauth_state,
 )
 from app.utils.auth_utils import set_session_cookie
+from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
 
 router = APIRouter()
@@ -58,14 +59,14 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
     See: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00
     """
     log.set(oauth=OAuthContext(operation="client_metadata"))
-    base_url = get_api_base_url()  # e.g., https://api.heygaia.com
-    metadata_url = f"{base_url}/api/v1/oauth/client-metadata.json"
+    base_url = get_api_base_url()
 
     return OAuthClientMetadataResponse(
         # MUST match this document's URL exactly per spec Section 4.1
-        client_id=metadata_url,
+        client_id=get_client_metadata_document_url(base_url),
         client_name="GAIA",
-        client_uri="https://heygaia.com",
+        # some servers (Manicule) reject a client_uri off the client_id's origin
+        client_uri=base_url,
         logo_uri=f"{base_url}/static/logo.png",
         redirect_uris=[get_mcp_oauth_redirect_uri()],
         grant_types=["authorization_code", "refresh_token"],
@@ -469,18 +470,31 @@ async def workos_callback(
         ]
         log.set(fields_extracted=fields_extracted)
 
-        # Store user info in our database
+        # Staff signing in as the user is not the user logging in: no login is counted for them.
+        impersonator = auth_response.impersonator
         user_id, is_new_user = await store_user_info(
-            name, email, picture_url, auth_method=auth_response.authentication_method
+            name,
+            email,
+            picture_url,
+            auth_method=auth_response.authentication_method,
+            external_side_effects=impersonator is None,
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
-        log.audit(
-            "login succeeded",
-            actor=str(user_id),
-            flow="web",
-            provider="authkit",
-            is_new_user=is_new_user,
-        )
+        if impersonator:
+            log.audit(
+                "impersonation started",
+                actor=impersonator.email,
+                target_user_id=str(user_id),
+                reason=impersonator.reason,
+            )
+        else:
+            log.audit(
+                "login succeeded",
+                actor=str(user_id),
+                flow="web",
+                provider="authkit",
+                is_new_user=is_new_user,
+            )
 
         # Redirect to return_url if provided and safe, otherwise default /redirect
         if return_url and is_safe_redirect_path(return_url):

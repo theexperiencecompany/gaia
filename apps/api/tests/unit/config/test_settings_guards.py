@@ -53,6 +53,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
+    "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
     "OBSCURA_ALLOW_PRIVATE_NETWORK",
     "BROWSER_HOST_TEST_CA_FILE",
@@ -104,17 +105,24 @@ def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
     )
 
 
-def test_composio_overrides_refuse_production_and_say_why(monkeypatch):
+@pytest.mark.parametrize(
+    ("env_var", "value"),
+    [
+        ("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}'),
+        ("COMPOSIO_MCP_SERVER_OVERRIDES", '{"yelp": "srv_dev"}'),
+    ],
+)
+def test_composio_overrides_refuse_production_and_say_why(monkeypatch, env_var, value):
     monkeypatch.setenv("ENV", "production")
     for var in DEV_OVERRIDE_VARS:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}')
+    monkeypatch.setenv(env_var, value)
 
     with pytest.raises(RuntimeError) as exc:
         get_settings()
 
     assert str(exc.value) == (
-        "COMPOSIO_AUTH_CONFIG_OVERRIDES is set but ENV=production — "
+        f"{env_var} is set but ENV=production — "
         "it points integrations at a non-production Composio project."
     )
 

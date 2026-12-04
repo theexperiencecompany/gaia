@@ -79,6 +79,9 @@ SET_PRIMARY_INTEGRATION_ACCOUNT_TOOL: Final = "set_primary_integration_account"
 DISCONNECT_INTEGRATION_TOOL: Final = "disconnect_integration"
 # Starts a connect, an added account or a reconnect (ConnectMode).
 CONNECT_INTEGRATION_TOOL: Final = "connect_integration"
+# Publishes a custom MCP integration the user created to the community marketplace.
+PUBLISH_INTEGRATION_TOOL: Final = "publish_integration"
+UNPUBLISH_INTEGRATION_TOOL: Final = "unpublish_integration"
 # A nickname replaces the account's label in the UI and the agent's context.
 MAX_ACCOUNT_NICKNAME_LENGTH: Final = 60
 # Query param the OAuth callback carries an AccountConnectOutcome in.

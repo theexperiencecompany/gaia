@@ -18,7 +18,7 @@ HIL_DEFAULT_MODE: HILMode = "auto"
 
 
 class StandingPermission(BaseModel):
-    """A permission the user granted, on an approval card, to run calls without asking.
+    """A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
 
     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
     integration. grant is the user's words, the only text the judge reads to match a call.
@@ -39,6 +39,15 @@ class StandingPermission(BaseModel):
         if (self.integration is None) == (self.tool is None):
             raise ValueError("a permission names exactly one of integration or tool")
         return self
+
+    def reach(self) -> dict[str, str | None]:
+        """Return where this permission reaches, as stored: one reach is one permission, in the newest words."""
+        return {
+            "scope": self.scope.value,
+            "todo_id": self.todo_id,
+            "integration": self.integration,
+            "tool": self.tool,
+        }
 
 
 class HILPreferences(BaseModel):
@@ -159,6 +168,9 @@ class ApprovalProposal(BaseModel):
     owner_run_type: str = ""
     owner_id: str = ""
     proposing_run_id: str | None = None
+    # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
+    # verified again at redeem so edits after approval cannot slip through.
+    approved_draft_digest: str | None = None
     # The logged live work the approval holds; its request and every ending are log entries.
     # None only on rows registered before every run was logged work.
     task_id: str | None = None

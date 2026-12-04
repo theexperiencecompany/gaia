@@ -80,15 +80,18 @@ PARAMETERS:
 - `account`: with "reconnect", the expired account to sign back in, by its listed name. It
   keeps its name and stays primary if it was.
 - `server_url` (str, optional): The exact MCP endpoint URL of a custom server, e.g.
-  "https://mcp.sentry.dev/mcp". Only pass it after this tool reported that a server URL is
-  needed. Never guess it. The user sees the name and URL on an approval card and must approve
-  before anything connects, so you do not need to ask separately.
+  "https://mcp.sentry.dev/mcp". Pass it whenever the user gives you a server link, in the
+  same call. An explicit URL wins over every name lookup, so a Composio app that shares the
+  name can never take the add over. Never guess the URL. The user sees the name and URL on an
+  approval card and must approve before anything connects, so you do not need to ask separately.
 
 HOW EACH NAME IS RESOLVED (in order):
-1. A built-in GAIA integration or one the user already added, connected or not.
-2. A custom MCP server the user already added.
-3. An app in Composio's catalog; it is added to the account for the user to authorize.
-4. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
+1. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
+2. A built-in GAIA integration or one the user already added, connected or not.
+3. A custom MCP server the user already added.
+4. An app in Composio's catalog that GAIA can add on this deployment; it is added to the
+   account for the user to authorize. An app GAIA can't add returns "a server URL is needed"
+   on cloud, and the admin copy on a self-hosted instance.
 
 RETURN VALUE (plain text, one line per app):
 - already connected: nothing more to do. For another account, call again with
@@ -96,12 +99,13 @@ RETURN VALUE (plain text, one line per app):
 - needs connection: a connect card is now shown to the user. Ask them to click it. Do NOT put
   any URL in your reply on a UI client; the card handles it. On text-only clients (bots,
   background runs) the result contains a link; relay it as written.
-- a server URL is needed: no app matched. Use web_search_tool / fetch_webpages to find the
-  vendor's official MCP endpoint, then call this tool again with the name and `server_url`.
-  NEVER guess the URL.
-- rejected: the app is unavailable, cannot be added by a user (an instance admin must provide
-  its credentials), or the URL is unsafe or unreachable; the message says why.
-- custom server added: connected with its tool count, or saved but could not connect.
+- a server URL is needed: no app matched, or the app is only reachable through its MCP
+  server. Use web_search_tool / fetch_webpages to find the vendor's official MCP endpoint,
+  then call this tool again with the name and `server_url`. If you cannot find one, ask the
+  user for the link. NEVER guess the URL.
+- rejected: the app is unavailable, or the URL is unsafe or unreachable; the message says why.
+- custom server added: connected with its tool count and integration id, or saved but could
+  not connect.
 
 SECURITY (non-negotiable):
 - NEVER ask the user to paste an API key or token to you, and never accept one as an argument.

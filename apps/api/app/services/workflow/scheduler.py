@@ -10,6 +10,7 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
+    EnqueueOutcome,
     ScheduleConfig,
     ScheduledTaskStatus,
     TaskExecutionResult,
@@ -67,12 +68,15 @@ class WorkflowScheduler(BaseSchedulerService):
         """Enqueue a fire on the queue its workflow declares, and the work it starts ahead of itself."""
         workflow = await workflow_repository.get(task_id)
         behaviour = behaviour_of(workflow.system_workflow_key if workflow else None)
-        if not await self._enqueue_on(task_id, scheduled_at, behaviour.queue):
-            return False
+        outcome = await self._enqueue_on(task_id, scheduled_at, behaviour.queue)
         # The fire just went out on this pool, so it is set whenever there is work ahead.
-        if behaviour.run_ahead is not None and self.arq_pool is not None:
+        if (
+            outcome is EnqueueOutcome.ENQUEUED
+            and behaviour.run_ahead is not None
+            and self.arq_pool is not None
+        ):
             await self._enqueue_run_ahead(self.arq_pool, task_id, scheduled_at, behaviour.run_ahead)
-        return True
+        return outcome.armed
 
     @staticmethod
     async def _enqueue_run_ahead(

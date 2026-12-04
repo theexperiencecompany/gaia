@@ -8,10 +8,14 @@ from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.agents.tools.core.mutations import define_mutation_tool
+from app.config.settings import settings
 from app.constants.integrations import (
     CONNECT_INTEGRATION_TOOL,
+    PUBLISH_INTEGRATION_TOOL,
+    UNPUBLISH_INTEGRATION_TOOL,
     ConnectMode,
 )
 from app.constants.log_tags import LogTag
@@ -36,6 +40,11 @@ from app.services.integrations.connect_by_name import connect_by_name
 from app.services.integrations.integration_search import (
     find_integrations as find_integrations_service,
 )
+from app.services.integrations.publish_service import (
+    PublishError,
+    publish_custom_integration,
+    unpublish_custom_integration,
+)
 from app.services.mcp.device_exec import DeviceExecError, run_device_command
 from app.templates.docstrings.integration_tool_docs import (
     ADD_DEVICE,
@@ -46,6 +55,7 @@ from app.templates.docstrings.integration_tool_docs import (
     RUN_ON_DEVICE,
 )
 from app.utils.device_onboarding import request_device_approval, request_device_onboarding
+from app.utils.errors import AppError
 from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
@@ -56,6 +66,57 @@ class _ConfiguredUser(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     user_id: str | None = None
+
+
+class PublishIntegrationArgs(BaseModel):
+    """The custom integration to publish or unpublish."""
+
+    integration_id: str = Field(
+        description="The custom integration's id from find_integrations, e.g. "
+        "'e06837fa-13e2-4459-b8cd-d6ce0a9d34f9'. A name alone is not enough."
+    )
+
+
+async def _publish_integration(user_id: str, integration_id: str) -> str:
+    try:
+        public_url = await publish_custom_integration(integration_id, user_id)
+    except PublishError as e:
+        raise AppError(message=e.message, status_code=e.status_code) from e
+    base = settings.FRONTEND_URL.rstrip("/")
+    return f"Published. It is live in the community marketplace at {base}{public_url}"
+
+
+async def _unpublish_integration(user_id: str, integration_id: str) -> str:
+    try:
+        await unpublish_custom_integration(integration_id, user_id)
+    except PublishError as e:
+        raise AppError(message=e.message, status_code=e.status_code) from e
+    return "Unpublished. It is no longer listed in the community marketplace."
+
+
+publish_integration = define_mutation_tool(
+    name=PUBLISH_INTEGRATION_TOOL,
+    area="integrations",
+    description=(
+        "Publish a custom MCP integration the user created to the community marketplace, "
+        "so other people can find and add it. Only a connected custom integration with tools "
+        "can be published. Use it when the user asks to publish, share or list an integration "
+        "publicly. The user always approves before it goes live."
+    ),
+    args_model=PublishIntegrationArgs,
+    apply=_publish_integration,
+)
+
+unpublish_integration = define_mutation_tool(
+    name=UNPUBLISH_INTEGRATION_TOOL,
+    area="integrations",
+    description=(
+        "Remove a custom integration the user published from the community marketplace. Use "
+        "it when the user asks to unpublish, unlist or take down an integration they created."
+    ),
+    args_model=PublishIntegrationArgs,
+    apply=_unpublish_integration,
+)
 
 
 def _configured_user_id(config: RunnableConfig) -> str | None:
@@ -147,8 +208,8 @@ async def connect_integration(
     ] = None,
     server_url: Annotated[
         str | None,
-        "The exact MCP endpoint URL of a custom server, only after a first call reported "
-        "that one is needed. Never guess it.",
+        "The exact MCP endpoint URL of a custom server. Pass it whenever the user gives you "
+        "a server link, in the same call; it wins over the name lookup. Never guess it.",
     ] = None,
 ) -> str:
     log.set(tool={"name": CONNECT_INTEGRATION_TOOL, "action": "connect", "mode": mode})
@@ -322,6 +383,8 @@ async def run_on_device(device_id: str, command: str, config: RunnableConfig) ->
 tools = [
     find_integrations,
     connect_integration,
+    publish_integration,
+    unpublish_integration,
     list_devices,
     add_device,
     approve_device_pairing,

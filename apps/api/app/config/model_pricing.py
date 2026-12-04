@@ -12,7 +12,12 @@ unit suite fails if a runtime-referenced model has no rate.
 from typing import NamedTuple
 
 from app.config.settings import settings
-from app.constants.llm import SIM_STUB_MODEL_NAME
+from app.constants.llm import (
+    DEFAULT_MAX_TOKENS,
+    OPENAI_IMAGE_MODEL_NAME,
+    SIM_STUB_MODEL_NAME,
+    WHISPER_MODEL_NAME,
+)
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
@@ -22,10 +27,32 @@ from shared.py.wide_events import log
 DEFAULT_CACHED_INPUT_FRACTION = 0.25
 
 
+class LongContextPricing(NamedTuple):
+    """The rates a request is billed at, whole, once its input passes above_input_tokens."""
+
+    above_input_tokens: int
+    input_cost_per_1k: float
+    output_cost_per_1k: float
+    cached_input_cost_per_1k: float
+
+
 class ModelPricing(NamedTuple):
     input_cost_per_1k: float
     output_cost_per_1k: float
     cached_input_cost_per_1k: float = 0.0
+    long_context: LongContextPricing | None = None
+    #: An audio model's rate, billed by the second of audio rather than by the token.
+    audio_cost_per_second: float = 0.0
+
+
+# OpenAI bills a gpt-6-luna request past 272K input tokens at 2x input and 1.5x output.
+# List price 2026-12-02 (developers.openai.com/api/docs/pricing): $0.20/$0.75/$0.02 per 1M.
+_GPT_6_LUNA_LONG_CONTEXT = LongContextPricing(
+    above_input_tokens=272_000,
+    input_cost_per_1k=0.0002,
+    output_cost_per_1k=0.00075,
+    cached_input_cost_per_1k=0.00002,
+)
 
 
 # Default fallback pricing for unknown models. Cached-input is 25% of input.
@@ -46,6 +73,7 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         input_cost_per_1k=0.0001,
         output_cost_per_1k=0.0005,
         cached_input_cost_per_1k=0.00001,
+        long_context=_GPT_6_LUNA_LONG_CONTEXT,
     ),
     # DEFAULT_MODEL_NAME until 2026-11-03: historical llm_call events still meter at the
     # rate actually served. DeepSeek's first-party list price: $0.15/$0.60/$0.003 per 1M.
@@ -75,6 +103,13 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         input_cost_per_1k=0.0003,
         output_cost_per_1k=0.0025,
         cached_input_cost_per_1k=0.00003,
+    ),
+    # OPENAI_IMAGE_MODEL_NAME, billed per token: an image is its text prompt in and its image
+    # tokens out. List price 2026-12-02: $5 text in, $1.25 cached text, $30 image out per 1M.
+    OPENAI_IMAGE_MODEL_NAME: ModelPricing(
+        input_cost_per_1k=0.005,
+        output_cost_per_1k=0.03,
+        cached_input_cost_per_1k=0.00125,
     ),
     # MEMORY_MODEL_NAME / VISION_MODEL_NAME — deliberately a different provider
     # than the graph lane (see constants/llm.py for the cache-collision reason).
@@ -112,6 +147,12 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         input_cost_per_1k=0.0001,
         output_cost_per_1k=0.0005,
         cached_input_cost_per_1k=0.00001,
+        long_context=_GPT_6_LUNA_LONG_CONTEXT,
+    ),
+    # WHISPER_MODEL_NAME, voice-note transcription direct on OpenAI. List price 2026-12-02:
+    # $0.006 per minute of audio (developers.openai.com/api/docs/pricing).
+    WHISPER_MODEL_NAME: ModelPricing(
+        input_cost_per_1k=0.0, output_cost_per_1k=0.0, audio_cost_per_second=0.006 / 60
     ),
     # GAIA_SIM_MODE's scripted stub (tools/llm-stub): every sim call names it, and it costs nothing.
     SIM_STUB_MODEL_NAME: ModelPricing(input_cost_per_1k=0.0, output_cost_per_1k=0.0),
@@ -127,15 +168,9 @@ MODEL_PRICING: dict[str, ModelPricing] = {
 
 def get_model_pricing(model_name: str) -> ModelPricing:
     """Return the rate card for model_name, or DEFAULT_PRICING (logged) if unregistered."""
-    pricing = MODEL_PRICING.get(model_name)
+    pricing = _rate_card(model_name)
     if pricing is not None:
         return pricing
-    # OpenRouter routing variants ("model:nitro" sorts providers by throughput,
-    # ":floor" by price) name the same model; its rate card is the base id's.
-    # No rate-card id holds a colon, so partition would split the same.
-    base, _, variant = model_name.rpartition(":")  # pragma: no mutate
-    if variant and base in MODEL_PRICING:
-        return MODEL_PRICING[base]
     if _is_dev_custom_model(model_name):
         # Any id a developer points DEV_LLM_MODEL at: unpriced by design, and the
         # ledger still marks it cost_source="table". An error per call was noise.
@@ -147,6 +182,26 @@ def get_model_pricing(model_name: str) -> ModelPricing:
         model_name=model_name,
     )
     return DEFAULT_PRICING
+
+
+def _rate_card(model_name: str) -> ModelPricing | None:
+    """Return model_name's own row, or its base model's for an OpenRouter routing variant."""
+    pricing = MODEL_PRICING.get(model_name)
+    if pricing is not None:
+        return pricing
+    # OpenRouter routing variants ("model:nitro" sorts providers by throughput,
+    # ":floor" by price) name the same model; its rate card is the base id's.
+    # No rate-card id holds a colon, so partition would split the same.
+    base, _, variant = model_name.rpartition(":")  # pragma: no mutate
+    return MODEL_PRICING.get(base) if variant else None
+
+
+def input_token_budget(model_name: str | None) -> int:
+    """Return the most input a call to model_name should carry: its window, capped at its price tier."""
+    pricing = _rate_card(model_name) if model_name else None
+    if pricing is None or pricing.long_context is None:
+        return DEFAULT_MAX_TOKENS
+    return min(DEFAULT_MAX_TOKENS, pricing.long_context.above_input_tokens)
 
 
 def _is_dev_custom_model(model_name: str) -> bool:
@@ -162,12 +217,15 @@ def calculate_token_cost(
 ) -> dict[str, float]:
     """Calculate the cost in USD for token usage.
 
-    input_tokens is the total prompt size; cached_tokens is the
-    subset that hit the provider's prompt cache (billed at the discounted
-    rate). Returns input_cost (uncached portion only),
-    cached_input_cost, output_cost and total_cost.
+    cached_tokens is the subset of input_tokens that hit the prompt cache. A request
+    past the model's long-context tier is billed at that tier's rates, whole.
+    Returns input_cost (uncached portion only), cached_input_cost, output_cost and total_cost.
     """
-    pricing = get_model_pricing(model_name)
+    card = get_model_pricing(model_name)
+    tier = card.long_context
+    pricing: ModelPricing | LongContextPricing = (
+        tier if tier is not None and input_tokens > tier.above_input_tokens else card
+    )
 
     cached = max(int(cached_tokens or 0), 0)
     cached = min(cached, max(int(input_tokens), 0))
@@ -184,3 +242,8 @@ def calculate_token_cost(
         "output_cost": round(output_cost, 6),
         "total_cost": round(total_cost, 6),
     }
+
+
+def calculate_audio_cost(model_name: str, seconds: float) -> float:
+    """Return the USD cost of seconds of audio on model_name, rounded like a token cost."""
+    return round(max(seconds, 0.0) * get_model_pricing(model_name).audio_cost_per_second, 6)

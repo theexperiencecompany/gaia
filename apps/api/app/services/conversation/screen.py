@@ -27,14 +27,13 @@ from app.models.conversation_log_models import (
     BargeIn,
     Entry,
     EntryKind,
-    IntegrationConnected,
-    IntegrationNeeded,
     Notice,
     Reply,
     ReplySettled,
     StopRequested,
     TodoWoke,
     UserMessage,
+    WaitMet,
     WorkFinished,
     WorkflowFired,
     WorkOutcome,
@@ -51,6 +50,7 @@ from app.models.conversation_screen_models import (
 )
 from app.models.stream_events import ApprovalRequestEntry, ApprovalRequestEntryData
 from app.models.tool_card_registry import tool_card_data
+from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_files import reply_files
 from app.services.conversation.reply_text import screen_bubbles
 from app.services.conversation.tool_cards import capped_outputs, coalesced_thinking
@@ -250,7 +250,7 @@ class _Log:
 
     def _stopped(self, root: str) -> bool:
         started = self.started.get(root)
-        return started is not None and started.cause_through <= self.stopped_through
+        return started is not None and stop_covers(self.stopped_through, started.cause_through)
 
     def asking(self, root: str) -> tuple[ApprovalRequested, ...]:
         """Return the approvals work under root waits on, oldest first, its run ended or not."""
@@ -414,8 +414,7 @@ def _item(
             | ApprovalDecided()
             | WorkFinished()
             | ReplySettled()
-            | IntegrationNeeded()
-            | IntegrationConnected()
+            | WaitMet()
         ):
             return None
         case _:

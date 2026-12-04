@@ -15,7 +15,6 @@ model's mistake to correct.
 import asyncio
 from collections.abc import Container
 from dataclasses import dataclass
-import json
 from typing import Any, TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -25,9 +24,11 @@ from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
+from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
 from app.constants.execute import (
     TICKET_APPROVE_NAME,
+    TICKET_EXECUTED_RECEIPT,
     TICKET_NAMES,
     TICKET_REVOKE_NAME,
 )
@@ -338,7 +339,8 @@ async def _dispatch_ticket(
             run_config=config,
         )
         text = (
-            f"Executed '{approval_id}' ({result.action}): {result.detail}"
+            TICKET_EXECUTED_RECEIPT.format(approval_id=approval_id, action=result.action)
+            + result.detail
             if result.ok
             else f"Could not run '{approval_id}': {result.detail}"
         )
@@ -374,7 +376,7 @@ def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object]
     """``data`` coerced through the tool's model-facing schema, or the correction to return.
 
     Provider-side constrained decoding is gone under the proxy — this check is
-    what stands in for it, so it fails loud with the exact Pydantic errors.
+    what stands in for it, so it fails loud naming each failing field.
     tool_call_schema drops the args the runtime injects (InjectedToolArg).
     """
     schema = tool.tool_call_schema
@@ -387,7 +389,7 @@ def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object]
     except ValidationError as e:
         return DispatchError(
             kind=DispatchErrorKind.INVALID_ARGS,
-            detail=json.dumps(e.errors(include_url=False), default=str),
+            detail=invalid_argument_lines(e.errors()),
             hint=f"Fix `data` to match the {tool.name} schema shown by retrieve_tools, then retry.",
         )
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the

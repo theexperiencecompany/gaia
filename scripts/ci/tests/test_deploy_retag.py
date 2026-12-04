@@ -39,20 +39,26 @@ def _stack(tmp_path: Path, images: dict[str, str]) -> Path:
     return state
 
 
-def _retag(tmp_path: Path, state: Path) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+def _retag(
+    tmp_path: Path,
+    state: Path,
+    mode: str = "rolled-back",
+    env: dict[str, str] | None = None,
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     docker = bin_dir / "docker"
     docker.write_text(DOCKER_STUB)
     docker.chmod(0o755)
     result = subprocess.run(
-        ["bash", str(SCRIPT), "retag", "rolled-back"],
+        ["bash", str(SCRIPT), "retag", mode],
         env={
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "STATE": str(state),
             "ROLLBACK_MODE": "last",
             "DOCKER_CONTEXT": "prod",
             "STACK": "gaia-prod",
+            **(env or {}),
         },
         capture_output=True,
         text=True,
@@ -113,3 +119,23 @@ def test_a_stack_with_no_deployable_service_fails(tmp_path: Path) -> None:
     result, retags = _retag(tmp_path, state)
     assert result.returncode != 0
     assert retags == []
+
+
+def test_gaia_fortress_counts_as_one_of_our_repos_on_rollback(tmp_path: Path) -> None:
+    state = _stack(
+        tmp_path, {"browser-host-fallback": f"{NS}/gaia-fortress:2612.02.abc@sha256:fff"}
+    )
+    result, retags = _retag(tmp_path, state)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert retags == [f"{NS}/gaia-fortress:latest {NS}/gaia-fortress@sha256:fff"]
+
+
+def test_from_env_moves_gaia_fortress_latest_with_the_apps_group(tmp_path: Path) -> None:
+    state = _stack(tmp_path, {})
+    result, retags = _retag(tmp_path, state, mode="from-env", env={"APPS_IMAGE_TAG": "2612.02.abc"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert retags == [
+        f"{NS}/gaia:latest {NS}/gaia:2612.02.abc",
+        f"{NS}/gaia-voice-agent:latest {NS}/gaia-voice-agent:2612.02.abc",
+        f"{NS}/gaia-fortress:latest {NS}/gaia-fortress:2612.02.abc",
+    ]

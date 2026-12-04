@@ -32,7 +32,7 @@ export function gateSentence(condition: string): string {
     return clause.charAt(0).toUpperCase() + clause.slice(1);
   }
   // Lowercase a sentence-initial word, never an acronym ("VIP") or "I".
-  const lowered = /^(?!I\b)[A-Z](?![A-Z])/.test(clause)
+  const lowered = /^(?!I\b)[A-Z](?=[a-z\s])/.test(clause)
     ? clause.charAt(0).toLowerCase() + clause.slice(1)
     : clause;
   return `${GATE_SENTENCE_PREFIX} ${lowered}`;

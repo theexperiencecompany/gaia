@@ -29,7 +29,6 @@ from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
     AUTO_ASK_NOTE,
-    GMAIL_SEND_DRAFT_TOOL,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
@@ -46,7 +45,6 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
-from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
@@ -58,7 +56,13 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.describe import describe_call
-from app.services.hil.draft_send import draft_send_call
+from app.services.hil.draft_send import (
+    SentDraft,
+    draft_digest,
+    draft_send_call,
+    read_sent_draft,
+    shown_args,
+)
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -102,7 +106,6 @@ from app.services.hil.utils import (
 from app.services.hil.when import UserClock
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.mail.draft_reader import read_gmail_draft
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
@@ -218,14 +221,20 @@ async def _decide_ledger(
     (deny), never open. Returns None only for the auto-aligned case.
     """
     try:
-        auto = await _auto_ledger_verdict(request, context, call, policy)
+        sent = await read_sent_draft(context.user_id, call)
+        auto = await _auto_ledger_verdict(request, context, call, policy, sent)
         if auto.runs:
             return None
         auto_note = auto.note
         invalid = await _invalid_args_message(request, context.user_id, call)
         if invalid is not None:
             return invalid
-        fingerprint = approval_fingerprint(call.name, call.args, call.account)
+        approved_draft_digest = (
+            draft_digest(sent.draft) if sent is not None and sent.draft is not None else None
+        )
+        fingerprint = approval_fingerprint(
+            call.name, call.args, call.account, draft_hash=approved_draft_digest
+        )
         live = await approval_ledger_repository.find_live(fingerprint, context.conversation_id)
         if live is not None:
             return _live_envelope_message(call, context, live)
@@ -242,12 +251,18 @@ async def _decide_ledger(
             if call.amends
             else None
         )
+        # A draft send's earlier ask held only the draft's id, so no change can be read off it.
+        amended_args = (
+            amended.args
+            if amended is not None and amended.tool_name == call.name and sent is None
+            else None
+        )
         description = describe_call(
             call.name,
-            call.args,
+            shown_args(call, sent),
             integration_name,
             call.account,
-            amended_args=amended.args if amended and amended.tool_name == call.name else None,
+            amended_args=amended_args,
             clock=_user_clock(request),
         )
         summary = description.headline
@@ -271,6 +286,7 @@ async def _decide_ledger(
             proposing_run_id=context.stream_id,
             owner_run_type=context.owner_run_type,
             owner_id=context.owner_id,
+            approved_draft_digest=approved_draft_digest,
             task_id=task_id,
         )
         # Asked in the log first: a ledger row exists only for a request the log holds, and a
@@ -429,6 +445,7 @@ async def _judge(
     context: GateContext,
     call: GatedCall,
     summary: str,
+    sent: SentDraft | None,
 ) -> IntentDecision:
     """Ask the intent judge whether the user's request authorizes this call."""
     history = await _auto_history(context.user_id, call.name)
@@ -451,18 +468,9 @@ async def _judge(
             error_type=type(e).__name__,
         )
         return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
-    try:
-        judged = await _judged_call(context.user_id, call, tool, summary)
-    except (
-        Exception
-    ) as e:  # a draft decides who the mail reaches: unread, ask rather than judge an id
-        log.warning(
-            f"{LogTag.HIL} draft unreadable; asking",
-            tool_name=call.name,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
+    if sent is not None and sent.draft is None:
         return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
+    judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
     decision = await judge_intent(
@@ -470,7 +478,7 @@ async def _judge(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
-            # Only a permission the user granted on a card can let a call run; a task
+            # Only a permission the user granted can let a call run; a task
             # one reaches only the runs of its own task.
             permissions=permissions_reaching(
                 prefs.standing_permissions,
@@ -513,11 +521,11 @@ async def _judge(
     return decision
 
 
-async def _judged_call(
-    user_id: str, call: GatedCall, tool: BaseTool | None, summary: str
+def _judged_call(
+    call: GatedCall, tool: BaseTool | None, summary: str, sent: SentDraft | None
 ) -> JudgedCall:
     """Build the call as the judge sees it: a draft send is the email its draft holds."""
-    if call.name != GMAIL_SEND_DRAFT_TOOL:
+    if sent is None or sent.draft is None:
         return JudgedCall(
             tool_name=call.name,
             # The REAL tool's description — for an execute-proxied call the
@@ -527,9 +535,7 @@ async def _judged_call(
             summary=summary,
             tool_schema=tool_schema(tool),
         )
-    send = GmailSendDraftArguments.model_validate(call.args)
-    draft = await read_gmail_draft(user_id, send.draft_id, account=call.account)
-    return draft_send_call(draft, summary)
+    return draft_send_call(sent.draft, summary)
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:
@@ -576,16 +582,24 @@ class _AutoVerdict:
 
 
 async def _auto_ledger_verdict(
-    request: ToolCallRequest, context: GateContext, call: GatedCall, policy: GatingPolicy
+    request: ToolCallRequest,
+    context: GateContext,
+    call: GatedCall,
+    policy: GatingPolicy,
+    sent: SentDraft | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user."""
     if policy != "auto":
         return _AutoVerdict()
     integration_name = await _integration_name_for(request, context.user_id, call.name)
     summary = describe_call(
-        call.name, call.args, integration_name, call.account, clock=_user_clock(request)
+        call.name,
+        shown_args(call, sent),
+        integration_name,
+        call.account,
+        clock=_user_clock(request),
     ).headline
-    decision = await _judge(request, context, call, summary)
+    decision = await _judge(request, context, call, summary, sent)
     if decision.outcome == "accept":
         log.info(
             f"{LogTag.HIL} auto-approved (ledger path)",

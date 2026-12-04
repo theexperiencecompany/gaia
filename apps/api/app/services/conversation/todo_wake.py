@@ -43,14 +43,20 @@ async def todo_runs_reported(
 async def nothing_to_report(
     log: ConversationLog, conversation_id: str, user_id: str, batch: Batch
 ) -> bool:
-    """Return whether batch is only todo runs that found nothing for the user, in a form that lets them say so.
+    """Return whether batch is only work with nothing for the user yet.
 
-    Only a report written as the todo's guidance forms it can declare that; any other input needs a reply.
+    That is work whose result follows from the browser job it started, or a todo run that found
+    nothing, in a report written as the todo's guidance forms it; any other input needs a reply.
     """
-    reported = await todo_runs_reported(log, conversation_id, user_id, batch)
-    return len(reported) == len(batch.waking) and all(
-        work.nothing_for_user and run.report_form is TodoReportForm.AS_WRITTEN
-        for work, run in reported
+    silent_todos = {
+        work.id
+        for work, run in await todo_runs_reported(log, conversation_id, user_id, batch)
+        if work.nothing_for_user and run.report_form is TodoReportForm.AS_WRITTEN
+    }
+    return all(
+        isinstance(logged.entry, WorkFinished)
+        and (logged.entry.result_follows or logged.entry.id in silent_todos)
+        for logged in batch.waking
     )
 
 

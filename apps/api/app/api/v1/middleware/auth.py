@@ -69,7 +69,8 @@ WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 def request_analytics_context(request: Request) -> AnalyticsContext:
     """Attribute a request: a webhook is the worker's, a client's automatic request is system work.
 
-    Anything else is its caller's own action. The surface is the client that
+    A request in a session staff started by impersonating the user is staff's;
+    anything else is its caller's own action. The surface is the client that
     sent it: a bot (its API key), the voice worker (the agent token only voice
     sessions mint) or the web or desktop app.
     """
@@ -84,12 +85,11 @@ def request_analytics_context(request: Request) -> AnalyticsContext:
         surface = EntrySurface.DESKTOP
     else:
         surface = EntrySurface.WEB
-    automatic = request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN
-    attribution = (
-        Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
-        if automatic
-        else Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=surface)
-    )
+    if request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN:
+        attribution = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
+    else:
+        actor = Actor.STAFF if user is not None and user.impersonator else Actor.USER
+        attribution = Attribution(actor=actor, trigger=Trigger.INTERACTIVE, surface=surface)
     return AnalyticsContext(
         attribution=attribution, posthog_session_id=_posthog_session_id(request)
     )

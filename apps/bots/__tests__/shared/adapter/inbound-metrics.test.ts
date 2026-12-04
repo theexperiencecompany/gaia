@@ -5,7 +5,7 @@
 import {
   BaseBotAdapter,
   type BotCommand,
-  type RichMessageTarget,
+  type CardTarget,
 } from "@gaia/shared/bots";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -51,7 +51,7 @@ class CommandAdapter extends BaseBotAdapter {
       channelId: "42",
       isDm: true,
       sendEphemeral: vi.fn().mockResolvedValue(undefined),
-    } as unknown as RichMessageTarget;
+    } as unknown as CardTarget;
     return this.dispatchCommand(command.name, target);
   }
 }

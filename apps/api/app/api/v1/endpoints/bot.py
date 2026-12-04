@@ -437,6 +437,7 @@ async def transcribe_bot_audio(
             audio_bytes=audio_bytes,
             filename=filename,
             content_type=normalized,
+            user_id=user.user_id,
         )
     except Exception as e:
         log.error(

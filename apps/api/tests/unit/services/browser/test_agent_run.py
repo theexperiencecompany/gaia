@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from browser_use.agent.views import (
     ActionResult,
@@ -42,6 +42,7 @@ from app.constants.browser import (
     JevStop,
 )
 from app.constants.log_tags import LogTag
+from app.models.memory_models import MemorySearchResult
 from app.schemas.browser import (
     BrowserAction,
     BrowserTaskSecret,
@@ -1014,6 +1015,30 @@ class TestTools:
 
         assert asked == [("Enter your card.", "payment")]
         assert agent.state.last_result[-1].long_term_memory == read
+
+    async def test_a_missing_value_the_users_memory_lacks_goes_to_the_runs_handoff(
+        self, harness: _Harness
+    ) -> None:
+        asked: list[tuple[str, str]] = []
+
+        async def _takeover(reason: str, category: str) -> str | None:
+            asked.append((reason, category))
+            return "Typed it."
+
+        recall = AsyncMock(return_value=MemorySearchResult())
+        harness.run._hooks = replace(harness.run._hooks, takeover=_takeover)
+        await harness.run.execute("fill the form")
+        agent = _Agent.built[-1]
+
+        with patch("app.services.browser.missing_value.memory_engine.recall", recall):
+            await agent.act(
+                "request_human_takeover",
+                {"reason": "Enter your phone.", "category": "missing_value", "field": "Phone"},
+            )
+        await harness.run._on_step_end(agent)
+
+        assert recall.await_args.args == ("user-1", "Phone")
+        assert asked == [("Enter your phone.", "none")]
 
     async def test_a_handoff_that_ends_the_run_reaches_the_agent_as_an_error(
         self, harness: _Harness

@@ -11,8 +11,6 @@ from app.models.conversation_log_models import (
     Effect,
     Entry,
     FinishedWork,
-    IntegrationConnected,
-    IntegrationNeeded,
     KickStep,
     LiveWork,
     LoggedEntry,
@@ -27,6 +25,7 @@ from app.models.conversation_log_models import (
     TodoWoke,
     Transition,
     UserMessage,
+    WaitMet,
     WithdrawApprovals,
     WorkFinished,
     WorkflowFired,
@@ -74,13 +73,12 @@ def _apply(state: ConversationState, seq: int, entry: Entry) -> Transition | Rej
         case (
             TodoWoke()
             | Notice()
-            | IntegrationNeeded()
             | UserMessage(first_contact=True)
             | UserMessage(imported=True)
             | Reply(imported=True)
         ):
             result = Transition(state=state, effects=())
-        case UserMessage() | WorkflowFired() | IntegrationConnected():
+        case UserMessage() | WorkflowFired() | WaitMet():
             result = _wake_input(state, seq, entry)
         case BargeIn(reply_id=reply_id):
             result = Transition(state=state, effects=_barge_effects(state, reply_id))
@@ -108,7 +106,7 @@ def amend_refusal(stored: Reply | UserMessage, revised: Reply | UserMessage) -> 
     return None
 
 
-def _wake_effects(entry: UserMessage | WorkflowFired | IntegrationConnected) -> tuple[Effect, ...]:
+def _wake_effects(entry: UserMessage | WorkflowFired | WaitMet) -> tuple[Effect, ...]:
     match entry:
         case UserMessage(id=message_id, surface=surface) if surface is not ConversationSource.VOICE:
             return (KickStep(), StartAck(message_id=message_id))
@@ -124,14 +122,19 @@ def _barge_effects(state: ConversationState, reply_id: str) -> tuple[Effect, ...
 
 
 def _wake_input(
-    state: ConversationState, seq: int, entry: UserMessage | WorkflowFired | IntegrationConnected
+    state: ConversationState, seq: int, entry: UserMessage | WorkflowFired | WaitMet
 ) -> Transition | Rejected:
-    """Wake for an input; a fire is refused while the previous fire is unanswered or work still runs here."""
+    """Wake for an input; a fire is refused while the previous fire is unanswered or work still runs here.
+
+    A replayed fire wakes nothing: the replay's own work answers it.
+    """
     effects = _wake_effects(entry)
     if not isinstance(entry, WorkflowFired):
         return Transition(state=_wake(state, seq), effects=effects)
     if state.unsettled_fires or state.work:
         return Rejected(reason=RejectReason.FIRE_OVERLAPS)
+    if entry.replayed:
+        return Transition(state=state, effects=())
     woken = _wake(state, seq).model_copy(update={"unsettled_fires": (*state.unsettled_fires, seq)})
     return Transition(state=woken, effects=effects)
 
@@ -140,17 +143,27 @@ def _wake(state: ConversationState, seq: int) -> ConversationState:
     return state.model_copy(update={"unsettled_waking": (*state.unsettled_waking, seq)})
 
 
+def stop_covers(stopped_through: int, cause_through: int) -> bool:
+    """Whether a Stop through stopped_through covers work caused through cause_through; through 0 is no Stop.
+
+    Work started in an empty conversation is caused through 0, so only a Stop logged after it covers it.
+    """
+    return stopped_through > 0 and cause_through <= stopped_through
+
+
 def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transition | Rejected:
     covers = seq - 1 if entry.covers_through is None else entry.covers_through
     if covers >= seq:
         return Rejected(reason=RejectReason.STOP_COVERS_FUTURE)
-    covered = [item for item in state.work if item.cause_through <= covers]
+    covered = [item for item in state.work if stop_covers(covers, item.cause_through)]
     cancelled = tuple(task_id for item in covered for task_id in (item.task_id, *item.joined))
     approvals = tuple(sorted(approval for item in covered for approval in item.pending_approvals))
     stopped = _drop_waking_through(state, covers).model_copy(
         update={
             "stopped_through": max(state.stopped_through, covers),
-            "work": tuple(item for item in state.work if item.cause_through > covers),
+            "work": tuple(
+                item for item in state.work if not stop_covers(covers, item.cause_through)
+            ),
         }
     )
     cancel: tuple[Effect, ...] = (
@@ -162,7 +175,7 @@ def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transitio
 def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Transition | Rejected:
     if entry.cause_through >= seq:
         return Rejected(reason=RejectReason.CAUSE_NOT_BEFORE_WORK)
-    if entry.cause_through <= state.stopped_through:
+    if stop_covers(state.stopped_through, entry.cause_through):
         return Rejected(reason=RejectReason.CAUSE_STOPPED)
     if _live(state, entry.task_id) is not None:
         return Rejected(reason=RejectReason.TASK_ALREADY_LIVE)

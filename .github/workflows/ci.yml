@@ -133,6 +133,7 @@ jobs:
         uses: ./.github/actions/select-runner
         with:
           blacksmith-label: ${{ vars.CI_BLACKSMITH_LABEL }}
+          blacksmith-light-label: ${{ vars.CI_BLACKSMITH_LIGHT_LABEL }}
           hosted-queue-threshold: ${{ vars.CI_HOSTED_QUEUE_THRESHOLD }}
           runner-label: ${{ inputs.runner_label || 'gaia-home' }}
           force-home: ${{ inputs.force_home && 'true' || 'false' }}
@@ -178,7 +179,8 @@ jobs:
   # the reuse plan, and (full tier) the mutation plan.
   detect:
     needs: [select-runner]
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.light) }}
+    # A master push starts the deploy path here: CI_DEPLOY_RUNNER (build.yml).
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.CI_DEPLOY_RUNNER) || fromJSON(needs.select-runner.outputs.light) }}
     # 15, not 5: the first install after a lockfile/layout change on a persistent
     # workspace converts the whole node_modules tree (one-time, >5 min).
     timeout-minutes: 15
@@ -256,6 +258,11 @@ jobs:
         with:
           main-branch-name: master
 
+      # A superseded deploy skips green; base no later than what last shipped.
+      - name: Widen the base to the last shipped commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: bash scripts/ci/changes.sh shipped-base
+
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
@@ -298,8 +305,10 @@ jobs:
       # Last, so everything above is decided even when this fails: it is ALSO
       # the step that fails loudly when changed app code has no test file
       # anywhere, and every lane below runs under `!cancelled()` on the outputs
-      # already written. Diff-based, so a push or dispatch plans nothing. Both
-      # tiers: the PR finds a survivor before the queue would eject it.
+      # already written. Diff-based, so a push or dispatch plans nothing. PR
+      # pushes only (test-mutation's nx events): it mutates the PR's own changed
+      # modules against their own tests, which no other queued PR can change the
+      # verdict of, so the queue re-running it was 4,131 min in Nov 2026.
       # What this PR's earlier runs measured per module, so the plan packs by real cost.
       - name: Fetch the mutation durations this PR measured before
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
@@ -394,6 +403,21 @@ jobs:
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
+
+      # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
+      # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
+      # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
+      - name: Install ratchet
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
+        shell: bash
+        env:
+          RATCHET_VERSION: v0.1.4
+        run: |
+          if ! command -v ratchet >/dev/null 2>&1; then
+            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); each check's status is posted as it finishes.
       - name: Run this job's checks through nx
@@ -1690,7 +1714,9 @@ jobs:
     # always() suppresses the implicit success() check, which returns false
     # when any ancestor lane was skipped. Every master run reaches the deploy
     # plan, so a gate failure still reaches the orphan guardrail.
-    needs: [quality-gate, build-images]
+    # fortress-image: production runs gaia-fortress at the apps tag, so the
+    # rollout waits for that image to exist (a skipped build still lets it run).
+    needs: [quality-gate, build-images, fortress-image]
     if: ${{ always() && github.ref == 'refs/heads/master' }}
     uses: ./.github/workflows/build.yml
     permissions: *release-permissions
@@ -1706,8 +1732,9 @@ jobs:
       web_image_tag: ${{ needs.build-images.outputs.web_tag }}
       docker_release_result: ${{ needs.build-images.outputs.docker_release_result }}
     secrets: inherit # pragma: allowlist secret
-  # A leaf beside trigger-build, not inside build-images, so the deploy never
-  # waits on the optional Fortress build.
+  # Outside build-images so it builds beside the quality gate, not inside the
+  # build.yml call; trigger-build needs it, so no deploy rolls gaia:<apps_tag>
+  # before gaia-fortress:<apps_tag> exists.
   fortress-image:
     needs: [build-images]
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.build-images.outputs.apps_tag != '' }}
@@ -1743,7 +1770,7 @@ jobs:
     concurrency:
       group: deploy-usercontent-worker
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     environment: production
     permissions:
@@ -1760,3 +1787,25 @@ jobs:
         run: |
           pnpm --filter ./apps/usercontent-worker exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
+
+  # ── Master only: record that this commit shipped ──────────────────────────
+  # Moves the ci/shipped tag that detect's base never passes (changes.sh
+  # shipped-base). Only a green push run that is still master's tip marks: a
+  # superseded run skipped its deploys, and not marking only widens the next
+  # run's base, never loses a change.
+  mark-shipped:
+    needs: [quality-gate, build-images, trigger-build, web-build, deploy-web, deploy-usercontent-worker]
+    if: ${{ always() && github.ref == 'refs/heads/master' && github.event_name == 'push' && needs.quality-gate.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Mark this commit shipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/changes.sh mark-shipped
