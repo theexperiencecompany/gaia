@@ -1921,6 +1921,34 @@ async def test_b15_three_findings_held_overnight_are_one_message_when_quiet_hour
     assert await _states(tl) == dict.fromkeys(ids, ItemState.SENT)
 
 
+async def test_a_composer_cannot_skip_an_item_that_waited_out_quiet_hours(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: the quiet-hours flush recorded held shipping and delivery items as compose_skipped."""
+    ids = ("run-1", "run-2")
+    _judged_routine(tl, *ids)
+    for n, report_id in enumerate(ids):
+        await _told_at(tl, _routine(report_id, f"todo-{n}", 840 + 30 * n), 840 + 30 * n)
+    tl.compose.script = [
+        ComposeResult.model_validate(
+            {
+                "dispositions": [
+                    {"item_id": "run-1", "action": "include", "reason": "tell it"},
+                    {"item_id": "run-2", "action": "skip", "reason": "adds nothing"},
+                ],
+                "parts": ["run-1: said"],
+            }
+        )
+    ]
+
+    await tl.at(1400)
+    await tl.drain()
+
+    assert await _states(tl) == dict.fromkeys(ids, ItemState.SENT)
+    [message] = await tl.ledger()
+    assert sorted(message.report_ids) == list(ids)
+
+
 async def _hold_two_overnight_and_miss_their_flush_job(tl: OutboxTimeline) -> None:
     _judged_routine(tl, "run-1", "run-2")
     for n, report_id in enumerate(("run-1", "run-2")):

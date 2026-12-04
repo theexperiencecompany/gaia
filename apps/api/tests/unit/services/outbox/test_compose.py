@@ -18,6 +18,7 @@ from app.constants.agents import OutcomeState
 from app.constants.chat import ConversationSource
 from app.constants.outbound import OUTBOUND_TTL_SECONDS_DEFAULT, OUTBOUND_TTL_SECONDS_GREETING
 from app.constants.outbox import COMPOSE_EARLIER_RUN_CHARS, COMPOSE_EARLIER_RUNS
+from app.constants.outbox_attention import HoldReason
 from app.models.outbox_models import OutboxItemDocument, OutboxMessageDocument
 from app.models.ownership_models import DeliveryPolicy
 from app.models.task_report_models import TaskReport
@@ -30,6 +31,7 @@ from app.services.outbox.models import (
     ComposeResult,
     DropReason,
     Initiative,
+    ItemHold,
     ItemState,
     NoticeDisplay,
     NoticeOutcome,
@@ -362,6 +364,35 @@ class TestHowTheMessageIsAddressed:
         assert _item_view(late)["must_say"] is True
         skipped = _result(("late", "skip"), parts=[])
         assert "must be said" in (_validate(skipped, [late]) or "")
+
+    @pytest.mark.parametrize(
+        "reason", [HoldReason.QUIET_HOURS, HoldReason.GAP, HoldReason.BAD_MOMENT]
+    )
+    def test_an_item_released_from_a_hold_must_be_said_and_cannot_be_skipped(
+        self, reason: HoldReason
+    ) -> None:
+        """Regression: the quiet-hours flush skipped the shipping and delivery items the Rails had held to tell."""
+        released = _item("released", UrgencyClass.BACKGROUND, Initiative.SELF_INITIATED)
+        released.hold = ItemHold(
+            reason=reason,
+            until=datetime(2026, 11, 10, 6, tzinfo=UTC),
+            since=datetime(2026, 11, 9, tzinfo=UTC),
+        )
+
+        assert _item_view(released)["must_say"] is True
+        skipped = _result(("released", "skip"), parts=[])
+        assert "must be said" in (_validate(skipped, [released]) or "")
+
+    def test_an_item_that_waited_for_a_dormant_users_return_may_still_be_skipped(self) -> None:
+        waited = _item("waited", UrgencyClass.BACKGROUND, Initiative.SELF_INITIATED)
+        waited.hold = ItemHold(
+            reason=HoldReason.DORMANT,
+            until=datetime(2026, 11, 10, 6, tzinfo=UTC),
+            since=datetime(2026, 10, 1, tzinfo=UTC),
+        )
+
+        assert _item_view(waited)["must_say"] is False
+        assert _validate(_result(("waited", "skip"), parts=[]), [waited]) is None
 
 
 class TestASpokenMessage:

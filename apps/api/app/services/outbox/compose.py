@@ -96,10 +96,16 @@ def _is_spoken(target: ProactiveTarget) -> bool:
     return isinstance(target, InApp) and target.call_room is not None
 
 
+def _released_from_hold(item: OutboxItemDocument) -> bool:
+    """Whether the item waited out a hold the Rails placed to tell it later; a dormant user's catch-up culls its own."""
+    return item.hold is not None and item.hold.reason is not HoldReason.DORMANT
+
+
 def _must_say(item: OutboxItemDocument) -> bool:
+    """Whether the message has to say the item; a released item was re-judged at its flush, so compose does not cull it."""
     if item.urgency is None:
         raise ValueError(f"outbox item {item.report_id} reached compose without an urgency")
-    return must_include(item.urgency, item.report)
+    return must_include(item.urgency, item.report) or _released_from_hold(item)
 
 
 def _item_view(item: OutboxItemDocument) -> dict[str, object]:
