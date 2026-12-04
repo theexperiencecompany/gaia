@@ -23,14 +23,22 @@ from dataclasses import dataclass, field
 import time
 from typing import TypeVar
 
+from redis.exceptions import RedisError
+
 from app.agents.core.background.executor_queue import get_lock_holder
 from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, HandoffDecision
 from app.constants.browser_native import (
     BROWSER_NATIVE_AGENT_NAME,
     BROWSER_NATIVE_MAX_LIVE_PER_USER,
+    BROWSER_NATIVE_OPENING_LEASE_SECONDS,
+    BROWSER_NATIVE_OPENING_MAX_HOLD_SECONDS,
+    BROWSER_NATIVE_OPENING_PREFIX,
+    BROWSER_NATIVE_OPENING_RENEW_SECONDS,
+    BROWSER_NATIVE_OPENING_WAIT_SECONDS,
     BROWSER_RESUMED,
     BROWSER_RESUMED_NOTHING_FILLED,
     BROWSER_RESUMED_PASSWORDS,
+    OPENING_BUSY,
     SECRETS_NOT_HELD,
     SECRETS_UNKNOWN,
     TOO_MANY_BROWSERS,
@@ -50,7 +58,7 @@ from app.services.browser.exceptions import (
 from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import ModelCall, meter_call
-from app.services.browser.native.driver.page import PASSWORD_SET, PageDriver
+from app.services.browser.native.driver.page import PASSWORD_SET, FieldValue, PageDriver
 from app.services.browser.native.ending import Ending, finish
 from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.native.sinks import CardSink, notice_sink, work_sink
@@ -72,6 +80,7 @@ from app.services.browser.session import (
     save_open_logins,
 )
 from app.utils.background_tasks import spawn_background_task
+from app.utils.redis_lock import DistributedLock
 from app.utils.sites import PLACEHOLDER
 from shared.py.wide_events import log
 
@@ -143,7 +152,7 @@ class NativeBrowser:
     def said(self, text: str) -> str:
         """Return a tool result, led once by what the executor must hear first: the browser was reopened."""
         note, self.resume_note = self.resume_note, None
-        return text if note is None else f"{note}\n{text}"
+        return text if note is None else f"{self.secrets.mask(note)}\n{text}"
 
     def unusable_secrets(self, text: str) -> str | None:
         """Say why text's placeholders cannot be typed by this process; None when every one can."""
@@ -177,13 +186,15 @@ _LIVE: dict[str, NativeBrowser] = {}
 _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-async def _connect(owner: BrowserOwner, record: NativeBrowserRecord) -> NativeBrowser:
+async def _connect(
+    owner: BrowserOwner, record: NativeBrowserRecord, secrets: RunSecrets
+) -> NativeBrowser:
     """Attach to the host context and start holding its lease."""
     host = record.host
     driver = await PageDriver.connect(
         cdp_url=host.cdp_url, user_id=owner.user_id, fortress=host.fortress, engine=host.engine
     )
-    browser = NativeBrowser(owner=owner, record=record, driver=driver)
+    browser = NativeBrowser(owner=owner, record=record, driver=driver, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
     spawn_background_task(_hold(browser), name="native_browser_lease")
     return browser
@@ -223,7 +234,7 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         )
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
-    return await _answered(await _connect(owner, record))
+    return await _answered(await _connect(owner, record, RunSecrets({})))
 
 
 @dataclass(frozen=True)
@@ -292,33 +303,56 @@ async def open_browser(
     # Two opens in one model turn would otherwise both find none and open two contexts.
     async with _OPENING[owner.conversation_id]:
         browser = await attached_browser(owner)
-        created = browser is None
-        if browser is None:
-            await charge()
-            browser = await _open(owner, start_url, task)
-    browser.secrets.add(secrets)
-    return browser, created
+        if browser is not None:
+            browser.secrets.add(secrets)
+            return browser, False
+        await charge()
+        return await _open(owner, start_url, task, RunSecrets(secrets)), True
 
 
-async def _open(owner: BrowserOwner, start_url: str, task: str) -> NativeBrowser:
-    await _make_room(owner.user_id)
-    host = await open_host_session(
-        user_id=owner.user_id, host_url=chrome_host_url(), start_url=start_url
+@asynccontextmanager
+async def _opening_for(user_id: str) -> AsyncIterator[None]:
+    """Hold the user's opening lock, so their opens count room under the cap one at a time; refuse when it stays taken."""
+    lock = DistributedLock(
+        f"{BROWSER_NATIVE_OPENING_PREFIX}{user_id}",
+        lease_seconds=BROWSER_NATIVE_OPENING_LEASE_SECONDS,
+        acquire_timeout_seconds=BROWSER_NATIVE_OPENING_WAIT_SECONDS,
+        renew_seconds=BROWSER_NATIVE_OPENING_RENEW_SECONDS,
+        max_hold_seconds=BROWSER_NATIVE_OPENING_MAX_HOLD_SECONDS,
     )
-    record = NativeBrowserRecord(
-        user_id=owner.user_id,
-        host=host,
-        task=task,
-        source=owner.source,
-        opened_at=time.time(),
-    )
-    try:
-        await save_record(owner.conversation_id, record)
-        return await _connect(owner, record)
-    except BaseException:
-        await take_record(owner.conversation_id)
-        await release_host_session(host, owner.user_id)
-        raise
+    async with lock.hold() as held:
+        if not held:
+            raise BrowserUnavailableError(OPENING_BUSY)
+        yield
+
+
+async def _open(
+    owner: BrowserOwner, start_url: str, task: str, secrets: RunSecrets
+) -> NativeBrowser:
+    async with _opening_for(owner.user_id):
+        await _make_room(owner.user_id)
+        host = await open_host_session(
+            user_id=owner.user_id, host_url=chrome_host_url(), start_url=start_url
+        )
+        record = NativeBrowserRecord(
+            user_id=owner.user_id,
+            host=host,
+            task=secrets.redact(task),
+            source=owner.source,
+            opened_at=time.time(),
+        )
+        try:
+            await save_record(owner.conversation_id, record)
+            return await _connect(owner, record, secrets)
+        except BaseException:
+            await _release_unshown(owner.conversation_id, host, owner.user_id)
+            raise
+
+
+async def _release_unshown(conversation_id: str, host: BrowserHostSession, user_id: str) -> None:
+    """Release a context whose open or reopen failed before any card showed it."""
+    await take_record(conversation_id)
+    await release_host_session(host, user_id)
 
 
 async def _make_room(user_id: str) -> None:
@@ -330,16 +364,40 @@ async def _make_room(user_id: str) -> None:
     idle = [(cid, record) for cid, record in records.items() if await get_lock_holder(cid) is None]
     if not idle:
         raise BrowserConcurrencyLimit(TOO_MANY_BROWSERS.format(limit=len(records)))
-    oldest, _ = min(idle, key=lambda item: item[1].last_used())
-    await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
+    # One waiting on the user goes last, and is paused rather than ended: its form outlives the cap.
+    oldest, record = min(idle, key=lambda item: (item[1].waiting_on_user(), item[1].last_used()))
+    if not record.waiting_on_user():
+        await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
+        return
+    live = _LIVE.get(oldest)
+    secrets = live.secrets if live is not None and _in_sync(live, record) else RunSecrets({})
+    async with peeked_browser(user_id, oldest) as peek:
+        if peek is not None:
+            await _pause(oldest, record, peek.driver, secrets)
 
 
 async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> NativeBrowser:
     """Reopen a paused browser on its page with its fields put back, telling the executor so with its next result."""
     if paused.user_id != owner.user_id:
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    try:
+        browser = await _open(owner, paused.url, paused.task, RunSecrets({}))
+        try:
+            await _reopen(browser, paused)
+        except BaseException:
+            await _drop(browser)
+            await _release_unshown(owner.conversation_id, browser.host, owner.user_id)
+            raise
+    except BaseException:
+        # Kept to reopen once more: one failed reopen never loses the user's form.
+        await save_paused(owner.conversation_id, paused)
+        raise
+    return browser
+
+
+async def _reopen(browser: NativeBrowser, paused: PausedBrowser) -> None:
+    """Take a newly opened browser to the paused page and put its fields back."""
     opening = Navigate(action="navigate", url=paused.url)
-    browser = await _open(owner, paused.url, paused.task)
     browser.record.guesses = dict(paused.guesses)
     browser.record.secret_names = list(paused.secret_names)
     navigated = await browser.driver.act(opening.browser_use, opening.browser_use_params(), None)
@@ -353,7 +411,6 @@ async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> NativeBrowser:
         url=paused.url, filled=(filled or BROWSER_RESUMED_NOTHING_FILLED) + passwords
     )
     await browser.touch()
-    return browser
 
 
 async def update_record(
@@ -427,47 +484,56 @@ def _mark_awaiting(record: NativeBrowserRecord, waiting: bool) -> None:
 
 async def _hold(browser: NativeBrowser) -> None:
     """Renew the host lease while the browser's record lives; release it once its deadline passes."""
-    conversation_id = browser.owner.conversation_id
-    while _LIVE.get(conversation_id) is browser:
+    while _LIVE.get(browser.owner.conversation_id) is browser:
         await asyncio.sleep(BROWSER_SESSION_LEASE_RENEW_SECONDS)
-        record = await load_record(conversation_id)
-        if record is None or record.host.session_id != browser.host.session_id:
-            # Released elsewhere: that release already did everything but forget this copy.
-            await _drop(browser)
-            return
-        if time.time() >= record.deadline:
-            log.info(
-                f"{LogTag.BROWSER} Live browser unused past its window; releasing it",
-                browser={"session_id": browser.host.session_id, "operation": "native_idle"},
-            )
-            if record.waiting_on_user():
-                await _pause(browser, record)
-            else:
-                await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
-            return
         try:
-            await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
-        except BrowserSessionGone:
+            if not await _hold_beat(browser):
+                return
+        except (RedisError, BrowserUnavailableError) as exc:
+            # The next beat, well inside the lease, tries again.
             log.warning(
-                f"{LogTag.BROWSER} Live browser gone from its host",
-                browser={"session_id": browser.host.session_id, "operation": "native_lease"},
-            )
-            await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
-            return
-        except BrowserUnavailableError as exc:
-            # The next renewal, well inside the lease, tries again.
-            log.warning(
-                f"{LogTag.BROWSER} Live browser lease renewal failed",
+                f"{LogTag.BROWSER} Live browser lease beat failed",
                 error_type=type(exc).__name__,
                 browser={"session_id": browser.host.session_id, "operation": "native_lease"},
             )
 
 
-async def _pause(browser: NativeBrowser, record: NativeBrowserRecord) -> None:
-    """Release a browser that waited on the user too long, keeping what reopens it where it was."""
+async def _hold_beat(browser: NativeBrowser) -> bool:
+    """Renew the browser's lease once; False once it is released, here or elsewhere."""
     conversation_id = browser.owner.conversation_id
+    record = await load_record(conversation_id)
+    if record is None or record.host.session_id != browser.host.session_id:
+        # Released elsewhere: that release already did everything but forget this copy.
+        await _drop(browser)
+        return False
+    if time.time() >= record.deadline:
+        log.info(
+            f"{LogTag.BROWSER} Live browser unused past its window; releasing it",
+            browser={"session_id": browser.host.session_id, "operation": "native_idle"},
+        )
+        if record.waiting_on_user():
+            await _pause(conversation_id, record, browser.driver, browser.secrets)
+        else:
+            await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
+        return False
     try:
-        page = await browser.driver.read()
+        await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
+    except BrowserSessionGone:
+        log.warning(
+            f"{LogTag.BROWSER} Live browser gone from its host",
+            browser={"session_id": browser.host.session_id, "operation": "native_lease"},
+        )
+        await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
+        return False
+    return True
+
+
+async def _pause(
+    conversation_id: str, record: NativeBrowserRecord, driver: PageDriver, secrets: RunSecrets
+) -> None:
+    """Release a browser that waited on the user too long, keeping what reopens it where it was."""
+    try:
+        page = await driver.read()
     except Exception:
         # A page that cannot be read cannot be reopened as it was: the browser is gone.
         await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
@@ -477,12 +543,21 @@ async def _pause(browser: NativeBrowser, record: NativeBrowserRecord) -> None:
         task=record.task,
         source=record.source,
         url=page.url,
-        fields=list(page.field_values),
+        fields=[_kept(field, secrets) for field in page.field_values],
         guesses=record.guesses,
         secret_names=record.secret_names,
     )
-    if await _end_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED):
-        await save_paused(conversation_id, paused)
+    # Saved before the record is taken, so a reply landing mid-release finds the pause.
+    await save_paused(conversation_id, paused)
+    if not await _end_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED):
+        await take_paused(conversation_id)
+
+
+def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:
+    """Return a field as a pause keeps it: one holding a secret only as set, like a password."""
+    if secrets.redact(field.value) == field.value:
+        return field
+    return FieldValue(label=field.label, value=PASSWORD_SET)
 
 
 async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> bool:

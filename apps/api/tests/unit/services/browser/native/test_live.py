@@ -1,15 +1,20 @@
-from collections.abc import Coroutine, Iterator
+import asyncio
+from collections import defaultdict
+from collections.abc import AsyncIterator, Coroutine, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 import time
 from typing import cast
 
 import fakeredis.aioredis
 import pytest
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.constants.browser import BrowserEngine, BrowserSessionStatus, EngineFailure
 from app.constants.browser_native import (
     BROWSER_END_SUMMARY,
     BROWSER_NATIVE_AGENT_NAME,
+    BROWSER_NATIVE_PAUSED_PREFIX,
     BrowserEnd,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
@@ -22,7 +27,13 @@ from app.services.browser.exceptions import (
 )
 from app.services.browser.metering import ModelCall
 from app.services.browser.native import ending, live
-from app.services.browser.native.driver.page import FieldValue, PageDriver, PageElement
+from app.services.browser.native.driver.page import (
+    PASSWORD_SET,
+    ActionOutcome,
+    FieldValue,
+    PageDriver,
+    PageElement,
+)
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import (
     NativeBrowser,
@@ -39,6 +50,7 @@ from app.services.browser.native.store import (
     PendingHandoff,
     load_record,
     save_record,
+    user_records,
 )
 from app.services.browser.session import BrowserHostSession, chrome_host_url
 from app.services.hil.stamps import stamped
@@ -148,11 +160,25 @@ class _Host:
         self.revoked.append(handoff_id)
 
 
+class _ProcessLock:
+    """DistributedLock within one process: fakeredis runs no Lua, so its lease is an asyncio lock per key."""
+
+    def __init__(self, lock: asyncio.Lock) -> None:
+        self._lock = lock
+
+    @asynccontextmanager
+    async def hold(self) -> AsyncIterator[bool]:
+        async with self._lock:
+            yield True
+
+
 @pytest.fixture
 def host(
     monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> Iterator[_Host]:
     fake = _Host()
+    locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+    monkeypatch.setattr(live, "DistributedLock", lambda key, **_: _ProcessLock(locks[key]))
     monkeypatch.setattr(live, "_LIVE", {})
     monkeypatch.setattr(live, "open_host_session", fake.open_host_session)
     monkeypatch.setattr(live, "release_host_session", fake.release_host_session)
@@ -880,3 +906,199 @@ async def test_an_approval_binds_the_browser_and_the_form_it_was_asked_on(host: 
     reopened = await _open()
     reopened.snapshotted = True
     assert (await _gate_reads())["session"] == "s2"
+
+
+# --- secrets kept out of what is stored and said --------------------------------------
+
+_API_KEY = BrowserSecret(value="sk-live-9f3a", site="shop.test")
+
+
+async def test_a_task_spelling_out_a_secret_is_stored_redacted(host: _Host) -> None:
+    """B11: record.task kept a secret the task spelled out, in Redis, the pause and the history."""
+    await open_browser(
+        _OWNER, "https://shop.test/", "Sign in with sk-live-9f3a", {"key": _API_KEY}, _free
+    )
+    saved = await load_record("c1")
+    assert saved is not None
+    assert "sk-live-9f3a" not in saved.task and saved.task.startswith("Sign in with ")
+
+
+async def test_a_paused_browser_keeps_no_secret_typed_into_a_plain_field(
+    host: _Host, renewer: _Renewals
+) -> None:
+    """B5: the pause kept a secret typed into a text field in Redis for a day."""
+    browser, _ = await open_browser(_OWNER, "https://shop.test/", _TASK, {"key": _API_KEY}, _free)
+    await update_record("c1", _waiting)
+    host.drivers[0].page = replace(
+        PAGE,
+        field_values=(
+            FieldValue(label="API key", value="sk-live-9f3a"),
+            FieldValue(label="Full name", value="Ada"),
+        ),
+    )
+    renewer.expire_after = 1
+    await live._hold(browser)
+    paused = await take_paused("c1")
+    assert paused is not None
+    assert paused.fields == [
+        FieldValue(label="API key", value=PASSWORD_SET),
+        FieldValue(label="Full name", value="Ada"),
+    ]
+
+
+async def test_a_reopened_browser_never_tells_the_executor_a_secret_value(host: _Host) -> None:
+    """B5: BROWSER_RESUMED listed a secret's value in plain text in the tool result."""
+    await save_paused(
+        "c1",
+        PausedBrowser(
+            user_id=_USER,
+            task=_TASK,
+            source=None,
+            url="https://shop.test/apply",
+            fields=[FieldValue(label="API key", value="sk-live-9f3a")],
+        ),
+    )
+    browser, _ = await open_browser(_OWNER, "https://shop.test/", _TASK, {"key": _API_KEY}, _free)
+    told = browser.said("snapshot")
+    assert "sk-live-9f3a" not in told
+    assert "API key = <secret>key</secret>" in told
+
+
+# --- pausing in order, and reopening that fails ----------------------------------------
+
+
+async def test_the_pause_is_saved_before_the_record_is_taken(
+    host: _Host,
+    renewer: _Renewals,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    """B12: a reply landing mid-release found neither record nor pause and opened a fresh browser."""
+    browser = await _open()
+    await update_record("c1", _waiting)
+    paused_when_taken: list[int] = []
+    take = live.take_record
+
+    async def taking(conversation_id: str) -> NativeBrowserRecord | None:
+        paused_when_taken.append(await fake_redis.exists(f"{BROWSER_NATIVE_PAUSED_PREFIX}c1"))
+        return await take(conversation_id)
+
+    monkeypatch.setattr(live, "take_record", taking)
+    renewer.expire_after = 1
+    await live._hold(browser)
+    assert paused_when_taken == [1]
+    assert await take_paused("c1") is not None
+
+
+async def test_a_pause_whose_browser_was_released_elsewhere_keeps_nothing(host: _Host) -> None:
+    browser = await _open()
+    stored = await load_record("c1")
+    assert stored is not None
+    await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("elsewhere"))
+    await live._pause("c1", stored, browser.driver, browser.secrets)
+    assert await take_paused("c1") is None
+
+
+async def test_a_reopen_that_fails_keeps_the_pause_and_ends_the_new_browser(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B9: a failed reopen lost the pause and left a blank context holding a cap slot."""
+    paused = PausedBrowser(user_id=_USER, task=_TASK, source=None, url="https://shop.test/apply")
+    await save_paused("c1", paused)
+    connect = host.connect
+
+    async def unreachable(
+        *, cdp_url: str, user_id: str, fortress: bool, engine: BrowserEngine
+    ) -> PageDriver:
+        driver = await connect(cdp_url=cdp_url, user_id=user_id, fortress=fortress, engine=engine)
+        cast(FakeDriver, driver).outcomes["navigate"] = ActionOutcome(
+            error="net::ERR_NAME_NOT_RESOLVED", content=None
+        )
+        return driver
+
+    monkeypatch.setattr(PageDriver, "connect", unreachable)
+    with pytest.raises(BrowserUnavailableError, match="Could not reopen"):
+        await attached_browser(_OWNER)
+    assert await take_paused("c1") == paused
+    assert await load_record("c1") is None
+    assert [released[0] for released in host.released] == ["s1"]
+    assert live._LIVE == {}
+
+
+async def test_a_redis_error_in_a_lease_beat_is_tried_again_at_the_next(
+    host: _Host, renewer: _Renewals, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B10: one Redis timeout ended the renewer, the lease ran out, and the host dropped the page."""
+    browser = await _open()
+    load = live.load_record
+    blips = [RedisTimeoutError("blip")]
+
+    async def flaky(conversation_id: str) -> NativeBrowserRecord | None:
+        if blips:
+            raise blips.pop()
+        return await load(conversation_id)
+
+    monkeypatch.setattr(live, "load_record", flaky)
+    renewer.expire_after = 1
+    await live._hold(browser)
+    assert len(renewer.renewals) == 1
+    assert [released[0] for released in host.released] == ["s1"]
+
+
+# --- the cap and a browser waiting on the user -----------------------------------------
+
+
+async def _waiting_elsewhere(conversation_id: str, session_id: str) -> None:
+    waiting = record(session_id, _USER)
+    waiting.awaiting_user = True
+    await save_record(conversation_id, waiting)
+
+
+async def test_the_cap_closes_an_idle_browser_before_one_waiting_on_the_user(
+    host: _Host,
+) -> None:
+    """B7: the cap ended the oldest idle browser even when it held a form waiting on an approval."""
+    await _waiting_elsewhere("c-wait", "s-wait")
+    await _elsewhere("c-idle", "s-idle")
+    await _open()
+    assert await load_record("c-wait") is not None
+    assert await load_record("c-idle") is None
+
+
+async def test_the_cap_pauses_a_browser_waiting_on_the_user_rather_than_ending_it(
+    host: _Host,
+) -> None:
+    """B7: a waiting browser the cap had to free was ended as capped, its filled form lost."""
+    await _waiting_elsewhere("c-a", "s-a")
+    await _waiting_elsewhere("c-b", "s-b")
+    await _open()
+    assert await load_record("c-a") is None
+    paused = await take_paused("c-a")
+    assert paused is not None and paused.url == PAGE.url
+    assert [(s.sink, s.words) for s in host.shown] == [
+        (f"notice:c-a:{_USER}", BROWSER_END_SUMMARY[BrowserEnd.PAUSED])
+    ]
+    assert await load_record("c-b") is not None
+
+
+async def test_two_chats_opening_at_once_never_exceed_the_cap(
+    host: _Host, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    """B14: two chats opening at once both saw one browser and both opened, giving three."""
+    await _elsewhere("c2", "s-c2")
+    for conversation_id in ("c1", "c2", "c3"):
+        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}{conversation_id}", "stream:task")
+    opened = host.open_host_session
+
+    async def slow(*, user_id: str, host_url: str, start_url: str) -> BrowserHostSession:
+        await asyncio.sleep(0.05)
+        return await opened(user_id=user_id, host_url=host_url, start_url=start_url)
+
+    monkeypatch.setattr(live, "open_host_session", slow)
+    owners = [browser_owner(user_id=_USER, conversation_id=cid) for cid in ("c1", "c3")]
+    results = await asyncio.gather(
+        *(open_browser(owner, "https://shop.test/", _TASK, {}, _free) for owner in owners),
+        return_exceptions=True,
+    )
+    assert len(await user_records(_USER)) == 2
+    assert sum(isinstance(result, BrowserConcurrencyLimit) for result in results) == 1

@@ -69,6 +69,13 @@ BROWSER_NATIVE_PAUSED_PREFIX = "browser:native:paused:"
 BROWSER_NATIVE_USER_PREFIX = "browser:native:user:"
 #: Live browsers one user may hold; opening another closes their oldest idle one.
 BROWSER_NATIVE_MAX_LIVE_PER_USER = 2
+#: Redis lock a user's opens take one at a time, so two chats never both find room under the cap.
+BROWSER_NATIVE_OPENING_PREFIX = "browser:native:opening:"
+#: The opening lock's lease, renewal and caps: an open (a host context, maybe a pause) takes seconds.
+BROWSER_NATIVE_OPENING_LEASE_SECONDS = 30
+BROWSER_NATIVE_OPENING_RENEW_SECONDS = 10
+BROWSER_NATIVE_OPENING_WAIT_SECONDS = 60
+BROWSER_NATIVE_OPENING_MAX_HOLD_SECONDS = 120
 #: A record outlives its deadline by this much, so its holder (checking once a lease
 #: renewal) always finds it past due and releases it instead of finding it gone.
 BROWSER_NATIVE_RELEASE_GRACE_SECONDS = int(3 * BROWSER_SESSION_LEASE_RENEW_SECONDS)
@@ -143,6 +150,7 @@ BROWSER_RESUMED = (
 )
 BROWSER_RESUMED_NOTHING_FILLED = "none"
 BROWSER_RESUMED_PASSWORDS = "; type any password again, it is never kept"
+OPENING_BUSY = "Another of your browsers is still opening; try again in a moment."
 TOO_MANY_BROWSERS = "You already have {limit} browsers working in other chats; one must finish before another opens."
 PAGE_NOT_READ = "The page could not be read: {error}"
 
