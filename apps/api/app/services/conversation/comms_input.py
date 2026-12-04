@@ -164,6 +164,9 @@ def _note_text(logged: LoggedEntry) -> str | None:
         # Detached work that delivered its own result (a subagent, a browser job, a replay) says nothing.
         case WorkFinished(report="", note="", nothing_for_user=True):
             pass
+        # Work that only started a browser job: the job's own result is what gets told.
+        case WorkFinished(result_follows=True):
+            pass
         case WorkFinished(outcome=WorkOutcome.DONE) as finished:
             note = WORK_DONE_NOTE.format(report=_reported(finished))
         case WorkFinished(outcome=outcome) as finished if outcome is not WorkOutcome.CANCELLED:

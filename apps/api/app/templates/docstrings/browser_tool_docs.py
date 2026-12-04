@@ -57,8 +57,13 @@ Args:
         value in the task: put it in `secrets` and write <secret>name</secret>.
         The browser sees ONLY this text: not the conversation, not your memory. Put
         in every value the page will ask for that you know (names, email, address,
-        dates, quantities, the exact item), and if a value it cannot do without is
-        unknown, ask the user before starting; the browser never invents one.
+        dates, quantities, the exact item). A value you do not know is not a reason
+        to wait: the run looks a missing value up in the user's memory and asks the
+        user mid-run only when it is not there. Never switch that off: no "leave it
+        blank", "stop and report the unanswered fields" or "do not submit/confirm"
+        unless the user said so, and never tell it to leave a field blank because
+        you do not know its value. Moving through a form's pages is the run's own; the
+        final submit, payment or sign-in already goes to the user.
         Describe a control the way the user did (its position, the words they used);
         never invent a label for it, a wrong label sends the browser to the wrong
         control and it skips the step.
