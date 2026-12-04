@@ -13,7 +13,7 @@ import json
 from langchain_core.messages import AnyMessage, ToolCall, ToolMessage
 
 from app.constants.agents import AgentTag, wrap_agent_payload
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import RUN_ENDING_TOOLS
 from app.models.workflow_execution_models import ToolResultEnvelope, carries_no_data, parse_result
 
 #: Longest serialized form a single recorded arg value may take; anything past
@@ -89,7 +89,7 @@ def successful_call_lines(messages: Sequence[AnyMessage]) -> list[str]:
             # Read once: past the guard, call_id is a key of results, and every
             # key there is a non-empty tool_call_id, so the second read never
             # needed a fallback for a missing id.
-            if not name or name == FINISH_TASK_NAME or call_id not in results:
+            if not name or name in RUN_ENDING_TOOLS or call_id not in results:
                 continue
             args = {key: _truncated_arg(value) for key, value in (call.get("args") or {}).items()}
             line = f"{name}({_compact_json(args)})"

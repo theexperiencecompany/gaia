@@ -126,8 +126,6 @@ MAX_HOLD_CHECK_AHEAD: Final[timedelta] = timedelta(days=31)
 # One re-ask per todo, ever; three hold checks with no answer and the todo closes.
 MAX_REASKS: Final[int] = 1
 MAX_HOLD_CHECKS: Final[int] = 3
-# When a recurring run ends blocked on the user, its first reminder comes this far out.
-BLOCKED_RUN_FIRST_CHECK: Final[timedelta] = timedelta(days=2)
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
 # Spread of a check time code picks for many todos at once (a park, a cost-wall reset),
@@ -218,6 +216,8 @@ class TodoRunDeliveryOutcome(StrEnum):
     NOTIFY_OFF = "notify_off"
     NARRATION_FAILED = "narration_failed"
     HELD_FOR_BRIEF = "held_for_brief"
+    #: The run waits on the user's answer: its question went to them on its own.
+    ASKED = "asked"
 
 
 class TodoWakeKind(StrEnum):

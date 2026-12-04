@@ -44,7 +44,7 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationKind
 from app.constants.user_activity import ActivityStatus
-from app.constants.waits import WAIT_MET_CONTEXT_KEY
+from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
 from app.core.websocket_manager import get_websocket_manager
 from app.db.redis import redis_cache
@@ -127,6 +127,7 @@ from app.services.triggers.batching import (
 from app.services.triggers.trigger_gate import quiet_hours_hold
 from app.services.user_activity.status import activity_status_of
 from app.services.user_service import get_user_by_id
+from app.services.wait_service import open_question_of, take_question_of
 from app.services.workflow.conversation_service import (
     build_playbook_tool_data,
     build_selected_workflow_data,
@@ -1677,6 +1678,30 @@ async def _retire_ownerless_workflow(workflow: Workflow, workflow_id: str) -> st
     return f"Workflow {workflow_id} retired: its owner is not a user"
 
 
+async def _skip_asking_fire(
+    workflow: Workflow, workflow_id: str, trigger_type: str, *, answers: bool
+) -> str | None:
+    """Skip a scheduled fire while the workflow's last run waits on the user's answer, or None.
+
+    Any other fire (the event the question waited on, a run the user started) closes the
+    question and runs: it is the answer, or a new run that replaces the one that asked.
+    """
+    if trigger_type != TriggerType.SCHEDULE.value:
+        await take_question_of(
+            workflow.user_id, WaiterKind.WORKFLOW, workflow_id, "event" if answers else "new_run"
+        )
+        return None
+    question = await open_question_of(workflow.user_id, WaiterKind.WORKFLOW, workflow_id)
+    if question is None:
+        return None
+    log.info(
+        f"{LogTag.WORKER} Workflow skipped — its last run waits on the user's answer",
+        workflow_id=workflow_id,
+    )
+    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+    return f"Workflow {workflow_id} skipped — waiting on the user's answer"
+
+
 async def _skip_unpaid_fire(
     scheduler: WorkflowScheduler,
     workflow: Workflow,
@@ -1833,6 +1858,9 @@ async def _execute_workflow_fire(workflow_id: str, context: dict[str, object] | 
             or await _skip_dormant_owner_fire(scheduler, workflow, workflow_id)
             or await _admit_fire(
                 workflow, workflow_id, trigger_type, stamp.scheduled_for, actual_fire_utc
+            )
+            or await _skip_asking_fire(
+                workflow, workflow_id, trigger_type, answers=stamp.wait_met is not None
             )
         )
         if skipped:

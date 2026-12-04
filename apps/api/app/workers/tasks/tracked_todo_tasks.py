@@ -11,7 +11,6 @@ Handles:
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from functools import partial
 import random
 from typing import NamedTuple, cast
 from uuid import uuid4
@@ -35,12 +34,12 @@ from app.agents.core.background.todo_run_delivery import (
     report_form_of,
     report_unfinished_run,
 )
+from app.agents.prompts.wait_prompts import question_answered_brief
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
-    BLOCKED_RUN_FIRST_CHECK,
     EXECUTE_TRACKED_TODO_TASK,
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
@@ -62,6 +61,7 @@ from app.constants.todos import (
     WaitingOn,
 )
 from app.constants.user_activity import ActivityStatus
+from app.constants.waits import QUESTION_TTL, WAIT_MET_TRIGGER, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
 from app.decorators import enforce_cost_budget
@@ -80,6 +80,7 @@ from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import logged_decision
@@ -89,10 +90,9 @@ from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.notification_service import notification_service
 from app.services.quiet_hours import get_quiet_hours, message_class
-from app.services.todo_activity import record_field_changes, record_todo_activity
+from app.services.todo_activity import record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
 from app.services.todos.open_state import (
-    blocked_wait,
     parked_check_at,
     spread_offset,
     wake_budget_update,
@@ -113,6 +113,7 @@ from app.services.triggers.todo_trigger_window import (
 from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
 from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
+from app.services.wait_service import close_question, open_question_of
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.cron_utils import CronError, get_next_run_time
 from app.utils.occurrence import occurrence_stamp, parse_occurrence_stamp
@@ -352,6 +353,46 @@ async def _paused_result(
     return f"paused:{doc.id}"
 
 
+async def _asking_result(
+    doc: TodoDocument,
+    user_tz: Timezone,
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin],
+) -> str | None:
+    """Hold a fire while the todo's last run waits on the user's answer; its answer or the event it waits on runs.
+
+    A recurring todo moves to its next occurrence, a one-time todo to the question's expiry,
+    and the events a watch caught meanwhile wait for the catch-up drain.
+    """
+    if origin is not None and origin.trigger_name == WAIT_MET_TRIGGER:
+        return None
+    question = await open_question_of(doc.user_id, WaiterKind.TODO, doc.id)
+    if question is None:
+        return None
+    if origin is None:
+        await _advance_schedule(doc, user_tz.value, one_time_rerun_at=_expiry_of(question, doc.id))
+    else:
+        await _hold_fire_events_for_catch_up(doc.id, origin, coalesced)
+    await record_todo_activity(
+        doc.id,
+        doc.user_id,
+        TodoActivityEvent.RUN_SKIPPED,
+        f"not run: waiting on the answer to {question.subject_name!r}",
+    )
+    log.set(tracked_todo={"asking": True})
+    return f"asking:{doc.id}"
+
+
+async def _question_expiry(doc: TodoDocument) -> datetime | None:
+    """Return when the question the todo's run just asked expires, spread per todo; None when none is open."""
+    question = await open_question_of(doc.user_id, WaiterKind.TODO, doc.id)
+    return None if question is None else _expiry_of(question, doc.id)
+
+
+def _expiry_of(question: WaitDocument, todo_id: str) -> datetime:
+    return question.created_at + QUESTION_TTL + spread_offset(todo_id)
+
+
 async def _execute_todo_with_retry(
     todo_id: str,
     origin: TriggerOrigin | None = None,
@@ -410,15 +451,15 @@ async def _after_the_run(
     finished: FinishedTodoRun | None,
     outcome: str,
 ) -> str:
-    """Move a delivered run's todo on: its next occurrence, or onto the user when it is blocked on them.
+    """Move a delivered run's todo on to its next occurrence; a one-time todo that asked, to its question's expiry.
 
     The run is delivered, so a failure queueing what follows must not run it again. A watch
     firing is not the todo's schedule, so only a scheduled run moves it on.
     """
-    if origin is None and doc.recurrence and finished is not None and finished.blocked:
-        await _wait_on_the_user(doc, finished)
-        return f"blocked:{doc.id}"
-    advanced = origin is None and await _advance_schedule(doc, user_tz)
+    rerun_at = None
+    if finished is not None and finished.asked and not doc.recurrence:
+        rerun_at = await _question_expiry(doc)
+    advanced = origin is None and await _advance_schedule(doc, user_tz, one_time_rerun_at=rerun_at)
     if not advanced:
         await todo_repository.update(
             doc.id, user_id=doc.user_id, update=TodoUpdate(gaia_retry_count=0)
@@ -550,6 +591,8 @@ async def _owner_ready_to_run(
         return withheld
     if paused := await _paused_result(doc, user_tz, origin, coalesced):
         return paused
+    if asking := await _asking_result(doc, user_tz, origin, coalesced):
+        return asking
     if walled := await _begin_run(doc, origin, coalesced, user_tz):
         return walled
     return user_data, user_tz
@@ -688,22 +731,6 @@ async def _advance_schedule(
     return True
 
 
-async def _wait_on_the_user(doc: TodoDocument, finished: FinishedTodoRun) -> None:
-    """Stop repeating a todo only the user or the team can unblock, and hold on the user instead."""
-    check_at = datetime.now(UTC) + BLOCKED_RUN_FIRST_CHECK
-    update = blocked_wait(finished.result_text, doc.title, check_at)
-    held = await todo_repository.update_if_scheduled_at(
-        doc.id, doc.user_id, expected=doc.scheduled_at, update=update
-    )
-    if held is None:
-        # The run or the user set a new time while it ran; that plan stands.
-        log.info("tracked_todo.rescheduled_during_run", todo_id=doc.id)
-        return
-    await tracked_todo_service.schedule_execution(doc.id, check_at)
-    await record_field_changes(doc.id, doc.user_id, update, by=_BLOCKED_BY)
-    log.warning("tracked_todo.blocked_on_user", todo_id=doc.id, recurrence=doc.recurrence)
-
-
 async def _record_open_state_repair(woke: TodoDocument, next_check: datetime) -> None:
     """Say loudly, in the todo's activity, the log and analytics, that code had to park it."""
     await record_todo_activity(
@@ -763,8 +790,6 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         await _record_open_state_repair(woke, next_check)
     return True
 
-
-_BLOCKED_BY = "GAIA, after a run only you or the GAIA team can unblock"
 
 # Todos whose every run reads Gmail: the desk triages it, a thread todo fetches its thread.
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
@@ -933,30 +958,34 @@ async def _execute_on_executor(
 ) -> FinishedTodoRun | None:
     """Run the todo on the executor and return what it finished as; None when it parked on an approval.
 
-    Its delivery step writes the finish entry and any message.
+    Its delivery step writes the finish entry and any message. The event a run's question
+    waited on continues that run in its chat and thread, with the event as its answer.
     """
-    if origin is None and doc.gaia_retry_count == 0 and (spend := wake_budget_update(doc)):
-        # The expiry's budget is spent before the run, so a retry of this same run doesn't spend it again.
-        spent = await todo_repository.update(doc.id, user_id=doc.user_id, update=spend)
-        if spent is None:
-            raise LookupError(f"tracked todo {doc.id} vanished before its run")
-        doc = spent
-    doc = await with_desk_notes(doc)
     todo_id = doc.id
     user_id = doc.user_id
-    prompt = build_execution_prompt(
-        doc,
-        context=await collect_run_context(doc, user_tz),
-        origin=origin,
-        coalesced=coalesced,
-        local_now=datetime.now(user_tz.tzinfo),
-        quiet_hours=await get_quiet_hours(user_id),
-    )
-
-    # The todo's own chat, reused by every run so the user can follow them in one
-    # place; run_todo_on_executor starts each run on an empty executor thread.
-    conversation_id = await get_or_create_todo_conversation(doc.user_id, todo_id, doc.title)
     woken_by = _woken_by(origin, coalesced)
+    answered = await _question_answered_by(doc, origin)
+    question = answered.question if answered is not None else None
+    if answered is not None:
+        conversation_id = answered.question.subject_id
+        task = question_answered_brief(answered.question.subject_name, answered.answer)
+    else:
+        # The todo's own chat, reused by every run so the user can follow them in one
+        # place; run_todo_on_executor starts each new run on an empty executor thread.
+        conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
+        task = await _run_brief(doc, user_tz, origin, coalesced)
+
+    async def on_started() -> None:
+        # Under the chat's lock: a run that finds it busy leaves the question for its retry.
+        if question is not None:
+            await close_question(question, "event")
+        await record_todo_activity(
+            todo_id,
+            user_id,
+            TodoActivityEvent.RUN_STARTED,
+            f"{woken_by} (conversation {conversation_id[:8]})",
+        )
+
     try:
         finished = await run_todo_on_executor(
             TodoRunRequest(
@@ -967,16 +996,10 @@ async def _execute_on_executor(
                     _wake(origin, coalesced),
                     _message_class(origin, coalesced),
                 ),
-                task=prompt,
+                task=task,
                 conversation_id=conversation_id,
-                fresh_thread=True,
-                on_started=partial(
-                    record_todo_activity,
-                    todo_id,
-                    user_id,
-                    TodoActivityEvent.RUN_STARTED,
-                    f"{woken_by} (conversation {conversation_id[:8]})",
-                ),
+                fresh_thread=question is None,
+                on_started=on_started,
             )
         )
     except ExecutorBusyError:
@@ -1003,6 +1026,50 @@ async def _execute_on_executor(
         raise
     log.info("tracked_todo.run_completed", todo_id=todo_id)
     return finished
+
+
+class _Answered(NamedTuple):
+    """The question a todo's last run left open, and the event that answers it."""
+
+    question: WaitDocument
+    answer: str
+
+
+async def _question_answered_by(
+    doc: TodoDocument, origin: TriggerOrigin | None
+) -> _Answered | None:
+    """Return the todo's open question when this run's wake is the event it waited on, with GAIA's note on it."""
+    if origin is None or origin.trigger_name != WAIT_MET_TRIGGER:
+        return None
+    question = await open_question_of(doc.user_id, WaiterKind.TODO, doc.id)
+    if question is None:
+        return None
+    return _Answered(question, WaitMetPayload.model_validate(origin.payload).message)
+
+
+async def _run_brief(
+    doc: TodoDocument,
+    user_tz: Timezone,
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin],
+) -> str:
+    """Build a new run's brief, spending the question expiry's budget first."""
+    if origin is None and doc.gaia_retry_count == 0 and (spend := wake_budget_update(doc)):
+        # The expiry's budget is spent before the run, so a retry of this same run doesn't spend it again.
+        spent = await todo_repository.update(doc.id, user_id=doc.user_id, update=spend)
+        if spent is None:
+            raise LookupError(f"tracked todo {doc.id} vanished before its run")
+        doc = spent
+    doc = await with_desk_notes(doc)
+    prompt = build_execution_prompt(
+        doc,
+        context=await collect_run_context(doc, user_tz),
+        origin=origin,
+        coalesced=coalesced,
+        local_now=datetime.now(user_tz.tzinfo),
+        quiet_hours=await get_quiet_hours(doc.user_id),
+    )
+    return prompt
 
 
 class _ResumeJob(NamedTuple):

@@ -14,7 +14,6 @@ from uuid import uuid4
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
 
-from app.agents.core.background.confirmation_gate import spend_confirmation
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
     build_lock_value,
@@ -35,6 +34,7 @@ from app.agents.core.background.session import (
 from app.agents.core.background.work_cancel import cancel_named_work
 from app.agents.core.comms_ledger import Closing, close, named
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
+from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.agents import TimeHorizon
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.general import CALL_EXECUTOR_NAME
@@ -50,6 +50,7 @@ from app.services.conversation.work_log import (
     record_gaia_stop,
     record_work_started,
 )
+from app.services.wait_service import take_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
@@ -202,10 +203,11 @@ async def call_executor(
         else ""
     )
 
-    # Every dispatch spends a pending ask: only the very next turn can be its answer.
-    answers_gaias_question = await spend_confirmation(conversation_id)
+    # Every dispatch answers the question the conversation's work waits on: only the user's
+    # next turn can be its answer, and its run continues where it asked.
+    question = await take_question(user_id, conversation_id)
     composed_task = compose_executor_brief(
-        task,
+        task if question is None else question_answered_brief(question.subject_name, task),
         acceptance_criteria,
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,
@@ -214,7 +216,7 @@ async def call_executor(
             desired_outcome=desired_outcome,
             time_horizon=time_horizon,
             defaults_assumed=tuple(defaults_assumed or ()),
-            irreversible_approved=irreversible_approved and answers_gaias_question,
+            irreversible_approved=irreversible_approved and question is not None,
         ),
     )
 

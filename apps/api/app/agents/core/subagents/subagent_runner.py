@@ -60,7 +60,7 @@ from app.constants.agents import (
 from app.constants.general import (
     EXECUTOR_INTEGRATION_ID,
     EXECUTOR_THREAD_PREFIX,
-    FINISH_TASK_NAME,
+    RUN_ENDING_TOOLS,
 )
 from app.constants.graphs import GraphName
 from app.constants.llm import (
@@ -99,13 +99,13 @@ from shared.py.wide_events import log
 
 
 def _finish_task_result(chunk: ToolMessage) -> str | None:
-    """Return the finish_task chunk's textual content, or None for any other tool result.
+    """Return a run-ending chunk's textual content, or None for any other tool result.
 
-    finish_task carries the final answer in its return value, so the parent handoff
-    returns it. A finish the gate refused is an error and answers nothing.
+    finish_task carries the final answer in its return value, and ask_user the question
+    the run waits on, so the parent handoff returns it. A refused one is an error and answers nothing.
     """
     if (
-        chunk.name == FINISH_TASK_NAME
+        chunk.name in RUN_ENDING_TOOLS
         and chunk.status != "error"
         and isinstance(chunk.content, str)
     ):
@@ -396,7 +396,7 @@ def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
         run.input_tokens += usage["input_tokens"]
     run.turns.append(turn_signature(turn))
     calls: list[ToolCall] = turn.tool_calls
-    run.turn_continues = any(call["name"] != FINISH_TASK_NAME for call in calls)
+    run.turn_continues = any(call["name"] not in RUN_ENDING_TOOLS for call in calls)
 
 
 def _segment_cycle(run: _StreamRun) -> StallSignal | None:

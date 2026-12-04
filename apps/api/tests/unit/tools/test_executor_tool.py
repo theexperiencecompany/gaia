@@ -21,7 +21,6 @@ from langchain_core.tools import BaseTool, StructuredTool
 import pytest
 
 from app.agents.core.background import executor_queue, running_registry, work_cancel
-from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import release_lock_if_owned, try_acquire_lock
 from app.agents.core.background.run_stop import request_stop, stop_requested
@@ -45,8 +44,6 @@ from app.constants.agents import (
 )
 from app.constants.browser import BrowserSessionStatus
 from app.constants.cache import (
-    AWAITING_CONFIRMATION_PREFIX,
-    AWAITING_CONFIRMATION_TTL,
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
@@ -54,6 +51,7 @@ from app.constants.cache import (
 )
 from app.constants.hil import EXECUTOR_INBOX_TTL
 from app.constants.log_tags import LogTag
+from app.constants.waits import WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -68,6 +66,7 @@ from app.models.conversation_log_models import (
 )
 from app.models.ownership_models import ExecutorIntent
 from app.models.playbook_models import PlaybookDocument, PlaybookRunStatus, ToolStep
+from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.browser_job import BrowserJobFinished, BrowserJobStatus
@@ -310,6 +309,35 @@ async def fake_redis(
 
 
 @pytest.fixture(autouse=True)
+def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
+    """Stand in for the waits store: each conversation's open question, taken once."""
+    questions: dict[str, WaitDocument] = {}
+
+    async def take_question(user_id: str, conversation_id: str) -> WaitDocument | None:
+        # Only the conversation's own user can answer its question.
+        asked = questions.get(conversation_id)
+        if asked is None or asked.user_id != user_id:
+            return None
+        return questions.pop(conversation_id)
+
+    monkeypatch.setattr(executor_tool, "take_question", take_question)
+    return questions
+
+
+def _question(text: str) -> WaitDocument:
+    return WaitDocument(
+        id="q1",
+        user_id="user-1",
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=CONVERSATION_ID,
+        subject_name=text,
+        waiter=WaiterKind.CHAT,
+        waiter_id=CONVERSATION_ID,
+        created_at=datetime(2026, 12, 4, tzinfo=UTC),
+    )
+
+
+@pytest.fixture(autouse=True)
 def _clean_sessions() -> Iterator[None]:
     yield
     for stream_id in ("stream-1", "stream-2", "new-stream", ""):
@@ -439,9 +467,12 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
     async def test_a_yes_to_gaia_s_question_is_approval_once(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
     ) -> None:
-        await record_confirmation_asked(CONVERSATION_ID)
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
 
         first = await self._dispatched_brief(spawned_runs)
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
@@ -450,27 +481,24 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert IRREVERSIBLE_APPROVED_BRIEF in first
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
 
-    async def test_the_reply_after_a_question_spends_it_whatever_that_reply_asks(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    async def test_the_reply_after_a_question_answers_it_whatever_that_reply_asks(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
     ) -> None:
-        await record_confirmation_asked(CONVERSATION_ID)
+        open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
 
-        await self._dispatched_brief(spawned_runs, "book it for tuesday", approved=False)
+        answered = await self._dispatched_brief(spawned_runs, "book it for tuesday", approved=False)
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
         later = await self._dispatched_brief(spawned_runs)
 
+        assert answered.startswith(
+            'This answers your question "Which night works, Tuesday or Wednesday?"'
+        )
+        assert "book it for tuesday" in answered
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in later
-        assert IRREVERSIBLE_APPROVED_BRIEF not in later
-
-    async def test_an_unanswered_question_stops_counting_as_asked_after_its_ttl(
-        self, fake_redis: AsyncRedisCommands
-    ) -> None:
-        key = f"{AWAITING_CONFIRMATION_PREFIX}{CONVERSATION_ID}"
-
-        await record_confirmation_asked(CONVERSATION_ID)
-
-        assert await fake_redis.get(key) == "1"
-        assert await fake_redis.ttl(key) == AWAITING_CONFIRMATION_TTL
+        assert "This answers your question" not in later
 
 
 class TestCallExecutorDispatch:

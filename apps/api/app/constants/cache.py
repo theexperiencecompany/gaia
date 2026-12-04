@@ -166,10 +166,6 @@ EXECUTOR_BUSY_PREFIX = "executor:busy:"
 # when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
 WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"
 WORKFLOW_FIRE_ADMISSION_TTL = 120
-# Set when an executor run ends asking the user to confirm; only then may the
-# next call_executor carry irreversible_approved (confirmation_gate.py).
-AWAITING_CONFIRMATION_PREFIX = "executor:awaiting_confirmation:"
-AWAITING_CONFIRMATION_TTL = ONE_HOUR_TTL
 EXECUTOR_BUSY_TTL = THIRTY_MINUTES_TTL
 # Keyed by holder: whatever holds the busy lock renews this while its process lives (a parked
 # run for as long as its park); a lock without it is a dead holder, reclaimable by anyone.

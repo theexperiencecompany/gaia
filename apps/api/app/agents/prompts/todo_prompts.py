@@ -262,7 +262,8 @@ TODO_REARM_BRIEF = (
     "This run used up the check that woke it. Check the canvas's Done when against its "
     "Evidence, then end the run one of these ways: done or no longer worth doing, so "
     "complete_tracked_todo with the proof in Learnings; or still open, so "
-    "update_tracked_todo with waiting_on and a new scheduled_at ('3d' works). A run that "
+    "update_tracked_todo with waiting_on and a new scheduled_at ('3d' works); or blocked on "
+    "something only the user can give, so ask_user (GAIA sets the next check). A run that "
     "ends without one is sent back once; after that GAIA parks the todo as unplanned for "
     "tomorrow and records that it had to."
 )
@@ -272,10 +273,10 @@ TODO_WAKES_AGAIN_BRIEF = (
     "This todo wakes you again on its own (its recurrence, or the watch that woke this run), "
     "so it needs no new check. Do this run's part once, then end it: complete_tracked_todo "
     "when Done when is met, otherwise finish_task with outcome schedule. When only the user "
-    "or the GAIA team can clear what stops it (an approval or a sign-in only they can give, an "
-    "error in GAIA's own tools), never just try again next time: finish_task with outcome "
-    "blocked, result saying in one line what they need to do. On a run its recurrence woke, "
-    "GAIA then stops repeating this todo and holds on their answer."
+    "can clear what stops it (an integration to connect, a page or database to share, a "
+    "sign-in or a choice only they can make), never just try again next time: ask_user with "
+    "the one thing they need to do. Its next runs then wait for their answer, which continues "
+    "this run where it stopped."
 )
 
 # What woke a scheduled run, by WakeReason; filled with the todo's own fields.

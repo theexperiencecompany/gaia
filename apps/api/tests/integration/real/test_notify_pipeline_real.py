@@ -33,7 +33,7 @@ from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import get_or_create_todo_conversation
-from app.services.hil.notify import notify_approval_pending
+from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
@@ -342,6 +342,49 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     ] * bot_messages
     assert len(delivered.pushes) == 1
     assert len(await _notifications(mongo_db, str(oid))) == 1
+
+
+QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
+
+
+@pytest.mark.parametrize(
+    ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
+)
+async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
+    mongo_db, conversations_collection, delivered: Delivered, oid: ObjectId, bot_messages: int
+) -> None:
+    """A run's question takes the approvals' path: no bot follows a todo's chat, so it goes to the user's chat app."""
+    todo_chat = await get_or_create_todo_conversation(str(oid), "todo-1", "Sync Notion tasks")
+
+    # A run resumed after a crash replays the same ask call.
+    for _ in range(2):
+        await notify_question_pending(str(oid), todo_chat, QUESTION, "call-ask-1")
+
+    assert [n["text"] for n in await _notices(mongo_db)] == [
+        f"**{QUESTION}**\n\n[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
+    ] * bot_messages
+    assert [w["destination_id"] for w in delivered.bot_messages] == [
+        TELEGRAM_USER_ID
+    ] * bot_messages
+    # The phone's push is an approval's alone: its buttons approve or decline.
+    assert delivered.pushes == []
+    (stored,) = await _notifications(mongo_db, str(oid))
+    assert QUESTION in str(stored)
+
+
+async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
+    mongo_db, conversations_collection, delivered: Delivered
+) -> None:
+    """The reply that asks it is already in the user's Telegram chat."""
+    await conversations_collection.insert_one(
+        {"conversation_id": "conv-9", "user_id": str(LINKED_OID), "source": "telegram"}
+    )
+
+    await notify_question_pending(str(LINKED_OID), "conv-9", QUESTION, "call-ask-1")
+
+    assert delivered.bot_messages == []
+    assert delivered.pushes == []
+    assert await _notifications(mongo_db, str(LINKED_OID)) == []
 
 
 async def test_an_integration_expiry_raises_one_notification(

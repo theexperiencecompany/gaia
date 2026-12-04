@@ -231,3 +231,32 @@ def logged_stops(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     record = AsyncMock(return_value=WorkCancelled())
     monkeypatch.setattr("app.services.conversation_stop_service.record_user_stop", record)
     return record
+
+
+@pytest.fixture(autouse=True)
+def _no_open_question() -> Iterator[None]:
+    """Default every run's owner to "its last run asked nothing": the waits live in Mongo. The asking tests patch the same seams."""
+    # create=True: the regression lane runs these suites against a base without the seams.
+    with (
+        patch(
+            "app.workers.tasks.tracked_todo_tasks.open_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.workers.tasks.workflow_tasks.open_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.workers.tasks.workflow_tasks.take_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.agents.tools.executor_tool.take_question",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+    ):
+        yield

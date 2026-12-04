@@ -413,6 +413,17 @@ class TestARunThatFoundNothingForTheUser:
         assert queue.await_args.args[2].nothing_for_user is True
 
 
+class TestARunThatAskedTheUser:
+    async def test_its_write_up_is_not_sent_again_beside_its_question(self) -> None:
+        """The question went to the user when it was asked; the run's write-up of it would be a second copy."""
+        with _seams(todo=_todo()) as seams:
+            await finish_todo_run(_finished(result_text="Which Notion database?", asked=True))
+
+        seams.in_app.assert_not_awaited()
+        assert seams.event().outcome == "asked"
+        assert "result not sent: the run asked the user and waits on the answer" in seams.entry()
+
+
 class TestAOneTimeTodoAlwaysAnswers:
     """A one-time check the user asked for was silenced when its answer was 'no'."""
 

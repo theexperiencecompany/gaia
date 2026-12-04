@@ -297,9 +297,9 @@ class WorkFinished(_Entry):
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide.
+    # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
-    # The run ended blocked on what only the user or the GAIA team can fix.
+    # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 
     @property

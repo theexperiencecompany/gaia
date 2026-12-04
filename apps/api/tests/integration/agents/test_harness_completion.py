@@ -14,6 +14,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
 import pytest
 
+from app.agents.prompts.todo_prompts import TODO_WAKES_AGAIN_BRIEF
 from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
     PLAYBOOK_CHECK_TAG,
@@ -64,18 +65,19 @@ def _nudges(messages) -> list:
 class TestHarnessCompletion:
     async def test_an_open_work_list_item_sends_the_stop_back_by_name(self):
         """Plain-text stop with a pending todo → sent back naming it, until the run ends some other way."""
-        blocked = {
+        later = {
             "name": FINISH_TASK_NAME,
-            "args": {"result": "Could not archive the promos.", "outcome": "blocked"},
+            "args": {"result": "Could not archive the promos.", "outcome": "schedule"},
             "id": "f1",
             "type": "tool_call",
         }
-        llm = create_fake_llm_with_tool_calls(["On it.", blocked])
+        llm = create_fake_llm_with_tool_calls(["On it.", later])
         graph = _compile(llm, require_finish_to_end=True)
 
         result = await graph.ainvoke(
             {
-                "messages": [HumanMessage(content="triage my inbox")],
+                # A todo that wakes GAIA again on its own: its run may end on schedule with no work.
+                "messages": [HumanMessage(content=f"triage my inbox\n\n{TODO_WAKES_AGAIN_BRIEF}")],
                 "todos": [
                     {
                         "id": "t1",

@@ -1,14 +1,15 @@
 """Repository for the waits collection: who to pick back up once the user does what GAIA asked.
 
-Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique index; a TTL
-index on created_at drops an ask nobody answered within 7 days.
+Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique index. A wait is
+live for its condition's WAIT_TTL from the latest ask; a TTL index on created_at removes it
+once the longest of those has passed.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from pymongo.errors import DuplicateKeyError
 
-from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL_SECONDS, WaitCondition
+from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
 from app.db.repositories.base import UserScopedRepository
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 
@@ -20,7 +21,7 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
     uses_object_id = True
 
     async def keep(self, key: WaitKey, update: WaitUpdate) -> None:
-        """Keep the waiter on the condition; a repeat ask restarts its 7 days.
+        """Keep the waiter on the condition; a repeat ask restarts its time to live.
 
         Two first asks can both miss and insert; the unique index rejects the loser,
         and its retry overwrites the winner.
@@ -44,8 +45,23 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
                 "user_id": user_id,
                 "condition": condition.value,
                 "subject_id": subject_id,
-                "created_at": {"$gte": _oldest_live()},
+                **_live(condition),
             }
+        )
+
+    async def find_waiting(
+        self, user_id: str, condition: WaitCondition, waiter: WaiterKind, waiter_id: str
+    ) -> list[WaitDocument]:
+        """Return the waiter's live waits on the condition, newest ask first."""
+        return await self._find(
+            {
+                "user_id": user_id,
+                "condition": condition.value,
+                "waiter": waiter.value,
+                "waiter_id": waiter_id,
+                **_live(condition),
+            },
+            sort=[("created_at", -1)],
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:
@@ -60,15 +76,26 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
             {
                 **self._identity_filter(wait_id),
                 "user_id": user_id,
-                "created_at": {"$gte": _oldest_live()},
-                "$or": [
-                    {"claimed_by": None},
-                    {"claimed_by": job_id},
-                    {"claimed_at": {"$lt": now - RESUME_WAITER_LEASE}},
+                "$and": [
+                    {"$or": _live_by_condition()},
+                    {
+                        "$or": [
+                            {"claimed_by": None},
+                            {"claimed_by": job_id},
+                            {"claimed_at": {"$lt": now - RESUME_WAITER_LEASE}},
+                        ]
+                    },
                 ],
             },
             {"$set": {"claimed_by": job_id, "claimed_at": now}},
         )
+
+    async def take(self, wait_id: str, *, user_id: str) -> WaitDocument | None:
+        """Remove the live wait and return it; None when another taker or its expiry came first."""
+        raw = await self._raw_collection().find_one_and_delete(
+            {**self._identity_filter(wait_id), "user_id": user_id, "$or": _live_by_condition()}
+        )
+        return None if raw is None else self._to_model(raw)
 
     async def settle(self, wait_id: str, *, job_id: str) -> None:
         """Drop the wait the job resumed; a newer ask on the same waiter cleared the lease and stays."""
@@ -83,13 +110,24 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
             {"$unset": _LEASE_CLEARED},
         )
 
+    async def drop_subject(self, user_id: str, condition: WaitCondition, subject_id: str) -> None:
+        """Remove every wait on the subject, live or not: what it waited on is gone."""
+        await self._raw_collection().delete_many(
+            {"user_id": user_id, "condition": condition.value, "subject_id": subject_id}
+        )
+
 
 _LEASE_CLEARED: dict[str, object] = {"claimed_by": "", "claimed_at": ""}
 
 
-def _oldest_live() -> datetime:
-    # The TTL monitor sweeps about once a minute, so an expired wait can still be on disk.
-    return datetime.now(UTC) - timedelta(seconds=WAIT_TTL_SECONDS)
+def _live(condition: WaitCondition) -> dict[str, object]:
+    # Read here, not left to the TTL index: the index keeps a wait past its condition's
+    # life, and its monitor sweeps only about once a minute.
+    return {"created_at": {"$gte": datetime.now(UTC) - WAIT_TTL[condition]}}
+
+
+def _live_by_condition() -> list[dict[str, object]]:
+    return [{"condition": condition.value, **_live(condition)} for condition in WaitCondition]
 
 
 wait_repository = WaitsRepository()

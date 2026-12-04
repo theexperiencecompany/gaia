@@ -1,0 +1,122 @@
+"""ask_user keeps the run's question, the event that may answer it, and tells the user once."""
+
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+import pytest
+
+from app.agents.tools import ask_user_tool
+from app.agents.tools.ask_user_tool import AskUserArgs, ask_user, asks_user
+from app.constants.waits import WaitCondition
+from app.models.agent_config import AgentConfigurableView
+
+USER = "6812f0b3c9a14e2b7d5a91cc"
+CONFIG: RunnableConfig = {
+    "configurable": {
+        "user_id": USER,
+        "conversation_id": "todo-chat",
+        "execution_mode": "background",
+        "active_todo_id": "todo-1",
+        "stream_id": "stream-1",
+    },
+    "metadata": {"user_id": USER},
+}
+
+
+@pytest.fixture
+def seams() -> Iterator[SimpleNamespace]:
+    with (
+        patch.object(ask_user_tool, "ask_question", AsyncMock(return_value="todo-chat")) as ask,
+        patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
+        patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
+    ):
+        yield SimpleNamespace(ask=ask, wait=wait, notify=notify)
+
+
+async def _ask(**args: object) -> ToolMessage:
+    result = await ask_user.ainvoke(
+        {"type": "tool_call", "name": "ask_user", "id": "call-1", "args": args}, config=CONFIG
+    )
+    assert isinstance(result, ToolMessage)
+    return result
+
+
+class TestAskUser:
+    async def test_the_question_is_kept_for_the_runs_owner_told_once_and_is_the_result(
+        self, seams: SimpleNamespace
+    ) -> None:
+        asked = await _ask(question="Which database?", choices=["Tasks", "Projects"])
+
+        worded = "Which database? (Tasks / Projects)"
+        assert (asked.status, asked.content) == ("success", worded)
+        run, user, question = seams.ask.await_args.args
+        assert isinstance(run, AgentConfigurableView)
+        assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
+        seams.notify.assert_awaited_once_with(USER, "todo-chat", worded, "call-1")
+        seams.wait.assert_not_awaited()
+
+    async def test_naming_an_integration_waits_on_its_connection_too(
+        self, seams: SimpleNamespace
+    ) -> None:
+        await _ask(question="Connect Notion?", resume_when_connected="Notion")
+
+        run, user, condition, subject, name = seams.wait.await_args.args
+        assert run is seams.ask.await_args.args[0]
+        assert (user, condition, subject, name) == (
+            USER,
+            WaitCondition.INTEGRATION_CONNECTED,
+            "notion",
+            "Notion",
+        )
+
+    async def test_an_unknown_integration_is_refused_before_anything_is_kept(
+        self, seams: SimpleNamespace
+    ) -> None:
+        asked = await _ask(question="Connect it?", resume_when_connected="not-a-thing")
+
+        assert asked.status == "error"
+        assert asked.content == (
+            "Unknown integration id 'not-a-thing'. Pass the id the integration error named, "
+            "or leave resume_when_connected out."
+        )
+        seams.ask.assert_not_awaited()
+        seams.notify.assert_not_awaited()
+
+    async def test_a_run_with_nobody_to_ask_is_told_to_finish_instead(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.ask.return_value = None
+
+        asked = await _ask(question="Which database?")
+
+        assert asked.status == "error"
+        assert asked.content == (
+            "This run has nobody to ask. Finish with finish_task and say in the result what "
+            "is missing."
+        )
+        seams.notify.assert_not_awaited()
+
+
+class TestAsksUser:
+    def test_a_turn_that_asks_ends_the_run(self) -> None:
+        turn = AIMessage(
+            content="",
+            tool_calls=[{"name": "ask_user", "args": {"question": "Which one?"}, "id": "a1"}],
+        )
+
+        assert asks_user(turn, {}) == AskUserArgs(question="Which one?")
+
+    @pytest.mark.parametrize(
+        "calls",
+        [
+            [{"name": "plan_tasks", "args": {}, "id": "p1"}],
+            [{"name": "ask_user", "args": {"question": ""}, "id": "a1"}],
+        ],
+        ids=["no-ask", "empty-question"],
+    )
+    def test_a_turn_without_a_valid_ask_goes_on(self, calls: list[dict[str, Any]]) -> None:
+        assert asks_user(AIMessage(content="", tool_calls=calls), {}) is None

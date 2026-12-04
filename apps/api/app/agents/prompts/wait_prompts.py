@@ -44,3 +44,15 @@ def wait_met_entry(condition: WaitCondition, subject_name: str, age: str) -> str
     return WAIT_MET_ENTRY.format(
         met=WAIT_MET_SENTENCES[condition].format(name=subject_name), age=age
     )
+
+
+#: Opens the brief that continues a run its ask_user stopped; the executor prompt names it.
+QUESTION_ANSWERED_LEAD: Final = "This answers your question"
+
+
+def question_answered_brief(question: str, answer: str) -> str:
+    """Hand the run that asked its answer: what it asked, then what came back."""
+    return (
+        f'{QUESTION_ANSWERED_LEAD} "{question}". Carry on from where you asked, with '
+        f"everything you did before it.\n\n{answer}"
+    )

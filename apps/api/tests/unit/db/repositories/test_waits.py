@@ -120,11 +120,31 @@ class TestClaim:
             {
                 "_id": ObjectId(WAIT_ID),
                 "user_id": USER,
-                "created_at": {"$gte": OLDEST_LIVE},
-                "$or": [
-                    {"claimed_by": None},
-                    {"claimed_by": JOB},
-                    {"claimed_at": {"$lt": NOW - timedelta(hours=1)}},
+                "$and": [
+                    # Each condition lives its own time: a question three days, an ask to act seven.
+                    {
+                        "$or": [
+                            {
+                                "condition": "integration_connected",
+                                "created_at": {"$gte": OLDEST_LIVE},
+                            },
+                            {
+                                "condition": "workflow_trigger_configured",
+                                "created_at": {"$gte": OLDEST_LIVE},
+                            },
+                            {
+                                "condition": "question_answered",
+                                "created_at": {"$gte": NOW - timedelta(days=3)},
+                            },
+                        ]
+                    },
+                    {
+                        "$or": [
+                            {"claimed_by": None},
+                            {"claimed_by": JOB},
+                            {"claimed_at": {"$lt": NOW - timedelta(hours=1)}},
+                        ]
+                    },
                 ],
             },
             {"$set": {"claimed_by": JOB, "claimed_at": NOW}},
