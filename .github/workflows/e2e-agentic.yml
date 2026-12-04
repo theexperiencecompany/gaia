@@ -109,7 +109,7 @@ jobs:
         # (web-e2e-screen, for the same cost reason it always had); this lane
         # keeps the fast deterministic gate on every PR. `agent` is authoring
         # only; `payments` needs both Dodo secrets.
-        run: pnpm exec e2e run --exclude-tag "screen,agent${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}" --strict-cache --reporter list,junit,html
+        run: pnpm exec e2e run --exclude-tag "screen,agent${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}" --strict-cache --reporter list,junit
 
       - name: Upload the report
         if: ${{ !cancelled() }}
@@ -119,7 +119,6 @@ jobs:
           path: |
             .e2e/report.json
             .e2e/junit.xml
-            .e2e/report.html
             .e2e/results
             .e2e/timelines
           if-no-files-found: warn

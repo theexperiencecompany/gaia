@@ -22,7 +22,6 @@ export type {
   Plan,
   SubscriptionRow,
   SubscriptionStatus,
-  WebhookAck,
   WebhookDelivery,
 } from "./payments.types";
 
