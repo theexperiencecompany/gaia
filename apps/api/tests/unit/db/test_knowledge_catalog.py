@@ -1,7 +1,11 @@
 """Chunking of the GAIA knowledge page into catalog documents."""
 
-from app.constants.catalog import GAIA_KNOWLEDGE_PATH, KNOWLEDGE_NAMESPACE
+from app.constants.catalog import KNOWLEDGE_NAMESPACE
 from app.db.vector.knowledge_catalog import chunk_markdown, knowledge_docs
+from tests.helpers import REPO_ROOT
+
+# The mutation lane relocates app/, so the shipped page is read from the repo, not from the constant.
+SHIPPED_PAGE = REPO_ROOT / "docs" / "GAIA.md"
 
 PAGE = """# GAIA
 
@@ -41,7 +45,7 @@ def test_short_sections_and_deeper_headings_are_not_indexed() -> None:
 
 
 def test_the_shipped_page_yields_stably_keyed_documents() -> None:
-    docs = knowledge_docs(GAIA_KNOWLEDGE_PATH)
+    docs = knowledge_docs(SHIPPED_PAGE)
 
     assert docs
     assert {op.namespace for op in docs} == {(KNOWLEDGE_NAMESPACE,)}

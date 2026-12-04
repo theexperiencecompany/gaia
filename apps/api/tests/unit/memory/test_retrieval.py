@@ -18,6 +18,7 @@ import httpx
 import pytest
 
 from app.constants.memory import (
+    ANN_CANDIDATES,
     CONFIDENT_RERANK_LOGIT,
     DEFAULT_RECALL_LIMIT,
     EPISODE_SEARCH_DAYS,
@@ -1645,6 +1646,7 @@ class TestInteractiveRecallEmbeds:
             user_id: str, model: str, embedding: list[float], *args: object, **kwargs: object
         ):
             seen["vector"] = embedding
+            seen["args"] = (user_id, model, args)
             return [("m1", 0.9)]
 
         with (
@@ -1655,6 +1657,7 @@ class TestInteractiveRecallEmbeds:
 
         assert seen["embed"] == ("the query", True)
         assert seen["vector"] == [0.42]
+        assert seen["args"] == (USER, active_model().name, (ANN_CANDIDATES,))
         assert hits == [("m1", 0.9)]
 
     async def test_recall_transcripts_embeds_interactively_with_the_query_vector(self) -> None:

@@ -12,7 +12,13 @@ import uuid
 from freezegun import freeze_time as _freeze_time
 import pytest
 
-from app.constants.memory import MemoryKind, MemoryShelfLife, ReconcileOutcome
+from app.constants.memory import (
+    RECONCILE_CANDIDATES,
+    MemoryKind,
+    MemoryShelfLife,
+    ReconcileOutcome,
+)
+from app.embeddings.engine import active_model
 from app.memory import pg_store, reconciliation, vector_store
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
 from app.models.memory_db_models import MemoryRecord
@@ -255,3 +261,134 @@ class TestCandidateLiveness:
         assert results[1].outcome is ReconcileOutcome.DUPLICATE
         assert results[1].target_memory_id == str(live.id)
         llm.assert_not_awaited()
+
+
+@pytest.mark.unit
+class TestNeighbourLookup:
+    async def test_each_fact_is_looked_up_for_its_own_user_model_and_vector(self) -> None:
+        nearest = AsyncMock(return_value=[])
+        with patch.object(vector_store, "nearest_memories", nearest):
+            await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
+
+        nearest.assert_awaited_once_with(USER, active_model().name, EMBEDDING, RECONCILE_CANDIDATES)
+
+    async def test_a_fact_with_no_neighbours_is_new(self) -> None:
+        with patch.object(vector_store, "nearest_memories", AsyncMock(return_value=[])):
+            (reconciled,) = await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
+
+        assert reconciled.outcome is ReconcileOutcome.NEW
+
+    async def test_a_neighbour_exactly_at_the_reconcile_floor_is_hydrated_and_judged(self) -> None:
+        row = make_row("sam lives in berlin")
+        floor = active_model().reconcile_similarity
+        hydrate = AsyncMock(return_value=[row])
+        with (
+            patch.object(
+                vector_store, "nearest_memories", AsyncMock(return_value=[(str(row.id), floor)])
+            ),
+            patch.object(pg_store, "get_memories_by_ids", hydrate),
+            patch.object(
+                reconciliation,
+                "reconcile_facts",
+                AsyncMock(return_value=ReconcileBatchResult()),
+            ),
+        ):
+            await reconciliation.reconcile(USER, [make_fact("sam moved to lisbon")], [EMBEDDING])
+
+        hydrate.assert_awaited_once_with(USER, [str(row.id)])
+
+    async def test_a_neighbour_just_under_the_floor_is_new_without_hydration(self) -> None:
+        row = make_row("sam lives in berlin")
+        hydrate = AsyncMock(return_value=[row])
+        below = active_model().reconcile_similarity - 0.001
+        with (
+            patch.object(
+                vector_store, "nearest_memories", AsyncMock(return_value=[(str(row.id), below)])
+            ),
+            patch.object(pg_store, "get_memories_by_ids", hydrate),
+        ):
+            (reconciled,) = await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
+
+        assert reconciled.outcome is ReconcileOutcome.NEW
+        hydrate.assert_not_awaited()
+
+
+@pytest.mark.unit
+class TestLiveCandidates:
+    def _call(
+        self,
+        fact: ExtractedFact,
+        similar: list[tuple[str, float]],
+        rows: dict[str, MemoryRecord],
+    ) -> tuple[list[reconciliation.SimilarMemory], str | None]:
+        return reconciliation._live_candidates(fact, similar, rows, model=active_model(), now=NOW)
+
+    def test_a_neighbour_with_no_hydrated_row_is_skipped_and_the_scan_goes_on(self) -> None:
+        live = make_row("sam lives in berlin")
+        floor = active_model().reconcile_similarity
+
+        candidates, exact = self._call(
+            make_fact("sam moved to lisbon"),
+            [("missing", floor + 0.1), (str(live.id), floor + 0.1)],
+            {str(live.id): live},
+        )
+
+        assert [candidate.id for candidate in candidates] == [str(live.id)]
+        assert exact is None
+
+    def test_a_neighbour_under_the_floor_is_skipped_even_with_a_row(self) -> None:
+        low, live = make_row("sam plays chess"), make_row("sam lives in berlin")
+        floor = active_model().reconcile_similarity
+
+        candidates, _ = self._call(
+            make_fact("sam moved to lisbon"),
+            [(str(low.id), floor - 0.01), (str(live.id), floor + 0.1)],
+            {str(low.id): low, str(live.id): live},
+        )
+
+        assert [candidate.id for candidate in candidates] == [str(live.id)]
+
+    def test_a_neighbour_exactly_at_the_floor_is_kept(self) -> None:
+        row = make_row("sam lives in berlin")
+
+        candidates, _ = self._call(
+            make_fact("sam moved to lisbon"),
+            [(str(row.id), active_model().reconcile_similarity)],
+            {str(row.id): row},
+        )
+
+        assert [candidate.id for candidate in candidates] == [str(row.id)]
+
+    def test_identical_text_exactly_at_the_duplicate_threshold_collapses(self) -> None:
+        row = make_row("sam likes green tea")
+
+        _, exact = self._call(
+            make_fact("sam likes green tea"),
+            [(str(row.id), active_model().duplicate_similarity)],
+            {str(row.id): row},
+        )
+
+        assert exact == str(row.id)
+
+    def test_identical_text_just_under_the_duplicate_threshold_does_not_collapse(self) -> None:
+        row = make_row("sam likes green tea")
+
+        _, exact = self._call(
+            make_fact("sam likes green tea"),
+            [(str(row.id), active_model().duplicate_similarity - 0.001)],
+            {str(row.id): row},
+        )
+
+        assert exact is None
+
+    def test_a_row_created_after_now_is_zero_days_old(self) -> None:
+        row = make_row("sam lives in berlin")
+        row.created_at = NOW + timedelta(days=3)
+
+        (candidate,), _ = self._call(
+            make_fact("sam moved to lisbon"),
+            [(str(row.id), active_model().reconcile_similarity)],
+            {str(row.id): row},
+        )
+
+        assert candidate.age_days == 0

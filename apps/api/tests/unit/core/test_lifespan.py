@@ -14,6 +14,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from app.config.deployment import DeploymentKind, baseline_profile
+from app.core import lifespan as lifespan_module
 from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
@@ -287,3 +288,65 @@ async def test_jobs_that_fail_to_start_stop_the_process(mocker: MockerFixture) -
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         raised.assert_called_once_with(signal.SIGTERM)
+
+
+async def test_every_job_start_and_stop_shares_the_one_registry_the_lifespan_owns(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
+    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+
+    registry = tap_start.call_args.args[0]
+    assert isinstance(registry, dict)
+    assert workers_start.call_args.args[0] is registry
+    assert workers_stop.call_args.args[0] is registry
+    assert tap_stop.call_args.args[0] is registry
+
+
+async def test_the_jobs_starter_is_a_named_background_task(mocker: MockerFixture) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    spawn = mocker.spy(lifespan_module, "spawn_background_task")
+
+    async with lifespan(None):
+        pass
+
+    assert spawn.call_args.kwargs["name"] == "background_jobs_start"
+
+
+async def test_shutdown_cancels_a_jobs_starter_still_waiting_for_the_services(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker, asyncio.Event())
+    spawn = mocker.spy(lifespan_module, "spawn_background_task")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+
+    assert spawn.spy_return.cancelled()
+
+
+async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: MockerFixture) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    mocker.patch(
+        "app.core.lifespan.unified_startup",
+        new=mocker.AsyncMock(side_effect=RuntimeError("mongo unreachable")),
+    )
+    workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
+    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
+
+    with pytest.raises(RuntimeError, match="Startup failed"):
+        async with lifespan(None):
+            pass
+
+    workers_stop.assert_awaited_once()
+    tap_stop.assert_awaited_once()

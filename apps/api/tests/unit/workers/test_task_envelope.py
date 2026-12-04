@@ -261,7 +261,6 @@ def _as_the_api_process(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     env_context.cache_clear()
 
 
-@pytest.mark.regression
 @pytest.mark.usefixtures("_as_the_api_process")
 async def test_a_failing_job_reaches_sentry_once_tagged_as_the_api(
     sentry_events: list[Event],

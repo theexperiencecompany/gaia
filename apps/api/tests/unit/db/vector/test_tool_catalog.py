@@ -67,12 +67,14 @@ class TestIndexToolsToStore:
             [(_tool("send", "Send mail"), "gmail"), (_tool("draft", "Draft mail"), "gmail")]
         )
 
-        docs = seed.await_args.args[1]
-        assert [(doc.namespace, doc.key) for doc in docs] == [
-            (("gmail",), "send"),
-            (("gmail",), "draft"),
+        store, docs = seed.await_args.args
+        assert isinstance(store, CatalogStore)
+        assert [(doc.namespace, doc.key, doc.value) for doc in docs] == [
+            (("gmail",), "send", {"description": "Send mail"}),
+            (("gmail",), "draft", {"description": "Draft mail"}),
         ]
         assert seed.await_args.kwargs["namespaces"] == ["gmail"]
+        assert seed.await_args.kwargs["lock_name"] == "gmail"
         assert seed.await_args.kwargs["keep"] is is_dynamic_subagent
 
     async def test_two_namespaces_in_one_call_are_refused(self, seed: AsyncMock) -> None:
@@ -90,16 +92,23 @@ class TestIndexToolsToStore:
 
 
 class TestCleanup:
-    async def test_the_pointer_and_the_namespace_are_removed(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("server_url", "namespace"),
+        [
+            ("https://mcp.example.com/v1/", "mcp.example.com/v1"),
+            ("not-a-url", "abc123"),
+        ],
+        ids=["url-derived", "falls-back-to-the-integration-id"],
+    )
+    async def test_the_pointer_and_the_urls_namespace_are_removed(
+        self, monkeypatch: pytest.MonkeyPatch, server_url: str, namespace: str
     ) -> None:
         store = MagicMock()
         store.adelete = AsyncMock()
         store.delete_namespace = AsyncMock(return_value=4)
         monkeypatch.setattr(tool_catalog, "get_catalog_store", AsyncMock(return_value=store))
-        monkeypatch.setattr(tool_catalog, "derive_integration_namespace", lambda *_a, **_k: "ns")
 
-        await cleanup_integration_catalog("abc123", "https://mcp.example.com")
+        await cleanup_integration_catalog("abc123", server_url)
 
         store.adelete.assert_awaited_once_with(("subagents",), "abc123")
-        store.delete_namespace.assert_awaited_once_with("ns")
+        store.delete_namespace.assert_awaited_once_with(namespace)

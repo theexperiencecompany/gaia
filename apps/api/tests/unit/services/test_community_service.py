@@ -84,9 +84,10 @@ async def test_semantic_search_category_all_keeps_every_hit() -> None:
         PublicIntegrationSearchHit(integration_id="int-b", relevance_score=0.9),
     ]
     hydrated = [_hit("int-a", "productivity"), _hit("int-b", "developer")]
+    search = AsyncMock(return_value=hits)
 
     with (
-        patch(f"{_SVC}.search_public_integrations", new=AsyncMock(return_value=hits)),
+        patch(f"{_SVC}.search_public_integrations", new=search),
         patch(
             f"{_SVC}.integration_repository.community_by_ids",
             new=AsyncMock(return_value=hydrated),
@@ -98,6 +99,7 @@ async def test_semantic_search_category_all_keeps_every_hit() -> None:
         )
 
     assert [r.integration_id for r in result.integrations] == ["int-a", "int-b"]
+    search.assert_awaited_once_with(query="notes", limit=20)
 
 
 async def test_semantic_hits_all_filtered_out_falls_back_to_mongo() -> None:

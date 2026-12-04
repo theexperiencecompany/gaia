@@ -549,6 +549,22 @@ class TestStoreConversationChunks:
         assert documents[0] == "user: short one"
         assert len(documents) > 1
 
+    async def test_an_embedder_returning_a_wrong_number_of_vectors_stores_nothing(
+        self, boundaries: Boundaries
+    ) -> None:
+        boundaries.embed_batch.side_effect = None
+        boundaries.embed_batch.return_value = []
+
+        with pytest.raises(ValueError, match="zip"):
+            await ingestion._store_conversation_chunks(
+                USER,
+                [{"role": "user", "content": "one turn"}],
+                source_id="c",
+                local_now=datetime(2026, 1, 1, tzinfo=UTC),
+            )
+
+        boundaries.upsert_conversation_chunks.assert_not_awaited()
+
     async def test_chunks_are_capped_per_session(self, boundaries: Boundaries) -> None:
         messages: list[TranscriptTurn] = [
             {"role": "user", "content": f"turn {index} " + "y" * 400} for index in range(400)

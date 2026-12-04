@@ -4829,10 +4829,36 @@ class TestMCPClientHandleCustomIntegrationConnect:
                     INTEGRATION_ID, SERVER_URL, tools, name=None
                 )
 
+            mock_resolver.resolve.assert_awaited_once_with(INTEGRATION_ID)
             mock_subagent.assert_awaited_once()
             call_kwargs = mock_subagent.call_args[1]
             assert call_kwargs["request"].name == "Resolved Name"
             assert call_kwargs["request"].description == "Resolved Desc"
+
+    @pytest.mark.parametrize("resolved", [None, MagicMock(custom_doc=None)])
+    async def test_an_integration_with_no_custom_doc_is_skipped_with_the_no_name_warning(
+        self, resolved: MagicMock | None
+    ):
+        client = MCPClient(user_id=USER_ID)
+
+        with (
+            patch("app.services.mcp.mcp_client.derive_integration_namespace", return_value="ns"),
+            patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+            patch(
+                "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
+                new_callable=AsyncMock,
+            ) as mock_subagent,
+            patch("app.services.mcp.mcp_client.log") as mock_log,
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=resolved)
+            await client._handle_custom_integration_connect(
+                INTEGRATION_ID, SERVER_URL, [_mock_tool()], name=None
+            )
+
+        mock_subagent.assert_not_awaited()
+        assert "no resolved_name" in mock_log.warning.call_args.args[0]
 
 
 # ===========================================================================

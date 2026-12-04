@@ -8,8 +8,8 @@ import httpx
 import pytest
 
 from app.config.settings import settings
-from app.constants import memory as memory_constants
 from app.constants.memory import (
+    HOSTED_EMBEDDING_MODEL,
     LOCAL_EMBEDDING_BATCH_TEXTS,
     LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
@@ -67,14 +67,14 @@ def local_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, object]]:
 class TestTheDeploymentPicksTheModel:
     @pytest.mark.usefixtures("cloud")
     def test_gaia_cloud_uses_the_hosted_model(self) -> None:
-        assert embeddings.active_model() is memory_constants.HOSTED_EMBEDDING_MODEL
+        assert embeddings.active_model() is HOSTED_EMBEDDING_MODEL
 
     @pytest.mark.usefixtures("selfhost")
     def test_self_host_uses_the_local_model(self) -> None:
         assert embeddings.active_model() is LOCAL_EMBEDDING_MODEL
 
     def test_the_two_models_never_share_a_vector_model_name(self) -> None:
-        assert memory_constants.HOSTED_EMBEDDING_MODEL.name != LOCAL_EMBEDDING_MODEL.name
+        assert HOSTED_EMBEDDING_MODEL.name != LOCAL_EMBEDDING_MODEL.name
 
     @pytest.mark.usefixtures("cloud")
     async def test_cloud_embeds_through_openai_and_never_loads_the_local_model(
@@ -127,10 +127,9 @@ class TestFailures:
         (error,) = event["errors"]
         assert error["msg"] == "memory_embedding_failed"
         assert error["operation"] == "embed"
-        assert error["model"] == memory_constants.HOSTED_EMBEDDING_MODEL.name
+        assert error["model"] == HOSTED_EMBEDDING_MODEL.name
         assert error["batch_size"] == 1
 
-    @pytest.mark.regression
     @pytest.mark.usefixtures("cloud")
     async def test_a_failed_interactive_query_is_recall_s_to_report_not_an_error(
         self, monkeypatch: pytest.MonkeyPatch
