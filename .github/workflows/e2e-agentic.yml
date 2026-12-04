@@ -1,0 +1,147 @@
+name: e2e agentic
+
+# Deterministic end-to-end gate for the web app: exact locators and `expect`,
+# no model calls. The dev stack runs with the scripted LLM
+# (scripts/ci/sim-stack.sh) and the dev auth bypass.
+#
+# `agent.act` is an authoring tool only. CI excludes the `agent` tag and makes
+# no model calls; the recordings are not part of the gate. The 32-test screen
+# family is tagged `screen` and runs in its own sharded merge-queue lane
+# (web-e2e-screen); this lane keeps the fast deterministic gate on every PR.
+#
+# ci.yml calls this as the `e2e-agentic` lane, behind quality-gate. Run
+# concurrency belongs to the caller: ci.yml cancels a superseded run for this
+# SHA, so there is no second group here to cancel the caller's.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (web, deterministic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: "true"
+      E2E_TELEMETRY_DISABLED: "1"
+      # The screen family drives the scripted LLM. Without this it skips every
+      # chat flow, which is most of the suite.
+      E2E_SIM: "1"
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      # Dodo test mode, the same code path as production. The payment tests are
+      # tagged `payments` and skip when the key is absent (forks).
+      DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
+      DODO_WEBHOOK_PAYMENTS_SECRET: ${{ secrets.DODO_WEBHOOK_PAYMENTS_SECRET }}
+      DODO_PAYMENTS_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
+      DODO_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs Node + pnpm deps and starts the test services (Mongo, Redis,
+      # Postgres, Chroma, RabbitMQ) the API boots against.
+      - uses: ./.github/actions/setup-python-test-env
+
+      # The e2e runner transpiles without checking. This is the only gate that
+      # sees a broken fixture or locator contract before the browser runs.
+      - name: Type-check the e2e suite
+        run: pnpm exec tsc -p tests/tsconfig.json --noEmit
+
+      - name: Cache the e2e browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # Longest test files first, so a fresh runner does not spend its tail on
+      # them. A rerun saves a new entry; a new branch starts from its own
+      # history and falls back to the default branch's.
+      - name: Cache the run's timing history
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .e2e/timings.json
+          key: e2e-timings-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            e2e-timings-${{ github.ref_name }}-
+            e2e-timings-master-
+
+      - name: Install the e2e browser
+        run: pnpm exec e2e-web install chromium --with-deps
+
+      - name: Boot the sim stack
+        env:
+          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+        run: bash scripts/ci/sim-stack.sh up
+
+      # The dev bypass has no user until the lane mints one. No todos needed;
+      # Pro avoids the paywall so the flows reach the product.
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"editions\":0,\"pro\":true}" > /dev/null
+
+      # The catalogue lives in Mongo. Reading the real test-mode prices needs
+      # the key; without it the payment tests stay excluded below. The script
+      # writes to the URI's own database, which is the one the API reads.
+      - name: Seed the Dodo test plans
+        if: env.DODO_PAYMENTS_API_KEY != ''
+        working-directory: apps/api
+        env:
+          # BrowserHostSettings accepts production, development or selfhost;
+          # the harness's ENV=test is only for the app under test.
+          ENV: development
+        run: >-
+          uv run --frozen --no-sync python scripts/payment_setup.py --apply
+          --monthly-product-id pdt_0Nh7pGqJN6NkghMXnbHZC
+          --yearly-product-id pdt_0Nh7pGuvf37vbW13hwinI
+
+      # `verdict.py check` turns a failed run into the lane's verdict, with each
+      # failed test at its own file and line, then exits with the run's code.
+      - name: Run e2e
+        shell: python3 scripts/ci/verdict.py check --lane e2e-agentic -- bash -e {0}
+        # The 32-test screen family runs in its own sharded merge-queue lane
+        # (web-e2e-screen, for the same cost reason it always had); this lane
+        # keeps the fast deterministic gate on every PR. `agent` is authoring
+        # only; `payments` needs both Dodo secrets.
+        run: pnpm exec e2e run --exclude-tag "screen,agent${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}" --strict-cache --reporter list,junit
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-agentic-report
+          path: |
+            .e2e/report.json
+            .e2e/junit.xml
+            .e2e/results
+            .e2e/timelines
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the stack logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-agentic-stack
+          path: ${{ env.SIM_STACK_LOGS }}
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+
+      # Last, always: a lane that wrote no verdict (setup failed) still reaches
+      # the gate as a fail, never as silence.
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: e2e-agentic

@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "typeRoots": ["../apps/web/node_modules/@types", "../node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@/*": ["../apps/web/src/*"],
+      "@shared/*": ["../libs/shared/ts/src/*"],
+      "@gaia/shared": ["../libs/shared/ts/src/index.ts"],
+      "@gaia/shared/*": ["../libs/shared/ts/src/*"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "../e2e.config.ts",
+    "../e2e.selfhost.config.ts",
+    "../e2e.worker.config.ts"
+  ],
+  "exclude": ["node_modules", "../.e2e", "../apps/web/.next"]
+}

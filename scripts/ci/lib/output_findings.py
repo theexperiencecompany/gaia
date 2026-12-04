@@ -185,6 +185,31 @@ def _playwright(lines: list[str]) -> Iterator[_Hit]:
         yield _Hit(index, _finding(file, line, f"FAILED {file} › {match.group('name')}", errors))
 
 
+_E2E_FAIL = re.compile(
+    r"^(?:Failed|FAIL)\s+(?:\S+\s+)?(?P<file>\S+\.e2e\.ts):(?P<line>\d+)(?:\s+·\s+(?P<name>.*?))?\s*$"
+)
+
+
+def _e2e(lines: list[str]) -> Iterator[_Hit]:
+    for index, raw in enumerate(lines):
+        match = _E2E_FAIL.match(raw.strip())
+        if not match:
+            continue
+        errors: list[str] = []
+        for following in lines[index + 1 :]:
+            if _E2E_FAIL.match(following.strip()):
+                break
+            errors.append(following.strip())
+            if len(errors) >= DETAIL_LINES:
+                break
+        file, line = match.group("file"), int(match.group("line"))
+        name = (match.group("name") or "").strip()
+        yield _Hit(
+            index,
+            _finding(file, line, f"FAILED {file}:{line} {name}".strip(), errors),
+        )
+
+
 _BANDIT_ISSUE = re.compile(r"^>> Issue: (?P<message>\[\S+\] .+)$")
 _BANDIT_LOCATION = re.compile(r"^Location: (?:\./)?(?P<file>\S+?):(?P<line>\d+)(?::\d+)?$")
 # The `Location:` line sits a few lines below its `>> Issue:` line.
@@ -270,7 +295,7 @@ def annotated_locations(text: str) -> set[str]:
     return {f"{h.finding['file']}:{h.finding['line']}" for h in _workflow_commands(lines)}
 
 
-_READERS = (_workflow_commands, _pytest, _vitest, _playwright, _bandit, _ruff, _line_readers)
+_READERS = (_workflow_commands, _pytest, _vitest, _playwright, _e2e, _bandit, _ruff, _line_readers)
 
 # --- the fallback ------------------------------------------------------------------
 
@@ -336,6 +361,10 @@ def read(text: str, *, fallback: str | None = None, path_prefix: str = "") -> li
         found = _fallback(lines, fallback)
     if path_prefix:
         for finding in found:
-            if finding["file"] and not finding["file"].startswith("/"):
+            if (
+                finding["file"]
+                and not finding["file"].startswith("/")
+                and not finding["file"].startswith(path_prefix)
+            ):
                 finding["file"] = f"{path_prefix}{finding['file']}"
     return found

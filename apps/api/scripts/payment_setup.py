@@ -281,7 +281,9 @@ async def setup_payment_plans(
 
     client: AsyncIOMotorClient[dict[str, Any]] = AsyncIOMotorClient(settings.MONGO_DB)
     try:
-        collection = client["GAIA"]["subscription_plans"]
+        # The API reads the database named by the URI, not a hardcoded GAIA:
+        # a linked worktree or the CI sim stack names its own database.
+        collection = client.get_default_database()["subscription_plans"]
 
         # Clean up old payment gateway indexes first
         if not dry_run:

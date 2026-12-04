@@ -9,7 +9,7 @@ routes; CI's link-constants check fails when any of them drifts.
 import json
 from typing import TypedDict
 
-from tests import offline_env  # noqa: F401 -- must run before any app import
+import tests.offline_env  # isort: skip  # noqa: F401 -- must run before any app import
 
 from app.constants.http import API_V1_PREFIX
 from app.constants.short_links import (
