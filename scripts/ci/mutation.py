@@ -165,11 +165,8 @@ COUNTED_STATUSES = frozenset(
         "caught by type check",
     }
 )
-# A native client core that does not survive fork() dies with SIGTRAP on macOS,
-# or a deadlock killed at its CPU limit on Linux.
-FORK_CRASH_EXIT_CODES = frozenset({-5, -24})
 # scripts/test/mutmut_in_test_marker.py leaves one file here per mutant child
-# killed inside a test body: a real timeout, never the fork crash.
+# killed inside a test body: a real timeout.
 IN_TEST_DIR = "mutants-killed-in-test"
 IN_TEST_DIR_ENV = "MUTMUT_IN_TEST_DIR"
 _RESULT_LINE = re.compile(r"^\s+(?P<name>\S+__mutmut_\d+): (?P<status>.+)$")
@@ -1372,15 +1369,6 @@ def read_results(venv: Path, workdir: Path) -> list[tuple[str, str]] | Outcome:
     ]
 
 
-def fork_crash_exit_codes(request: ModuleRequest, workdir: Path) -> set[int]:
-    """Return the distinct worker exit codes mutmut recorded for this module's mutants."""
-    meta = workdir / "mutants" / f"{request.module}.meta"
-    if not meta.is_file():
-        return set()
-    codes = json.loads(meta.read_text())["exit_code_by_key"].values()
-    return {code for code in codes if code is not None}
-
-
 def killed_in_test(workdir: Path) -> dict[str, str]:
     """Map each mutant whose child was killed inside a test body to that test's node id."""
     return {marker.name: marker.read_text() for marker in (workdir / IN_TEST_DIR).iterdir()}
@@ -1461,10 +1449,8 @@ def _crash_note(counts: Counter[str]) -> str:
 def _ungraded_outcome(
     request: ModuleRequest, workdir: Path, counts: Counter[str], total: int
 ) -> Outcome:
-    """Judge a run where no mutant was killed or survived: a timeout, the fork crash, or nothing."""
+    """Judge a run where no mutant was killed or survived: a timeout, or nothing."""
     module = request.module
-    # The fork-crash carve-out: EVERY mutant died in the fork (exit codes from
-    # mutmut's own record) and none inside a test, where a timeout dies.
     in_test = killed_in_test(workdir)
     if in_test:
         mutant, test = min(in_test.items())
@@ -1472,13 +1458,6 @@ def _ungraded_outcome(
             f"MUTATION TIMED OUT — {len(in_test)} of {total} mutant(s) of {module} were "
             f"killed inside a test body (first: {mutant} in {test}) and not one was killed "
             "or survived: the mutants hang the tests, so no survivors were measured."
-        )
-    codes = fork_crash_exit_codes(request, workdir)
-    if codes and codes <= FORK_CRASH_EXIT_CODES:
-        return _skip(
-            f"MUTATION SKIPPED — {module} was NOT graded: all {total} mutant(s) died in the "
-            "fork, not in a test (a native client core cannot survive fork()). "
-            f"Buckets: {counts['suspicious']} suspicious, {counts['timeout']} timeout."
         )
     return _error(
         f"MUTATION PROVED NOTHING — all {total} mutant(s) of {module} ran and not one was "

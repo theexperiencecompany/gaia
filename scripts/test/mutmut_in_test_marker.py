@@ -2,8 +2,7 @@
 
 The file holds the running test's node id and is removed when the body
 returns or raises, so one left behind means the child was killed mid-test: a
-real timeout. A child that died outside every test body (a native client that
-cannot survive fork() dies in fixture setup) leaves none.
+real timeout. A child that died outside every test body leaves none.
 
 Loaded into mutmut's pytest runs by mutation.py through pytest_add_cli_args;
 MUTMUT_IN_TEST_DIR names the directory, and only a mutant child writes there.

@@ -291,3 +291,52 @@ class TestLegacyEmailTrigger:
         stored = await raw_collection.find_one({"_id": legacy["_id"]})
         assert stored is not None
         assert (stored["delivery"], "notify_on_completion" in stored) == ("silent", False)
+
+
+class TestChunkMigrationGuard:
+    """An install that skipped the release which copied chunks out of ChromaDB must stop, not lose them."""
+
+    @pytest.fixture
+    async def guard(self, raw_collection, monkeypatch: pytest.MonkeyPatch):
+        markers = _release_of(raw_collection, monkeypatch, ("require_chunk_migration",))
+        monkeypatch.setattr(
+            post_deploy,
+            "get_async_collection",
+            lambda name: raw_collection,
+        )
+        has_memories = AsyncMock(return_value=False)
+        monkeypatch.setattr(post_deploy, "_has_memories", has_memories)
+        yield has_memories
+        await markers.drop()
+
+    async def test_existing_conversations_without_the_marker_stop_the_release(
+        self, raw_collection, guard: AsyncMock
+    ) -> None:
+        await raw_collection.insert_one({"conversation_id": "c1", "user_id": "u1"})
+
+        with pytest.raises(
+            RuntimeError, match="skipped the release that moved conversation history"
+        ):
+            await post_deploy.run_post_deploy(apply=True)
+
+    async def test_existing_memories_without_the_marker_stop_the_release(
+        self, guard: AsyncMock
+    ) -> None:
+        guard.return_value = True
+
+        with pytest.raises(RuntimeError, match="gaia update"):
+            await post_deploy.run_post_deploy(apply=True)
+
+    async def test_the_marker_lets_an_existing_install_through(
+        self, raw_collection, guard: AsyncMock
+    ) -> None:
+        await raw_collection.insert_one({"conversation_id": "c1", "user_id": "u1"})
+        guard.return_value = True
+        await post_deploy.deploy_steps.insert_one(
+            {"_id": post_deploy.CHUNK_MIGRATION_MARKER, "applied_at": datetime.now(UTC)}
+        )
+
+        assert await post_deploy.run_post_deploy(apply=True) == ["require_chunk_migration"]
+
+    async def test_a_fresh_install_passes(self, guard: AsyncMock) -> None:
+        assert await post_deploy.run_post_deploy(apply=True) == ["require_chunk_migration"]

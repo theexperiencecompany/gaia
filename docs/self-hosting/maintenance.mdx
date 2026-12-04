@@ -142,7 +142,7 @@ This moves you to the GAIA release your CLI ships. Your data, `.env` files and `
 
   An install made by an older `gaia up` is a git checkout. Its next `gaia update` converts it: tracked files and `.git` are removed, and your `.env` files and `backups/` stay. A checkout on a branch, or with local edits, is refused and pointed at `gaia update --git`. Contributors use `gaia update --git` to pull and rebuild from source.
 
-  GAIA no longer runs ChromaDB. The first start after upgrading from a release that did rebuilds your memory and search vectors in PostgreSQL from your own data, so there is nothing to migrate. Verbatim snippets of past conversations that only ChromaDB held are not rebuilt; new conversations are captured again. The old volume stays on disk, unused. Once you have checked that search works, remove it:
+  GAIA no longer runs ChromaDB. The first start after upgrading from a release that did rebuilds your memory and search vectors in PostgreSQL from your own data, so there is nothing to migrate. Conversation history that only ChromaDB held cannot be rebuilt, so an install that skipped the last release which still included ChromaDB stops at the release step with an error naming it: install that CLI version (`npm install -g @heygaia/cli@<version>`), run `gaia update` once, then update to the latest CLI and run `gaia update` again. A fresh install is unaffected. The old volume stays on disk, unused. Once you have checked that search works, remove it:
 
   ```bash
   docker volume rm gaia-selfhost_chroma_data

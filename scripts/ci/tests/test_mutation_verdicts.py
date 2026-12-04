@@ -339,26 +339,6 @@ OUTCOMES = [
         "error",
         1,
     ),
-    (
-        "fork-crash",
-        Run(
-            output="    worker exit code -5\n    worker exit code -5\n",
-            results={KILLED: "suspicious", OTHER: "suspicious"},
-            mutants={f"{MODULE}.meta": _meta({KILLED: -5, OTHER: -5})},
-        ),
-        "skip",
-        0,
-    ),
-    (
-        "fork-deadlock",
-        Run(
-            output="    worker exit code -24\n    worker exit code -24\n",
-            results={KILLED: "timeout", OTHER: "timeout"},
-            mutants={f"{MODULE}.meta": _meta({KILLED: -24, OTHER: -24})},
-        ),
-        "skip",
-        0,
-    ),
 ]
 
 
@@ -567,29 +547,10 @@ def test_local_names_the_refusal_when_a_shard_never_ran(tmp_path: Path) -> None:
 # --- behaviour the rewrite changed, each a bug -------------------------------
 
 
-def test_a_mutant_timeout_is_not_mistaken_for_the_fork_crash(tmp_path: Path) -> None:
-    """One mutant killed at its CPU limit (-24) must not skip a module nothing graded.
+def test_a_module_whose_every_mutant_hangs_a_test_is_a_timeout(tmp_path: Path) -> None:
+    """Every mutant killed inside a test body is a real timeout.
 
-    The carve-out matched "worker exit code -5|-24" anywhere in the log, and -24
-    is every Linux mutant timeout, so one timeout beside uncovered mutants
-    skipped green instead of failing as proving nothing.
-    """
-    outcome = _shard(
-        tmp_path,
-        Run(
-            output="    worker exit code -24\n",
-            results={KILLED: "no tests", OTHER: "timeout"},
-            mutants={f"{MODULE}.meta": _meta({KILLED: 33, OTHER: -24})},
-        ),
-    )
-    assert (outcome.status, outcome.returncode) == ("error", 1), outcome.output
-
-
-def test_a_module_whose_every_mutant_hangs_a_test_is_not_the_fork_crash(tmp_path: Path) -> None:
-    """Every mutant killed at -24 inside a test body is a real timeout, not a skip.
-
-    -24 is both the fork deadlock and mutmut's own timeout, so exit codes
-    alone skipped green a module whose mutants all hung its tests.
+    The marker file names the test the child died in, so the verdict is a timeout, not "proved nothing".
     """
     test = "tests/unit/test_x.py::test_t"
     outcome = _shard(
