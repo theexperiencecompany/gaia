@@ -28,6 +28,7 @@ lane without grepping the workflow first.
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `audit-build`, `tighten`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
+| The PR's labels vs its Merge readiness checklist, and the declared label set | `pr.py` | `check`, `sync-labels` |
 
 `.py` concepts decide (parse API results, route, pack, classify); `.sh`
 concepts orchestrate (containers, polling, ordered commands) — "Bash for glue,

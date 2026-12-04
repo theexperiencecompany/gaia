@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from datetime import timedelta
 import uuid
 
 from cryptography.fernet import Fernet
@@ -19,7 +21,7 @@ def repo(raw_collection) -> BrowserProfilesRepository:
 
 
 @pytest.fixture
-def encryption_key(monkeypatch) -> str:
+def encryption_key(monkeypatch) -> Iterator[str]:
     """Return a real Fernet key wired into settings, with the module's cached cipher reset."""
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", key, raising=False)
@@ -168,3 +170,28 @@ class TestStoragePersistence:
         deleted = await storage_persistence.forget_browser_logins(user, "example.com")
         assert deleted == 1
         assert await storage_persistence.load_storage_state(user, "example.com") is None
+
+    async def test_last_login_saved_on_reads_this_users_logins_on_the_domain_and_its_subdomains(
+        self, repo, raw_collection, encryption_key
+    ):
+        """A sign-in saved under accounts.shopify.com frees shopify.com; another user's never does."""
+        user = f"u-{uuid.uuid4().hex}"
+        await repo.upsert_storage_state_blob(user, "accounts.shopify.com", "blob")
+        await repo.upsert_storage_state_blob(user, "notshopify.com", "blob")
+        saved = await repo.get_for_domain(user, "accounts.shopify.com")
+        assert saved is not None
+        assert saved.updated_at is not None
+        # Saved later, on a lookalike: it must not count as a shopify.com login. Set, not
+        # timed: two writes inside one millisecond store the same updated_at.
+        await raw_collection.update_one(
+            {"user_id": user, "domain": "notshopify.com"},
+            {"$set": {"updated_at": saved.updated_at + timedelta(hours=1)}},
+        )
+
+        assert await storage_persistence.last_login_saved_on(user, "shopify.com") == (
+            saved.updated_at
+        )
+        assert (
+            await storage_persistence.last_login_saved_on(f"u-{uuid.uuid4().hex}", "shopify.com")
+            is None
+        )

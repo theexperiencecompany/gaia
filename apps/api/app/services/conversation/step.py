@@ -286,7 +286,7 @@ def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage
 async def _answered_without_run(
     ports: RuntimePorts, attempt: Attempt, typed: UserMessage | None
 ) -> bool:
-    """Settle the batch with no run: a typed answer to waiting approvals, or a todo run with nothing to report.
+    """Settle the batch with no run: a typed answer to waiting approvals, or work with nothing to report yet.
 
     The resolver logs each approval's own decision; an answer with no ack (a yes with a change)
     settles silent, since the work's re-ask is the reply. A todo run that said so itself shows

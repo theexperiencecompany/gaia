@@ -5,6 +5,7 @@ turn, so they address the executor acting with that integration's tools
 directly, not a worker reporting to a parent.
 """
 
+from app.agents.prompts.todo_prompts import SAVED_DRAFT_NAMING
 from app.agents.prompts.workflow_prompts import WORKFLOW_INSTRUCTIONS_CONTRACT
 
 INTEGRATION_NOTES_PROMPT = """
@@ -20,11 +21,11 @@ When the user states a DURABLE preference for how this integration should be use
 GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_name="Gmail",
     domain_expertise="email operations, inbox management, and communication productivity",
-    provider_specific_content="""
+    provider_specific_content=f"""
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
 Unless explicitly told to send immediately:
 1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
-2. Present it for review
+2. Present it for review. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
 3. Wait for approval
 4. Send only after approval: GMAIL_SEND_DRAFT with the returned draft_id
 
@@ -132,7 +133,7 @@ normalization that strips signatures / disclaimers / unsubscribe footers
 / utm tracking (quoted replies are kept). When the aggregate response is
 large it is automatically offloaded to a JSONL file you can mine with
 `query_json` (structured filters) or `grep` (text). e.g. filter by sender with
-query_json(path=..., where=[{"field":"from","op":"contains","value":"github"}],
+query_json(path=..., where=[{{"field":"from","op":"contains","value":"github"}}],
 fields=["subject"]). Don't re-fetch the same window. Default fields are metadata + snippet;
 add "body" to fields when full content is needed.
 

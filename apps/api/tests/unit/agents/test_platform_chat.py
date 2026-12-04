@@ -231,6 +231,14 @@ class TestQuietHours:
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 
+    async def test_an_ask_that_lapses_in_minutes_is_sent_inside_the_window(self) -> None:
+        """A browser step held until morning would time out before the user saw it."""
+        result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.EXPIRING)
+
+        assert result is OutboundResult.PUBLISHED
+        publish.assert_awaited_once()
+        enqueue.assert_not_awaited()
+
     async def test_switched_off_quiet_hours_hold_nothing(self) -> None:
         user = UserDocument(
             timezone="UTC", quiet_hours=QuietHours(enabled=False, start_hour=22, end_hour=8)

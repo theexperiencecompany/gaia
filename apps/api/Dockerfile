@@ -361,8 +361,8 @@ RUN case "${TARGETARCH:-amd64}" in \
 
 # The host launches /opt/fortress/tilion (FORTRESS_IMAGE_BIN), its launcher, which
 # sets up the fonts; its runtime libraries are Chromium's, installed by the runtime
-# stage's playwright install-deps. TILION_LICENSE_KEY (browser_host_settings)
-# selects the licensed v3 engine; unset, the public v1 engine.
+# stage's playwright install-deps. TILION_LICENSE_KEY (browser_host_settings) is
+# passed through; the pinned release runs its strongest engine with or without it.
 FROM runtime AS fortress
 COPY --from=fortress-dist /opt/fortress /opt/fortress
 

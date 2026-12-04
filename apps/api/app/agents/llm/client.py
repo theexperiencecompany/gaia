@@ -594,10 +594,9 @@ def _ollama_openai_url(config: ProviderConfig) -> str:
     warning_message="OpenAI API key not configured. Every lane takes the next configured provider.",
 )
 def init_openai_llm() -> LanguageModelLike:
-    """Initialize the direct OpenAI client: comms on chat completions, agent lanes on Responses.
+    """Initialize the direct OpenAI client, comms and agent lanes alike on the Responses API.
 
-    The client fixes reasoning_effort for comms; a lane's reasoning key replaces
-    it and moves that run to the Responses API.
+    The client fixes reasoning_effort for comms; a lane's reasoning key replaces it.
     """
     if settings.GAIA_SIM_MODE:
         return _sim_llm()

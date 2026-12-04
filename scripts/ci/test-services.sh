@@ -63,6 +63,11 @@ source "$(dirname "$0")/lib/runner-host.sh"
 # shellcheck source=scripts/ci/lib/service-images.sh
 source "$(dirname "$0")/lib/service-images.sh"
 
+# GAIA's Postgres (postgres:18-alpine + pgvector) is built here, not pulled: the
+# published image does not exist for a PR that changes its Dockerfile.
+POSTGRES_IMAGE="gaia-postgres:ci"
+POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
+
 READY_TIMEOUT_SECS=90
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
@@ -208,11 +213,14 @@ _run_labelled() {
   docker run -d --name "$name" --label "${CONFIG_LABEL}=$(_fingerprint "$spec")" "$@"
 }
 
+# A rebuilt image keeps its tag, so the fingerprint carries the Dockerfile's hash.
+_pg_image_spec() { echo "${POSTGRES_IMAGE}@$(sha256sum "${POSTGRES_BUILD_DIR}/Dockerfile" | cut -c1-16)"; }
+
 _pg_spec() {
   if ci_on_the_box; then
-    echo "${POSTGRES_IMAGE}|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|tmpfs=6g"
+    echo "$(_pg_image_spec)|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|tmpfs=6g"
   else
-    echo "${POSTGRES_IMAGE}|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|tmpfs=2g"
+    echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|tmpfs=2g"
   fi
 }
 
@@ -286,6 +294,20 @@ pull_with_retry() {
       return 1
     fi
     ci_warn "Pull of ${image} failed (attempt ${attempt}/${PULL_ATTEMPTS}) — retrying in ${PULL_BACKOFF_SECS}s"
+    sleep "$PULL_BACKOFF_SECS"
+    attempt=$((attempt + 1))
+  done
+}
+
+# The base image's pull inside the build flakes like any other, so it retries too.
+build_postgres_image() {
+  local attempt=1
+  until docker build --quiet -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
+    if ((attempt >= PULL_ATTEMPTS)); then
+      echo "::error::Failed to build ${POSTGRES_IMAGE} after ${PULL_ATTEMPTS} attempts"
+      return 1
+    fi
+    ci_warn "Build of ${POSTGRES_IMAGE} failed (attempt ${attempt}/${PULL_ATTEMPTS}) - retrying in ${PULL_BACKOFF_SECS}s"
     sleep "$PULL_BACKOFF_SECS"
     attempt=$((attempt + 1))
   done
@@ -418,9 +440,11 @@ cmd_up() {
     ci_warn "flock not available — concurrent 'up' calls on a cold box may race"
   fi
 
-  ci_group "Pull service images (parallel)"
+  ci_group "Pull and build service images (parallel)"
   local pull_pids=() pull_failed=0 image pid
-  for image in "$POSTGRES_IMAGE" "$REDIS_IMAGE" "$MONGO_IMAGE" "$CHROMA_IMAGE" "$RABBITMQ_IMAGE"; do
+  build_postgres_image &
+  pull_pids+=("$!")
+  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$CHROMA_IMAGE" "$RABBITMQ_IMAGE"; do
     pull_with_retry "$image" &
     pull_pids+=("$!")
   done
@@ -429,7 +453,7 @@ cmd_up() {
   for pid in "${pull_pids[@]}"; do
     wait "$pid" || pull_failed=1
   done
-  ((pull_failed == 0)) || ci_die "One or more service images could not be pulled"
+  ((pull_failed == 0)) || ci_die "One or more service images could not be pulled or built"
   ci_endgroup
 
   # Start what is missing, and RECONCILE what no longer matches. A container

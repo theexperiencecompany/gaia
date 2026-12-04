@@ -17,7 +17,6 @@ apps/api/tests/composio/test_connection_expiry_live.py	attr-defined
 apps/api/tests/composio/test_connection_expiry_live.py	call-arg
 apps/api/tests/composio/test_connection_expiry_live.py	call-overload
 apps/api/tests/contracts/test_blog_repository.py	misc
-apps/api/tests/contracts/test_browser_profiles_repository.py	misc
 apps/api/tests/contracts/test_user_instructions_repository.py	assignment
 apps/api/tests/contracts/test_workflows_repository_reset_schedule.py	attr-defined
 apps/api/tests/e2e/_harness/agent_lab.py	attr-defined
@@ -175,7 +174,6 @@ apps/api/tests/unit/services/browser/test_capability_code.py	assignment
 apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined
 apps/api/tests/unit/services/browser/test_handoff.py	attr-defined
 apps/api/tests/unit/services/browser/test_job_stop.py	attr-defined
-apps/api/tests/unit/services/browser/test_job_teller.py	arg-type
 apps/api/tests/unit/services/browser/test_jobs.py	arg-type
 apps/api/tests/unit/services/browser/test_jobs.py	assignment
 apps/api/tests/unit/services/browser/test_jobs.py	method-assign

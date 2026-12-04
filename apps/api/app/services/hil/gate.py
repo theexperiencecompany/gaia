@@ -478,7 +478,7 @@ async def _judge(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
-            # Only a permission the user granted on a card can let a call run; a task
+            # Only a permission the user granted can let a call run; a task
             # one reaches only the runs of its own task.
             permissions=permissions_reaching(
                 prefs.standing_permissions,

@@ -41,7 +41,7 @@ services:
       - gaia_network
 
   postgres:
-    image: postgres:18-alpine
+    image: ${GAIA_POSTGRES_IMAGE:-ghcr.io/theexperiencecompany/gaia-postgres}:${GAIA_VERSION:-latest}
     logging: *default_logging
     environment:
       POSTGRES_USER: postgres

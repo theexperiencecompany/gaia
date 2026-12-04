@@ -1713,6 +1713,16 @@
             ],
             "title": "Impersonated"
           },
+          "impersonator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Impersonator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inactive_email_count": {
             "anyOf": [
               {
@@ -4517,6 +4527,13 @@
           "category": {
             "$ref": "#/components/schemas/SensitiveCategory",
             "default": "none"
+          },
+          "chat_ask": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chat Ask",
+            "type": "array"
           },
           "handoff_id": {
             "title": "Handoff Id",
@@ -13271,6 +13288,26 @@
         "title": "ImageToTextResponse",
         "type": "object"
       },
+      "Impersonator": {
+        "additionalProperties": false,
+        "description": "The WorkOS dashboard member signed in as this user, and the reason they gave.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "reason"
+        ],
+        "title": "Impersonator",
+        "type": "object"
+      },
       "ImportTokenResponse": {
         "description": "The short-lived code the CLI presents, and how long it lives.",
         "properties": {
@@ -21042,7 +21079,8 @@
           "routine",
           "user_timed",
           "user_triggered",
-          "urgent"
+          "urgent",
+          "expiring"
         ],
         "title": "ProactiveMessageClass",
         "type": "string"
@@ -26776,7 +26814,7 @@
         "type": "object"
       },
       "StandingPermission": {
-        "description": "A permission the user granted, on an approval card, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "description": "A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
         "properties": {
           "grant": {
             "maxLength": 500,

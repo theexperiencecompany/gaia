@@ -110,11 +110,3 @@ Reference these guidelines when:
 | `0.11 px/ms`                     | Velocity threshold for momentum dismiss |
 | `100px`                          | Scroll-reveal viewport threshold        |
 | `14px`                           | Toast stack offset                      |
-
-## Reference Files
-
-| File                                                            | Description                       |
-| --------------------------------------------------------------- | --------------------------------- |
-| [references/\_sections.md](references/_sections.md)             | Category definitions and ordering |
-| [assets/templates/\_template.md](assets/templates/_template.md) | Template for new rules            |
-| [metadata.json](metadata.json)                                  | Version and reference information |
