@@ -9,7 +9,7 @@ two outbox collections); the model, transports, thread and clock are doubled (se
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from datetime import datetime, timedelta
 import json
@@ -115,6 +115,7 @@ from app.services.outbox.user_actions import cancel_update, send_now, tell_at
 from app.services.platform_link_completion import complete_platform_link
 from app.services.platform_link_service import PlatformLinkService
 from app.tasks.reminder_tasks import execute_reminder_by_agent
+from app.workers.tasks.outbox_tasks import outbox_flush, outbox_intake
 from shared.py.analytics.catalog.delivery import DeliveryDigestSent
 from tests._harness.judge import ScriptedJudge, verdict
 from tests.e2e._harness.outbox_timeline import (
@@ -1275,6 +1276,137 @@ async def test_the_same_fact_reported_three_times_is_told_once(tl: OutboxTimelin
         "c3": ItemState.DROPPED,
     }
     assert len(await tl.ledger()) == 1
+
+
+def _judge_repeats_of_told_facts(
+    key: str, *, told_twice: int = 2
+) -> Callable[[OutboxReport], Awaitable[JudgeVerdict]]:
+    """Return a Judge that reads the ledger: new until the fact has been told told_twice times, then a repeat."""
+
+    async def judge(report: OutboxReport) -> JudgeVerdict:
+        told = await outbox_items_repository.list_told_of_fact(
+            USER, key, since=T0 - timedelta(days=1), limit=10
+        )
+        repeat = len(told) >= told_twice
+        return verdict(
+            urgency=UrgencyClass.TIMELY,
+            deadline=Deadline.WITHIN_TODAY,
+            same_fact_key=key,
+            relevance=Relevance.DUPLICATE if repeat else Relevance.NEW,
+            not_worth_probability=1.0 if repeat else 0.0,
+        )
+
+    return judge
+
+
+async def test_a_report_of_a_fact_still_being_told_is_judged_after_it_and_told_no_more(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: a same-fact report arriving while an earlier one composed was judged new and told twice, out of order."""
+    tl.world.app_chat("web-1")
+    key = "desk-delivery-cutoff"
+    reports = {
+        report_id: _run(
+            report_id,
+            OutcomeState.DONE,
+            subject_id=report_id,
+            minutes=minute,
+            initiative=Initiative.ASKED,
+        )
+        for minute, report_id in ((0, "c1"), (15, "c2"), (30, "c3"))
+    }
+    judged: list[str] = []
+    ledger_judge = _judge_repeats_of_told_facts(key)
+
+    async def judge(report: OutboxReport) -> JudgeVerdict:
+        judged.append(report.report_id)
+        return await ledger_judge(report)
+
+    async def intake(report_id: str) -> str:
+        return await outbox_intake({"job_try": 1}, reports[report_id].model_dump(mode="json"), True)
+
+    with patch("app.services.outbox.intake.judge_report", judge):
+        await tl.at(0)
+        await intake("c1")
+        await tl.at(15)
+        tl.compose.started.clear()
+        tl.compose.gate = asyncio.Event()
+        slow = asyncio.create_task(intake("c2"))
+        await tl.compose.started.wait()
+        await tl.at(30)
+        later = asyncio.create_task(intake("c3"))
+        await asyncio.sleep(0.2)
+        assert judged == ["c1", "c2"]
+        tl.compose.gate.set()
+        await asyncio.gather(slow, later)
+
+    assert await _states(tl) == {
+        "c1": ItemState.SENT,
+        "c2": ItemState.SENT,
+        "c3": ItemState.DROPPED,
+    }
+    assert len(await tl.ledger()) == 2
+
+
+async def test_a_later_report_takes_in_the_earlier_one_still_received_first(
+    tl: OutboxTimeline,
+) -> None:
+    tl.world.app_chat("web-1")
+    key = "desk-delivery-cutoff"
+    first, second = (
+        _run(
+            report_id,
+            OutcomeState.DONE,
+            subject_id=report_id,
+            minutes=minute,
+            initiative=Initiative.ASKED,
+        )
+        for minute, report_id in ((0, "c2"), (1, "c3"))
+    )
+    await tl.at(0)
+    await outbox_items_repository.insert_if_new(first, expires_at=T0 + timedelta(days=30))
+    await tl.at(1)
+
+    with patch(
+        "app.services.outbox.intake.judge_report", _judge_repeats_of_told_facts(key, told_twice=1)
+    ):
+        await outbox_intake({"job_try": 1}, second.model_dump(mode="json"), True)
+
+    assert await _states(tl) == {"c2": ItemState.SENT, "c3": ItemState.DROPPED}
+    assert len(await tl.ledger()) == 1
+
+
+async def _drop_reasons(tl: OutboxTimeline, user_id: str) -> dict[str, str | None]:
+    rows = await tl.db[ITEMS_COLLECTION].find({"user_id": user_id}).to_list(None)
+    return {row["report_id"]: row.get("drop_reason") or row["state"] for row in rows}
+
+
+async def test_held_items_of_a_user_who_no_longer_exists_are_dropped_not_retried_forever(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: every flush for a deleted user raised OutboxUserNotFoundError and was retried to exhaustion."""
+    await _held_overnight(tl, "run-1", "run-2")
+    tl.world.user_id = "6812f0b3c9a14e2b7d5a9999"
+    await tl.at(1400)
+
+    assert await outbox_flush({"job_try": 1}, USER) == 0
+
+    assert await _drop_reasons(tl, USER) == {
+        "run-1": DropReason.USER_GONE.value,
+        "run-2": DropReason.USER_GONE.value,
+    }
+    assert await outbox_flush({"job_try": 1}, USER) == 0
+
+
+async def test_a_report_for_a_user_who_no_longer_exists_is_recorded_not_retried(
+    tl: OutboxTimeline,
+) -> None:
+    gone = "6812f0b3c9a14e2b7d5a9999"
+    report = _run("run-1", OutcomeState.DONE).model_copy(update={"recipient": gone})
+
+    assert await outbox_intake({"job_try": 1}, report.model_dump(mode="json"), True) == "run-1"
+
+    assert await _drop_reasons(tl, gone) == {"run-1": DropReason.USER_GONE.value}
 
 
 async def test_a_watch_that_says_nothing_new_again_is_told_once(tl: OutboxTimeline) -> None:

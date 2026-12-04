@@ -10,6 +10,7 @@ sinks), and the user, conversation and bot-session reads (a World).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -135,11 +136,17 @@ class ScriptedCompose:
     def __init__(self) -> None:
         self.script: list[ComposeResult] = []
         self.calls: list[list[BaseMessage]] = []
+        #: When set, a call waits for it after it has started: a slow model.
+        self.gate: asyncio.Event | None = None
+        self.started = asyncio.Event()
 
     async def __call__(
         self, schema: type[ComposeResult], prompt: list[BaseMessage], **_: object
     ) -> ComposeResult:
         self.calls.append(list(prompt))
+        self.started.set()
+        if self.gate is not None:
+            await self.gate.wait()
         if self.script:
             return self.script.pop(0)
         context = json.loads(str(prompt[1].content))

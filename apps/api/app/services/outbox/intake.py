@@ -33,7 +33,7 @@ from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.outbox_models import OutboxItemDocument
 from app.services.analytics_service import capture
 from app.services.outbox.attention import place_item
-from app.services.outbox.deliver import flush_subject, user_outbox_turn
+from app.services.outbox.deliver import flush_items, flush_subject, user_outbox_turn
 from app.services.outbox.flush_queue import schedule_flush
 from app.services.outbox.holds import Hold, Placement, Record, Tell
 from app.services.outbox.judge import judge_report
@@ -240,6 +240,10 @@ async def process_report(report: OutboxReport, *, batched: bool = False) -> None
     Idempotent on (recipient, report_id): a report already settled is left alone, and
     one a crashed attempt left received or queued is carried on from where it stopped.
     batched says the report already waited for its user's other reports.
+
+    Everything from the Judge to the send runs in the user's turn, so the Judge reads a ledger that
+    holds every message told before; the user's earlier reports still received are taken in first,
+    so a later report of the same fact never overtakes the one it repeats.
     """
     log.set_ns(
         "outbox",
@@ -250,27 +254,48 @@ async def process_report(report: OutboxReport, *, batched: bool = False) -> None
     stored = await outbox_items_repository.insert_if_new(
         report, expires_at=clock.now() + timedelta(seconds=OUTBOX_ITEM_RETENTION_SECONDS)
     )
-    state = stored.item.state
-    if state is ItemState.RECEIVED:
-        if not await _take_in(report, batched=batched):
-            return
-    elif state is not ItemState.QUEUED:
-        log.info(
-            f"{LogTag.NOTIFICATION} Outbox report already taken in",
-            created=stored.created,
-            item_state=state.value,
-        )
-        return
-    series = report.subject.series
-    if series is not None:
-        await _take_in_the_rest_of_its_series(report, series)
     async with user_outbox_turn(report.recipient):
+        item = (
+            await outbox_items_repository.get_by_report(report.recipient, report.report_id)
+            or stored.item
+        )
+        if item.state not in (ItemState.RECEIVED, ItemState.QUEUED):
+            log.info(
+                f"{LogTag.NOTIFICATION} Outbox report already taken in",
+                created=stored.created,
+                item_state=item.state.value,
+            )
+            return
+        if item.created_at is None:
+            raise ValueError(f"outbox item {report.report_id} was stored without created_at")
+        await _tell_earlier_reports(report, item.created_at)
+        if item.state is ItemState.RECEIVED and not await _take_in(report, batched=batched):
+            return
+        series = report.subject.series
+        if series is not None:
+            await _take_in_the_rest_of_its_series(report, series)
         absorbed = await _absorb_due_holds(report)
         await flush_subject(
-            report.recipient, report.subject.id, series=series, also=absorbed.released
+            report.recipient,
+            report.subject.id,
+            series=series,
+            also=absorbed.released,
         )
     if absorbed.failures:
         raise ExceptionGroup("outbox intake could not settle every held item", absorbed.failures)
+
+
+async def _tell_earlier_reports(report: OutboxReport, received_before: datetime) -> None:
+    """Take in and tell the user's reports that arrived before this one and are still received, so this one is judged after them."""
+    queued = [
+        earlier.report_id
+        for earlier in await outbox_items_repository.list_received_before(
+            report.recipient, received_before, excluding=report.report_id
+        )
+        if await _take_in(earlier.report, batched=True)
+    ]
+    if queued:
+        await flush_items(report.recipient, queued)
 
 
 async def _take_in(report: OutboxReport, *, batched: bool) -> bool:

@@ -33,8 +33,9 @@ OUTBOX_TRANSPORT_RETRY_DELAY_SECONDS: Final = 30
 OUTBOX_USER_LOCK_PREFIX: Final = "outbox:user:"
 OUTBOX_USER_LOCK_LEASE_SECONDS: Final = 60.0
 OUTBOX_USER_LOCK_RENEW_SECONDS: Final = 20.0
-OUTBOX_USER_LOCK_ACQUIRE_TIMEOUT_SECONDS: Final = 30.0
 OUTBOX_USER_LOCK_MAX_HOLD_SECONDS: Final = 300.0
+#: A turn waits as long as one can be held: intake runs the Judge and the compose model inside it.
+OUTBOX_USER_LOCK_ACQUIRE_TIMEOUT_SECONDS: Final = OUTBOX_USER_LOCK_MAX_HOLD_SECONDS
 
 #: An unsent item untouched for this long was dropped by a job that died; the recovery sweep drives it again.
 OUTBOX_RECOVERY_AFTER_SECONDS: Final = 10 * 60

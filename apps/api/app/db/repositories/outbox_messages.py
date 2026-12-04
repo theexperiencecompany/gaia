@@ -25,6 +25,11 @@ class OutboxMessagesRepository(UserScopedRepository[OutboxMessageDocument, Outbo
     uses_object_id = True
     cache_policy = None
 
+    async def delete_all_for_user(self, user_id: str) -> int:
+        """Delete every message of the user; return how many."""
+        result = await self._raw_collection().delete_many({"user_id": user_id})
+        return result.deleted_count
+
     async def insert_attempt(self, message: OutboxMessageDocument) -> bool:
         """Store the message; False when an earlier insert already holds its compose attempt."""
         try:

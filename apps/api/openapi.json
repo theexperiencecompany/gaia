@@ -5677,7 +5677,8 @@
           "leak_unresolved",
           "digested",
           "asked_as_approval",
-          "user_cancelled"
+          "user_cancelled",
+          "user_gone"
         ],
         "title": "DropReason",
         "type": "string"

@@ -138,6 +138,20 @@ class OutboxItemsRepository(UserScopedRepository[OutboxItemDocument, OutboxItemU
             sort=[("report.occurred_at", 1)],
         )
 
+    async def list_received_before(
+        self, user_id: str, received_before: datetime, *, excluding: str
+    ) -> list[OutboxItemDocument]:
+        """Return the user's items stored before the instant and not yet judged, oldest first."""
+        return await self._find(
+            {
+                "user_id": user_id,
+                "report_id": {"$ne": excluding},
+                "state": ItemState.RECEIVED.value,
+                "created_at": {"$lt": received_before},
+            },
+            sort=[("created_at", 1)],
+        )
+
     async def list_of_series(
         self, user_id: str, series: str, *, limit: int
     ) -> list[OutboxItemDocument]:
@@ -254,6 +268,25 @@ class OutboxItemsRepository(UserScopedRepository[OutboxItemDocument, OutboxItemU
                 **_judgement_fields(judgement),
             },
         )
+
+    async def drop_unsent_of_user(self, user_id: str, reason: DropReason) -> int:
+        """Record every unsent item of the user and never alert it; return how many it settled."""
+        result = await self._raw_collection().update_many(
+            {"user_id": user_id, "state": {"$in": [state.value for state in UNSENT_STATES]}},
+            {
+                "$set": {
+                    "state": ItemState.DROPPED.value,
+                    "drop_reason": reason.value,
+                    "updated_at": clock.now(),
+                }
+            },
+        )
+        return result.modified_count
+
+    async def delete_all_for_user(self, user_id: str) -> int:
+        """Delete every item of the user; return how many."""
+        result = await self._raw_collection().delete_many({"user_id": user_id})
+        return result.deleted_count
 
     async def list_unsettled(
         self, user_id: str, *, limit: int, exclude_report_id: str | None = None

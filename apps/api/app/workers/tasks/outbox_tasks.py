@@ -12,9 +12,11 @@ from pydantic import TypeAdapter
 
 from app.constants.log_tags import LogTag
 from app.constants.outbox import OUTBOX_TASK_MAX_TRIES, OUTBOX_TASK_RETRY_DELAY_SECONDS
+from app.services.outbox.deliver import OutboxUserNotFoundError
 from app.services.outbox.flush import flush_due, sweep_lost_flushes
 from app.services.outbox.intake import process_report
 from app.services.outbox.models import NoticeReport, OutboxReport, RunReport
+from app.services.outbox.settled import settle_items_of_missing_user
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
 from shared.py.wide_events import log
 
@@ -41,10 +43,16 @@ def _retry_or_fail(ctx: ArqJobContext, task: str, error: Exception) -> Retry:
 async def outbox_intake(
     ctx: ArqJobContext, report: Mapping[str, object], batched: bool = False
 ) -> str:
-    """Validate the submitted report and run it through intake; a malformed payload raises, a failed attempt retries."""
+    """Validate the submitted report and run it through intake; a malformed payload raises, a failed attempt retries.
+
+    A recipient who no longer exists settles their items instead: retrying cannot find them.
+    """
     parsed = _REPORT.validate_python(report)
     try:
-        await process_report(parsed, batched=batched)
+        try:
+            await process_report(parsed, batched=batched)
+        except* OutboxUserNotFoundError:
+            await settle_items_of_missing_user(parsed.recipient)
     except Exception as e:
         raise _retry_or_fail(ctx, "outbox_intake", e) from e
     return parsed.report_id
@@ -53,9 +61,13 @@ async def outbox_intake(
 async def outbox_flush(ctx: ArqJobContext, user_id: str) -> int:
     """Tell what the user's holds have released; a job with nothing due does nothing, a failed one retries."""
     try:
-        return await flush_due(user_id)
+        try:
+            return await flush_due(user_id)
+        except* OutboxUserNotFoundError:
+            await settle_items_of_missing_user(user_id)
     except Exception as e:
         raise _retry_or_fail(ctx, "outbox_flush", e) from e
+    return 0
 
 
 async def outbox_flush_sweep(_ctx: Mapping[str, object]) -> str:

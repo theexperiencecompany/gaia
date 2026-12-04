@@ -766,3 +766,20 @@ async def test_the_told_facts_are_the_sent_items_with_a_key_inside_the_window_fo
 
     assert [item.report_id for item in told] == ["keyed"]
     assert (later, other) == ([], [])
+
+
+async def test_the_unsent_items_of_a_user_are_dropped_and_their_rows_deleted(repos) -> None:
+    items, messages = repos
+    await items.insert_if_new(_report("received"), expires_at=EXPIRES)
+    await _queued(items, _report("queued", subject="s2"))
+
+    assert await items.drop_unsent_of_user(USER, DropReason.USER_GONE) == 2
+    assert await items.drop_unsent_of_user(USER, DropReason.USER_GONE) == 0
+    for report_id in ("received", "queued"):
+        item = await items.get_by_report(USER, report_id)
+        assert item is not None
+        assert (item.state, item.drop_reason) == (ItemState.DROPPED, DropReason.USER_GONE)
+
+    assert await items.delete_all_for_user(USER) == 2
+    assert await messages.delete_all_for_user(USER) == 0
+    assert await items.get_by_report(USER, "received") is None

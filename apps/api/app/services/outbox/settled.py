@@ -13,8 +13,8 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.chat_models import WorkRunOutcome
 from app.models.outbox_models import OutboxItemDocument
-from app.services.outbox.metrics import OUTBOX_ITEMS_FAILED
-from app.services.outbox.models import ItemFailure, OutboxReport, RunReport
+from app.services.outbox.metrics import OUTBOX_ITEMS_DROPPED, OUTBOX_ITEMS_FAILED
+from app.services.outbox.models import DropReason, ItemFailure, OutboxReport, RunReport
 from app.services.outbox.transport.ws_speech import publish_report_settled
 from shared.py.wide_events import log
 
@@ -73,4 +73,17 @@ async def fail_exhausted(item: OutboxItemDocument) -> None:
         report_id=item.report_id,
         item_state=item.state.value,
         recovery_attempts=item.recovery_attempts,
+    )
+
+
+async def settle_items_of_missing_user(user_id: str) -> None:
+    """Record the unsent items of a user who no longer exists, once: no retry can ever tell them."""
+    settled = await outbox_items_repository.drop_unsent_of_user(user_id, DropReason.USER_GONE)
+    if settled == 0:
+        return
+    OUTBOX_ITEMS_DROPPED.labels(reason=DropReason.USER_GONE.value).inc(settled)
+    log.error(
+        f"{LogTag.NOTIFICATION} Outbox user no longer exists; dropped their unsent items",
+        user_id=user_id,
+        items=settled,
     )

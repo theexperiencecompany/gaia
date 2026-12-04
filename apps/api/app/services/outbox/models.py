@@ -145,6 +145,8 @@ class DropReason(StrEnum):
     ASKED_AS_APPROVAL = "asked_as_approval"
     #: The user asked GAIA not to tell it.
     USER_CANCELLED = "user_cancelled"
+    #: The user no longer exists, so nobody is left to tell.
+    USER_GONE = "user_gone"
 
 
 class ItemFailure(StrEnum):

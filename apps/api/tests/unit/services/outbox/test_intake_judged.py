@@ -47,9 +47,11 @@ class _Intake:
         self.repo = MagicMock()
         self.repo.insert_if_new = AsyncMock(
             return_value=SimpleNamespace(
-                item=SimpleNamespace(state=ItemState.RECEIVED), created=True
+                item=SimpleNamespace(state=ItemState.RECEIVED, created_at=NOW), created=True
             )
         )
+        self.repo.get_by_report = AsyncMock(return_value=None)
+        self.repo.list_received_before = AsyncMock(return_value=[])
         self.repo.apply_replace = AsyncMock(return_value=True)
         self.repo.list_held_for_message = AsyncMock(return_value=[])
         self.repo.count_raised_interrupts_since = AsyncMock(return_value=raised_today)
