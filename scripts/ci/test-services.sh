@@ -74,8 +74,8 @@ PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
 # load an unbounded vhost call hung a lane for 10-20 minutes.
 RABBITMQ_CALL_TIMEOUT_SECS="${GAIA_RABBITMQ_CALL_TIMEOUT_SECS:-60}"
 RABBITMQ_EXEC_BOUND_SECS="${GAIA_RABBITMQ_EXEC_BOUND_SECS:-90}"
-# What a command `bounded` killed exits with (SIGTERM).
-TIMED_OUT=143
+# Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
+BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -336,7 +336,7 @@ rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics
 # rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
 # RABBITMQ_EXEC_BOUND_SECS, its own output dropped (callers say what happened); every
 # rabbitmqctl in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried
-# once; a second hang names the step and the lane and returns TIMED_OUT, so `prepare`
+# once; a second hang names the step and the lane and returns BOUND_KILLED_STATUS, so `prepare`
 # fails on it and teardown only warns.
 rabbit_exec() {
   local step="$1" attempt status
@@ -345,11 +345,11 @@ rabbit_exec() {
   for attempt in 1 2; do
     status=0
     bounded docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" >/dev/null 2>&1 || status=$?
-    ((status == TIMED_OUT)) || return "$status"
+    ((status == BOUND_KILLED_STATUS)) || return "$status"
     ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${RABBITMQ_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
   done
   ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} hung twice"
-  return "$TIMED_OUT"
+  return "$BOUND_KILLED_STATUS"
 }
 
 # Chroma's heartbeat path moved between API v1 and v2; probe both so an image
@@ -702,7 +702,7 @@ provision_rabbitmq_vhosts() {
           _ "$definitions"
     } || status=$?
     ((status != 0)) || break
-    ((status != TIMED_OUT)) || ci_die "RabbitMQ: provisioning the vhosts under ${base} on lane ${RUNNER_INDEX} hung"
+    ((status != BOUND_KILLED_STATUS)) || ci_die "RabbitMQ: provisioning the vhosts under ${base} on lane ${RUNNER_INDEX} hung"
     tries=$((tries + 1))
     ((tries < 30)) || ci_die "RabbitMQ: could not provision the vhosts under ${base} after 30 attempts"
     sleep 1
