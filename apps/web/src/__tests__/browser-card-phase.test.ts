@@ -43,6 +43,12 @@ describe("browserCardPhase", () => {
     ).toEqual({ status: "awaiting_user", ended: false, working: false });
   });
 
+  it("waits on the user, not working, once the run ends waiting on them", () => {
+    expect(phaseOf([running, { ...running, status: "awaiting_user" }])).toEqual(
+      { status: "awaiting_user", ended: false, working: false },
+    );
+  });
+
   it("has ended once the session reports a terminal status, result or not", () => {
     expect(phaseOf([{ ...running, status: "failed" }])).toEqual({
       status: "failed",

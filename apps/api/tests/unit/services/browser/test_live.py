@@ -37,7 +37,12 @@ from app.constants.chat import ConversationSource
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.models.conversation_log_models import WorkOutcome
-from app.schemas.browser import BrowserResultSnapshot, BrowserSecret, BrowserTaskFrame
+from app.schemas.browser import (
+    BrowserResultSnapshot,
+    BrowserSecret,
+    BrowserSessionSnapshot,
+    BrowserTaskFrame,
+)
 from app.services.browser import ending, live, sinks, tasks
 from app.services.browser.driver.page import (
     PASSWORD_SET,
@@ -123,6 +128,8 @@ class _Host:
     leases: list[tuple[str, Coroutine[object, object, None]]] = field(default_factory=list)
     metered: list[tuple[ModelCall, dict[str, object]]] = field(default_factory=list)
     shown: list[_Shown] = field(default_factory=list)
+    #: Session cards shown through a sink, with the sink: what the card says the browser is doing.
+    sessions: list[tuple[str, BrowserSessionSnapshot]] = field(default_factory=list)
     history: list[tuple[str, BrowserRecord, BrowserResultSnapshot]] = field(default_factory=list)
     #: Why each recorded browser was released, in history's order.
     ends: list[BrowserEnd] = field(default_factory=list)
@@ -166,6 +173,10 @@ class _Host:
 
     def sink(self, name: str) -> CardSink:
         async def show(entry: ToolDataEntry, words: str) -> None:
+            if entry["data"]["kind"] == "session":
+                session = BrowserSessionSnapshot.model_validate(entry["data"])
+                self.sessions.append((name, session))
+                return
             card = BrowserResultSnapshot.model_validate(entry["data"])
             self.shown.append(_Shown(sink=name, card=card, words=words))
 
@@ -582,6 +593,31 @@ async def test_a_run_that_ends_waiting_on_the_user_keeps_its_browser_for_their_a
     assert browser.record == saved
     assert host.shown == []
     assert await attached_browser(_OWNER) is browser
+
+
+async def test_a_run_that_ends_waiting_on_the_user_shows_its_card_waiting_not_working(
+    host: _Host,
+) -> None:
+    """Its card said Working under a pending approval and after an ask in chat: nothing told it the run had stopped."""
+    browser = await _open()
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=True)
+    assert host.sessions == [
+        (
+            "work:c1:task-1",
+            BrowserSessionSnapshot(
+                task=_TASK,
+                status=BrowserSessionStatus.AWAITING_USER,
+                session_id=browser.host.session_id,
+            ),
+        )
+    ]
+
+
+async def test_a_run_that_just_finished_says_nothing_new_on_its_card(host: _Host) -> None:
+    await _open()
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=False)
+    await after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+    assert host.sessions == []
 
 
 async def test_a_run_that_just_finished_keeps_its_browser_for_the_idle_window(

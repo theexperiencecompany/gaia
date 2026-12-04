@@ -8384,10 +8384,10 @@ export interface components {
         };
         /**
          * BrowserSessionStatus
-         * @description Lifecycle state of a browser session: working, then how it ended.
+         * @description Lifecycle state of a browser session: working, waiting on the user, then how it ended.
          * @enum {string}
          */
-        BrowserSessionStatus: "running" | "completed" | "failed" | "cancelled";
+        BrowserSessionStatus: "running" | "awaiting_user" | "completed" | "failed" | "cancelled";
         /**
          * BrowserStepSnapshot
          * @description Immutable snapshot of one agent step for the task record.

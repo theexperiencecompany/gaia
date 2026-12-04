@@ -47,6 +47,7 @@ from app.constants.browser import (
     TOO_MANY_BROWSERS,
     USER_ONLY_WAITS,
     BrowserEnd,
+    BrowserSessionStatus,
     HandoffDecision,
     HandoffStatus,
     StepOutcome,
@@ -55,7 +56,7 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import WorkOutcome
-from app.schemas.browser import BrowserSecret
+from app.schemas.browser import BrowserSecret, BrowserSessionSnapshot
 from app.services.analytics_service import capture
 from app.services.browser import host_client
 from app.services.browser.driver.page import PASSWORD_SET, FieldValue, PageDriver
@@ -79,7 +80,12 @@ from app.services.browser.session import (
     release_host_session,
     save_open_logins,
 )
-from app.services.browser.sinks import CardSink, ended_work_sink, notice_sink
+from app.services.browser.sinks import (
+    CardSink,
+    card_entry,
+    ended_work_sink,
+    notice_sink,
+)
 from app.services.browser.steps import Navigate, StepKind
 from app.services.browser.store import (
     BrowserRecord,
@@ -544,10 +550,21 @@ async def after_run(
     """Settle the browser an executor run leaves: released with the run when it failed or was stopped, else kept.
 
     A run that ends waiting on the user (an ask, an approval) keeps the browser
-    for as long as they may answer; one that just finished keeps it for the idle window.
+    for as long as they may answer, and its card in the run's work says it waits;
+    one that just finished keeps it for the idle window.
     """
     if ended is WorkOutcome.DONE:
-        await update_record(conversation_id, lambda record: _mark_awaiting(record, waits_on_user))
+        kept = await update_record(
+            conversation_id, lambda record: _mark_awaiting(record, waits_on_user)
+        )
+        if kept is not None and waits_on_user and task_id is not None:
+            waiting = BrowserSessionSnapshot(
+                task=kept.task,
+                status=BrowserSessionStatus.AWAITING_USER,
+                session_id=kept.host.session_id,
+            )
+            show = ended_work_sink(conversation_id, user_id, task_id)
+            await show(card_entry(waiting), kept.task)
         return
     end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
     await end_browser(
@@ -555,8 +572,9 @@ async def after_run(
     )
 
 
-def _mark_awaiting(record: BrowserRecord, waiting: bool) -> None:
+def _mark_awaiting(record: BrowserRecord, waiting: bool) -> BrowserRecord:
     record.awaiting_user = waiting
+    return record
 
 
 async def _hold(browser: LiveBrowser) -> None:

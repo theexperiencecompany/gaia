@@ -2,6 +2,7 @@ import type {
   BrowserHandoffSnapshot,
   BrowserResultSnapshot,
   BrowserSessionSnapshot,
+  BrowserSessionStatus,
   BrowserStepSnapshot,
   BrowserTaskSnapshot,
 } from "@/types/features/browserTaskTypes";
@@ -11,13 +12,13 @@ import {
   GAIA_CONNECT_DEFAULT_API_ORIGIN,
   GAIA_CONNECT_INSTALL_URL,
 } from "./constants";
-import type { BrowserCardPhase, BrowserCardStatus } from "./types";
+import type { BrowserCardPhase } from "./types";
 
 /** Machine states → plain language the user understands at a glance: one
  * table for the chat card, the side panel and the task history. `color` is the
  * chip's; `dot`/`text` are the history row's status line. */
 export const BROWSER_STATUS_META: Record<
-  BrowserCardStatus,
+  BrowserSessionStatus,
   {
     label: string;
     color: "default" | "primary" | "success" | "danger" | "warning";
@@ -57,7 +58,7 @@ export const BROWSER_STATUS_META: Record<
   },
 };
 
-const ENDED_STATUSES: ReadonlySet<BrowserCardStatus> = new Set([
+const ENDED_STATUSES: ReadonlySet<BrowserSessionStatus> = new Set([
   "completed",
   "failed",
   "cancelled",
@@ -70,7 +71,7 @@ export function browserCardPhase({
   pendingHandoff,
   result,
 }: FoldedBrowserTask): BrowserCardPhase {
-  const status: BrowserCardStatus =
+  const status: BrowserSessionStatus =
     result?.status ??
     (pendingHandoff ? "awaiting_user" : (session?.status ?? "running"));
   return {

@@ -59,9 +59,11 @@ class BrowserEventKind(str, Enum):
 
 
 class BrowserSessionStatus(str, Enum):
-    """Lifecycle state of a browser session: working, then how it ended."""
+    """Lifecycle state of a browser session: working, waiting on the user, then how it ended."""
 
     RUNNING = "running"
+    #: A run ended waiting on the user (an approval, an ask): no run drives the browser now.
+    AWAITING_USER = "awaiting_user"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
