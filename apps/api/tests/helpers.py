@@ -68,6 +68,7 @@ from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
@@ -1175,7 +1176,7 @@ async def log_history(
 
 
 async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> None:
-    """Insert the bare users row a billing row's foreign key needs; users still live in Mongo until the identity port."""
+    """Insert the bare users row a user-owned row's foreign key needs, without the repository."""
     async with engine.begin() as connection:
         await connection.execute(
             text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
@@ -1186,3 +1187,10 @@ async def drop_postgres_user(engine: AsyncEngine, user_id: str) -> None:
     """Delete a users row and, by cascade, every row it owns."""
     async with engine.begin() as connection:
         await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+
+
+async def delete_bot_sessions(*platform_user_ids: str) -> None:
+    """Delete every bot session of these platform accounts, DMs and channels alike."""
+    for session in await bot_session_repository.list_sessions():
+        if session.platform_user_id in platform_user_ids:
+            await bot_session_repository.delete_by_session_key(session.session_key)

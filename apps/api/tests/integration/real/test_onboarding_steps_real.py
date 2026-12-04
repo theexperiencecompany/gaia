@@ -1,26 +1,29 @@
-"""Onboarding wizard steps against REAL MongoDB: each step's event fires once per onboarding run.
+"""Onboarding wizard steps against REAL Postgres: each step's event fires once per onboarding run.
 
-The step gate is a conditional $set on users.onboarding.steps_reached, so only a
-real Mongo proves a replayed report cannot fire twice. PostHog is the one
+The step gate is a conditional write of the step's reached stamp, so only a
+real database proves a replayed report cannot fire twice. PostHog is the one
 substituted seam.
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 
-from app.constants.cache import REPO_GLOBAL_SCOPE
-from app.db.redis import delete_cache
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
-from app.models.user_models import OnboardingAnswers, OnboardingNeed, OnboardingRequest
+from app.models.user_models import (
+    OnboardingAnswers,
+    OnboardingNeed,
+    OnboardingRequest,
+    OnboardingSubdocument,
+    UserDocument,
+)
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
@@ -47,17 +50,22 @@ from tests.unit.services.conversation.runtime_doubles import (
 
 pytestmark = pytest.mark.service
 
-USER_OID = ObjectId("6acc0dac0cc0a00000000a11")
-USER_ID = str(USER_OID)
+USER_ID = "6acc0dac0cc0a00000000a11"
 
 
 @pytest.fixture(autouse=True)
-async def _user(mongo_db) -> AsyncIterator[None]:
-    await mongo_db["users"].delete_many({"_id": USER_OID})
-    await mongo_db["users"].insert_one({"_id": USER_OID, "email": "steps-real@gaia.local"})
-    await delete_cache(user_repository.cache_policy.entity_key(REPO_GLOBAL_SCOPE, USER_ID))
+async def _user(pg_engine) -> AsyncIterator[None]:
+    await user_repository.delete(USER_ID)
+    await user_repository.create(UserDocument(id=USER_ID, email="steps-real@gaia.local"))
     yield
-    await mongo_db["users"].delete_many({"_id": USER_OID})
+    await user_repository.delete(USER_ID)
+
+
+async def _onboarding() -> OnboardingSubdocument:
+    user = await user_repository.get(USER_ID)
+    assert user is not None
+    assert user.onboarding is not None
+    return user.onboarding
 
 
 @pytest.fixture
@@ -71,7 +79,7 @@ def captured() -> Iterator[MagicMock]:
         yield capture
 
 
-async def test_a_reloaded_start_fires_once(mongo_db, captured: MagicMock) -> None:
+async def test_a_reloaded_start_fires_once(captured: MagicMock) -> None:
     first = await onboarding_service.record_onboarding_step(USER_ID, OnboardingStep.STARTED)
     again = await onboarding_service.record_onboarding_step(USER_ID, OnboardingStep.STARTED)
 
@@ -80,14 +88,11 @@ async def test_a_reloaded_start_fires_once(mongo_db, captured: MagicMock) -> Non
     distinct_id, event, dedupe = captured.call_args.args
     assert distinct_id == UserId(USER_ID)
     assert event == OnboardingStarted()
-    stored = (await mongo_db["users"].find_one({"_id": USER_OID}))["onboarding"]["steps_reached"]
-    # Mongo keeps milliseconds: the stamp is the event's timestamp, to that precision.
-    drift = stored["started"].replace(tzinfo=None) - dedupe.occurred_at.replace(tzinfo=None)
-    assert abs(drift) < timedelta(milliseconds=1)
+    assert (await _onboarding()).steps_reached[OnboardingStep.STARTED] == dedupe.occurred_at
 
 
 async def test_answers_save_stamps_questions_answered_not_a_settings_change(
-    mongo_db, captured: MagicMock
+    captured: MagicMock,
 ) -> None:
     answers = OnboardingAnswers(
         profession="founder", needs=[OnboardingNeed.INBOX], other_need="invoices", language="de-DE"
@@ -103,13 +108,14 @@ async def test_answers_save_stamps_questions_answered_not_a_settings_change(
         )
     ]
     assert not any(isinstance(e, SettingsPreferencesChanged) for e in events)
-    onboarding = (await mongo_db["users"].find_one({"_id": USER_OID}))["onboarding"]
-    assert onboarding["preferences"]["needs"] == ["inbox"]
-    assert onboarding["preferences"]["language"] == "de"
-    assert "questions_answered" in onboarding["steps_reached"]
+    onboarding = await _onboarding()
+    assert onboarding.preferences is not None
+    assert onboarding.preferences.needs == [OnboardingNeed.INBOX]
+    assert onboarding.preferences.language == "de"
+    assert OnboardingStep.QUESTIONS_ANSWERED in onboarding.steps_reached
 
 
-async def test_a_reset_starts_a_new_run(mongo_db, captured: MagicMock) -> None:
+async def test_a_reset_starts_a_new_run(captured: MagicMock) -> None:
     await onboarding_service.record_onboarding_step(USER_ID, OnboardingStep.PAYWALL_REACHED)
     await user_repository.reset_onboarding(USER_ID)
 
@@ -156,14 +162,14 @@ async def test_the_bot_link_landing_finishes_onboarding_once(mongo_db, captured:
             USER_ID, OnboardingRequest(profession="founder", needs=[OnboardingNeed.INBOX])
         )
 
-    onboarding = (await mongo_db["users"].find_one({"_id": USER_OID}))["onboarding"]
-    assert onboarding["completed"] is True
+    onboarding = await _onboarding()
+    assert onboarding.completed is True
     completions = [
         c.args[1] for c in captured.call_args_list if isinstance(c.args[1], OnboardingCompleted)
     ]
     assert [c.linked_platform for c in completions] == ["telegram"]
     seeded = await stored_conversation(
-        mongo_db["conversations"], onboarding["getting_started_conversation_id"]
+        mongo_db["conversations"], onboarding.getting_started_conversation_id
     )
     await conversation_repository.delete_all_for_user(USER_ID)
     assert seeded is not None

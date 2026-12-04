@@ -607,7 +607,6 @@ class TestUserTasks:
             email="inactive@example.com",
             name="Inactive User",
             last_active_at=datetime(2026, 3, 20, tzinfo=UTC).replace(tzinfo=None),
-            is_active=True,
         )
 
         with (

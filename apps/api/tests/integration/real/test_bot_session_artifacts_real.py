@@ -14,13 +14,17 @@ from pathlib import Path
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.users import user_repository
+from app.models.user_models import UserDocument
 from app.services import bot_service
 from app.services.bot_service import BotService
 from app.services.conversation.work_artifacts import reconcile_artifacts
 from app.services.storage.sessions import artifacts as artifacts_module
 from tests.factories import make_authenticated_user
+from tests.helpers import delete_bot_sessions
 
 pytestmark = pytest.mark.service
 
@@ -30,18 +34,15 @@ OID = ObjectId("6acc0dac0cc0a00000000201")
 
 
 @pytest.fixture(autouse=True)
-async def _user(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[None]:
-    await mongo_db["users"].delete_many({"_id": OID})
-    await mongo_db["bot_sessions"].delete_many({})
-    await mongo_db["bot_sessions"].create_index("session_key", unique=True)
+async def _user(mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    await user_repository.delete(str(OID))
+    await delete_bot_sessions(PLATFORM_USER_ID)
     await mongo_db["conversations"].delete_many({"user_id": str(OID)})
     await mongo_db["conversation_entries"].delete_many({"user_id": str(OID)})
-    await mongo_db["users"].insert_one(
-        {"_id": OID, "email": "artifacts@gaia.local", "platform_links": {}}
-    )
+    await user_repository.create(UserDocument(id=str(OID), email="artifacts@gaia.local"))
     yield
-    await mongo_db["users"].delete_many({"_id": OID})
-    await mongo_db["bot_sessions"].delete_many({})
+    await user_repository.delete(str(OID))
+    await delete_bot_sessions(PLATFORM_USER_ID)
     await mongo_db["conversations"].delete_many({"user_id": str(OID)})
     await mongo_db["conversation_entries"].delete_many({"user_id": str(OID)})
 

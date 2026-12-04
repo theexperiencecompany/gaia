@@ -1,6 +1,6 @@
 """A platform account unlinked from one GAIA user and relinked to another starts a fresh bot conversation.
 
-Runs the real link, unlink and session code against real Mongo and Redis. The
+Runs the real link, unlink and session code against real Postgres, Mongo and Redis. The
 session's conversation_id is also the LangGraph thread id, so reusing it would
 put the second user on the first user's agent state.
 """
@@ -10,10 +10,14 @@ from __future__ import annotations
 from bson import ObjectId
 import pytest
 
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.users import user_repository
+from app.models.user_models import UserDocument
 from app.services.bot_service import BotService
 from app.services.platform_link_service import PlatformLinkService, disconnect_platform_account
 from tests.factories import make_authenticated_user
+from tests.helpers import delete_bot_sessions
 
 pytestmark = pytest.mark.service
 
@@ -27,17 +31,18 @@ BYSTANDER_OID = ObjectId("6acc0dac0cc0a00000000103")
 
 
 @pytest.fixture(autouse=True)
-async def _users(mongo_db, real_redis, arq_pool):
-    oids = [FIRST_OID, SECOND_OID, BYSTANDER_OID]
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
-    await mongo_db["bot_sessions"].delete_many({})
-    await mongo_db["bot_sessions"].create_index("session_key", unique=True)
-    await mongo_db["users"].insert_many(
-        [{"_id": oid, "email": f"relink-{oid}@gaia.local", "platform_links": {}} for oid in oids]
-    )
+async def _users(real_redis, arq_pool, pg_engine):
+    user_ids = [str(oid) for oid in (FIRST_OID, SECOND_OID, BYSTANDER_OID)]
+    platform_user_ids = (PLATFORM_USER_ID, OTHER_PLATFORM_USER_ID)
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
+    await delete_bot_sessions(*platform_user_ids)
+    for user_id in user_ids:
+        await user_repository.create(UserDocument(id=user_id, email=f"relink-{user_id}@gaia.local"))
     yield
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
-    await mongo_db["bot_sessions"].delete_many({})
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
+    await delete_bot_sessions(*platform_user_ids)
 
 
 @pytest.mark.regression
@@ -81,7 +86,7 @@ async def test_unlink_leaves_other_platform_accounts_sessions_alone(mongo_db):
 
     await PlatformLinkService.unlink_account(first.user_id, PLATFORM)
 
-    remaining = await mongo_db["bot_sessions"].find({}, {"_id": 0}).to_list(None)
-    assert [(s["platform_user_id"], s["conversation_id"]) for s in remaining] == [
+    remaining = await bot_session_repository.list_sessions(platform=PLATFORM)
+    assert [(s.platform_user_id, s.conversation_id) for s in remaining] == [
         (OTHER_PLATFORM_USER_ID, bystander_dm)
     ]

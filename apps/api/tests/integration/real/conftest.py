@@ -33,12 +33,12 @@ import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncEngine
 import uvicorn
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.constants.cache import (
-    REPO_GLOBAL_SCOPE,
     SUBSCRIPTION_PLAN_CACHE_PREFIX,
     SUBSCRIPTION_PLAN_CACHE_TTL,
 )
@@ -51,12 +51,13 @@ from app.db.mongodb.indexes import (
     TODO_OPEN_EXTERNAL_REF_OPTIONS,
 )
 from app.db.postgresql import get_postgresql_engine
-from app.db.redis import delete_cache, redis_cache
+from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
 from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
+from app.models.user_models import UserDocument
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
@@ -73,6 +74,7 @@ from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
     mongo_db,
     mongodb_url,
+    pg_engine,
     postgres_url,
     real_redis,
     redis_url,
@@ -85,6 +87,7 @@ __all__ = [
     "hil_approvals_collection",
     "mongo_db",
     "mongodb_url",
+    "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
@@ -301,7 +304,7 @@ def make_conversation(conversations_collection):
 async def make_pro_subscription(real_redis: Redis):
     """Make a user PRO for the paid-only gate, in real storage.
 
-    Writes both halves of PRO state: the subscriptions row in Postgres (what production reads, with the bare users row its foreign key needs until the identity port) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
+    Writes both halves of PRO state: the subscriptions row in Postgres (what production reads, with the bare users row its foreign key needs) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
     """
     seeded: list[str] = []
     engine = await get_postgresql_engine()
@@ -341,30 +344,29 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
-async def make_user(mongo_db) -> AsyncIterator[Callable[[], Awaitable[str]]]:
-    """Seed real users rows, as every signed-in request's activity write demands, and remove them after."""
-    seeded: list[ObjectId] = []
+async def make_user(
+    real_redis: Redis, pg_engine: AsyncEngine
+) -> AsyncIterator[Callable[[], Awaitable[str]]]:
+    """Create real users rows through the repository, as every signed-in request's activity write demands, and delete them after."""
+    seeded: list[str] = []
 
     async def _make() -> str:
-        user = ObjectId()
-        await mongo_db["users"].insert_one(
-            {
-                "_id": user,
-                "email": f"{user}@gaia.local",
-                "name": "Real Infra",
-                "timezone": "UTC",
-                # A fresh signup, so the user is active and their tracked todos run.
-                "created_at": datetime.now(UTC),
-            }
+        # A fresh signup, so the user is active and their tracked todos run.
+        user = await user_repository.create(
+            UserDocument(
+                email=f"{new_object_id()}@gaia.local",
+                name="Real Infra",
+                timezone="UTC",
+                created_at=datetime.now(UTC),
+            )
         )
-        seeded.append(user)
-        return str(user)
+        seeded.append(user.id)
+        return user.id
 
     yield _make
 
-    await mongo_db["users"].delete_many({"_id": {"$in": seeded}})
     for user in seeded:
-        await delete_cache(user_repository.cache_policy.entity_key(REPO_GLOBAL_SCOPE, str(user)))
+        await user_repository.delete(user)
 
 
 @pytest.fixture

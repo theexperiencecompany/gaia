@@ -22,10 +22,12 @@ from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.conversation_log_models import TodoReportForm
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument
+from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
 from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.conversation.bot_wake import BotWakingFrames
@@ -41,7 +43,7 @@ from app.services.workflow.notifications import WorkflowRunResult, notify_workfl
 from app.tasks.reminder_tasks import _execute_static_reminder
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.conversation_wire import ReplyOutcome
-from tests.helpers import quiet_hours_excluding_now
+from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
     RecordingEffects,
@@ -147,31 +149,29 @@ def _runtime() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
-    oids = [LINKED_OID, UNLINKED_OID]
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
+async def _users(mongo_db, real_redis, conversations_collection, arq_pool, pg_engine):
+    user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
     await mongo_db["notifications"].delete_many({})
     await mongo_db["notifications"].create_index("id", unique=True)
-    await mongo_db["bot_sessions"].delete_many({})
-    await mongo_db["bot_sessions"].create_index("session_key", unique=True)
-    await mongo_db["todos"].delete_many({"user_id": {"$in": [str(o) for o in oids]}})
-    await mongo_db["users"].insert_many(
-        [
-            {
-                "_id": oid,
-                "email": f"notify-{oid}@gaia.local",
-                "platform_links": {},
+    await delete_bot_sessions(TELEGRAM_USER_ID)
+    await mongo_db["todos"].delete_many({"user_id": {"$in": user_ids}})
+    for user_id in user_ids:
+        await user_repository.create(
+            UserDocument(
+                id=user_id,
+                email=f"notify-{user_id}@gaia.local",
                 # Delivery is asserted, so the run's hour must never fall inside the user's quiet hours.
-                "quiet_hours": quiet_hours_excluding_now(),
-            }
-            for oid in oids
-        ]
-    )
+                quiet_hours=quiet_hours_excluding_now(),
+            )
+        )
     await PlatformLinkService.link_account(str(LINKED_OID), "telegram", TELEGRAM_USER_ID)
     yield
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
     await mongo_db["notifications"].delete_many({})
-    await mongo_db["bot_sessions"].delete_many({})
+    await delete_bot_sessions(TELEGRAM_USER_ID)
 
 
 async def _notifications(mongo_db, user_id: str) -> list[dict[str, object]]:

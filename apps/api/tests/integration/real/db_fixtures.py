@@ -14,13 +14,17 @@ real connection patched into redis_cache the same way.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from datetime import UTC
 import os
 
 from motor.motor_asyncio import AsyncIOMotorClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
+import app.db.postgresql as postgresql_module
 from tests.helpers import worker_mongo_db_name, worker_redis_url
 
 # ---------------------------------------------------------------------------
@@ -50,6 +54,27 @@ def postgres_url() -> str:
 # ---------------------------------------------------------------------------
 # Per-test isolation: clean collections + patch app singletons
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def pg_engine(
+    postgres_url: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncEngine]:
+    """Point the repository layer's Postgres seam (get_postgresql_engine) at a fresh per-test engine on the migrated test database.
+
+    Rows are not emptied: tests that share the database delete what they seeded.
+    """
+    url, connect_args = postgresql_module._adapt_url_for_asyncpg(postgres_url)
+    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    async with engine.begin() as connection:
+        await postgresql_module.bootstrap_schema(connection)
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    yield engine
+    await engine.dispose()
 
 
 @pytest.fixture

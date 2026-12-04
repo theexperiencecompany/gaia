@@ -8,12 +8,11 @@ workspace file read (a tmp file standing in for JuiceFS) are replaced.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from PIL import Image
@@ -30,6 +29,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.openui_artifacts import openui_artifact_repository
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefDelivery
 from app.models.brief_payload_models import BriefingMood, BriefingPayload
 from app.models.conversation_models import ConversationDocument
@@ -45,7 +45,7 @@ from app.models.short_link_models import (
     WorkspaceFileTarget,
 )
 from app.models.todo_models import TodoDocument
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.blob_store import LocalVolumeBlobStore
 from app.services.briefing import store as brief_store
 from app.services.links import abuse, content as link_content
@@ -105,7 +105,7 @@ _COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversati
 
 
 @pytest.fixture(autouse=True)
-async def _clean(mongo_db, real_redis) -> AsyncIterator[None]:
+async def _clean(mongo_db, real_redis, pg_engine) -> AsyncIterator[None]:
     for name in _COLLECTIONS:
         await mongo_db[name].delete_many({})
     from app.db.mongodb import indexes
@@ -755,13 +755,27 @@ class TestSharedFiles:
         assert (await client.get(thumb_path, headers={"host": f"{cid}.u.test"})).status_code == 404
 
 
-async def _accounts(mongo_db, users: list[AuthenticatedUser], age: timedelta) -> None:
-    """Store users as accounts made age ago."""
-    created_at = datetime.now(UTC) - age
-    await mongo_db["users"].delete_many({"_id": {"$in": [ObjectId(u.user_id) for u in users]}})
-    await mongo_db["users"].insert_many(
-        [{"_id": ObjectId(u.user_id), "email": u.email, "created_at": created_at} for u in users]
-    )
+Accounts = Callable[[list[AuthenticatedUser], timedelta], Awaitable[None]]
+
+
+@pytest.fixture
+async def accounts(pg_engine) -> AsyncIterator[Accounts]:
+    """Store users as accounts made an age ago, and delete them after."""
+    stored: list[str] = []
+
+    async def store_accounts(users: list[AuthenticatedUser], age: timedelta) -> None:
+        created_at = datetime.now(UTC) - age
+        for user in users:
+            await user_repository.delete(user.user_id)
+            await user_repository.create(
+                UserDocument(id=user.user_id, email=user.email, created_at=created_at)
+            )
+            stored.append(user.user_id)
+
+    yield store_accounts
+
+    for user_id in stored:
+        await user_repository.delete(user_id)
 
 
 ESTABLISHED = timedelta(days=TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS + 1)
@@ -774,9 +788,9 @@ class TestReportsAndTakedown:
         viewer: Viewer,
         workspace: Workspace,
         store: LocalVolumeBlobStore,
-        mongo_db,
+        accounts: Accounts,
     ) -> None:
-        await _accounts(mongo_db, REPORTERS, timedelta(hours=1))
+        await accounts(REPORTERS, timedelta(hours=1))
         slug = (await _share(client, workspace.write("r.html", b"<p>x</p>")))["slug"]
 
         with patch("app.services.links.abuse.send_email", AsyncMock()) as send_email:
@@ -796,9 +810,9 @@ class TestReportsAndTakedown:
         workspace: Workspace,
         store: LocalVolumeBlobStore,
         captured: list,
-        mongo_db,
+        accounts: Accounts,
     ) -> None:
-        await _accounts(mongo_db, REPORTERS, ESTABLISHED)
+        await accounts(REPORTERS, ESTABLISHED)
         slug = (await _share(client, workspace.write("r.html", b"<p>x</p>")))["slug"]
 
         for reporter in [REPORTERS[0], REPORTERS[0], REPORTERS[1]]:
@@ -833,13 +847,13 @@ class TestReportsAndTakedown:
         assert (await _stored(slug)).suspended is False
 
     async def test_a_link_without_active_content_needs_five_reporters(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, accounts: Accounts
     ) -> None:
         reporters = [
             AuthenticatedUser(user_id=f"507f1f77bcf86cd7994391{n:02d}", auth_provider="workos")
             for n in range(5)
         ]
-        await _accounts(mongo_db, reporters, ESTABLISHED)
+        await accounts(reporters, ESTABLISHED)
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
         for reporter in reporters[:4]:
             viewer.user = reporter
