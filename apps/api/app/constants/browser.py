@@ -298,11 +298,12 @@ BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
 #: The push title of a step a background run's browser waits for the user to take.
 BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
-#: A background run's ask in the user's chat app, one bubble each: the step, where to take it, how to settle it.
+#: What every chat app says under a sign-in's ask whose login is kept (the card's login_note).
 BROWSER_LOGIN_SAVED_NOTE = (
     "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
     "next time. You can remove saved sites anytime in your Browser settings."
 )
+#: A background run's ask in the user's chat app, one bubble each: the step, where to take it, how to settle it.
 BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
 #: A reply in the chat app reaches no background run: its live page's Done answers it.
 BROWSER_HANDOFF_DONE_ON_PAGE_PROMPT = "Press Done on the live page when you're done, or Stop there."

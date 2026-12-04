@@ -85,6 +85,8 @@ class BrowserHandoffSnapshot(BaseModel):
     #: A sign-in the user finishes here is kept for the next task. False when
     #: login persistence is off, so no surface promises a save that never happens.
     saves_login: bool = False
+    #: What a chat app says under the ask when saves_login: the one copy of that promise, for every bot.
+    login_note: str | None = None
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
     #: The bubbles a background run's ask is sent to the user's chat app as; empty for a followed chat.

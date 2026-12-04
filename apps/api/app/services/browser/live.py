@@ -82,6 +82,7 @@ from app.services.browser.steps import Navigate, StepKind
 from app.services.browser.store import (
     BrowserRecord,
     BrowserRun,
+    UserStep,
     load_record,
     save_record,
     take_record,
@@ -178,7 +179,8 @@ class LiveBrowser:
     async def met_user_step(self, step: UserOnlyStep) -> None:
         """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
         if step in USER_ONLY_WAITS:
-            self.record.user_step_url = await self.driver.url()
+            url = await self.driver.url()
+            self.record.user_step = UserStep(url=url, met_by=self.owner.stream_id)
 
     async def touch(self) -> None:
         """Save what the browser has shown and restart its idle window: the executor is using it again."""
@@ -232,7 +234,8 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
     if owner.unattended:
         waited_on = record or await load_paused(owner.conversation_id)
-        await _hold_back_unattended(owner, waited_on.user_step_url if waited_on else None)
+        step = waited_on.user_step if waited_on else None
+        await _hold_back_unattended(owner, step.url if step else None)
     if live is not None and record is not None and _in_sync(live, record):
         live.owner = owner
         return await _answered(live)
@@ -241,7 +244,7 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         await _drop(live)
     if record is None:
         paused = await take_paused(owner.conversation_id)
-        return None if paused is None else await _resume(owner, paused)
+        return None if paused is None else await _answered(await _resume(owner, paused))
     # The host is the one witness of whether the context outlived this process.
     if (failure := await engine_failure(record.host)) is not None:
         log.warning(
@@ -304,6 +307,9 @@ async def _answered(browser: LiveBrowser) -> LiveBrowser:
         await settle_handoff(
             browser.owner.conversation_id, handoff.handoff_id, HandoffDecision.CONTINUE
         )
+    step = browser.record.user_step
+    if step is not None and step.waiting and step.met_by != browser.owner.stream_id:
+        browser.record.answered_by_user()
     return browser
 
 
@@ -426,7 +432,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     opening = Navigate(action=StepKind.NAVIGATE, url=paused.url)
     browser.record.guesses = dict(paused.guesses)
     browser.record.secret_names = list(paused.secret_names)
-    browser.record.user_step_url = paused.user_step_url
+    browser.record.user_step = paused.user_step
     navigated = await browser.driver.run_step(opening, None)
     if navigated.error:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
@@ -592,7 +598,7 @@ async def _pause(
         fields=[_kept(field, secrets) for field in page.field_values],
         guesses=record.guesses,
         secret_names=record.secret_names,
-        user_step_url=record.user_step_url,
+        user_step=record.user_step,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.
     await save_paused(conversation_id, paused)
