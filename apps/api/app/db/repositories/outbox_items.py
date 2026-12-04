@@ -424,6 +424,21 @@ class OutboxItemsRepository(UserScopedRepository[OutboxItemDocument, OutboxItemU
             limit=limit,
         )
 
+    async def list_told_facts(
+        self, user_id: str, *, since: datetime, limit: int
+    ) -> list[OutboxItemDocument]:
+        """Return the items sent since the cutoff that the Judge gave a same_fact_key, newest first."""
+        return await self._find(
+            {
+                "user_id": user_id,
+                "judgement.verdict.same_fact_key": {"$type": "string"},
+                "state": ItemState.SENT.value,
+                "updated_at": {"$gte": since},
+            },
+            sort=[("updated_at", -1)],
+            limit=limit,
+        )
+
     async def has_sent_covering(
         self, user_id: str, report: OutboxReport, *, same_fact_key: str | None
     ) -> bool:

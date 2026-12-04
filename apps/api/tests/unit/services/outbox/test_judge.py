@@ -54,6 +54,7 @@ def _context(runs: list[RunView] | None = None) -> JudgeContext:
         open_subjects=[],
         pending_asks=[],
         recent_deliveries=[],
+        told_facts=[],
         memory=[],
         calendar=None,
         attention_settings=SettingsView(

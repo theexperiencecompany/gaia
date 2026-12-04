@@ -65,6 +65,7 @@ from app.services.outbox.judge_context_models import (
     RunView,
     SettingsView,
     SubjectView,
+    ToldFactView,
     UserView,
     WaitView,
 )
@@ -319,6 +320,24 @@ def _delivery_views(sent: list[OutboxMessageDocument]) -> list[DeliveryView]:
     ]
 
 
+def _told_fact_views(told: list[OutboxItemDocument]) -> list[ToldFactView]:
+    """One view per fact key, the latest telling of each: the keys the Judge reuses for the same fact."""
+    latest: dict[str, ToldFactView] = {}
+    for item in told:
+        key = (
+            item.judgement.verdict.same_fact_key
+            if item.judgement and item.judgement.verdict
+            else None
+        )
+        if key is None or item.updated_at is None:
+            continue
+        latest.setdefault(
+            key,
+            ToldFactView(key=key, subject=item.report.subject.label, at=_as_utc(item.updated_at)),
+        )
+    return list(latest.values())
+
+
 def _wait_views(waits: list[OutboxItemDocument]) -> list[WaitView]:
     return [
         WaitView(
@@ -389,11 +408,16 @@ async def build_judge_context(
         ),
         todo_repository.find_running_tracked_for_user(user_id),
     )
-    (runs, presence, sent, waits, settings) = await asyncio.gather(
+    (runs, presence, sent, told_facts, waits, settings) = await asyncio.gather(
         _upcoming_runs(user_id, now, todos),
         read_presence(user_id),
         outbox_messages_repository.sent_since(
             user_id, now - timedelta(seconds=JUDGE_LEDGER_WINDOW_SECONDS), limit=JUDGE_LEDGER_MAX
+        ),
+        outbox_items_repository.list_told_facts(
+            user_id,
+            since=now - timedelta(seconds=JUDGE_LEDGER_WINDOW_SECONDS),
+            limit=JUDGE_LEDGER_MAX,
         ),
         outbox_items_repository.list_waits(user_id, limit=WAIT_HISTORY_N),
         attention_settings_repository.read(user_id),
@@ -421,6 +445,7 @@ async def build_judge_context(
         open_subjects=_open_subjects(unsettled, _open_todos(todos)),
         pending_asks=_pending_asks(todos),
         recent_deliveries=_delivery_views(sent),
+        told_facts=_told_fact_views(told_facts),
         memory=memories,
         calendar=calendar,
         attention_settings=_settings_view(quiet, settings),

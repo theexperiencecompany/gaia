@@ -33,7 +33,7 @@ from app.services.outbox.judge_models import (
     YesNo,
 )
 from app.services.outbox.models import UrgencyClass
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, as_utc
 
 _NOT_NEW = tuple(relevance for relevance in Relevance if relevance in NOT_WORTH_TELLING)
 _WITHIN_1H = timedelta(hours=1)
@@ -130,6 +130,17 @@ def deliver_by(deadline: Deadline, now: datetime, clock: UserClock) -> datetime 
             return None
 
 
+def _deliver_by(
+    deadline: Deadline, valid_until: datetime | None, now: datetime, clock: UserClock
+) -> datetime | None:
+    """Return the instant telling must happen by: a time the item states bounds the deadline bucket, and nothing is due before now."""
+    bucket = deliver_by(deadline, now, clock)
+    stated = as_utc(valid_until)
+    if stated is None:
+        return bucket
+    return max(min(bucket, stated) if bucket is not None else stated, now)
+
+
 def _urgency(answers: PassAnswers) -> UrgencyClass:
     if (
         answers.get(JudgeQuestion.WITHIN_MINUTES).probability(YesNo.YES)
@@ -195,11 +206,12 @@ def build_verdict(
     sensitivity = Sensitivity(answers.get(JudgeQuestion.SENSITIVITY).choice)
     free_form = answers.free_form
     deadline = Deadline(answers.get(JudgeQuestion.DEADLINE).choice)
+    valid_until = free_form.valid_until if free_form else None
     return JudgeVerdict(
         urgency=_urgency(answers),
         deadline=deadline,
-        deliver_by=deliver_by(deadline, now, clock),
-        valid_until=free_form.valid_until if free_form else None,
+        deliver_by=_deliver_by(deadline, valid_until, now, clock),
+        valid_until=valid_until,
         relevance=_relevance(answers, not_worth),
         relevance_ref=free_form.relevance_ref if free_form else None,
         same_fact_key=free_form.same_fact_key if free_form else None,

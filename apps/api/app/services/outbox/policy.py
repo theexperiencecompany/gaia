@@ -224,9 +224,10 @@ def _not_worth_telling(
         and verdict.not_worth_probability < JUDGE_ANSWER_SUPPRESS_PROBABILITY
     ):
         return None
-    # A repeat of what GAIA already said never hides an item with a deadline.
+    # A duplicate the ledger cannot confirm is not hidden when it carries a deadline: it may be the only telling.
     if (
         verdict.relevance is Relevance.DUPLICATE
+        and not told_before
         and verdict.urgency >= UrgencyClass.TIMELY
         and verdict.deadline is not Deadline.NONE
     ):

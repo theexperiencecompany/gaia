@@ -277,3 +277,37 @@ def test_a_decisions_verdict_has_a_machine_reason_and_no_free_form_facts() -> No
 
     assert verdict.reason.startswith("Decisions: worth_telling=yes")
     assert (verdict.same_fact_key, verdict.topics, verdict.valid_until) == (None, [], None)
+
+
+def _deliver_by_for(**overrides: object) -> datetime | None:
+    return build_verdict(
+        answers_from_reasoning(_reasoning(**overrides)),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=None,
+        now=NOW,
+        clock=IST,
+        offered_runs=frozenset(),
+    ).deliver_by
+
+
+def test_a_time_the_item_states_bounds_delivery_before_the_deadline_bucket_does() -> None:
+    """Regression: a same-day cutoff at 17:26 got deliver_by 22:00, the start of quiet hours."""
+    cutoff = datetime(2026, 11, 10, 11, 56, tzinfo=UTC)
+
+    assert _deliver_by_for(deadline="within_today", valid_until=cutoff) == cutoff
+
+
+def test_a_stated_time_later_than_the_bucket_leaves_the_bucket() -> None:
+    assert _deliver_by_for(
+        deadline="within_today", valid_until=datetime(2026, 11, 12, tzinfo=UTC)
+    ) == datetime(2026, 11, 10, 16, 30, tzinfo=UTC)
+
+
+def test_a_stated_time_with_no_bucket_is_the_deadline() -> None:
+    cutoff = datetime(2026, 11, 10, 11, 56, tzinfo=UTC)
+
+    assert _deliver_by_for(deadline="none", valid_until=cutoff) == cutoff
+
+
+def test_a_stated_time_already_past_is_now() -> None:
+    assert _deliver_by_for(deadline="none", valid_until=datetime(2026, 11, 9, tzinfo=UTC)) == NOW

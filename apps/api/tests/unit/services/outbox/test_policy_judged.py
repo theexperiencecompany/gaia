@@ -90,7 +90,7 @@ def test_an_answer_to_something_the_user_asked_needs_the_same_certainty() -> Non
     assert decide(asked, unsure).kind is DecisionKind.SEND_NOW
 
 
-def test_a_repeat_of_what_gaia_said_never_hides_an_item_with_a_deadline() -> None:
+def test_a_duplicate_with_a_deadline_is_told_while_the_ledger_shows_no_telling() -> None:
     repeat = {"relevance": Relevance.DUPLICATE, "not_worth_probability": 0.9}
 
     with_deadline = verdict(**repeat, urgency=UrgencyClass.TIMELY, deadline=Deadline.WITHIN_TODAY)
@@ -98,6 +98,51 @@ def test_a_repeat_of_what_gaia_said_never_hides_an_item_with_a_deadline() -> Non
 
     assert decide(notice(), with_deadline).kind is DecisionKind.SEND_NOW
     assert decide(notice(), without).kind is DecisionKind.RECORD_ONLY
+
+
+@pytest.mark.parametrize("relevance", [Relevance.ALREADY_KNOWN, Relevance.DUPLICATE])
+@pytest.mark.parametrize("urgency", [UrgencyClass.TIMELY, UrgencyClass.INTERRUPT])
+@pytest.mark.parametrize("initiative", [Initiative.SELF_INITIATED, Initiative.ASKED])
+def test_a_repeat_of_what_the_ledger_shows_told_is_recorded_whatever_its_urgency_or_deadline(
+    relevance: Relevance, urgency: UrgencyClass, initiative: Initiative
+) -> None:
+    """Regression: a same-day cutoff told once was told twice more, each judged a duplicate with a deadline."""
+    repeat = verdict(
+        relevance=relevance,
+        not_worth_probability=1.0,
+        urgency=urgency,
+        deadline=Deadline.WITHIN_TODAY,
+    )
+
+    decision = decide(notice(initiative=initiative), repeat, told_before=True)
+
+    assert (decision.kind, decision.drop_reason) == (
+        DecisionKind.RECORD_ONLY,
+        DropReason(relevance.value),
+    )
+
+
+def test_a_security_notice_judged_a_duplicate_is_told_though_the_ledger_shows_it_told() -> None:
+    repeat = verdict(
+        relevance=Relevance.DUPLICATE,
+        not_worth_probability=1.0,
+        urgency=UrgencyClass.TIMELY,
+        deadline=Deadline.WITHIN_TODAY,
+        security_notice=True,
+    )
+
+    assert decide(notice(), repeat, told_before=True).kind is DecisionKind.SEND_NOW
+
+
+def test_a_changed_fact_is_told_though_the_ledger_shows_an_earlier_telling() -> None:
+    changed = verdict(
+        relevance=Relevance.NEW,
+        urgency=UrgencyClass.TIMELY,
+        deadline=Deadline.WITHIN_TODAY,
+        corrects="the earlier cutoff time",
+    )
+
+    assert decide(notice(), changed, told_before=True).kind is DecisionKind.SEND_NOW
 
 
 def test_a_security_notice_is_never_recorded_as_not_worth_telling() -> None:

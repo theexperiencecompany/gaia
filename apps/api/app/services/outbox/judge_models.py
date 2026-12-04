@@ -122,7 +122,10 @@ class ReasoningAnswer(BaseModel):
         description="When relevance is not new: the subject or fact it relates to."
     )
     same_fact_key: str | None = Field(
-        description="A short stable key for the real-world fact, equal for the same fact from any producer."
+        description=(
+            "A short stable key for the real-world fact, equal for the same fact from any producer. "
+            "When the fact is one in state.told_facts, reuse that entry's key exactly; coin a new key only for a new fact."
+        )
     )
     corrects: str | None = Field(
         description="When this contradicts something GAIA already told the user: what it corrects."

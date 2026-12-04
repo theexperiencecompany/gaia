@@ -58,6 +58,14 @@ class DeliveryView(_View):
     summary: str
 
 
+class ToldFactView(_View):
+    """A real-world fact GAIA told the user, under the key the Judge gave it."""
+
+    key: str
+    subject: str
+    at: datetime
+
+
 class CalendarEventView(_View):
     start: str
     end: str | None
@@ -111,6 +119,7 @@ class JudgeContext(_View):
     open_subjects: list[SubjectView]
     pending_asks: list[PendingAskView]
     recent_deliveries: list[DeliveryView]
+    told_facts: list[ToldFactView]
     memory: list[str]
     calendar: list[CalendarEventView] | None
     attention_settings: SettingsView

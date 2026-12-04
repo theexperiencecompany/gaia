@@ -75,7 +75,16 @@ from app.services.email.models import EmailRejectedError
 from app.services.outbox.approvals import ApprovalAsk, ApprovalNoticeState, approval_notice
 from app.services.outbox.deliver import flush_subject
 from app.services.outbox.flush import release_on_return, sweep_lost_flushes
-from app.services.outbox.judge_models import Moment, Relevance, Sensitivity
+from app.services.outbox.judge_context import user_clock
+from app.services.outbox.judge_models import (
+    Deadline,
+    JudgePass,
+    Moment,
+    ReasoningAnswer,
+    Relevance,
+    Sensitivity,
+)
+from app.services.outbox.judge_verdict import answers_from_reasoning, build_verdict
 from app.services.outbox.models import (
     ComposeResult,
     DropReason,
@@ -1227,6 +1236,120 @@ async def test_a_daily_workflows_repeat_failure_the_judge_calls_a_duplicate_is_r
         "wf:wf-1:exec-2:w2": ItemState.DROPPED,
     }
     assert len(await tl.ledger()) == 1
+
+
+async def test_the_same_fact_reported_three_times_is_told_once(tl: OutboxTimeline) -> None:
+    """Regression: a same-day cutoff told once went out twice more, each judged a duplicate with a deadline."""
+    tl.world.app_chat("web-1")
+    key = "desk-delivery-cutoff"
+    tl.judge.verdicts["c1"] = verdict(
+        urgency=UrgencyClass.TIMELY, deadline=Deadline.WITHIN_TODAY, same_fact_key=key
+    )
+    for repeat in ("c2", "c3"):
+        tl.judge.verdicts[repeat] = verdict(
+            urgency=UrgencyClass.TIMELY,
+            deadline=Deadline.WITHIN_TODAY,
+            relevance=Relevance.DUPLICATE,
+            not_worth_probability=1.0,
+            same_fact_key=key,
+        )
+
+    for minute, report_id in ((0, "c1"), (15, "c2"), (30, "c3")):
+        report = _run(
+            report_id,
+            OutcomeState.DONE,
+            subject_id=report_id,
+            minutes=minute,
+            initiative=Initiative.ASKED,
+        )
+        await _told_at(tl, report, minute)
+
+    assert await _states(tl) == {
+        "c1": ItemState.SENT,
+        "c2": ItemState.DROPPED,
+        "c3": ItemState.DROPPED,
+    }
+    assert len(await tl.ledger()) == 1
+
+
+async def test_a_watch_that_says_nothing_new_again_is_told_once(tl: OutboxTimeline) -> None:
+    tl.world.app_chat("web-1")
+    key = "table-watch-nothing-open"
+    ends_tonight = {"urgency": UrgencyClass.TIMELY, "deadline": Deadline.BEFORE_NEXT_MORNING}
+    tl.judge.verdicts["w1"] = verdict(**ends_tonight, same_fact_key=key)
+    for repeat in ("w2", "w3"):
+        tl.judge.verdicts[repeat] = verdict(
+            **ends_tonight,
+            relevance=Relevance.DUPLICATE,
+            not_worth_probability=1.0,
+            same_fact_key=key,
+        )
+
+    for minute, report_id in ((0, "w1"), (60, "w2"), (120, "w3")):
+        watch = _run(
+            report_id,
+            OutcomeState.DONE,
+            subject_id=report_id,
+            minutes=minute,
+            initiative=Initiative.USER_SCHEDULED,
+        )
+        await _told_at(tl, watch, minute)
+
+    assert await _states(tl) == {
+        "w1": ItemState.SENT,
+        "w2": ItemState.DROPPED,
+        "w3": ItemState.DROPPED,
+    }
+    assert len(await tl.ledger()) == 1
+
+
+async def test_an_item_with_a_stated_cutoff_is_told_before_it_though_quiet_hours_start_later(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: a 17:26 cutoff was bucketed to the start of quiet hours (22:00) and waited for the 18:00 check-in."""
+    await attention_settings_repository.save(USER, AttentionSettings(max_unsolicited_per_day=1))
+    _judged_routine(tl, "run-1")
+    await _told_at(tl, _routine("run-1", "todo-1", 0), 0)
+    cutoff = T0 + timedelta(hours=8, minutes=26)
+    await tl.at(300)
+    tl.judge.verdicts["run-2"] = build_verdict(
+        answers_from_reasoning(
+            ReasoningAnswer(
+                urgency="routine",
+                deadline="within_today",
+                relevance="new",
+                sensitivity="none",
+                moment="ok",
+                authenticity="genuine",
+                worth_telling="yes",
+                within_minutes="no",
+                before_checkin="no",
+                security_notice="no",
+                wait_for_run=None,
+                reason="same-day cutoff",
+                relevance_ref=None,
+                same_fact_key="cutoff",
+                corrects=None,
+                valid_until=cutoff,
+                topics=[],
+                rules_applied=[],
+            )
+        ),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=None,
+        now=tl.clock.current,
+        clock=user_clock(AuthenticatedUser(user_id=USER)),
+        offered_runs=frozenset(),
+    )
+    await _told_at(tl, _routine("run-2", "todo-2", 300), 300)
+    assert (await _states(tl))["run-2"] is ItemState.HELD
+
+    await tl.at(495)
+    await tl.drain()
+
+    assert (await _states(tl))["run-2"] is ItemState.SENT
+    sent_at = [message.sent_at for message in await tl.ledger() if "run-2" in message.report_ids]
+    assert sent_at and all(at is not None and at <= cutoff for at in sent_at)
 
 
 async def test_b17_a_muted_workflow_that_needs_the_user_is_told(tl: OutboxTimeline) -> None:

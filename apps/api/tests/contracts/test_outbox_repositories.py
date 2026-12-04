@@ -726,3 +726,43 @@ async def test_settling_drops_the_items_that_were_not_yet_told_as_moot(repos) ->
     )
     assert (stored.state, stored.drop_reason) == (ItemState.DROPPED, DropReason.MOOT)
     assert stored.resolved_at is not None
+
+
+async def test_the_told_facts_are_the_sent_items_with_a_key_inside_the_window_for_this_user(
+    repos,
+) -> None:
+    items, _ = repos
+
+    async def sent(report_id: str, subject: str, key: str | None, user: str = USER) -> None:
+        await items.insert_if_new(_report(report_id, subject=subject), expires_at=EXPIRES)
+        await items.queue(
+            USER,
+            report_id,
+            urgency=UrgencyClass.TIMELY,
+            mode=ComposeMode.ANSWER,
+            judgement=_judgement(same_fact_key=key) if key else None,
+        )
+        await items.claim_queued_for_subject(USER, subject, f"att-{report_id}")
+        await items.begin_send(USER, f"att-{report_id}")
+        await items.finish_send(USER, f"att-{report_id}", ItemState.SENT)
+
+    await sent("keyed", "s1", "desk-cutoff")
+    await sent("unkeyed", "s2", None)
+    await items.insert_if_new(_report("queued-only", subject="s3"), expires_at=EXPIRES)
+    await items.queue(
+        USER,
+        "queued-only",
+        urgency=UrgencyClass.TIMELY,
+        mode=ComposeMode.ANSWER,
+        judgement=_judgement(same_fact_key="not-sent-yet"),
+    )
+    past = datetime.now(UTC) - timedelta(days=1)
+
+    told = await items.list_told_facts(USER, since=past, limit=10)
+    later = await items.list_told_facts(
+        USER, since=datetime.now(UTC) + timedelta(hours=1), limit=10
+    )
+    other = await items.list_told_facts("6812f0b3c9a14e2b7d5a91dd", since=past, limit=10)
+
+    assert [item.report_id for item in told] == ["keyed"]
+    assert (later, other) == ([], [])

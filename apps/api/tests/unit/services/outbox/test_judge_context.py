@@ -39,6 +39,7 @@ from app.models.task_report_models import ReportFact, TaskReport
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.outbox.judge_context import build_judge_context
+from app.services.outbox.judge_models import ItemJudgement, Sensitivity
 from app.services.outbox.models import (
     ComposeMode,
     Initiative,
@@ -96,6 +97,19 @@ def _item(
     )
 
 
+def _told(report_id: str, *, key: str, label: str, minutes_ago: int) -> OutboxItemDocument:
+    return _item(
+        report_id,
+        age_seconds=3600,
+        label=label,
+        state=ItemState.SENT,
+        updated_at=NOW - timedelta(minutes=minutes_ago),
+        judgement=ItemJudgement(
+            verdict=verdict(same_fact_key=key), raised_interrupt=False, sensitivity=Sensitivity.NONE
+        ),
+    )
+
+
 class _Sources:
     """Every read the builder makes, stubbed; a test changes only what it is about."""
 
@@ -110,6 +124,7 @@ class _Sources:
         self.waits: list[OutboxItemDocument] = []
         self.settled_for_owner: list[OutboxItemDocument] = []
         self.sent: list[OutboxMessageDocument] = []
+        self.told: list[OutboxItemDocument] = []
         self.todos: list[TodoDocument] = []
         self.workflows: list[Any] = []
         self.presence: dict[str, Any] = {"captured_at": 0, "last_seen": {}}
@@ -177,6 +192,12 @@ def _world() -> Iterator[_Sources]:
             patch(
                 f"{MODULE}.outbox_messages_repository.sent_since",
                 AsyncMock(side_effect=lambda *a, **k: s.sent),
+            )
+        )
+        enter(
+            patch(
+                f"{MODULE}.outbox_items_repository.list_told_facts",
+                AsyncMock(side_effect=lambda *a, **k: s.told),
             )
         )
         enter(
@@ -464,6 +485,30 @@ async def test_what_gaia_told_the_user_in_the_last_day_is_the_ledger() -> None:
             "channel": "chat_app",
             "summary": "Your flight dropped to 210.",
         }
+    ]
+
+
+async def test_the_keys_of_facts_already_told_are_shown_once_each_with_the_latest_telling() -> None:
+    """Regression: the Judge saw no earlier keys, so each repeat of one fact got a new key and was never recognised."""
+    with _world() as world:
+        world.told = [
+            _told("t2", key="desk-cutoff", label="Desk", minutes_ago=5),
+            _told("t1", key="desk-cutoff", label="Desk first", minutes_ago=30),
+            _told("t3", key="flight-drop", label="Flight", minutes_ago=60),
+        ]
+        state = await _build()
+
+    assert state["told_facts"] == [
+        {
+            "key": "desk-cutoff",
+            "subject": "Desk",
+            "at": (NOW - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+        },
+        {
+            "key": "flight-drop",
+            "subject": "Flight",
+            "at": (NOW - timedelta(minutes=60)).isoformat().replace("+00:00", "Z"),
+        },
     ]
 
 
