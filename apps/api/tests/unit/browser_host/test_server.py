@@ -23,7 +23,11 @@ from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTi
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
 from app.browser_host.wire import HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
-from app.constants.browser import BrowserEngine, HostAdmissionRefusal
+from app.constants.browser import (
+    BROWSER_SESSION_LEASE_MAX_SECONDS,
+    BrowserEngine,
+    HostAdmissionRefusal,
+)
 from shared.py.wide_events import log
 
 pytestmark = pytest.mark.unit
@@ -164,10 +168,10 @@ def test_info_returns_the_page(client: TestClient, host: _HostStub) -> None:
 
 def test_a_renewed_lease_is_acknowledged(client: TestClient, host: _HostStub) -> None:
     with patch("shared.py.wide_events._loguru") as loguru:
-        resp = client.post("/sessions/abc/lease")
+        resp = client.post("/sessions/abc/lease", json={"seconds": 1890})
 
     assert resp.status_code == 204
-    host.renew_lease.assert_called_once_with("abc")
+    host.renew_lease.assert_called_once_with("abc", 1890.0)
     assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "lease"}
 
 
@@ -221,7 +225,7 @@ def test_every_route_answers_a_failure_from_one_table(
 def test_a_lease_for_a_gone_session_is_a_404(client: TestClient, host: _HostStub) -> None:
     host.renew_lease.side_effect = SessionNotFoundError("gone")
 
-    assert client.post("/sessions/gone/lease").status_code == 404
+    assert client.post("/sessions/gone/lease", json={"seconds": 90}).status_code == 404
 
 
 def test_healthz_is_503_when_the_engine_does_not_answer(
@@ -477,3 +481,13 @@ def test_whether_the_host_failed_is_the_hosts_own_word(host: _HostStub) -> None:
     assert server_mod.host_failed() is False
     host.failed = True
     assert server_mod.host_failed() is True
+
+
+@pytest.mark.parametrize("seconds", [0, BROWSER_SESSION_LEASE_MAX_SECONDS + 1])
+def test_a_lease_outside_what_a_record_can_promise_is_refused(
+    client: TestClient, host: _HostStub, seconds: float
+) -> None:
+    resp = client.post("/sessions/abc/lease", json={"seconds": seconds})
+
+    assert resp.status_code == 422
+    host.renew_lease.assert_not_called()

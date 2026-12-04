@@ -30,6 +30,7 @@ from redis.exceptions import RedisError
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
 from app.constants.browser import (
     BROWSER_AGENT_NAME,
+    BROWSER_DEADLINE_CHECK_SECONDS,
     BROWSER_MAX_LIVE_PER_USER,
     BROWSER_OPENING_LEASE_SECONDS,
     BROWSER_OPENING_MAX_HOLD_SECONDS,
@@ -39,7 +40,6 @@ from app.constants.browser import (
     BROWSER_RESUMED,
     BROWSER_RESUMED_NOTHING_FILLED,
     BROWSER_RESUMED_PASSWORDS,
-    BROWSER_SESSION_LEASE_RENEW_SECONDS,
     OPENING_BUSY,
     SECRETS_NOT_HELD,
     SECRETS_UNKNOWN,
@@ -48,6 +48,7 @@ from app.constants.browser import (
     USER_ONLY_WAITS,
     BrowserEnd,
     BrowserSessionStatus,
+    EngineFailure,
     HandoffDecision,
     HandoffStatus,
     StepOutcome,
@@ -64,7 +65,6 @@ from app.services.browser.ending import Ending, finish
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserRecordStale,
-    BrowserSessionGone,
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
@@ -199,7 +199,7 @@ class LiveBrowser:
         """Save what the browser has shown and restart its idle window: the executor is using it again."""
         self.record.awaiting_user = False
         self.record.secret_names = sorted({*self.record.secret_names, *self.secrets.names})
-        await save_record(self.owner.conversation_id, self.record)
+        await _save(self.owner.conversation_id, self.record)
 
     @asynccontextmanager
     async def in_use(self) -> AsyncIterator[LiveBrowser]:
@@ -401,7 +401,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
             opened_at=time.time(),
         )
         try:
-            await save_record(owner.conversation_id, record)
+            await _save(owner.conversation_id, record)
             return await _connect(owner, record, secrets)
         except BaseException:
             await _release_unshown(owner.conversation_id, host, owner.user_id)
@@ -489,7 +489,7 @@ async def update_record(
         target = live.record if live is not None and _in_sync(live, record) else record
         result = change(target)
         try:
-            await save_record(conversation_id, target)
+            await _save(conversation_id, target)
         except BrowserRecordStale:
             continue
         return result
@@ -577,24 +577,35 @@ def _mark_awaiting(record: BrowserRecord, waiting: bool) -> BrowserRecord:
     return record
 
 
+async def _save(conversation_id: str, record: BrowserRecord) -> None:
+    """Write the record and hold its host context exactly as long as it lives.
+
+    The write, by whichever process makes it, is the one owner of how long the browser
+    lives: a process that goes away (a deploy, a crash) leaves a context its host holds
+    as long as the record still promises.
+    """
+    lifetime = await save_record(conversation_id, record)
+    await host_client.renew_session_lease(record.host.session_id, record.host.host_url, lifetime)
+
+
 async def _hold(browser: LiveBrowser) -> None:
-    """Renew the host lease while the browser's record lives; release it once its deadline passes."""
+    """Release the browser this process holds once its deadline passes, or once its host lost it."""
     while _LIVE.get(browser.owner.conversation_id) is browser:
-        await asyncio.sleep(BROWSER_SESSION_LEASE_RENEW_SECONDS)
+        await asyncio.sleep(BROWSER_DEADLINE_CHECK_SECONDS)
         try:
             if not await _hold_beat(browser):
                 return
         except (RedisError, BrowserUnavailableError) as exc:
-            # The next beat, well inside the lease, tries again.
+            # The next check tries again.
             log.warning(
-                f"{LogTag.BROWSER} Live browser lease beat failed",
+                f"{LogTag.BROWSER} Live browser check failed",
                 error_type=type(exc).__name__,
-                browser={"session_id": browser.host.session_id, "operation": "browser_lease"},
+                browser={"session_id": browser.host.session_id, "operation": "browser_check"},
             )
 
 
 async def _hold_beat(browser: LiveBrowser) -> bool:
-    """Renew the browser's lease once; False once it is released, here or elsewhere."""
+    """Check the browser once; False once it is released, here or elsewhere."""
     conversation_id = browser.owner.conversation_id
     record = await load_record(conversation_id)
     if record is None or record.host.session_id != browser.host.session_id:
@@ -611,12 +622,11 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
         else:
             await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
         return False
-    try:
-        await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
-    except BrowserSessionGone:
+    # A host that does not answer now may next time; only one that lost the session ends it.
+    if await engine_failure(record.host) is EngineFailure.SESSION_GONE:
         log.warning(
             f"{LogTag.BROWSER} Live browser gone from its host",
-            browser={"session_id": browser.host.session_id, "operation": "browser_lease"},
+            browser={"session_id": browser.host.session_id, "operation": "browser_check"},
         )
         await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
         return False

@@ -170,6 +170,7 @@ from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services import analytics_service, conversation_service, conversation_stop_service
+from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
@@ -2035,7 +2036,7 @@ async def test_a_comms_run_on_the_step_emits_run_started_once_attributed_to_the_
 
 @pytest.mark.service
 async def test_a_handoff_decided_by_its_button_continues_the_conversation(
-    rig_for: RigFactory,
+    rig_for: RigFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = gated("Signing in now", "Continuing, and skipping the upvote")
     rig = await rig_for(model)
@@ -2065,6 +2066,8 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
         ),
     )
     await save_record(rig.conversation_id, waiting)
+    # The settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     decided = await decide_handoff_by_button(
         "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )

@@ -38,6 +38,7 @@ from shared.py.conversation_wire import ToolDataEntry
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import (
     FakeDriver,
+    FakeHostClient,
     browser_owner,
     element,
     live_browser,
@@ -88,6 +89,8 @@ def service(
     seen.browser.snapshotted = True
     # Open in this process, as open_browser leaves it: each call saves it afterwards.
     monkeypatch.setattr(live, "_LIVE", {seen.browser.owner.conversation_id: seen.browser})
+    # Each save holds the host context as long as the record lives; no host is reached here.
+    monkeypatch.setattr(live, "host_client", FakeHostClient())
 
     def mine(browser: LiveBrowser) -> None:
         assert browser is seen.browser

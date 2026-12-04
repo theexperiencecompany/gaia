@@ -11,7 +11,7 @@ import pytest
 from app.browser_host.wire import CreatedSession, SessionInfo
 from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
-from app.services.browser import session as session_mod
+from app.services.browser import live as live_mod, session as session_mod
 from app.services.browser.driver.page import (
     ActionOutcome,
     BlockingField,
@@ -58,7 +58,8 @@ class FakeHostClient:
         self.created: list[tuple[StorageState | None, str]] = []
         self.deleted: list[tuple[str, str]] = []
         self.reads: list[tuple[str, str]] = []
-        self.renewals: list[tuple[str, str]] = []
+        #: Each lease asked of the host: the session and how many seconds it holds.
+        self.renewals: list[tuple[str, float]] = []
         self.probes: list[tuple[str, str, float]] = []
 
     def _alive(self, session_id: str, host_url: str) -> None:
@@ -94,8 +95,8 @@ class FakeHostClient:
         self._alive(session_id, host_url)
         return self._state(session_id)
 
-    async def renew_session_lease(self, session_id: str, host_url: str) -> None:
-        self.renewals.append((session_id, host_url))
+    async def renew_session_lease(self, session_id: str, host_url: str, seconds: float) -> None:
+        self.renewals.append((session_id, seconds))
         if self.renew_errors:
             raise self.renew_errors.pop(0)
         self._alive(session_id, host_url)
@@ -115,6 +116,14 @@ def host_client(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     """Put a FakeHostClient where the session lifecycle reaches the browser host."""
     fake = FakeHostClient()
     monkeypatch.setattr(session_mod, "host_client", fake)
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
+    """Answer the lease every record write holds its host context for: no test here reaches a real host."""
+    fake = FakeHostClient()
+    monkeypatch.setattr(live_mod, "host_client", fake)
     return fake
 
 

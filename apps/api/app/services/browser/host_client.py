@@ -2,8 +2,8 @@
 
 The host owns the engine and enforces admission; this client just speaks to it.
 create_session returns the two websocket URLs the runner hands to browser-use,
-cdp_ws and live_ws for the live-view proxy, and renew_session_lease keeps the
-session alive while its run is. Every call sends its own deadline, so the host
+cdp_ws and live_ws for the live-view proxy, and renew_session_lease holds the
+session as long as the record it backs lives. Every call sends its own deadline, so the host
 finishes or gives up inside it. A host at capacity raises BrowserConcurrencyLimit;
 a session the host no longer holds raises BrowserSessionGone; any other failure
 raises BrowserUnavailableError, so the browser tool degrades to a clean "not
@@ -20,6 +20,7 @@ from playwright.sync_api import StorageState
 from app.browser_host.wire import (
     CreatedSession,
     CreateSessionRequest,
+    LeaseRequest,
     SessionInfo,
     StorageStateResponse,
 )
@@ -44,7 +45,7 @@ async def _request(
     host_url: str,
     *,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
-    body: CreateSessionRequest | None = None,
+    body: CreateSessionRequest | LeaseRequest | None = None,
 ) -> httpx.Response:
     """Make one keyed request to the host, carrying the deadline the host must answer inside."""
     headers = {BROWSER_HOST_DEADLINE_HEADER: str(timeout)}
@@ -74,7 +75,7 @@ async def _request(
 async def create_session(storage_state: StorageState | None, host_url: str) -> CreatedSession:
     """Create an isolated browser session, seeding storage_state when given.
 
-    The session lives on a lease: call renew_session_lease while the run is alive.
+    The session lives on a lease: each write of its record renews it for the record's lifetime.
     """
     response = await _request(
         HTTPMethod.POST,
@@ -98,13 +99,14 @@ async def read_storage_state(session_id: str, host_url: str) -> StorageState:
     return StorageStateResponse.model_validate(response.json()).storage_state
 
 
-async def renew_session_lease(session_id: str, host_url: str) -> None:
-    """Renew the lease the run holds on its session; the host disposes one left unrenewed.
-
-    Call every BROWSER_SESSION_LEASE_RENEW_SECONDS for as long as the job is alive,
-    paused for the user or the agent included. Raises BrowserSessionGone once it has ended.
-    """
-    await _request(HTTPMethod.POST, f"/sessions/{session_id}/lease", host_url)
+async def renew_session_lease(session_id: str, host_url: str, seconds: float) -> None:
+    """Hold the session for seconds from now; the host disposes it once that runs out. Raises BrowserSessionGone once it has ended."""
+    await _request(
+        HTTPMethod.POST,
+        f"/sessions/{session_id}/lease",
+        host_url,
+        body=LeaseRequest(seconds=seconds),
+    )
 
 
 async def get_session(

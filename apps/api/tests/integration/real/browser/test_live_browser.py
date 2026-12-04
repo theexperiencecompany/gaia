@@ -10,6 +10,7 @@ user, and no key, control or allowance reaches a final step without the user.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -21,6 +22,7 @@ from app.constants.browser import (
     BROWSER_END_SUMMARY,
     BROWSER_PAUSED_PREFIX,
     BROWSER_RECORD_PREFIX,
+    BROWSER_SESSION_LEASE_SECONDS,
     PAGE_STATE_REVISITS,
     BrowserEnd,
 )
@@ -374,4 +376,39 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
     paused = await stack.redis.get(f"{BROWSER_PAUSED_PREFIX}{reply.conversation_id}")
     assert paused is not None and "Full name" in paused and given not in paused
+    assert stack.models.errors == []
+
+
+async def test_a_browser_waiting_on_the_user_outlives_the_process_that_opened_it(
+    stack: BrowserStack,
+) -> None:
+    """A deploy restarts the API: the host lease no process renewed lapsed in 90 s, though the record promised the whole wait."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    apply = stack.site.url("/apply")
+    question = "Which city should go on the application?"
+    ask = ExecutorCall(
+        "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
+    )
+    opened = _marker()
+    stack.models.script_executor(
+        opened,
+        [ExecutorCall("browser_open", {"task": "Apply for the role", "url": apply}), ask, question],
+    )
+    reply = await stack.say(user, _ask("Apply for the engineer role", apply, opened))
+    await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    await stack.restart_api()
+    # Past the lease the host gives a session nobody renews.
+    await asyncio.sleep(BROWSER_SESSION_LEASE_SECONDS + 20)
+    answered = _marker()
+    stack.models.script_executor(answered, [ExecutorCall("browser_snapshot", {}), "Pune is in."])
+    await stack.say(user, f"Pune [[tool:browser_snapshot {{}}]] {answered}")
+    await wait_for(dm, re.escape("Pune is in."), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    [snapshot] = stack.models.executor_results[answered][:1]
+    assert "<page>" in snapshot and "/apply" in snapshot, snapshot
+    assert await load_record(reply.conversation_id) is not None
     assert stack.models.errors == []

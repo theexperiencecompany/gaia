@@ -118,11 +118,12 @@ class BrowserLoginSource(StrEnum):
     IMPORT = "import"
 
 
-# A host session lives on a lease its live browser renews while its record lives, paused
-# or not; one it stops renewing (its process died) is disposed when the lease runs out.
+# A host session lives on a lease as long as its record: every write of the record holds the
+# context for the record's own lifetime, whichever process writes it. This is the lease a new
+# session starts on, until its record's first write.
 BROWSER_SESSION_LEASE_SECONDS = 90.0
-# Three renewals per lease, so one slow or lost renewal never costs a live run its browser.
-BROWSER_SESSION_LEASE_RENEW_SECONDS = BROWSER_SESSION_LEASE_SECONDS / 3
+# How often the process holding a browser checks its deadline and whether its context lives.
+BROWSER_DEADLINE_CHECK_SECONDS = 30.0
 
 
 #: Where the browser routers sit under API_V1_PREFIX. The routers spell it as a literal, the
@@ -455,9 +456,11 @@ BROWSER_OPENING_LEASE_SECONDS = 30
 BROWSER_OPENING_RENEW_SECONDS = 10
 BROWSER_OPENING_WAIT_SECONDS = 60
 BROWSER_OPENING_MAX_HOLD_SECONDS = 120
-#: A record outlives its deadline by this much, so its holder (checking once a lease
-#: renewal) always finds it past due and releases it instead of finding it gone.
-BROWSER_RELEASE_GRACE_SECONDS = int(3 * BROWSER_SESSION_LEASE_RENEW_SECONDS)
+#: A record outlives its deadline by this much, so its holder (checking every
+#: BROWSER_DEADLINE_CHECK_SECONDS) always finds it past due and releases it instead of finding it gone.
+BROWSER_RELEASE_GRACE_SECONDS = int(3 * BROWSER_DEADLINE_CHECK_SECONDS)
+#: The longest lease a host grants: the longest a record lives, waiting on the user.
+BROWSER_SESSION_LEASE_MAX_SECONDS = BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS
 #: The origin of the notice that says a browser closed while no run was reporting.
 BROWSER_NOTICE_ORIGIN = "browser"
 #: Redis key of a conversation's live browser record.

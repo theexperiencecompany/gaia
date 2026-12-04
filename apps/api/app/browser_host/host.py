@@ -2,7 +2,7 @@
 
 One engine (Obscura or Chromium) takes new sessions. Each session is an isolated
 browser context on its own CDP connection, with a host-owned page session on its
-page for control work. A session lives on a lease its run renews; one whose lease
+page for control work. A session lives on a lease its record's writes renew; one whose lease
 runs out, whose connection drops or whose engine fails is gone from the registry
 and says so to every caller. An engine grown past BROWSER_ENGINE_RECYCLE_MB is
 replaced: a fresh one takes new sessions while the old one drains, and is
@@ -249,7 +249,7 @@ class BrowserHost:
             if mux is not None:
                 await mux.close()
             raise
-        self._arm_lease(session)
+        self._arm_lease(session, BROWSER_SESSION_LEASE_SECONDS)
         session.connection_watch = asyncio.create_task(self._watch_connection(session))
         self.sample_resources(session.session_id)
         log.set(browser={"session_id": session.session_id, "operation": "create"})
@@ -313,9 +313,9 @@ class BrowserHost:
         """Return the open context's storage_state now, leaving it open."""
         return await self._dump(self._get(session_id))
 
-    def renew_lease(self, session_id: str) -> None:
-        """Extend the session's lease: its run is still alive."""
-        self._arm_lease(self._get(session_id))
+    def renew_lease(self, session_id: str, seconds: float) -> None:
+        """Hold the session for seconds from now: the lifetime of the record it backs."""
+        self._arm_lease(self._get(session_id), seconds)
 
     def get(self, session_id: str) -> HostSession | None:
         """Return the live session, or None if unknown or gone."""
@@ -418,11 +418,9 @@ class BrowserHost:
             session.mux, session.context_id, (session.target_id, session.page_session)
         )
 
-    def _arm_lease(self, session: HostSession) -> None:
+    def _arm_lease(self, session: HostSession, seconds: float) -> None:
         self._cancel_lease(session)
-        session.lease = asyncio.get_running_loop().call_later(
-            BROWSER_SESSION_LEASE_SECONDS, self._lease_expired, session
-        )
+        session.lease = asyncio.get_running_loop().call_later(seconds, self._lease_expired, session)
 
     def _cancel_lease(self, session: HostSession) -> None:
         if session.lease is not None:

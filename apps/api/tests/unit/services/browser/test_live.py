@@ -15,7 +15,9 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.constants.browser import (
     BROWSER_AGENT_NAME,
+    BROWSER_AWAIT_USER_SECONDS,
     BROWSER_END_SUMMARY,
+    BROWSER_IDLE_SECONDS,
     BROWSER_OPENING_LEASE_SECONDS,
     BROWSER_OPENING_MAX_HOLD_SECONDS,
     BROWSER_OPENING_PREFIX,
@@ -23,6 +25,7 @@ from app.constants.browser import (
     BROWSER_OPENING_WAIT_SECONDS,
     BROWSER_PAUSED_PREFIX,
     BROWSER_PAUSED_SECONDS,
+    BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_RESUMED,
     OPENING_BUSY,
     TOO_MANY_BROWSERS,
@@ -662,26 +665,24 @@ async def test_an_update_that_lost_a_race_is_reapplied_to_the_newer_record(
     assert stored is not None and (stored.steps, stored.actions) == (7, 1)
 
 
-# --- the lease renewer --------------------------------------------------------------
+# --- the holder's checks -------------------------------------------------------------
 
 
-class _Renewals(FakeHostClient):
-    """The host's lease endpoint; the record's deadline passes once expire_after renewals landed."""
+class _Renewals:
+    """The holding process's deadline checks; the record's deadline passes once expire_after checks ran."""
 
     def __init__(self, redis: fakeredis.aioredis.FakeRedis) -> None:
-        super().__init__()
         self.redis = redis
         self.expire_after: int | None = None
+        self.beats = 0
 
-    async def renew_session_lease(self, session_id: str, host_url: str) -> None:
-        try:
-            await super().renew_session_lease(session_id, host_url)
-        finally:
-            if len(self.renewals) == self.expire_after:
-                stored = await load_record("c1")
-                assert stored is not None
-                stored.deadline = time.time() - 1
-                await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
+    async def expire_when_due(self) -> None:
+        self.beats += 1
+        if self.beats == self.expire_after:
+            stored = await load_record("c1")
+            assert stored is not None
+            stored.deadline = time.time() - 1
+            await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
 
 
 _KEY = "browser:live:c1"
@@ -692,19 +693,26 @@ def renewer(
     host: _Host, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> _Renewals:
     fake = _Renewals(fake_redis)
-    monkeypatch.setattr(live, "host_client", fake)
-    monkeypatch.setattr(live, "BROWSER_SESSION_LEASE_RENEW_SECONDS", 0)
+    beat = live._hold_beat
+
+    async def counted(browser: LiveBrowser) -> bool:
+        held = await beat(browser)
+        await fake.expire_when_due()
+        return held
+
+    monkeypatch.setattr(live, "_hold_beat", counted)
+    monkeypatch.setattr(live, "BROWSER_DEADLINE_CHECK_SECONDS", 0)
     return fake
 
 
-async def test_the_lease_is_renewed_until_the_deadline_then_released_with_a_notice(
+async def test_the_holder_checks_until_the_deadline_then_releases_with_a_notice(
     host: _Host, renewer: _Renewals, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """S9: the idle release closed the browser and showed no card, so the chat's card said Working forever."""
     browser = await _open()
     renewer.expire_after = 2
     await live._hold(browser)
-    assert renewer.renewals == [("s1", "http://host"), ("s1", "http://host")]
+    assert renewer.beats == 3
     assert [released[:2] for released in host.released] == [("s1", _USER)]
     assert host.drivers[0].disconnected
     [shown] = host.shown
@@ -724,7 +732,7 @@ async def test_a_browser_released_elsewhere_is_only_forgotten_here(
     await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("elsewhere"))
     live._LIVE["c1"] = browser
     await live._hold(browser)
-    assert renewer.renewals == []
+    assert renewer.beats == 1
     assert len(host.released) == 1
     assert live._LIVE == {}
 
@@ -733,7 +741,7 @@ async def test_a_context_gone_from_its_host_is_released_with_a_failed_card(
     host: _Host, renewer: _Renewals
 ) -> None:
     browser = await _open()
-    renewer.gone.add("s1")
+    host.failure = EngineFailure.SESSION_GONE
     await live._hold(browser)
     assert await load_record("c1") is None
     assert host.drivers[0].disconnected
@@ -744,24 +752,24 @@ async def test_a_context_gone_from_its_host_is_released_with_a_failed_card(
     assert isinstance(event, BrowserTaskFinished) and event.reason == "host_gone"
 
 
-async def test_a_failed_renewal_is_tried_again_at_the_next_beat(
-    host: _Host, renewer: _Renewals, monkeypatch: pytest.MonkeyPatch
+async def test_a_host_that_does_not_answer_is_checked_again_never_taken_for_gone(
+    host: _Host, renewer: _Renewals
 ) -> None:
     browser = await _open()
-    renewer.renew_errors.append(BrowserUnavailableError("host busy"))
+    host.failure = EngineFailure.UNRESPONSIVE
     renewer.expire_after = 2
     await live._hold(browser)
-    assert len(renewer.renewals) == 2
-    assert len(host.released) == 1
+    assert renewer.beats == 3
+    assert host.ends == [BrowserEnd.IDLE]
 
 
-async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
+async def test_a_browser_this_process_no_longer_holds_is_not_checked(
     host: _Host, renewer: _Renewals
 ) -> None:
     browser = await _open()
     live._LIVE.clear()
     await live._hold(browser)
-    assert renewer.renewals == []
+    assert renewer.beats == 0
     assert host.released == []
 
 
@@ -1213,7 +1221,7 @@ async def test_a_redis_error_in_a_lease_beat_is_tried_again_at_the_next(
     monkeypatch.setattr(live, "load_record", flaky)
     renewer.expire_after = 1
     await live._hold(browser)
-    assert len(renewer.renewals) == 1
+    assert renewer.beats == 2
     assert [released[0] for released in host.released] == ["s1"]
 
 
@@ -1300,7 +1308,7 @@ async def test_the_lease_a_new_browser_spawns_holds_that_browser(
     renewer.expire_after = 1
     [(_, lease)] = host.leases
     await lease
-    assert renewer.renewals == [("s1", "http://host")]
+    assert renewer.beats == 2
     assert await load_record("c1") is None
     assert browser.driver is host.drivers[0] and host.drivers[0].disconnected
 
@@ -1538,7 +1546,7 @@ async def test_a_beat_past_the_deadline_releases_the_browser_and_reports_it_is_d
     stored.deadline = time.time() - 1
     await fake_redis.set(_KEY, stored.model_dump_json(), keepttl=True)
     assert await live._hold_beat(browser) is False
-    assert renewer.renewals == []
+    assert host.probed == []
 
 
 async def test_a_beat_at_the_exact_deadline_releases_the_browser(
@@ -1549,7 +1557,7 @@ async def test_a_beat_at_the_exact_deadline_releases_the_browser(
     assert stored is not None
     monkeypatch.setattr(live, "time", SimpleNamespace(time=lambda: stored.deadline))
     assert await live._hold_beat(browser) is False
-    assert renewer.renewals == []
+    assert host.probed == []
     assert await load_record("c1") is None
 
 
@@ -1557,15 +1565,16 @@ async def test_a_beat_for_a_context_gone_from_its_host_reports_it_is_done(
     host: _Host, renewer: _Renewals
 ) -> None:
     browser = await _open()
-    renewer.gone.add("s1")
+    host.failure = EngineFailure.SESSION_GONE
     assert await live._hold_beat(browser) is False
 
 
-async def test_a_beat_that_renewed_the_lease_reports_the_browser_still_held(
+async def test_a_beat_for_a_context_its_host_still_serves_reports_the_browser_still_held(
     host: _Host, renewer: _Renewals
 ) -> None:
     browser = await _open()
     assert await live._hold_beat(browser) is True
+    assert host.probed == ["s1"]
 
 
 async def test_a_pause_whose_page_cannot_be_read_releases_the_browser_as_gone_from_its_host(
@@ -1625,3 +1634,15 @@ async def test_a_tool_call_records_the_task_whose_run_drives_the_browser(
         pass
     saved = await load_record("c1")
     assert saved is not None and saved.task_id is None
+
+
+async def test_every_write_holds_the_host_context_as_long_as_the_record_lives(
+    host: _Host, leases: FakeHostClient
+) -> None:
+    """A deploy left a waiting browser's context on a 90 s lease nobody renewed, though its record promised 30 minutes."""
+    await _open()
+    await update_record("c1", _waiting)
+    assert leases.renewals == [
+        ("s1", BROWSER_IDLE_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
+        ("s1", BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
+    ]

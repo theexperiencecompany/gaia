@@ -197,7 +197,7 @@ async def test_an_unknown_session_is_not_found_everywhere() -> None:
     with pytest.raises(SessionNotFoundError):
         await host.session_info("ghost")
     with pytest.raises(SessionNotFoundError):
-        host.renew_lease("ghost")
+        host.renew_lease("ghost", BROWSER_SESSION_LEASE_SECONDS)
 
 
 # --- how a session ends: lease, connection, create failure ---
@@ -223,15 +223,13 @@ async def test_a_renewed_lease_replaces_the_one_it_renews(engine: FakeEngine) ->
     session = await host.create_context(None)
     first = cast(asyncio.TimerHandle, session.lease)
 
-    host.renew_lease(session.session_id)
+    host.renew_lease(session.session_id, 1890.0)
 
     renewed = cast(asyncio.TimerHandle, session.lease)
     assert first.cancelled()
     assert not renewed.cancelled()
-    assert renewed.when() >= first.when()
-    assert renewed.when() - asyncio.get_running_loop().time() == pytest.approx(
-        BROWSER_SESSION_LEASE_SECONDS, abs=1.0
-    )
+    # As long as the record it backs: the lease no longer depends on a process renewing it.
+    assert renewed.when() - asyncio.get_running_loop().time() == pytest.approx(1890.0, abs=1.0)
 
 
 @pytest.mark.unit

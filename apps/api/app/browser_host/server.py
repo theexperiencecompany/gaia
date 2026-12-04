@@ -4,7 +4,7 @@ Endpoints (all internal; the port is never published):
   * POST   /sessions                      create an isolated context (429 at capacity)
   * DELETE /sessions/{id}                 dispose it, returning its storage_state
   * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
-  * POST   /sessions/{id}/lease           renew the lease its run holds on it
+  * POST   /sessions/{id}/lease           hold it {seconds} from now, its record's lifetime
   * GET    /sessions/{id}                 liveness + current page url/title
   * GET    /healthz                       CDP responsiveness (503 when wedged)
   * WS     /cdp/{id}                      the per-session CDP filtering proxy
@@ -43,6 +43,7 @@ from app.browser_host.wire import (
     CreatedSession,
     CreateSessionRequest,
     HealthResponse,
+    LeaseRequest,
     SessionInfo,
     StorageStateResponse,
 )
@@ -249,11 +250,11 @@ async def read_storage_state(request: Request, session_id: str) -> StorageStateR
 
 
 @app.post("/sessions/{session_id}/lease", status_code=204)
-async def renew_session_lease(request: Request, session_id: str) -> None:
-    """Renew the lease the session's run holds; a session whose run stops renewing is disposed."""
+async def renew_session_lease(request: Request, session_id: str, payload: LeaseRequest) -> None:
+    """Hold the session as long as the payload says; one nothing holds again is disposed when it runs out."""
     _require_host_key(request)
     log.set(browser={"session_id": session_id, "operation": "lease"})
-    _host.renew_lease(session_id)
+    _host.renew_lease(session_id, payload.seconds)
 
 
 @app.get("/sessions/{session_id}")

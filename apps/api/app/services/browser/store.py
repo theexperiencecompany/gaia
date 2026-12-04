@@ -172,10 +172,11 @@ def _user_key(user_id: str) -> str:
     return f"{BROWSER_USER_PREFIX}{user_id}"
 
 
-async def save_record(conversation_id: str, record: BrowserRecord) -> None:
-    """Write record as the next generation and restart its window; raise BrowserRecordStale when another write came first.
+async def save_record(conversation_id: str, record: BrowserRecord) -> int:
+    """Write record as the next generation and restart its window; return the seconds it lives.
 
-    The record becomes the one written: its generation and deadline move on.
+    The record becomes the one written: its generation and deadline move on. Raises
+    BrowserRecordStale when another write came first.
     """
     key = _key(conversation_id)
     window = record.window_seconds()
@@ -206,6 +207,7 @@ async def save_record(conversation_id: str, record: BrowserRecord) -> None:
         except WatchError as raced:
             raise BrowserRecordStale(conversation_id) from raced
     record.generation, record.deadline = written.generation, written.deadline
+    return ttl
 
 
 async def load_record(conversation_id: str) -> BrowserRecord | None:
