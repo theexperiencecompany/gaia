@@ -7,8 +7,8 @@ from langchain_core.runnables import Runnable, RunnableBinding, RunnableSequence
 from langchain_openai import ChatOpenAI
 from langchain_openrouter import ChatOpenRouter
 
-from app.agents.llm.dev_lane import routes_by_session
-from app.constants.llm import OPENAI_PROMPT_CACHE_KEY_MAX_CHARS, OPENCODE_SESSION_HEADER
+from app.agents.llm.dev_lane import session_headers
+from app.constants.llm import OPENAI_PROMPT_CACHE_KEY_MAX_CHARS
 
 #: How many wrapper hops to follow looking for the underlying client. Two is
 #: what production builds (sequence -> binding -> model); the margin absorbs a
@@ -59,12 +59,6 @@ def is_openai_wire(runnable: Runnable) -> bool:
     return _is_default_or_host(base, "api.openai.com")
 
 
-def _is_opencode_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenCode's gateway, which routes a request only by its session header."""
-    client = wire_client(runnable)
-    return isinstance(client, ChatOpenAI) and routes_by_session(client.openai_api_base)
-
-
 def _fit_openai_cache_key(key: str) -> str:
     """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
 
@@ -88,6 +82,7 @@ def bind_sticky_session(runnable: Runnable, key: str | None) -> Runnable:
         return runnable.bind(session_id=key)
     if is_openai_wire(runnable):
         return runnable.bind(prompt_cache_key=_fit_openai_cache_key(key))
-    if _is_opencode_wire(runnable):
-        return runnable.bind(extra_headers={OPENCODE_SESSION_HEADER: key})
+    client = wire_client(runnable)
+    if isinstance(client, ChatOpenAI) and (headers := session_headers(client.openai_api_base, key)):
+        return runnable.bind(extra_headers=headers)
     return runnable

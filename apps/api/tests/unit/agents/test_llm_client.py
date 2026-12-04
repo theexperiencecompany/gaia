@@ -4757,15 +4757,6 @@ class TestBindStickySession:
 
         assert wire_module.bind_sticky_session(node, "conv-1") is node
 
-    def test_only_opencodes_own_gateway_reads_as_opencode_wire(self) -> None:
-        gateway = ChatOpenAI(
-            model="m", api_key=SecretStr("k"), base_url=f"https://{OPENCODE_HOST}/zen/v1"
-        )
-        other = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
-
-        assert wire_module._is_opencode_wire(gateway.bind_tools([])) is True
-        assert wire_module._is_opencode_wire(other.bind_tools([])) is False
-
 
 @pytest.mark.unit
 class TestIsOpenrouterWire:
