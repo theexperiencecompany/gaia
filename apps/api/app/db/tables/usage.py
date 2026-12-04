@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -105,14 +106,16 @@ class UsageDailyRow(Base):
     count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
     aux_cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
-    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    reasoning_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    aux_input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    aux_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    aux_cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    aux_reasoning_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    cached_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    reasoning_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    aux_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    aux_output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    aux_cached_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    aux_reasoning_tokens: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0"
+    )
     cost_actual: Mapped[float | None] = mapped_column(Double)
     aux_cost_actual: Mapped[float | None] = mapped_column(Double)
     cost_actual_coverage: Mapped[float | None] = mapped_column(Double)

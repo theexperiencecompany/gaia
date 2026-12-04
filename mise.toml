@@ -508,7 +508,7 @@ run = "uv run --frozen --group backend alembic check"
 description = "Lint the SQL of every migration after the baseline (alembic upgrade --sql, offline) with squawk for locking and safety hazards; the baseline only re-creates the tables that predate Alembic, as they are"
 dir = "apps/api"
 env = { LOG_LEVEL = "ERROR" }
-run = "uv run --frozen --group backend alembic upgrade 0001_baseline:head --sql | squawk"
+run = "uv run --frozen --group backend alembic upgrade 0001_baseline:head --sql | squawk --config ../../config/squawk.toml"
 
 [tasks."db:schema-lint"]
 description = "Migrate a scratch database (gaia_schema_scratch on POSTGRES_URL's server, local by default) from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment and every Mongo-born table its rollback triggers"
@@ -524,8 +524,8 @@ description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, 
 env = { LOG_LEVEL = "ERROR" }
 run = """
 dsn=$(uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py fresh)
-tbls doc --config config/tbls.yml --dsn "$dsn?sslmode=disable" --er-format mermaid --force .agents/db-migration/erd/mermaid
-tbls doc --config config/tbls.yml --dsn "$dsn?sslmode=disable" --er-format svg --force .agents/db-migration/erd/svg
+tbls doc --config config/tbls.yml --er-format mermaid --force "$dsn?sslmode=disable" .agents/db-migration/erd/mermaid
+tbls doc --config config/tbls.yml --er-format svg --force "$dsn?sslmode=disable" .agents/db-migration/erd/svg
 """
 
 [tasks."analytics:types"]

@@ -10,5 +10,9 @@ er:
 lint:
   requireForeignKeyIndex:
     enabled: true
+    # Predates Alembic and is adopted as it stands: memory_id (ON DELETE SET NULL) has no
+    # index. Adding one to the live table is its own change (CREATE INDEX CONCURRENTLY).
+    exclude:
+      - public.memory_graph_edges.memory_id
   duplicateRelations:
     enabled: true
