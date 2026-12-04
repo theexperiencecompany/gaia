@@ -1,0 +1,419 @@
+"""Workflows with their steps, runs and playbooks, waits, skills, and the per-tool classifier caches."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Computed,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, MappedColumn, mapped_column
+
+from app.agents.skills.models import SkillSource
+from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.workflows import WorkflowDelivery
+from app.db.postgresql import Base
+from app.db.tables.columns import (
+    USERS_ID,
+    literal_members,
+    members,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
+from app.db.tables.conversations import CONVERSATION_ID
+from app.models.playbook_models import PlaybookRunStatus
+from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
+from app.models.workflow_execution_models import WorkflowExecution
+from app.models.workflow_models import TriggerType
+
+#: The workflows table's key, which steps, runs, playbooks and linked todos reference.
+_WORKFLOWS_ID = "workflows.id"
+
+
+def _system_owned_user_id() -> MappedColumn[str | None]:
+    """Return the owner column of a table whose NULL owner means GAIA's own (system) rows."""
+    return mapped_column(
+        Text,
+        ForeignKey(USERS_ID, ondelete="CASCADE"),
+        comment="The owning user; NULL for a system-owned row (SYSTEM_USER_ID in app code)",
+    )
+
+
+class WorkflowRow(Base):
+    """A workflow: what to run, what starts it, and how its results reach the user."""
+
+    __tablename__ = "workflows"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str | None] = _system_owned_user_id()
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    prompt: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    icon: Mapped[str | None] = mapped_column(Text)
+    icon_color: Mapped[str | None] = mapped_column(Text)
+    repeat: Mapped[str | None] = mapped_column(Text)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
+    occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    max_occurrences: Mapped[int | None] = mapped_column(Integer)
+    stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trigger_type: Mapped[str] = mapped_column(Text, nullable=False)
+    trigger_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    trigger_name: Mapped[str | None] = mapped_column(Text)
+    trigger_data: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="The integration trigger's provider config, a union keyed by trigger_name, read whole",
+    )
+    trigger_composio_trigger_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    trigger_cron_expression: Mapped[str | None] = mapped_column(Text)
+    trigger_timezone: Mapped[str | None] = mapped_column(Text)
+    trigger_next_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gate: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="The authored or system gate (a kind-discriminated union with a condition tree)",
+    )
+    activated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    deactivated_reason: Mapped[str | None] = mapped_column(Text)
+    delivery: Mapped[str] = mapped_column(Text, nullable=False)
+    last_executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    slug: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
+    current_step_index: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    execution_logs: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    error_message: Mapped[str | None] = mapped_column(Text)
+    total_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    successful_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    is_todo_workflow: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    source_todo_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey("todos.id", ondelete="SET NULL", use_alter=True)
+    )
+    is_system_workflow: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    source_integration: Mapped[str | None] = mapped_column(Text)
+    system_workflow_key: Mapped[str | None] = mapped_column(Text)
+    integration_ids: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    blocked_on_integrations: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    last_playbook_discard: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="The last playbook the worker dropped and why, set and cleared whole",
+    )
+    use_case_categories: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+    search_tsv: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', title || ' ' || description)", persisted=True),
+    )
+
+    __table_args__ = (
+        one_of("status", members(ScheduledTaskStatus)),
+        one_of("trigger_type", members(TriggerType)),
+        one_of("deactivated_reason", members(DeactivationReason)),
+        one_of("delivery", members(WorkflowDelivery)),
+        Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
+        Index(
+            "ix_workflows_user_id_activated_created_at",
+            "user_id",
+            "activated",
+            text("created_at DESC"),
+        ),
+        Index(
+            "ix_workflows_user_id_activated_trigger_type_trigger_enabled",
+            "user_id",
+            "activated",
+            "trigger_type",
+            "trigger_enabled",
+        ),
+        Index(
+            "ix_workflows_activated_trigger_type_trigger_enabled_next_run",
+            "activated",
+            "trigger_type",
+            "trigger_enabled",
+            "trigger_next_run",
+        ),
+        Index("ix_workflows_user_id_last_executed_at", "user_id", "last_executed_at"),
+        Index("ix_workflows_user_id_total_executions", "user_id", "total_executions"),
+        Index("ix_workflows_user_id_successful_executions", "user_id", "successful_executions"),
+        Index("ix_workflows_user_id_title", "user_id", "title"),
+        Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
+        Index(
+            "ix_workflows_trigger_composio_trigger_ids",
+            "trigger_composio_trigger_ids",
+            postgresql_using="gin",
+        ),
+        Index("ix_workflows_search_tsv", "search_tsv", postgresql_using="gin"),
+        Index(
+            "ix_workflows_created_by",
+            "created_by",
+            postgresql_where=text("created_by IS NOT NULL"),
+        ),
+        Index(
+            "ix_workflows_source_todo_id",
+            "source_todo_id",
+            postgresql_where=text("source_todo_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_workflows_user_id_system_workflow_key",
+            "user_id",
+            "system_workflow_key",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("system_workflow_key IS NOT NULL"),
+        ),
+        Index(
+            "ix_workflows_slug",
+            "slug",
+            unique=True,
+            postgresql_where=text("is_public AND slug IS NOT NULL"),
+        ),
+    )
+
+
+class WorkflowStepRow(Base):
+    """One step of a workflow, in the order the workflow runs them."""
+
+    __tablename__ = "workflow_steps"
+
+    workflow_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False, server_default="general")
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (PrimaryKeyConstraint("workflow_id", "position"),)
+
+
+class WorkflowExecutionRow(Base):
+    """One run of a workflow, with the tool calls it made."""
+
+    __tablename__ = "workflow_executions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    execution_id: Mapped[str] = mapped_column(Text, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = user_id_column()
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="running")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
+    conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
+    )
+    summary: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
+    trace: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default="[]",
+        comment="The run's tool calls in order, written once at completion and read whole",
+    )
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("status", literal_members(WorkflowExecution, "status")),
+        UniqueConstraint("execution_id"),
+        Index(
+            "ix_workflow_executions_workflow_id_user_id_started_at",
+            "workflow_id",
+            "user_id",
+            text("started_at DESC"),
+        ),
+        Index("ix_workflow_executions_workflow_id_status", "workflow_id", "status"),
+        Index("ix_workflow_executions_user_id_started_at", "user_id", text("started_at DESC")),
+        Index(
+            "ix_workflow_executions_conversation_id",
+            "conversation_id",
+            postgresql_where=text("conversation_id IS NOT NULL"),
+        ),
+    )
+
+
+class PlaybookRow(Base):
+    """The frozen tool-call sequence a workflow replays instead of running the agent."""
+
+    __tablename__ = "playbooks"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    playbook_id: Mapped[str] = mapped_column(Text, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = user_id_column()
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    steps: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
+    )
+    result_brief: Mapped[str] = mapped_column(Text, nullable=False)
+    workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    authored_run: Mapped[str | None] = mapped_column(Text)
+    last_run_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="not_run")
+    last_run_reason: Mapped[str | None] = mapped_column(Text)
+    suspect_streak: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    heal_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("last_run_status", members(PlaybookRunStatus)),
+        UniqueConstraint("playbook_id"),
+        UniqueConstraint("workflow_id", "user_id"),
+        Index("ix_playbooks_user_id", "user_id"),
+    )
+
+
+class WaitRow(Base):
+    """A waiter to pick back up once the user does what GAIA asked, kept 7 days per ask."""
+
+    __tablename__ = "waits"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    condition: Mapped[str] = mapped_column(Text, nullable=False)
+    subject_id: Mapped[str] = mapped_column(Text, nullable=False)
+    subject_name: Mapped[str] = mapped_column(Text, nullable=False)
+    waiter: Mapped[str] = mapped_column(Text, nullable=False)
+    waiter_id: Mapped[str] = mapped_column(Text, nullable=False)
+    stream_id: Mapped[str | None] = mapped_column(Text)
+    claimed_by: Mapped[str | None] = mapped_column(Text)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("condition", members(WaitCondition)),
+        one_of("waiter", members(WaiterKind)),
+        CheckConstraint("(claimed_by IS NULL) = (claimed_at IS NULL)", name="claim_whole"),
+        UniqueConstraint("user_id", "condition", "subject_id", "waiter", "waiter_id"),
+        Index("ix_waits_created_at", "created_at"),
+    )
+
+
+class SkillRow(Base):
+    """An installed agent skill: a user's own, or a system skill every user's agents load."""
+
+    __tablename__ = "skills"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str | None] = _system_owned_user_id()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[str] = mapped_column(Text, nullable=False, server_default="executor")
+    license: Mapped[str | None] = mapped_column(Text)
+    compatibility: Mapped[str | None] = mapped_column(Text)
+    metadata_: Mapped[dict[str, str]] = mapped_column(
+        "metadata",
+        JSONB,
+        nullable=False,
+        server_default="{}",
+        comment="Free-form frontmatter key-values from SKILL.md, read and written whole",
+    )
+    allowed_tools: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    body_content: Mapped[str | None] = mapped_column(Text)
+    vfs_path: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    files: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    installed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        one_of("source", members(SkillSource)),
+        UniqueConstraint("user_id", "name", "target", postgresql_nulls_not_distinct=True),
+        Index("ix_skills_target_enabled_user_id", "target", "enabled", "user_id"),
+        Index("ix_skills_user_id_installed_at", "user_id", text("installed_at DESC")),
+    )
+
+
+class HilToolRiskRow(Base):
+    """A cached destructiveness verdict for one custom-integration tool and description."""
+
+    __tablename__ = "hil_tool_risk"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    description_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    is_destructive: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (object_id(), UniqueConstraint("tool_name", "description_hash"))
+
+
+class ToolReadOnlyVerdictRow(Base):
+    """A cached read-only verdict for one tool shape from one classifier, kept 30 days."""
+
+    __tablename__ = "tool_read_only_verdicts"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    tool_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    classifier: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    read_only: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("tool_hash", "classifier"),
+        Index("ix_tool_read_only_verdicts_classified_at", "classified_at"),
+    )
+
+
+class ToolOutputShapeRow(Base):
+    """The observed output schema of one tool in one scope, and how often it was seen."""
+
+    __tablename__ = "tool_output_shapes"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False, server_default="global")
+    output_schema: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        comment="The tool's observed output as a JSON-schema-like shape, replaced whole per call",
+    )
+    call_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (object_id(), UniqueConstraint("scope", "tool_name"))

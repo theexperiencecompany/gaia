@@ -1,0 +1,270 @@
+"""Briefs and their delivery, each user's brief state, held items, scouts and what they have seen."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, BriefItemSource
+from app.constants.desk_buckets import DeskBucket
+from app.db.postgresql import Base
+from app.db.tables.columns import (
+    each_one_of,
+    literal_members,
+    members,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
+from app.db.tables.conversations import CONVERSATION_ID
+from app.models.brief_document_models import BriefDelivery, DeliveryStep
+from app.models.scout_models import ScoutStatus
+
+#: The delivery plan's members the model always fills: all NULL exactly when a brief has no plan.
+_DELIVERY_MEMBERS = (
+    "delivery_notification_kind",
+    "delivery_channels",
+    "delivery_held_ids",
+    "delivery_draws",
+    "delivery_shown",
+    "delivery_settlement_asked_goal",
+    "delivery_settlement_winds_down",
+    "delivery_done",
+)
+
+
+class BriefingRow(Base):
+    """One user's brief for one local date and kind, with its edition and delivery progress."""
+
+    __tablename__ = "briefings"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    date: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False, server_default="daily")
+    payload: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        comment="The composed brief (sections, calendar, blocks, pool), written and read whole",
+    )
+    delivered_channels: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    link: Mapped[str | None] = mapped_column(Text)
+    edition: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="The rendered edition's layout and image key, written whole; found by its key",
+    )
+    delivery_push: Mapped[bool | None] = mapped_column(Boolean)
+    delivery_channels: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_notification_kind: Mapped[str | None] = mapped_column(Text)
+    delivery_held_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_draws: Mapped[list[dict[str, object]] | None] = mapped_column(
+        JSONB,
+        comment="The shuffle-bag draws this brief made and the bag states they leave, read whole",
+    )
+    delivery_shown: Mapped[list[dict[str, object]] | None] = mapped_column(
+        JSONB,
+        comment="The sightings this brief shows, written whole into signal memory on delivery",
+    )
+    delivery_settlement_asked_goal: Mapped[bool | None] = mapped_column(Boolean)
+    delivery_settlement_winds_down: Mapped[bool | None] = mapped_column(Boolean)
+    delivery_done: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        one_of("kind", members(BriefingKind)),
+        one_of("delivery_notification_kind", literal_members(BriefDelivery, "notification_kind")),
+        each_one_of("delivery_channels", members(BriefChannel)),
+        each_one_of("delivery_done", members(DeliveryStep)),
+        CheckConstraint(
+            " AND ".join(
+                f"(delivery_push IS NULL) = ({member} IS NULL)" for member in _DELIVERY_MEMBERS
+            )
+            + " AND (delivery_completed_at IS NULL OR delivery_push IS NOT NULL)",
+            name="delivery_whole",
+        ),
+        UniqueConstraint("user_id", "date", "kind"),
+        Index(
+            "ix_briefings_edition_key",
+            text("(edition ->> 'key')"),
+            unique=True,
+            postgresql_where=text("edition IS NOT NULL"),
+        ),
+        Index("ix_briefings_created_at", "created_at"),
+    )
+
+
+class BriefingStateRow(Base):
+    """A user's brief settings and the brief engine's state between runs: one row per user."""
+
+    __tablename__ = "briefing_state"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    schedule: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="Daily and weekly brief settings, replaced whole; NULL reads as the defaults",
+    )
+    editions: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default="{}",
+        comment="Edition family to on/off/favourite, replaced whole by the settings page",
+    )
+    wind_down_idle_days: Mapped[int | None] = mapped_column(Integer)
+    wind_down_date: Mapped[str | None] = mapped_column(Text)
+    wind_down_wound_down_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    wind_down_goal_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    day_zero_hello: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="When and on which platform GAIA's first text after a link went out, set whole once",
+    )
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("user_id"),
+        CheckConstraint("wind_down_idle_days >= 0", name="wind_down_idle_days_not_negative"),
+    )
+
+
+class BriefingShuffleBagRow(Base):
+    """One shuffle bag's state for a user: the member order and how far the draws have gone."""
+
+    __tablename__ = "briefing_state_shuffle_bags"
+
+    briefing_state_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("briefing_state.id", ondelete="CASCADE"), nullable=False
+    )
+    bag: Mapped[str] = mapped_column(Text, nullable=False)
+    member_order: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    next_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("briefing_state_id", "bag"),
+        one_of("bag", members(BriefingBag)),
+        CheckConstraint("next_index >= 0", name="next_index_not_negative"),
+    )
+
+
+class PendingBriefItemRow(Base):
+    """A run result held for the user's next brief, kept 30 days."""
+
+    __tablename__ = "pending_brief_items"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_title: Mapped[str] = mapped_column(Text, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey(CONVERSATION_ID, ondelete="CASCADE"),
+        nullable=False,
+    )
+    text_: Mapped[str] = mapped_column("text", Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("source", members(BriefItemSource)),
+        Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),
+        Index("ix_pending_brief_items_created_at", "created_at"),
+        Index("ix_pending_brief_items_conversation_id", "conversation_id"),
+    )
+
+
+class ScoutRow(Base):
+    """What GAIA learned to watch in one of a user's integrations for the brief."""
+
+    __tablename__ = "scouts"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    recipe_id: Mapped[str | None] = mapped_column(Text)
+    learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    failed_learns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_learn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_replays: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("status", members(ScoutStatus)),
+        UniqueConstraint("user_id", "integration_id"),
+        Index("ix_scouts_recipe_id", "recipe_id", postgresql_where=text("recipe_id IS NOT NULL")),
+    )
+
+
+class SignalMemoryRow(Base):
+    """One outside item a user's scouts have seen, and when the brief last showed it; kept 90 days."""
+
+    __tablename__ = "signal_memory"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    times_shown: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_shown: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_state: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("user_id", "integration_id", "external_id"),
+        Index("ix_signal_memory_last_seen", "last_seen"),
+    )
+
+
+class EmailVerdictRow(Base):
+    """The Inbox desk's judgment of one email for one user, kept 48 hours."""
+
+    __tablename__ = "email_verdicts"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    answers: Mapped[dict[str, float]] = mapped_column(
+        JSONB,
+        nullable=False,
+        comment="Judgment name to the classifier's probability, written and read whole",
+    )
+    bucket: Mapped[str | None] = mapped_column(Text)
+    urgency: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="How likely the email is worth waking the user for, and the urgent choice; whole",
+    )
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("bucket", members(DeskBucket)),
+        UniqueConstraint("user_id", "message_id"),
+        Index("ix_email_verdicts_created_at", "created_at"),
+    )
