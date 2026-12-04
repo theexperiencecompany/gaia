@@ -22,6 +22,7 @@ from app.constants.browser import (
     BrowserEnd,
     HandoffKind,
     HandoffMode,
+    StepOutcome,
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
@@ -63,6 +64,8 @@ class _BrowserService:
     ran: list[list[BrowserStep]] = field(default_factory=list)
     clicked: list[SubmitApproval] = field(default_factory=list)
     step_lines: list[str] = field(default_factory=lambda: ["Clicked [1] Pay"])
+    #: What ends each step run in turn; a run past the list ends as the real one does, done.
+    step_outcomes: list[StepOutcome] = field(default_factory=list)
     snapshots: int = 0
     reads: list[str] = field(default_factory=list)
     handed: list[tuple[str, HandoffKind, HandoffMode]] = field(default_factory=list)
@@ -111,6 +114,8 @@ def service(
     async def run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]:
         mine(browser)
         seen.ran.append(steps)
+        if seen.step_outcomes:
+            browser.outcome = seen.step_outcomes.pop(0)
         return seen.step_lines
 
     async def open_page(browser: LiveBrowser, opening: Navigate) -> list[str]:
@@ -352,6 +357,21 @@ class TestBrowserTools:
         assert event["browser"]["tool_results"] == [
             {"tool": "browser_act", "outcome": "done", "chars": len(answer)},
             {"tool": "browser_snapshot", "outcome": "snapshot", "chars": len(snapshot)},
+        ]
+
+    async def test_what_ended_one_call_never_carries_into_the_next(
+        self, service: _BrowserService
+    ) -> None:
+        service.step_outcomes = [StepOutcome.HELD]
+        act = {"steps": [{"action": "click", "index": 1}]}
+
+        async with captured_wide_event() as event:
+            held = await _call(tools.browser_act, act)
+            next_call = await _call(tools.browser_act, act)
+
+        assert event["browser"]["tool_results"] == [
+            {"tool": "browser_act", "outcome": "held", "chars": len(held)},
+            {"tool": "browser_act", "outcome": "done", "chars": len(next_call)},
         ]
 
     async def test_submit_clicks_the_approved_element(self, service: _BrowserService) -> None:

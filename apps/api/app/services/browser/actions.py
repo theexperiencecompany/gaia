@@ -126,11 +126,14 @@ async def _target(browser: LiveBrowser, step: BrowserStep) -> PageElement | None
 
 @dataclass(frozen=True)
 class _Performed:
-    """What one step did: the line the executor reads, whether it failed, whether it left the page."""
+    """What one step did: the line the executor reads, whether it failed, whether it left the page.
+
+    A failed step ends its sequence, so whether it left the page is never read.
+    """
 
     line: str
-    failed: bool
-    moved: bool
+    failed: bool = False
+    moved: bool = False
     #: The step as its card shows it; None once it failed, which shows no card.
     action: BrowserAction | None = None
 
@@ -144,13 +147,13 @@ async def _run(browser: LiveBrowser, step: BrowserStep, element: PageElement | N
     action = BrowserAction(name=step.action, inputs=step.inputs(), target=label)
     described = caption([action], Tense.PAST)
     _note_password(browser, step, element)
-    moved = (await driver.url(), driver.focused_tab()) != before
     if outcome.error:
         failure = browser.secrets.mask(_shorten(outcome.error))
-        return _Performed(f"{described}: failed: {failure}", failed=True, moved=moved)
+        return _Performed(f"{described}: failed: {failure}", failed=True)
+    moved = (await driver.url(), driver.focused_tab()) != before
     _note_guess(browser, step, label)
     detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
-    return _Performed(f"{described}{detail}", failed=False, moved=moved, action=action)
+    return _Performed(f"{described}{detail}", moved=moved, action=action)
 
 
 def _note_password(browser: LiveBrowser, step: BrowserStep, element: PageElement | None) -> None:

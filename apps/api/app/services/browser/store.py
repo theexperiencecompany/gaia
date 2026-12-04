@@ -61,6 +61,16 @@ class UserStep(BaseModel):
     waiting: bool = True
 
 
+class BrowserToolCall(BaseModel):
+    """One browser tool call of a run, as its wide event names it: never the page's text."""
+
+    tool: str
+    #: What ended the call (StepOutcome).
+    outcome: str
+    #: How long the answer the executor read was.
+    chars: int
+
+
 class BrowserRun(BaseModel):
     """What one executor run did on the browser: the rules that stop a run read it."""
 
@@ -72,6 +82,8 @@ class BrowserRun(BaseModel):
     visits: dict[str, int] = Field(default_factory=dict)
     #: What the run answers once the user's own site could not be reached; it opens nothing else.
     unreachable: str | None = None
+    #: The run's newest browser tool calls, oldest first, for its wide event.
+    tool_calls: list[BrowserToolCall] = Field(default_factory=list)
 
 
 class BrowserRecord(BaseModel):
