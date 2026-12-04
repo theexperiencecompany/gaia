@@ -176,10 +176,10 @@ def service(
     return seen
 
 
-async def _call(
-    tool: BaseTool, args: dict[str, object], config: RunnableConfig = _CONFIG
-) -> object:
-    return await tool.ainvoke(args, config=config)
+async def _call(tool: BaseTool, args: dict[str, object], config: RunnableConfig = _CONFIG) -> str:
+    answer = await tool.ainvoke(args, config=config)
+    assert isinstance(answer, str)
+    return answer
 
 
 async def _touched(service: _BrowserService) -> bool:
@@ -380,7 +380,6 @@ class TestBrowserTools:
             answer = await _call(tools.browser_act, {"steps": [{"action": "click", "index": 1}]})
             snapshot = await _call(tools.browser_snapshot, {})
 
-        assert isinstance(answer, str) and isinstance(snapshot, str)
         assert event["browser"]["tool_results"] == [
             {"tool": "browser_act", "outcome": "done", "chars": len(answer)},
             {"tool": "browser_snapshot", "outcome": "snapshot", "chars": len(snapshot)},
@@ -390,7 +389,7 @@ class TestBrowserTools:
         self, service: _BrowserService
     ) -> None:
         service.step_outcomes = [StepOutcome.HELD]
-        act = {"steps": [{"action": "click", "index": 1}]}
+        act: dict[str, object] = {"steps": [{"action": "click", "index": 1}]}
 
         async with captured_wide_event() as event:
             held = await _call(tools.browser_act, act)
