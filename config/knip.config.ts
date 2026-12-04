@@ -215,9 +215,6 @@ const config: KnipConfig = {
     "check",
     "fix",
     "format",
-    // Provided by @playwright/test (declared in apps/web) but invoked from an
-    // nx project.json target, which knip can't associate with the dependency.
-    "playwright",
     "type",
     "type-check",
     "deploy-commands",
@@ -270,9 +267,6 @@ const config: KnipConfig = {
         "e2e.selfhost.config.ts",
         "e2e.worker.config.ts",
         "tests/**/*.e2e.ts",
-        // Imported by apps/web/src/__tests__/unstyled-utilities.test.ts across
-        // the workspace boundary, which knip cannot attribute to this workspace.
-        "tests/support/unstyled-utilities.ts",
       ],
       ignoreDependencies: [
         // Spawned by scripts/ts/type-check.mjs at runtime. knip only traces

@@ -44,7 +44,7 @@ const withRestoredFlag = test.extend<{ restoredFlag: undefined }>({
 
       let cleanupError: Error | undefined;
       try {
-        await use();
+        await use(undefined);
       } finally {
         try {
           const restored = await request.patch(

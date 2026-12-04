@@ -10,13 +10,15 @@
  * (see `mise run wt:env`) work without edits.
  */
 
+import type { Screen } from "@e2e-dev/core";
 import type { Browser, WebApp } from "@e2e-dev/web";
 import {
   type ConversationSample,
   firstShownAt,
   loadingGaps,
   longestBlindWorkMs,
-} from "../../apps/web/src/features/chat/utils/conversationObservation";
+} from "@gaia/shared/conversation";
+import { apiBaseUrl } from "./flows/api";
 
 export type { ConversationSample };
 export { firstShownAt, loadingGaps, longestBlindWorkMs };
@@ -29,7 +31,6 @@ export interface View {
 }
 
 const WEB_PORT = process.env.WEB_PORT ?? "3000";
-const API_PORT = process.env.API_PORT ?? "8000";
 
 /**
  * The seeded dev user — `DEV_USER`, defined once in `mise.toml` [env] and shared
@@ -42,14 +43,14 @@ export function devUser(): string {
   const email = process.env.DEV_USER;
   if (!email) {
     throw new Error(
-      "DEV_USER is unset — it is defined in mise.toml [env]; run the suite through mise (`mise e2e:web`)",
+      "DEV_USER is unset — it is defined in mise.toml [env]; run the suite through mise (`mise e2e:agentic`)",
     );
   }
   return email;
 }
 
 export const WEB_BASE_URL = `http://localhost:${WEB_PORT}`;
-export const API_BASE_URL = `http://localhost:${API_PORT}/api/v1`;
+export const API_BASE_URL = `${apiBaseUrl()}/api/v1`;
 
 /**
  * The scripted chat test only runs against the deterministic sim stack
@@ -112,7 +113,7 @@ export async function watchConversation(
   return {
     startedAt,
     stop: () =>
-      view.browser.evaluate(
+      view.browser.evaluate<ConversationSample[]>(
         () =>
           window.__e2eStopConversationWatch?.() ??
           window.__e2eConversationSamples ??

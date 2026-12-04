@@ -1,10 +1,10 @@
-import { describe, expect, test } from "vitest";
 import {
   type ConversationSample,
   firstShownAt,
   loadingGaps,
   longestBlindWorkMs,
-} from "./conversationObservation";
+} from "@gaia/shared/conversation";
+import { describe, expect, test } from "vitest";
 
 const sample = (
   t: number,

@@ -1,15 +1,11 @@
 import { test } from "@e2e-dev/web";
+import type { WorkflowListResponse } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
 import { apiUrl } from "../support/flows/api";
 
 const CREATE_TITLE = `E2E workflow ${Date.now()}`;
 const RUN_TITLE = `E2E run ${Date.now()}`;
 const RUN_MARKER = `WORKFLOW_RUN_${Date.now()}`;
-
-interface WorkflowSummary {
-  id: string;
-  title: string;
-}
 
 interface RunnableWorkflow {
   id: string;
@@ -23,13 +19,11 @@ const cleanupCreatedWorkflow = test.extend<{
   cleanupCreatedWorkflow: [
     async ({ request }, use) => {
       try {
-        await use();
+        await use(undefined);
       } finally {
         const response = await request.get(apiUrl("/api/v1/workflows"));
         if (response.status >= 200 && response.status < 300) {
-          const { workflows } = (await response.json()) as {
-            workflows: WorkflowSummary[];
-          };
+          const { workflows } = (await response.json()) as WorkflowListResponse;
           for (const workflow of workflows) {
             if (workflow.title === CREATE_TITLE) {
               await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`));

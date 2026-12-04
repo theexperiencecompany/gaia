@@ -1,31 +1,29 @@
-import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import type { Browser } from "@e2e-dev/web";
 import { test as base } from "@e2e-dev/web";
+import type {
+  CreateSubscriptionResponse,
+  DodoWebhookAckResponse,
+  PlanResponse,
+  SubscriptionDocument,
+  UserSubscriptionStatus,
+} from "@gaia/shared/api/generated";
 import { type APIRequest, expect } from "e2e";
+import { mongosh } from "../mongo";
 import { apiUrl } from "./api";
 
 /**
  * The payments stack the e2e suite drives: the real Dodo test checkout (no
  * payment is completed), a fresh dev user per test, and the Mongo rows the API
  * writes. The plan catalogue is seeded from the Dodo test products by
- * `apps/api/scripts/seed_dev_plans.py`.
+ * `apps/api/scripts/payment_setup.py`.
  */
 
-const MONGO_URI =
-  process.env.E2E_MONGO_URI ??
-  `mongodb://localhost:27017/${process.env.MONGO_DB_NAME ?? "GAIA"}`;
+export type Plan = PlanResponse;
 
-export interface Plan {
-  id: string;
-  name: string;
-  duration: "monthly" | "yearly";
-  amount: number;
-  currency: string;
-  dodo_product_id: string;
-  plan_type: "pro" | "enterprise" | "free";
-  is_active: boolean;
-}
+export type CheckoutSession = CreateSubscriptionResponse;
+
+export type SubscriptionStatus = UserSubscriptionStatus;
 
 export interface FreshAccount {
   email: string;
@@ -39,29 +37,16 @@ export interface CheckoutSessionRow {
   created_at: string;
 }
 
-export interface SubscriptionRow {
-  dodo_subscription_id: string;
-  user_id: string;
-  status: string;
-  product_id: string | null;
-}
+export type SubscriptionRow = Pick<
+  SubscriptionDocument,
+  "dodo_subscription_id" | "user_id" | "status" | "product_id"
+>;
 
-export interface WebhookAck {
-  status: "success";
-  event_type: string;
-  processing_status: string;
-  message: string;
-}
+export type WebhookAck = DodoWebhookAckResponse;
 
 export interface WebhookDelivery {
   httpStatus: number;
   ack: WebhookAck;
-}
-
-function mongosh(script: string): string {
-  return execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script], {
-    encoding: "utf8",
-  }).trim();
 }
 
 function failure(step: string, detail: string): Error {
@@ -74,7 +59,7 @@ export async function readPlans(request: APIRequest): Promise<Plan[]> {
   const plans = await response.json<Plan[]>();
   expect(
     plans.length,
-    "the plan catalogue is empty: seed it from the Dodo test products with `bash scripts/dev/infisical-run.sh bash -c 'cd apps/api && uv run --frozen --no-sync python scripts/seed_dev_plans.py'`",
+    "the plan catalogue is empty: seed it from the Dodo test products with `bash scripts/dev/infisical-run.sh bash -c 'cd apps/api && uv run --frozen --no-sync python scripts/payment_setup.py --apply --monthly-product-id pdt_0Nh7pGqJN6NkghMXnbHZC --yearly-product-id pdt_0Nh7pGuvf37vbW13hwinI'`",
   ).toBeGreaterThan(0);
   return plans;
 }
@@ -87,7 +72,7 @@ export function planFor(plans: Plan[], duration: Plan["duration"]): Plan {
   if (!plan) {
     throw failure(
       `no active ${duration} Pro plan`,
-      "run scripts/seed_dev_plans.py against this stack",
+      "run scripts/payment_setup.py --apply against this stack",
     );
   }
   return plan;
@@ -97,7 +82,7 @@ export function planFor(plans: Plan[], duration: Plan["duration"]): Plan {
  * The checkout the API opened on Dodo test mode: the overlay's iframe points
  * at the overlay form of that session, on Dodo's test checkout host.
  */
-export async function expectDodoCheckout(
+async function expectDodoCheckout(
   browser: Browser,
   sessionId: string,
 ): Promise<void> {
@@ -116,6 +101,50 @@ export async function expectDodoCheckout(
     .frameLocator("#dodo-checkout-iframe")
     .locator("body")
     .waitFor({ timeout: 60_000 });
+}
+
+/**
+ * Click the plan's Subscribe button, then assert the whole path: the API's
+ * session, the Dodo test overlay, the recorded Mongo row, and its product.
+ */
+export async function subscribeAndRecord(
+  browser: Browser,
+  freshAccount: FreshAccount,
+  plan: Plan,
+  subscribe: () => Promise<void>,
+): Promise<void> {
+  const checkoutPage = browser.waitForResponse(
+    /test\.checkout\.dodopayments\.com\/overlay\/session\//,
+  );
+  const sessionResponse = browser.waitForResponse(
+    /\/api\/v1\/payments\/checkout-session/,
+  );
+  await subscribe();
+
+  const response = await sessionResponse;
+  const payload = await response.text();
+  expect(response.status, payload).toBe(200);
+  const checkout = JSON.parse(payload) as CheckoutSession;
+  expect(checkout.payment_link).toBe(
+    `https://test.checkout.dodopayments.com/session/${checkout.subscription_id}`,
+  );
+
+  await expectDodoCheckout(browser, checkout.subscription_id);
+  const loaded = await checkoutPage;
+  expect(loaded.status).toBe(200);
+
+  await expect
+    .poll(
+      () =>
+        checkoutSessionsFor(freshAccount.userId).map((row) => row.session_id),
+      { timeout: 15_000 },
+    )
+    .toContain(checkout.subscription_id);
+
+  const recorded = checkoutSessionsFor(freshAccount.userId).find(
+    (row) => row.session_id === checkout.subscription_id,
+  );
+  expect(recorded?.product_id).toBe(plan.dodo_product_id);
 }
 
 export function checkoutSessionsFor(userId: string): CheckoutSessionRow[] {

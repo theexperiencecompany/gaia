@@ -198,9 +198,6 @@ jobs:
       # event payload names a stack's trunk — see scripts/ci/changes.sh), or
       # the commit a merge group was built on.
       base_ref: ${{ steps.base.outputs.base_ref }}
-      # Whether the deterministic e2e lane's paths changed (its own scope step
-      # below; the suite sits in no nx project, so `jobs` cannot carry it).
-      e2e_agentic: ${{ steps.e2e.outputs.run }}
       # What nx says this change reaches (changes.sh affected): every affected
       # task, as <project>:<target>; the ci.yml jobs with a check to run on this
       # event (each target's metadata.ci.job); and each such job's tasks.
@@ -256,39 +253,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: bash scripts/ci/changes.sh base
-
-      # The e2e suite lives in tests/ and its config at the root, in no nx
-      # project, so `nx affected` can never reach the e2e-agentic lane: a PR
-      # that only edits a spec would not run it. Gate on the paths that can
-      # change what it runs instead. The durable fix is a noop
-      # `ci:e2e-agentic` target in tools/ci/project.json naming these inputs,
-      # as `ci:web-bundle` does for web-build; this then becomes
-      # `contains(fromJSON(needs.detect.outputs.jobs), 'e2e-agentic')`.
-      - name: Scope the deterministic e2e lane
-        id: e2e
-        env:
-          GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          run=false
-          # stderr silenced: "no base" is the normal answer on a push or a
-          # dispatch, not a fault. The -n also covers it: an empty base must
-          # never reach the diff as "...HEAD", which resolves to HEAD and hides
-          # every change.
-          if base="$(bash scripts/ci/changes.sh base-rev 2>/dev/null)" && [ -n "$base" ]; then
-            changed="$(git diff --name-only --diff-filter=ACMR "${base}...HEAD")"
-            # The app under test, the API and shared libraries it drives, the
-            # sim stack that boots it, the suite and its config, and this lane's
-            # own workflow so a change to it runs on its own PR.
-            if grep -Eq '^(apps/web/|apps/api/|libs/shared/(ts|py)/|scripts/ci/sim-stack\.sh$|tools/llm-stub/|tests/|e2e\.config\.ts$|\.github/workflows/e2e-agentic\.yml$)' <<<"$changed"; then
-              run=true
-            fi
-          else
-            # No base in CI (push, dispatch): every lane scans the whole tree.
-            run=true
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
         with:
@@ -1290,17 +1254,17 @@ jobs:
     steps: *sim-e2e-steps
 
   # ── e2e-agentic: the deterministic suite, no model calls ─────────────────
-  # The e2e framework suite in tests/ against the same sim stack, gated on the
-  # paths detect's `Scope the deterministic e2e lane` step names (the suite is
-  # in no nx project, so `jobs` cannot select it). A verified master push skips
-  # it: the merge queue already ran it on this commit.
+  # The e2e framework suite in tests/ against the same sim stack. The noop
+  # ci:e2e-agentic target owns its inputs, so nx decides when it runs. A
+  # verified master push skips it: the merge queue already ran it on this
+  # commit.
   e2e-agentic:
     needs: [detect]
-    if: ${{ !cancelled() && needs.detect.outputs.tier != 'verified' && needs.detect.outputs.e2e_agentic == 'true' }}
+    if: ${{ !cancelled() && needs.detect.outputs.tier != 'verified' && contains(fromJSON(needs.detect.outputs.jobs), 'e2e-agentic') }}
     uses: ./.github/workflows/e2e-agentic.yml
+    secrets: inherit
     permissions:
       contents: read
-      pull-requests: write # the sticky PR comment from @e2e-dev/github
 
   # ── Coverage gate — wherever the whole suite runs, off the slices' path ───
   # A PR HAS NO COVERAGE GATE, deliberately: its slices run a test-impact

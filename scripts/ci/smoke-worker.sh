@@ -14,16 +14,8 @@
 #   SMOKE_ROUTES=$'/login Login | GAIA\n/c New Chat | GAIA' bash scripts/ci/smoke-worker.sh
 set -euo pipefail
 
-MODE="${1:-smoke}"
-case "$MODE" in
-  smoke) ;;
-  *)
-    echo "usage: smoke-worker.sh" >&2
-    exit 2
-    ;;
-esac
-
-cd "$(dirname "$0")/../.."
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$REPO_ROOT"
 
 PORT="${SMOKE_PORT:-8787}"
 BASE_URL="http://127.0.0.1:${PORT}"
@@ -105,7 +97,7 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
-if ! ( cd "$(cd "$(dirname "$0")/../.." && pwd)" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
+if ! ( cd "$REPO_ROOT" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
   echo "::error::the browser check failed on the booted worker"
   fail=1
 fi

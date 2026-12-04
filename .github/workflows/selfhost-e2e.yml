@@ -1,9 +1,9 @@
 name: Self-host end to end
 
 # `gaia up --code-sandbox` from this checkout's CLI build on a GitHub-hosted
-# runner, the scripted LLM stub as the `custom` provider, and a Playwright
+# runner, the scripted LLM stub as the `custom` provider, and an e2e
 # journey through setup, chat, tools, uploads, invites, roles, readiness and the
-# code sandbox (scripts/ci/selfhost.sh + apps/web/e2e/selfhost). ci.yml calls it
+# code sandbox (scripts/ci/selfhost.sh + tests/selfhost). ci.yml calls it
 # behind quality-gate in the merge queue and on dispatch when nx says
 # cli:selfhost-e2e is affected; selfhost-smoke.yml calls it on its own dispatch.
 on:
@@ -22,7 +22,7 @@ jobs:
   # Builds both images from the checkout (`gaia up --build`) unless image_tag
   # names a published tag. The stub runs on the runner's private address.
   selfhost-e2e:
-    name: Self-host end to end (gaia up + Playwright)
+    name: Self-host end to end (gaia up + e2e)
     runs-on: ubuntu-24.04
     # Measured 18 min (run 45281784353); with select-runner and detect's caps it stays under the queue's 60.
     timeout-minutes: 40

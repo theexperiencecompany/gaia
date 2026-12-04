@@ -7,6 +7,9 @@ import { expect } from "e2e";
  */
 const STATIC_ASSETS = "/_next/static/";
 
+/** Static requests the browser itself saw fail; the page's error events cannot see a CSS or lazy chunk fetch. */
+const routeFailures = new WeakMap<Browser, string[]>();
+
 /** Records every uncaught error, every static asset that did not load, and every CSP violation. */
 function recordBreakage({ staticPrefix }: { staticPrefix: string }) {
   const problems: string[] = [];
@@ -16,7 +19,7 @@ function recordBreakage({ staticPrefix }: { staticPrefix: string }) {
   // on the element and does not bubble.
   window.addEventListener(
     "error",
-    (event) => {
+    (event: Event) => {
       if (event instanceof ErrorEvent) {
         problems.push(`uncaught: ${event.message}`);
         return;
@@ -44,6 +47,26 @@ export async function stayOnWorker(
 ): Promise<void> {
   const origin = new URL(baseUrl).origin;
   const foreign = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const failures: string[] = [];
+  routeFailures.set(browser, failures);
+  // Read every static asset through the route so a 404 or a dropped chunk is
+  // recorded even when no element fires an error event.
+  await browser.route("**/_next/static/**", async (route) => {
+    try {
+      const response = await route.fetch();
+      if (response.status < 200 || response.status >= 300) {
+        failures.push(`failed: ${response.url} (${response.status})`);
+      }
+      await route.fulfill({
+        status: response.status,
+        headers: response.headers,
+        body: await response.body(),
+      });
+    } catch {
+      failures.push(`failed: ${route.request.url}`);
+      await route.continue();
+    }
+  });
   await browser.route(new RegExp(`^(?!${foreign}(/|$))`), (route) =>
     route.abort(),
   );
@@ -58,10 +81,11 @@ export async function watchForBreakage(
   await browser.addInitScript(recordBreakage, { staticPrefix: STATIC_ASSETS });
 }
 
-export function breakage(browser: Browser): Promise<string[]> {
-  return browser.evaluate(
+export async function breakage(browser: Browser): Promise<string[]> {
+  const page = await browser.evaluate(
     () => (window as unknown as { __breakage?: string[] }).__breakage ?? [],
   );
+  return [...(routeFailures.get(browser) ?? []), ...page];
 }
 
 /** Runs in the page: every class on an element, and the selector of every style rule loaded. */
@@ -102,4 +126,20 @@ export async function waitForStyledContent(browser: Browser): Promise<void> {
   await expect
     .poll(() => browser.evaluate(() => document.readyState))
     .toBe("complete");
+  // `complete` can precede a lazy chunk or a late stylesheet; wait for the
+  // resource count to stay quiet through one poll interval.
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const count = await browser.evaluate(
+          () => performance.getEntriesByType("resource").length,
+        );
+        const settled = count === last;
+        last = count;
+        return settled;
+      },
+      { timeout: 5_000, intervals: [500] },
+    )
+    .toBe(true);
 }

@@ -12,8 +12,8 @@ import {
   currentScreen,
   expectReloadMatches,
   expectScreenOnlyGrew,
+  type RenderedItem,
   recordScreen,
-  type ScreenItem,
   settledScreen,
 } from "./screen-timeline";
 
@@ -24,7 +24,7 @@ const CONVERSATION_URL = /\/c\/[0-9a-f-]{36}/;
 export const BREAK = "<NEW_MESSAGE_BREAK>";
 export const HOLD_MS = 15_000;
 
-export const roles = (items: ScreenItem[]) => items.map((i) => i.role);
+export const roles = (items: RenderedItem[]) => items.map((i) => i.role);
 export const todo = (title: string) =>
   `[[tool:create_todo {"title":"${title}"}]]`;
 /** Work that holds the executor between its two todos: the window a mid-work action lands in. */
@@ -59,7 +59,7 @@ export async function untilBotLine(
 export async function finish(
   view: View,
   lastLine: string,
-): Promise<ScreenItem[]> {
+): Promise<RenderedItem[]> {
   const live = await settledScreen(view, lastLine, TURN_MS);
   await expectScreenOnlyGrew(view);
   await expectServerOrder(view, live);
@@ -70,7 +70,7 @@ export async function finish(
 /** The rendered items are the server's screen items, in the server's seq order. */
 async function expectServerOrder(
   view: View,
-  live: ScreenItem[],
+  live: RenderedItem[],
 ): Promise<void> {
   const server = await serverScreen(conversationIdOf(await view.browser.url()));
   const shown = new Set(live.map((i) => i.id));
@@ -83,7 +83,7 @@ async function expectServerOrder(
 }
 
 /** Every user item sits above the replies to it: the first item is the user's, and user items keep send order. */
-export function expectUserOrder(items: ScreenItem[], sent: string[]): void {
+export function expectUserOrder(items: RenderedItem[], sent: string[]): void {
   expect(items[0].role).toBe("user");
   const users = items.filter((i) => i.role === "user").map((i) => i.text);
   expect(users).toEqual(sent.map((text) => expect.stringContaining(text)));
@@ -97,10 +97,11 @@ export async function expectTodos(
 ): Promise<void> {
   await view.app.open("/todos");
   for (const title of listed) {
-    await expect(
-      view.screen.getByText(title).first(),
-      `"${title}" was created`,
-    ).toBeVisible({ timeout: TURN_MS });
+    const todo = view.screen.getByText(title);
+    await expect(todo, `"${title}" was created`).toHaveCount(1);
+    await expect(todo, `"${title}" was created`).toBeVisible({
+      timeout: TURN_MS,
+    });
   }
   for (const title of absent) {
     await expect(

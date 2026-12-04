@@ -507,12 +507,14 @@ test.describe("screen over time — chat", {
       "one id at one position, pending to delivered",
     ).toEqual(new Set([positions[0]]));
     const live = await finish(view, "Got the second.");
+    const pendingId = live.find(
+      (i) => i.role === "user" && i.text.startsWith("second"),
+    )?.id;
+    if (!pendingId) throw new Error("the second send has no server item id");
     expect(
       positions[0].split(":")[1],
       "the server item kept the pending send's id",
-    ).toBe(
-      live.find((i) => i.role === "user" && i.text.startsWith("second"))?.id,
-    );
+    ).toBe(pendingId);
   });
 
   test("a reply, then work, then a reply render in the server's order", async ({

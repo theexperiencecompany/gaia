@@ -67,7 +67,7 @@ Add `:affected` to `lint`, `type-check`, `format`, `build` or `test` to run it o
 | `mise test:python` | The full API suite in Dagger containers, as CI runs it |
 | `mise test:bots` | The bot tests |
 | `mise test:cli` | The `gaia` CLI tests |
-| `mise e2e:web` | Web end-to-end tests against a running `mise dev --sim` |
+| `mise e2e:agentic` | Web end-to-end tests against a running `mise dev --sim` |
 | `nx test <project>` | One project's tests, for example `nx test web` |
 
 `mise test` runs the `test` target of every Nx project, the full API suite included. It is slow and memory-hungry on a laptop, so prefer the targeted commands above. [Testing](/developers/testing) has the details.

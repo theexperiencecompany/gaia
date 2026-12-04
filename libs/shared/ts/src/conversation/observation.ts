@@ -3,14 +3,14 @@
  * is shown, and which sample a line first appeared in.
  */
 
-export interface ConversationSample {
+export type ConversationSample = {
   /** Milliseconds since the watch started. */
   t: number;
   loading: string | null;
   contentLength: number;
   /** The watched lines the conversation showed at this reading. */
   shown: string[];
-}
+};
 
 export function longestBlindWorkMs(samples: ConversationSample[]): number {
   let longest = 0;

@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { test as base } from "@e2e-dev/web";
 import { type APIRequest, expect } from "e2e";
+import { apiBaseUrl } from "./flows/api";
 
 /**
  * The API the web app talks to. `.env.worktree` sets both variables; the
  * fallback keeps a bare `mise dev` on the API's default port working.
  */
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  `http://localhost:${process.env.API_PORT ?? "8000"}/api/v1/`
-).replace(/\/$/, "");
+const API_BASE = `${apiBaseUrl()}/api/v1`;
 
 /** Prefix on every record this suite creates, so leftovers are identifiable. */
 const TODO_MARKER = "e2e fixture todo";

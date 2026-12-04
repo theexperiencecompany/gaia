@@ -11,15 +11,12 @@ import path from "node:path";
  * build. Whether a class is a utility is Tailwind's own answer, compiled against
  * base.css's theme, so component and marker classes need no list here.
  */
-const BASE_CSS = path.resolve(
-  import.meta.dirname,
-  "../../apps/web/src/app/styles/base.css",
-);
+const BASE_CSS = path.resolve(import.meta.dirname, "../../app/styles/base.css");
 
-// Tailwind and PostCSS are the web app's dependencies, and pnpm does not hoist
-// them to the root this test runs from, so resolve them against the app.
+// Tailwind and PostCSS are the web app's dependencies, so resolve them from
+// the app package rather than this support file.
 const webRequire = createRequire(
-  path.resolve(import.meta.dirname, "../../apps/web/package.json"),
+  path.resolve(import.meta.dirname, "../../package.json"),
 );
 
 interface CssNode {

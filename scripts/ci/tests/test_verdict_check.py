@@ -64,6 +64,24 @@ PLAYWRIGHT_OUTPUT = """\
 """
 
 
+E2E_OUTPUT = """\
+ FAIL  web  tests/flows/checkout.e2e.ts:24  · checkout > choosing a plan
+    Expected: 200
+    Received: 402
+"""
+
+
+def test_an_e2e_failure_lands_on_its_file_and_line() -> None:
+    (found,) = output_findings.read(E2E_OUTPUT)
+    assert (found["file"], found["line"]) == ("tests/flows/checkout.e2e.ts", 24)
+    assert "choosing a plan" in found["message"]
+
+
+def test_an_e2e_path_is_not_prefixed_twice() -> None:
+    (found,) = output_findings.read(E2E_OUTPUT, path_prefix="tests/")
+    assert found["file"] == "tests/flows/checkout.e2e.ts"
+
+
 def test_a_failed_pytest_test_is_a_finding_at_its_line_with_its_error_lines_first() -> None:
     found = output_findings.read(HARNESS_OUTPUT)
     first = found[0]

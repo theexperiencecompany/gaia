@@ -19,8 +19,8 @@ import {
   currentScreen,
   expectScreenOnlyGrew,
   pageErrors,
+  type RenderedItem,
   recordScreen,
-  type ScreenItem,
   settledScreen,
 } from "./support/screen-timeline";
 
@@ -40,7 +40,7 @@ async function chatTurn(
   view: View,
   text: string,
   lastLine: string,
-): Promise<ScreenItem[]> {
+): Promise<RenderedItem[]> {
   await recordScreen(view);
   await view.app.open("/c");
   await sendMessage(view, text);
@@ -52,7 +52,7 @@ async function chatTurn(
   return live;
 }
 
-const replyTo = (live: ScreenItem[], line: string): ScreenItem => {
+const replyTo = (live: RenderedItem[], line: string): RenderedItem => {
   const reply = live.find(
     (i) => i.kind === "reply" && i.text.split("\n").includes(line),
   );

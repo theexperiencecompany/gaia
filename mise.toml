@@ -257,8 +257,8 @@ description = "Run the screen family (`e2e run --tag screen`): scripted chats wh
 run = "pnpm nx run web:e2e-screen"
 
 [tasks."e2e:agentic"]
-description = "Run the e2e framework suite (`e2e.config.ts`, `tests/**/*.e2e.ts`) against a running dev stack. Start `mise dev --sim` (deterministic scripted LLM) or `mise dev --agent` (real LLM) first. Deterministic tests need no model; tests tagged `agent` call the OpenCode Go model from tests/support/model.ts."
-run = "pnpm exec e2e run"
+description = "Run the fast e2e suite against a running `mise dev --sim` stack. Sim-only flows are enabled. Screen runs on the merge queue, payments need the Dodo test secrets, and `agent.act` is authoring-only."
+run = "E2E_SIM=1 pnpm exec e2e run --exclude-tag \"screen,payments,agent\""
 
 [tasks."e2e:worker"]
 description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."

@@ -1,7 +1,7 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { unstyledUtilities } from "../../apps/web/src/__tests__/support/unstyled-utilities";
 import { MARKETING_PAGES } from "../support/marketing-pages";
-import { unstyledUtilities } from "../support/unstyled-utilities";
 import {
   collectRenderedStyles,
   stayOnWorker,

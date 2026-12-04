@@ -3,7 +3,7 @@ import {
   classesIn,
   tailwindUtilities,
   unstyledUtilities,
-} from "../../../../tests/support/unstyled-utilities";
+} from "./support/unstyled-utilities";
 
 describe("classesIn", () => {
   it("unescapes the variant, fraction and arbitrary-value characters of a utility", () => {

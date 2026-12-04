@@ -1,5 +1,6 @@
 import { expect } from "e2e";
 import { apiUrl } from "../support/flows/api";
+import { completeOnboardingWizard } from "../support/flows/onboarding";
 import { test } from "../support/flows/payments";
 
 test.describe("onboarding", () => {
@@ -11,20 +12,7 @@ test.describe("onboarding", () => {
   }) => {
     await app.open("/onboarding");
 
-    const profession = screen.getByRole("button", "Engineering");
-    await profession.waitFor({ timeout: 30_000 });
-    await profession.tap();
-    await screen.getByRole("button", "Continue").tap();
-
-    const need = screen.getByRole("button", "Inbox out of control");
-    await need.waitFor({ timeout: 30_000 });
-    await need.tap();
-    await screen.getByRole("button", "Continue").tap();
-
-    const source = screen.getByRole("button", "Friend or colleague");
-    await source.waitFor({ timeout: 30_000 });
-    await source.tap();
-    await screen.getByRole("button", "Continue").tap();
+    await completeOnboardingWizard(screen);
 
     await expect
       .poll(

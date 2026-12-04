@@ -262,7 +262,7 @@ test.describe("self-host journey", { serial: true, session: "admin" }, () => {
     });
     expect(providers.status).toBe(403);
     await app.open("/settings");
-    await app.screenshot("member-settings", { fullPage: true });
+    await app.screenshot("member-settings");
   });
 
   test("/health/ready reports a paused MongoDB and recovers", async ({

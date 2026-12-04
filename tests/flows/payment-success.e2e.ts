@@ -1,36 +1,17 @@
+import type { ErrorEnvelope } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
 import { apiUrl } from "../support/flows/api";
 import {
+  type CheckoutSession,
   checkoutSessionsFor,
   deleteProcessedWebhooks,
   planFor,
   postDodoWebhook,
   readPlans,
+  type SubscriptionStatus,
   subscriptionsFor,
   test,
 } from "../support/flows/payments";
-
-interface CheckoutSession {
-  subscription_id: string;
-  payment_link: string;
-  status: string;
-}
-
-interface SubscriptionStatus {
-  is_subscribed: boolean;
-  has_ever_subscribed: boolean;
-  current_plan: { dodo_product_id: string } | null;
-  subscription: {
-    dodo_subscription_id: string;
-    product_id: string | null;
-    status: string;
-  } | null;
-}
-
-interface ErrorEnvelope {
-  code: string;
-  message: string;
-}
 
 const TODO_SURFACE = apiUrl("/api/v1/todos");
 const SUBSCRIPTION_STATUS = apiUrl("/api/v1/payments/subscription-status");

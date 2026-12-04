@@ -281,7 +281,7 @@ Every way to test or simulate GAIA, in one table — this skill covers the live-
 |---|---|---|
 | Chat via comms (full chain) | `curl POST /api/v1/conversations/{id}/messages` + `/events` (§4) | this skill |
 | Executor directly | `curl POST /api/v1/dev/executor` (§5) | this skill |
-| Browser (scripted) | `mise e2e:web` / `E2E_SIM=1 mise e2e:web` (§6) | this skill, `apps/web/e2e/` |
+| Browser (scripted) | `mise e2e:agentic` (§6) | this skill, `tests/` |
 | Bots (emulated platforms) | `pnpm nx run bot-harness:sim -- send\|run` (§7) | this skill, `apps/bots/CLAUDE.md` |
 | Deterministic LLM | `mise dev --sim` → directives (§3) | this skill, `tools/llm-stub/` |
 | Python unit (mocked infra) | `mise test:python:unit` | `apps/api/CLAUDE.md` |

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { apiUrl } from "../support/flows/api";
@@ -8,6 +7,7 @@ import {
   sendMessage,
   type View,
 } from "../support/harness";
+import { mongosh } from "../support/mongo";
 import { askBefore, conversationIdOf } from "../support/screen-fixtures";
 
 /**
@@ -31,10 +31,6 @@ interface WorkflowList {
 const todoSearch = (title: string): string =>
   apiUrl(`/api/v1/todos?q=${encodeURIComponent(title)}&mode=text&per_page=10`);
 
-const MONGO_URI =
-  process.env.E2E_MONGO_URI ??
-  `mongodb://localhost:27017/${process.env.MONGO_DB_NAME ?? "GAIA"}`;
-
 /**
  * A failed generation leaves an empty workflow row the todo never links, and
  * `GET /workflows` excludes todo workflows, so its collection is the only way to
@@ -46,11 +42,7 @@ function orphanTodoWorkflowCount(title: string): number {
     const user = db.users.findOne({ email: ${JSON.stringify(devUser())} });
     if (!user) throw new Error("no dev user");
     print(db.workflows.countDocuments({ user_id: String(user._id), title: ${JSON.stringify(workflowTitle)} }));`;
-  return Number(
-    execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script])
-      .toString()
-      .trim(),
-  );
+  return Number(mongosh(script));
 }
 
 function deleteOrphanTodoWorkflow(title: string): void {
@@ -60,7 +52,7 @@ function deleteOrphanTodoWorkflow(title: string): void {
     if (!user) throw new Error("no dev user");
     db.workflows.deleteMany({ user_id: String(user._id), title: ${JSON.stringify(workflowTitle)} });
     print("ok");`;
-  execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script]);
+  mongosh(script);
 }
 
 test.describe("cross-surface", {

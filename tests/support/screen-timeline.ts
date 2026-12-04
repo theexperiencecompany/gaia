@@ -17,7 +17,7 @@ import { expect } from "e2e";
 import type { View } from "./harness";
 import { loadingRow } from "./harness";
 
-export interface ScreenItem {
+export type RenderedItem = {
   id: string;
   /** The server's screen item kind: user, reply, work, notice, workflow_fired, todo_woke. */
   kind: string;
@@ -25,12 +25,12 @@ export interface ScreenItem {
   text: string;
   /** The text of each chat bubble the item shows, in order. */
   bubbles: string[];
-}
+};
 
-export interface ScreenSnapshot {
+export type ScreenSnapshot = {
   t: number;
-  items: ScreenItem[];
-}
+  items: RenderedItem[];
+};
 
 declare global {
   interface Window {
@@ -44,10 +44,10 @@ declare global {
  * (data-screen-item-id / data-screen-item-kind) in DOM order, skipping items
  * that render no bubble, such as an empty work item.
  */
-function readScreen(): ScreenItem[] {
+function readScreen(): RenderedItem[] {
   return [
     ...document.querySelectorAll<HTMLElement>("[data-screen-item-id]"),
-  ].flatMap((item): ScreenItem[] => {
+  ].flatMap((item): RenderedItem[] => {
     const user = item.querySelector<HTMLElement>(".chat_bubble_container.user");
     const bubble =
       user ?? item.querySelector<HTMLElement>(".chatbubblebot_parent");
@@ -69,7 +69,7 @@ function readScreen(): ScreenItem[] {
   });
 }
 
-function startRecording(read: () => ScreenItem[]): void {
+function startRecording(read: () => RenderedItem[]): void {
   const frames: ScreenSnapshot[] = [];
   window.__screenTimeline = frames;
   const started = performance.now();
@@ -182,9 +182,9 @@ export async function recordScreen(view: View): Promise<void> {
 export async function currentScreen(
   view: View,
   tab?: BrowserTab,
-): Promise<ScreenItem[]> {
+): Promise<RenderedItem[]> {
   if (tab) await tab.activate();
-  return view.browser.evaluate(readScreen);
+  return view.browser.evaluate<RenderedItem[]>(readScreen);
 }
 
 /** Read `tab`'s recorded timeline, or the active tab's when none is named. */
@@ -193,7 +193,9 @@ export async function timeline(
   tab?: BrowserTab,
 ): Promise<ScreenSnapshot[]> {
   if (tab) await tab.activate();
-  return view.browser.evaluate(() => window.__screenTimeline ?? []);
+  return view.browser.evaluate<ScreenSnapshot[]>(
+    () => window.__screenTimeline ?? [],
+  );
 }
 
 /** What `tab`'s current document raised, or the active tab's when none is named. */
@@ -205,7 +207,7 @@ export async function pageErrors(
   return view.browser.evaluate(() => window.__e2eErrors ?? []);
 }
 
-const summarize = (items: ScreenItem[]): string =>
+const summarize = (items: RenderedItem[]): string =>
   items
     .map((i) => `${i.role}:${i.text.split("\n")[0].slice(0, 40)}`)
     .join(" | ");
@@ -283,7 +285,7 @@ export async function expectScreenOnlyGrew(
 }
 
 /** Lines across bot items that read exactly `text`: a tool card's title or a reply. */
-export function botLinesReading(items: ScreenItem[], text: string): number {
+export function botLinesReading(items: RenderedItem[], text: string): number {
   return items
     .filter((i) => i.role === "bot")
     .flatMap((i) => i.text.split("\n"))
@@ -291,7 +293,7 @@ export function botLinesReading(items: ScreenItem[], text: string): number {
 }
 
 /** "Used N tools" headers on screen: one per piece of work, never two for one work. */
-export function toolSections(items: ScreenItem[]): number {
+export function toolSections(items: RenderedItem[]): number {
   return items
     .filter((i) => i.role === "bot")
     .flatMap((i) => i.text.split("\n"))
@@ -306,7 +308,7 @@ export async function settledScreen(
   view: View,
   lastLine: string,
   timeoutMs: number,
-): Promise<ScreenItem[]> {
+): Promise<RenderedItem[]> {
   await expect
     .poll(async () => botLinesReading(await currentScreen(view), lastLine), {
       timeout: timeoutMs,
@@ -336,7 +338,7 @@ export async function settledScreen(
  */
 export async function expectReloadMatches(
   view: View,
-  live: ScreenItem[],
+  live: RenderedItem[],
   timeoutMs: number,
 ): Promise<void> {
   await view.browser.reload();

@@ -4,13 +4,9 @@
  * holds. Every call rides the dev auth bypass, so it acts as the dev user.
  */
 
-import { execFileSync } from "node:child_process";
 import type { ScreenItem } from "../../libs/shared/ts/src/conversation/types";
 import { API_BASE_URL } from "./harness";
-
-const MONGO_URI =
-  process.env.E2E_MONGO_URI ??
-  `mongodb://localhost:27017/${process.env.MONGO_DB_NAME ?? "GAIA"}`;
+import { mongosh } from "./mongo";
 
 async function api(path: string, init: RequestInit = {}): Promise<void> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -120,7 +116,7 @@ export function seedInAppNotification(email: string, title: string): void {
         type: "info", priority: 3, content, metadata: {}, created_at: now,
         channels: [{ channel_type: "inapp", enabled: true, priority: 1, config: {} }],
         message_class: "routine" } });`;
-  execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script]);
+  mongosh(script);
 }
 
 export function backdateApproval(conversationId: string): void {
@@ -129,5 +125,5 @@ export function backdateApproval(conversationId: string): void {
       { conversation_id: ${JSON.stringify(conversationId)}, kind: "approval_requested" },
       { $set: { expires_at: new Date(Date.now() - 24 * 3600 * 1000) } });
     if (r.matchedCount === 0) throw new Error("no approval_requested entry to backdate");`;
-  execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script]);
+  mongosh(script);
 }
