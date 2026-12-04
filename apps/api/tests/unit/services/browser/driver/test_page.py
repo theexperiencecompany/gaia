@@ -24,7 +24,7 @@ from app.services.browser.driver.page import (
 )
 from app.services.browser.driver.session import GaiaBrowserSession
 from app.services.browser.driver.tab import CdpTab
-from app.services.browser.steps import Click, Press, StepKind, Type
+from app.services.browser.steps import Click, Navigate, Press, StepKind, Type
 
 # --- _page_read ------------------------------------------------------------------
 
@@ -502,4 +502,35 @@ async def test_photograph_captures_the_viewport_scaled_to_the_shot_width(
     )
     assert session.sent[0] == ("metrics", {}, "cdp-1")
     assert session.focus == [False]
+    await driver.disconnect()
+
+
+async def test_a_page_whose_host_resolves_private_is_refused_before_the_browser_opens_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R1: a start page resolving to a tailnet address reached the host; #2099 refused it by DNS."""
+    driver, _ = _driver()
+    registry = _registry(monkeypatch, driver)
+    monkeypatch.setattr("app.utils.url_safety._resolve", lambda host, port: ["100.126.190.120"])
+    outcome = await driver.run_step(
+        Navigate(action=StepKind.NAVIGATE, url="https://docs.lab.example/"), None
+    )
+    assert registry.calls == []
+    assert outcome.error is not None and "100.126.190.120" in outcome.error
+    await driver.disconnect()
+
+
+async def test_a_private_page_on_an_origin_the_hosts_may_reach_is_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    driver, _ = _driver()
+    registry = _registry(monkeypatch, driver)
+    monkeypatch.setattr("app.utils.url_safety._resolve", lambda host, port: ["127.0.0.1"])
+    monkeypatch.setattr(
+        driver_mod.settings,
+        "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
+        frozenset({"https://site.test:8443"}),
+    )
+    await driver.run_step(Navigate(action=StepKind.NAVIGATE, url="https://site.test:8443/a"), None)
+    assert len(registry.calls) == 1
     await driver.disconnect()

@@ -496,6 +496,11 @@ SUBMIT_SITE_CHANGED = (
     "and ask again with the site it shows."
 )
 UNSAFE_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
+PRIVATE_HOST_REFUSED = (
+    "Not opened: {host} resolves to {address}, a private address (a local network, VPN or "
+    "tailnet) the browser cannot reach. Only public sites are reachable: tell the user the "
+    "browser cannot open {host}, and do not retry it."
+)
 GUESSED_VALUES_HEADER = (
     "Values you guessed (list each one in your final reply as a guess the user should check):"
 )

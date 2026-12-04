@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import hashlib
 import shutil
 import tempfile
+from urllib.parse import urlsplit
 
 from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.session import CDPSession
@@ -33,7 +34,13 @@ from cdp_use.cdp.runtime.commands import CallFunctionOnReturns
 from cdp_use.cdp.runtime.types import RemoteObject
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from app.constants.browser import BROWSER_SHOT_QUALITY, BROWSER_SHOT_WIDTH, BrowserEngine
+from app.config.settings import settings
+from app.constants.browser import (
+    BROWSER_SHOT_QUALITY,
+    BROWSER_SHOT_WIDTH,
+    PRIVATE_HOST_REFUSED,
+    BrowserEngine,
+)
 from app.services.browser.driver.chat_model import MeteredChatModel
 from app.services.browser.driver.secret_guard import (
     SensitiveData,
@@ -49,7 +56,8 @@ from app.services.browser.driver.vocabulary import (
     extract_call,
     step_call,
 )
-from app.services.browser.steps import BrowserStep
+from app.services.browser.steps import BrowserStep, Navigate
+from app.utils.url_safety import http_origin, private_address_of
 
 # A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
 # A form reports its controls, frames, default button (what Enter presses) and toggles' texts;
@@ -378,6 +386,15 @@ def _page_read(state: BrowserStateSummary, field_values: list[FieldValue]) -> Pa
     )
 
 
+async def _private_refusal(url: str) -> str | None:
+    """Say why url's host is not opened: it resolves to a private address no allowed origin covers."""
+    if http_origin(url) in settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS:
+        return None
+    host = urlsplit(url).hostname
+    address = await private_address_of(host) if host else None
+    return None if address is None else PRIVATE_HOST_REFUSED.format(host=host, address=address)
+
+
 class PageDriver:
     """A Browser-Use session on one host context, driven by GAIA's shapes."""
 
@@ -508,7 +525,9 @@ class PageDriver:
     async def run_step(
         self, step: BrowserStep, sensitive_data: SensitiveData | None
     ) -> ActionOutcome:
-        """Run one executor step as its Browser-Use action (vocabulary.step_call)."""
+        """Run one executor step as its Browser-Use action (vocabulary.step_call); a private page is refused unopened."""
+        if isinstance(step, Navigate) and (refused := await _private_refusal(step.url)):
+            return ActionOutcome(error=refused, content=None)
         return await self._act(step_call(step), sensitive_data, reader=None)
 
     async def extract(self, query: str, reader: MeteredChatModel) -> ActionOutcome:

@@ -328,6 +328,8 @@ class BrowserStack:
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
             "BROWSER_CHROME_HOST_URL": self.chrome.url,
+            # The API refuses a private page before any host sees it, as the hosts do.
+            "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS": ",".join(self.site.origins),
             "HOST": self.public_url,
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
