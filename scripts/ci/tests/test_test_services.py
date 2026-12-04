@@ -164,6 +164,17 @@ def test_github_hosted_uses_per_job_containers(tmp_path: Path) -> None:
     assert "5732" in proc.stdout  # 5432 + RUNNER_INDEX(3) * 100
 
 
+@pytest.mark.parametrize("index", ["13", "16", "lane-2"])
+def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
+    tmp_path: Path, index: str
+) -> None:
+    # `up` started lane 16's five containers, then `exec` refused the lane.
+    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1", RUNNER_INDEX=index)
+    assert proc.returncode != 0
+    assert "RUNNER_INDEX must be a lane from 0 to 12" in proc.stderr
+    assert not [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
+
+
 def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Path) -> None:
     # macOS bash 3.2 treats an empty "${arr[@]}" as unbound under set -u, so a
     # local per-job `up` died after starting Postgres alone.
@@ -452,6 +463,23 @@ def test_a_vhost_command_that_never_answers_fails_loud(tmp_path: Path) -> None:
     proc, _ = run_bounded(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 1
     assert "vhost r4" in proc.stderr
+
+
+def test_a_vhost_delete_that_never_answers_fails_prepare_loud(tmp_path: Path) -> None:
+    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    (tmp_path / "hang-delete_vhost").touch()
+    proc, _ = run_bounded(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 1
+    assert "delete_vhost r4" in proc.stderr
+
+
+def test_a_vhost_delete_that_never_answers_only_warns_on_teardown(tmp_path: Path) -> None:
+    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    (tmp_path / "hang-delete_vhost").touch()
+    proc, elapsed = run_bounded(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    assert elapsed < HANG_BOUND_SECS
+    assert "vhost r4 was already absent (or delete failed" in proc.stdout
 
 
 # --- one home for the image pins --------------------------------------------

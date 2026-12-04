@@ -68,6 +68,8 @@ source "$(dirname "$0")/lib/service-images.sh"
 READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
 # One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
 PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
+# Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
+BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -132,12 +134,19 @@ fi
 # ci_on_the_box (lib/runner-host.sh) reads the runner name; RUNNER_INDEX comes
 # from each instance's .env (gaia-infra:self-hosted-runner/setup.sh).
 
+is_lane() { [[ "$1" =~ ^[0-9]+$ ]] && (($1 <= MAX_LANE)); }
+
 lane_of() {
   local lane="${1:-${RUNNER_INDEX:-0}}"
-  [[ "$lane" =~ ^[0-9]+$ ]] || ci_die "lane must be a non-negative integer, got '${lane}'"
-  ((lane <= MAX_LANE)) || ci_die "lane ${lane} exceeds MAX_LANE=${MAX_LANE}"
+  is_lane "$lane" || ci_die "lane must be one from 0 to ${MAX_LANE}, got '${lane}'"
   echo "$lane"
 }
+
+# Checked before any subcommand runs: a per-job `up` names its containers and
+# ports after RUNNER_INDEX, so an index past the last lane started five
+# containers that every later subcommand then refused.
+is_lane "$RUNNER_INDEX" ||
+  ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
 # The host ports, in Postgres Redis Mongo Chroma RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
@@ -538,7 +547,11 @@ _prepare_shared() {
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete
   # before adding so the lane always starts with an empty broker.
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || true
+  # A failure is an absent vhost; only the bound killing the call is fatal.
+  local delete_status=0
+  bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || delete_status=$?
+  [[ "$delete_status" -ne "$BOUND_KILLED_STATUS" ]] \
+    || ci_die "RabbitMQ (${RABBITMQ_NAME}): delete_vhost ${vhost} gave no answer in ${PROBE_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
   # management subsystem accepts vhost commands, so right after `up` the first
   # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
@@ -708,7 +721,7 @@ cmd_reset() {
 
   reset_chroma "$suffix" || ci_warn "ChromaDB: resetting collections ending in ${suffix} failed"
 
-  if docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
+  if bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost}"
   else
     echo "RabbitMQ: vhost ${vhost} was already absent (or delete failed — see above)"
