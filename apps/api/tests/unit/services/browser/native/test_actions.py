@@ -167,6 +167,21 @@ async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circl
     assert len(driver.acted) == PAGE_STATE_REVISITS
 
 
+async def test_a_retyped_value_that_changes_nothing_is_never_kept_in_the_runs_visits(
+    shown: list[_Shown],
+) -> None:
+    """B15: the loop guard keyed a no-op step by its JSON, so a literal password landed in Redis."""
+    browser = native_browser(FakeDriver({1: _NAME}))
+    retype = Type(action="type", index=1, text="hunter22-literal")
+
+    await run_steps(browser, [retype])
+    await run_steps(browser, [retype])
+
+    visits = browser.this_run().visits
+    assert visits and all("hunter22-literal" not in key for key in visits)
+    assert max(visits.values()) == 2
+
+
 async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.moves["input"] = "https://shop.test/cart?typed"

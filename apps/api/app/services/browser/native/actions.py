@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+import hashlib
 from urllib.parse import urlsplit
 
 from app.constants.browser_native import (
@@ -65,6 +66,8 @@ from app.utils.sites import PLACEHOLDER
 
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
+#: Hex characters of a step's digest in the run's visits, as page_state keeps its fields'.
+_STEP_DIGEST_CHARS = 16
 
 
 async def _final_kind(
@@ -230,7 +233,9 @@ def _held_by(fields: list[BlockingField]) -> str:
 async def _held(browser: NativeBrowser, step: BrowserStep, before: str) -> str | None:
     """Judge a step that left the page where it was: going in circles when it changed nothing again, else the fields that hold it."""
     if await browser.driver.page_state() == before:
-        stuck = _count_visit(browser, f"{step.model_dump_json()}@{before}")
+        # Hashed as page_state hashes field values: a typed value is never kept in the record.
+        digest = hashlib.sha256(step.model_dump_json().encode()).hexdigest()[:_STEP_DIGEST_CHARS]
+        stuck = _count_visit(browser, f"{digest}@{before}")
         if stuck is not None:
             return stuck
     if not _commits(step):
