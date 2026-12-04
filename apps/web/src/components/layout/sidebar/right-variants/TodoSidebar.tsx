@@ -21,6 +21,7 @@ import {
   TodoSidebarTitle,
 } from "@/features/todo/components/TodoSidebarEditors";
 import WorkflowSection from "@/features/todo/components/WorkflowSection";
+import { TODO_GATES_HEADING } from "@/features/todo/constants";
 import { useTodoSidebar } from "@/features/todo/hooks/useTodoSidebar";
 import type {
   Priority,
@@ -55,6 +56,10 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
   const userTimezone = user?.timezone ?? undefined;
 
   if (!todo) return null;
+  const gatedSubscriptions = todo.trigger_subscriptions.flatMap(
+    (subscription) =>
+      subscription.gate ? [{ ...subscription, gate: subscription.gate }] : [],
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -63,6 +68,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           <TodoSidebarTitle
             title={todo.title}
             completed={todo.completed}
+            priority={todo.priority}
             onToggleComplete={handleToggleComplete}
             onSave={handleTitleSave}
           />
@@ -84,8 +90,28 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
             </p>
           )}
 
-          {(isTrackedTodo(todo) ||
-            todo.trigger_subscriptions.some(({ gate }) => gate)) && (
+          {gatedSubscriptions.length > 0 && (
+            <section className="space-y-2" aria-label={TODO_GATES_HEADING}>
+              <p className="text-xs font-medium text-zinc-400">
+                {TODO_GATES_HEADING}
+              </p>
+              <PanelRowGroup>
+                {gatedSubscriptions.map(({ id, trigger_name, gate }) => (
+                  <SubscriptionGateLine
+                    // The stored text resets the line's draft once a save comes back.
+                    key={`${id}:${gate.display_condition}`}
+                    todoId={todo.id}
+                    subscriptionId={id}
+                    triggerName={trigger_name}
+                    gate={gate}
+                  />
+                ))}
+              </PanelRowGroup>
+            </section>
+          )}
+
+          {/* Canvas working memory — only for gaia-tracked todos */}
+          {isTrackedTodo(todo) && (
             <PanelRowGroup>
               {todo.trigger_subscriptions.map((subscription) => (
                 <SubscriptionLifetimeLine
@@ -94,23 +120,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
                   timeZone={userTimezone}
                 />
               ))}
-              {todo.trigger_subscriptions.map(
-                (subscription) =>
-                  subscription.gate && (
-                    <SubscriptionGateLine
-                      // The stored text resets the line's draft once a save comes back.
-                      key={`${subscription.id}:${subscription.gate.display_condition}`}
-                      todoId={todo.id}
-                      subscriptionId={subscription.id}
-                      triggerName={subscription.trigger_name}
-                      gate={subscription.gate}
-                    />
-                  ),
-              )}
-              {/* Canvas working memory — only for gaia-tracked todos */}
-              {isTrackedTodo(todo) && (
-                <CanvasViewer todoId={todo.id} todoTitle={todo.title} />
-              )}
+              <CanvasViewer todoId={todo.id} todoTitle={todo.title} />
             </PanelRowGroup>
           )}
 
