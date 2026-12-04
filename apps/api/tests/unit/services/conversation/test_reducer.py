@@ -1139,3 +1139,24 @@ def test_numbering_starts_over_once_no_approval_is_open() -> None:
         ]
     )
     assert numbers == [1, 1]
+
+
+def test_a_card_approved_with_a_change_owes_a_re_ask_until_the_next_settle() -> None:
+    """B10: whether a re-ask was owed was read off the log in the step, beside the reducer's own asking."""
+    amended = ApprovalDecided(
+        id="d",
+        approval_id="ap1",
+        outcome=ApprovalOutcome.APPROVED,
+        decider=ApprovalDecider.USER,
+        feedback="use my other email",
+    )
+    owed = _accept(_before_park(), 6, amended).state
+    assert owed.owes_re_ask and not owed.asking
+
+    plain = amended.model_copy(update={"feedback": None})
+    assert not _accept(_before_park(), 6, plain).state.owes_re_ask
+
+    asked_again = _accept(owed, 7, user("u2")).state
+    opened_reply = _accept(asked_again, 8, opened("r2-open", "r2")).state
+    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
+    assert not answered.owes_re_ask

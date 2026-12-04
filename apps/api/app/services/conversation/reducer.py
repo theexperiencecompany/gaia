@@ -2,6 +2,7 @@
 
 from app.constants.chat import ConversationSource
 from app.models.conversation_log_models import (
+    AmendedApproval,
     ApprovalDecided,
     ApprovalRequested,
     BargeIn,
@@ -53,12 +54,25 @@ def reduce(state: ConversationState, logged: LoggedEntry) -> Transition | Reject
     if seq != state.head + 1:
         return Rejected(reason=RejectReason.OUT_OF_ORDER)
     result = _apply(state.model_copy(update={"head": seq}), seq, logged.entry)
-    if isinstance(result, Transition) and result.state.approvals_asked and not result.state.asking:
+    if not isinstance(result, Transition):
+        return result
+    after = result.state
+    update: dict[str, object] = {"amended_approvals": _still_owed(after)}
+    if not after.asking:
         # None open: the next approval asked is number 1 again.
-        return result.model_copy(
-            update={"state": result.state.model_copy(update={"approvals_asked": 0})}
-        )
-    return result
+        update["approvals_asked"] = 0
+    return result.model_copy(update={"state": after.model_copy(update=update)})
+
+
+def _still_owed(state: ConversationState) -> tuple[AmendedApproval, ...]:
+    """Return the amended approvals whose re-ask live work still owes: decided after the last settle or stop."""
+    since = max(state.settled_through, state.stopped_through)
+    decided = {approval for item in state.work for approval in item.decided_approvals}
+    return tuple(
+        amended
+        for amended in state.amended_approvals
+        if amended.seq > since and amended.approval_id in decided
+    )
 
 
 def stamped(state: ConversationState, entry: Entry) -> Entry:
@@ -90,7 +104,7 @@ def _apply(state: ConversationState, seq: int, entry: Entry) -> Transition | Rej
         case ApprovalRequested():
             result = _request_approval(state, entry)
         case ApprovalDecided():
-            result = _decide_approval(state, entry)
+            result = _decide_approval(state, seq, entry)
         case WorkFinished():
             result = _finish_work(state, seq, entry)
         case Reply():
@@ -239,7 +253,7 @@ def _request_approval(state: ConversationState, entry: ApprovalRequested) -> Tra
     return Transition(state=asked, effects=())
 
 
-def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transition:
+def _decide_approval(state: ConversationState, seq: int, entry: ApprovalDecided) -> Transition:
     """Release the approval; parked work the user decided ends, as the work the decision starts continues it.
 
     The executor run under way when it is decided may still ask it (it resumed an earlier
@@ -266,7 +280,12 @@ def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transi
     work = tuple(
         item for item in released if not (item.ended and continued and not item.pending_approvals)
     )
-    return Transition(state=state.model_copy(update={"work": work}), effects=())
+    amended = state.amended_approvals
+    if entry.outcome is ApprovalOutcome.APPROVED and entry.feedback:
+        amended = (*amended, AmendedApproval(seq=seq, approval_id=entry.approval_id))
+    return Transition(
+        state=state.model_copy(update={"work": work, "amended_approvals": amended}), effects=()
+    )
 
 
 def _carries_decisions(item: LiveWork) -> bool:

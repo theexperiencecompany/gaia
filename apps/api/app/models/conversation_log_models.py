@@ -472,6 +472,15 @@ class FinishedWork(BaseModel):
     decided_approvals: tuple[str, ...] = ()
 
 
+class AmendedApproval(BaseModel):
+    """An approval the user approved with a change, by the seq that decided it: its work owes them a re-ask."""
+
+    model_config = WIRE_CONFIG
+
+    seq: int = Field(ge=1)
+    approval_id: str
+
+
 class ConversationState(BaseModel):
     """The fold of a conversation's log; only reduce changes it."""
 
@@ -494,6 +503,8 @@ class ConversationState(BaseModel):
     unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
+    # Approvals live work decided as approved with a change since the last settle or stop.
+    amended_approvals: tuple[AmendedApproval, ...] = ()
 
     @property
     def owed_answers(self) -> frozenset[str]:
@@ -518,6 +529,11 @@ class ConversationState(BaseModel):
     def asking(self) -> tuple[str, ...]:
         """Return the pending approvals in the one order every surface numbers them: the screen's."""
         return tuple(approval for item in self.work for approval in item.pending_approvals)
+
+    @property
+    def owes_re_ask(self) -> bool:
+        """Whether live work owes the user a re-ask: a card it asked was approved with a change since the last settle."""
+        return bool(self.amended_approvals)
 
 
 class KickStep(BaseModel):
