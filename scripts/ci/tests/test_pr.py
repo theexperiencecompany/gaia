@@ -7,6 +7,7 @@ a rename in either breaks here instead of in a PR.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 from pathlib import Path
 import subprocess
@@ -195,7 +196,7 @@ def test_sync_labels_creates_every_declared_label_and_deletes_none(tmp_path: Pat
 
 
 def _local_check(
-    tmp_path: Path, args: list[str], pull: dict[str, object] | None
+    tmp_path: Path, args: list[str], pull: Mapping[str, object] | None
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)

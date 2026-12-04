@@ -162,7 +162,7 @@ def pull_from_event(event_path: str) -> PullRequest:
 def pull_from_gh(number: int) -> PullRequest:
     view = subprocess.run(
         ["gh", "pr", "view", str(number), "--json", "body,labels"],
-        capture_output=True,
+        stdout=subprocess.PIPE,
         text=True,
         check=True,
     )
