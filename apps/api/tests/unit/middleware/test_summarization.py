@@ -36,7 +36,6 @@ from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import set_config_context
-from langgraph.graph.message import add_messages
 from langgraph.runtime import Runtime
 from pydantic import Field
 import pytest
@@ -50,9 +49,10 @@ from app.agents.context.slots import (
 )
 from app.agents.llm import client as client_module
 from app.agents.middleware import summarization as summarization_module
-from app.agents.middleware.factory import create_subagent_middleware
+from app.agents.middleware.factory import ContextOptions, create_subagent_middleware
 from app.agents.middleware.summarization import (
     CONVERSATION_SUMMARY_PROMPT,
+    SummaryUpdate,
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
@@ -1509,6 +1509,14 @@ def _reported_step(n: int, request_tokens: int, provider: object) -> list[AnyMes
     return [call, result]
 
 
+def _applied(messages: list[AnyMessage], update: SummaryUpdate) -> list[AnyMessage]:
+    """Apply a fold as the checkpoint does: the summary takes its id's place, tombstones go."""
+    summary, *tombstones = update["messages"]
+    assert isinstance(summary, HumanMessage)
+    removed = {t.id for t in tombstones}
+    return [summary if m.id == summary.id else m for m in messages if m.id not in removed]
+
+
 @pytest.mark.regression
 async def test_a_worker_with_a_large_fixed_prefix_folds_once_at_the_history_trigger(
     monkeypatch: pytest.MonkeyPatch,
@@ -1533,14 +1541,17 @@ async def test_a_worker_with_a_large_fixed_prefix_folds_once_at_the_history_trig
         update = await mw.afold({"messages": messages}, _config(user_id="u", thread_id="t"))
         if update is not None:
             folds.append(call)
-            messages = add_messages(messages, update["messages"])
+            messages = _applied(messages, update)
         if folds and call > folds[0] + 2:
             break
         request = count_tokens_approximately(messages)
         messages = [*messages, *_reported_step(call, request, provider)]
 
-    # Read off the stack the factory built, so the test runs against any version of the bounds.
-    (_, trigger), (_, keep) = mw.trigger, mw.keep
+    # The worker stack's own bounds, so the test runs against any version of them.
+    (_, trigger), (_, keep) = (
+        ContextOptions().summarization_trigger,
+        ContextOptions().summarization_keep,
+    )
     first = folds[0]
     assert history_at_call[first] >= trigger
     assert history_at_call[first - 1] < trigger
