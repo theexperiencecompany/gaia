@@ -37,6 +37,10 @@ const isEmailHref = (href: string) => {
 const displayHref = (href: string) =>
   href.replace(/^(https?:\/\/|mailto:)/, "");
 
+/** A label with no break opportunity (a bare URL) would stretch its bubble, so it ends in an ellipsis instead. */
+const isUnbreakableLabel = (children: ReactNode) =>
+  typeof children === "string" && !/\s/.test(children);
+
 /** `undefined` keeps the link in this tab; `_blank` opens it beside the app. */
 type LinkTarget = "_blank" | undefined;
 
@@ -232,7 +236,7 @@ function WebsitePreview({
 
       {/* URL Link */}
       <a
-        className="truncate text-xs text-accent hover:underline"
+        className="line-clamp-4 text-xs wrap-anywhere text-accent hover:underline"
         href={href}
         rel="noopener noreferrer"
         target={target}
@@ -378,12 +382,19 @@ const CustomAnchor = memo(
 
     return (
       <Tooltip closeDelay={0}>
-        <Tooltip.Trigger render={(props) => <span {...props} />}>
+        <Tooltip.Trigger
+          render={(props) => (
+            <span
+              {...props}
+              className={cn(props.className, "max-w-full align-bottom")}
+            />
+          )}
+        >
           <a
             ref={elementRef}
             href={href}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 text-sm font-medium transition-all",
+              "inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 align-bottom text-sm font-medium transition-all",
               lightBackground ? LIGHT_BUBBLE_LINK : DARK_BUBBLE_LINK,
             )}
             rel="noopener noreferrer"
@@ -402,7 +413,13 @@ const CustomAnchor = memo(
                   onError={() => handleImageError(metadata.favicon!)}
                 />
               )}
-            {children}
+            <span
+              className={
+                isUnbreakableLabel(children) ? "min-w-0 truncate" : "min-w-0"
+              }
+            >
+              {children}
+            </span>
           </a>
         </Tooltip.Trigger>
         <Tooltip.Content

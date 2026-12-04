@@ -55,3 +55,32 @@ describe("CustomAnchor target", () => {
     expect(renderedTarget("https://docs.heygaia.io/setup")).toBe("_blank");
   });
 });
+
+// jsdom lays nothing out, so these pin the classes the browser check measured:
+// a 400-char OAuth link rendered 2443px wide in a 736px bubble before them.
+describe("CustomAnchor width", () => {
+  const LONG_URL = `https://api.resend.com/oauth/authorize?${"client_id%3D".repeat(30)}`;
+  const capped = (el: Element | null) =>
+    el?.className.split(" ").includes("max-w-full");
+
+  it("ends a bare URL in an ellipsis inside a link no wider than its line", () => {
+    const { getByRole, getByText } = render(
+      <CustomAnchor href={LONG_URL}>{LONG_URL}</CustomAnchor>,
+      { wrapper },
+    );
+    const link = getByRole("link");
+
+    expect(getByText(LONG_URL).className).toContain("truncate");
+    expect(capped(link)).toBe(true);
+    expect(capped(link.parentElement)).toBe(true);
+  });
+
+  it("lets a worded label wrap instead of cutting it off", () => {
+    const { getByText } = render(
+      <CustomAnchor href={LONG_URL}>sign in to Dodo</CustomAnchor>,
+      { wrapper },
+    );
+
+    expect(getByText("sign in to Dodo").className).not.toContain("truncate");
+  });
+});
