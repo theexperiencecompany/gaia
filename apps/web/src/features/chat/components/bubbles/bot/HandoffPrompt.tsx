@@ -146,6 +146,7 @@ export function HandoffPrompt({
       <div className="mt-3">
         <HandoffDecision
           post={post}
+          resumable={takesOver}
           primary={
             !takesOver ? null : surface.kind === "card" ? (
               <TakeOverButton cta={takeOver.cta} onPress={surface.openPanel} />
@@ -165,17 +166,20 @@ export function HandoffPrompt({
  * replaces them. Shared with the full-page live view a bot link opens, whose
  * code authorizes `post` and whose `trailing` slot carries the phone keyboard;
  * there the choice is withdrawn (`canDecide`) once the link's session is gone.
+ * A question is answered only by a chat reply, so it is not `resumable`.
  */
 export function HandoffDecision({
   post,
   primary,
   trailing,
   canDecide = true,
+  resumable = true,
 }: {
   post: PostHandoffDecision;
   primary?: React.ReactNode;
   trailing?: React.ReactNode;
   canDecide?: boolean;
+  resumable?: boolean;
 }) {
   const { decide, decided, settled } = useHandoffDecision(post);
   if (settled) {
@@ -200,14 +204,16 @@ export function HandoffDecision({
   return (
     <div className="flex items-center gap-2">
       {primary}
-      <GaiaButton
-        variant={primary ? "tertiary" : "primary"}
-        tone={primary ? "strong" : "default"}
-        className="flex-1 font-semibold"
-        onPress={() => decide("continue")}
-      >
-        I&rsquo;m done
-      </GaiaButton>
+      {resumable && (
+        <GaiaButton
+          variant={primary ? "tertiary" : "primary"}
+          tone={primary ? "strong" : "default"}
+          className="flex-1 font-semibold"
+          onPress={() => decide("continue")}
+        >
+          I&rsquo;m done
+        </GaiaButton>
+      )}
       <GaiaButton
         variant="ghost"
         tone="faint"
