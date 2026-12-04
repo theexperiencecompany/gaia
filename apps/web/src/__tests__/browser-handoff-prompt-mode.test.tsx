@@ -47,6 +47,9 @@ describe("a browser handoff on the web", () => {
     expect(screen.getByText("Reply in chat to continue")).toBeTruthy();
     expect(screen.queryByTestId("live-screen")).toBeNull();
     expect(screen.queryByText("Take over")).toBeNull();
+    // Only a reply answers a question: "I'm done" would resume the run with no answer.
+    expect(screen.queryByText("I’m done")).toBeNull();
+    expect(screen.getByText("Stop task")).toBeTruthy();
     expect(useLiveView).toHaveBeenCalledWith(null);
   });
 
@@ -61,5 +64,6 @@ describe("a browser handoff on the web", () => {
     expect(screen.getByText("Sign in to continue")).toBeTruthy();
     expect(screen.getByTestId("live-screen")).toBeTruthy();
     expect(screen.getByText("Take over")).toBeTruthy();
+    expect(screen.getByText("I’m done")).toBeTruthy();
   });
 });
