@@ -138,6 +138,61 @@ def test_a_burst_reads_in_the_past_naming_fields_options_and_the_move_on() -> No
     assert shown == 'Filled Name and Email, chose "AI / ML", moved to the next page'
 
 
+@pytest.mark.parametrize(("tense", "shown"), [(Tense.PRESENT, "Clicking"), (Tense.PAST, "Clicked")])
+def test_a_click_with_no_name_reads_as_the_bare_verb(tense: Tense, shown: str) -> None:
+    assert caption([_act("click")], tense) == shown
+
+
+@pytest.mark.parametrize(
+    ("tense", "shown"),
+    [(Tense.PRESENT, "Filling 2 fields"), (Tense.PAST, "Filled 2 fields")],
+)
+def test_unnamed_fields_are_counted(tense: Tense, shown: str) -> None:
+    actions = [_act("type", text="a"), _act("type", text="b")]
+
+    assert caption(actions, tense) == shown
+
+
+@pytest.mark.parametrize(
+    ("tense", "actions", "shown"),
+    [
+        (Tense.PRESENT, [_act("select")], "Choosing an option"),
+        (Tense.PAST, [_act("select")], "Chose an option"),
+        (Tense.PRESENT, [_act("select"), _act("select")], "Choosing 2 options"),
+        (Tense.PAST, [_act("select", option="  ")], "Chose an option"),
+        (Tense.PAST, [_act("select", option=3)], "Chose an option"),
+        (Tense.PAST, [_act("select", option="AI")], 'Chose "AI"'),
+    ],
+)
+def test_options_are_named_when_known_and_counted_otherwise(
+    tense: Tense, actions: list[BrowserAction], shown: str
+) -> None:
+    assert caption(actions, tense) == shown
+
+
+@pytest.mark.parametrize(
+    ("tense", "actions", "shown"),
+    [
+        (Tense.PRESENT, [_act("press", keys="Enter")], "Pressing Enter"),
+        (Tense.PAST, [_act("press", keys=" Tab ")], "Pressed Tab"),
+        (
+            Tense.PRESENT,
+            [_act("press", keys="Tab"), _act("press", keys="Enter")],
+            "Pressing Tab and Enter",
+        ),
+        (Tense.PRESENT, [_act("press")], "Pressing a key"),
+        (Tense.PAST, [_act("press")], "Pressed a key"),
+        (Tense.PRESENT, [_act("press"), _act("press")], "Pressing 2 keys"),
+        (Tense.PRESENT, [_act("press", keys="  ")], "Pressing a key"),
+        (Tense.PRESENT, [_act("press", keys=7)], "Pressing a key"),
+    ],
+)
+def test_keys_are_named_when_known_and_counted_otherwise(
+    tense: Tense, actions: list[BrowserAction], shown: str
+) -> None:
+    assert caption(actions, tense) == shown
+
+
 def test_a_step_with_no_actions_has_no_caption() -> None:
     assert _now() == ""
 

@@ -2,6 +2,7 @@ import asyncio
 import base64
 from collections.abc import Callable, Iterator
 import pathlib
+import tempfile
 from types import SimpleNamespace
 from typing import cast
 import weakref
@@ -297,6 +298,33 @@ async def test_connect_starts_a_session_on_the_context_with_its_load_watch(
     assert driver.tab._browser is session
     assert driver.tab._engine is BrowserEngine.OBSCURA
     await driver.disconnect()
+
+
+class _RefusedSession(_FakeSession):
+    async def start(self) -> None:
+        raise RuntimeError("the host refused the attach")
+
+
+async def test_a_session_that_fails_to_start_raises_its_own_error_and_leaves_no_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folders: list[str] = []
+    made = tempfile.mkdtemp
+
+    def mkdtemp(prefix: str) -> str:
+        folders.append(made(prefix=prefix))
+        return folders[-1]
+
+    monkeypatch.setattr(driver_mod, "GaiaBrowserSession", _RefusedSession)
+    monkeypatch.setattr(driver_mod.tempfile, "mkdtemp", mkdtemp)
+
+    with pytest.raises(RuntimeError, match="the host refused the attach"):
+        await PageDriver.connect(
+            cdp_url="ws://host/cdp/s1", user_id="u1", fortress=False, engine=BrowserEngine.CHROMIUM
+        )
+
+    [folder] = folders
+    assert not pathlib.Path(folder).exists()
 
 
 def test_a_driver_keeps_its_page_reads_in_an_empty_folder_of_its_own() -> None:

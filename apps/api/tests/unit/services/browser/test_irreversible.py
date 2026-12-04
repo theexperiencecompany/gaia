@@ -8,6 +8,7 @@ from app.services.browser.irreversible import (
     Gesture,
     final_kind,
     pressed_gestures,
+    signs_in,
     typed_gestures,
 )
 from tests.unit.services.browser.conftest import element, form
@@ -389,6 +390,47 @@ def test_enter_in_a_password_field_signs_in_and_is_never_final(label: str) -> No
     button = element(label, tag="button", input_type="submit", form=_sign_in_form())
     password = element("Password", input_type="password", form=_sign_in_form(button))
     assert _enter(password) is None
+
+
+@pytest.mark.parametrize(
+    ("fields", "signs_in_form"),
+    [
+        ((FormField(type="password", autocomplete=""),), True),
+        ((FormField(type="text", autocomplete="one-time-code"),), True),
+        ((FormField(type="text", autocomplete="current-password"),), True),
+        ((FormField(type="text", autocomplete="name"),), False),
+        ((), False),
+    ],
+)
+def test_a_form_signs_in_by_a_password_field_or_by_a_sign_in_autocomplete(
+    fields: tuple[FormField, ...], signs_in_form: bool
+) -> None:
+    owner = PageForm(fields=fields, frames=0, default_button=None, toggle_texts=())
+    assert signs_in(owner) is signs_in_form
+
+
+def test_a_form_that_is_not_there_does_not_sign_in() -> None:
+    assert signs_in(None) is False
+
+
+def test_a_verify_button_that_confirms_is_safe_only_on_a_sign_in_form() -> None:
+    on_sign_in = element(
+        "Verify and confirm", tag="button", input_type="submit", form=_sign_in_form()
+    )
+    off_sign_in = element(
+        "Verify and confirm", tag="button", input_type="submit", form=form(substantial=True)
+    )
+
+    assert _click(on_sign_in) is None
+    assert _click(off_sign_in) is IrreversibleKind.SUBMIT
+
+
+def test_enter_in_a_sign_in_forms_field_labelled_verify_is_safe_without_a_default_button() -> None:
+    code = element("Verify and confirm", form=_sign_in_form())
+    plain = element("Verify and confirm", form=form(substantial=True))
+
+    assert _enter(code) is None
+    assert _enter(plain) is IrreversibleKind.SUBMIT
 
 
 def test_verify_off_a_sign_in_form_is_still_judged_by_its_words() -> None:

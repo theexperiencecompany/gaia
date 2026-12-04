@@ -31,6 +31,7 @@ from app.services.browser.jev import page as page_mod
 from app.services.browser.jev.page import (
     Covered,
     FieldUnfocused,
+    FinalStepWithheld,
     JevActionKind,
     JevPage,
     PageAction,
@@ -511,6 +512,45 @@ async def test_a_decision_on_a_page_that_moved_on_sends_no_input() -> None:
         await page.act(FIELD, _state(), text="Ada")
 
     assert (tab.mouse, tab.keys) == ([], [])
+
+
+async def test_every_action_is_put_to_the_withhold_with_its_text_before_any_input() -> None:
+    asked: list[tuple[PageAction, str | None]] = []
+
+    async def refuse(action: PageAction, text: str | None) -> None:
+        asked.append((action, text))
+        raise FinalStepWithheld("final")
+
+    tab = _Tab(act={7: {"x": 1, "y": 1}})
+    page = JevPage(
+        CdpTab(cast("GaiaBrowserSession", _Browser(tab)), BrowserEngine.CHROMIUM), refuse
+    )
+
+    with pytest.raises(FinalStepWithheld):
+        await page.act(FIELD, _state(), text="Ada")
+
+    assert asked == [(FIELD, "Ada")]
+    assert (tab.mouse, tab.keys) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("error", "is_refusal"),
+    [
+        (RuntimeError({"code": -32000, "message": "No target"}), True),
+        (RuntimeError("an ordinary failure"), False),
+        (RuntimeError(), False),
+    ],
+)
+async def test_only_a_call_the_browser_refused_with_its_error_object_is_a_tab_unavailable(
+    error: RuntimeError, is_refusal: bool
+) -> None:
+    async def call() -> None:
+        raise error
+
+    with pytest.raises(TabUnavailable if is_refusal else RuntimeError) as raised:
+        await cdp_mod.bounded(call(), "Page.navigate")
+
+    assert (type(raised.value) is TabUnavailable) is is_refusal
 
 
 async def test_a_target_no_press_reaches_sends_no_input() -> None:

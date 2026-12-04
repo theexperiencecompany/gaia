@@ -3,13 +3,16 @@ from dataclasses import dataclass
 import pytest
 
 from app.constants.browser import (
+    ALREADY_ON_PAGE,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
+    PAGE_HELD,
     PAGE_STATE_REVISITS,
     UNKNOWN_ELEMENT,
+    UNREACHABLE,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser import actions
@@ -20,7 +23,7 @@ from app.services.browser.actions import (
     run_steps,
 )
 from app.services.browser.approval import SubmitApproval
-from app.services.browser.driver.page import ActionOutcome, PageElement
+from app.services.browser.driver.page import ActionOutcome, BlockingField, PageElement
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.steps import (
@@ -36,6 +39,7 @@ from app.services.browser.steps import (
 )
 from tests.unit.services.browser.conftest import (
     FakeDriver,
+    browser_owner,
     button,
     element,
     form,
@@ -525,3 +529,102 @@ async def test_choosing_an_option_on_a_final_looking_element_runs(shown: list[_S
     driver = FakeDriver({4: element("Place order", tag="select", input_type="")})
     await run_steps(live_browser(driver), [Select(action=StepKind.SELECT, index=4, option="Two")])
     assert [name for name, _, _ in driver.acted] == ["select_dropdown"]
+
+
+_CITY_MISSING = BlockingField(label="City", missing=True, message="")
+
+
+async def test_a_press_that_is_not_enter_is_never_judged_as_a_submit(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    driver.blocking = [_CITY_MISSING]
+    browser = live_browser(driver)
+
+    tabbed = await run_steps(browser, [Press(action=StepKind.PRESS, keys="Tab")])
+    entered = await run_steps(browser, [Press(action=StepKind.PRESS, keys="Enter")])
+
+    assert not any("City" in line for line in tabbed)
+    assert entered[-1] == PAGE_HELD.format(fields="required field City is empty")
+
+
+async def test_different_steps_that_change_nothing_are_not_the_same_loop(
+    shown: list[_Shown],
+) -> None:
+    browser = live_browser(FakeDriver({1: _NAME}))
+
+    said = [
+        await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text=str(attempt))])
+        for attempt in range(PAGE_STATE_REVISITS)
+    ]
+
+    assert not any("going in circles" in line.lower() for lines in said for line in lines)
+    assert sorted(browser.this_run().visits.values()) == [1] * PAGE_STATE_REVISITS
+
+
+async def test_a_step_on_no_element_never_asks_what_the_page_has_focused(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver()
+    driver.focused_on = _ROBOT_BOX
+
+    await run_steps(live_browser(driver), [Scroll(action=StepKind.SCROLL)])
+
+    assert [name for name, _, _ in driver.acted] == ["scroll"]
+
+
+@pytest.mark.parametrize(
+    ("on", "asked"),
+    [
+        ("https://shop.test/cart/", "https://shop.test/cart"),
+        ("https://shop.test/cart", "https://shop.test/cart/"),
+    ],
+)
+async def test_a_trailing_slash_does_not_make_another_page(
+    on: str, asked: str, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver(url=on)
+
+    lines = await open_page(live_browser(driver), Navigate(action=StepKind.NAVIGATE, url=asked))
+
+    assert driver.acted == []
+    assert lines == [f"1. {ALREADY_ON_PAGE.format(url=asked)}"]
+
+
+async def test_a_page_whose_address_ends_in_a_capital_x_is_not_the_page_without_it(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver(url="https://shop.test/pageX")
+
+    await open_page(
+        live_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/page")
+    )
+
+    assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/page"]
+
+
+async def test_once_the_users_site_is_down_another_page_of_it_may_still_open(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver(url="about:blank")
+    driver.outcomes["navigate"] = ActionOutcome(error="net::ERR_CONNECTION_REFUSED", content=None)
+    owner = browser_owner(stream_id="run-1", said_by_user=("Check shop.test",))
+    browser = live_browser(driver, owner=owner)
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url="https://shop.test/cart"))
+
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url="https://shop.test/orders"))
+
+    assert [params["url"] for _, params, _ in driver.acted][-1] == "https://shop.test/orders"
+
+
+async def test_the_error_that_kept_the_users_site_from_opening_ends_the_run_saying_it(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver(url="about:blank")
+    driver.outcomes["navigate"] = ActionOutcome(error="net::ERR_CONNECTION_REFUSED", content=None)
+    owner = browser_owner(stream_id="run-1", said_by_user=("Check shop.test",))
+
+    lines = await open_page(
+        live_browser(driver, owner=owner),
+        Navigate(action=StepKind.NAVIGATE, url="https://shop.test/cart"),
+    )
+
+    assert lines[-1] == UNREACHABLE.format(host="shop.test", error="net::ERR_CONNECTION_REFUSED")

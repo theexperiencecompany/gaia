@@ -17,6 +17,20 @@ def _secrets(**values: str) -> RunSecrets:
     )
 
 
+def test_a_later_task_adds_its_secrets_beside_the_ones_the_run_already_holds() -> None:
+    secrets = _secrets(password="hunter2-long")
+
+    secrets.add(
+        {
+            "pin": BrowserSecret(value="4821", site="example.test"),
+            "blank": BrowserSecret(value="", site="example.test"),
+        }
+    )
+
+    assert secrets.names == ["password", "pin"]
+    assert secrets.mask("hunter2-long 4821") == "<secret>password</secret> <secret>pin</secret>"
+
+
 def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
     secrets = RunSecrets(
         {

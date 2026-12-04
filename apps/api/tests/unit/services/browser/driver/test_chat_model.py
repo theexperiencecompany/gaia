@@ -121,6 +121,20 @@ async def test_each_model_talks_to_its_lanes_endpoint_with_its_cap_and_effort(
     assert model.model == model_name
 
 
+def test_the_wire_model_is_built_with_the_cap_it_is_given_not_the_librarys_own() -> None:
+    model = llm_mod._openai_wire_model(
+        model="m",
+        api_key="k",
+        base_url="https://x.test/v1",
+        default_headers=None,
+        max_completion_tokens=123,
+        reasoning_effort="low",
+    )
+
+    assert isinstance(model, ChatOpenAI)
+    assert model.max_completion_tokens == 123
+
+
 @pytest.mark.regression
 @pytest.mark.parametrize("build", [_text], ids=["text"])
 async def test_on_opencode_each_model_names_its_own_session(

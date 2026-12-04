@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from app.constants.browser import (
     BROWSER_ELEMENTS_MAX_CHARS,
     BROWSER_MAX_FIELD_VALUES,
@@ -112,6 +114,21 @@ def test_elements_past_the_cap_are_cut_at_a_whole_line_saying_how_much() -> None
     assert lines[-3] == line
     assert len(snapshot) < len(elements)
     assert lines[-2].startswith("[") and "more lines of elements not shown" in lines[-2]
+
+
+@pytest.mark.parametrize("line_chars", [98, 99])
+def test_elements_past_the_cap_keep_every_line_that_fits_and_count_the_rest(
+    line_chars: int,
+) -> None:
+    numbered = [f"{n:04d}".ljust(line_chars, "x") for n in range(450)]
+    fitting = BROWSER_ELEMENTS_MAX_CHARS // (line_chars + 1)
+
+    snapshot = render_snapshot(replace(PAGE, elements="\n".join(numbered)), _NO_SECRETS)
+
+    lines = _lines(snapshot)
+    assert lines[-3] == numbered[fitting - 1]
+    shown_after = f"[{450 - fitting} more lines of elements not shown: scroll or read the page]"
+    assert lines[-2] == shown_after
 
 
 def test_filled_fields_past_the_cap_are_counted_not_listed() -> None:

@@ -50,6 +50,7 @@ from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner, 
 from app.services.browser.jev.page import (
     Covered,
     FieldUnfocused,
+    FinalStepWithheld,
     JevActionKind,
     PageAction,
     PageLoading,
@@ -513,6 +514,18 @@ async def test_a_field_that_did_not_take_focus_ends_the_burst_with_the_click_it_
 
     assert (result.stop, [s.label for s in result.steps]) == (JevStop.FIELD_UNFOCUSED, ["Name"])
     assert result.detail == str(unfocused)
+
+
+async def test_a_final_step_jev_chose_ends_the_burst_with_why_it_was_not_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    withheld = FinalStepWithheld("Clicking Pay is a final step: the user decides it.")
+    page = FakePage(page_state(), act_raises=withheld)
+    run = _run(monkeypatch, page, decision(JevOperation.CLICK, BUTTON))
+
+    result = await run.burst("pay")
+
+    assert (result.stop, result.detail) == (JevStop.FINAL_STEP, str(withheld))
 
 
 async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(

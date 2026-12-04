@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
@@ -9,7 +9,7 @@ import pytest
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import request_stop
-from app.constants.browser import JevOperation, JevStop
+from app.constants.browser import PAGE_CHANGED_STOP, JevOperation, JevStop
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser import actions
 from app.services.browser.actions import run_steps
@@ -63,6 +63,8 @@ class _Seams:
     meters: list[MeterFn] = field(default_factory=list)
     #: Each JevPage fill_fields opened: the tab it drives and the withhold it vets actions with.
     pages: list[tuple[object, WithholdFn]] = field(default_factory=list)
+    #: Runs inside each burst, as a page the burst left behind would.
+    during_burst: Callable[[], None] = lambda: None
 
     @property
     def context(self) -> BurstContext:
@@ -81,6 +83,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
 
         async def burst(self, goal: str, done_when: str) -> BurstResult:
             seen.bursts.append((goal, done_when))
+            seen.during_burst()
             return seen.result
 
     @asynccontextmanager
@@ -142,6 +145,7 @@ class TestFillFields:
         assert runner["client"] is _CLIENT
         assert runner["text_model"] is _TEXT_MODEL
         assert seams.meters == [browser.meter]
+        assert seams.context.meter == browser.meter
         assert seams.context.secrets is browser.secrets
         assert seams.context.stalls is driver.stalls
 
@@ -312,6 +316,37 @@ class TestWithhold:
                 "482913",
             )
 
+    async def test_text_jev_types_into_a_password_field_is_the_users_own_not_a_guess(
+        self, seams: _Seams
+    ) -> None:
+        driver = FakeDriver()
+        driver.jev_targets[5] = element("Password", input_type="password")
+        await _fill(live_browser(driver))
+
+        await _withhold(
+            seams,
+            {"id": "a5", "kind": JevActionKind.FILL, "label": "Password", "node": 5},
+            "hunter2",
+        )
+
+    async def test_a_human_check_jev_reaches_holds_the_page_from_unattended_runs(
+        self, seams: _Seams
+    ) -> None:
+        driver = FakeDriver(url="https://shop.test/checkout")
+        driver.jev_targets[5] = element(input_type="checkbox").model_copy(
+            update={"label": "I'm not a robot", "toggle_texts": ("I'm not a robot",)}
+        )
+        browser = live_browser(driver)
+        await _fill(browser)
+
+        with pytest.raises(FinalStepWithheld, match="user's own step"):
+            await _withhold(
+                seams, {"id": "a5", "kind": JevActionKind.CLICK, "label": "Robot", "node": 5}
+            )
+
+        step = browser.record.user_step
+        assert step is not None and step.url == "https://shop.test/checkout"
+
 
 class TestBurstContext:
     async def test_a_stop_of_the_owners_run_stops_the_burst(
@@ -450,6 +485,31 @@ class TestFormBurst:
         assert '"Founder"' in goal and '"Role"' in goal
         assert [name for name, _, _ in driver.acted] == ["click"]
         assert lines[-1] == "3. Moved to the next page"
+
+    async def test_a_burst_that_leaves_the_page_skips_the_steps_after_it(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        driver = _form_driver()
+        seams.during_burst = lambda: setattr(driver, "current_url", "https://shop.test/next")
+
+        lines = await run_steps(
+            live_browser(driver),
+            [*_TWO_FIELDS, Click(action=StepKind.CLICK, index=5)],
+        )
+
+        assert lines[-1] == PAGE_CHANGED_STOP.format(count=1)
+        assert driver.acted == []
+
+    async def test_the_burst_card_shows_each_step_with_what_it_typed(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        await run_steps(live_browser(_form_driver()), _TWO_FIELDS)
+
+        [card] = act_cards
+        assert card.actions == [
+            BrowserAction(name="type", inputs=step.inputs(), target=label)
+            for step, label in zip(_TWO_FIELDS, ("Name", "Email"), strict=True)
+        ]
 
     async def test_a_burst_that_stops_early_falls_back_to_one_step_at_a_time(
         self, seams: _Seams, act_cards: list[_Card]
