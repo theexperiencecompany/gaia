@@ -603,12 +603,15 @@ class TestAPlainStopOfABriefedTodo:
         assert finish_gate(state) == LEFT_ASLEEP
 
 
-def _read_call(args: dict[str, Any], *, account: str | None = None) -> ToolCall:
+def _read_call(args: dict[str, Any], *, account: str | None = None) -> tuple[str, dict[str, Any]]:
     """Return a repeated read as it reaches the guard: direct, or through the execute proxy as an account."""
     if account is None:
-        return {"name": "read_mail", "args": args, "id": "again", "type": "tool_call"}
-    proxied = {"tool_name": "read_mail", "data": args, "account": account}
-    return {"name": "execute", "args": proxied, "id": "again", "type": "tool_call"}
+        return "read_mail", args
+    return "execute", {"tool_name": "read_mail", "data": args, "account": account}
+
+
+def _tool_call(name: str, args: dict[str, Any]) -> ToolCall:
+    return {"name": name, "args": args, "id": "c0", "type": "tool_call"}
 
 
 class TestAnEarlierResult:
@@ -620,7 +623,7 @@ class TestAnEarlierResult:
         live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
         state = State(messages=[request, *live], work_log=[other])
 
-        assert earlier_result(state, _read_call({"id": "t1"})) == SavedResult(
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False
         )
 
@@ -633,21 +636,21 @@ class TestAnEarlierResult:
         )
         state = State(messages=[request], work_log=[folded])
 
-        assert earlier_result(state, _read_call({"id": "t1"})) == SavedResult(
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=True
         )
-        assert earlier_result(state, _read_call({"id": "t2"})) is None
+        assert earlier_result(state, *_read_call({"id": "t2"})) is None
 
     def test_a_read_as_another_account_is_not_the_same_read(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
         work = WorkRecord(
             request_id="request-1",
-            call=_read_call({"id": "t1"}, account="Work"),
+            call=_tool_call(*_read_call({"id": "t1"}, account="Work")),
             result="the work inbox's thread",
         )
         state = State(messages=[request], work_log=[work])
 
-        assert earlier_result(state, _read_call({"id": "t1"}, account="Personal")) is None
-        assert earlier_result(state, _read_call({"id": "t1"}, account="Work")) == SavedResult(
+        assert earlier_result(state, *_read_call({"id": "t1"}, account="Personal")) is None
+        assert earlier_result(state, *_read_call({"id": "t1"}, account="Work")) == SavedResult(
             "the work inbox's thread", folded=True
         )

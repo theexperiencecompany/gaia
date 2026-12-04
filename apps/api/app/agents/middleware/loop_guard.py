@@ -22,7 +22,7 @@ from typing import Any, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.messages import ToolCall, ToolMessage
+from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.agents.core.outcome_review import earlier_result
@@ -227,9 +227,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         if call.name in CODING_TOOL_NAMES:
             return None
         raw = raw_tool_call(request)
-        saved = earlier_result(
-            cast(State, request.state or {}), ToolCall(name=raw.name, args=raw.args, id=None)
-        )
+        saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
