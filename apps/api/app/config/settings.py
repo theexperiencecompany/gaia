@@ -530,7 +530,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Content Management
     # ----------------------------------------------
-    BLOG_BEARER_TOKEN: str | None = None  # Bearer token for blog management operations
 
     # ----------------------------------------------
     # Code Execution Environment

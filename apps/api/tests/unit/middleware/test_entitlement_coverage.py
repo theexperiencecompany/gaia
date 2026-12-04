@@ -153,9 +153,6 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
 
     assert free == [
-        "/api/v1/blogs",
-        "/api/v1/blogs/count",
-        "/api/v1/blogs/slug",
         "/api/v1/bot/auth-status/platform/platform_user_id",
         "/api/v1/bot/card-action",
         "/api/v1/bot/cards/prepare",

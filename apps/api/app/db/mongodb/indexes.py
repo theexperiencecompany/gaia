@@ -131,7 +131,6 @@ async def create_all_indexes() -> None:
             create_note_indexes(),
             create_file_indexes(),
             create_calendar_indexes(),
-            create_blog_indexes(),
             create_notification_indexes(),
             create_reminder_indexes(),
             create_workflow_indexes(),
@@ -185,7 +184,6 @@ async def create_all_indexes() -> None:
             "notes",
             "files",
             "calendar",
-            "blog",
             "notifications",
             "reminders",
             "workflows",
@@ -671,29 +669,6 @@ async def create_calendar_indexes() -> None:
             f"{LogTag.MONGO} Error creating calendar indexes",
             error=str(e),
             error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_blog_indexes() -> None:
-    """Create indexes for blog collection."""
-    blog_collection = get_async_collection("blog")
-    try:
-        # Create all blog indexes concurrently
-        await asyncio.gather(
-            blog_collection.create_index("slug", unique=True),
-            # Date-based sorting
-            blog_collection.create_index([("date", -1)]),
-            blog_collection.create_index("category"),
-            # Author queries
-            blog_collection.create_index("authors"),
-            # Compound index for published blogs
-            blog_collection.create_index([("date", -1), ("category", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating blog indexes", error=str(e), error_type=type(e).__name__
         )
         raise
 

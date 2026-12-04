@@ -69,7 +69,7 @@ describe("the link host is the deployment's, read per request", () => {
 });
 
 describe("locale-invariant paths on the app host", () => {
-  it.each(["/connect", "/connect/c0de", "/api/blog", "/ingest/e", "/feed"])(
+  it.each(["/connect", "/connect/c0de", "/api/og", "/ingest/e", "/feed"])(
     "passes %s through without next-intl",
     async (path) => {
       const response = await middleware(request(`https://heygaia.io${path}`));

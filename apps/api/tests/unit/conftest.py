@@ -158,7 +158,6 @@ def mock_mongodb():
         "files_collection",
         "notifications_collection",
         "feedback_collection",
-        "blog_collection",
         "support_collection",
         "payments_collection",
         "subscriptions_collection",

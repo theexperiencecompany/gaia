@@ -77,7 +77,6 @@ apps/web/src/features/use-cases/components/MetaInfoCard.tsx:MetaInfoCardProps=Sk
 apps/web/src/features/workflows/components/shared/useWorkflowCardActions.ts:UseWorkflowCardActionsParams=SelectedWorkflowDataInput
 apps/web/src/features/workflows/hooks/useWorkflowExecutions.ts:UseWorkflowExecutionsResult=WorkflowExecutionsResponse
 # Owned by the concurrent lib/api migration, which deletes ErrorBody outright.
-apps/web/src/lib/blog.types.ts:Author=AuthorDetails
 apps/web/src/lib/seo.ts:PageMetadataOptions=SupportRequestCreate
 apps/web/src/stores/chatStore.ts:OptimisticMessage=ReplyToMessageData
 apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarEventResource

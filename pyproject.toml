@@ -746,7 +746,6 @@ module = [
   "app.models.integration_models",
   "app.models.calendar_models",
   "app.models.files_models",
-  "app.models.blog_models",
   "app.models.bot_models",
   "app.models.sandbox_models",
   "app.models.support_models",

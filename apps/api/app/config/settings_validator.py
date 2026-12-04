@@ -310,17 +310,6 @@ class SettingsValidator:
             )
         )
 
-        # Content Management
-        self.register_group(
-            SettingsGroup(
-                name="Blog Management",
-                keys=["BLOG_BEARER_TOKEN"],
-                description="Blog content management",
-                affected_features="Blog creation and management",
-                selfhost_setup=False,
-            )
-        )
-
         # Monitoring
         self.register_group(
             SettingsGroup(

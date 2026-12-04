@@ -121,7 +121,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "ELEVENLABS_TTS_MODEL",
             "ELEVENLABS_VOICE_ID",
             "GAIA_BACKEND_URL",
-            "BLOG_BEARER_TOKEN",
             "SENTRY_DSN",
             "MCP_ENCRYPTION_KEY",
             "VERCEL_MCP_CLIENT_ID",

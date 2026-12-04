@@ -97,11 +97,7 @@ If no Infisical variables are set, development continues with your local `.env`.
 </Accordion>
 
 <Accordion title="Why the web app skips Infisical">
-  Its environment is the `NEXT_PUBLIC_*` variables in `apps/web/.env.example`, which are compiled into the browser bundle and are public anyway. The one server-only secret, `BLOG_BEARER_TOKEN`, goes in Cloudflare:
-
-  ```bash
-  wrangler secret put BLOG_BEARER_TOKEN
-  ```
+  Its environment is the `NEXT_PUBLIC_*` variables in `apps/web/.env.example`, which are compiled into the browser bundle and are public anyway.
 
   Under `mise infisical dev`, Next still sees Infisical values because the CLI injects them before Next starts. Don't bootstrap Infisical into the Worker: that ships a project-wide credential to the edge.
 </Accordion>

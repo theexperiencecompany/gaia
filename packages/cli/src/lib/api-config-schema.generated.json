@@ -560,26 +560,6 @@
     ]
   },
   {
-    "name": "Blog Management",
-    "description": "Blog content management",
-    "affectedFeatures": "Blog creation and management",
-    "requiredInProd": true,
-    "allRequired": true,
-    "docsUrl": null,
-    "alternativeGroup": null,
-    "selfhostSetup": false,
-    "variables": [
-      {
-        "name": "BLOG_BEARER_TOKEN",
-        "required": false,
-        "category": "Blog Management",
-        "description": "Blog content management",
-        "affectedFeatures": "Blog creation and management",
-        "docsUrl": null
-      }
-    ]
-  },
-  {
     "name": "Sentry Monitoring",
     "description": "Sentry error tracking and monitoring",
     "affectedFeatures": "Error reporting and application monitoring",

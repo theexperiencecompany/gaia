@@ -275,66 +275,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/blogs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blogs
-         * @description Get all blog posts with pagination and populated author details.
-         */
-        get: operations["blog_get_blogs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/blogs/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blog
-         * @description Get a specific blog post with populated author details.
-         */
-        get: operations["blog_get_blog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/blogs/count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blog Count
-         * @description Get total count of blog posts.
-         */
-        get: operations["blog_get_blog_count"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/bot/auth-status/{platform}/{platform_user_id}": {
         parameters: {
             query?: never;
@@ -7164,24 +7104,6 @@ export interface components {
             [key: string]: unknown;
         };
         /**
-         * AuthorDetails
-         * @description Author details model for populated team member information.
-         */
-        AuthorDetails: {
-            /** Avatar */
-            avatar?: string | null;
-            /** Id */
-            id?: string | null;
-            /** Linkedin */
-            linkedin?: string | null;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** Twitter */
-            twitter?: string | null;
-        };
-        /**
          * AuthoredGateView
          * @description An authored gate as the API returns it, with what the user reads about it.
          */
@@ -7384,41 +7306,6 @@ export interface components {
          * @enum {string}
          */
         BlobStoreKind: "local" | "cloudinary" | "s3";
-        /**
-         * BlogCountResponse
-         * @description Response for the total count of blog posts.
-         */
-        BlogCountResponse: {
-            /** Count */
-            count: number;
-        };
-        /**
-         * BlogPost
-         * @description Blog post response model.
-         */
-        BlogPost: {
-            /** Author Details */
-            author_details?: components["schemas"]["AuthorDetails"][] | null;
-            /** Authors */
-            authors: string[];
-            /** Category */
-            category: string;
-            /** Content */
-            content: string;
-            /** Date */
-            date: string;
-            /**
-             * Id
-             * @description Unique identifier for the blog post
-             */
-            id: string;
-            /** Image */
-            image?: string | null;
-            /** Slug */
-            slug: string;
-            /** Title */
-            title: string;
-        };
         /** Body_bot_transcribe_bot_audio */
         Body_bot_transcribe_bot_audio: {
             /** File */
@@ -22306,7 +22193,6 @@ export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AsanaTaskTriggerConfig = components['schemas']['AsanaTaskTriggerConfig'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
-export type AuthorDetails = components['schemas']['AuthorDetails'];
 export type AuthoredGateView = components['schemas']['AuthoredGateView'];
 export type BargeInAccepted = components['schemas']['BargeInAccepted'];
 export type BargeInRequest = components['schemas']['BargeInRequest'];
@@ -22326,8 +22212,6 @@ export type BatchEventUpdateResponse = components['schemas']['BatchEventUpdateRe
 export type BatchSyncRequest = components['schemas']['BatchSyncRequest'];
 export type BatchSyncResponse = components['schemas']['BatchSyncResponse'];
 export type BlobStoreKind = components['schemas']['BlobStoreKind'];
-export type BlogCountResponse = components['schemas']['BlogCountResponse'];
-export type BlogPost = components['schemas']['BlogPost'];
 export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_transcribe_bot_audio'];
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
@@ -23773,158 +23657,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blogs: {
-        parameters: {
-            query?: {
-                /** @description Include blog content in response (for list views, set to false for better performance) */
-                include_content?: boolean;
-                /** @description Number of blogs per page (1-100) */
-                limit?: number;
-                /** @description Page number (starting from 1) */
-                page?: number;
-                /** @description Search query for title, content, or tags */
-                search?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogPost"][];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogPost"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blog_count: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogCountResponse"];
-                };
             };
             /** @description Unprocessable Entity */
             422: {

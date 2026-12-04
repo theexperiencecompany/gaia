@@ -113,7 +113,6 @@ describe("runEnvSetup env policy", () => {
       "Cloudinary Media Storage",
       "Browser Host",
       "Dodo Payments",
-      "BLOG_BEARER_TOKEN",
       "SENTRY_DSN",
       "Posthog Analytics",
     ];

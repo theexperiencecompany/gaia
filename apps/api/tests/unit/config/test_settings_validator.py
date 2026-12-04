@@ -274,17 +274,6 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         False,
     ),
     _ExpectedGroup(
-        "Blog Management",
-        ["BLOG_BEARER_TOKEN"],
-        "Blog content management",
-        "Blog creation and management",
-        True,
-        True,
-        None,
-        None,
-        False,
-    ),
-    _ExpectedGroup(
         "Sentry Monitoring",
         ["SENTRY_DSN"],
         "Sentry error tracking and monitoring",

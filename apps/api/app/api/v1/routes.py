@@ -10,7 +10,6 @@ from app.api.v1.endpoints import (
     approvals,
     auth_local,
     blob,
-    blog,
     bot,
     bot_cards,
     bot_conversations,
@@ -109,7 +108,6 @@ router.include_router(user.router, prefix="/user", tags=["User"])
 router.include_router(first_steps.router)
 router.include_router(features.router, prefix="/features", tags=["Features"])
 router.include_router(mail.router, tags=["Mail"])
-router.include_router(blog.router, tags=["Blog"])
 router.include_router(file.router, tags=["File"])
 router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
