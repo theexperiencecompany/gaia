@@ -27,8 +27,3 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[dependency-groups]
-dev = [
-  "mypy==1.19.1",
-  "types-pyyaml>=6.0.12",
-]

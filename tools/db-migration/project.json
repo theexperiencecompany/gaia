@@ -7,7 +7,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --package gaia-db-migration --frozen --group dev mypy --strict tools/db-migration/src"
+        "command": "uv run --project apps/api --frozen --group backend --group dev --with-editable tools/db-migration mypy --strict tools/db-migration/src"
       },
       "cache": true,
       "inputs": [
