@@ -69,6 +69,7 @@ class TestFormatToolCallEntry:
         assert result is not None
         assert result["data"]["message"] == "Finding the right tools"
         assert result["data"]["show_category"] is False
+        assert result["data"]["tool_name"] == "retrieve_tools"
 
     @pytest.mark.asyncio
     async def test_activate_integration_is_categorised_not_unknown(self) -> None:

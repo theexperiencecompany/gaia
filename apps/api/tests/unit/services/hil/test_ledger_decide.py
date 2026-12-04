@@ -21,7 +21,7 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.hil import DECISION_HANDOFF_LEASE, ApprovalDecision
+from app.constants.hil import DECISION_HANDOFF_LEASE, STAMPS_CHANGED, ApprovalDecision
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchError, DispatchErrorKind
@@ -1146,6 +1146,71 @@ class TestApproveResumesBackgroundOwner:
         assert "stopped" in result.detail
         dispatch.assert_not_awaited()
         repo.claim_executing.assert_not_awaited()
+
+    async def test_a_stopped_ticket_is_refused_with_its_id_and_the_stop_wording(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        repo = _repo(_row(outcome=ApprovalOutcome.APPROVED, action=None))
+        stopped = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stopped_since_decided", new=stopped),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        stopped.assert_awaited_once_with("conv-1", USER_ID, "ap_abc")
+        assert result.approval_id == "ap_abc"
+        assert result.detail == (
+            "The user stopped this work after approving it; it was not done. "
+            "Report that and do not redo it."
+        )
+
+    async def test_the_page_read_again_at_redeem_is_asked_about_the_stored_call(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        stored = {"index": 4, "kind": "submit", "label": "Continue"}
+        repo = _repo(
+            _row(
+                outcome=ApprovalOutcome.APPROVED,
+                action=None,
+                tool_name="browser_submit",
+                args=stored,
+            )
+        )
+        repo.claim_executing = AsyncMock(return_value=True)
+        now = AsyncMock(return_value={"kind": "pay", "label": "Pay now"})
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stamped", new=now),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        now.assert_awaited_once_with("browser_submit", stored, USER_ID, "conv-1")
+        assert result.approval_id == "ap_abc"
+        assert result.detail == STAMPS_CHANGED.format(
+            changed="kind 'submit' is now 'pay', label 'Continue' is now 'Pay now'"
+        )
+
+    async def test_a_decision_no_stop_follows_is_handed_off_after_asking_the_log_about_its_row(
+        self,
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import decide_ledger
+
+        stopped = AsyncMock(return_value=False)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "stopped_since_decided", new=stopped),
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+        ):
+            await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        stopped.assert_awaited_with("conv-1", USER_ID, "ap_abc")
+        deliver.assert_awaited_once()
 
     async def test_deny_records_todo_skip_and_resumes_nothing(self) -> None:
         from app.services.hil import ledger_decide

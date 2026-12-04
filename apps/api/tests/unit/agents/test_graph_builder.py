@@ -1080,3 +1080,14 @@ class TestCommsToolRegistry:
             registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
             assert registry["find_integrations"] is find_integrations
             assert registry["search_public_workflows"] is search_public_workflows
+
+
+class TestExecutorToolDict:
+    def test_the_executors_todo_tools_are_built_for_the_executor_source(self) -> None:
+        from app.agents.core.graph_builder.build_graph import executor_tool_dict
+
+        registry = MagicMock(get_tool_dict=MagicMock(return_value={}))
+        with patch(f"{_MOD}.create_todo_tools", return_value=[]) as todo_tools:
+            executor_tool_dict(registry)
+
+        todo_tools.assert_called_once_with(source="executor")

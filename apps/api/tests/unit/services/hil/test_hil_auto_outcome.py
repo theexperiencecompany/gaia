@@ -194,6 +194,14 @@ def _mcp_request(integration_id: str) -> ToolCallRequest:
     return make_request(name="posthog_delete_item", tool=tool)
 
 
+async def test_a_never_auto_rule_for_one_submit_kind_reads_the_calls_own_kind() -> None:
+    request = make_request(
+        name="browser_submit", args={"kind": "send"}, tool=make_tool(name="browser_submit")
+    )
+    assert await _never_auto_for(request, ["browser_submit:send"]) is True
+    assert await _never_auto_for(request, ["browser_submit:agree"]) is False
+
+
 async def test_other_tools_ignore_the_never_auto_list() -> None:
     assert await _never_auto_for(make_request(tool=make_tool()), ["wipe_database"]) is False
 

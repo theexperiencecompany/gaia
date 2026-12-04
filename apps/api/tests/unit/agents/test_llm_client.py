@@ -14,6 +14,7 @@ Covers:
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
+import hashlib
 import json
 import time
 from typing import Any, ClassVar, cast
@@ -116,6 +117,9 @@ from app.constants.llm import (
     MEMORY_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
     OPENAI_MAX_OUTPUT_TOKENS,
+    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
+    OPENCODE_HOST,
+    OPENCODE_SESSION_HEADER,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
     OPENROUTER_DEV_APP_TITLE,
@@ -4698,6 +4702,56 @@ class TestIsOpenAIWire:
         assert (
             wire_module.is_openai_wire(ChatOpenRouter(model="m", api_key=SecretStr("k"))) is False
         )
+
+
+@pytest.mark.unit
+class TestBindStickySession:
+    """Each endpoint gets the sticky key in the one form it speaks, read through tool-bound wrappers."""
+
+    @staticmethod
+    def _bound(runnable: object) -> dict[str, object]:
+        assert isinstance(runnable, RunnableBinding)
+        return dict(runnable.kwargs)
+
+    def test_an_openai_client_gets_the_key_as_its_prompt_cache_key(self) -> None:
+        node = ChatOpenAI(model="m", api_key=SecretStr("k")).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, "conv-1")
+
+        assert self._bound(bound)["prompt_cache_key"] == "conv-1"
+
+    def test_an_openai_cache_key_past_the_limit_is_bound_as_its_digest(self) -> None:
+        key = "k" * (OPENAI_PROMPT_CACHE_KEY_MAX_CHARS + 1)
+
+        bound = wire_module.bind_sticky_session(ChatOpenAI(model="m", api_key=SecretStr("k")), key)
+
+        assert self._bound(bound)["prompt_cache_key"] == hashlib.sha256(key.encode()).hexdigest()
+
+    def test_opencodes_gateway_gets_the_key_as_its_session_header(self) -> None:
+        node = ChatOpenAI(
+            model="m", api_key=SecretStr("k"), base_url=f"https://{OPENCODE_HOST}/zen/v1"
+        ).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, "conv-1")
+
+        assert self._bound(bound) == {
+            "tools": [],
+            "extra_headers": {OPENCODE_SESSION_HEADER: "conv-1"},
+        }
+
+    def test_an_endpoint_that_speaks_none_of_them_is_left_unbound(self) -> None:
+        node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
+
+        assert wire_module.bind_sticky_session(node, "conv-1") is node
+
+    def test_only_opencodes_own_gateway_reads_as_opencode_wire(self) -> None:
+        gateway = ChatOpenAI(
+            model="m", api_key=SecretStr("k"), base_url=f"https://{OPENCODE_HOST}/zen/v1"
+        )
+        other = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
+
+        assert wire_module._is_opencode_wire(gateway.bind_tools([])) is True
+        assert wire_module._is_opencode_wire(other.bind_tools([])) is False
 
 
 @pytest.mark.unit

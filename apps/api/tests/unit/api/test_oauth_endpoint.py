@@ -115,6 +115,9 @@ class TestClientMetadata:
         assert "client_id" in data
         assert "redirect_uris" in data
         assert data["token_endpoint_auth_method"] == "none"
+        assert data["client_id"] == "https://api.test.com/api/v1/oauth/client-metadata.json"
+        assert data["client_uri"] == "https://heygaia.com"
+        assert data["logo_uri"] == "https://api.test.com/static/logo.png"
 
 
 # ---------------------------------------------------------------------------

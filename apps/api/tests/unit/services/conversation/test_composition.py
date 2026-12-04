@@ -13,6 +13,7 @@ from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
 from app.models.conversation_log_models import LoggedEntry, Reaction, Reply
 from app.models.jev_models import JevDecisionsResponse
+from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import ack, composition
 from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.composition import (
@@ -63,6 +64,14 @@ async def test_a_kick_runs_a_step_that_leaves_the_running_set_when_done(
     await step
     await asyncio.sleep(0)
     assert running_steps() == ()
+
+
+async def test_a_stop_covering_no_work_releases_the_conversations_idle_browser() -> None:
+    closed = WorkCancelled(browser_closed=True)
+    with patch.object(composition, "stop_idle_browser", AsyncMock(return_value=closed)) as stop:
+        assert await _effects().stop_browser("c1", USER_ID) == closed
+
+    stop.assert_awaited_once_with("c1", USER_ID)
 
 
 async def test_a_drain_with_nothing_running_cuts_off_nothing(

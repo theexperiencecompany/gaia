@@ -143,3 +143,44 @@ def test_an_execute_proxied_browser_calls_record_carries_no_credential() -> None
     assert "github.com" in recorded
     assert PASSWORD not in recorded
     assert TYPED_PASSWORD not in recorded
+
+
+@pytest.mark.unit
+def test_what_is_not_a_secret_map_or_a_typing_step_list_is_shown_as_it_is() -> None:
+    args: dict[str, object] = {
+        "task": "Sign in",
+        "headers": {"accept": "json"},
+        "empty": {},
+        "tags": ["a", "b"],
+        "steps": [{"foo": 1}],
+    }
+
+    assert shown_tool_args(BrowserTool.OPEN, args) == args
+
+
+@pytest.mark.unit
+def test_every_secret_map_a_call_carries_is_masked_wherever_the_call_repeats_its_values() -> None:
+    args: dict[str, object] = {
+        "task": f"use {PASSWORD} then {TYPED_PASSWORD}",
+        "secrets": {"a": {"value": PASSWORD, "site": "github.com"}},
+        "more": {"b": {"value": TYPED_PASSWORD, "site": "example.com"}},
+    }
+
+    shown = str(shown_tool_args(BrowserTool.OPEN, args))
+
+    assert PASSWORD not in shown
+    assert TYPED_PASSWORD not in shown
+
+
+@pytest.mark.unit
+def test_a_secret_map_that_does_not_parse_does_not_hide_the_one_after_it() -> None:
+    args: dict[str, object] = {
+        "broken": {"a": {"value": "no-site-given"}},
+        "secrets": {"b": {"value": PASSWORD, "site": "github.com"}},
+        "task": f"use {PASSWORD}",
+    }
+
+    shown = shown_tool_args(BrowserTool.OPEN, args)
+
+    assert PASSWORD not in str(shown)
+    assert shown["broken"] == "[hidden]"

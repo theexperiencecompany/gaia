@@ -843,6 +843,22 @@ class TestProcessUpdatesPayload:
         assert outcome.answered
 
     @pytest.mark.asyncio
+    async def test_only_a_models_own_message_marked_as_a_stop_is_the_stop_answer(self):
+        """An ordinary reply is no stop's text, and a marker on anything but an AI message names none."""
+        reply = AIMessage(content="an ordinary reply")
+        marked_tool = ToolMessage(
+            content="not a model's words",
+            tool_call_id="tc-1",
+            response_metadata={STOP_ANSWER_METADATA_KEY: True},
+        )
+        run = _make_run()
+
+        with patch("app.agents.core.subagents.subagent_runner.log"), self._entries([]):
+            await _process_updates_payload(run, {"agent": {"messages": [reply, marked_tool]}})
+
+        assert run.stop_answer is None
+
+    @pytest.mark.asyncio
     async def test_only_tool_bearing_messages_are_captured(self):
         """The filter reads tool_calls defensively: some messages in an update carry no such attribute at all."""
         ai = AIMessage(content="", tool_calls=[{"name": "web_search", "args": {}, "id": "tc-1"}])

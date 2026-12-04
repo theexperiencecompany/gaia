@@ -18,7 +18,7 @@ from dataclasses import replace
 import time
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from prometheus_client import REGISTRY
@@ -198,7 +198,40 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
             await self._finalize(boundaries, thread)
 
         assert order == ["browser", "logged"]
-        settled.assert_awaited_once_with("conv-1", ANY, ANY, WorkOutcome.DONE, waits_on_user=waits)
+        settled.assert_awaited_once_with(
+            "conv-1", USER_ID, "task-1", WorkOutcome.DONE, waits_on_user=waits
+        )
+
+    async def test_a_stopped_run_settles_its_browser_as_cancelled(
+        self, boundaries: _Boundaries
+    ) -> None:
+        create_session("s1", RunKind.QUEUED)
+        settled = AsyncMock()
+        with patch.object(er, "after_run", settled):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "partial", "final", cut=er.RunCut.STOPPED
+            )
+
+        settled.assert_awaited_once_with(
+            "conv-1", USER_ID, "task-1", WorkOutcome.CANCELLED, waits_on_user=False
+        )
+
+    async def test_a_run_that_showed_an_approval_card_settles_its_browser_as_waiting_on_the_user(
+        self, boundaries: _Boundaries
+    ) -> None:
+        create_session("s1", RunKind.QUEUED)
+        settled = AsyncMock()
+        card: ToolDataEntry = {"tool_name": "approval_request", "data": {"approval_id": "a1"}}
+        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        with (
+            patch.object(er, "after_run", settled),
+            patch.object(er, "session_approval_cards", return_value=(card,)),
+        ):
+            await self._finalize(boundaries, thread)
+
+        settled.assert_awaited_once_with(
+            "conv-1", USER_ID, "task-1", WorkOutcome.DONE, waits_on_user=True
+        )
 
     async def test_a_browser_release_that_fails_still_logs_the_work_finished_and_raises(
         self, boundaries: _Boundaries

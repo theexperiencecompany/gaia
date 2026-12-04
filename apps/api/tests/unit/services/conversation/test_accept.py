@@ -86,6 +86,15 @@ async def test_a_failing_effect_keeps_the_entry_and_the_rest_still_run() -> None
     assert StartAck(message_id="u4") in accepted.appended.effects
 
 
+async def test_a_stop_with_no_work_releases_the_browser_for_the_users_conversation() -> None:
+    rt = Runtime()
+    await accept(rt.ports, CONVERSATION, USER, user("u1"))
+    rt.effects.addressed.clear()
+    await accept(rt.ports, CONVERSATION, USER, stop("s"))
+    assert EffectCall("stop_browser") in rt.effects.calls
+    assert rt.effects.addressed == [(CONVERSATION, USER)]
+
+
 async def test_a_stop_hands_back_what_its_cancel_cancelled_for_the_users_conversation() -> None:
     rt = Runtime()
     await accept(rt.ports, CONVERSATION, USER, user("u1"))

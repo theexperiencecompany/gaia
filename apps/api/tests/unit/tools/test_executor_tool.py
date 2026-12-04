@@ -1471,6 +1471,11 @@ def test_a_stopped_run_without_a_task_id_is_reported_as_running() -> None:
     assert report == "Cancelled: running."
 
 
+def test_a_stop_that_closed_the_browser_says_so() -> None:
+    report = executor_tool._cancel_report(WorkCancelled(browser_closed=True), targeted=False)
+    assert report == "Cancelled: the browser."
+
+
 def test_both_executor_tools_are_exported_for_the_comms_agent() -> None:
     assert [tool.name for tool in tools] == ["call_executor", "cancel_executor"]
 

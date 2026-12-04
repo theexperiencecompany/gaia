@@ -84,6 +84,10 @@ class TestHilCallKey:
     ) -> None:
         assert hil_call_key("browser_submit", None, args) == "browser_submit"
 
+    def test_a_keyed_tool_whose_kind_was_not_read_keeps_the_mcp_scope_of_its_tool(self) -> None:
+        identity = MCPToolIdentity(integration_id="srv_a", server_name="submit")
+        assert hil_call_key("browser_submit", identity, {}) == "mcp:srv_a:submit"
+
 
 @pytest.mark.unit
 class TestRuleKeys:

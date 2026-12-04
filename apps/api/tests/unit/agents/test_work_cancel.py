@@ -225,8 +225,11 @@ class _Browser:
 
     open: bool = True
     released: list[tuple[str, BrowserEnd, str]] = field(default_factory=list)
+    ended_for: list[str] = field(default_factory=list)
+    sinks_built_for: list[tuple[str, ...]] = field(default_factory=list)
 
     async def end(self, conversation_id: str, ending: Ending, show: CardSink) -> bool:
+        self.ended_for.append(conversation_id)
         await show(cast(ToolDataEntry, {}), ending.summary)
         was_open, self.open = self.open, False
         return was_open
@@ -242,8 +245,17 @@ class _Browser:
 def browser(monkeypatch: pytest.MonkeyPatch) -> _Browser:
     fake = _Browser()
     monkeypatch.setattr(work_cancel, "end_browser", fake.end)
-    monkeypatch.setattr(sinks, "work_sink", lambda cid, task: fake.sink(f"work:{task}"))
-    monkeypatch.setattr(sinks, "notice_sink", lambda cid, user: fake.sink("notice"))
+
+    def work_sink(cid: str, task: str) -> CardSink:
+        fake.sinks_built_for.append((cid, task))
+        return fake.sink(f"work:{task}")
+
+    def notice_sink(cid: str, user: str) -> CardSink:
+        fake.sinks_built_for.append((cid, user))
+        return fake.sink("notice")
+
+    monkeypatch.setattr(sinks, "work_sink", work_sink)
+    monkeypatch.setattr(sinks, "notice_sink", notice_sink)
     return fake
 
 
@@ -257,6 +269,8 @@ async def test_stopping_the_running_executor_closes_its_browser_into_its_works_c
 
     assert work.browser_closed and work.stopped_anything
     assert [where for where, _, _ in browser.released] == [f"work:{EXECUTOR_TASK}"]
+    assert browser.ended_for == [CONVERSATION]
+    assert browser.sinks_built_for == [(CONVERSATION, EXECUTOR_TASK)]
 
 
 async def test_stopping_work_that_waits_on_an_approval_closes_the_browser_waiting_with_it(
@@ -266,6 +280,28 @@ async def test_stopping_work_that_waits_on_an_approval_closes_the_browser_waitin
 
     assert work.browser_closed
     assert [where for where, _, _ in browser.released] == ["notice"]
+    assert browser.ended_for == [CONVERSATION]
+    assert browser.sinks_built_for == [(CONVERSATION, USER)]
+
+
+async def test_a_cancel_with_no_run_and_no_approval_has_no_browser_to_close(
+    browser: _Browser, no_approvals: ApprovalSeams
+) -> None:
+    work = await cancel_named_work(CONVERSATION, USER, ["queued-task"], approval_ids=[])
+
+    assert not work.browser_closed
+    assert browser.ended_for == []
+
+
+async def test_a_cancel_sparing_the_run_does_not_close_the_browser_for_its_approvals(
+    browser: _Browser, pending_approvals: ApprovalSeams
+) -> None:
+    await seed_live_work(CONVERSATION)
+
+    work = await cancel_named_work(CONVERSATION, USER, ["queued-task"], approval_ids=APPROVALS)
+
+    assert not work.browser_closed
+    assert browser.ended_for == []
 
 
 async def test_a_cancel_sparing_the_running_executor_leaves_the_browser_it_drives(
@@ -285,6 +321,8 @@ async def test_a_stop_covering_no_work_closes_the_browser_waiting_between_runs(
     """S10: with the executor ended on an ask, a Stop reached nothing and the browser waited on."""
     assert await stop_idle_browser(CONVERSATION, USER) == WorkCancelled(browser_closed=True)
     assert [where for where, _, _ in browser.released] == ["notice"]
+    assert browser.ended_for == [CONVERSATION]
+    assert browser.sinks_built_for == [(CONVERSATION, USER)]
     assert await stop_idle_browser(CONVERSATION, USER) == WorkCancelled()
 
 

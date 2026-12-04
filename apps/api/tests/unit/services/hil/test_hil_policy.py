@@ -538,3 +538,29 @@ class TestBrowserSubmitKinds:
         self, kind: str, asks: bool
     ) -> None:
         assert asks_every_time("browser_submit", {"kind": kind}) is asks
+
+    async def test_a_call_that_is_not_final_runs_in_the_strictest_mode(self) -> None:
+        strict = HILPreferences(mode="always_ask", tool_overrides={})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=strict)),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
+        ):
+            assert await resolve_policy(_submit("not_final"), USER_ID, "browser_submit") == "allow"
+
+    @pytest.mark.parametrize(("destructive", "policy"), [(True, "ask"), (False, "allow")])
+    async def test_a_send_with_no_rule_follows_the_classifier(
+        self, destructive: bool, policy: str
+    ) -> None:
+        strict = HILPreferences(mode="always_ask", tool_overrides={})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=strict)),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=destructive)),
+        ):
+            assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == policy
+
+    async def test_is_gated_reads_the_calls_own_name_and_args_for_the_ask_and_the_clear(
+        self,
+    ) -> None:
+        with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
+            assert await is_gated(prefs(), "browser_submit", None, {"kind": "pay"}) is True
+            assert await is_gated(prefs(), "browser_submit", None, {"kind": "not_final"}) is False
