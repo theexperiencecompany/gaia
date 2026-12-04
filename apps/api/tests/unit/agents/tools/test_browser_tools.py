@@ -472,6 +472,23 @@ class TestBrowserTools:
         ]
         assert service.snapshots == 0
 
+    async def test_handoff_leads_with_the_reopened_note_and_logs_its_answer(
+        self, service: _BrowserService
+    ) -> None:
+        """A7: browser_handoff skipped _said, so it logged no result and never said the browser was reopened."""
+        service.browser.resume_note = "Reopened on https://shop.test/apply."
+
+        async with captured_wide_event() as event:
+            answer = await _call(
+                tools.browser_handoff,
+                {"reason": "sign in to the shop", "kind": "sign_in", "mode": "take_over"},
+            )
+
+        assert answer == "Reopened on https://shop.test/apply.\nHanded over."
+        assert event["browser"]["tool_results"] == [
+            {"tool": "browser_handoff", "outcome": "done", "chars": len(answer)}
+        ]
+
     async def test_act_takes_the_secrets_passed_again(self, service: _BrowserService) -> None:
         secrets = {"pw": BrowserSecret(value="hunter22", site="shop.test")}
 

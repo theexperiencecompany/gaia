@@ -210,7 +210,8 @@ async def browser_handoff(
     config: RunnableConfig, reason: str, kind: HandoffKind, mode: HandoffMode
 ) -> str:
     async with _driving(config) as browser:
-        return await hand_over(browser, reason, kind, mode)
+        handed = await hand_over(browser, reason, kind, mode)
+    return _said(BrowserTool.HANDOFF, browser, handed)
 
 
 @tool(BrowserTool.CLOSE)
