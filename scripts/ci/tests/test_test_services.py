@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 import pytest
 
@@ -57,14 +58,16 @@ case "$1" in
     for a in "$@"; do rm -f "$REC/label-$a"; done
     exit 0 ;;
   exec)
-    # $REC/rabbit-hangs holds how many more RabbitMQ calls hang, as a wedged broker's do.
-    case "$*" in *rabbitmqctl*|*rabbitmq-diagnostics*)
+    # $REC/rabbit-hangs holds how many more rabbitmqctl calls hang, as a wedged broker's do.
+    case "$*" in *rabbitmqctl*)
       left="$(cat "$REC/rabbit-hangs" 2>/dev/null || echo 0)"
       if [ "$left" -gt 0 ]; then
         echo $((left - 1)) > "$REC/rabbit-hangs"
-        sleep 30
+        exec sleep 30
       fi ;;
     esac
+    # $REC/hang-<command> makes that command never answer, like a wedged broker.
+    for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
     exit 0 ;;
@@ -479,7 +482,7 @@ def test_a_rabbitmq_call_that_hangs_once_is_retried_and_the_lane_prepares(
         "prepare",
         RUNNER_NAME="gaia-home-1",
         GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
     )
     assert proc.returncode == 0, proc.stderr
     assert len(_rabbit_calls(tmp_path, "list_vhosts")) == 2
@@ -498,7 +501,7 @@ def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane
         "prepare",
         RUNNER_NAME="gaia-home-1",
         GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
     )
     assert proc.returncode != 0
     assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
@@ -513,23 +516,10 @@ def test_a_hung_rabbitmq_teardown_warns_but_never_reds_the_lane(tmp_path: Path) 
         "reset",
         RUNNER_NAME="gaia-home-1",
         GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
     )
     assert proc.returncode == 0, proc.stderr
     assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
-
-
-def test_a_hung_readiness_probe_is_bounded(tmp_path: Path) -> None:
-    _hang_rabbit(tmp_path, 1)
-    proc = run(
-        tmp_path,
-        "up",
-        RUNNER_NAME="GitHub Actions 1",
-        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_DOCKER_EXEC_BOUND_SECS="2",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "rabbitmq-diagnostics --timeout 1 -q ping" in docker_log(tmp_path)
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
@@ -540,6 +530,52 @@ def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
     for line in docker_log(tmp_path).splitlines():
         if "gaia-shared-rabbitmq" in line and line.startswith("exec"):
             assert "-u rabbitmq" in line, line
+
+
+# --- a probe that never answers must not hang the lane ----------------------
+
+# Short windows so a hung probe fails in seconds, not the 90s a real boot gets.
+FAST_PROBES = {
+    "GAIA_TEST_SERVICES_READY_TIMEOUT_SECS": "2",
+    "GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS": "1",
+}
+HANG_BOUND_SECS = 45
+
+
+def run_bounded(
+    tmp_path: Path, *args: str, **extra: str
+) -> tuple[subprocess.CompletedProcess[str], float]:
+    start = time.monotonic()
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), *args],
+        env=make_env(tmp_path, **FAST_PROBES, **extra),
+        capture_output=True,
+        text=True,
+        timeout=HANG_BOUND_SECS,
+        check=False,
+        cwd=CI.parent.parent,
+    )
+    return proc, time.monotonic() - start
+
+
+@pytest.mark.parametrize("runner", ["GitHub Actions 1", "gaia-home-1"])
+def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
+    tmp_path: Path, runner: str
+) -> None:
+    (tmp_path / "hang-rabbitmq-diagnostics").touch()
+    proc, elapsed = run_bounded(tmp_path, "up", RUNNER_NAME=runner)
+    assert proc.returncode == 1
+    assert elapsed < HANG_BOUND_SECS
+    assert "RabbitMQ" in proc.stderr
+    assert "docker restart" in proc.stderr
+
+
+def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path) -> None:
+    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    (tmp_path / "hang-redis-cli").touch()
+    proc, _ = run_bounded(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 1
+    assert "Redis" in proc.stderr
 
 
 # --- one home for the image pins --------------------------------------------

@@ -45,8 +45,8 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
     COMPACTION_THRESHOLD,
     MAX_OUTPUT_CHARS,
-    WORKER_CONTEXT_BUDGET_TOKENS,
-    WORKER_SUMMARIZATION_KEEP_TOKENS,
+    WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
@@ -97,8 +97,8 @@ class ContextOptions:
 
     summarize: bool = True
     compact: bool = True
-    summarization_trigger: ContextSize = ("tokens", WORKER_CONTEXT_BUDGET_TOKENS)
-    summarization_keep: ContextSize = ("tokens", WORKER_SUMMARIZATION_KEEP_TOKENS)
+    summarization_trigger: ContextSize = ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
+    summarization_keep: ContextSize = ("tokens", WORKER_FOLD_KEEP_TOKENS)
     #: Where this agent can recover archive detail; None disables archiving.
     archive: ArchiveReader | None = "read_tool"
     summarization_excluded_tools: set[str] | None = None

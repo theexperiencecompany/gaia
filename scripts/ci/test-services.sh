@@ -53,6 +53,10 @@
 #   GAIA_SHARED_*_PORT      shared-set host ports.
 #   GAIA_SHARED_PG_MAX_CONNECTIONS, GAIA_SHARED_PG_SHARED_BUFFERS
 #   GAIA_SHARED_STALE_HOURS janitor threshold (default 3).
+#   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
+#   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
+#   GAIA_RABBITMQ_CALL_TIMEOUT_SECS  rabbitmqctl's own --timeout on a vhost call (60).
+#   GAIA_RABBITMQ_EXEC_BOUND_SECS    how long one vhost call into the broker may take (90).
 #   GITHUB_ENV              when set, `prepare` publishes the endpoints to it.
 set -euo pipefail
 
@@ -63,13 +67,15 @@ source "$(dirname "$0")/lib/runner-host.sh"
 # shellcheck source=scripts/ci/lib/service-images.sh
 source "$(dirname "$0")/lib/service-images.sh"
 
-READY_TIMEOUT_SECS=90
-# rabbitmqctl's own --timeout, and the outer bound on every docker exec into a
-# service: under load an unbounded vhost call hung a lane for 10-20 minutes.
+READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
+# One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
+PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
+# rabbitmqctl's own --timeout, and the bound on one vhost call into the broker: under
+# load an unbounded vhost call hung a lane for 10-20 minutes.
 RABBITMQ_CALL_TIMEOUT_SECS="${GAIA_RABBITMQ_CALL_TIMEOUT_SECS:-60}"
-DOCKER_EXEC_BOUND_SECS="${GAIA_DOCKER_EXEC_BOUND_SECS:-90}"
-# What `timeout` exits with when the bound ran out.
-TIMED_OUT=124
+RABBITMQ_EXEC_BOUND_SECS="${GAIA_RABBITMQ_EXEC_BOUND_SECS:-90}"
+# What a command `bounded` killed exits with (SIGTERM).
+TIMED_OUT=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -316,34 +322,31 @@ pull_with_retry() {
 
 # ── readiness probes ──────────────────────────────────────────────────────
 
-pg_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
-redis_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$REDIS_NAME" redis-cli ping; }
-mongo_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
+pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
+redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
+mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
 
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
 # `rabbitmq-diagnostics` creates .erlang.cookie owned by root and the server
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
-rabbitmq_probe() {
-  timeout "$DOCKER_EXEC_BOUND_SECS" docker exec -u rabbitmq "$RABBITMQ_NAME" \
-    rabbitmq-diagnostics --timeout "$RABBITMQ_CALL_TIMEOUT_SECS" -q ping
-}
+rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
 
-# rabbit_exec <step> <command...>: run command in the broker as rabbitmq under the
-# outer bound, its own output dropped (callers say what happened); every rabbitmqctl
-# in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried once; a
-# second hang names the step and the lane and returns TIMED_OUT, so `prepare` fails
-# on it and teardown only warns.
+# rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
+# RABBITMQ_EXEC_BOUND_SECS, its own output dropped (callers say what happened); every
+# rabbitmqctl in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried
+# once; a second hang names the step and the lane and returns TIMED_OUT, so `prepare`
+# fails on it and teardown only warns.
 rabbit_exec() {
   local step="$1" attempt status
+  local PROBE_TIMEOUT_SECS="$RABBITMQ_EXEC_BOUND_SECS"
   shift
   for attempt in 1 2; do
     status=0
-    timeout "$DOCKER_EXEC_BOUND_SECS" docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" \
-      >/dev/null 2>&1 || status=$?
+    bounded docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" >/dev/null 2>&1 || status=$?
     ((status == TIMED_OUT)) || return "$status"
-    ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${DOCKER_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
+    ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${RABBITMQ_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
   done
   ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} hung twice"
   return "$TIMED_OUT"
@@ -356,9 +359,25 @@ chroma_probe() {
     || curl -sf "http://localhost:${CHROMA_PORT}/api/v1/heartbeat"
 }
 
+# bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
+bounded() {
+  "$@" &
+  local pid=$!
+  (
+    sleep "$PROBE_TIMEOUT_SECS"
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  local watchdog=$! status=0
+  wait "$pid" || status=$?
+  pkill -TERM -P "$watchdog" 2>/dev/null || true
+  kill -TERM "$watchdog" 2>/dev/null || true
+  return "$status"
+}
+
 probe_until_deadline() {
   local deadline=$((SECONDS + READY_TIMEOUT_SECS))
-  until "$@" >/dev/null 2>&1; do
+  until bounded "$@" >/dev/null 2>&1; do
     if ((SECONDS >= deadline)); then
       return 1
     fi
@@ -384,11 +403,10 @@ all_running() {
 all_healthy() {
   all_running || return 1
   config_current || return 1
-  pg_probe >/dev/null 2>&1 || return 1
-  redis_probe >/dev/null 2>&1 || return 1
-  mongo_probe >/dev/null 2>&1 || return 1
-  rabbitmq_probe >/dev/null 2>&1 || return 1
-  chroma_probe >/dev/null 2>&1 || return 1
+  local probe
+  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe chroma_probe; do
+    bounded "$probe" >/dev/null 2>&1 || return 1
+  done
 }
 
 # Every running container was started with the flags this script would use now.
@@ -425,7 +443,7 @@ wait_ready() {
       echo "${label}: ready (slow probe, container kept)"
       return 0
     fi
-    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and restart it by hand if it is wedged."
+    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and, if it is wedged, run: docker restart ${container}"
   fi
   ci_warn "${label} not ready after ${READY_TIMEOUT_SECS}s — recreating container once (boot flake)"
   docker rm -f "$container" >/dev/null 2>&1 || true
@@ -435,7 +453,7 @@ wait_ready() {
     return 0
   fi
   docker logs "$container" 2>&1 | tail -50
-  ci_die "${label} not ready after ${READY_TIMEOUT_SECS}s and one restart"
+  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}"
 }
 
 # ── up ────────────────────────────────────────────────────────────────────
