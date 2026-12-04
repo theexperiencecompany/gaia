@@ -26,7 +26,6 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
-from langchain_core.messages.ai import UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import Runnable, RunnableConfig
@@ -107,22 +106,7 @@ class ScriptedWorker(BaseChatModel):
         if _DIGEST_MARKER in str(messages[-1].content):
             log.digests += 1
             return AIMessage(content="Digest: the saved output holds the fetched records.")
-        request_tokens = count_tokens_approximately(messages)
-        log.request_tokens.append(request_tokens)
-        reply = self._worker_reply(messages, tools_bound=tools_bound)
-        # The whole request, as a provider reports it: prompt slots and brief included.
-        usage: UsageMetadata = {
-            "input_tokens": request_tokens,
-            "output_tokens": 0,
-            "total_tokens": request_tokens,
-        }
-        reply.usage_metadata = usage
-        reply.response_metadata = {"model_provider": self._get_ls_params().get("ls_provider")}
-        return reply
-
-    def _worker_reply(self, messages: list[BaseMessage], *, tools_bound: bool) -> AIMessage:
-        """Return the worker's answer to one request: a report, or the scripted turn."""
-        log = self._log
+        log.request_tokens.append(count_tokens_approximately(messages))
         if not tools_bound:
             log.toolless_calls += 1
             return AIMessage(content=self.report())
@@ -159,12 +143,7 @@ class ScriptedWorker(BaseChatModel):
         del stop
         reply = self._reply(messages, tools_bound=bool(kwargs.get("tools_bound")))
         chunk = ChatGenerationChunk(
-            message=AIMessageChunk(
-                content=reply.content,
-                tool_calls=reply.tool_calls,
-                usage_metadata=reply.usage_metadata,
-                response_metadata=reply.response_metadata,
-            )
+            message=AIMessageChunk(content=reply.content, tool_calls=reply.tool_calls)
         )
         if run_manager is not None:
             await run_manager.on_llm_new_token(chunk.text, chunk=chunk)
