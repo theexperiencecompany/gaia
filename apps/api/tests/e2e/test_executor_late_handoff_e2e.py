@@ -32,7 +32,7 @@ from tests.e2e._harness.background import (
     drain_background_runs,
     tasks_named,
 )
-from tests.e2e._harness.graph_run import call
+from tests.e2e._harness.graph_run import call, finished
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
 from tests.helpers import WideEventRecorder
 
@@ -95,7 +95,7 @@ async def _raise() -> None:
 
 
 def _executor() -> list[Any]:
-    return [CLEANED, CLEANED, SPAM_CHECKED, SPAM_CHECKED]
+    return [finished(CLEANED), finished(SPAM_CHECKED)]
 
 
 def _comms() -> list[Any]:
@@ -121,9 +121,9 @@ def _failed_runs(recorder: WideEventRecorder) -> list[dict[str, Any]]:
 async def _the_late_work_is_answered(
     conversation_id: str, owner: AuthenticatedUser, executor_prompts: list[list[Any]]
 ) -> None:
-    # Each run answers, then answers again past the executor's finish check.
+    # One model call per run: the first ran before the late work, the carry run read it.
     read = [LATE_ASK in " ".join(str(m.content) for m in prompt) for prompt in executor_prompts]
-    assert read == [False, False, True, True], "no run read the work handed over late"
+    assert read == [False, True], "no run read the work handed over late"
     shown = await replayed(conversation_id, owner.user_id)
     assert [f.outcome for f in entries_of(shown, WorkFinished)] == [WorkOutcome.DONE]
     assert NARRATED in [reply.text for reply in entries_of(shown, Reply)]

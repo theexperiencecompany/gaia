@@ -10,11 +10,12 @@ import pytest
 from app.agents.core.background import work_cancel
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_progress import progress_key
-from app.agents.core.background.run_stop import stop_requested
+from app.agents.core.background.run_stop import stop_requested, stopped_by_user
 from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX, AgentTag
 from app.constants.browser import BrowserEnd
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
+from app.models.conversation_log_models import StopBy
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser import sinks
 from app.services.browser.ending import Ending
@@ -62,7 +63,7 @@ async def test_a_stops_cancel_reaches_the_named_run_its_queued_work_and_its_appr
     await seed_live_work(CONVERSATION)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, [EXECUTOR_TASK, "queued-task"], approval_ids=APPROVALS, full_stop=True
+        CONVERSATION, USER, [EXECUTOR_TASK, "queued-task"], approval_ids=APPROVALS, by=StopBy.USER
     )
 
     assert work == WorkCancelled(
@@ -89,7 +90,7 @@ async def test_the_next_run_is_told_the_work_was_stopped_and_what_to_do_instead(
         [EXECUTOR_TASK],
         approval_ids=[],
         redirect="do gmail instead",
-        full_stop=True,
+        by=StopBy.USER,
     )
 
     entries = [(entry.tag, entry.text) for entry in await ExecutorInbox(CONVERSATION).read()]
@@ -110,7 +111,7 @@ async def test_a_decision_waiting_for_the_stopped_run_goes_with_it(
     await inbox.append("other-ticket", "APPROVAL_READY ap_2", continues="another-task")
 
     work = await cancel_named_work(
-        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=True
+        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=StopBy.USER
     )
 
     left = [
@@ -125,7 +126,7 @@ async def test_approvals_close_even_when_no_run_holds_the_lock(
 ) -> None:
     """A parked approval outlives the busy lock; left pending, Approve revives the stopped work."""
     work = await cancel_named_work(
-        CONVERSATION, USER, ["paused-task"], approval_ids=APPROVALS, full_stop=True
+        CONVERSATION, USER, ["paused-task"], approval_ids=APPROVALS, by=StopBy.USER
     )
 
     assert work.approval_ids == APPROVALS
@@ -137,7 +138,7 @@ async def test_a_cancel_naming_no_approvals_touches_neither_store(
     pending_approvals: ApprovalSeams,
 ) -> None:
     work = await cancel_named_work(
-        CONVERSATION, USER, ["gone-task"], approval_ids=[], full_stop=True
+        CONVERSATION, USER, ["gone-task"], approval_ids=[], by=StopBy.USER
     )
 
     assert work == WorkCancelled()
@@ -153,7 +154,7 @@ async def test_the_stopped_runs_progress_is_dropped(
     await seed_live_work(CONVERSATION)
     await fake_redis.set(progress_key(CONVERSATION, LOCK), "{}")
 
-    await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=True)
+    await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=StopBy.USER)
 
     assert await fake_redis.get(progress_key(CONVERSATION, LOCK)) is None
 
@@ -165,7 +166,7 @@ async def test_the_subagents_the_stopped_run_dispatched_are_counted_as_stopped(
     own = await claim_subagent(CONVERSATION, "own", dispatched_by=EXECUTOR_STREAM)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=True
+        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=StopBy.USER
     )
 
     assert work.subagent_ids == ["own"]
@@ -177,7 +178,7 @@ async def test_the_stop_is_recorded_on_the_wide_event(no_approvals: ApprovalSeam
 
     async with captured_wide_event() as event:
         await cancel_named_work(
-            CONVERSATION, USER, [EXECUTOR_TASK, "queued-task"], approval_ids=[], full_stop=True
+            CONVERSATION, USER, [EXECUTOR_TASK, "queued-task"], approval_ids=[], by=StopBy.USER
         )
 
     assert event["work_cancel"] == {
@@ -194,7 +195,7 @@ async def test_naming_only_queued_work_spares_the_run(pending_approvals: Approva
     await seed_live_work(CONVERSATION)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, ["queued-task"], approval_ids=[], full_stop=True
+        CONVERSATION, USER, ["queued-task"], approval_ids=[], by=StopBy.USER
     )
 
     assert work == WorkCancelled(executor_spared=True, pending_task_ids=["queued-task"])
@@ -205,7 +206,7 @@ async def test_naming_only_queued_work_spares_the_run(pending_approvals: Approva
 async def test_a_named_playbook_replay_is_told_to_stop(no_approvals: ApprovalSeams) -> None:
     replay = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}wf-1"
 
-    work = await cancel_named_work(CONVERSATION, USER, [replay], approval_ids=[], full_stop=True)
+    work = await cancel_named_work(CONVERSATION, USER, [replay], approval_ids=[], by=StopBy.USER)
 
     assert work.replay_ids == [replay]
     assert await stop_requested(replay)
@@ -219,7 +220,7 @@ async def test_naming_detached_work_stops_its_subagent_job_and_replay(
     replay = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}ex-1"
 
     work = await cancel_named_work(
-        CONVERSATION, USER, [SUBAGENT_STREAM, replay], approval_ids=[], full_stop=True
+        CONVERSATION, USER, [SUBAGENT_STREAM, replay], approval_ids=[], by=StopBy.USER
     )
 
     assert work == WorkCancelled(
@@ -231,6 +232,24 @@ async def test_naming_detached_work_stops_its_subagent_job_and_replay(
     assert await stop_requested(child)
     assert await stop_requested(replay)
     assert not await stop_requested(EXECUTOR_STREAM)
+
+
+@pytest.mark.parametrize(
+    ("by", "the_user"), [(StopBy.USER, True), (StopBy.GAIA, False), (None, False)]
+)
+async def test_the_running_run_learns_who_stopped_it(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    no_approvals: ApprovalSeams,
+    by: StopBy | None,
+    the_user: bool,
+) -> None:
+    """Its report names the user only when their own Stop ended it."""
+    await seed_live_work(CONVERSATION)
+
+    await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=by)
+
+    assert await stop_requested(EXECUTOR_STREAM)
+    assert await stopped_by_user(EXECUTOR_STREAM) is the_user
 
 
 # --- the conversation's browser -----------------------------------------------------
@@ -291,7 +310,7 @@ async def test_stopping_the_running_executor_closes_its_browser_into_its_works_c
     await seed_live_work(CONVERSATION)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=True
+        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=StopBy.USER
     )
 
     assert work.browser_closed and work.stopped_anything
@@ -305,7 +324,7 @@ async def test_stopping_work_that_waits_on_an_approval_closes_the_browser_waitin
 ) -> None:
     await _browser_of("paused-task")
     work = await cancel_named_work(
-        CONVERSATION, USER, ["paused-task"], approval_ids=APPROVALS, full_stop=True
+        CONVERSATION, USER, ["paused-task"], approval_ids=APPROVALS, by=StopBy.USER
     )
 
     assert work.browser_closed
@@ -318,7 +337,7 @@ async def test_a_cancel_with_no_run_and_no_approval_has_no_browser_to_close(
     browser: _Browser, no_approvals: ApprovalSeams
 ) -> None:
     work = await cancel_named_work(
-        CONVERSATION, USER, ["queued-task"], approval_ids=[], full_stop=True
+        CONVERSATION, USER, ["queued-task"], approval_ids=[], by=StopBy.USER
     )
 
     assert not work.browser_closed
@@ -332,7 +351,7 @@ async def test_a_cancel_sparing_the_run_does_not_close_the_browser_for_its_appro
     await seed_live_work(CONVERSATION)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, ["queued-task"], approval_ids=APPROVALS, full_stop=True
+        CONVERSATION, USER, ["queued-task"], approval_ids=APPROVALS, by=StopBy.USER
     )
 
     assert not work.browser_closed
@@ -346,7 +365,7 @@ async def test_a_cancel_sparing_the_running_executor_leaves_the_browser_it_drive
     await seed_live_work(CONVERSATION)
 
     work = await cancel_named_work(
-        CONVERSATION, USER, ["queued-task"], approval_ids=[], full_stop=True
+        CONVERSATION, USER, ["queued-task"], approval_ids=[], by=StopBy.USER
     )
 
     assert not work.browser_closed
@@ -382,9 +401,7 @@ async def test_cancelling_one_task_leaves_the_browser_another_task_drove(
     await seed_live_work(CONVERSATION)
     await _browser_of("waiting-task")
 
-    work = await cancel_named_work(
-        CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=False
-    )
+    work = await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[])
 
     assert work.executor_stopped and not work.browser_closed
     assert browser.ended_for == []
@@ -397,7 +414,7 @@ async def test_a_stop_covering_only_queued_work_closes_the_browser_waiting_betwe
     await _browser_of("finished-task")
 
     work = await cancel_named_work(
-        CONVERSATION, USER, ["queued-task"], approval_ids=[], full_stop=True
+        CONVERSATION, USER, ["queued-task"], approval_ids=[], by=StopBy.USER
     )
 
     assert work.browser_closed
@@ -413,7 +430,7 @@ async def test_the_stop_logs_whether_it_closed_the_browser(
 
     async with captured_wide_event() as event:
         await cancel_named_work(
-            CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], full_stop=True
+            CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=StopBy.USER
         )
 
     assert event["work_cancel"]["browser_closed"] is True

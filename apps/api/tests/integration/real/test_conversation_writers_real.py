@@ -34,6 +34,7 @@ from app.models.conversation_log_models import (
     Entry,
     Reply,
     ReplySettled,
+    StopBy,
     UserMessage,
     WorkFinished,
     WorkOutcome,
@@ -320,7 +321,7 @@ async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
     [cancel] = [call.argument for call in effects.calls if call.name == "cancel_work"]
     assert isinstance(cancel, tuple)
     cancelled = await cancel_named_work(
-        conversation_id, user_id, cancel, approval_ids=(), full_stop=True
+        conversation_id, user_id, cancel, approval_ids=(), by=StopBy.USER
     )
 
     assert cancelled.subagent_ids == ["sa-1"]
@@ -361,7 +362,7 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
     assert isinstance(effects, RecordingEffects)
     [cancel] = [call.argument for call in effects.calls if call.name == "cancel_work"]
     assert isinstance(cancel, tuple)
-    await cancel_named_work(conversation_id, user_id, cancel, approval_ids=(), full_stop=True)
+    await cancel_named_work(conversation_id, user_id, cancel, approval_ids=(), by=StopBy.USER)
     async with asyncio.timeout(2):
         await running
 

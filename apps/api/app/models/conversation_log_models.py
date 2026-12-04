@@ -558,6 +558,8 @@ class CancelWork(BaseModel):
 
     task_ids: tuple[str, ...] = Field(min_length=1)
     approval_ids: tuple[str, ...] = ()
+    # Who asked for the Stop this cancel carries out; None for one logged before it was kept.
+    by: StopBy | None = None
 
 
 class StopBrowser(BaseModel):

@@ -165,7 +165,10 @@ def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
     )
     result = _accept(state, 7, stop("s", covers_through=3))
     assert [item.task_id for item in result.state.work] == ["t3"]
-    assert result.effects == (Preempt(stop_through=3), CancelWork(task_ids=("t1", "t2")))
+    assert result.effects == (
+        Preempt(stop_through=3),
+        CancelWork(task_ids=("t1", "t2"), by=StopBy.USER),
+    )
 
 
 def test_stop_leaves_work_caused_after_it_untouched_and_emits_no_cancel() -> None:
@@ -374,7 +377,7 @@ def test_work_joining_work_that_is_not_live_is_rejected() -> None:
 def test_a_stop_covering_joined_work_cancels_every_task_handed_to_it() -> None:
     state, _ = fold([user("u1"), started("w1", "t1", 1), user("u3"), _joining("w2", "t2", 3, "t1")])
     result = _accept(state, 5, stop("s"))
-    assert CancelWork(task_ids=("t1", "t2")) in result.effects
+    assert CancelWork(task_ids=("t1", "t2"), by=StopBy.USER) in result.effects
     assert result.state.work == ()
 
 
@@ -624,7 +627,7 @@ def test_approval_requested_then_stop_cancels_the_waiting_task() -> None:
     )
     assert effects[-2:] == [
         Preempt(stop_through=3),
-        CancelWork(task_ids=("t1",), approval_ids=("ap1",)),
+        CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER),
     ]
 
 
@@ -691,7 +694,7 @@ def test_work_started_after_a_stop_survives_it() -> None:
     state, effects = fold(log)
     assert state.work == (_work("t2", 4),)
     assert state.unsettled_waking == (4,)
-    assert effects.count(CancelWork(task_ids=("t1",))) == 1
+    assert effects.count(CancelWork(task_ids=("t1",), by=StopBy.USER)) == 1
     assert not any(isinstance(effect, CancelWork) and "t2" in effect.task_ids for effect in effects)
 
 
@@ -725,7 +728,7 @@ def test_gaia_stop_covering_up_to_its_batch_leaves_the_batch_waking() -> None:
     )
     assert state.unsettled_waking == (batch_start,)
     assert (state.stopped_through, state.work) == (4, ())
-    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",))]
+    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",), by=StopBy.GAIA)]
 
 
 def test_ten_user_messages_then_one_reply() -> None:
@@ -1033,7 +1036,7 @@ def test_a_replay_parked_on_its_approval_does_not_hold_off_other_work() -> None:
 def test_a_stop_cancels_parked_work_and_the_approval_it_waits_on() -> None:
     result = _accept(_parked(), 7, stop("s"))
     assert result.state.work == ()
-    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",)) in result.effects
+    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER) in result.effects
 
 
 def _resumed_by_the_first_of_two() -> ConversationState:

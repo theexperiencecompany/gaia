@@ -443,7 +443,6 @@ async def cancel_executor(
                 user_id,
                 task_ids,
                 approval_ids=approvals,
-                full_stop=False,
                 redirect=message,
             )
         else:

@@ -32,6 +32,10 @@ class WorkflowFireTimedOut(Exception):
         self.limit_seconds = limit_seconds
 
 
+class WorkflowRunContinues(Exception):
+    """The fire's agent run outlived this job's wait: a continuation job waits on and closes the fire."""
+
+
 class WorkflowFireOverlapped(Exception):
     """A fire that found this workflow's conversation already busy when it asked for admission.
 

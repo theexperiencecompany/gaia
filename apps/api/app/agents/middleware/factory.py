@@ -34,6 +34,7 @@ from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
+    CODING_TOOL_NAMES,
     DEFAULT_MAX_TOKENS,
     EXECUTOR_SEGMENT_STEPS,
 )
@@ -51,9 +52,6 @@ from app.constants.summarization import (
 from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
 
-# Coding tools' outputs are already capped by the bash output limiter, read
-# tool pagination, and query_json/grep, so compaction should leave them alone.
-CODING_TOOL_NAMES = {"bash", "read", "write", "edit", "query_json", "grep"}
 SPAWN_SUBAGENT_TOOL = {"spawn_subagent"}
 
 # Gmail fetches spill to a mineable JSONL file once they carry more messages than
@@ -248,7 +246,7 @@ def create_executor_middleware(
         context=ContextOptions(
             # The newest page is what the next action's element numbers come from: compacted
             # to a file under context pressure, every fresh snapshot would be too.
-            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
+            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES | SNAPSHOT_TOOLS,
         ),
     )
     # Outermost tool-call wrappers: they rewrite the thread only after every other
@@ -325,6 +323,6 @@ def create_subagent_middleware(
         chat_llm=chat_llm,
         subagent=child_subagent,
         context=ContextOptions(
-            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL,
+            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES,
         ),
     )

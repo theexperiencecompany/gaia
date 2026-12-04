@@ -112,7 +112,7 @@ class RuntimeEffects:
             user_id,
             cancel.task_ids,
             approval_ids=cancel.approval_ids,
-            full_stop=True,
+            by=cancel.by,
         )
 
     async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:

@@ -182,7 +182,11 @@ def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transitio
         }
     )
     # A Stop covering no work still reaches the browser waiting between runs.
-    cancel = CancelWork(task_ids=cancelled, approval_ids=approvals) if cancelled else StopBrowser()
+    cancel = (
+        CancelWork(task_ids=cancelled, approval_ids=approvals, by=entry.by)
+        if cancelled
+        else StopBrowser()
+    )
     return Transition(state=stopped, effects=(Preempt(stop_through=covers), cancel))
 
 

@@ -193,6 +193,8 @@ RUN_SUMMARY_ACTIVITY_CHARS: Final[int] = 200
 # The durable job that finishes a run's delivery when the todo store failed it
 # in-process; keyed by the run and its undone step, so each has one job at a time.
 TODO_RUN_FINISH_TASK: Final[str] = "finish_tracked_todo_run"
+# The job that continues a tracked todo run that ran past its time slot, then delivers it.
+CONTINUE_TRACKED_TODO_TASK: Final[str] = "continue_tracked_todo"
 TODO_RUN_FINISH_JOB_PREFIX: Final[str] = "todo-run-finish:"
 # 1+2+4+8+16 minutes across six tries: a Mongo outage that long is an incident.
 TODO_RUN_FINISH_RETRY_DELAY: Final[timedelta] = timedelta(minutes=1)

@@ -1,75 +1,22 @@
-"""Harness-owned completion: the executor cannot silently quit early.
+"""Harness-owned playbook decision: a briefed workflow run cannot end without one.
 
-work_looks_unfinished is the prematurity check run before honouring a
-plain-text stop: true on a pending todo, too few real tool calls, or a
-reply that PROMISES future work. Only the executor opts in via
-create_agent(require_finish_to_end=True).
-
-Everything here counts over current_delegation, not the whole thread: the
-executor's thread spans every delegation, and counting the thread let
-delegation two inherit delegation one's tool calls, so the guard fired once
-per conversation and stayed dead after.
+playbook_decision_pending is checked before the executor's stop is honoured,
+over current_delegation rather than the whole thread: the executor's thread
+spans every delegation, and counting the thread let delegation two inherit
+delegation one's decision. Whether the work itself is done is the finish
+gate's call (outcome_review.finish_gate).
 """
 
 from __future__ import annotations
 
-from typing import TypedDict, cast
-
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
-from app.agents.core.delegation_window import (
-    current_delegation,
-    is_completion_nudge,
-    is_playbook_nudge,
-)
-from app.agents.core.outcome_review import is_successful_work
+from app.agents.core.delegation_window import current_delegation, is_playbook_nudge
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.constants.agents import PLAYBOOK_CHECK_TAG, PLAYBOOK_DECISION_TOOL_NAMES
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.llm import COMPLETION_PROMISE_MARKERS
 from app.override.langgraph_bigtool.utils import State
 from app.utils.multimodal import extract_text_content
-
-
-def completion_nudges_spent(state: State) -> int:
-    """Nudges already injected into the CURRENT delegation."""
-    return sum(1 for message in current_delegation(state) if is_completion_nudge(message))
-
-
-def reply_promises_future_work(state: State) -> bool:
-    """Return whether the final reply commits to work that will never happen."""
-    messages = state.get("messages", [])
-    last = messages[-1] if messages else None
-    if not isinstance(last, AIMessage):
-        return False
-    text = extract_text_content(last.content).lower()
-    return any(marker in text for marker in COMPLETION_PROMISE_MARKERS)
-
-
-class _TodoEntry(TypedDict, total=False):
-    """The one todo field the prematurity check reads."""
-
-    status: str
-
-
-def _todo_is_open(todo: object) -> bool:
-    if not isinstance(todo, dict):
-        return False
-    entry: _TodoEntry = cast("_TodoEntry", todo)
-    return entry.get("status") in ("pending", "in_progress")
-
-
-def work_looks_unfinished(state: State) -> bool:
-    """Return whether the executor's plain-text stop is not backed by completed work."""
-    todos = state.get("todos") or []
-    if any(_todo_is_open(t) for t in todos):
-        return True
-    if reply_promises_future_work(state):
-        return True
-    # Nudge only when NOTHING real ran: discovery and errored calls prove no
-    # work happened, but one successful real call ("send the email") must not
-    # be second-guessed — the nudge's "do it now" can goad a duplicate send.
-    return not any(is_successful_work(m) for m in current_delegation(state))
 
 
 def _briefed(task_text: str) -> bool:

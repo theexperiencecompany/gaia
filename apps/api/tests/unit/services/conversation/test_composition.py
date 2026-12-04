@@ -11,7 +11,13 @@ import pytest
 from app.constants.chat import ConversationSource
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
-from app.models.conversation_log_models import LoggedEntry, Reaction, Reply
+from app.models.conversation_log_models import (
+    CancelWork,
+    LoggedEntry,
+    Reaction,
+    Reply,
+    StopBy,
+)
 from app.models.jev_models import JevDecisionsResponse
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import ack, composition
@@ -246,3 +252,13 @@ def test_a_fresh_self_host_boots_with_no_llm_and_folds_with_the_one_saved_later(
         fold_model = ports.runner._fold().model
     assert isinstance(fold_model, RunnableBinding)
     assert fold_model.bound is saved_later
+
+
+async def test_a_cancel_carries_who_asked_for_the_stop_to_the_run() -> None:
+    cancel = CancelWork(task_ids=("t1",), approval_ids=("a1",), by=StopBy.GAIA)
+    with patch.object(composition, "cancel_named_work", AsyncMock()) as cancelled:
+        await RuntimeEffects(MagicMock(), MagicMock(), lambda: PORTS).cancel_work(
+            "c1", USER_ID, cancel
+        )
+
+    cancelled.assert_awaited_once_with("c1", USER_ID, ("t1",), approval_ids=("a1",), by=StopBy.GAIA)

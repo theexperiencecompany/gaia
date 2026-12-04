@@ -25,7 +25,7 @@ from app.constants.llm import MESSAGES_SNAPSHOT_FREQUENCY
 
 
 def _replace_todos(_left: list, right: list) -> list:
-    """Last-write-wins reducer for the todos channel."""
+    """Last-write-wins reducer for the todos and work_log channels."""
     return right
 
 
@@ -79,6 +79,9 @@ class State(_BigtoolState):
         ),
     ]
     todos: Annotated[list, _replace_todos]
+    # The running request's successful work calls a fold took out of messages
+    # (outcome_review.WorkRecord), so the outcome review still counts them.
+    work_log: Annotated[list, _replace_todos]
     intent: str | None
     integration_usernames: dict[str, str]
     # Message ids summarization never folds; comms sets its open requests each run.

@@ -134,6 +134,7 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StepClaim,
+    StopBy,
     StopRequested,
     TodoRun,
     TodoWoke,
@@ -240,7 +241,11 @@ from app.services.workflow.conversation_service import (
     build_selected_workflow_data,
     log_playbook_run,
 )
-from app.services.workflow.execution_service import WorkflowFireOverlapped, WorkflowTurnFailed
+from app.services.workflow.execution_service import (
+    WorkflowFireOverlapped,
+    WorkflowRunContinues,
+    WorkflowTurnFailed,
+)
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
@@ -742,7 +747,7 @@ async def test_a_stop_cancels_only_the_work_before_it_and_reports_what_it_cancel
     ):
         stopped = await press_stop(rig.conversation_id, rig.user_id)
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",))]
+    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",), by=StopBy.USER)]
     assert (stopped.work.executor_stopped, stopped.work.executor_task_id) == (True, "t1")
     assert await real_redis.get(lock) == "stream-2:t2"
     assert [work.task_id for work in state.work] == ["t2"]
@@ -2262,7 +2267,7 @@ async def _todo_rig(
     rig_for: RigFactory,
     model: GatedModel,
     todo: TodoDocument,
-    executor: Callable[..., Awaitable[None]],
+    executor: Callable[..., Awaitable[object]],
 ) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
@@ -3234,13 +3239,17 @@ async def test_a_fire_resets_its_threads_inside_the_step_that_answers_it(
 
 
 @pytest.mark.service
-async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory) -> None:
+async def test_a_fire_that_outlives_its_wait_is_handed_on_never_stopped(
+    rig_for: RigFactory,
+) -> None:
+    """Regression: the wait's end logged a GAIA Stop, so the run died and read "You stopped this"."""
     model = gated("too late", hold=[0])
     turns = _Turns()
     async with _fire_rig(rig_for, model, turns) as (rig, _notified):
         with (
             patch.object(workflow_tasks, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.5),
-            pytest.raises(TimeoutError),
+            patch.object(workflow_tasks, "_hand_fire_wait_to_job", AsyncMock()) as handed,
+            pytest.raises(WorkflowRunContinues),
         ):
             await execute_workflow_as_chat(
                 _workflow(rig.user_id),
@@ -3248,10 +3257,13 @@ async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory
                 {},
                 execution_id="exec_t",
             )
-        state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-        assert state.unsettled_waking == ()
+        entries = await rig.ports.log.read_after(rig.conversation_id, rig.user_id, 0)
+        assert not any(isinstance(logged.entry, StopRequested) for logged in entries)
+        (wait,) = handed.await_args.args
+        assert (wait.execution_id, wait.conversation_id) == ("exec_t", rig.conversation_id)
+        # Its run is still going, as it should be; the user's Stop is what ends it.
+        await record_user_stop(rig.conversation_id, rig.user_id, "s1")
         await rig.settle()
-    assert [outcome for outcome, _answers in await rig.answered()] != [ReplyOutcome.ANSWERED]
 
 
 @pytest.mark.service

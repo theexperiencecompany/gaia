@@ -19,10 +19,13 @@ from uuid import uuid4
 from arq import Retry
 from arq.connections import ArqRedis
 
+from app.agents.core.background.executor_runner import end_paused_work
 from app.agents.core.background.todo_run import (
     ExecutorBusyError,
+    PausedTodoRun,
     TodoRunCancelledError,
     TodoRunRequest,
+    hand_paused_run_to_job,
     run_todo_on_executor,
 )
 from app.agents.core.background.todo_run_delivery import (
@@ -1132,6 +1135,57 @@ async def _resume_holding_lock(
             f"approval resume failed ({type(exc).__name__}: {str(exc)[:160]})",
         )
         raise
+
+
+async def continue_tracked_todo(
+    ctx: Mapping[str, object],  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+    paused: PausedTodoRun,
+    attempt: int = 0,
+) -> str:
+    """Continue a run that ran past its time slot, on its own thread and work, then deliver it.
+
+    Waits its turn for the todo's lock and its chat as a resume does; a run that pauses
+    again hands itself to the next job.
+    """
+    log.set(todo_id=paused.todo_id, continuation_attempt=attempt)
+    pool = await RedisPoolManager.get_pool()
+    lock = RUN_LOCK_KEY.format(todo_id=paused.todo_id)
+    if not await pool.set(lock, "1", nx=True, ex=LOCK_TTL_SECONDS):
+        return await _defer_continuation(paused, attempt, reason="lock held")
+    try:
+        doc = await todo_repository.get_by_id(paused.todo_id)
+        if doc is None:
+            return f"not_found:{paused.todo_id}"
+        user_data, _ = await _load_user_with_tz(doc.user_id)
+        await run_todo_on_executor(
+            TodoRunRequest(
+                user=user_data,
+                todo_run=paused.todo_run,
+                task=paused.task,
+                conversation_id=paused.conversation_id,
+                fresh_thread=False,
+                continues=paused,
+            )
+        )
+        return f"continued:{paused.todo_id}"
+    except ExecutorBusyError as busy:
+        # Another run holds the todo's chat: the continuation waits its turn.
+        log.set_ns("tracked_todo", continuation_deferred_by=type(busy).__name__)
+        return await _defer_continuation(paused, attempt, reason="executor busy")
+    finally:
+        await _release_run_lock(pool, paused.todo_id)
+
+
+async def _defer_continuation(paused: PausedTodoRun, attempt: int, *, reason: str) -> str:
+    """Hand the continuation to a later job, or fail its run loudly past the last backoff step."""
+    if attempt >= len(LOCK_DEFER_BACKOFF):
+        log.error("tracked_todo.continuation_dropped", todo_id=paused.todo_id, reason=reason)
+        await end_paused_work(
+            paused.conversation_id, paused.user_id, paused.task_id, paused.paused_stream_id
+        )
+        return f"continuation_dropped:{paused.todo_id} ({reason})"
+    await hand_paused_run_to_job(paused, attempt=attempt + 1, after=LOCK_DEFER_BACKOFF[attempt])
+    return f"continuation_deferred:{paused.todo_id} ({reason})"
 
 
 async def finish_tracked_todo_run(ctx: ArqJobContext, undone: FinishedTodoRun) -> str:

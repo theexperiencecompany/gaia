@@ -41,12 +41,13 @@ from app.agents.middleware.executor import BeforeModelResult
 from app.agents.tools import run_record
 from app.agents.tools.comms_turn_tools import turn_ending
 from app.agents.tools.run_record import read_run_record
+from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
-    COMPLETION_NUDGE_MESSAGE,
+    FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
     LLM_RETRY_MAX_ATTEMPTS,
@@ -65,6 +66,7 @@ from app.override.langgraph_bigtool.agent_config import (
 )
 from app.override.langgraph_bigtool.create_agent import (
     REJECT_UNBOUND_TOOLS_NODE,
+    FinishTaskInput,
     _after_model_result,
     _after_tools,
     _agent_sticky_key,
@@ -2074,7 +2076,10 @@ class TestSelectToolsNodeGuard:
 class TestFinishTaskNodeDirect:
     def test_result_value_becomes_the_tool_message_content(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+                refusal=None,
+            ),
             store=MagicMock(),
         )
 
@@ -2083,29 +2088,52 @@ class TestFinishTaskNodeDirect:
         assert msg.content == "done"
         assert msg.tool_call_id == "call-1"
         assert msg.name == FINISH_TASK_NAME
+        assert msg.status == "success"
+
+    def test_a_refused_finish_answers_with_the_gates_reason_as_an_error(self) -> None:
+        result = finish_task_node(
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+                refusal="no work call succeeded",
+            ),
+            store=MagicMock(),
+        )
+
+        (msg,) = result["messages"]
+        assert msg.status == "error"
+        assert msg.content == FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
 
     def test_missing_result_is_no_answer_never_task_completed(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={}, id="call-2")], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={}, id="call-2")], refusal=None
+            ),
+            store=MagicMock(),
         )
 
         assert result["messages"][0].content == ""
 
     async def test_async_twin_delegates_to_the_sync_impl(self) -> None:
         result = await afinish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="call-3")], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="call-3")],
+                refusal=None,
+            ),
+            store=MagicMock(),
         )
 
         assert result["messages"][0].content == "7"
 
 
 class TestNudgeContinueNode:
-    def test_returns_a_single_human_nudge_message(self) -> None:
+    def test_a_plain_stop_is_sent_back_with_the_gates_reason(self) -> None:
         result = nudge_continue_node(_make_state())
 
         (msg,) = result["messages"]
         assert isinstance(msg, HumanMessage)
-        assert msg.content == COMPLETION_NUDGE_MESSAGE
+        assert msg.content == wrap_agent_payload(
+            AgentTag.FINISH_GATE, FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
+        )
 
 
 class TestLastToolCallingMessageEdge:
@@ -2534,7 +2562,11 @@ class TestEndGraphHooksNodeDirect:
 class TestFinishTaskNodeMissingId:
     def test_a_call_without_an_id_gets_an_empty_tool_call_id(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id=None)], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id=None)],
+                refusal=None,
+            ),
+            store=MagicMock(),
         )
 
         (msg,) = result["messages"]
@@ -2543,12 +2575,14 @@ class TestFinishTaskNodeMissingId:
 
     async def test_async_finish_delegates_with_the_store_it_was_given(self) -> None:
         store = MagicMock()
-        calls = [ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="c1")]
+        finish = FinishTaskInput(
+            calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="c1")], refusal=None
+        )
 
         with patch(f"{_CREATE_AGENT_MODULE}.finish_task_node") as sync_finish:
-            await afinish_task_node(calls, store=store)
+            await afinish_task_node(finish, store=store)
 
-        sync_finish.assert_called_once_with(calls, store=store)
+        sync_finish.assert_called_once_with(finish, store=store)
 
 
 class TestExtractMiddlewareDirect:
@@ -2607,7 +2641,7 @@ class TestWireEdgesPinning:
         assert "end_graph_hooks" in path_map
 
     def test_the_finish_branch_declares_both_destinations_it_can_return(self) -> None:
-        """Blanked or dropped, LangGraph falls back to "any node in the graph", so the nudge loop this branch guards is no longer pinned."""
+        """Blanked or dropped, LangGraph falls back to "any node in the graph", so the gate loop this branch guards is no longer pinned."""
         deps = replace(_make_deps(), require_finish_to_end=True)
         builder = MagicMock()
 
@@ -2619,7 +2653,7 @@ class TestWireEdgesPinning:
             if call.args[0] == FINISH_TASK_NAME
         ]
         assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["nudge_continue", END]
+        assert finish_branches[0].kwargs["path_map"] == ["agent", "nudge_continue", END]
 
     def test_the_finish_branch_exits_through_the_hooks_node_when_there_is_one(self) -> None:
         """The exit half of that path_map is the hooks node, not END, when end-graph hooks are configured — the run's last writes happen there."""
@@ -2636,7 +2670,11 @@ class TestWireEdgesPinning:
             if call.args[0] == FINISH_TASK_NAME
         ]
         assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["nudge_continue", "end_graph_hooks"]
+        assert finish_branches[0].kwargs["path_map"] == [
+            "agent",
+            "nudge_continue",
+            "end_graph_hooks",
+        ]
 
     def test_without_hooks_the_finish_edge_goes_straight_to_end(self) -> None:
         builder = MagicMock()
