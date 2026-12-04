@@ -524,6 +524,11 @@ class OAuthContext(TypedDict, total=False):
     integration_id: str
     success: bool
     error_type: str
+    oauth_error: str  # the token endpoint's RFC 6749 error code, e.g. "invalid_grant"
+    scope_requested: str
+    scope_granted: str | None
+    has_refresh_token: bool
+    expires_in_s: int | None
 
 
 class NotificationContext(TypedDict, total=False):
