@@ -399,7 +399,9 @@ def test_each_step_card_takes_the_next_index() -> None:
     assert browser.record.steps == 2
 
 
-def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -> None:
+def test_a_model_call_is_metered_to_the_owner_their_conversation_and_run_as_it_lands(
+    host: _Host,
+) -> None:
     owner = browser_owner(user_id=_USER, conversation_id="c1", root_request_id="req-1")
     browser = live_browser(owner=owner)
     call = ModelCall(model="m", input_tokens=10, output_tokens=2)
@@ -407,7 +409,12 @@ def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -
     assert host.metered == [
         (
             call,
-            {"user_id": _USER, "root_request_id": "req-1", "agent_name": BROWSER_AGENT_NAME},
+            {
+                "user_id": _USER,
+                "conversation_id": "c1",
+                "root_request_id": "req-1",
+                "agent_name": BROWSER_AGENT_NAME,
+            },
         )
     ]
 

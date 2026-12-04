@@ -35,10 +35,12 @@ class ScenarioOutcome:
     passed: bool
     seconds: float
     cost_usd: float
+    #: The same spend by the model lane that made it: comms, the executor, the browser's own (Jev).
+    cost_by_agent: dict[str, float]
 
 
 def outcome(
-    name: str, expected: str, failure: str | None, seconds: float, cost: float
+    name: str, expected: str, failure: str | None, seconds: float, cost: dict[str, float]
 ) -> ScenarioOutcome:
     return ScenarioOutcome(
         scenario=name,
@@ -46,22 +48,23 @@ def outcome(
         actual=_PASSED if failure is None else failure,
         passed=failure is None,
         seconds=round(seconds, 1),
-        cost_usd=round(cost, 4),
+        cost_usd=round(sum(cost.values()), 4),
+        cost_by_agent={agent: round(spent, 4) for agent, spent in sorted(cost.items())},
     )
 
 
-async def model_cost(stack: BrowserStack, user_id: str) -> float:
-    """Sum what every model call made for the user cost, as the API metered it."""
+async def model_cost(stack: BrowserStack, user_id: str) -> dict[str, float]:
+    """Sum what the user's model calls cost, as the API metered them, by the lane that made each."""
     if stack.mongo is None:
         raise RuntimeError("the stack's Mongo client is made when it starts")
     calls = stack.mongo.get_collection(LLMCallsRepository.collection_name)
     totals = await calls.aggregate(
         [
             {"$match": {"user_id": user_id}},
-            {"$group": {"_id": None, "cost": {"$sum": "$cost_usd"}}},
+            {"$group": {"_id": "$agent_name", "cost": {"$sum": "$cost_usd"}}},
         ]
-    ).to_list(1)
-    return float(totals[0]["cost"]) if totals else 0.0
+    ).to_list(None)
+    return {str(row["_id"]): float(row["cost"]) for row in totals}
 
 
 def _slug(name: str) -> str:
