@@ -1,4 +1,4 @@
-"""Blog posts, uploaded files, generated artifacts, short links and their reports, URL metadata and support requests."""
+"""Uploaded files, generated artifacts, short links and their reports, URL metadata and support requests."""
 
 from datetime import datetime
 
@@ -6,7 +6,6 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
-    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -15,7 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
@@ -65,33 +64,6 @@ _SNAPSHOT_OPTIONAL = (
 )
 
 
-class BlogPostRow(Base):
-    """One published blog post, addressed by its slug."""
-
-    __tablename__ = "blog"
-
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    slug: Mapped[str] = mapped_column(Text, nullable=False)
-    title: Mapped[str] = mapped_column(Text, nullable=False)
-    date: Mapped[str] = mapped_column(Text, nullable=False)
-    authors: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
-    category: Mapped[str] = mapped_column(Text, nullable=False)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    image: Mapped[str | None] = mapped_column(Text)
-    updated_at: Mapped[datetime] = updated_at_column()
-    search_tsv: Mapped[str] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('english', title || ' ' || content)", persisted=True)
-    )
-
-    __table_args__ = (
-        object_id(),
-        UniqueConstraint("slug"),
-        Index("ix_blog_date_category", "date", "category"),
-        Index("ix_blog_category", "category"),
-        Index("ix_blog_search_tsv", "search_tsv", postgresql_using="gin"),
-    )
-
-
 class FileRow(Base):
     """A file a user uploaded, addressed by its file_id."""
 
@@ -114,7 +86,7 @@ class FileRow(Base):
     )
     sandbox_path: Mapped[str | None] = mapped_column(Text)
     conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
+        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

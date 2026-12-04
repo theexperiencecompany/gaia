@@ -1,4 +1,4 @@
-"""The integration catalogue, its stored tool lists, users' added integrations and their accounts."""
+"""The integration catalogue, its stored tool lists, users' added integrations and their accounts, added Composio toolkits."""
 
 from datetime import datetime
 
@@ -29,6 +29,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.models.integration_models import Integration, IntegrationAccount
 from app.models.mcp_config import MCPConfig
 
@@ -223,3 +224,28 @@ class ProviderCredentialRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (UniqueConstraint("provider"),)
+
+
+class ComposioToolkitRow(Base):
+    """A Composio toolkit an instance offers beyond the code catalogue: one shared definition per slug."""
+
+    __tablename__ = "composio_toolkits"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    slug: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    logo: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=UNCATEGORISED_TOOLKIT_CATEGORY
+    )
+    auth_scheme: Mapped[str] = mapped_column(Text, nullable=False)
+    auth_config_id: Mapped[str] = mapped_column(Text, nullable=False)
+    # The definition is the instance's, not its adder's: it outlives the account.
+    created_by: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (object_id(), UniqueConstraint("slug"))

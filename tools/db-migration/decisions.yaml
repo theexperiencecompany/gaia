@@ -11,7 +11,7 @@
 collections:
   # Used by a repository, holds data.
   approval_ledger:           {action: migrate, approved: true, docs: 202}
-  blog:                      {action: migrate, approved: true, docs: 1}
+  blog:                      {action: drop, approved: true, docs: 1, reason: "founder: blog API unused (2026-12-05)"}
   bot_sessions:              {action: migrate, approved: true, docs: 75}
   briefing_state:            {action: migrate, approved: true, docs: 15}
   briefings:                 {action: migrate, approved: true, docs: 48}
@@ -61,6 +61,8 @@ collections:
   link_reports:                    {action: schema-only, approved: true}
   pending_platform_registrations:  {action: schema-only, approved: true}
   provider_credentials:            {action: schema-only, approved: true, note: "self-host bring-your-own keys"}
+  composio_toolkits:               {action: schema-only, approved: true, note: "added after the inventory (#2033); coordinator decision 2026-12-05"}
+  scout_recipes:                   {action: schema-only, approved: true, note: "added after the inventory; coordinator decision 2026-12-05"}
 
   # Conversation runtime: the log migration finished and PR #1970 dropped the legacy arrays.
   conversations:                    {action: migrate, approved: true, docs: 6053}

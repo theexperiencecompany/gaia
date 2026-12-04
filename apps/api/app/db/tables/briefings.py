@@ -21,6 +21,7 @@ from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, Brie
 from app.constants.desk_buckets import DeskBucket
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    USERS_ID,
     each_one_of,
     literal_members,
     members,
@@ -193,6 +194,49 @@ class PendingBriefItemRow(Base):
     )
 
 
+class ScoutRecipeRow(Base):
+    """A learned watch for one integration's tool list: shared when user_id is NULL, else that user's."""
+
+    __tablename__ = "scout_recipes"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
+    watch: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn",
+    )
+    learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        # A shared recipe has no user: NULLs must collide, or two shared recipes could coexist.
+        UniqueConstraint(
+            "integration_id", "tool_fingerprint", "user_id", postgresql_nulls_not_distinct=True
+        ),
+        Index("ix_scout_recipes_user_id", "user_id", postgresql_where=text("user_id IS NOT NULL")),
+    )
+
+
+class ScoutRecipeFailureRow(Base):
+    """A user whose replay of a recipe failed since it was learned."""
+
+    __tablename__ = "scout_recipe_failures"
+
+    recipe_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("scout_recipes.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = user_id_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("recipe_id", "user_id"),
+        Index("ix_scout_recipe_failures_user_id", "user_id"),
+    )
+
+
 class ScoutRow(Base):
     """What GAIA learned to watch in one of a user's integrations for the brief."""
 
@@ -203,7 +247,9 @@ class ScoutRow(Base):
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
-    recipe_id: Mapped[str | None] = mapped_column(Text)
+    recipe_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey("scout_recipes.id", ondelete="SET NULL")
+    )
     learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     failed_learns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     next_learn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
