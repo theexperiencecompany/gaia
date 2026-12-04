@@ -329,16 +329,16 @@ _REFUSED = ActionOutcome(error="net::ERR_CONNECTION_REFUSED", content=None)
 async def test_a_page_that_fails_to_load_once_is_opened_on_the_retry(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED]
-    opening = Navigate(action="navigate", url="https://shop.test/cart")
+    opening = Navigate(action="navigate", url="https://shop.test/checkout")
     lines = await open_page(native_browser(driver), opening)
-    assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/cart"] * 2
+    assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/checkout"] * 2
     assert lines == ["1. Opened shop.test"]
 
 
 async def test_a_page_that_fails_twice_is_told_with_its_error(shown: list[_Shown]) -> None:
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED, _REFUSED]
-    opening = Navigate(action="navigate", url="https://shop.test/cart")
+    opening = Navigate(action="navigate", url="https://shop.test/checkout")
     lines = await open_page(native_browser(driver), opening)
     assert len(driver.acted) == 2
     assert lines == ["1. Opened shop.test: failed: net::ERR_CONNECTION_REFUSED"]
@@ -351,7 +351,7 @@ async def test_a_failed_open_and_its_retry_show_no_card_captioned_as_done(
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED, _REFUSED]
     await open_page(
-        native_browser(driver), Navigate(action="navigate", url="https://shop.test/cart")
+        native_browser(driver), Navigate(action="navigate", url="https://shop.test/checkout")
     )
     assert shown == []
 
@@ -360,7 +360,7 @@ async def test_an_open_that_loads_on_its_retry_shows_one_card(shown: list[_Shown
     driver = FakeDriver()
     driver.queued["navigate"] = [_REFUSED]
     await open_page(
-        native_browser(driver), Navigate(action="navigate", url="https://shop.test/cart")
+        native_browser(driver), Navigate(action="navigate", url="https://shop.test/checkout")
     )
     assert [card.caption for card in shown] == ["Opened shop.test"]
 

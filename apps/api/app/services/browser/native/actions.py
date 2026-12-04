@@ -360,13 +360,13 @@ async def _load(browser: NativeBrowser, opening: Navigate) -> tuple[_Performed, 
 async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
     """Load the URL as the user wrote it; one not reached is tried once more, and a second miss is told as it is.
 
-    The user's own site missed twice ends the run (UNREACHABLE). A browser just
-    reopened from a pause on that URL, its fields put back, is left as it is.
+    The user's own site missed twice ends the run (UNREACHABLE). A browser
+    already on that URL is left as it is: a reload would empty the fields it holds.
     """
     opening = opening.model_copy(
         update={"url": as_written(opening.url, browser.owner.said_by_user)}
     )
-    if browser.resume_note is not None and _same_page(await browser.driver.url(), opening.url):
+    if _same_page(await browser.driver.url(), opening.url):
         return [f"1. {ALREADY_ON_PAGE.format(url=opening.url)}"]
     if (circling := _already_circling(browser)) is not None:
         return [circling]
