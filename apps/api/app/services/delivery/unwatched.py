@@ -24,13 +24,10 @@ async def unwatched_chat(user_id: str, conversation_id: str) -> ChatChannel | No
 
 
 async def _unfollowed(conversation_id: str, source: ConversationSource | None) -> bool:
-    match SourceCategory.from_source(source):
-        case SourceCategory.BG:
-            return True
-        case SourceCategory.BOT:
-            return await followed_session(conversation_id) is None
-        case _:
-            return False
+    category = SourceCategory.from_source(source)
+    if category is SourceCategory.BG:
+        return True
+    return category is SourceCategory.BOT and await followed_session(conversation_id) is None
 
 
 def waiting_channels(chat: ChatChannel | None) -> list[ChannelConfig]:

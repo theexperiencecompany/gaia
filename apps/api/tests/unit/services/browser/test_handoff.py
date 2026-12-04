@@ -288,8 +288,11 @@ def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
         platform_user_id="42",
         channel_id=channel_id,
     )
+    # Only the chat's own conversation has the session: a lookup by any other id finds none.
     monkeypatch.setattr(
-        bot_session_repository, "get_by_conversation_id", AsyncMock(return_value=session)
+        bot_session_repository,
+        "get_by_conversation_id",
+        AsyncMock(side_effect=lambda conversation_id: session if conversation_id == "c1" else None),
     )
 
 
