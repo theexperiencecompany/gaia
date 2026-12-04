@@ -9,12 +9,16 @@ from app.constants.browser import JevOperation
 from app.services.browser.native.driver.cdp import StalePage
 from app.services.browser.native.jev.decision import Decision
 from app.services.browser.native.jev.gateway import JevEvaluation
-from app.services.browser.native.jev.page import PageAction, PageState
+from app.services.browser.native.jev.page import JevActionKind, PageAction, PageState
 
-BUTTON = PageAction(id="e1", node=1, kind="click", label="Next", role="button", value="")
-FIELD = PageAction(id="e2", node=2, kind="fill", label="Name", role="textbox", value="")
-PASSWORD = PageAction(id="e3", node=3, kind="secret", label="Password", role="password", value="")
-ENTER = PageAction(id="enter", kind="enter", node=2, label="Press Enter in Name")
+BUTTON = PageAction(
+    id="e1", node=1, kind=JevActionKind.CLICK, label="Next", role="button", value=""
+)
+FIELD = PageAction(id="e2", node=2, kind=JevActionKind.FILL, label="Name", role="textbox", value="")
+PASSWORD = PageAction(
+    id="e3", node=3, kind=JevActionKind.SECRET, label="Password", role="password", value=""
+)
+ENTER = PageAction(id="enter", kind=JevActionKind.ENTER, node=2, label="Press Enter in Name")
 
 
 def page_state(url: str = "https://site.test/a", text: str = "page", **extra: Any) -> PageState:

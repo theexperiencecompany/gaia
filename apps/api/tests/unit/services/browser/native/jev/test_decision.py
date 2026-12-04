@@ -29,7 +29,7 @@ from app.services.browser.native.jev.gateway import (
     JevEvaluationRequest,
     JevUsage,
 )
-from app.services.browser.native.jev.page import PageAction, PageState
+from app.services.browser.native.jev.page import JevActionKind, PageAction, PageState
 from app.services.browser.native.jev.questions import (
     NEXT_ACTION,
     OPERATIONS,
@@ -95,12 +95,14 @@ DAY = _action(
     value="",
 )
 LIST = _action("scroll_down_16", 16, "scroll", "Scroll down in Results", delta=240)
-SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down the page", delta=560)
-LIST_UP = PageAction(
-    id="scroll_up_16", node=16, kind="scroll", label="Scroll up in Results", delta=-240
+SCROLL = PageAction(
+    id="scroll_down", kind=JevActionKind.SCROLL, label="Scroll down the page", delta=560
 )
-WAIT = PageAction(id="wait", kind="wait", label="Wait for the page to update")
-ENTER = PageAction(id="enter", kind="enter", node=11, label="Press Enter in Search")
+LIST_UP = PageAction(
+    id="scroll_up_16", node=16, kind=JevActionKind.SCROLL, label="Scroll up in Results", delta=-240
+)
+WAIT = PageAction(id="wait", kind=JevActionKind.WAIT, label="Wait for the page to update")
+ENTER = PageAction(id="enter", kind=JevActionKind.ENTER, node=11, label="Press Enter in Search")
 
 
 def _answer(choice: str, keys: list[str]) -> dict[str, object]:

@@ -31,6 +31,7 @@ from app.services.browser.native.jev import page as page_mod
 from app.services.browser.native.jev.page import (
     Covered,
     FieldUnfocused,
+    JevActionKind,
     JevPage,
     PageAction,
     PageLoading,
@@ -42,16 +43,20 @@ pytestmark = pytest.mark.unit
 
 SESSION = "page-1"
 TAB = "tab-1"
-FIELD = PageAction(id="e1", node=7, kind="fill", label="Name", role="textbox", value="")
-DAY = PageAction(id="e4", node=10, kind="fill", label="Day", input_type="date", value="")
-LINK = PageAction(id="e2", node=8, kind="click", label="Docs", role="link", value="")
-SIZE_L = PageAction(id="e3", node=9, kind="select", label="Size", value="l")
-SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down the page", delta=560)
-LIST = PageAction(
-    id="scroll_down_11", node=11, kind="scroll", label="Scroll down in List", delta=240
+FIELD = PageAction(id="e1", node=7, kind=JevActionKind.FILL, label="Name", role="textbox", value="")
+DAY = PageAction(
+    id="e4", node=10, kind=JevActionKind.FILL, label="Day", input_type="date", value=""
 )
-WAIT = PageAction(id="wait", kind="wait", label="Wait for the page to update")
-ENTER = PageAction(id="enter", node=7, kind="enter", label="Press Enter in Name")
+LINK = PageAction(id="e2", node=8, kind=JevActionKind.CLICK, label="Docs", role="link", value="")
+SIZE_L = PageAction(id="e3", node=9, kind=JevActionKind.SELECT, label="Size", value="l")
+SCROLL = PageAction(
+    id="scroll_down", kind=JevActionKind.SCROLL, label="Scroll down the page", delta=560
+)
+LIST = PageAction(
+    id="scroll_down_11", node=11, kind=JevActionKind.SCROLL, label="Scroll down in List", delta=240
+)
+WAIT = PageAction(id="wait", kind=JevActionKind.WAIT, label="Wait for the page to update")
+ENTER = PageAction(id="enter", node=7, kind=JevActionKind.ENTER, label="Press Enter in Name")
 PAGE_KEY = ["key"]
 GUARDS = {str(n): [f"guard-of-{n}"] for n in (7, 8, 9, 10, 11)}
 #: What Runtime.evaluate answers for a script that threw in the page.
@@ -537,7 +542,7 @@ async def test_a_code_split_into_boxes_is_typed_without_the_separators_its_page_
     code_field = PageAction(
         id="e5",
         node=7,
-        kind="fill",
+        kind=JevActionKind.FILL,
         label="User code",
         value="",
         segments=[7, 8, 9, 10, 11, 12, 13, 14],

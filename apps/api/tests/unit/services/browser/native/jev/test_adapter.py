@@ -17,7 +17,12 @@ from app.services.browser.native.actions import run_steps
 from app.services.browser.native.jev import adapter as jev
 from app.services.browser.native.jev.adapter import FormField, burst_line, stopped_line
 from app.services.browser.native.jev.loop import BurstContext, BurstResult, JevStep
-from app.services.browser.native.jev.page import FinalStepWithheld, PageAction, WithholdFn
+from app.services.browser.native.jev.page import (
+    FinalStepWithheld,
+    JevActionKind,
+    PageAction,
+    WithholdFn,
+)
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.secrets import RunSecrets
 from app.services.browser.native.steps import BrowserStep, Click, Select, StepKind, Type
@@ -197,14 +202,18 @@ class TestWithhold:
         await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match='"Pay \\$20" is a final pay step'):
-            await _withhold(seams, {"id": "a7", "kind": "click", "label": "Pay $20", "node": 7})
+            await _withhold(
+                seams, {"id": "a7", "kind": JevActionKind.CLICK, "label": "Pay $20", "node": 7}
+            )
 
     async def test_a_click_on_a_button_that_moves_on_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[7] = element("Continue", tag="button")
         await _fill(native_browser(driver))
 
-        await _withhold(seams, {"id": "a7", "kind": "click", "label": "Continue", "node": 7})
+        await _withhold(
+            seams, {"id": "a7", "kind": JevActionKind.CLICK, "label": "Continue", "node": 7}
+        )
 
     async def test_a_click_on_a_node_the_page_no_longer_has_goes_through(
         self, seams: _Seams
@@ -212,14 +221,16 @@ class TestWithhold:
         driver = FakeDriver()
         await _fill(native_browser(driver))
 
-        await _withhold(seams, {"id": "a7", "kind": "click", "label": "Pay $20", "node": 7})
+        await _withhold(
+            seams, {"id": "a7", "kind": JevActionKind.CLICK, "label": "Pay $20", "node": 7}
+        )
 
     async def test_a_click_with_no_node_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[0] = element("Pay $20", tag="button")
         await _fill(native_browser(driver))
 
-        await _withhold(seams, {"id": "a0", "kind": "click", "label": "Pay $20"})
+        await _withhold(seams, {"id": "a0", "kind": JevActionKind.CLICK, "label": "Pay $20"})
 
     async def test_enter_that_submits_a_final_form_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
@@ -227,7 +238,7 @@ class TestWithhold:
         await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
-            await _withhold(seams, {"id": "a1", "kind": "enter", "label": "Address"})
+            await _withhold(seams, {"id": "a1", "kind": JevActionKind.ENTER, "label": "Address"})
 
     async def test_a_line_break_jev_types_is_an_enter_and_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
@@ -236,7 +247,9 @@ class TestWithhold:
 
         with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
             await _withhold(
-                seams, {"id": "a3", "kind": "fill", "label": "Address", "node": 3}, "1 Main St\n"
+                seams,
+                {"id": "a3", "kind": JevActionKind.FILL, "label": "Address", "node": 3},
+                "1 Main St\n",
             )
 
     async def test_a_line_break_in_a_lone_field_is_a_submit_and_is_withheld(
@@ -248,14 +261,16 @@ class TestWithhold:
 
         with pytest.raises(FinalStepWithheld, match="final submit step"):
             await _withhold(
-                seams, {"id": "a3", "kind": "fill", "label": "Comment", "node": 3}, "Nice\r"
+                seams,
+                {"id": "a3", "kind": JevActionKind.FILL, "label": "Comment", "node": 3},
+                "Nice\r",
             )
 
     async def test_enter_with_nothing_focused_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         await _fill(native_browser(driver))
 
-        await _withhold(seams, {"id": "a1", "kind": "enter", "label": "Search"})
+        await _withhold(seams, {"id": "a1", "kind": JevActionKind.ENTER, "label": "Search"})
 
     async def test_a_fill_on_a_final_looking_node_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
@@ -263,7 +278,9 @@ class TestWithhold:
         driver.focused_on = _ORDER_FIELD
         await _fill(native_browser(driver))
 
-        await _withhold(seams, {"id": "a7", "kind": "fill", "label": "Pay $20", "node": 7}, "20")
+        await _withhold(
+            seams, {"id": "a7", "kind": JevActionKind.FILL, "label": "Pay $20", "node": 7}, "20"
+        )
 
     async def test_a_code_the_user_never_gave_is_withheld_though_it_presses_no_key(
         self, seams: _Seams
@@ -274,7 +291,9 @@ class TestWithhold:
 
         with pytest.raises(FinalStepWithheld, match="user's own step"):
             await _withhold(
-                seams, {"id": "a5", "kind": "fill", "label": "Code", "node": 5}, "482913"
+                seams,
+                {"id": "a5", "kind": JevActionKind.FILL, "label": "Code", "node": 5},
+                "482913",
             )
 
 

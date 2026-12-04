@@ -18,14 +18,18 @@ from app.services.browser.native.irreversible import Gesture, final_kind, typed_
 from app.services.browser.native.jev.decision import literals
 from app.services.browser.native.jev.gateway import open_jev_client
 from app.services.browser.native.jev.loop import BurstContext, BurstResult, JevRunner
-from app.services.browser.native.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
+from app.services.browser.native.jev.page import (
+    FinalStepWithheld,
+    JevActionKind,
+    JevPage,
+    PageAction,
+    WithholdFn,
+)
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Select, Type
 from app.services.browser.native.user_only import Typed, user_only_step
 from shared.py.wide_events import log
 
-_CLICK = "click"
-_ENTER = "enter"
 _QUOTE = '"'
 _DONE_WHEN = "Every one of those fields shows the value given for it."
 
@@ -35,17 +39,17 @@ FormField = tuple[Type | Select, PageElement]
 
 def _gestures(action: PageAction, text: str | None) -> tuple[Gesture, ...]:
     """Return how Jev's action reaches its element: a click, Enter, or the keys its text types (a line break, a space)."""
-    if action["kind"] == _CLICK:
+    if action["kind"] == JevActionKind.CLICK:
         return (Gesture.CLICK,)
     typed = typed_gestures(text) if text is not None else ()
-    return (Gesture.ENTER, *typed) if action["kind"] == _ENTER else typed
+    return (Gesture.ENTER, *typed) if action["kind"] == JevActionKind.ENTER else typed
 
 
 async def _target(browser: NativeBrowser, action: PageAction) -> PageElement | None:
     """Return the element Jev's action reaches: its node, or for Enter with none, the focused element."""
     if "node" in action:
         return await browser.driver.jev_target(action["node"])
-    return await browser.driver.focused_element() if action["kind"] == _ENTER else None
+    return await browser.driver.focused_element() if action["kind"] == JevActionKind.ENTER else None
 
 
 def _withhold(browser: NativeBrowser) -> WithholdFn:

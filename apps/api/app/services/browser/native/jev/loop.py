@@ -63,6 +63,7 @@ from app.services.browser.native.jev.page import (
     FieldUnfocused,
     FinalStepWithheld,
     Frame,
+    JevActionKind,
     PageAction,
     PageLoading,
     PageState,
@@ -430,7 +431,7 @@ class JevRunner:
             return None
         return (
             JEV_SECRET_DIFFERS
-            if action["kind"] == "secret"
+            if action["kind"] == JevActionKind.SECRET
             else json.dumps(self._secrets.mask(held))
         )
 

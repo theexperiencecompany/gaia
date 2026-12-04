@@ -31,7 +31,12 @@ from app.services.browser.native.jev.gateway import (
     JevQuestion,
     JsonInput,
 )
-from app.services.browser.native.jev.page import PageAction, PageState, SelectOption
+from app.services.browser.native.jev.page import (
+    JevActionKind,
+    PageAction,
+    PageState,
+    SelectOption,
+)
 from app.services.browser.native.jev.questions import (
     NEXT_ACTION,
     OPERATIONS,
@@ -42,16 +47,16 @@ from app.services.browser.native.jev.questions import (
     VALUE_NONE,
 )
 
-_KIND_OPERATION = {
-    "click": JevOperation.CLICK,
-    "fill": JevOperation.TYPE_TEXT,
-    "secret": JevOperation.TYPE_TEXT,
-    "select": JevOperation.SELECT,
+_KIND_OPERATION: dict[JevActionKind, JevOperation] = {
+    JevActionKind.CLICK: JevOperation.CLICK,
+    JevActionKind.FILL: JevOperation.TYPE_TEXT,
+    JevActionKind.SECRET: JevOperation.TYPE_TEXT,
+    JevActionKind.SELECT: JevOperation.SELECT,
 }
 #: Operations on the page as a whole, offered only while the page offers them.
-_CONTROL_OPERATION = {
-    "wait": JevOperation.WAIT,
-    "enter": JevOperation.PRESS_ENTER,
+_CONTROL_OPERATION: dict[JevActionKind, JevOperation] = {
+    JevActionKind.WAIT: JevOperation.WAIT,
+    JevActionKind.ENTER: JevOperation.PRESS_ENTER,
 }
 #: How the snapshot names every scroll that turns up: the page's, and each container's.
 _SCROLL_UP_ID = "scroll_up"
@@ -182,8 +187,10 @@ class _ActionSpace:
         if kind in _CONTROL_OPERATION:
             self.controls[_CONTROL_OPERATION[kind]] = action
             return
-        operation = _KIND_OPERATION[kind] if kind != "scroll" else _scroll_operation(action)
-        if kind == "scroll" and "node" not in action:
+        operation = (
+            _KIND_OPERATION[kind] if kind != JevActionKind.SCROLL else _scroll_operation(action)
+        )
+        if kind == JevActionKind.SCROLL and "node" not in action:
             self.targets.setdefault(operation, {})[PAGE_TARGET] = action
             return
         if operation is JevOperation.CLICK and _leads_to(action, self.left):
@@ -205,7 +212,7 @@ class _ActionSpace:
             self._left_out.add(node)
             return None
         fields = {k: v for k, v in _fields(action, _ELEMENT_FIELDS).items() if v != ""}
-        if action["kind"] == "select":
+        if action["kind"] == JevActionKind.SELECT:
             # A dropdown shows its current choice; its options are asked once it is chosen.
             fields["value"] = action["current_value"]
         element = _Element(index=str(len(self.elements) + 1), label=action["label"], fields=fields)
@@ -431,7 +438,7 @@ async def choose_value(
     A password field is offered the run's secrets only; any other field the goal's
     literals and the secrets too, since a username or an account id can be one.
     """
-    is_secret = target["kind"] == "secret"
+    is_secret = target["kind"] == JevActionKind.SECRET
     placeholders = [f"<secret>{name}</secret>" for name in secrets]
     options = placeholders if is_secret else [*literals(situation.goal), *placeholders]
     criteria: dict[str, JsonInput] = {f"V{i + 1}": value for i, value in enumerate(options)}
