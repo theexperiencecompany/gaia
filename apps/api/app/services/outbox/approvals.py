@@ -6,10 +6,12 @@ an ask is still worth telling is read from the stores when it is about to go out
 approval answered while its message was composing is never told.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from app.constants.hil import HIL_NOTICE_MAX_ARG_CHARS, HIL_SUMMARY_MAX_ARG_CHARS
 from app.constants.outbox import APPROVAL_REPORT_PREFIX, APPROVAL_SUBJECT_PREFIX
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
@@ -23,6 +25,7 @@ from app.services.outbox.models import (
     Subject,
     SubjectKind,
 )
+from app.utils.general_utils import clip_text
 
 
 class ApprovalNoticeState(StrEnum):
@@ -53,6 +56,7 @@ class ApprovalAsk:
     user_id: str
     conversation_id: str
     summary: str
+    args: Mapping[str, object]
     expires_at: datetime | None
     #: True for work the user scheduled (a workflow, a todo): its ask answers their own wish, as an ask in a chat does.
     set_up_by_user: bool
@@ -61,6 +65,11 @@ class ApprovalAsk:
 def approval_notice(ask: ApprovalAsk, state: ApprovalNoticeState, *, now: datetime) -> NoticeReport:
     """Return the notice that tells the user an approval waits on them."""
     facts = [f"Needs the user's yes or no before it can happen: {ask.summary}."]
+    facts += [
+        f"Its {key} in full (the line above is shortened): {clip_text(value, HIL_NOTICE_MAX_ARG_CHARS)}"
+        for key, value in ask.args.items()
+        if isinstance(value, str) and len(value) > HIL_SUMMARY_MAX_ARG_CHARS
+    ]
     if state is ApprovalNoticeState.REMINDER:
         facts.append("They were already asked and have not answered.")
     if ask.expires_at is not None:
@@ -95,6 +104,7 @@ async def ledger_approval_notice(
         user_id=row.user_id,
         conversation_id=await _told_in_conversation(row),
         summary=row.summary,
+        args=row.args,
         expires_at=row.expires_at,
         set_up_by_user=bool(row.owner_run_type),
     )

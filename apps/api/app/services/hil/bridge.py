@@ -435,6 +435,7 @@ async def _file_pending_notice(
         user_id=approval.user_id,
         conversation_id=approval.conversation_id,
         summary=approval.summary,
+        args=approval.tool_call.args,
         expires_at=expires_at,
         set_up_by_user=set_up_by_user,
     )

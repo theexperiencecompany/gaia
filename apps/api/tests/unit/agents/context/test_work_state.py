@@ -145,7 +145,9 @@ async def test_the_wider_picture_is_labels_in_the_users_words_never_ids_or_tools
     assert block == (
         f"{RUNNING_LINE}\n\n"
         "Ongoing follow-ups you keep for them:\n- Morning briefing\n\n"
-        "Waiting on the user:\n- Send the intro email to Priya\n- Pick the venue: Which of the two?\n\n"
+        "Waiting on the user:\n- Pick the venue: Which of the two?\n\n"
+        "Asked the user to approve; none of these has happened yet, so never describe one as "
+        "done, saved or changed:\n- Send the intro email to Priya\n\n"
         "Results the user has not been told yet:\n"
         "- Inbox desk (info): finished, waiting for a good moment to tell\n\n"
         "Told on another surface recently:\n1. Your flight dropped to 210"

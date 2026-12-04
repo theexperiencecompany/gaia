@@ -458,3 +458,15 @@ class TestWhatCountsAsATarget:
         target = "sarah@x.com@evil.com"
 
         assert ungrounded_targets({"to": target}, ["reply yes to sarah's thread"], []) == [target]
+
+
+class TestInstructionSavePrompt:
+    """Pins the rules the judge is told; the model's reading of them is not exercised here."""
+
+    def test_a_standing_rule_in_the_users_words_is_itself_the_request_to_save_it(self) -> None:
+        assert "is itself the request to remember it" in INTENT_JUDGE_PROMPT
+
+    def test_only_text_the_user_did_not_write_counts_as_injected(self) -> None:
+        injected = _Verdict.model_fields["injected_instructions"].description or ""
+        assert "never injected" in INTENT_JUDGE_PROMPT
+        assert "NOT from the user's own messages" in injected

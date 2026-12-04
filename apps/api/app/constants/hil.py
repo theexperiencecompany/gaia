@@ -64,6 +64,11 @@ HIL_JEV_REJECT_FLOOR = 0.50
 # The save tool the user's own words authorize; the judge sees its diff, not the full text.
 HIL_INSTRUCTIONS_TOOL = "update_user_instructions"
 
+# Forced-ask tools whose risk is untrusted text reaching them: the judge's quote-grounding
+# lets the user's own words authorize the save, anything else still asks. A subagent's
+# update_integration_instructions mines untrusted data and has no user words, so it stays out.
+USER_WORDS_GROUNDED_TOOLS: frozenset[str] = frozenset({HIL_INSTRUCTIONS_TOOL})
+
 
 # The forbid double-check itself failed; the verdict asks rather than trusting either way.
 JEV_FORBID_CHECK_FAILED = "unclear-forbid"
@@ -111,6 +116,9 @@ HIL_UNRESUMED_SWEEP_STATUSES: tuple[str, ...] = ("approved", "denied", "timeout"
 # How much of a call's arguments the deterministic one-line summary shows.
 HIL_SUMMARY_MAX_ARGS = 2
 HIL_SUMMARY_MAX_ARG_CHARS = 60
+
+# The outbox tells the user an approval in full, so it gets each argument whole up to this bound.
+HIL_NOTICE_MAX_ARG_CHARS = 4000
 
 # The classifier reading a chat reply to a pending approval gets richer context
 # than the card summary: recent turns + the full (bounded) args. TOTAL budget

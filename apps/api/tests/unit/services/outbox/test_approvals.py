@@ -12,6 +12,7 @@ from app.models.hil_models import (
     LedgerState,
 )
 from app.models.todo_models import AskOrigin, TodoDocument
+from app.services.hil.bridge import build_summary
 from app.services.outbox.approvals import (
     ApprovalNoticeState,
     approval_id_of_report,
@@ -51,6 +52,21 @@ class TestApprovalNotice:
         assert report.valid_until == NOW + timedelta(hours=24)
         assert "Send the deck to Bob" in report.facts[0]
         assert report.prerendered is None
+
+    async def test_an_argument_the_card_summary_clipped_reaches_compose_whole(self) -> None:
+        """I2-08: compose told the user the instruction was "cut off" because the clipped summary was its only source."""
+        instruction = "When a person asks to book a meeting, offer them the three slots I list and wait for my reply before confirming."
+        args = {"scope": "global", "content": instruction}
+        row = _row(
+            tool_name="update_user_instructions",
+            args=args,
+            summary=build_summary("update_user_instructions", args, None),
+        )
+
+        report = await ledger_approval_notice(row, ApprovalNoticeState.PENDING, now=NOW)
+
+        assert any(instruction in fact for fact in report.facts)
+        assert not any("global in full" in fact for fact in report.facts)
 
     async def test_a_reminder_is_a_second_report_that_says_they_were_already_asked(self) -> None:
         pending = await ledger_approval_notice(_row(), ApprovalNoticeState.PENDING, now=NOW)

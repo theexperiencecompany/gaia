@@ -33,6 +33,10 @@ _UNTOLD_STATE_TEXT = {
     ItemState.QUEUED: "finished, waiting for a good moment to tell",
     ItemState.HELD: "finished, kept until quiet hours end or the next check-in",
 }
+_AWAITING_APPROVAL_HEADING = (
+    "Asked the user to approve; none of these has happened yet, so never describe one as done, "
+    "saved or changed:"
+)
 _DUE_TEXT = "finished, goes to them as its own message right after this reply"
 
 
@@ -54,12 +58,14 @@ def _ongoing_follow_ups(todos: list[TodoDocument]) -> list[str]:
     ]
 
 
-def _waiting_on_user(
-    todos: list[TodoDocument], approvals: list[ApprovalLedgerDocument]
-) -> list[str]:
-    undecided = [a.summary for a in approvals if a.state is LedgerState.PENDING]
-    asks = [f"{todo.title}: {todo.question}" for todo in todos if todo.waiting_on is WaitingOn.USER]
-    return [*undecided, *asks][:WORK_STATE_LIST_MAX]
+def _waiting_on_user(todos: list[TodoDocument]) -> list[str]:
+    return [
+        f"{todo.title}: {todo.question}" for todo in todos if todo.waiting_on is WaitingOn.USER
+    ][:WORK_STATE_LIST_MAX]
+
+
+def _awaiting_approval(approvals: list[ApprovalLedgerDocument]) -> list[str]:
+    return [a.summary for a in approvals if a.state is LedgerState.PENDING][:WORK_STATE_LIST_MAX]
 
 
 def _untold_state_text(item: OutboxItemDocument, now: datetime) -> str:
@@ -118,7 +124,8 @@ async def build_work_state_block(ctx: SectionContext) -> str:
     sections = [
         running,
         _bulleted("Ongoing follow-ups you keep for them:", _ongoing_follow_ups(todos)),
-        _bulleted("Waiting on the user:", _waiting_on_user(todos, approvals)),
+        _bulleted("Waiting on the user:", _waiting_on_user(todos)),
+        _bulleted(_AWAITING_APPROVAL_HEADING, _awaiting_approval(approvals)),
         _bulleted("Results the user has not been told yet:", untold),
         "\n".join(["Told on another surface recently:", *told]) if told else "",
     ]

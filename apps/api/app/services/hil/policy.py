@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.execute.unwrap import unwrap_execute_call
-from app.constants.hil import HIL_EXEMPT_TOOLS, HIL_INSTRUCTIONS_TOOL, HIL_PAUSING_TOOLS
+from app.constants.hil import HIL_EXEMPT_TOOLS, HIL_PAUSING_TOOLS, USER_WORDS_GROUNDED_TOOLS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
@@ -41,12 +41,6 @@ GatingPolicy = Literal["allow", "ask", "auto"]
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
 }
-
-
-# Forced-ask tools whose risk is untrusted text reaching them: the judge's quote-grounding
-# lets the user's own words authorize the save, anything else still asks. A subagent's
-# update_integration_instructions mines untrusted data and has no user words, so it stays out.
-USER_WORDS_GROUNDED_TOOLS: frozenset[str] = frozenset({HIL_INSTRUCTIONS_TOOL})
 
 
 async def _stamp_registry() -> ToolRegistry | None:

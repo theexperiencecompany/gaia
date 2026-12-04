@@ -2181,6 +2181,7 @@ def _approval(
         user_id=USER,
         conversation_id=conversation,
         summary="Send the deck to Bob",
+        args={},
         expires_at=T0 + timedelta(hours=expires_in_hours),
         set_up_by_user=False,
     )
