@@ -497,7 +497,7 @@ def test_exec_takes_over_a_lane_whose_owner_died(tmp_path: Path) -> None:
     lock.symlink_to("999999")
     proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
     assert proc.returncode == 0, proc.stderr
-    assert not lock.exists()
+    assert not lock.is_symlink()
 
 
 def test_waiters_on_a_dead_owners_lane_run_one_after_the_other(tmp_path: Path) -> None:
@@ -516,6 +516,19 @@ def test_waiters_on_a_dead_owners_lane_run_one_after_the_other(tmp_path: Path) -
                 proc.communicate()
     assert [proc.returncode for proc in procs] == [0, 0]
     assert log.read_text().split() == ["start", "end", "start", "end"]
+
+
+def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> None:
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("999999")
+    mutex = tmp_path / "gaia-test-services-lane-3.lock.reap"
+    mutex.mkdir()
+    two_minutes_ago = time.time() - 120
+    os.utime(mutex, (two_minutes_ago, two_minutes_ago))
+    proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
+    assert proc.returncode == 0, proc.stderr
+    assert not lock.is_symlink()
+    assert not mutex.exists()
 
 
 def test_exec_without_a_command_is_a_usage_error(tmp_path: Path) -> None:

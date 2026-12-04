@@ -789,11 +789,17 @@ _down_perjob() {
 
 cmd_down() { cmd_reset "${1:-}"; }
 
-# Remove a lane lock whose owner is dead. The mutex serialises reapers, and the
-# owner is read again under it: a lock retaken since the caller looked is live.
+# Remove a lane lock whose owner is dead; fails when another reaper holds the
+# mutex, so the caller waits its turn on the bounded path. The mutex serialises
+# reapers and the owner is read again under it: a lock retaken since the caller
+# looked is live. Its critical section takes microseconds, so a mutex older than
+# a minute belongs to a reaper that died and is cleared.
 reap_dead_lane() {
   local lock="$1" dead="$2"
-  mkdir "${lock}.reap" 2>/dev/null || return 0
+  if ! mkdir "${lock}.reap" 2>/dev/null; then
+    [ -z "$(find "${lock}.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "${lock}.reap" 2>/dev/null || true
+    return 1
+  fi
   if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
     rm -f "$lock"
   fi
@@ -805,8 +811,7 @@ acquire_lane() {
   until ln -s "$$" "$lock" 2>/dev/null; do
     owner="$(readlink "$lock" 2>/dev/null || true)"
     if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-      reap_dead_lane "$lock" "$owner"
-      continue
+      reap_dead_lane "$lock" "$owner" && continue
     fi
     ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"
     ((waited > 0)) || ci_warn "lane ${RUNNER_INDEX} is in use by another run (pid ${owner:-?}); waiting for it to finish"
