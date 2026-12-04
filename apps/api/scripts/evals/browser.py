@@ -41,12 +41,22 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, help="directory for the transcripts and the index")
     parser.add_argument("--list", action="store_true", help="name the scenarios; run nothing")
-    parser.add_argument("-k", dest="select", help="pytest -k expression choosing scenarios")
+    parser.add_argument(
+        "-k", dest="select", type=_keyword, help="pytest -k expression choosing scenarios"
+    )
     return parser
 
 
+def _keyword(expression: str) -> str:
+    """Refuse a -k expression pytest would read as an option of its own."""
+    if expression.startswith("-"):
+        raise argparse.ArgumentTypeError(f"not a -k expression: {expression!r}")
+    return expression
+
+
 def _pytest_args(select: str | None) -> list[str]:
-    return [_SCENARIOS, "-m", _MARK, "-p", "no:randomly", *(["-k", select] if select else [])]
+    # Attached to its flag, the expression is only ever -k's value.
+    return [_SCENARIOS, "-m", _MARK, "-p", "no:randomly", *([f"-k{select}"] if select else [])]
 
 
 def main() -> int:
