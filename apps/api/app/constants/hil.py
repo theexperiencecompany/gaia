@@ -268,6 +268,10 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
+# A bare yes or no with no approval waiting: the card it answered was just changed or decided.
+HIL_ACK_NOTHING_WAITING = (
+    "Nothing is waiting on a yes or no right now; I'll ask again if something needs one."
+)
 # The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
