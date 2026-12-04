@@ -1,28 +1,14 @@
-"""What a Jev burst looks like to the executor: its steps as card actions, and the report it reads."""
+"""What a Jev burst says in browser_act's answer: its actions, or why it stopped short."""
 
 from __future__ import annotations
-
-from dataclasses import replace
 
 import pytest
 
 from app.constants.browser import JevOperation, JevStop
 from app.services.browser.jev.loop import BurstResult, JevStep
-from app.services.browser.jev.tool import report, step_action
+from app.services.browser.jev.tool import burst_line, stopped_line
 
 pytestmark = pytest.mark.unit
-
-
-def _step(page_changed: bool) -> JevStep:
-    return JevStep(
-        operation=JevOperation.CLICK,
-        label="Next",
-        ident="next-btn",
-        href="https://site.test/b",
-        text=None,
-        url="https://site.test/a",
-        page_changed=page_changed,
-    )
 
 
 def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
@@ -30,7 +16,7 @@ def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
         goal="g",
         done_when="d",
         stop=stop,
-        detail="why",
+        detail="It used its budget.",
         steps=list(steps),
         url="https://site.test/b",
         title="B",
@@ -38,83 +24,29 @@ def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
     )
 
 
-def test_the_report_names_each_action_its_target_and_the_page_jev_ended_on() -> None:
-    text = report(_burst(JevStop.DONE, _step(page_changed=True)))
-
-    assert 'Done when: "d"' in text
-    assert "Stopped: done. why" in text
-    assert "1. CLICK Next [#next-btn] -> https://site.test/b (page changed)" in text
-    assert "Now on: B (https://site.test/b)" in text
-
-
-@pytest.mark.parametrize(
-    ("step", "name", "inputs", "target"),
-    [
-        (JevStep(JevOperation.CLICK, "Next", "", "", None, "u", True), "click", {}, "Next"),
-        (
-            JevStep(JevOperation.TYPE_TEXT, "Name", "", "", "Ada", "u", True),
-            "input",
-            {"text": "Ada"},
-            "Name",
-        ),
-        (JevStep(JevOperation.TYPE_TEXT, "Name", "", "", None, "u", True), "input", {}, "Name"),
-        (
-            JevStep(JevOperation.SELECT, "Route", "", "", None, "u", True, option="LHR → JFK"),
-            "select_dropdown",
-            {"text": "LHR → JFK"},
-            None,
-        ),
-        (
-            JevStep(JevOperation.PRESS_ENTER, "Press Enter", "", "", None, "u", True),
-            "send_keys",
-            {"keys": "Enter"},
-            None,
-        ),
-    ],
-)
-def test_each_jev_step_is_shown_on_the_card_as_the_action_it_was(
-    step: JevStep, name: str, inputs: dict[str, str], target: str | None
-) -> None:
-    action = step_action(step)
-
-    assert (action.name, action.inputs, action.target) == (name, inputs, target)
-
-
-def test_a_burst_with_no_actions_reports_so_and_what_it_could_not_see() -> None:
-    result = _burst(JevStop.BLOCKED)
-    result.hidden_frames.extend(f"https://ads.test/{n}" for n in range(7))
-
-    assert report(result) == (
-        'Jev ran on: "g"\n'
-        'Done when: "d"\n'
-        "Stopped: blocked. why Jev found nothing on this page that advances the goal.\n"
-        "Actions: none.\n"
-        "Now on: B (https://site.test/b)\n"
-        "Frames on this page Jev could not read (another site's, or still loading): "
-        + ", ".join(f"https://ads.test/{n}" for n in range(5))
-    )
-
-
-def test_each_action_line_says_what_it_targeted_set_typed_and_whether_the_page_changed() -> None:
+def test_each_action_says_what_it_targeted_set_typed_and_whether_the_page_changed() -> None:
     steps = [
         JevStep(JevOperation.CLICK, "Next", "next-btn", "https://site.test/b", None, "u", True),
         JevStep(JevOperation.TYPE_TEXT, "Phone", "", "", "5551234", "u", False, held='"5551"'),
         JevStep(JevOperation.SELECT, "Size", "", "", None, "u", True, option="Large"),
         JevStep(JevOperation.SCROLL_DOWN, "Scroll down", "", "", None, "u", None),
     ]
-    result = replace(_burst(JevStop.DONE, *steps), omitted_controls=12)
 
-    lines = report(result).split("\n")
+    assert burst_line(_burst(JevStop.DONE, *steps)) == (
+        "Jev filled these in one burst. Its actions: "
+        "CLICK Next [#next-btn] -> https://site.test/b (page changed); "
+        'TYPE_TEXT Phone = "5551234" (the field holds "5551") (no change); '
+        'SELECT Size -> "Large" (page changed); '
+        "SCROLL_DOWN Scroll down."
+    )
 
-    assert lines[3:8] == [
-        "Actions (4):",
-        "  1. CLICK Next [#next-btn] -> https://site.test/b (page changed)",
-        '  2. TYPE_TEXT Phone = "5551234" (the field holds "5551") (no change)',
-        '  3. SELECT Size -> "Large" (page changed)',
-        "  4. SCROLL_DOWN Scroll down",
-    ]
-    assert lines[8] == "Now on: B (https://site.test/b)"
-    assert lines[9] == (
-        "This page has 12 more controls than Jev reads; it saw only the first ones in the "
-        "page's order."
+
+def test_a_burst_with_no_actions_says_none() -> None:
+    assert burst_line(_burst(JevStop.DONE)) == "Jev filled these in one burst. Its actions: none."
+
+
+def test_a_burst_that_stopped_short_says_why_and_that_the_steps_ran_one_at_a_time() -> None:
+    assert stopped_line(_burst(JevStop.UNFINISHED)) == (
+        "Jev stopped before filling every field (unfinished: It used its budget.); "
+        "the steps then ran one at a time."
     )

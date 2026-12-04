@@ -380,10 +380,8 @@ def test_no_guesses_say_nothing() -> None:
 async def test_a_password_typed_into_a_password_field_is_learned(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: element("Password", input_type="password"), 2: _NAME})
     browser = native_browser(driver)
-    await run_steps(
-        browser,
-        [Type(action="type", index=1, text="s3cret!"), Type(action="type", index=2, text="Ada")],
-    )
+    await run_steps(browser, [Type(action="type", index=1, text="s3cret!")])
+    await run_steps(browser, [Type(action="type", index=2, text="Ada")])
     assert "s3cret!" not in browser.secrets.redact("pw s3cret!")
     assert "Ada" in browser.secrets.redact("name Ada")
 

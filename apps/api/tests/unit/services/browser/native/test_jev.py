@@ -9,15 +9,17 @@ import pytest
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import request_stop
-from app.constants.browser import JEV_GOAL_QUOTES_A_NAME, JevOperation, JevStop
+from app.constants.browser import JevOperation, JevStop
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser.jev.loop import BurstContext, BurstResult, JevStep
 from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.jev.tool import report
 from app.services.browser.metering import MeterFn
-from app.services.browser.native import jev
+from app.services.browser.native import actions, jev
+from app.services.browser.native.actions import run_steps
+from app.services.browser.native.jev import FormField
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.steps import BrowserStep, Click, Select, Type
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
     browser_owner,
@@ -32,31 +34,6 @@ _TEXT_MODEL = object()
 _PHOTO = b"step-photo"
 
 
-def _step(label: str) -> JevStep:
-    return JevStep(
-        operation=JevOperation.CLICK,
-        label=label,
-        ident="",
-        href="",
-        text=None,
-        url="https://shop.test/cart",
-        page_changed=False,
-    )
-
-
-def _result(steps: list[JevStep]) -> BurstResult:
-    return BurstResult(
-        goal="add the blue mug",
-        done_when="the mug is in the cart",
-        stop=JevStop.DONE,
-        detail="It is.",
-        steps=steps,
-        url="https://shop.test/cart",
-        title="Cart",
-        hidden_frames=[],
-    )
-
-
 @dataclass
 class _Card:
     browser: NativeBrowser
@@ -69,18 +46,16 @@ class _Card:
 
 @dataclass
 class _Seams:
-    """What fill handed its seams: the runners built, the bursts run, the clients opened and the cards shown."""
+    """What fill_fields handed its seams: the runners built, the bursts run and the clients opened."""
 
-    result: BurstResult = field(default_factory=lambda: _result([]))
+    result: BurstResult = field(default_factory=lambda: _ended(JevStop.DONE, []))
     runners: list[dict[str, object]] = field(default_factory=list)
     bursts: list[tuple[str, str]] = field(default_factory=list)
     opened: int = 0
     closed: int = 0
     meters: list[MeterFn] = field(default_factory=list)
-    #: Each JevPage fill opened: the tab it drives and the withhold it vets actions with.
+    #: Each JevPage fill_fields opened: the tab it drives and the withhold it vets actions with.
     pages: list[tuple[object, WithholdFn]] = field(default_factory=list)
-    cards: list[_Card] = field(default_factory=list)
-    photographed: list[NativeBrowser] = field(default_factory=list)
 
     @property
     def context(self) -> BurstContext:
@@ -111,21 +86,6 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
         seen.meters.append(meter)
         return _TEXT_MODEL
 
-    def show_step(
-        browser: NativeBrowser,
-        *,
-        caption: str,
-        actions: list[BrowserAction],
-        url: str | None,
-        title: str | None,
-        photo: bytes | None,
-    ) -> None:
-        seen.cards.append(_Card(browser, caption, actions, url, title, photo))
-
-    async def photograph(browser: NativeBrowser) -> bytes:
-        seen.photographed.append(browser)
-        return _PHOTO
-
     def jev_page(tab: object, withhold: WithholdFn) -> tuple[object, WithholdFn]:
         seen.pages.append((tab, withhold))
         return seen.pages[-1]
@@ -134,28 +94,40 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
     monkeypatch.setattr(jev, "JevRunner", _Runner)
     monkeypatch.setattr(jev, "open_jev_client", open_client)
     monkeypatch.setattr(jev, "build_text_model", build_text_model)
-    monkeypatch.setattr(jev, "show_step", show_step)
-    monkeypatch.setattr(jev, "photograph", photograph)
     return seen
 
 
 async def _withhold(seams: _Seams, action: PageAction, text: str | None = None) -> None:
-    """Run the withhold fill opened Jev's tab with on one action and the text it types."""
+    """Run the withhold fill_fields opened Jev's tab with on one action and the text it types."""
     [(_, withhold)] = seams.pages
     await withhold(action, text)
 
 
-class TestFill:
-    async def test_a_burst_runs_the_goal_on_the_current_page_and_returns_its_report(
+_FIELDS: list[FormField] = [
+    (Type(action="type", index=1, text="Ada"), element("Name")),
+    (Select(action="select", index=2, option="Founder"), element("Role", tag="select")),
+]
+
+
+async def _fill(browser: NativeBrowser) -> BurstResult | None:
+    return await jev.fill_fields(browser, _FIELDS)
+
+
+class TestFillFields:
+    async def test_a_burst_types_each_value_into_its_field_and_returns_jevs_result(
         self, seams: _Seams
     ) -> None:
         driver = FakeDriver()
         browser = native_browser(driver)
 
-        answer = await jev.fill(browser, "add the blue mug", "the mug is in the cart")
+        result = await _fill(browser)
 
-        assert answer == report(seams.result)
-        assert seams.bursts == [("add the blue mug", "the mug is in the cart")]
+        assert result is seams.result
+        [(goal, done_when)] = seams.bursts
+        assert goal == (
+            'Fill only these fields, then stop: type "Ada" into "Name"; choose "Founder" in "Role".'
+        )
+        assert done_when
         runner = seams.runners[0]
         [page] = seams.pages
         assert runner["page"] is page
@@ -163,7 +135,6 @@ class TestFill:
         assert runner["client"] is _CLIENT
         assert runner["text_model"] is _TEXT_MODEL
         assert seams.meters == [browser.meter]
-        assert seams.context.meter == browser.meter
         assert seams.context.secrets is browser.secrets
         assert seams.context.stalls is driver.stalls
 
@@ -172,56 +143,42 @@ class TestFill:
     ) -> None:
         browser = native_browser()
 
-        await jev.fill(browser, "first", "done")
-        await jev.fill(browser, "second", "done")
+        await _fill(browser)
+        await _fill(browser)
 
         assert (seams.opened, seams.closed) == (1, 0)
         assert browser.jev_client is _CLIENT
-        assert [runner["client"] for runner in seams.runners] == [_CLIENT, _CLIENT]
         await browser.scope.aclose()
         assert seams.closed == 1
 
-    async def test_a_burst_that_took_steps_shows_them_as_one_card(self, seams: _Seams) -> None:
-        seams.result = _result([_step("Blue mug"), _step("Add to cart")])
-
-        browser = native_browser()
-
-        await jev.fill(browser, "add the blue mug", "the mug is in the cart")
-
-        [card] = seams.cards
-        assert card.browser is browser
-        assert seams.photographed == [browser]
-        assert [action.target for action in card.actions] == ["Blue mug", "Add to cart"]
-        assert card.caption
-        assert (card.url, card.title, card.photo) == ("https://shop.test/cart", "Cart", _PHOTO)
-
-    async def test_a_burst_that_took_no_step_shows_no_card(self, seams: _Seams) -> None:
-        await jev.fill(native_browser(), "add the blue mug", "the mug is in the cart")
-
-        assert seams.cards == []
-
-    async def test_a_goal_quoting_a_secrets_name_is_refused_before_anything_runs(
+    async def test_a_value_naming_a_secret_outright_is_declined_before_anything_runs(
         self, seams: _Seams
     ) -> None:
-        secrets = RunSecrets(
-            {
-                "card_pin": BrowserSecret(value="4242", site="shop.test"),
-                "account_password": BrowserSecret(value="hunter2", site="shop.test"),
-            }
-        )
-        browser = native_browser(secrets=secrets)
+        secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
+        fields: list[FormField] = [
+            (Type(action="type", index=1, text="card_pin"), element("PIN")),
+            _FIELDS[0],
+        ]
 
-        answer = await jev.fill(
-            browser, 'type "card_pin" then "account_password" and "blue"', "done"
-        )
-
-        assert answer == JEV_GOAL_QUOTES_A_NAME.format(names="account_password, card_pin")
+        assert await jev.fill_fields(native_browser(secrets=secrets), fields) is None
         assert (seams.opened, seams.bursts) == (0, [])
 
-    async def test_a_goal_naming_a_secret_by_its_placeholder_runs(self, seams: _Seams) -> None:
-        secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
+    async def test_a_value_with_a_double_quote_is_declined(self, seams: _Seams) -> None:
+        fields: list[FormField] = [
+            (Type(action="type", index=1, text='The "Ada" Co'), element("Company")),
+            _FIELDS[0],
+        ]
 
-        await jev.fill(native_browser(secrets=secrets), "type <secret>card_pin</secret>", "done")
+        assert await jev.fill_fields(native_browser(), fields) is None
+        assert seams.bursts == []
+
+    async def test_a_secret_named_by_its_placeholder_runs(self, seams: _Seams) -> None:
+        secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
+        fields: list[FormField] = [
+            (Type(action="type", index=1, text="<secret>card_pin</secret>"), element("PIN"))
+        ]
+
+        await jev.fill_fields(native_browser(secrets=secrets), fields)
 
         assert len(seams.bursts) == 1
 
@@ -236,7 +193,7 @@ class TestWithhold:
     async def test_a_click_on_a_final_button_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[7] = element("Pay $20", tag="button")
-        await jev.fill(native_browser(driver), "pay", "paid")
+        await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match='"Pay \\$20" is a final pay step'):
             await _withhold(seams, {"id": "a7", "kind": "click", "label": "Pay $20", "node": 7})
@@ -244,7 +201,7 @@ class TestWithhold:
     async def test_a_click_on_a_button_that_moves_on_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[7] = element("Continue", tag="button")
-        await jev.fill(native_browser(driver), "go on", "next page")
+        await _fill(native_browser(driver))
 
         await _withhold(seams, {"id": "a7", "kind": "click", "label": "Continue", "node": 7})
 
@@ -252,21 +209,21 @@ class TestWithhold:
         self, seams: _Seams
     ) -> None:
         driver = FakeDriver()
-        await jev.fill(native_browser(driver), "pay", "paid")
+        await _fill(native_browser(driver))
 
         await _withhold(seams, {"id": "a7", "kind": "click", "label": "Pay $20", "node": 7})
 
     async def test_a_click_with_no_node_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[0] = element("Pay $20", tag="button")
-        await jev.fill(native_browser(driver), "pay", "paid")
+        await _fill(native_browser(driver))
 
         await _withhold(seams, {"id": "a0", "kind": "click", "label": "Pay $20"})
 
     async def test_enter_that_submits_a_final_form_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.focused_on = _ORDER_FIELD
-        await jev.fill(native_browser(driver), "order", "ordered")
+        await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
             await _withhold(seams, {"id": "a1", "kind": "enter", "label": "Address"})
@@ -274,7 +231,7 @@ class TestWithhold:
     async def test_a_line_break_jev_types_is_an_enter_and_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[3] = _ORDER_FIELD
-        await jev.fill(native_browser(driver), "order", "ordered")
+        await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
             await _withhold(
@@ -286,7 +243,7 @@ class TestWithhold:
     ) -> None:
         driver = FakeDriver()
         driver.jev_targets[3] = element("Comment")
-        await jev.fill(native_browser(driver), "comment", "commented")
+        await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match="final submit step"):
             await _withhold(
@@ -295,7 +252,7 @@ class TestWithhold:
 
     async def test_enter_with_nothing_focused_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
-        await jev.fill(native_browser(driver), "search", "results")
+        await _fill(native_browser(driver))
 
         await _withhold(seams, {"id": "a1", "kind": "enter", "label": "Search"})
 
@@ -303,7 +260,7 @@ class TestWithhold:
         driver = FakeDriver()
         driver.jev_targets[7] = element("Pay $20", tag="button")
         driver.focused_on = _ORDER_FIELD
-        await jev.fill(native_browser(driver), "pay", "paid")
+        await _fill(native_browser(driver))
 
         await _withhold(seams, {"id": "a7", "kind": "fill", "label": "Pay $20", "node": 7}, "20")
 
@@ -312,7 +269,7 @@ class TestWithhold:
     ) -> None:
         driver = FakeDriver()
         driver.jev_targets[5] = element("Code").model_copy(update={"autocomplete": "one-time-code"})
-        await jev.fill(native_browser(driver), "verify", "verified")
+        await _fill(native_browser(driver))
 
         with pytest.raises(FinalStepWithheld, match="user's own step"):
             await _withhold(
@@ -325,7 +282,7 @@ class TestBurstContext:
         self, seams: _Seams, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         owner = browser_owner(user_id="u1", conversation_id="c1", stream_id="stream-1")
-        await jev.fill(native_browser(owner=owner), "pay", "paid")
+        await _fill(native_browser(owner=owner))
 
         assert await seams.context.should_stop() is False
         await request_stop("stream-other")
@@ -336,7 +293,7 @@ class TestBurstContext:
     async def test_a_run_with_no_stream_is_never_stopped(
         self, seams: _Seams, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await jev.fill(native_browser(), "pay", "paid")
+        await _fill(native_browser())
         await request_stop("None")
 
         assert await seams.context.should_stop() is False
@@ -344,10 +301,228 @@ class TestBurstContext:
     async def test_a_message_waiting_for_the_executor_ends_the_burst(
         self, seams: _Seams, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await jev.fill(native_browser(), "pay", "paid")
+        await _fill(native_browser())
 
         assert await seams.context.user_waiting() is False
         await ExecutorInbox("c-other").append("m0", "elsewhere")
         assert await seams.context.user_waiting() is False
         await ExecutorInbox("c1").append("m1", "stop, use the other card")
         assert await seams.context.user_waiting() is True
+
+
+def _typed(label: str, text: str) -> JevStep:
+    return JevStep(
+        operation=JevOperation.TYPE_TEXT,
+        label=label,
+        ident="",
+        href="",
+        text=text,
+        url="https://shop.test/cart",
+        page_changed=False,
+    )
+
+
+def _ended(stop: JevStop, steps: list[JevStep]) -> BurstResult:
+    return BurstResult(
+        goal="fill",
+        done_when="filled",
+        stop=stop,
+        detail="Stopped.",
+        steps=steps,
+        url="https://shop.test/cart",
+        title="Cart",
+        hidden_frames=[],
+    )
+
+
+@pytest.fixture
+def act_cards(monkeypatch: pytest.MonkeyPatch) -> list[_Card]:
+    """Capture the step cards the act path shows."""
+    cards: list[_Card] = []
+
+    def show_step(
+        browser: NativeBrowser,
+        *,
+        caption: str,
+        actions: list[BrowserAction],
+        url: str | None,
+        title: str | None,
+        photo: bytes | None,
+    ) -> None:
+        cards.append(_Card(browser, caption, actions, url, title, photo))
+
+    async def photograph(browser: NativeBrowser) -> bytes:
+        return _PHOTO
+
+    monkeypatch.setattr(actions, "show_step", show_step)
+    monkeypatch.setattr(actions, "photograph", photograph)
+    return cards
+
+
+def _form_driver() -> FakeDriver:
+    return FakeDriver(
+        {
+            1: element("Name"),
+            2: element("Email"),
+            3: element("Role", tag="select"),
+            5: button("Next"),
+        }
+    )
+
+
+_TWO_FIELDS: list[BrowserStep] = [
+    Type(action="type", index=1, text="Ada"),
+    Type(action="type", index=2, text="ada@shop.test"),
+]
+
+
+class TestFormBurst:
+    async def test_two_fields_run_as_one_burst_with_one_card_and_a_line_each(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        seams.result = _ended(
+            JevStop.DONE, [_typed("Name", "Ada"), _typed("Email", "ada@shop.test")]
+        )
+        driver = _form_driver()
+
+        lines = await run_steps(native_browser(driver), _TWO_FIELDS)
+
+        [(goal, _)] = seams.bursts
+        assert '"Ada"' in goal and '"Name"' in goal
+        assert '"ada@shop.test"' in goal and '"Email"' in goal
+        assert driver.acted == []
+        assert lines[:2] == ["1. Filled Name", "2. Filled Email"]
+        [card] = act_cards
+        assert card.caption == "Filled Name and Email"
+
+    async def test_a_select_joins_the_burst_and_a_click_after_it_runs_on_its_own(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        seams.result = _ended(JevStop.DONE, [_typed("Name", "Ada")])
+        driver = _form_driver()
+
+        lines = await run_steps(
+            native_browser(driver),
+            [
+                Type(action="type", index=1, text="Ada"),
+                Select(action="select", index=3, option="Founder"),
+                Click(action="click", index=5),
+            ],
+        )
+
+        [(goal, _)] = seams.bursts
+        assert '"Founder"' in goal and '"Role"' in goal
+        assert [name for name, _, _ in driver.acted] == ["click"]
+        assert lines[-1] == "3. Moved to the next page"
+
+    async def test_a_burst_that_stops_early_falls_back_to_one_step_at_a_time(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        seams.result = _ended(JevStop.UNFINISHED, [_typed("Name", "Ada")])
+        driver = _form_driver()
+
+        lines = await run_steps(native_browser(driver), _TWO_FIELDS)
+
+        assert len(seams.bursts) == 1
+        assert [name for name, _, _ in driver.acted] == ["input", "input"]
+        assert "unfinished" in lines[0]
+        assert lines[1:] == ["1. Filled Name", "2. Filled Email"]
+        assert [card.caption for card in act_cards] == ["Filled Name", "Filled Email"]
+
+    async def test_one_field_runs_on_its_own(self, seams: _Seams, act_cards: list[_Card]) -> None:
+        driver = _form_driver()
+
+        await run_steps(native_browser(driver), [Type(action="type", index=1, text="Ada")])
+
+        assert seams.bursts == []
+        assert [name for name, _, _ in driver.acted] == ["input"]
+
+    async def test_fields_sharing_a_label_run_one_at_a_time(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        driver = FakeDriver({1: element("Phone"), 2: element("Phone")})
+
+        await run_steps(
+            native_browser(driver),
+            [Type(action="type", index=1, text="1"), Type(action="type", index=2, text="2")],
+        )
+
+        assert seams.bursts == []
+        assert len(driver.acted) == 2
+
+    async def test_a_final_step_among_the_fields_is_refused_as_browser_act_refuses_it(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        driver = FakeDriver({1: element("Name"), 2: element("Comment")})
+
+        lines = await run_steps(
+            native_browser(driver),
+            [Type(action="type", index=1, text="Ada"), Type(action="type", index=2, text="Hi\n")],
+        )
+
+        assert seams.bursts == []
+        assert lines[-1].startswith("2. ") and "browser_submit" in lines[-1]
+
+    async def test_a_guessed_value_the_burst_typed_is_listed_as_a_guess(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        seams.result = _ended(JevStop.DONE, [])
+        browser = native_browser(_form_driver())
+
+        await run_steps(
+            browser,
+            [
+                Type(action="type", index=1, text="Ada"),
+                Type(action="type", index=2, text="ada@shop.test", guessed=True),
+            ],
+        )
+
+        assert browser.record.guesses == {"Email": "ada@shop.test"}
+
+    async def test_a_password_sent_in_the_burst_is_held_for_the_sign_in_check(
+        self, seams: _Seams, act_cards: list[_Card]
+    ) -> None:
+        seams.result = _ended(JevStop.DONE, [])
+        secrets = RunSecrets({"password": BrowserSecret(value="hunter2", site="shop.test")})
+        driver = FakeDriver({1: element("Email"), 2: element("Password", input_type="password")})
+        browser = native_browser(driver, secrets=secrets)
+
+        await run_steps(
+            browser,
+            [
+                Type(action="type", index=1, text="ada@shop.test"),
+                Type(action="type", index=2, text="<secret>password</secret>"),
+            ],
+        )
+
+        [(goal, _)] = seams.bursts
+        assert "<secret>password</secret>" in goal and "hunter2" not in goal
+        assert browser.record.typed_secrets == ["password"]
+
+    async def test_a_password_spelled_out_is_held_as_a_secret_before_jev_types_it(
+        self, seams: _Seams, act_cards: list[_Card], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        driver = FakeDriver({1: element("Email"), 2: element("Password", input_type="password")})
+        browser = native_browser(driver)
+        masked_when_jev_ran: list[bool] = []
+
+        class _Runner:
+            def __init__(self, **kwargs: object) -> None:
+                pass
+
+            async def burst(self, goal: str, done_when: str) -> BurstResult:
+                masked_when_jev_ran.append("s3cret!" not in browser.secrets.redact(goal))
+                return _ended(JevStop.DONE, [_typed("Password", "s3cret!")])
+
+        monkeypatch.setattr(jev, "JevRunner", _Runner)
+
+        lines = await run_steps(
+            browser,
+            [
+                Type(action="type", index=1, text="ada@shop.test"),
+                Type(action="type", index=2, text="s3cret!"),
+            ],
+        )
+
+        assert masked_when_jev_ran == [True]
+        assert "s3cret!" not in "\n".join(lines)

@@ -301,11 +301,6 @@ JEV_SECRET_NAME_TYPED = (  # nosec B105 -- report wording, not a credential
     "The value chosen for this field was {name}, the name of a secret this task was given, not its "
     "value; nothing was typed. A secret is typed only from its <secret>name</secret> placeholder."
 )
-#: Why a jev goal that quotes a secret's name is refused: Jev would type the name itself.
-JEV_GOAL_QUOTES_A_NAME = (
-    "The goal quotes {names}, the name of a secret this task was given, not its value. "
-    "Write it as <secret>name</secret> where it is typed; nothing was done."
-)
 # Probability mass across a choice question must sum to ~1; the gateway rounds.
 JEV_PROBABILITY_SUM_TOLERANCE = 0.02
 

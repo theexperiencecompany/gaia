@@ -12,7 +12,6 @@ class NativeBrowserTool(StrEnum):
     SNAPSHOT = "browser_snapshot"
     ACT = "browser_act"
     SUBMIT = "browser_submit"
-    FILL = "browser_fill"
     READ = "browser_read"
     HANDOFF = "browser_handoff"
     CLOSE = "browser_close"
@@ -43,7 +42,6 @@ SNAPSHOT_TOOLS: frozenset[str] = frozenset(
         NativeBrowserTool.SNAPSHOT,
         NativeBrowserTool.ACT,
         NativeBrowserTool.SUBMIT,
-        NativeBrowserTool.FILL,
     }
 )
 #: The tools that drive an open browser: bound once browser_open has returned a page, never before.

@@ -11,8 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import TypeVar
 from urllib.parse import urlsplit
 
+from pydantic import BaseModel
+
+from app.constants.browser import JevStop
 from app.constants.browser_native import (
     ALREADY_ON_PAGE,
     DETOUR_REFUSED,
@@ -32,6 +36,8 @@ from app.constants.browser_native import (
     IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction
+from app.services.browser.jev.loop import BurstResult
+from app.services.browser.jev.tool import burst_line, stopped_line
 from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.page import BlockingField, PageElement
@@ -41,12 +47,14 @@ from app.services.browser.native.irreversible import (
     pressed_gestures,
     typed_gestures,
 )
+from app.services.browser.native.jev import FormField, fill_fields
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
     BrowserStep,
     Click,
     Navigate,
     Press,
+    Select,
     Tense,
     Type,
     caption,
@@ -63,8 +71,12 @@ from app.services.browser.native.user_only import (
 )
 from app.utils.sites import PLACEHOLDER
 
+#: A step of any kind, kept as that kind by what reads it.
+_AnyStep = TypeVar("_AnyStep", bound=BaseModel)
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
+#: The fewest leading typing or choosing steps worth one Jev burst over a step at a time.
+_BURST_MIN_FIELDS = 2
 
 
 async def _final_kind(
@@ -92,7 +104,7 @@ class _Unrunnable(Exception):
     """A step that cannot run here: a secret this process does not hold, or a number the page lacks."""
 
 
-async def _on_its_field(browser: NativeBrowser, step: BrowserStep) -> BrowserStep:
+async def _on_its_field(browser: NativeBrowser, step: _AnyStep) -> _AnyStep:
     """Return a typing step on a label as one on the field it stands for: Browser-Use clears the node it types into."""
     if not isinstance(step, Type):
         return step
@@ -136,33 +148,48 @@ async def _run(
     outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
     action = BrowserAction(name=name, inputs=params, target=label)
     described = caption([action], Tense.PAST)
-    if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
-        browser.secrets.learn(step.text)
-        sent = PLACEHOLDER.findall(step.text)
-        browser.record.typed_secrets = sorted({*browser.record.typed_secrets, *sent})
+    _note_password(browser, step, element)
     moved = (await driver.url(), driver.focused_tab()) != before
     if outcome.error:
         failure = browser.secrets.mask(_shorten(outcome.error))
         return _Performed(f"{described}: failed: {failure}", failed=True, moved=moved)
-    if (guess := guessed_value(step)) is not None:
-        browser.record.guesses[label or f"[{step_index(step)}]"] = guess
+    _note_guess(browser, step, label)
     detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
     return _Performed(f"{described}{detail}", failed=False, moved=moved, action=action)
 
 
-async def _show(browser: NativeBrowser, performed: _Performed) -> None:
-    """Show a step that ran as its card; one that failed shows none, since no card may caption it as done."""
-    if performed.action is None:
+def _note_password(browser: NativeBrowser, step: BrowserStep, element: PageElement | None) -> None:
+    """Hold a value typed into a password field as a secret, and its placeholders for the sign-in check."""
+    if not (
+        isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE
+    ):
         return
+    browser.secrets.learn(step.text)
+    sent = PLACEHOLDER.findall(step.text)
+    browser.record.typed_secrets = sorted({*browser.record.typed_secrets, *sent})
+
+
+def _note_guess(browser: NativeBrowser, step: BrowserStep, label: str | None) -> None:
+    if (guess := guessed_value(step)) is not None:
+        browser.record.guesses[label or f"[{step_index(step)}]"] = guess
+
+
+async def _show_card(browser: NativeBrowser, shown: list[BrowserAction]) -> None:
     driver = browser.driver
     show_step(
         browser,
-        caption=caption([performed.action], Tense.PAST),
-        actions=[performed.action],
+        caption=caption(shown, Tense.PAST),
+        actions=shown,
         url=await driver.url(),
         title=await driver.title(),
         photo=await photograph(browser),
     )
+
+
+async def _show(browser: NativeBrowser, performed: _Performed) -> None:
+    """Show a step that ran as its card; one that failed shows none, since no card may caption it as done."""
+    if performed.action is not None:
+        await _show_card(browser, [performed.action])
 
 
 async def _perform(
@@ -172,17 +199,6 @@ async def _perform(
     performed = await _run(browser, step, element)
     await _show(browser, performed)
     return performed
-
-
-def typed_value(browser: NativeBrowser, text: str, *, guessed: bool) -> Typed:
-    """Read what typing text puts in: a guess, the user's own words or secret, or a secret a site refused."""
-    names = set(PLACEHOLDER.findall(text))
-    value = text.strip()
-    return Typed(
-        guessed=guessed,
-        from_user=bool(names) or any(value in said for said in browser.owner.said_by_user),
-        refused_secret=bool(names.intersection(browser.record.refused_secrets)),
-    )
 
 
 async def _settle_sign_ins(browser: NativeBrowser, *, moved: bool) -> None:
@@ -264,7 +280,14 @@ async def _users_own(
         return None
     why = user_only_step(
         reached,
-        typed_value(browser, step.text, guessed=step.guessed) if isinstance(step, Type) else None,
+        Typed.of(
+            step.text,
+            guessed=step.guessed,
+            said_by_user=browser.owner.said_by_user,
+            refused=browser.record.refused_secrets,
+        )
+        if isinstance(step, Type)
+        else None,
     )
     if why is None:
         return None
@@ -307,17 +330,89 @@ _Refusal = Callable[[NativeBrowser, BrowserStep, PageElement | None], Awaitable[
 
 
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
-    """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
-    return await _run_sequence(browser, steps, _refusal)
+    """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did.
+
+    Two or more typing or choosing steps leading the call on one form run as one Jev
+    burst; a burst Jev declines or stops short of runs them one at a time instead.
+    """
+    fields = await _form_fields(browser, steps)
+    for step, element in fields:
+        # Held as a secret before Jev types it, so the burst masks it in all it records.
+        _note_password(browser, step, element)
+    before = await _where(browser)
+    result = await fill_fields(browser, fields) if fields else None
+    if result is None:
+        return await _run_sequence(browser, steps, _refusal)
+    if result.stop is not JevStop.DONE:
+        return [stopped_line(result), *await _run_sequence(browser, steps, _refusal)]
+    lines = await _filled(browser, fields, result)
+    moved = await _where(browser) != before
+    rest = steps[len(fields) :]
+    if not rest:
+        return lines
+    if moved:
+        return [*lines, PAGE_CHANGED_STOP.format(count=len(rest))]
+    return [*lines, *await _run_sequence(browser, rest, _refusal, first=len(fields) + 1)]
+
+
+async def _form_fields(browser: NativeBrowser, steps: list[BrowserStep]) -> list[FormField]:
+    """Return the typing and choosing steps leading steps, on their fields, when they may run as one burst; else none.
+
+    They may when there are at least _BURST_MIN_FIELDS of them, each on a distinctly labelled
+    field of one form, and none would be refused run one at a time.
+    """
+    leading: list[Type | Select] = []
+    for step in steps:
+        if not isinstance(step, Type | Select):
+            break
+        leading.append(step)
+    if len(leading) < _BURST_MIN_FIELDS or _already_circling(browser) is not None:
+        return []
+    fields: list[FormField] = []
+    for asked in leading:
+        step = await _on_its_field(browser, asked)
+        try:
+            element = await _target(browser, step)
+        except _Unrunnable:
+            return []
+        if element is None or await _refusal(browser, step, element) is not None:
+            return []
+        fields.append((step, element))
+    labels = [element.label.strip() for _, element in fields]
+    one_form = len({element.form for _, element in fields}) == 1
+    return fields if one_form and all(labels) and len(set(labels)) == len(labels) else []
+
+
+async def _where(browser: NativeBrowser) -> tuple[str, str | None]:
+    return await browser.driver.url(), browser.driver.focused_tab()
+
+
+async def _filled(
+    browser: NativeBrowser, fields: list[FormField], result: BurstResult
+) -> list[str]:
+    """Record a finished burst as its steps would have been and show it as one card; return its lines."""
+    shown: list[BrowserAction] = []
+    for step, element in fields:
+        _note_guess(browser, step, element.label)
+        shown.append(
+            BrowserAction(
+                name=step.browser_use, inputs=step.browser_use_params(), target=element.label
+            )
+        )
+    await _show_card(browser, shown)
+    lines = [
+        f"{position}. {caption([action], Tense.PAST)}" for position, action in enumerate(shown, 1)
+    ]
+    return [*lines, browser.secrets.mask(burst_line(result))]
 
 
 async def _run_sequence(
-    browser: NativeBrowser, steps: list[BrowserStep], refusal: _Refusal
+    browser: NativeBrowser, steps: list[BrowserStep], refusal: _Refusal, *, first: int = 1
 ) -> list[str]:
     if (circling := _already_circling(browser)) is not None:
         return [circling]
     lines: list[str] = []
-    for position, asked in enumerate(steps, 1):
+    for position, asked in enumerate(steps, first):
         step = await _on_its_field(browser, asked)
         try:
             element = await _target(browser, step)
@@ -332,7 +427,7 @@ async def _run_sequence(
         lines.append(f"{position}. {performed.line}")
         if performed.failed:
             break
-        remaining = len(steps) - position
+        remaining = len(steps) - (position - first + 1)
         if (stop := await _stop_after(browser, step, performed, before, remaining)) is not None:
             lines.append(stop)
             break

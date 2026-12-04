@@ -63,7 +63,6 @@ class _Native:
     clicked: list[SubmitApproval] = field(default_factory=list)
     step_lines: list[str] = field(default_factory=lambda: ["Clicked [1] Pay"])
     snapshots: int = 0
-    filled: list[tuple[str, str]] = field(default_factory=list)
     reads: list[str] = field(default_factory=list)
     handed: list[tuple[str, NativeHandoffKind, HandoffMode]] = field(default_factory=list)
     sessions_shown: list[str] = field(default_factory=list)
@@ -125,11 +124,6 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         seen.snapshots += 1
         return _SNAPSHOT
 
-    async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
-        mine(browser)
-        seen.filled.append((goal, done_when))
-        return "Jev ran on the form"
-
     async def read_page(browser: NativeBrowser, query: str) -> str:
         mine(browser)
         seen.reads.append(query)
@@ -158,7 +152,6 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         "open_page": open_page,
         "click_approved": click_approved,
         "take_snapshot": take_snapshot,
-        "fill": fill,
         "read_page": read_page,
         "hand_over": hand_over,
         "end_browser": end_browser,
@@ -288,7 +281,6 @@ class TestNoBrowserOpen:
                 tools.browser_submit,
                 {"index": 1, "label": "Pay", "site": "shop.test", "why": "It pays."},
             ),
-            (tools.browser_fill, {"goal": "fill it", "done_when": "filled"}),
             (tools.browser_read, {"query": "the total"}),
             (
                 tools.browser_handoff,
@@ -373,13 +365,6 @@ class TestBrowserTools:
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=9, actual="", label="Pay")
         assert native.clicked == []
-
-    async def test_fill_answers_with_jevs_report_and_the_page(self, native: _Native) -> None:
-        answer = await _call(tools.browser_fill, {"goal": "fill the address", "done_when": "set"})
-
-        assert answer == f"Jev ran on the form\n{_SNAPSHOT}"
-        assert native.filled == [("fill the address", "set")]
-        assert await _touched(native)
 
     async def test_read_answers_with_what_the_page_says(self, native: _Native) -> None:
         assert await _call(tools.browser_read, {"query": "the total"}) == "The total is $8"
