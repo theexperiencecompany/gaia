@@ -13,6 +13,11 @@ production still holds their state, which the new code never reads or cleans:
 
 The browser_tasks collection is untouched: the new code keeps writing it.
 
+The new code writes its own live-view handoff keys under the same browser:handoff:
+prefix (app/services/browser/registry.py), and this drain deletes every key there. So it
+must only ever run before the new image serves, as post_deploy runs it; run once the new
+image serves, it deletes live handoffs and strands their users.
+
     cd apps/api && uv run python -m scripts.drain_browser_jobs [--apply]
 """
 
