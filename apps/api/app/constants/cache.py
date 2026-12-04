@@ -145,6 +145,8 @@ DESKTOP_RESULT_CHANNEL_PREFIX = "desktop:result:"
 # Infrequent releases, so 30 min keeps the page fresh without hammering GitHub.
 DESKTOP_RELEASE_CACHE_KEY = "desktop:release:latest"
 DESKTOP_RELEASE_CACHE_TTL = THIRTY_MINUTES_TTL
+# The last release GitHub returned, served while GitHub fails (a rate limit) once the fresh copy expires.
+DESKTOP_RELEASE_STALE_KEY = "desktop:release:stale"
 # The ownership key's TTL is derived per-call from the awaiting tool's timeout
 # plus this grace, so it always outlives the wait. The tool deletes the key as
 # soon as it resolves, so this only bounds the orphaned-on-crash case.

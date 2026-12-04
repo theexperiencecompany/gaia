@@ -8,7 +8,7 @@ Two concerns share the ``/desktop`` prefix:
   desktop binary so its buttons link straight to the right platform/arch asset.
 """
 
-from typing import Annotated, cast
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -18,6 +18,7 @@ from app.schemas.desktop_schemas import (
     DesktopReleaseResponse,
     DesktopToolResultRequest,
     DesktopToolResultResponse,
+    LatestDesktopRelease,
 )
 from app.services.desktop.bridge import relay_desktop_result
 from app.services.desktop.releases import get_latest_desktop_release
@@ -27,18 +28,19 @@ router = APIRouter(prefix="/desktop", tags=["desktop"])
 
 
 @router.get("/releases/latest")
-async def latest_desktop_release() -> DesktopReleaseResponse:
-    """Return the newest published desktop release and its per-platform binaries.
+async def latest_desktop_release() -> LatestDesktopRelease:
+    """Return the newest published desktop release and its per-platform binaries, or why there is none.
 
-    Public (no auth) — the download page links straight to the correct
-    platform/arch asset instead of falling back to the GitHub releases list.
+    Public (no auth). The download page links straight to the correct
+    platform/arch asset, and to the GitHub releases list when none is available.
     """
     log.set(desktop={"operation": "latest_release"})
     release = await get_latest_desktop_release()
-    log.set(desktop_release={"tag": release.tag, "asset_count": len(release.assets)})
-    # Cacheable erases the wrapped function's return type; get_latest_desktop_release
-    # is declared -> DesktopReleaseResponse, so this is correct by construction.
-    return cast(DesktopReleaseResponse, release)
+    if isinstance(release, DesktopReleaseResponse):
+        log.set(desktop_release={"tag": release.tag, "asset_count": len(release.assets)})
+    else:
+        log.set(desktop_release={"unavailable": release.reason})
+    return release
 
 
 @router.post("/tool-result")

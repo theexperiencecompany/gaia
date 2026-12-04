@@ -5,10 +5,12 @@ import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import fakeredis.aioredis
 from pydantic import BaseModel
 import pytest
 
-from app.decorators.caching import Cacheable, CacheInvalidator, _pattern_to_key
+from app.constants.cache import ONE_YEAR_TTL
+from app.decorators.caching import Cacheable, CacheInvalidator, ServeStale, _pattern_to_key
 from app.utils.cache_utils import create_cache_key_hash
 
 pytestmark = pytest.mark.unit
@@ -19,6 +21,14 @@ class _Recall(BaseModel):
 
     answer: str
     degraded: bool
+
+
+class _Base(BaseModel):
+    answer: str
+
+
+class _Extended(_Base):
+    detail: str
 
 
 class TestPatternToKeyErrors:
@@ -519,3 +529,89 @@ class TestCacheInvalidatorClearFirst:
             await notify()
 
         mock_delete.assert_awaited_once_with("list:*")
+
+
+class TestServeStale:
+    async def test_a_failed_refresh_returns_the_last_result(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        answers = iter([_Recall(answer="first", degraded=False)])
+
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            try:
+                return next(answers)
+            except StopIteration:
+                raise ConnectionError("down") from None
+
+        assert (await recall()).answer == "first"
+        assert (await recall()).answer == "first"
+
+    async def test_a_failed_refresh_with_nothing_kept_raises(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            raise ConnectionError("down")
+
+        with pytest.raises(ConnectionError, match="down"):
+            await recall()
+
+    async def test_an_error_it_does_not_name_is_never_masked(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        calls = 0
+
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ValueError("bad payload")
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+        with pytest.raises(ValueError, match="bad payload"):
+            await recall()
+
+    async def test_the_kept_result_is_stored_with_the_ttl_it_was_given(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall, ttl=1234)
+        async def recall() -> _Recall:
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+
+        assert 1200 < await fake_redis.ttl("recall:stale") <= 1234
+
+    async def test_the_kept_result_lasts_a_year_unless_told_otherwise(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+
+        assert await fake_redis.ttl("recall:stale") > ONE_YEAR_TTL - 60
+
+    async def test_the_kept_result_is_stored_in_the_shape_of_its_model(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Base)
+        async def recall() -> _Base:
+            return _Extended(answer="first", detail="not part of the model")
+
+        await recall()
+
+        assert await fake_redis.get("recall:stale") == '{"answer":"first"}'
+
+    async def test_the_wrapped_function_gets_the_arguments_it_was_called_with(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall(answer: str, *, degraded: bool) -> _Recall:
+            return _Recall(answer=answer, degraded=degraded)
+
+        assert await recall("second", degraded=True) == _Recall(answer="second", degraded=True)

@@ -30,6 +30,7 @@ vi.mock("@/lib/analytics", () => ({
 }));
 
 import { useInstructions } from "@/features/instructions";
+import { httpFailure } from "./helpers/axiosResponses";
 
 interface StoredScope {
   content: string;
@@ -40,16 +41,6 @@ interface StoredScope {
 const server = new Map<string, StoredScope>();
 const putBodies: { content: string; base_revision: number }[] = [];
 let failNextPutWith: number | null = null;
-
-const httpFailure = (status: number, data: unknown) =>
-  Object.assign(new Error(`Request failed with status code ${status}`), {
-    isAxiosError: true,
-    response: {
-      status,
-      data,
-      headers: { "content-type": "application/json" },
-    },
-  });
 
 const record = (scope: string) => {
   const stored = server.get(scope) ?? {
