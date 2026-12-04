@@ -57,8 +57,12 @@ HIL_LLM_TIMEOUT_SECONDS = 30
 HIL_JEV_MODEL_NAME = "typesafe/jev-1.13"
 HIL_JEV_URL = "https://openrouter.ai/api/alpha/decisions"
 HIL_JEV_TIMEOUT_SECONDS = 15
+HIL_JEV_ERROR_BODY_CHARS = 300
 HIL_JEV_ACCEPT_LINE = 0.50
 HIL_JEV_REJECT_FLOOR = 0.50
+
+# The save tool the user's own words authorize; the judge sees its diff, not the full text.
+HIL_INSTRUCTIONS_TOOL = "update_user_instructions"
 
 
 # The forbid double-check itself failed; the verdict asks rather than trusting either way.

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from app.constants.hil import (
@@ -428,6 +429,34 @@ class TestFallback:
                 prior_calls=[],
                 history=AutoHistory(),
             )
+        fallback.decide.assert_awaited_once()
+
+    async def test_a_refused_call_logs_the_providers_reason_before_falling_back(self) -> None:
+        """Regression: a 402 logged only a status line, so an empty account read as a model failure."""
+        refusal = httpx.Response(
+            402,
+            text='{"error":{"message":"Insufficient credits"}}',
+            request=httpx.Request("POST", HIL_JEV_URL),
+        )
+        client = _client({})
+        client.post.return_value = refusal
+        fallback = AsyncMock(**{"decide.return_value": IntentDecision("ask", "x")})
+        with (
+            patch(f"{CLIENT_MODULE}.httpx.AsyncClient", return_value=client),
+            patch(f"{MODULE}.log") as log,
+            _openrouter_key("or-key"),
+        ):
+            await JevIntentJudge(fallback=fallback).decide(
+                user_id="u",
+                user_messages=["send it"],
+                call=_call(),
+                prior_calls=[],
+                history=AutoHistory(),
+            )
+
+        error = log.warning.call_args.kwargs["error"]
+        assert "402" in error
+        assert "Insufficient credits" in error
         fallback.decide.assert_awaited_once()
 
 

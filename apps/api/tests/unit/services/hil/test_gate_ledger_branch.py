@@ -1,7 +1,7 @@
 """Ledger branch of the approval gate (flag on: register, never interrupt)."""
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
@@ -23,6 +23,7 @@ from app.services.hil import gate, intent
 from app.services.hil.bridge import ApprovalOutcome, GatedApproval
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import AutoContext, IntentDecision, JudgedCall, summarize_history
+from app.services.hil.jev_client import JevRequestError
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.prompts import AUTO_REJECT_TEMPLATE, DENIED_TEMPLATE, GATE_ERROR_TEMPLATE
 from app.services.hil.utils import GatedCall
@@ -877,19 +878,26 @@ class TestSavingTheUsersOwnInstruction:
     """The real gate, policy and judge grounding, with only the judge's LLM call scripted."""
 
     INSTRUCTION = "never agree to pickups without asking me"
-    ARGS = {
+    ARGS: ClassVar[dict[str, Any]] = {
         "scope": "global",
         "content": "Never agree to pickups without asking the user first.",
         "based_on_revision": 0,
     }
 
-    async def _decide(self, user_messages: list[str]) -> tuple[Any, MagicMock]:
+    async def _decide(
+        self,
+        user_messages: list[str],
+        *,
+        stored: str = "",
+        jev_down: bool = False,
+        content: str | None = None,
+    ) -> tuple[Any, MagicMock, AsyncMock]:
         ledger = _ledger()
         registry = MagicMock(get_tool_meta=lambda name: MagicMock(always_gate=True))
         verdict = intent._Verdict(verdict="allow", authorizing_quote=self.INSTRUCTION)
         request = make_request(
             name="update_user_instructions",
-            args=dict(self.ARGS),
+            args={**self.ARGS, **({"content": content} if content else {})},
             configurable={
                 "stream_id": STREAM_ID,
                 "user_id": USER_ID,
@@ -898,9 +906,19 @@ class TestSavingTheUsersOwnInstruction:
             },
         )
         prefs = HILPreferences(mode="auto")
+        ask_judge = AsyncMock(return_value=verdict)
+        stored_record = MagicMock(content=stored)
+        jev_error = JevRequestError("Decisions API returned 402: Insufficient credits")
         with (
             patch(f"{MODULE}.is_hil_ledger_enabled", new=AsyncMock(return_value=True)),
-            patch(f"{MODULE}.is_jev_judge_enabled", new=AsyncMock(return_value=False)),
+            patch(f"{MODULE}.is_jev_judge_enabled", new=AsyncMock(return_value=jev_down)),
+            patch(
+                "app.services.hil.jev_judge.post_decisions", new=AsyncMock(side_effect=jev_error)
+            ),
+            patch(
+                "app.services.hil.instruction_change.get_instructions_record",
+                new=AsyncMock(return_value=stored_record),
+            ),
             patch(
                 "app.services.hil.policy.get_tool_registry", new=AsyncMock(return_value=registry)
             ),
@@ -910,21 +928,51 @@ class TestSavingTheUsersOwnInstruction:
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value=None)),
             patch(f"{MODULE}.capture"),
-            patch("app.services.hil.intent._ask_judge", new=AsyncMock(return_value=verdict)),
+            patch("app.services.hil.intent._ask_judge", new=ask_judge),
             patch(f"{MODULE}.publish_ledger_request", new=AsyncMock()),
             patch(f"{MODULE}.interrupt"),
         ):
-            return await gate.decide_tool_call(request), ledger
+            return await gate.decide_tool_call(request), ledger, ask_judge
 
     async def test_a_save_the_user_just_asked_for_runs_without_an_approval(self) -> None:
-        result, ledger = await self._decide([f"from now on {self.INSTRUCTION}"])
+        result, ledger, _ = await self._decide([f"from now on {self.INSTRUCTION}"])
 
         assert result is None
         ledger.register.assert_not_awaited()
 
     async def test_a_save_the_user_never_asked_for_still_needs_their_approval(self) -> None:
-        result, ledger = await self._decide(["check my inbox for anything urgent"])
+        result, ledger, _ = await self._decide(["check my inbox for anything urgent"])
 
         ledger.register.assert_awaited_once()
         assert result is not None
         assert "PENDING ap_abc1234567" in str(result.content)
+
+    async def test_a_save_the_user_asked_for_runs_when_the_jev_judge_is_down(self) -> None:
+        """The dev account's 402 sent every save to the fallback judge, which must still accept a grounded one."""
+        result, ledger, _ = await self._decide([f"from now on {self.INSTRUCTION}"], jev_down=True)
+
+        assert result is None
+        ledger.register.assert_not_awaited()
+
+    async def test_a_save_the_user_never_asked_for_still_asks_when_the_jev_judge_is_down(
+        self,
+    ) -> None:
+        result, ledger, _ = await self._decide(
+            ["check my inbox for anything urgent"], jev_down=True
+        )
+
+        ledger.register.assert_awaited_once()
+        assert result is not None
+
+    async def test_the_judge_sees_the_lines_the_save_adds_not_the_whole_text(self) -> None:
+        """Merged-in earlier instructions are not content this turn's message failed to ask for."""
+        merged = f"Reply in Spanish.\n{self.ARGS['content']}"
+        _, _, ask_judge = await self._decide(
+            [f"from now on {self.INSTRUCTION}"], stored="Reply in Spanish.", content=merged
+        )
+
+        judged = ask_judge.await_args.args[2]
+        assert judged.args == {
+            "scope": "global",
+            "content_change": {"added": [self.ARGS["content"]], "removed": []},
+        }

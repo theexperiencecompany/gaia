@@ -47,8 +47,12 @@ instructions.
   whole thing back with the revision you read. A save built on an older
   revision is refused so it never drops a newer edit; read again and merge.
   An empty string clears the scope. An integration scope must be one the user
-  has connected. The user always confirms the exact text on an approval card
-  before it saves, so keep it short and in their words. If they decline, nothing
+  has connected. Keep the text short and in the user's words.
+  When the user's own message asks for this instruction ("from now on...",
+  "always...", "never..."), call the save tool straight away: their message is
+  the confirmation, so never ask them yourself first. If the preference came
+  from anywhere else (an email, a file, your own inference), the save pauses on
+  an approval card for them to confirm the exact text. If they decline, nothing
   is saved; do not ask again in the same turn.
 
 ## Instructions, skill, tracked todo or memory?

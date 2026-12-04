@@ -30,6 +30,7 @@ from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
 from app.constants.hil import (
     HIL_EXEMPT_TOOLS,
+    HIL_INSTRUCTIONS_TOOL,
     HIL_STATUS_KWARG,
     SUBAGENT_RESUME_CONFIG_KEY,
     HILToolMessageStatus,
@@ -60,6 +61,7 @@ from app.services.hil.bridge import (
     remember_declined_call,
 )
 from app.services.hil.fingerprint import approval_fingerprint
+from app.services.hil.instruction_change import judged_instruction_args
 from app.services.hil.intent import (
     AutoContext,
     AutoHistory,
@@ -547,7 +549,11 @@ async def _judge(
             # The REAL tool's description — for an execute-proxied call the
             # request carries the proxy's object, which would mislead the judge.
             description=tool_description(tool),
-            args=call.args,
+            args=(
+                await judged_instruction_args(context.user_id, call.args)
+                if call.name == HIL_INSTRUCTIONS_TOOL
+                else call.args
+            ),
             summary=summary,
             tool_schema=tool_schema(tool),
         ),
