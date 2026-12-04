@@ -1,6 +1,7 @@
 """app.embeddings.engine: GAIA Cloud embeds with OpenAI, self-host with the local model."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -13,6 +14,9 @@ from app.constants.memory import (
     LOCAL_EMBEDDING_BATCH_TEXTS,
     LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
+    ONNX_ENABLE_CPU_MEM_ARENA,
+    ONNX_INTRA_OP_THREADS,
+    RERANKER_MODEL_NAME,
 )
 from app.embeddings import engine as embeddings, hosted
 from shared.py.wide_events import log
@@ -176,6 +180,72 @@ class TestFailures:
 
 
 @pytest.mark.unit
+class TestEveryEmbedFailureIsRecordedWithWhatWasAsked:
+    """A save, a query and a rerank each name their operation, model and batch size when they fail."""
+
+    @pytest.mark.parametrize(
+        ("deployment", "call", "recorded"),
+        [
+            (
+                "cloud",
+                lambda: embeddings.embed_batch(["a", "b"]),
+                ("embed", HOSTED_EMBEDDING_MODEL.name, 2),
+            ),
+            (
+                "selfhost",
+                lambda: embeddings.embed_batch(["a", "b"]),
+                ("embed", LOCAL_EMBEDDING_MODEL.name, 2),
+            ),
+            (
+                "cloud",
+                lambda: embeddings.embed_query("q"),
+                ("embed_query", HOSTED_EMBEDDING_MODEL.name, 1),
+            ),
+            (
+                "selfhost",
+                lambda: embeddings.embed_query("q"),
+                ("embed_query", LOCAL_EMBEDDING_MODEL.name, 1),
+            ),
+            (
+                "selfhost",
+                lambda: embeddings.rerank("q", ["a", "b", "c"]),
+                ("rerank", RERANKER_MODEL_NAME, 3),
+            ),
+        ],
+        ids=["cloud-embed", "selfhost-embed", "cloud-query", "selfhost-query", "rerank"],
+    )
+    async def test_the_failure_names_the_operation_model_and_batch(
+        self,
+        deployment: str,
+        call: Callable[[], Awaitable[object]],
+        recorded: tuple[str, str, int],
+        request: pytest.FixtureRequest,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        request.getfixturevalue(deployment)
+
+        async def refused(*args: object) -> list[float]:
+            raise httpx.ConnectError("down")
+
+        def refused_sync(*args: object) -> list[float]:
+            raise httpx.ConnectError("down")
+
+        monkeypatch.setattr(hosted, "embed_documents", refused)
+        monkeypatch.setattr(hosted, "embed_query", refused)
+        monkeypatch.setattr(embeddings, "embed_local_sync", refused_sync)
+        monkeypatch.setattr(embeddings, "embed_local_query_sync", refused_sync)
+        monkeypatch.setattr(embeddings, "rerank_local_sync", refused_sync)
+
+        async with captured_wide_event() as event:
+            with pytest.raises(httpx.ConnectError):
+                await call()
+
+        (error,) = event["errors"]
+        assert (error["operation"], error["model"], error["batch_size"]) == recorded
+        assert error["error_type"] == "ConnectError"
+
+
+@pytest.mark.unit
 class TestTheLocalModel:
     @pytest.fixture
     def loader_kwargs(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -212,6 +282,24 @@ class TestTheLocalModel:
         (call,) = loader_kwargs
         assert call["specific_model_path"] is None
         assert call["cache_dir"] == MODEL_CACHE_DIR
+
+    def test_the_loader_is_given_the_model_cache_and_onnx_limits(
+        self, monkeypatch: pytest.MonkeyPatch, loader_kwargs: list[dict[str, Any]]
+    ) -> None:
+        monkeypatch.setattr(embeddings, "BAKED_MODELS_DIR", None)
+        monkeypatch.setattr(embeddings, "MODEL_CACHE_DIR", "/models/cache")
+
+        embeddings._get_local_model()
+
+        assert loader_kwargs == [
+            {
+                "model_name": LOCAL_EMBEDDING_MODEL.name,
+                "cache_dir": "/models/cache",
+                "specific_model_path": None,
+                "threads": ONNX_INTRA_OP_THREADS,
+                "enable_cpu_mem_arena": ONNX_ENABLE_CPU_MEM_ARENA,
+            }
+        ]
 
     def test_the_model_loads_once_per_process(self, loader_kwargs: list[dict[str, Any]]) -> None:
         embeddings._get_local_model()
@@ -274,5 +362,7 @@ class TestTheReranker:
         monkeypatch.setattr(asyncio, "to_thread", model_still_loading)
         monkeypatch.setattr(embeddings, "INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS", 0.05)
 
+        started = asyncio.get_running_loop().time()
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(embeddings.rerank("q", ["d"], interactive=True), timeout=2)
+        assert asyncio.get_running_loop().time() - started < 1
