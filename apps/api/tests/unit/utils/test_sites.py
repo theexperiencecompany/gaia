@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.utils.sites import PLACEHOLDER, host_of, on_site, site_of
+from app.utils.sites import PLACEHOLDER, host_of, on_site, registrable_domain, site_of
 
 pytestmark = pytest.mark.unit
 
@@ -49,3 +49,22 @@ def test_a_placeholder_is_read_as_browser_use_reads_it_and_never_spans_two() -> 
         "pin",
     ]
     assert PLACEHOLDER.fullmatch("<secret>a</secret> and <secret>b</secret>") is None
+
+
+@pytest.mark.parametrize(
+    ("host", "domain"),
+    [
+        ("accounts.shopify.com", "shopify.com"),
+        ("admin.shopify.com", "shopify.com"),
+        ("shop.example.co.uk", "example.co.uk"),
+        # github.io is a public suffix: each user's pages are their own domain.
+        ("ada.github.io", "ada.github.io"),
+        ("co.uk", None),
+        ("127.0.0.1", None),
+        ("localhost", None),
+    ],
+)
+def test_registrable_domain_is_one_label_under_the_public_suffix(
+    host: str, domain: str | None
+) -> None:
+    assert registrable_domain(host) == domain

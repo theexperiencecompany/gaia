@@ -261,13 +261,13 @@ export type AnalyticsEventName = ServerEventName | WebEventName | BotEventName |
 
 export interface EventProperties {
   "account:setting_changed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "area": "notifications" | "preferences" | "custom_instructions" | "voice";
   };
   "agent:run_completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "agent": "comms" | "executor";
@@ -282,7 +282,7 @@ export interface EventProperties {
     "executor_active_ms"?: number;
   };
   "agent:run_failed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "agent": "comms" | "executor";
@@ -298,7 +298,7 @@ export interface EventProperties {
     "reason": string;
   };
   "agent:run_started": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "agent": "comms" | "executor";
@@ -309,7 +309,7 @@ export interface EventProperties {
     "source"?: string;
   };
   "agent:wait_resumed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "condition": string;
@@ -317,7 +317,7 @@ export interface EventProperties {
     "waited_minutes": number;
   };
   "ai:llm_call_completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "feature": string;
@@ -355,7 +355,7 @@ export interface EventProperties {
     "error_code"?: string;
   };
   "approval:decided": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome"?: "approved" | "denied";
@@ -364,7 +364,7 @@ export interface EventProperties {
     "resolved"?: number;
   };
   "artifact:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "kind": "dashboard" | "report" | "plan" | "comparison" | "memo" | "document";
@@ -375,7 +375,7 @@ export interface EventProperties {
     "total_ms": number;
   };
   "artifact:failed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "kind": "dashboard" | "report" | "plan" | "comparison" | "memo" | "document";
@@ -383,7 +383,7 @@ export interface EventProperties {
     "problem_count": number;
   };
   "artifact:pdf_exported": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "kind": "dashboard" | "report" | "plan" | "comparison" | "memo" | "document";
@@ -393,7 +393,7 @@ export interface EventProperties {
     "slug": string;
   };
   "bot:audio_transcribed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "audio_bytes": number;
@@ -401,7 +401,7 @@ export interface EventProperties {
   };
   "bot:auth_initiated": Record<string, never>;
   "bot:chat_opened": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "platform": string;
@@ -443,38 +443,38 @@ export interface EventProperties {
     "reason"?: string;
   };
   "bot:session_reset": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "platform": string;
   };
   "briefing:day_zero_hello_sent": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "platform": string;
     "has_goal": boolean;
   };
   "briefing:opened": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "kind": "daily" | "weekly";
   };
   "briefing:postmarks_viewed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "collected": number;
     "total": number;
   };
   "briefing:provisioned": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "briefing:sent": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "kind": "daily" | "weekly";
@@ -494,19 +494,19 @@ export interface EventProperties {
     "voice_salvaged": boolean;
   };
   "browser:handoff_resolved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "decision": string;
     "with_note": boolean;
   };
   "browser:import_token_minted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "browser:logins_imported": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "host_count": number;
@@ -514,7 +514,7 @@ export interface EventProperties {
     "source_browser"?: string;
   };
   "browser:task_finished": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome": string;
@@ -524,7 +524,7 @@ export interface EventProperties {
     "source"?: string;
   };
   "calendar:event_created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "is_all_day"?: boolean;
@@ -536,7 +536,7 @@ export interface EventProperties {
     "failure_count"?: number;
   };
   "calendar:event_deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "batch_size"?: number;
@@ -544,7 +544,7 @@ export interface EventProperties {
     "failure_count"?: number;
   };
   "calendar:event_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "batch_size"?: number;
@@ -552,12 +552,12 @@ export interface EventProperties {
     "failure_count"?: number;
   };
   "calendar:preferences_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "chat:background_update_resolved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome": "message" | "silence";
@@ -567,7 +567,7 @@ export interface EventProperties {
     "is_mode": boolean;
   };
   "chat:conversation_created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "is_system_generated": boolean;
@@ -575,37 +575,37 @@ export interface EventProperties {
     "system_purpose"?: string;
   };
   "chat:conversation_deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "conversation_id"?: string;
     "count"?: number;
   };
   "chat:conversation_renamed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "conversation_id": string;
   };
   "chat:conversation_starred": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "starred": boolean;
     "conversation_id": string;
   };
   "chat:file_deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "chat:file_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "chat:file_uploaded": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "size_bytes": number;
@@ -617,7 +617,7 @@ export interface EventProperties {
     "source": "new_chat_grid";
   };
   "chat:message_cancelled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "stream_id": string;
@@ -631,7 +631,7 @@ export interface EventProperties {
     "source"?: string;
   };
   "chat:message_completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "stream_id": string;
@@ -645,19 +645,19 @@ export interface EventProperties {
     "source"?: string;
   };
   "chat:message_pinned": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "chat:message_refused": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "platform": string;
     "reason": "plan_required" | "subscription_required";
   };
   "chat:message_submitted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "source": string;
@@ -676,7 +676,7 @@ export interface EventProperties {
     "is_reply"?: boolean;
   };
   "chat:message_unpinned": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
@@ -693,7 +693,7 @@ export interface EventProperties {
     "is_open": boolean;
   };
   "chat:turn_reacted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "emoji": string;
@@ -704,7 +704,7 @@ export interface EventProperties {
     "blocked_reason"?: "upgrade_required";
   };
   "chat:work_stopped": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "executor_stopped": boolean;
@@ -721,31 +721,31 @@ export interface EventProperties {
     "triggered_by_wake_word": boolean;
   };
   "device:approved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "device:revoked": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "device:self_paired": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "client": string;
     "platform": string;
   };
   "email:replied": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "has_attachments": boolean;
     "attachment_count": number;
   };
   "email:sent": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "has_attachments"?: boolean;
@@ -766,14 +766,14 @@ export interface EventProperties {
     "feature": "voice_agent" | "workflows";
   };
   "feature:toggled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "flag": string;
     "enabled": boolean;
   };
   "feature_flag:evaluated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "flag": string;
@@ -781,13 +781,13 @@ export interface EventProperties {
     "fallback_reason": "posthog_unconfigured" | "evaluation_error" | "flag_unevaluated" | "killed" | "user_choice";
   };
   "feedback:message_submitted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "is_positive": boolean;
   };
   "first_steps:collapsed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "collapsed": boolean;
@@ -819,7 +819,7 @@ export interface EventProperties {
     "discount_code"?: string;
   };
   "hil:card_shown": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "approval_id": string;
@@ -828,7 +828,7 @@ export interface EventProperties {
     "background": boolean;
   };
   "hil:decision_submitted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "decision": "approved" | "denied";
@@ -840,14 +840,14 @@ export interface EventProperties {
     "card_age_seconds"?: number;
   };
   "hil:resumed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "approval_id": string;
     "owner_run_type": "todo" | "workflow";
   };
   "hil:revoked": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "approval_id": string;
@@ -856,34 +856,34 @@ export interface EventProperties {
     "outcome": "expired" | "cancelled" | "withdrawn";
   };
   "image:described": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "image:generated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "instance:invite_created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "instance:member_joined": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "via": "invite" | "open";
   };
   "instructions:conflict": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "scope_kind": "global" | "integration";
   };
   "instructions:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "scope_kind": "global" | "integration";
@@ -891,7 +891,7 @@ export interface EventProperties {
     "cleared": boolean;
   };
   "integration:account_added": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
@@ -900,21 +900,21 @@ export interface EventProperties {
     "has_identity": boolean;
   };
   "integration:account_removed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
     "account_count": number;
   };
   "integration:account_renamed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
     "cleared": boolean;
   };
   "integration:connect_initiated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
@@ -923,7 +923,7 @@ export interface EventProperties {
     "source"?: "connect_link";
   };
   "integration:connected": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
@@ -936,31 +936,31 @@ export interface EventProperties {
     "is_reconnect"?: boolean;
   };
   "integration:custom_deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
   };
   "integration:custom_published": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
   };
   "integration:custom_unpublished": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
   };
   "integration:custom_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
   };
   "integration:disconnected": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
@@ -971,7 +971,7 @@ export interface EventProperties {
     "error_code"?: string;
   };
   "integration:instance_setup_saved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "stored_count": number;
@@ -979,14 +979,14 @@ export interface EventProperties {
     "total_count": number;
   };
   "integration:primary_changed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
     "account_count": number;
   };
   "integration:toolkit_added": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "toolkit": string;
@@ -994,13 +994,13 @@ export interface EventProperties {
     "created_definition": boolean;
   };
   "integration:toolkit_disabled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "toolkit": string;
   };
   "integration:toolkit_enabled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "toolkit": string;
@@ -1008,36 +1008,36 @@ export interface EventProperties {
     "composio_managed": boolean;
   };
   "mcp:connection_tested": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "status": "connected" | "failed" | "requires_oauth";
     "tools_count"?: number;
   };
   "memory:cleared": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "deleted_count": number;
   };
   "memory:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "memory:document_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "memory:item_deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "memory_id": string;
   };
   "memory:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
@@ -1062,27 +1062,27 @@ export interface EventProperties {
     "label": "Home" | "Tasks" | "Integrations" | "Workflows" | "Briefings" | "Chats";
   };
   "notes:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "notes:deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "notes:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "notification:action_executed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "notification:agent_sent": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome": "sent" | "folded_into_reply";
@@ -1090,7 +1090,7 @@ export interface EventProperties {
     "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
   };
   "notification:bulk_action": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "action": string;
@@ -1098,13 +1098,13 @@ export interface EventProperties {
     "total": number;
   };
   "notification:read": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "count": number;
   };
   "notification:unsubscribed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
@@ -1113,7 +1113,7 @@ export interface EventProperties {
     "source": "popover";
   };
   "nurture:email_sent": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "step": string;
@@ -1123,7 +1123,7 @@ export interface EventProperties {
     "reason": "declined" | "confirmation_timeout";
   };
   "onboarding:completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "needs": (string)[];
@@ -1131,7 +1131,7 @@ export interface EventProperties {
     "linked_platform"?: string;
   };
   "onboarding:phase_completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "phase": "started" | "questions_answered" | "paywall_reached" | "paid_reveal_seen" | "first_chat_opened";
@@ -1140,7 +1140,7 @@ export interface EventProperties {
     "heard_from"?: "friend" | "twitter" | "linkedin" | "youtube" | "tiktok" | "instagram" | "reddit" | "product_hunt" | "hacker_news" | "google" | "ai_assistant" | "newsletter" | "podcast" | "github" | "discord" | "somewhere_else";
   };
   "onboarding:reset": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
@@ -1151,24 +1151,24 @@ export interface EventProperties {
     "source": "dev_skip";
   };
   "onboarding:social_profiles_confirmed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "profile_count": number;
     "platforms": (string)[];
   };
   "onboarding:started": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "onboarding:writing_style_example_regenerated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "onboarding:writing_style_saved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "summary_length": number;
@@ -1179,7 +1179,7 @@ export interface EventProperties {
     "furthest_step": "not_loaded" | "opened" | "details_submitted" | "payment_page" | "pay_pressed";
   };
   "payment:checkout_started": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "checkout_flow": "redirect" | "overlay";
@@ -1189,7 +1189,7 @@ export interface EventProperties {
     "plan_id"?: string;
   };
   "payment:failed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "payment_id": string;
@@ -1200,7 +1200,7 @@ export interface EventProperties {
     "amount_usd_pre_tax"?: number;
   };
   "payment:succeeded": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "payment_id": string;
@@ -1211,7 +1211,7 @@ export interface EventProperties {
     "amount_usd_pre_tax"?: number;
   };
   "paywall:blocked": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "feature": string | string;
@@ -1229,29 +1229,29 @@ export interface EventProperties {
     "holo_card_id": string;
   };
   "profile:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "changed_field_count": number;
     "has_picture_upload"?: boolean;
   };
   "projects:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "projects:deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "projects:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "rate_limit:hit": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "feature": string;
@@ -1267,7 +1267,7 @@ export interface EventProperties {
     "has_external_link": boolean;
   };
   "reminder:completed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "reminder_id": string;
@@ -1276,34 +1276,34 @@ export interface EventProperties {
     "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
   };
   "reminder:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "is_recurring": boolean;
   };
   "reminder:deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "reminder:paused": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "reminder:resumed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "reminder:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "search:global_opened": Record<string, never>;
   "search:performed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "mode": "keyword";
@@ -1316,12 +1316,12 @@ export interface EventProperties {
     "message_id"?: string;
   };
   "session:artifact_pinned": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "settings:briefing_editions_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "editions_off": number;
@@ -1329,7 +1329,7 @@ export interface EventProperties {
     "editions_total": number;
   };
   "settings:briefing_schedule_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "daily_enabled": boolean;
@@ -1341,14 +1341,14 @@ export interface EventProperties {
     "via": "settings" | "agent";
   };
   "settings:briefs_off_blocked": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "workflow_count": number;
     "via": "settings" | "agent";
   };
   "settings:briefs_off_resolved": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "moved_to_now": number;
@@ -1356,7 +1356,7 @@ export interface EventProperties {
     "via": "settings" | "agent";
   };
   "settings:chat_channel_priority_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "first": string;
@@ -1367,7 +1367,7 @@ export interface EventProperties {
     "app_icon_id"?: string;
   };
   "settings:notifications_toggled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "changed_channel_count": number;
@@ -1375,7 +1375,7 @@ export interface EventProperties {
     "channels_disabled": (string)[];
   };
   "settings:preferences_changed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "setting": "onboarding_preferences" | "voice" | "voice_star" | "hil_approvals" | "tool_approval";
@@ -1387,7 +1387,7 @@ export interface EventProperties {
     "require_approval"?: boolean;
   };
   "settings:quiet_hours_updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "enabled": boolean;
@@ -1395,7 +1395,7 @@ export interface EventProperties {
     "end_hour": number;
   };
   "short_link:access_changed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1403,7 +1403,7 @@ export interface EventProperties {
     "to_access": "public" | "unlisted" | "owner";
   };
   "short_link:content_published": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1411,7 +1411,7 @@ export interface EventProperties {
     "size_bucket": "lt_100kb" | "lt_1mb" | "lt_10mb" | "gte_10mb";
   };
   "short_link:content_restricted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1419,7 +1419,7 @@ export interface EventProperties {
     "max_access": "public" | "unlisted" | "owner";
   };
   "short_link:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1428,14 +1428,14 @@ export interface EventProperties {
     "has_expiry": boolean;
   };
   "short_link:denied": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
     "reason": "expired" | "revoked" | "removed" | "target_deleted" | "sign_in_required" | "forbidden";
   };
   "short_link:opened": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1443,14 +1443,14 @@ export interface EventProperties {
     "viewer_signed_in": boolean;
   };
   "short_link:publish_rejected": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
     "reason": "too_large" | "quota";
   };
   "short_link:reported": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
@@ -1458,38 +1458,38 @@ export interface EventProperties {
     "reporter_signed_in": boolean;
   };
   "short_link:revoked": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
     "reason": "owner" | "rotated" | "expired" | "takedown" | "target_deleted" | "account_removed";
   };
   "short_link:rotated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
     "access": "public" | "unlisted" | "owner";
   };
   "short_link:taken_down": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target_type": "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
     "reason": "reports_threshold" | "admin";
   };
   "skill:disabled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "skill:enabled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "skill:installed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target": string;
@@ -1499,21 +1499,21 @@ export interface EventProperties {
   };
   "skill:searched": Record<string, never>;
   "skill:uninstalled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "skill_id": string;
     "target": string;
   };
   "skill:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "target": string;
     "author": string;
   };
   "subscription:activated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "subscription_id": string;
@@ -1527,12 +1527,12 @@ export interface EventProperties {
     "backfilled"?: boolean;
   };
   "subscription:cancellation_requested": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "subscription:cancelled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "subscription_id": string;
@@ -1540,7 +1540,7 @@ export interface EventProperties {
     "billing_interval": string;
   };
   "subscription:expired": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "subscription_id": string;
@@ -1552,7 +1552,7 @@ export interface EventProperties {
     "reason": "declined" | "confirmation_timeout" | "verification_error";
   };
   "subscription:lapsed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "subscription_id": string;
@@ -1570,7 +1570,7 @@ export interface EventProperties {
     "source"?: string;
   };
   "subscription:renewed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "subscription_id": string;
@@ -1581,7 +1581,7 @@ export interface EventProperties {
     "currency_charged"?: string;
   };
   "support:form_submitted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "request_type": string;
@@ -1591,13 +1591,13 @@ export interface EventProperties {
   };
   "thanks:page_viewed": Record<string, never>;
   "todos:chat_opened": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id": string;
   };
   "todos:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "priority": string;
@@ -1609,33 +1609,33 @@ export interface EventProperties {
     "is_sub_todo": boolean;
   };
   "todos:deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id"?: string;
     "count"?: number;
   };
   "todos:inbox_desk_provisioned": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "todos:open_state_repaired": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id": string;
     "waiting_on"?: string;
   };
   "todos:ref_reopened": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id": string;
     "ref_source": string;
   };
   "todos:run_result_delivered": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome": string;
@@ -1647,14 +1647,14 @@ export interface EventProperties {
     "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
   };
   "todos:subscription_failed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "trigger_name": string;
     "reason": "unknown_trigger" | "todo_not_found" | "invalid_conditions" | "invalid_config" | "invalid_subscription" | "expired_lifetime" | "registration_failed" | "no_trigger_instance";
   };
   "todos:subscription_registered": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "trigger_name": string;
@@ -1667,7 +1667,7 @@ export interface EventProperties {
     "lifetime_seconds": number;
   };
   "todos:toggled": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id"?: string;
@@ -1678,7 +1678,7 @@ export interface EventProperties {
     "bulk_count"?: number;
   };
   "todos:trigger_expired": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "fired": boolean;
@@ -1686,7 +1686,7 @@ export interface EventProperties {
     "max_fires": number;
   };
   "todos:trigger_fired": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "trigger_name": string;
@@ -1697,7 +1697,7 @@ export interface EventProperties {
     "final_fire": boolean;
   };
   "todos:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "todo_id"?: string;
@@ -1713,14 +1713,14 @@ export interface EventProperties {
     "view_kind": "inbox" | "today" | "upcoming" | "completed" | "priority_high" | "priority_medium" | "priority_low" | "label" | "project";
   };
   "tool:execute_failed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "tool_name": string;
     "reason": string;
   };
   "tool:used": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "tool_name": string;
@@ -1730,7 +1730,7 @@ export interface EventProperties {
     "account_is_primary"?: boolean;
   };
   "trigger:gate_decided": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "owner_type": "workflow" | "todo";
@@ -1744,7 +1744,7 @@ export interface EventProperties {
     "latency_ms"?: number;
   };
   "trigger:gate_edited": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "owner_type": "workflow" | "todo";
@@ -1754,7 +1754,7 @@ export interface EventProperties {
   "ui:sidebar_collapsed": Record<string, never>;
   "ui:sidebar_expanded": Record<string, never>;
   "usage:queried": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "plan_type": string;
@@ -1764,18 +1764,18 @@ export interface EventProperties {
   };
   "use_cases:prompt_inserted": Record<string, never>;
   "user:active": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "user:logged_in": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "login_method"?: string;
   };
   "user:logged_out": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
@@ -1784,7 +1784,7 @@ export interface EventProperties {
     "has_completed_onboarding": boolean;
   };
   "user:signed_up": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "signup_method"?: string;
@@ -1797,7 +1797,7 @@ export interface EventProperties {
     "conversation_id"?: string;
   };
   "voice:session_ended": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "user_turns": number;
@@ -1807,7 +1807,7 @@ export interface EventProperties {
     "tokens_used": number;
   };
   "voice:session_started": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "room": string;
@@ -1838,12 +1838,12 @@ export interface EventProperties {
     "index": number;
   };
   "workflow:activated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "workflow:created": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "origin": "user_created" | "chat_agent" | "todo_converted" | "todo_requested";
@@ -1855,29 +1855,29 @@ export interface EventProperties {
     "delivery": "now" | "brief" | "silent";
   };
   "workflow:deactivated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "workflow:deleted": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "workflow:executed": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "workflow_id"?: string;
     "trigger_type"?: string;
   };
   "workflow:published": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "workflow:result_delivered": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "workflow_id"?: string;
@@ -1887,19 +1887,19 @@ export interface EventProperties {
     "platform"?: string;
   };
   "workflow:steps_regenerated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "force_different_tools": boolean;
     "steps_count": number;
   };
   "workflow:unpublished": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "workflow:updated": {
-    "actor": "user" | "agent";
+    "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "delivery"?: "now" | "brief" | "silent";

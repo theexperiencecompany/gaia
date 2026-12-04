@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
@@ -41,8 +42,7 @@ class EntryKind(StrEnum):
     WORK_FINISHED = "work_finished"
     REPLY = "reply"
     REPLY_SETTLED = "reply_settled"
-    INTEGRATION_NEEDED = "integration_needed"
-    INTEGRATION_CONNECTED = "integration_connected"
+    WAIT_MET = "wait_met"
 
 
 #: The kinds whose append advances a conversation's sync clock: each adds or ends a row a client shows.
@@ -307,22 +307,13 @@ class WorkFinished(_Entry):
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
 
 
-class IntegrationNeeded(_Entry):
-    """Work in this conversation is waiting on the user to connect an integration."""
+class WaitMet(_Entry):
+    """The user did what this conversation's work was waiting on; it wakes the step like a message."""
 
-    kind: Literal[EntryKind.INTEGRATION_NEEDED] = EntryKind.INTEGRATION_NEEDED
-    integration_id: str
-    integration_name: str
-
-
-class IntegrationConnected(_Entry):
-    """The user connected an integration this conversation's work was waiting on."""
-
-    kind: Literal[EntryKind.INTEGRATION_CONNECTED] = EntryKind.INTEGRATION_CONNECTED
-    integration_id: str
-    integration_name: str
-    # The IntegrationNeeded entry this connect answers.
-    needed_id: str
+    kind: Literal[EntryKind.WAIT_MET] = EntryKind.WAIT_MET
+    condition: WaitCondition
+    subject_name: str
+    asked_at: AwareDatetime
 
 
 class Reply(_Entry):
@@ -397,12 +388,11 @@ Entry = Annotated[
     | WorkFinished
     | Reply
     | ReplySettled
-    | IntegrationNeeded
-    | IntegrationConnected,
+    | WaitMet,
     Field(discriminator="kind"),
 ]
 
-WakingEntry = UserMessage | WorkflowFired | WorkFinished | IntegrationConnected
+WakingEntry = UserMessage | WorkflowFired | WorkFinished | WaitMet
 
 
 class LoggedEntry(BaseModel):

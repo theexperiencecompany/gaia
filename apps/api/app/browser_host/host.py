@@ -20,6 +20,7 @@ from typing import Any
 import uuid
 
 from playwright.sync_api import StorageState
+from pydantic import SecretStr
 
 from app.browser_host.cdp_mux import (
     CdpCommandError,
@@ -29,6 +30,7 @@ from app.browser_host.cdp_mux import (
     cdp_attach,
     cdp_call,
 )
+from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
 from app.browser_host.engine import (
     ChromiumBinary,
     Engine,
@@ -117,9 +119,11 @@ class EngineUnresponsiveError(RuntimeError):
     """Raised when no engine serves, or it does not answer on its root connection in time."""
 
 
-#: Starts an engine of a kind on a binary (None for Obscura) with a User-Agent, returning it and the UA it learned.
+#: Starts an engine of a kind on a binary (None for Obscura) with a User-Agent and egress proxy URL,
+#: returning it and the UA it learned.
 LaunchEngine = Callable[
-    [BrowserEngine, ChromiumBinary | None, str | None], Awaitable[tuple[Engine, str | None]]
+    [BrowserEngine, ChromiumBinary | None, str | None, str | None],
+    Awaitable[tuple[Engine, str | None]],
 ]
 #: Opens a connection to an engine's root websocket URL.
 ConnectEngine = Callable[[str], CdpMux]
@@ -145,6 +149,8 @@ class BrowserHost:
         self._memory = memory
         self.failed = False
         self._chromium: ChromiumBinary | None = None
+        # The relay every engine reaches sites through, when BROWSER_HOST_EGRESS_PROXY is set.
+        self._egress: EgressProxy | None = None
         # Chromium's own User-Agent without the headless marker, learned on its first launch.
         self._user_agent: str | None = None
         self._engine: Engine | None = None
@@ -165,11 +171,27 @@ class BrowserHost:
     # --- lifecycle ---
 
     async def start(self) -> None:
-        """Resolve the binary, launch the engine and start supervising it."""
+        """Check the egress proxy answers, resolve the binary, launch the engine and supervise it."""
+        if browser_host_settings.BROWSER_HOST_EGRESS_PROXY is not None:
+            await self._start_egress(browser_host_settings.BROWSER_HOST_EGRESS_PROXY)
         if browser_host_settings.BROWSER_ENGINE is not BrowserEngine.OBSCURA:
             self._chromium = await asyncio.to_thread(resolve_chromium_binary)
         self._engine = await self._launch()
         log.info(f"{LogTag.BROWSER} browser host started")
+
+    async def _start_egress(self, url: SecretStr) -> None:
+        """Start the egress relay and prove the proxy behind it opens a tunnel; raise otherwise."""
+        egress = await EgressProxy.open(EgressUpstream.parse(url))
+        try:
+            await egress.check()
+        except BaseException:
+            egress.close()
+            raise
+        self._egress = egress
+        log.info(
+            f"{LogTag.BROWSER} browser host egress goes through a proxy",
+            browser={"operation": "egress_check", "upstream": egress.upstream.address},
+        )
 
     async def stop(self) -> None:
         """Tear everything down: sessions' timers and watchers, then every engine."""
@@ -184,6 +206,8 @@ class BrowserHost:
             self._retiring.clear()
             for engine in engines:
                 await self._stop_engine(engine)
+        if self._egress is not None:
+            self._egress.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
 
     @property
@@ -498,7 +522,10 @@ class BrowserHost:
 
     async def _launch(self) -> Engine:
         engine, self._user_agent = await self._launch_engine(
-            browser_host_settings.BROWSER_ENGINE, self._chromium, self._user_agent
+            browser_host_settings.BROWSER_ENGINE,
+            self._chromium,
+            self._user_agent,
+            None if self._egress is None else self._egress.url,
         )
         self._supervisors[engine] = asyncio.create_task(self._supervise(engine))
         return engine

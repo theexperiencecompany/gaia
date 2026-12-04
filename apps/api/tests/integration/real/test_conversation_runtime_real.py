@@ -99,6 +99,7 @@ from app.constants.conversation import (
 from app.constants.graphs import GraphName
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY
 from app.constants.todos import TodoWakeKind
+from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.core.lazy_loader import providers
 from app.db.mongodb.indexes import CONVERSATION_ID_UNIQUE_KEYS, CONVERSATION_ID_UNIQUE_OPTIONS
@@ -108,6 +109,7 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
+from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.models.agent_models import AgentRunnableConfig
 from app.models.chat_models import ReactionBy, SourceCategory
@@ -126,7 +128,6 @@ from app.models.conversation_log_models import (
     CancelWork,
     DisplayState,
     Entry,
-    IntegrationConnected,
     LoggedEntry,
     Notice,
     Reaction,
@@ -163,6 +164,7 @@ from app.models.stream_events import ApprovalRequestEntry
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.todo_wake_models import TodoRunWake
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
@@ -198,10 +200,6 @@ from app.services.conversation.event_stream import (
     StreamedFrame,
     follow,
     read_frames,
-)
-from app.services.conversation.integration_log import (
-    continue_after_connect,
-    record_integration_needed,
 )
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.mongo_log import MongoConversationLog
@@ -250,6 +248,7 @@ from app.utils.notification.channels.conversation import (
 )
 from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
+from app.workers.tasks.wait_tasks import resume_waiter
 from app.workers.tasks.workflow_tasks import (
     _admit_fire_to_conversation,
     _Fire,
@@ -1275,29 +1274,34 @@ async def test_the_sweep_reports_work_whose_executor_died_in_a_reply_narrating_i
 
 
 @pytest.mark.service
-async def test_connecting_an_integration_continues_the_work_waiting_on_it(
+@pytest.mark.regression
+async def test_a_connect_the_chat_waited_on_is_answered_without_the_user_typing(
     rig_for: RigFactory,
 ) -> None:
-    model = gated("connect Gmail first", "done, the email is sent")
+    model = gated("connect Gmail first", "Gmail is in, the report is on its way")
     rig = await rig_for(model)
-    _during(
-        model,
-        0,
-        lambda: record_integration_needed(
-            rig.step(), rig.conversation_id, rig.user_id, "gmail", "Gmail"
-        ),
-    )
     await rig.send("m1", "email Sam the report")
     await rig.settle()
-    await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    woken = await continue_after_connect(rig.user_id, "gmail")
+    await wait_repository.keep(
+        WaitKey(
+            user_id=rig.user_id,
+            condition=WaitCondition.INTEGRATION_CONNECTED,
+            subject_id="gmail",
+            waiter=WaiterKind.CHAT,
+            waiter_id=rig.conversation_id,
+        ),
+        WaitUpdate(subject_name="Gmail", stream_id=None),
+    )
+    [wait] = await wait_repository.find_met(
+        rig.user_id, WaitCondition.INTEGRATION_CONNECTED, "gmail"
+    )
+    await resume_waiter({"job_id": "job-wait-met"}, rig.user_id, wait.id)
     await rig.settle()
     await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    assert woken == 1
-    assert await continue_after_connect(rig.user_id, "gmail") == 0
-    assert len(await rig.of(IntegrationConnected)) == 1
-    assert any("just connected Gmail" in text for text in humans(model.prompts[1]))
-    assert [reply.text for reply in await rig.of(Reply)][-1] == "done, the email is sent"
+    assert [reply.text for reply in await rig.of(Reply)][-1] == (
+        "Gmail is in, the report is on its way"
+    )
+    assert any("The user just connected Gmail." in text for text in humans(model.prompts[1]))
 
 
 async def _paused_on(rig: Rig, model: GatedModel, expires_at: datetime | None) -> None:

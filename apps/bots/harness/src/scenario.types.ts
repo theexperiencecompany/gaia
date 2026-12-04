@@ -11,6 +11,11 @@ export interface ScenarioAssertion {
   bubbleCount?: number;
   /** Lower bound on delivered `send` bubbles. */
   minBubbles?: number;
+  /**
+   * Exact number of text reply bubbles, cards not counted: for a turn whose tool
+   * may or may not post a card (a web search card exists only when results came back).
+   */
+  replyCount?: number;
   /** At least one delivered bubble/ephemeral text contains this substring. */
   contains?: string;
   /** Every delivered bubble's rendered length is ≤ this (the platform limit). */

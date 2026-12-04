@@ -399,6 +399,7 @@ class TestDispatchTool:
             ToolExecuteFailed(tool_name="GMAIL_SEND_EMAIL", reason="invalid_args"),
         )
 
+    @pytest.mark.regression
     async def test_invalid_args_detail_names_fields_without_echoing_the_input(self) -> None:
         """Regression: the detail echoed every error's input; one bad browser_act call left 53,804 chars in history."""
         tool = _tool()

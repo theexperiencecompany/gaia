@@ -1713,6 +1713,16 @@
             ],
             "title": "Impersonated"
           },
+          "impersonator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Impersonator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inactive_email_count": {
             "anyOf": [
               {
@@ -2757,6 +2767,149 @@
           "user_id"
         ],
         "title": "BotAuthStatusResponse",
+        "type": "object"
+      },
+      "BotCardActionOutcome": {
+        "description": "How a tap ended, so the bot can tell the user and update the card.",
+        "enum": [
+          "done",
+          "already_done",
+          "expired",
+          "failed"
+        ],
+        "title": "BotCardActionOutcome",
+        "type": "string"
+      },
+      "BotCardActionRequest": {
+        "description": "A user tapped a button on a bot card; the button carried action_id.",
+        "properties": {
+          "action_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ConversationSource"
+          },
+          "platform_user_id": {
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id",
+          "action_id"
+        ],
+        "title": "BotCardActionRequest",
+        "type": "object"
+      },
+      "BotCardActionResult": {
+        "description": "What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw.",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BotCardEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BotCardActionOutcome"
+          }
+        },
+        "required": [
+          "outcome",
+          "message",
+          "card"
+        ],
+        "title": "BotCardActionResult",
+        "type": "object"
+      },
+      "BotCardEntry": {
+        "description": "A single card entry exchanged between a bot follower and the API.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "tool_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name"
+        ],
+        "title": "BotCardEntry",
+        "type": "object"
+      },
+      "BotCardPrepareRequest": {
+        "description": "Bot request to enrich a card entry with connect links or interactive action tokens.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ConversationSource"
+          },
+          "platform_user_id": {
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id",
+          "tool_name"
+        ],
+        "title": "BotCardPrepareRequest",
+        "type": "object"
+      },
+      "BotCardPrepareResponse": {
+        "description": "Prepared card entry ready for a bot renderer.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "data"
+        ],
+        "title": "BotCardPrepareResponse",
         "type": "object"
       },
       "BotChatRequest": {
@@ -13118,6 +13271,26 @@
         "title": "ImageToTextResponse",
         "type": "object"
       },
+      "Impersonator": {
+        "additionalProperties": false,
+        "description": "The WorkOS dashboard member signed in as this user, and the reason they gave.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "reason"
+        ],
+        "title": "Impersonator",
+        "type": "object"
+      },
       "ImportTokenResponse": {
         "description": "The short-lived code the CLI presents, and how long it lives.",
         "properties": {
@@ -20901,7 +21074,8 @@
           "routine",
           "user_timed",
           "user_triggered",
-          "urgent"
+          "urgent",
+          "expiring"
         ],
         "title": "ProactiveMessageClass",
         "type": "string"
@@ -26635,7 +26809,7 @@
         "type": "object"
       },
       "StandingPermission": {
-        "description": "A permission the user granted, on an approval card, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "description": "A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
         "properties": {
           "grant": {
             "maxLength": 500,
@@ -36295,6 +36469,130 @@
           }
         },
         "summary": "Check Auth Status",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/card-action": {
+      "post": {
+        "description": "Execute an interactive button action from a bot card for the linked user.",
+        "operationId": "bot_card_action_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotCardActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotCardActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Perform Bot Card Action",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/cards/prepare": {
+      "post": {
+        "description": "Enrich one card entry with login-free connect links or interactive button action ids.",
+        "operationId": "bot_prepare_card_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotCardPrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotCardPrepareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Prepare Bot Card",
         "tags": [
           "Bot"
         ]

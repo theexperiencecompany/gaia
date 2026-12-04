@@ -857,7 +857,7 @@ async def test_a_fresh_host_has_not_failed_and_launches_with_nothing_learned(
     await host._launch()
 
     assert host.failed is False
-    assert launch.await_args.args == (browser_host_settings.BROWSER_ENGINE, None, None)
+    assert launch.await_args.args == (browser_host_settings.BROWSER_ENGINE, None, None, None)
     await host.stop()
 
 
@@ -1098,7 +1098,12 @@ async def test_the_launch_names_the_configured_engine_and_the_resolved_binary(
 
     await host._launch()
 
-    assert launch.await_args.args == (browser_host_settings.BROWSER_ENGINE, chrome, "Earlier UA")
+    assert launch.await_args.args == (
+        browser_host_settings.BROWSER_ENGINE,
+        chrome,
+        "Earlier UA",
+        None,
+    )
     await host.stop()
 
 

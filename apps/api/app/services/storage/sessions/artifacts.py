@@ -32,6 +32,10 @@ _ROLE_DIRNAMES: dict[SessionRole, str] = {
 }
 
 
+class ArtifactsScanIncomplete(Exception):
+    """The walk could not read part of the tree, so its listing is not the whole tree."""
+
+
 @dataclass(slots=True)
 class ArtifactInfo:
     """A single listed artifact/upload: relative path, size, mtime, MIME type."""
@@ -43,30 +47,35 @@ class ArtifactInfo:
     inode: int = 0
 
 
-def _list_files(base: Path) -> list[ArtifactInfo]:
+def _list_files(base: Path, *, complete_required: bool = False) -> list[ArtifactInfo]:
     """List regular files under base.
 
-    Walks with os.scandir, not Path.rglob: on JuiceFS every stat/lstat/resolve
-    is a metadata-DB round-trip, and a DirEntry's cached d_type/stat costs at
-    most one op per entry versus rglob's ~3+depth. Symlinks are skipped and
-    never followed; per-entry errors are skipped so a hostile entry can't 500.
+    Walks with os.scandir, not Path.rglob: a DirEntry's cached d_type/stat costs
+    at most one JuiceFS metadata round-trip. Symlinks are skipped and never
+    followed; complete_required raises on a read error instead of shrinking the
+    listing.
     """
-    if not base.is_dir():
-        return []
     out: list[ArtifactInfo] = []
     stack = [str(base)]
     while stack:
-        _scan_one_dir(stack.pop(), base, stack, out)
+        _scan_one_dir(stack.pop(), base, stack, out, complete_required=complete_required)
     out.sort(key=lambda a: a.path)
     return out
 
 
-def _scan_one_dir(dir_path: str, base: Path, stack: list[str], out: list[ArtifactInfo]) -> None:
+def _scan_one_dir(
+    dir_path: str,
+    base: Path,
+    stack: list[str],
+    out: list[ArtifactInfo],
+    *,
+    complete_required: bool,
+) -> None:
     """Scan a single directory: queue subdirs onto stack, append files to out.
 
-    Symlinks are skipped and never followed into directories, so the walk can't be
-    redirected outside base. Per-entry and per-directory errors are swallowed so
-    a racing or hostile entry can't 500 the whole listing.
+    Symlinks are skipped and never followed, so the walk cannot escape base. An
+    entry gone mid-walk is skipped; complete_required raises on any other read
+    error rather than returning an incomplete listing.
     """
     try:
         with os.scandir(dir_path) as it:
@@ -80,7 +89,11 @@ def _scan_one_dir(dir_path: str, base: Path, stack: list[str], out: list[Artifac
                     if not entry.is_file(follow_symlinks=False):
                         continue
                     st = entry.stat()
-                except OSError:
+                except FileNotFoundError:
+                    continue
+                except OSError as error:
+                    if complete_required:
+                        raise ArtifactsScanIncomplete(entry.path) from error
                     continue
                 out.append(
                     ArtifactInfo(
@@ -91,15 +104,23 @@ def _scan_one_dir(dir_path: str, base: Path, stack: list[str], out: list[Artifac
                         inode=st.st_ino,
                     )
                 )
-    except OSError:
+    except FileNotFoundError:
         return
+    except OSError as error:
+        if complete_required:
+            raise ArtifactsScanIncomplete(dir_path) from error
 
 
-async def list_artifacts(user_id: str, conv_id: str) -> list[ArtifactInfo]:
+async def list_artifacts(
+    user_id: str, conv_id: str, *, complete_required: bool = False
+) -> list[ArtifactInfo]:
     """Recursive scan of a session's artifacts/."""
 
     def _go() -> list[ArtifactInfo]:
-        return _list_files(session_base(user_id, conv_id) / ARTIFACTS_DIRNAME)
+        return _list_files(
+            session_base(user_id, conv_id) / ARTIFACTS_DIRNAME,
+            complete_required=complete_required,
+        )
 
     async with fs_timer(FsOps.LIST_ARTIFACTS):
         return await asyncio.to_thread(_go)

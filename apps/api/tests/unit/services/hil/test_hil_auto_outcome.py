@@ -161,7 +161,7 @@ async def test_gate_threads_never_auto_prefs_into_the_judge() -> None:
             new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="x")),
         ) as judge,
     ):
-        await gate._judge(request, context, unpack_tool_call(request), "s")
+        await gate._judge(request, context, unpack_tool_call(request), "s", None)
     assert judge.await_args.args[0].never_auto is True
 
 
@@ -182,7 +182,7 @@ async def _never_auto_for(request: ToolCallRequest, never_auto_tools: list[str])
             new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="x")),
         ) as judge,
     ):
-        await gate._judge(request, context, unpack_tool_call(request), "s")
+        await gate._judge(request, context, unpack_tool_call(request), "s", None)
     return bool(judge.await_args.args[0].never_auto)
 
 

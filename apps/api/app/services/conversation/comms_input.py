@@ -13,12 +13,12 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
+from app.agents.prompts.wait_prompts import wait_met_entry
 from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME
 from app.constants.conversation import (
     ABSORBED_NOTE,
     ABSORBED_NOTE_SUFFIX,
     BARGE_IN_NOTE,
-    INTEGRATION_CONNECTED_NOTE,
     LOG_MESSAGE_ID_PREFIX,
     LOG_SEQ,
     MESSAGE_HANDLE,
@@ -26,6 +26,7 @@ from app.constants.conversation import (
     REACTION_NOTE,
     REACTION_NOTE_SUFFIX,
     SERVER_RESTART_NOTE,
+    WAIT_MET_NOTE,
     WORK_CARD_LINE,
     WORK_CARD_MAKER,
     WORK_CARDS_NOTE,
@@ -37,17 +38,18 @@ from app.models.artifact_models import ArtifactCard
 from app.models.chat_models import ReactionBy, tool_fields
 from app.models.conversation_log_models import (
     Batch,
-    IntegrationConnected,
     LoggedEntry,
     Notice,
     Reply,
     ReplySettled,
     StopRequested,
     UserMessage,
+    WaitMet,
     WorkFinished,
     WorkflowFired,
     WorkOutcome,
 )
+from app.utils.timezone import age_since
 from shared.py.conversation_wire import FailureReason, ToolDataEntry
 
 #: Every user message reads as its text.
@@ -173,8 +175,9 @@ def _note_text(logged: LoggedEntry) -> str | None:
             note = BARGE_IN_NOTE.format(heard=text[:heard_through])
         case Notice(text=text):
             note = NOTICE_DELIVERED_NOTE.format(text=text)
-        case IntegrationConnected(integration_name=name):
-            note = INTEGRATION_CONNECTED_NOTE.format(integration=name)
+        case WaitMet(condition=condition, subject_name=name, asked_at=asked_at):
+            age = age_since(asked_at, until=logged.at)
+            note = WAIT_MET_NOTE.format(entry=wait_met_entry(condition, name, age))
         # A dead holder's open reply is settled failed by recovery.
         case ReplySettled(failure=FailureReason.SERVER_RESTART):
             note = SERVER_RESTART_NOTE

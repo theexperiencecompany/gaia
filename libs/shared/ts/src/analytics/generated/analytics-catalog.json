@@ -3,9 +3,10 @@
     "Attribution": {
       "$defs": {
         "Actor": {
-          "description": "Who performed the action: a human request in this turn, or the agent acting on its own.",
+          "description": "Who performed the action: the user, staff signed in as them, or the agent acting on its own.",
           "enum": [
             "user",
+            "staff",
             "agent"
           ],
           "title": "Actor",

@@ -233,12 +233,15 @@ def _build_retrieve_tools(
 
 
 def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
-    """Tell the model to answer now once its remaining steps reach the wrap-up window.
+    """Tell a capped run's model to answer now once its remaining steps reach the wrap-up window.
 
     A trailing HumanMessage (Gemini drops trailing SystemMessages) on each model
     call in the window, never persisted: the executor thread spans delegations,
-    and a stored notice would greet the next one.
+    and a stored notice would greet the next one. A segmented run continues past
+    its limit, so it is never told.
     """
+    if agent_configurable(config).get("segmented"):
+        return state
     remaining = state.get(REMAINING_STEPS_KEY)
     # LangGraph strips a limit equal to its default from the node's config.
     recursion_limit = config.get("recursion_limit", DEFAULT_RECURSION_LIMIT)
@@ -818,6 +821,7 @@ def _dispatch_tools(deps: _AgentDeps, state: State) -> list[Send]:
 def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]:
     def should_continue(
         state: State,
+        config: RunnableConfig,
         *,
         store: BaseStore,  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
     ) -> str | Send | list[Send]:
@@ -825,9 +829,11 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         last_message = messages[-1]
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
             # Plain-text end: the executor is nudged (at most MAX_COMPLETION_NUDGES) when work
-            # looks unfinished; comms never is, nor a stop code answered in place of the model.
+            # looks unfinished; comms, a stop code answered in place of the model and a
+            # winding-down run's report end here.
             if (
                 deps.require_finish_to_end
+                and not agent_configurable(config).get("winding_down")
                 and not _answered_by_a_stop(last_message)
                 and (
                     _owes_playbook_decision(state)

@@ -92,12 +92,12 @@ export interface EphemeralEvent extends TranscriptEventBase {
   text: string;
 }
 
-/** A structured rich message (Discord embed / markdown fallback on others). */
-export interface RichEvent extends TranscriptEventBase {
-  type: "rich";
+/** A card (`/help`, a connect prompt, an approval), as text for the emulated platform. */
+export interface CardEvent extends TranscriptEventBase {
+  type: "card";
   channelId: string;
-  title: string;
-  /** Rendered representation of the rich payload for the emulated platform. */
+  title?: string;
+  /** The card's text rendering, converted for the emulated platform. */
   text: string;
 }
 
@@ -165,7 +165,7 @@ export type TranscriptEvent =
   | DeleteEvent
   | TypingEvent
   | EphemeralEvent
-  | RichEvent
+  | CardEvent
   | OutboundDeliveryEvent
   | OutboundAttachmentEvent
   | ReactionEvent;
@@ -180,7 +180,7 @@ export type TranscriptEventInput =
   | Omit<DeleteEvent, keyof TranscriptEventBase>
   | Omit<TypingEvent, keyof TranscriptEventBase>
   | Omit<EphemeralEvent, keyof TranscriptEventBase>
-  | Omit<RichEvent, keyof TranscriptEventBase>
+  | Omit<CardEvent, keyof TranscriptEventBase>
   | Omit<OutboundDeliveryEvent, keyof TranscriptEventBase>
   | Omit<OutboundAttachmentEvent, keyof TranscriptEventBase>
   | Omit<ReactionEvent, keyof TranscriptEventBase>;

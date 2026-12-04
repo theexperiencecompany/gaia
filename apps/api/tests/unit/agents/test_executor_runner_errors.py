@@ -10,17 +10,13 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langgraph.errors import GraphRecursionError
 import pytest
 
 from app.agents.core.background import executor_runner as er
 from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentOutcome
 from app.constants import executor as executor_constants
-from app.constants.executor import (
-    EXECUTOR_ERROR_PREP_FAILED,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
-)
+from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
 
@@ -90,17 +86,10 @@ class TestExecutorCrashText:
         with pytest.raises(asyncio.CancelledError):
             await _run_with(asyncio.CancelledError())
 
-    async def test_the_recursion_limit_keeps_its_own_actionable_message(self) -> None:
-        result = await _run_with(GraphRecursionError("limit"))
-
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
-
     async def test_a_crash_reports_its_exception_type_as_the_failure_reason(self) -> None:
         crash = await _run_with(TimeoutError())
-        step_limit = await _run_with(GraphRecursionError("limit"))
 
         assert crash.error_type == "TimeoutError"
-        assert step_limit.error_type == "GraphRecursionError"
 
 
 @pytest.mark.unit

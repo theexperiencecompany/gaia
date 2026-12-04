@@ -20,6 +20,7 @@ import fakeredis.aioredis
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.errors import GraphRecursionError
+from pydantic import PrivateAttr
 import pytest
 
 from app.agents.core.background import executor_runner
@@ -28,11 +29,10 @@ from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
-from app.constants.executor import EXECUTOR_STEP_LIMIT_MESSAGE
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
     COMPLETION_NUDGE_MESSAGE,
-    EXECUTOR_RECURSION_LIMIT,
+    EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_STOP_REPEAT,
 )
 from app.db.redis import redis_cache
@@ -48,7 +48,6 @@ from tests.e2e._harness.graph_run import (
     call,
     executor_graph,
     run_graph,
-    streaming_model,
 )
 
 pytestmark = pytest.mark.e2e
@@ -325,7 +324,7 @@ class TestRecursionWrapup:
         """The live desk run: warned only ~3 turns from the limit, it died with no report delivered."""
         model = _SlowToWrapUp(responses=[AIMessage(content="unused")])
         async with executor_graph([], model=model) as graph:
-            run = await run_graph(graph, "a long job", recursion_limit=EXECUTOR_RECURSION_LIMIT)
+            run = await run_graph(graph, "a long job", recursion_limit=EXECUTOR_SEGMENT_STEPS)
             snapshot = await graph.aget_state({"configurable": {"thread_id": "t-1"}})
 
         assert run.error is None, f"the run hit its step limit: {run.error}"
@@ -417,7 +416,7 @@ async def _run_through_the_runner(model: StreamingScriptedModel) -> _ExecutorRes
                 {
                     "configurable": configurable,
                     "metadata": {"user_id": "u-1"},
-                    "recursion_limit": EXECUTOR_RECURSION_LIMIT,
+                    "recursion_limit": EXECUTOR_SEGMENT_STEPS,
                 },
             ),
             configurable=cast(Any, configurable),
@@ -436,24 +435,42 @@ async def _run_through_the_runner(model: StreamingScriptedModel) -> _ExecutorRes
             )
 
 
-class TestAStepLimitedRunThroughTheRunner:
+STALL_REPORT = "Report: I kept re-reading the goals manual and learned nothing new."
+
+
+class _LoopsUntilToolless(StreamingScriptedModel):
+    """Re-reads one manual on every call it has tools for; with none bound, it reports."""
+
+    _tools_bound: bool = PrivateAttr(default=False)
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> _LoopsUntilToolless:
+        self._tools_bound = bool(tools)
+        return self
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        self._prompts.append(list(messages))
+        bound, self._tools_bound = self._tools_bound, False
+        turn = len(self._prompts)
+        message = (
+            AIMessage(content="", tool_calls=[call("read_manual", {"topic": "goals"}, f"l{turn}")])
+            if bound
+            else AIMessage(content=STALL_REPORT)
+        )
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+class TestALoopingRunThroughTheRunner:
     """What a tracked todo's delivery receives: the runner's result, not the graph's."""
 
-    async def test_a_run_that_wraps_up_hands_its_report_on_as_the_final_result(self):
-        result = await _run_through_the_runner(
-            _SlowToWrapUp(responses=[AIMessage(content="unused")])
-        )
+    async def test_a_looping_run_ends_stalled_with_its_report_as_the_result(self):
+        model = _LoopsUntilToolless(responses=[AIMessage(content="unused")])
 
-        assert (result.text, result.type) == (WRAPUP_REPORT, "final")
+        result = await _run_through_the_runner(model)
 
-    async def test_a_run_that_never_answers_still_ends_in_the_step_limit_error(self):
-        script = [
-            call("read_manual", {"topic": _TOPICS[i % 2]}, call_id=f"c{i}") for i in range(60)
-        ]
-
-        result = await _run_through_the_runner(streaming_model(script))
-
-        assert (result.text, result.type) == (EXECUTOR_STEP_LIMIT_MESSAGE, "error")
+        assert result.type == "final"
+        assert result.text.startswith("<run_stalled>")
+        assert "reason: no_progress" in result.text
+        assert STALL_REPORT in result.text
 
 
 # The gate fails closed on a run with no identity; every real executor run carries one.
@@ -498,6 +515,8 @@ class TestARepeatedCallIsNotRerun:
                         graph,
                         f"read the goals manual ({i})",
                         thread_id="one-thread",
+                        # Each delegation is its own root request, as build_agent_config mints it.
+                        root_request_id=f"request-{i}",
                         **_RUN_IDENTITY,
                     )
 

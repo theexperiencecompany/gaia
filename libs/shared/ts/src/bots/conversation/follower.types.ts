@@ -7,6 +7,8 @@ import type {
   PartialReply,
   ReplyFile,
 } from "../../api/generated";
+import type { CardSourceEntry } from "../cards/registry";
+import type { Card } from "../cards/types";
 import type { PlatformName } from "../types";
 import type { ReactionOutcome } from "../utils/reaction-outcome";
 
@@ -36,6 +38,8 @@ export interface ReopenedBubble extends SentBubble {
 export interface ConversationSurface {
   /** Posts a message; replyTo is a platform message id to answer natively, where the platform can. */
   send: (text: string, replyTo: string | null) => Promise<SentBubble>;
+  /** Posts a structured card natively, where the platform supports interactive/rich cards. */
+  sendCard?: (card: Card) => Promise<void>;
   /** A message an earlier follow posted in this chat and left mid-bubble, by its platform id. */
   reopen: (platformMessageId: string) => ReopenedBubble;
   /** Puts emoji on a platform message, replacing the emoji GAIA put there before. */
@@ -71,6 +75,11 @@ export interface FollowLinks {
 export interface FollowSurface extends ConversationSurface {
   /** Uploads a session artifact a reply carries, addressed by its path under the session's artifacts/. */
   sendFile: (conversationId: string, file: ReplyFile) => Promise<void>;
+  /** Prepares a card payload on the server (connect links, interactive button ids) before rendering. */
+  prepareCard?: (
+    entry: CardSourceEntry,
+    conversationId: string,
+  ) => Promise<CardSourceEntry>;
   /** Sends a notice's rendered bubbles; where proactive messages are restricted they go as one. */
   sendNotice: (bubbles: string[]) => Promise<void>;
   /** Sends a notice's image (a brief's edition) as a photo with its caption. */

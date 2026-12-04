@@ -78,6 +78,11 @@ How to work:
   * A login you have no password for, a one-time code, card numbers to type, or a
     CAPTCHA: call browser_handoff, the user does that step in a live view. A Pay
     button with nothing left to type is a final step: browser_submit asks for it.
+  * A 404, "page not found", "access denied" or empty page where the task
+    expects the user's own data (a private repo, a dashboard, an order), while
+    the page shows a "Sign in" or "Log in" link, is a login, not a dead end:
+    sign in with the secrets given, else browser_handoff kind sign_in, then
+    retry the page. Never close the task unsuccessfully on it.
   * When the task is done, call browser_close with a one-line summary, then reply
     with what the page shows, listing every guessed value for the user to check.
 """

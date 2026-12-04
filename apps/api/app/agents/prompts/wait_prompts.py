@@ -32,7 +32,15 @@ WAIT_MET_ENTRY = (
     "without announcing what they did at length."
 )
 
+
 #: Why a tracked todo woke when the user did what it was waiting on; the note at the top says what.
 WAIT_MET_WAKE_REASON: Final = (
     "The user did what this todo was waiting on, as the note at the top says."
 )
+
+
+def wait_met_entry(condition: WaitCondition, subject_name: str, age: str) -> str:
+    """Tell a waiter what the user did and how long ago it was asked, the same for every waiter kind."""
+    return WAIT_MET_ENTRY.format(
+        met=WAIT_MET_SENTENCES[condition].format(name=subject_name), age=age
+    )

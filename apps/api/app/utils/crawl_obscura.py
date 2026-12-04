@@ -50,7 +50,7 @@ async def _acquire() -> _CrawlEngine:
     global _current
     async with _lock:
         if _current is None or _current.launched.proc.returncode is not None:
-            _current = _CrawlEngine(launched=await launch_obscura())
+            _current = _CrawlEngine(launched=await launch_obscura(egress_proxy=None))
             log.info(f"{LogTag.TOOL} crawl4ai Obscura engine started", port=_current.launched.port)
         _current.crawls += 1
         return _current

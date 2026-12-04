@@ -460,6 +460,21 @@ def test_the_native_finish_reason_is_the_fallback() -> None:
     assert extract_finish_reason(message) == "STOP"
 
 
+def test_a_responses_api_reply_records_its_status_or_why_it_ended_incomplete() -> None:
+    """Regression: comms moved to the Responses API, which has no finish_reason, and recorded none."""
+    completed = AIMessage(content="hi", response_metadata={"status": "completed"})
+    cut = AIMessage(
+        content="hi",
+        response_metadata={
+            "status": "incomplete",
+            "incomplete_details": {"reason": "max_output_tokens"},
+        },
+    )
+
+    assert extract_finish_reason(completed) == "completed"
+    assert extract_finish_reason(cut) == "max_output_tokens"
+
+
 def test_a_reply_that_says_nothing_about_stopping_records_none() -> None:
     assert extract_finish_reason(AIMessage(content="hi")) is None
     assert extract_finish_reason(AIMessage(content="hi", response_metadata={})) is None

@@ -230,6 +230,18 @@ async def live(websocket: WebSocket, session_id: str) -> None:
 @app.websocket("/bare/{session_id}")
 async def bare(websocket: WebSocket, session_id: str) -> None:
     await websocket.accept()
+
+
+@app.websocket("/foreign/{session_id}")
+async def foreign(websocket: WebSocket, other, session_id: str) -> None:
+    async with other._ws_event(session_id):
+        await websocket.accept()
+
+
+@app.websocket("/unentered/{session_id}")
+async def unentered(websocket: WebSocket, session_id: str) -> None:
+    _ws_event(session_id)
+    await websocket.accept()
 """
 
 
@@ -237,7 +249,8 @@ def test_a_websocket_whose_boundary_opens_in_a_module_helper_is_credited(tmp_pat
     path = _write(tmp_path, "app/ws_boundary.py", _WEBSOCKET_BOUNDARY_SOURCE)
     entries = _by_name(scan([path], FIELDS, frozenset(), {}, {}))
     assert _status(entries["live"], "wide-event") == "pass"
-    assert _status(entries["bare"], "wide-event") != "pass"
+    for name in ("bare", "foreign", "unentered"):
+        assert _status(entries[name], "wide-event") != "pass", name
 
 
 # --------------------------------------------------------------------------- #

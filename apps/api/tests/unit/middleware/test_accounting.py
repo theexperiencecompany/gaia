@@ -35,6 +35,7 @@ from app.constants.llm import (
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
     LEDGER_WRAPUP_NOTICE,
+    NO_PROGRESS_WRAPUP_NOTICE,
     PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION,
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
@@ -938,6 +939,21 @@ async def test_a_ledger_run_with_headroom_is_sent_as_asked() -> None:
 
     [sent] = captured
     assert [m.content for m in sent.messages] == ["hi"]
+
+
+async def test_a_winding_down_run_is_sent_with_no_tools_and_told_why() -> None:
+    ledger = _RecordingLedger(winds_down_at=0.08)
+    mw = LLMAccountingMiddleware(agent_name="spawned_subagent", ledger=ledger)
+    captured, handler = _recording_handler()
+    request = ModelRequest(
+        model=cast(Any, None), messages=[HumanMessage(content="hi")], tools=[{"name": "look_up"}]
+    )
+    winding = {"configurable": {**CONFIG["configurable"], "winding_down": True}}
+    with patch.object(accounting, "current_run_config", lambda: winding):
+        await mw.awrap_model_call(request, handler)
+
+    [sent] = captured
+    assert (sent.tools, sent.messages[-1].content) == ([], NO_PROGRESS_WRAPUP_NOTICE)
 
 
 async def test_a_ledger_run_books_its_spend_there_and_never_into_the_users_allowance() -> None:

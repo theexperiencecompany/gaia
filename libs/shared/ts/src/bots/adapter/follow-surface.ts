@@ -23,7 +23,7 @@ export interface FollowSurfaceDeps {
  * The adapter's surface as a follower renders to it: files and notices go to the
  * channel, or the user's DM when channelId is null, through the same platform
  * sends a backend message uses; a browser run's progress always goes to the DM.
- * A reaction the platform accepted is captured as bot:reaction_delivered.
+ * Sends and cards are retried on transient platform errors. A reaction the platform accepted is captured as bot:reaction_delivered.
  */
 export function buildFollowSurface(
   deps: FollowSurfaceDeps,
@@ -36,6 +36,10 @@ export function buildFollowSurface(
   const isChannel = channelId !== null;
   const send: ConversationSurface["send"] = (text, replyTo) =>
     retryTransientPlatformCall(() => surface.send(text, replyTo));
+  const surfaceSendCard = surface.sendCard;
+  const sendCard: ConversationSurface["sendCard"] = surfaceSendCard
+    ? (card) => retryTransientPlatformCall(() => surfaceSendCard(card))
+    : undefined;
   const windowClosed = async (to: string, toChannel: boolean) =>
     notifications !== undefined &&
     (await notifications.windowClosed(to, toChannel));
@@ -64,10 +68,13 @@ export function buildFollowSurface(
       deliverPhoto(delivery, platformUserId, url, caption, false),
     inTheChat: !isChannel,
   };
-  const { gaia } = delivery;
+  const { gaia, platform } = delivery;
   return {
     ...surface,
     send,
+    ...(sendCard ? { sendCard } : {}),
+    prepareCard: (entry, conversationId) =>
+      gaia.prepareBotCard(platform, platformUserId, conversationId, entry),
     requester,
     // Read when a line needs one: most follows link to neither.
     links: {

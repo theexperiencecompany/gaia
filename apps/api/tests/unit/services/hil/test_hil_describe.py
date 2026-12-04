@@ -361,3 +361,12 @@ class TestBrowserSubmit:
         assert ("Accepts the terms", "I agree to the Terms of Service") in [
             (d.label, d.value) for d in described.details
         ]
+
+
+def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
+    asked = describe(
+        "grant_standing_permission",
+        {"grant": "stop asking about drafts", "integration": "gmail", "scope": "app"},
+    )
+
+    assert asked.question == "OK to stop asking before gmail?"

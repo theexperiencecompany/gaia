@@ -78,9 +78,13 @@ class BrowserHostSettings(BaseSettings):
     # egress-geo matching, so production sets both to its egress country's.
     FORTRESS_TIMEZONE: str = FORTRESS_DEFAULT_TIMEZONE
     FORTRESS_LANGUAGES: Annotated[tuple[str, ...], NoDecode] = FORTRESS_DEFAULT_LANGUAGES
-    # Fortress's license, which its binary verifies offline at launch: set, the
-    # Chromium engine runs Fortress's v3 engine; unset, its public v1 engine.
+    # Fortress's license, which its binary verifies offline at launch. The pinned
+    # release runs its strongest engine with or without it (measured 2026-12-03).
     TILION_LICENSE_KEY: SecretStr | None = None
+    # Every engine's traffic goes through this proxy, http://[user:password@]host:port,
+    # with a startup check that it answers; unset, the engines reach sites directly.
+    # The credential stays in the host (app/browser_host/egress_proxy.py), off argv and logs.
+    BROWSER_HOST_EGRESS_PROXY: SecretStr | None = None
     # Test-only: exact origins (scheme://host:port, comma-separated) a navigation may
     # reach though they resolve private, for the hermetic browser stack's fixture site.
     # Production refuses to boot with any set (see _no_private_reach_in_production).
@@ -89,7 +93,9 @@ class BrowserHostSettings(BaseSettings):
     # fixture site (a secret is typed only on https). Production refuses to boot with it set.
     BROWSER_HOST_TEST_CA_FILE: str | None = None
 
-    @field_validator("BROWSER_HOST_KEY", "TILION_LICENSE_KEY", mode="before")
+    @field_validator(
+        "BROWSER_HOST_KEY", "TILION_LICENSE_KEY", "BROWSER_HOST_EGRESS_PROXY", mode="before"
+    )
     @classmethod
     def _blank_key_is_unset(cls, v: str | None) -> str | None:
         # Compose spells an unset key ${BROWSER_HOST_KEY:-}, an empty string: that is no key.

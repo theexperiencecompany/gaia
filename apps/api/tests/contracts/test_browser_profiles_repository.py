@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import uuid
 
 from cryptography.fernet import Fernet
@@ -19,7 +20,7 @@ def repo(raw_collection) -> BrowserProfilesRepository:
 
 
 @pytest.fixture
-def encryption_key(monkeypatch) -> str:
+def encryption_key(monkeypatch) -> Iterator[str]:
     """Return a real Fernet key wired into settings, with the module's cached cipher reset."""
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", key, raising=False)

@@ -6,6 +6,7 @@ import re
 import pytest
 
 from app.agents.prompts import todo_prompts
+from app.agents.prompts.subagent_prompts import GMAIL_AGENT_SYSTEM_PROMPT
 from app.agents.prompts.todo_prompts import (
     GMAIL_THREAD_RUN_GUIDANCE,
     INBOX_DESK_DESCRIPTION,
@@ -335,7 +336,39 @@ def test_a_mail_pass_takes_the_same_steps_however_many_threads_it_keeps() -> Non
     assert "when it says truncated, read the threads it did not return in one more call" in (
         _mail_step("d")
     )
-    assert "Save every draft in one turn, as parallel calls" in _mail_step("e")
+    assert "as parallel calls in that one turn" in _mail_step("e")
+
+
+@pytest.mark.regression
+def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_work() -> None:
+    """Regression: a desk spent its pass on Standing-rule cross-checks and returned with no draft saved."""
+    drafting = _mail_step("e")
+    rules = _mail_step("f")
+
+    assert drafting.startswith(
+        "Save drafts as soon as threads are classified: the turn after each d) read"
+    )
+    assert (
+        "before reading anything the drafts do not need (a check the reply rule asks for "
+        "comes first) and before any work for f)"
+    ) in drafting
+    assert "never on when: e)'s drafts are saved first, and no Standing rule delays them" in rules
+    assert rules.index("e)'s drafts are saved first") < rules.index("Then carry out each one")
+
+
+@pytest.mark.regression
+def test_a_thread_left_undrafted_is_drafted_by_its_own_run_today() -> None:
+    """Regression: threads a desk pass never drafted sat undrafted as todos for good."""
+    assert (
+        f"Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State "
+        f"names no fact or file only the user has, is drafted first: {todo_prompts.REPLY_DRAFT_RULE}"
+    ) in _thread_guidance()
+    assert "(a draft call failed) is checked again in '30m'" in _thread_guidance()
+    assert '"draft failed: <the error>"' in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert (
+        f"'30m' for {NEEDS_REPLY_LABEL} with neither (no draft saved, or draft failed), so its "
+        "own run drafts it today"
+    ) in "\n".join(_step(THREAD_TODO_STEP))
 
 
 @pytest.mark.regression
@@ -369,7 +402,7 @@ def test_a_thread_todo_opens_with_its_draft_already_recorded() -> None:
     step = "\n".join(_step(THREAD_TODO_STEP))
 
     assert '"## Current State" holding the line\'s draft (its id, the date it was saved' in step
-    assert '"draft <draft id> saved <YYYY-MM-DD>: <what it says, a few words>"' in (
+    assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
         todo_prompts.INBOX_DESK_MAIL_TASK
     )
     assert "when it already shows a draft (a message whose labels include DRAFT)" in (
@@ -585,10 +618,31 @@ def test_one_email_is_told_by_who_what_and_where_never_the_briefings_counts() ->
     assert "Never the briefing's counts or sections, and never ids." in form
 
 
-def test_an_alert_says_what_the_saved_draft_says() -> None:
+@pytest.mark.regression
+def test_an_alert_names_the_saved_draft_by_its_gmail_subject_and_says_what_it_says() -> None:
+    """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
     assert (
-        'when a draft is saved, what it says in a few words, like "Draft: yes to Thursday 4pm'
+        "when a draft is saved, its exact Gmail subject, who it is to and what it says in a few "
+        'words, like: Draft "Re: Pitch deck" to priya@acme.com: yes to Thursday 4pm'
     ) in todo_prompts.INBOX_MAIL_ALERT_FORM
+
+
+@pytest.mark.regression
+def test_every_report_of_a_saved_draft_names_its_gmail_subject_and_recipient() -> None:
+    """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
+    naming = todo_prompts.SAVED_DRAFT_NAMING
+    task = todo_prompts.INBOX_DESK_MAIL_TASK
+
+    assert naming.startswith("by its exact Gmail subject in quotes and who it is to")
+    assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
+        task
+    )
+    assert 'each draft named "<its exact Gmail subject>" to <recipient>' in task
+    assert f"A line that names one saved draft names it {naming}." in "\n".join(
+        _step(BRIEFING_STEP)
+    )
+    assert f"name it {naming}" in GMAIL_AGENT_SYSTEM_PROMPT
+    assert "the date you saved it and its exact Gmail subject" in _thread_guidance()
 
 
 def test_where_is_said_only_when_it_tells_the_user_something() -> None:
@@ -857,9 +911,7 @@ def test_an_action_todo_is_due_on_its_deadline_or_today_and_gets_no_draft() -> N
         "otherwise today, waiting_on='event' (the thread watch wakes it) with "
         "scheduled_at=that due date as its backup check (tomorrow when it is today)"
     ) in step
-    assert _mail_step("e").startswith(
-        "Save every draft in one turn, as parallel calls. For each TO_REPLY thread:"
-    )
+    assert "For each TO_REPLY thread:" in _mail_step("e")
 
 
 def test_action_needed_is_the_users_move_not_a_block() -> None:

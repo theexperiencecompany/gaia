@@ -463,9 +463,9 @@ jobs:
           docker buildx imagetools create -t "$IMAGE:$APPS_TAG" -t "$IMAGE:$COMMIT_SHA" "$IMAGE:$APPS_TAG" "$IMAGE@$ARM64_DIGEST"
           docker buildx imagetools inspect "$IMAGE:$APPS_TAG"
 
-  # gaia-fortress on a dispatch (fortress-image.yml). ci.yml's build phase skips
-  # it and calls fortress-image.yml itself as a leaf, because trigger-build
-  # awaits this whole workflow and a slow Fortress build would hold the deploy.
+  # gaia-fortress on a dispatch (fortress-image.yml), awaited by deployment-plan.
+  # ci.yml's build phase skips it and calls fortress-image.yml itself, and its
+  # trigger-build needs that call.
   docker-api-fortress:
     needs: [docker-release]
     if: ${{ !cancelled() && inputs.phase != 'build' && needs.docker-release.outputs.apps_tag != '' }}
@@ -774,7 +774,7 @@ jobs:
     # Never in phase=build: that invocation runs BEFORE the quality gate, and
     # its GATE_RESULT would fall through to the legacy 'success' default —
     # planning there would deploy ungated code in parallel with the gate.
-    needs: [docker-release, docker-api-manifest, docker-grafana]
+    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana]
     if: always() && inputs.phase != 'build'
     runs-on: ubuntu-24.04
     outputs:

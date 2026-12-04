@@ -92,6 +92,37 @@ describe("evaluateAssertion — delivered", () => {
   });
 });
 
+describe("evaluateAssertion — cards", () => {
+  const events = transcript(
+    inbound("in1", "add it"),
+    { type: "card", title: "Add it", text: "Want me to add it?" },
+    send("m1", "Done."),
+  );
+
+  it("counts a card as a bubble the user was shown, in order", () => {
+    expect(
+      evaluateAssertion(events, {
+        bubbles: ["Want me to add it?", "Done."],
+        bubbleCount: 2,
+        contains: "Want me to add it?",
+      }),
+    ).toEqual([]);
+  });
+
+  it("counts only text replies in replyCount, whatever cards the tools posted", () => {
+    expect(evaluateAssertion(events, { replyCount: 1 })).toEqual([]);
+    expect(evaluateAssertion(events, { replyCount: 2 })).toEqual([
+      "expected 2 text reply bubble(s), got 1",
+    ]);
+  });
+
+  it("checks excluded text against a card too", () => {
+    expect(
+      evaluateAssertion(events, { excludes: ["Want me to"] }),
+    ).toHaveLength(1);
+  });
+});
+
 describe("evaluateAssertion — reactedTo", () => {
   const events = transcript(
     inbound("in1", "one"),

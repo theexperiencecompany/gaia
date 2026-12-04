@@ -35,7 +35,7 @@ from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DEFAULT_MAX_TOKENS,
-    EXECUTOR_RECURSION_LIMIT,
+    EXECUTOR_SEGMENT_STEPS,
 )
 from app.constants.log_tags import LogTag
 from app.constants.offload import OFFLOAD_MIN_MESSAGES
@@ -45,8 +45,8 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
     COMPACTION_THRESHOLD,
     MAX_OUTPUT_CHARS,
-    SUMMARIZATION_KEEP_TOKENS,
-    SUMMARIZATION_TRIGGER_FRACTION,
+    WORKER_CONTEXT_BUDGET_TOKENS,
+    WORKER_SUMMARIZATION_KEEP_TOKENS,
 )
 from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
@@ -79,7 +79,6 @@ class SubagentStackOptions:
     """SubagentMiddleware wiring; enabled=False leaves it out."""
 
     enabled: bool = False
-    llm: LanguageModelLike | None = None
     tools: list[BaseTool] | None = None
     registry: Mapping[str, BaseTool] | None = None
     excluded_tools: set[str] | None = None
@@ -91,16 +90,15 @@ class SubagentStackOptions:
 
 @dataclass(frozen=True)
 class ContextOptions:
-    """Summarization and compaction knobs.
+    """Summarization and compaction knobs; summarize / compact include the respective middleware.
 
-    summarize / compact include the respective middleware; summarization
-    is also skipped, with a warning, when the stack has no chat_llm.
+    The defaults are the worker tiers' context bound; comms passes its own.
     """
 
     summarize: bool = True
     compact: bool = True
-    summarization_trigger: ContextSize = ("fraction", SUMMARIZATION_TRIGGER_FRACTION)
-    summarization_keep: ContextSize = ("tokens", SUMMARIZATION_KEEP_TOKENS)
+    summarization_trigger: ContextSize = ("tokens", WORKER_CONTEXT_BUDGET_TOKENS)
+    summarization_keep: ContextSize = ("tokens", WORKER_SUMMARIZATION_KEEP_TOKENS)
     #: Where this agent can recover archive detail; None disables archiving.
     archive: ArchiveReader | None = "read_tool"
     summarization_excluded_tools: set[str] | None = None
@@ -113,9 +111,8 @@ class ContextOptions:
 class LoopGuardOptions:
     """LoopGuardMiddleware knobs; enabled=False leaves it out.
 
-    Whether it may block a call is decided per call from the run's
-    execution_mode (background runs only), never here: the executor graph is
-    a per-process singleton shared by interactive and background runs.
+    What it blocks is decided per call from the run's execution_mode, never
+    here: the executor graph is a per-process singleton shared by both run kinds.
     """
 
     enabled: bool = True
@@ -124,7 +121,7 @@ class LoopGuardOptions:
 def create_middleware_stack(
     *,
     agent_name: str = "agent",
-    chat_llm: LanguageModelLike | None = None,
+    chat_llm: LanguageModelLike,
     accounting: AccountingOptions = AccountingOptions(),
     subagent: SubagentStackOptions = SubagentStackOptions(),
     context: ContextOptions = ContextOptions(),
@@ -133,8 +130,8 @@ def create_middleware_stack(
     """Create the standard middleware stack for agents.
 
     agent_name carries accounting and log attribution; chat_llm is the
-    graph's own model for summarization and the compaction digest. When
-    None, summarization is skipped. Returns middleware in execution order.
+    graph's own model: it summarizes, digests compacted outputs, and runs
+    every child the spawner starts. Returns middleware in execution order.
     """
     middleware: AgentMiddlewareStack = []
 
@@ -165,7 +162,7 @@ def create_middleware_stack(
     if subagent.enabled:
         spawner = SubagentMiddleware(
             SubagentMiddlewareConfig(
-                llm=subagent.llm,
+                llm=chat_llm,
                 available_tools=subagent.tools,
                 tool_registry=subagent.registry,
                 excluded_tool_names=subagent.excluded_tools,
@@ -173,35 +170,33 @@ def create_middleware_stack(
                 tool_runtime_config=subagent.tool_runtime_config,
                 inherit_parent_tools=subagent.inherit_parent_tools,
                 spawn_middleware_factory=lambda space: create_subagent_middleware(
+                    # The child runs on the spawner's model, so it folds with it too.
+                    chat_llm=chat_llm,
                     # No enabled=True here: a spawned child must not spawn again,
                     # and SubagentStackOptions defaults to enabled=False.
-                    subagent=SubagentStackOptions(tool_space=space)
+                    subagent=SubagentStackOptions(tool_space=space),
                 ),
             )
         )
         middleware.append(spawner)
         log.debug(f"{LogTag.AGENT} SubagentMiddleware enabled with spawn_subagent tool")
 
-    # Summarization middleware (skipped without a chat LLM)
     if context.summarize:
-        if chat_llm is None:
-            log.warning(f"{LogTag.AGENT} No chat_llm provided; summarization middleware skipped.")
-        else:
-            summarization = WorkspaceArchivingSummarizationMiddleware(
-                # The configurable-alternatives wrapper is a Runnable, not a
-                # BaseChatModel; LangChain only ever calls .ainvoke/.profile on it.
-                model=cast("BaseChatModel", chat_llm),
-                trigger=context.summarization_trigger,
-                keep=context.summarization_keep,
-                archive=context.archive,
-                excluded_tools=context.summarization_excluded_tools,
-            )
-            middleware.append(summarization)
-            log.debug(
-                f"{LogTag.AGENT} Summarization middleware enabled",
-                summarization_trigger=context.summarization_trigger,
-                summarization_keep=context.summarization_keep,
-            )
+        summarization = WorkspaceArchivingSummarizationMiddleware(
+            # The configurable-alternatives wrapper is a Runnable, not a
+            # BaseChatModel; LangChain only ever calls .ainvoke/.profile on it.
+            model=cast("BaseChatModel", chat_llm),
+            trigger=context.summarization_trigger,
+            keep=context.summarization_keep,
+            archive=context.archive,
+            excluded_tools=context.summarization_excluded_tools,
+        )
+        middleware.append(summarization)
+        log.debug(
+            f"{LogTag.AGENT} Summarization middleware enabled",
+            summarization_trigger=context.summarization_trigger,
+            summarization_keep=context.summarization_keep,
+        )
 
     # Compaction middleware (always available, but respects enable flag). It also
     # binds query_json/grep when a tool output is offloaded.
@@ -212,13 +207,12 @@ def create_middleware_stack(
             context_window=DEFAULT_MAX_TOKENS,
             excluded_tools=context.compaction_excluded_tools,
             max_output_records=RECORD_LIMITED_TOOLS,
-            summary_llm=chat_llm,  # same model as the conversation; None keeps deterministic tiers
+            summary_llm=chat_llm,
         )
         middleware.append(compaction)
         log.debug(
             f"{LogTag.AGENT} Compaction middleware enabled",
             compaction_threshold=context.compaction_threshold,
-            llm_summary=chat_llm is not None,
         )
 
     # Inner to compaction, so the description is attached before compaction
@@ -227,7 +221,7 @@ def create_middleware_stack(
     log.debug(f"{LogTag.AGENT} Media description middleware enabled", agent_name=agent_name)
 
     # Added LAST so it sits innermost, observing the raw tool result before
-    # compaction/summarization transform it. Blocks only in background runs.
+    # compaction/summarization transform it.
     if loop_guard.enabled:
         middleware.append(LoopGuardMiddleware())
         log.debug(f"{LogTag.AGENT} Loop guard middleware enabled", agent_name=agent_name)
@@ -237,18 +231,18 @@ def create_middleware_stack(
 
 def create_executor_middleware(
     *,
-    chat_llm: LanguageModelLike | None = None,
+    chat_llm: LanguageModelLike,
     subagent: SubagentStackOptions | None = None,
 ) -> AgentMiddlewareStack:
     """Create middleware stack for the executor agent: SubagentMiddleware plus summarization/compaction.
 
-    The executor's SubagentMiddleware needs LLM and tool_registry set after
-    creation via set_llm()/set_tools() since they aren't available at factory time.
+    The executor's SubagentMiddleware needs its tool_registry set after
+    creation via set_tools(), since the registry isn't available at factory time.
     """
     stack = create_middleware_stack(
         agent_name="executor_agent",
         chat_llm=chat_llm,
-        accounting=AccountingOptions(recursion_limit=EXECUTOR_RECURSION_LIMIT),
+        accounting=AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
         context=ContextOptions(
@@ -268,7 +262,7 @@ def create_executor_middleware(
 
 
 def create_comms_middleware(
-    lookup_tools: frozenset[str], chat_llm: LanguageModelLike | None = None
+    lookup_tools: frozenset[str], chat_llm: LanguageModelLike
 ) -> AgentMiddlewareStack:
     """Create the middleware stack for the comms agent.
 
@@ -311,6 +305,7 @@ def create_comms_history_fold(
 
 def create_subagent_middleware(
     *,
+    chat_llm: LanguageModelLike,
     agent_name: str = "provider_subagent",
     subagent: SubagentStackOptions = SubagentStackOptions(),
 ) -> AgentMiddlewareStack:
@@ -327,12 +322,9 @@ def create_subagent_middleware(
     child_subagent: SubagentStackOptions = replace(subagent, enabled=False)
     return create_middleware_stack(
         agent_name=agent_name,
-        chat_llm=subagent.llm,
+        chat_llm=chat_llm,
         subagent=child_subagent,
         context=ContextOptions(
-            # Summarization and compaction stay on (the ContextOptions defaults):
-            # without summarization a subagent run grows unbounded, averaging 91k
-            # input tokens per call in production against 43k for comms/executor.
             compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL,
         ),
     )

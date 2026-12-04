@@ -437,11 +437,18 @@ class Launcher:
     def __init__(self, *engines: StubEngine) -> None:
         self._queue = list(engines)
         self.launched: list[StubEngine] = []
+        #: The egress proxy URL each launch was given, in order.
+        self.egress_proxies: list[str | None] = []
         self._changed = asyncio.Condition()
 
     async def __call__(
-        self, kind: BrowserEngine, chromium: ChromiumBinary | None, user_agent: str | None
+        self,
+        kind: BrowserEngine,
+        chromium: ChromiumBinary | None,
+        user_agent: str | None,
+        egress_proxy: str | None,
     ) -> tuple[Engine, str | None]:
+        self.egress_proxies.append(egress_proxy)
         stub = self._queue.pop(0)
         self.launched.append(stub)
         async with self._changed:

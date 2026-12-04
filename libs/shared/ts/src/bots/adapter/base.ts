@@ -40,6 +40,8 @@ import {
 } from "../../analytics";
 import type { ActiveBotConversation } from "../../api/generated";
 import { GaiaClient } from "../api";
+import { renderCardText } from "../cards/render-text";
+import type { Card } from "../cards/types";
 import { loadConfig } from "../config";
 import type { OutboundAttachment } from "../consumer/envelope";
 import { OutboundConsumer } from "../consumer/outbound-consumer";
@@ -62,11 +64,11 @@ import { BOT_OUTCOME, type BotOutcome, recordInbound } from "../metrics";
 import type {
   BotCommand,
   BotConfig,
+  CardTarget,
   ChatRequest,
   CommandContext,
   OutboundNotifications,
   PlatformName,
-  RichMessageTarget,
 } from "../types";
 import {
   BOT_FAILURE_REASON,
@@ -396,6 +398,22 @@ export abstract class BaseBotAdapter {
   ): Promise<void>;
 
   /**
+   * Sends one card to `destinationId`, addressed by `isChannel` like {@link deliverOutbound}.
+   * This default sends the card as text; a platform with a native card format overrides it.
+   */
+  protected async deliverOutboundCard(
+    destinationId: string,
+    card: Card,
+    isChannel: boolean,
+  ): Promise<void> {
+    await this.deliverOutbound(
+      destinationId,
+      renderForPlatform(renderCardText(card), this.platform),
+      isChannel,
+    );
+  }
+
+  /**
    * Delivers a file artifact to `destinationId`, addressed by `isChannel` like
    * {@link deliverOutbound}: fetches the bytes under this platform's size cap,
    * then hands them to the platform's {@link sendOutboundFile}. A browser run's
@@ -486,7 +504,7 @@ export abstract class BaseBotAdapter {
    */
   protected async dispatchCommand(
     name: string,
-    target: RichMessageTarget,
+    target: CardTarget,
     args: Record<string, string | number | boolean | undefined> = {},
     rawText?: string,
   ): Promise<void> {

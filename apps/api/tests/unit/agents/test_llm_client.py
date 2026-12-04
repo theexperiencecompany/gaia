@@ -2023,7 +2023,7 @@ class TestConstants:
     def test_the_openai_lane_builds_a_tool_capable_luna_client(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Chat completions rejects function tools at any reasoning effort but none."""
+        """Comms runs on Responses, where a preamble and the final answer arrive apart."""
         monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
         monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test")
         # langchain drops its own stream_usage default under a base-URL override
@@ -2038,6 +2038,7 @@ class TestConstants:
         assert chat.reasoning is None
         assert chat.model_name == OPENAI_AGENT_MODEL_NAME
         assert chat.reasoning_effort == COMMS_REASONING_EFFORT == "none"
+        assert chat.use_responses_api is True
         assert chat.max_tokens == OPENAI_MAX_OUTPUT_TOKENS
         assert chat.streaming is True
         assert chat.stream_usage is True
