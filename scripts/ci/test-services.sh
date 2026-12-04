@@ -123,6 +123,14 @@ LOCK_WAIT_SECS=600
 
 env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
 
+# `exec` holds its lane for the whole command: `prepare` wipes the lane's
+# namespaces, so a second run on the same lane would empty the first run's
+# databases mid-test. A mkdir lock (flock is absent on macOS) holding the owner's
+# pid; a dead owner's lock is taken over. Runs queue, they never share a lane.
+LANE_LOCK_WAIT_SECS="${GAIA_TEST_LANE_WAIT_SECS:-3600}"
+LANE_LOCK_POLL_SECS=1
+lane_lock_for() { echo "${RUNDIR}/gaia-test-services-lane-$1.lock"; }
+
 # A developer machine runs the dev stack's own services on the canonical ports
 # lane 0 would bind, so off CI the default lane is the last one.
 LOCAL_LANE=12
@@ -778,6 +786,22 @@ _down_perjob() {
 
 cmd_down() { cmd_reset "${1:-}"; }
 
+acquire_lane() {
+  local lock="$1" waited=0 owner
+  until mkdir "$lock" 2>/dev/null; do
+    owner="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+      rm -rf "$lock"
+      continue
+    fi
+    ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"
+    ((waited > 0)) || ci_warn "lane ${RUNNER_INDEX} is in use by another run (pid ${owner:-?}); waiting for it to finish"
+    sleep "$LANE_LOCK_POLL_SECS"
+    waited=$((waited + LANE_LOCK_POLL_SECS))
+  done
+  echo $$ >"$lock/pid"
+}
+
 cmd_exec() {
   [ "${1:-}" = "--" ] && shift
   if [ "$#" -eq 0 ]; then
@@ -785,6 +809,10 @@ cmd_exec() {
     exit 2
   fi
   cmd_up
+  local lane_lock
+  lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
+  acquire_lane "$lane_lock"
+  trap "rm -rf '${lane_lock}'" EXIT
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
@@ -793,7 +821,10 @@ cmd_exec() {
   source "$env_file"
   set +a
   export USE_REAL_SERVICES=1
-  exec "$@"
+  # Not `exec`: the shell stays to release the lane when the command ends.
+  local status=0
+  "$@" || status=$?
+  return "$status"
 }
 
 # ── janitor ───────────────────────────────────────────────────────────────

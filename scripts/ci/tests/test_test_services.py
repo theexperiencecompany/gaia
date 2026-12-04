@@ -450,6 +450,50 @@ def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
     assert run(tmp_path, "exec", "--", "bash", "-c", "exit 7").returncode == 7
 
 
+def _popen_exec(tmp_path: Path, command: str) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        ["bash", str(SCRIPT), "exec", "--", "bash", "-c", command],
+        env=make_env(tmp_path),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=CI.parent.parent,
+    )
+
+
+def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    started = tmp_path / "started"
+    first = _popen_exec(tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done")
+    for _ in range(100):
+        if started.exists():
+            break
+        time.sleep(0.1)
+    assert started.exists(), "first run never reached its command"
+    drops_before = docker_log(tmp_path).count("DROP DATABASE")
+    second = _popen_exec(tmp_path, "echo second-ran")
+    time.sleep(3)
+    assert second.poll() is None, "second run did not wait for the lane"
+    assert docker_log(tmp_path).count("DROP DATABASE") == drops_before, (
+        "second run wiped the lane mid-run"
+    )
+    release.touch()
+    out, err = second.communicate(timeout=60)
+    first.communicate(timeout=60)
+    assert second.returncode == 0, err
+    assert "second-ran" in out
+    assert "waiting for it to finish" in err
+
+
+def test_exec_takes_over_a_lane_whose_owner_died(tmp_path: Path) -> None:
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.mkdir()
+    (lock / "pid").write_text("999999")
+    proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
+    assert proc.returncode == 0, proc.stderr
+    assert not lock.exists()
+
+
 def test_exec_without_a_command_is_a_usage_error(tmp_path: Path) -> None:
     assert run(tmp_path, "exec").returncode == 2
 
