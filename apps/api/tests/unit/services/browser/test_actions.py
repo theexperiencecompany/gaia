@@ -289,6 +289,18 @@ async def test_what_a_step_read_is_said_collapsed_and_cut(shown: list[_Shown]) -
     assert detail.endswith("…")
 
 
+async def test_a_result_cut_inside_a_secret_keeps_no_prefix_of_it(shown: list[_Shown]) -> None:
+    """A2: the result was cut before it was masked, so the cut half of a secret stayed."""
+    driver = FakeDriver({1: _NAME})
+    driver.outcomes["click"] = ActionOutcome(error=None, content="x" * 595 + "hunter22 and on")
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
+    lines = await run_steps(
+        live_browser(driver, secrets=secrets), [Click(action=StepKind.CLICK, index=1)]
+    )
+    assert "hunt" not in lines[0]
+    assert lines[0].endswith("x…")
+
+
 async def test_a_result_of_exactly_the_cap_is_not_cut(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.outcomes["click"] = ActionOutcome(error=None, content="y" * 600)

@@ -605,12 +605,14 @@ async def _pause(
         # A page that cannot be read cannot be reopened as it was: the browser is gone.
         await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
         raise
+    # A process that reattached holds no secret values, so it cannot tell which field holds one.
+    blind = secrets.lacks_any(record.secret_names)
     paused = PausedBrowser(
         user_id=record.user_id,
         task=record.task,
         source=record.source,
         url=page.url,
-        fields=[_kept(field, secrets) for field in page.field_values],
+        fields=[_kept(field, secrets, blind) for field in page.field_values],
         guesses=record.guesses,
         secret_names=record.secret_names,
         user_step=record.user_step,
@@ -621,9 +623,9 @@ async def _pause(
         await take_paused(conversation_id)
 
 
-def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:
-    """Return a field as a pause keeps it: one holding a secret only as set, like a password."""
-    if secrets.redact(field.value) == field.value:
+def _kept(field: FieldValue, secrets: RunSecrets, blind: bool) -> FieldValue:
+    """Return a field as a pause keeps it: one that may hold a secret only as set, like a password."""
+    if not field.value or (not blind and secrets.redact(field.value) == field.value):
         return field
     return FieldValue(label=field.label, value=PASSWORD_SET)
 

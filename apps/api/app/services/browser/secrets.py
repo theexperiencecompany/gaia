@@ -125,13 +125,18 @@ class RunSecrets:
     def excerpt(self, text: str, cut: bool) -> str:
         """Mask text that was cut at its end: a value the cut split leaves no prefix behind."""
         if cut:
-            forms = {form for value in self._values.values() for form in _encodings(value)}
+            values = [*self._values.values(), *self._typed]
+            forms = {form for value in values for form in _encodings(value)}
             split = max(
                 (k for form in forms for k in range(len(form)) if text.endswith(form[:k])),
                 default=0,
             )
             text = text[: len(text) - split]
-        return self._mask(text)
+        return self.mask(text)
+
+    def lacks_any(self, names: Iterable[str]) -> bool:
+        """Whether names holds a secret whose value this process lacks, so it cannot mask that value."""
+        return not set(names) <= set(self._values)
 
     def learn(self, typed: str) -> None:
         """Treat a value the run typed into a password field as a secret for everything a person reads.

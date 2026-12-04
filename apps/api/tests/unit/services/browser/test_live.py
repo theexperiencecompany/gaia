@@ -743,7 +743,7 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
     host: _Host, renewer: _Renewals
 ) -> None:
     """A browser waiting on the user held its Chrome context for hours, then closed losing the form."""
-    browser = await _open()
+    browser = await _open({"pw": _SECRET})
     await update_record("c1", _waiting)
     host.drivers[0].page = replace(
         PAGE,
@@ -1035,7 +1035,9 @@ async def test_a_paused_browser_keeps_no_secret_typed_into_a_plain_field(
     host: _Host, renewer: _Renewals
 ) -> None:
     """B5: the pause kept a secret typed into a text field in Redis for a day."""
-    browser, _ = await open_browser(_OWNER, "https://shop.test/", _TASK, {"key": _API_KEY}, _free)
+    browser, _ = await open_browser(
+        _OWNER, "https://shop.test/", _TASK, {"key": _API_KEY, "pw": _SECRET}, _free
+    )
     await update_record("c1", _waiting)
     host.drivers[0].page = replace(
         PAGE,
@@ -1051,6 +1053,32 @@ async def test_a_paused_browser_keeps_no_secret_typed_into_a_plain_field(
     assert paused.fields == [
         FieldValue(label="API key", value=PASSWORD_SET),
         FieldValue(label="Full name", value="Ada"),
+    ]
+
+
+async def test_a_browser_reattached_without_its_secrets_pauses_with_every_value_withheld(
+    host: _Host, renewer: _Renewals
+) -> None:
+    """A1: a process that reattached held no secret values, so the pause kept a typed one in Redis."""
+    await open_browser(_OWNER, "https://shop.test/", _TASK, {"key": _API_KEY}, _free)
+    await update_record("c1", _waiting)
+    live._LIVE.clear()
+    reattached = await attached_browser(_OWNER)
+    assert reattached is not None and reattached.secrets.names == []
+    host.drivers[-1].page = replace(
+        PAGE,
+        field_values=(
+            FieldValue(label="API key", value="sk-live-9f3a"),
+            FieldValue(label="Note", value=""),
+        ),
+    )
+    renewer.expire_after = 1
+    await live._hold(reattached)
+    paused = await take_paused("c1")
+    assert paused is not None
+    assert paused.fields == [
+        FieldValue(label="API key", value=PASSWORD_SET),
+        FieldValue(label="Note", value=""),
     ]
 
 

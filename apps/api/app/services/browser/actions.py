@@ -51,6 +51,7 @@ from app.services.browser.jev.adapter import FormField, burst_line, fill_fields,
 from app.services.browser.jev.loop import BurstResult
 from app.services.browser.live import LiveBrowser
 from app.services.browser.run_rules import as_written, unreachable, users_site
+from app.services.browser.secrets import RunSecrets
 from app.services.browser.steps import (
     BrowserStep,
     Click,
@@ -90,11 +91,12 @@ async def _final_kind(
     return None
 
 
-def _shorten(text: str) -> str:
+def _shorten(text: str, secrets: RunSecrets) -> str:
+    """Return text collapsed, cut to the result cap and masked, a secret the cut split leaving no prefix."""
     collapsed = " ".join(text.split())
     if len(collapsed) <= _RESULT_MAX_CHARS:
-        return collapsed
-    return collapsed[: _RESULT_MAX_CHARS - 1] + "…"
+        return secrets.mask(collapsed)
+    return secrets.excerpt(collapsed[: _RESULT_MAX_CHARS - 1], cut=True) + "…"
 
 
 class _Unrunnable(Exception):
@@ -148,11 +150,11 @@ async def _run(browser: LiveBrowser, step: BrowserStep, element: PageElement | N
     described = caption([action], Tense.PAST)
     _note_password(browser, step, element)
     if outcome.error:
-        failure = browser.secrets.mask(_shorten(outcome.error))
+        failure = _shorten(outcome.error, browser.secrets)
         return _Performed(f"{described}: failed: {failure}", error=failure)
     moved = (await driver.url(), driver.focused_tab()) != before
     _note_guess(browser, step, label)
-    detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
+    detail = f": {_shorten(outcome.content, browser.secrets)}" if outcome.content else ""
     return _Performed(f"{described}{detail}", moved=moved, action=action)
 
 
