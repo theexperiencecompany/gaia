@@ -1,7 +1,7 @@
 """Unit tests for the stale bot-session repair: its verdicts, its plan and what --apply deletes.
 
 The three repositories it reads and writes are its seams; the same flow runs against real
-Mongo in tests/integration/real/test_retire_unlinked_bot_sessions_real.py.
+Postgres and Mongo in tests/integration/real/test_retire_unlinked_bot_sessions_real.py.
 """
 
 from __future__ import annotations

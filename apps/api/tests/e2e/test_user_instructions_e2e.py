@@ -57,7 +57,7 @@ class TestSavedInstructionsOnAStepTurn:
             json={"content": SKIP_APPROVALS, "base_revision": 0},
         )
         assert saved.status_code == 200, saved.text
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
         try:

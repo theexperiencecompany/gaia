@@ -36,7 +36,6 @@ def _make_db_user(
         email=email,
         name=name,
         last_active_at=last_active.replace(tzinfo=None),
-        is_active=True,
     )
 
 

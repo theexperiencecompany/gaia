@@ -147,7 +147,6 @@ def fake_llm_with_tool_calls() -> FakeMessagesListChatModel:
 def mock_mongodb():
     collections = [
         "conversations_collection",
-        "users_collection",
         "todos_collection",
         "integrations_collection",
         "user_integrations_collection",
@@ -163,8 +162,6 @@ def mock_mongodb():
         "subscriptions_collection",
         "plans_collection",
         "skills_collection",
-        "bot_sessions_collection",
-        "device_tokens_collection",
         "projects_collection",
         "workflow_executions_collection",
         "processed_webhooks_collection",

@@ -40,9 +40,13 @@ from app.models.conversation_models import ConversationDocument
 from app.services.conversation.mongo_log import MongoConversationLog
 from shared.py.wide_events import _spawned_tasks
 from tests.helpers import worker_mongo_db_name, worker_redis_url
+from tests.integration.real.db_fixtures import pg_engine, postgres_url
 from tests.real_services import mark_real_services
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
+
+# Imported to register the fixtures for this directory; `__all__` marks the re-export.
+__all__ = ["pg_engine", "postgres_url"]
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

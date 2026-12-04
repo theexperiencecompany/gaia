@@ -27,6 +27,8 @@ from sqlalchemy.pool import NullPool
 import app.db.postgresql as postgresql_module
 from tests.helpers import worker_mongo_db_name, worker_redis_url
 
+_migrated: set[str] = set()
+
 # ---------------------------------------------------------------------------
 # Session-scoped connections (one per test run)
 # ---------------------------------------------------------------------------
@@ -66,8 +68,10 @@ async def pg_engine(
     """
     url, connect_args = postgresql_module._adapt_url_for_asyncpg(postgres_url)
     engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
-    async with engine.begin() as connection:
-        await postgresql_module.bootstrap_schema(connection)
+    if postgres_url not in _migrated:
+        async with engine.begin() as connection:
+            await postgresql_module.bootstrap_schema(connection)
+        _migrated.add(postgres_url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine

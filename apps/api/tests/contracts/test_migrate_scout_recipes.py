@@ -1,4 +1,4 @@
-"""The scout recipes migration against real Mongo: every scout stored with its own watch moves onto a recipe."""
+"""The scout recipes migration against real Mongo and Postgres: every scout stored with its own watch moves onto a recipe."""
 
 from __future__ import annotations
 
@@ -9,10 +9,12 @@ from typing import Any
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.mongodb import indexes
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
+from app.db.repositories.users import user_repository
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import (
     ScoutCriteria,
@@ -21,6 +23,7 @@ from app.models.scout_models import (
     SignalFields,
     SignalSource,
 )
+from app.models.user_models import UserDocument
 from app.services.briefing.scouts.recipes import watch_of
 from scripts import migrate_scout_recipes as script
 from tests.contracts.conftest import fixture_sibling
@@ -50,29 +53,24 @@ _PERSONAL = _watch(team_id="team-7f3", first=50)
 
 @pytest.fixture
 async def recipes(
-    raw_collection: AsyncIOMotorCollection, monkeypatch: pytest.MonkeyPatch
+    raw_collection: AsyncIOMotorCollection, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncIOMotorCollection]:
-    """Wire the script and the app onto per-test scouts, scout_recipes and users, with their real indexes."""
+    """Wire the script and the app onto per-test scouts and scout_recipes, with their real indexes, and seed the two learners as users."""
     named = {
         "scouts": raw_collection,
         "scout_recipes": fixture_sibling(raw_collection, "scout_recipes"),
-        "users": fixture_sibling(raw_collection, "users"),
     }
     monkeypatch.setattr("app.db.repositories.base.get_async_collection", named.__getitem__)
     monkeypatch.setattr(indexes, "get_async_collection", named.__getitem__)
     monkeypatch.setattr(script, "scouts_collection", named["scouts"])
     monkeypatch.setattr(script, "recipes_collection", named["scout_recipes"])
-    monkeypatch.setattr(script, "users_collection", named["users"])
     await indexes.create_scout_indexes()
-    await named["users"].insert_many(
-        [
-            {"_id": ObjectId(ADA), "email": "ada@example.com", "name": "Ada"},
-            {"_id": ObjectId(BOB), "email": "bob@example.com", "name": "Bob"},
-        ]
-    )
+    await user_repository.create(UserDocument(id=ADA, email="ada@example.com", name="Ada"))
+    await user_repository.create(UserDocument(id=BOB, email="bob@example.com", name="Bob"))
     yield named["scout_recipes"]
     await named["scout_recipes"].drop()
-    await named["users"].drop()
+    await user_repository.delete(ADA)
+    await user_repository.delete(BOB)
 
 
 async def _seed(

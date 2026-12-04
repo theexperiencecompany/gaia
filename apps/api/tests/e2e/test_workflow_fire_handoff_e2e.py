@@ -15,15 +15,20 @@ from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.conversation_log_models import Reply
 from app.models.scheduler_models import ScheduledTaskStatus
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import (
+    AuthenticatedUser,
+    BioStatus,
+    OnboardingPhase,
+    OnboardingPreferences,
+)
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
@@ -61,8 +66,11 @@ async def workflow(
     owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
 ) -> AsyncIterator[WorkflowDocument]:
     """Yield a scheduled workflow of an onboarded owner, idle and due."""
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(owner.user_id)}, {"$set": {"onboarding.completed": True}}
+    await user_repository.complete_onboarding(
+        owner.user_id,
+        phase=OnboardingPhase.COMPLETED,
+        bio_status=BioStatus.COMPLETED,
+        preferences=OnboardingPreferences(),
     )
     created = await workflow_repository.create(
         WorkflowDocument(

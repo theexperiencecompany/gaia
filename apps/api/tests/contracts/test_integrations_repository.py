@@ -7,6 +7,7 @@ from unittest.mock import patch
 import uuid
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.mongodb.indexes import (
     CUSTOM_SERVER_URL_DEDUP_KEYS,
@@ -14,13 +15,15 @@ from app.db.mongodb.indexes import (
 )
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import IntegrationsRepository
+from app.db.repositories.users import user_repository
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.models.mcp_config import MCPConfig
+from app.models.user_models import UserDocument
 from app.services.integrations.integration_resolver import IntegrationResolver
 
 
 @pytest.fixture
-def repo(raw_collection) -> IntegrationsRepository:
+def repo(raw_collection, pg_engine: AsyncEngine) -> IntegrationsRepository:
     return IntegrationsRepository()
 
 
@@ -322,8 +325,32 @@ class TestIntegrationsRepository:
         assert got is not None
         assert got.integration_id == iid
         assert got.slug == slug
-        assert got.creator is None  # no matching user in the fixture DB
+        assert got.creator is None  # created_by names no user
         assert await repo.get_public_by_slug(f"absent-{uuid.uuid4().hex}") is None
+
+    async def test_a_published_integration_carries_its_creators_name_and_picture(self, repo):
+        creator = await user_repository.create(
+            UserDocument(
+                email=f"{uuid.uuid4().hex}@example.com",
+                name="Ada Lovelace",
+                picture="https://example.com/ada.png",
+            )
+        )
+        iid = f"hydrated-{uuid.uuid4().hex}"
+        slug = f"hydrated-{uuid.uuid4().hex}"
+        await repo.create(
+            _integration(iid, "Hydrated", is_public=True, slug=slug, created_by=creator.id)
+        )
+
+        got = await repo.get_public_by_slug(slug)
+
+        assert got is not None
+        assert got.creator is not None
+        assert (got.creator.name, got.creator.picture) == (
+            "Ada Lovelace",
+            "https://example.com/ada.png",
+        )
+        await user_repository.delete(creator.id)
 
     async def test_get_public_by_id_prefix(self, repo):
         iid = f"AbCdEf-{uuid.uuid4().hex}"

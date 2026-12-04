@@ -16,13 +16,11 @@ import pytest
 
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
-from app.constants.user_activity import ActivityStatus
 from app.db.mongodb import indexes
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.hil import ToolReadOnlyVerdictRepository
 from app.db.repositories.todos import TodosRepository
-from app.db.repositories.users import UserRepository
 from app.models.conversation_log_models import EntryKind
 from app.models.todo_models import ExternalRefSource
 from tests.contracts.conftest import QueryPlans, fixture_sibling
@@ -146,24 +144,6 @@ async def test_bot_replies_read_only_the_users_messages_since_the_cutoff(
     )
 
     assert any("IXSCAN { user_id: 1, kind: 1, at: 1 }" in plan for plan in plans), plans
-    assert not any("COLLSCAN" in plan for plan in plans), plans
-
-
-async def test_users_by_activity_status_never_scan_the_collection(
-    raw_collection, query_plans: QueryPlans
-) -> None:
-    await indexes.create_user_indexes()
-    await raw_collection.insert_many(
-        [
-            {"email": f"u{i}@example.com", "created_at": _NOW, "last_active_at": _NOW}
-            for i in range(_NOISE)
-        ]
-        + [{"email": "never@example.com", "created_at": _NOW - timedelta(days=400)}]
-    )
-
-    plans = await query_plans(UserRepository().find_activity_rows(ActivityStatus.DORMANT))
-
-    assert plans
     assert not any("COLLSCAN" in plan for plan in plans), plans
 
 

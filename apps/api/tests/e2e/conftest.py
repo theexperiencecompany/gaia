@@ -27,6 +27,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.graph_builder import build_graph as build_graph_module
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
@@ -38,10 +39,11 @@ from app.constants.memory import ReconcileOutcome
 from app.core.lazy_loader import providers
 from app.core.websocket_manager import websocket_manager
 from app.db.mongodb import indexes
+from app.db.repositories.users import user_repository
 from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
 from app.models.memory_models import MemoryEntry
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -67,6 +69,7 @@ from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
     mongo_db,
     mongodb_url,
+    pg_engine,
     postgres_url,
     real_redis,
     redis_url,
@@ -79,6 +82,7 @@ __all__ = [
     "hil_approvals_collection",
     "mongo_db",
     "mongodb_url",
+    "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
@@ -259,28 +263,28 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[AuthenticatedUser]:
-    """Yield the HTTP client's user as a just-signed-up Mongo user with nothing left from a previous run."""
+async def owner(
+    mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine
+) -> AsyncIterator[AuthenticatedUser]:
+    """Yield the HTTP client's user as a just-signed-up user with nothing left from a previous run."""
     user_id = FAKE_USER.user_id
     for collection in OWNED_COLLECTIONS:
         await mongo_db[collection].delete_many({"user_id": user_id})
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(user_id)},
-        {
-            "$set": {
-                "email": FAKE_USER.email,
-                "name": FAKE_USER.name,
-                "timezone": "UTC",
-                # Signup writes it; without it the owner reads as dormant and every fire pauses.
-                "created_at": datetime.now(UTC),
-            },
-            "$unset": {"hil_preferences": ""},
-        },
-        upsert=True,
+    await user_repository.delete(user_id)
+    await user_repository.create(
+        UserDocument(
+            id=user_id,
+            email=FAKE_USER.email,
+            name=FAKE_USER.name,
+            timezone="UTC",
+            # Signup writes it; without it the owner reads as dormant and every fire pauses.
+            created_at=datetime.now(UTC),
+        )
     )
     yield FAKE_USER
     for collection in OWNED_COLLECTIONS:
         await mongo_db[collection].delete_many({"user_id": user_id})
+    await user_repository.delete(user_id)
 
 
 @pytest.fixture

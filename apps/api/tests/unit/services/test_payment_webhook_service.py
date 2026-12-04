@@ -388,7 +388,7 @@ class TestProcessWebhookLogFields:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
@@ -432,7 +432,7 @@ class TestProcessWebhookLogFields:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
@@ -447,7 +447,7 @@ class TestProcessWebhookLogFields:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         payload = {key: value for key, value in PAYMENT_DATA_PAYLOAD.items() if key != "metadata"}
@@ -472,7 +472,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
@@ -487,7 +487,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
@@ -511,7 +511,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """ZAR summed as dollars read ~3x real revenue; the USD settlement is comparable."""
@@ -540,7 +540,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """Regression: two INR discount-code charges reached PostHog with a null amount."""
@@ -564,7 +564,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """Regression: a renewal with these fields null was abandoned and its payment event lost."""
@@ -599,7 +599,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         log.reset()
@@ -622,7 +622,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """The metadata user id is the PostHog distinct id — no user lookup."""
@@ -638,7 +638,7 @@ class TestHandlePaymentSucceeded:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         payload = {**PAYMENT_DATA_PAYLOAD, "metadata": {}}
@@ -670,7 +670,7 @@ class TestHandlePaymentFailed:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.failed", PAYMENT_DATA_PAYLOAD)
@@ -684,7 +684,7 @@ class TestHandlePaymentFailed:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         event_data = _make_webhook_event("payment.failed", PAYMENT_DATA_PAYLOAD)
@@ -741,7 +741,7 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
     ):
@@ -758,7 +758,7 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
     ):
@@ -782,20 +782,20 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
     ):
         """When metadata has no user_id, looks up user by customer email."""
         payload = {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {}}
         event_data = _make_webhook_event("subscription.active", payload)
-        _set_user(mock_webhook_users_collection, SAMPLE_USER_DOC)
+        _set_user(mock_webhook_user_repository, SAMPLE_USER_DOC)
 
         result = await webhook_service.process_webhook(event_data, "wh_sub_003")
 
         assert result.status == "processed"
         # No user_id in metadata → user is looked up by email through the repo.
-        mock_webhook_users_collection.get_by_email.assert_awaited_with(FAKE_EMAIL)
+        mock_webhook_user_repository.get_by_email.assert_awaited_with(FAKE_EMAIL)
         # The row keeps Dodo's metadata verbatim, with no null user_id invented for it.
         [stored] = mock_webhook_subscription_repository.create.await_args.args
         assert stored.metadata == {}
@@ -805,13 +805,13 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_track_subscription,
     ):
         """A subscription nobody owns cannot be activated by a retry either."""
         payload = {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {}}
         event_data = _make_webhook_event("subscription.active", payload)
-        _set_user(mock_webhook_users_collection, None)
+        _set_user(mock_webhook_user_repository, None)
 
         result = await webhook_service.process_webhook(event_data, "wh_sub_004")
 
@@ -823,13 +823,13 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
     ):
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
         # For welcome email, _send_welcome_email does a separate find_one
-        _set_user(mock_webhook_users_collection, SAMPLE_USER_DOC)
+        _set_user(mock_webhook_user_repository, SAMPLE_USER_DOC)
 
         await webhook_service.process_webhook(event_data, "wh_sub_005")
 
@@ -840,7 +840,7 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
     ):
@@ -858,7 +858,7 @@ class TestHandleSubscriptionActive:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_track_subscription,
     ):
         """If the repository create fails, the webhook returns a failed result."""
@@ -875,7 +875,7 @@ class TestHandleSubscriptionActive:
     @pytest.mark.usefixtures(
         "mock_processed_webhook_repository",
         "mock_webhook_subscription_repository",
-        "mock_webhook_users_collection",
+        "mock_webhook_user_repository",
         "mock_webhook_send_email",
         "mock_track_subscription",
     )
@@ -1537,7 +1537,7 @@ class TestProcessWebhookCustomerIdExtraction:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """customer_id is extracted from data.customer.customer_id."""
@@ -1550,7 +1550,7 @@ class TestProcessWebhookCustomerIdExtraction:
         self,
         webhook_service,
         mock_processed_webhook_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_payment_capture,
     ):
         """Falls back to data.customer_id when customer is not a dict."""
@@ -1641,10 +1641,10 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
-        mock_webhook_users_collection.get_by_email = AsyncMock(return_value=None)
+        mock_webhook_user_repository.get_by_email = AsyncMock(return_value=None)
         payload = {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {}}
         event_data = _make_webhook_event("subscription.active", payload)
 

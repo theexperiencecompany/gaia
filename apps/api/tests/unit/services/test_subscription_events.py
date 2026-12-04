@@ -289,7 +289,7 @@ class TestActivationCreatesTheRow:
     async def test_writes_every_dodo_field_onto_the_new_row(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -321,7 +321,7 @@ class TestActivationCreatesTheRow:
     async def test_captures_the_priced_pro_plan_in_dollars_once_and_welcomes_the_user(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -351,7 +351,7 @@ class TestActivationCreatesTheRow:
     async def test_a_first_subscription_resumes_the_reminders_the_paywall_paused(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -364,7 +364,7 @@ class TestActivationCreatesTheRow:
 
     async def test_a_new_subscriber_has_the_inbox_desk_queued(
         self,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -377,7 +377,7 @@ class TestActivationCreatesTheRow:
     async def test_a_fully_discounted_subscription_reports_zero_not_nothing(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -392,7 +392,7 @@ class TestActivationCreatesTheRow:
     async def test_a_localised_subscription_reports_its_own_currency(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
@@ -408,14 +408,14 @@ class TestActivationCreatesTheRow:
     async def test_falls_back_to_the_customer_email_to_find_the_owner(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
         result = await _apply(SubscriptionEventKind.ACTIVATED, metadata={"campaign": "spring"})
 
-        mock_webhook_users_collection.get_by_email.assert_awaited_once_with(FAKE_EMAIL)
+        mock_webhook_user_repository.get_by_email.assert_awaited_once_with(FAKE_EMAIL)
         assert result.user_id == FAKE_USER_ID
         # Stored as Dodo sent it: no user_id key it never carried.
         created = mock_webhook_subscription_repository.create.await_args.args[0]
@@ -424,10 +424,10 @@ class TestActivationCreatesTheRow:
     async def test_a_subscription_belonging_to_nobody_is_not_written(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_track_subscription,
     ) -> None:
-        mock_webhook_users_collection.get_by_email = AsyncMock(return_value=None)
+        mock_webhook_user_repository.get_by_email = AsyncMock(return_value=None)
 
         async with captured_wide_event() as wide:
             result = await _apply(SubscriptionEventKind.ACTIVATED, metadata={})
@@ -854,12 +854,12 @@ class TestAFailedWorkflowSyncIsOwedToTheWorker:
         )
 
     async def test_the_welcome_mail_names_who_was_mailed_not_where(
-        self, mock_webhook_users_collection, mock_webhook_send_email
+        self, mock_webhook_user_repository, mock_webhook_send_email
     ) -> None:
         with patch(f"{EVENTS_MODULE}.log") as mock_log:
             await send_welcome_email_safely(FAKE_USER_ID)
 
-        mock_webhook_users_collection.get.assert_awaited_once_with(FAKE_USER_ID)
+        mock_webhook_user_repository.get.assert_awaited_once_with(FAKE_USER_ID)
         mock_webhook_send_email.assert_awaited_once_with(
             user_name="Alice", user_email=FAKE_EMAIL, user_id=FAKE_USER_ID
         )
@@ -868,9 +868,9 @@ class TestAFailedWorkflowSyncIsOwedToTheWorker:
         mock_log.info.assert_called_once_with("[PAYMENT] Welcome email sent", user_id=FAKE_USER_ID)
 
     async def test_a_user_without_an_email_is_never_mailed(
-        self, mock_webhook_users_collection, mock_webhook_send_email
+        self, mock_webhook_user_repository, mock_webhook_send_email
     ) -> None:
-        mock_webhook_users_collection.get = AsyncMock(
+        mock_webhook_user_repository.get = AsyncMock(
             return_value=MagicMock(first_name="Alice", email=None)
         )
 
@@ -879,9 +879,9 @@ class TestAFailedWorkflowSyncIsOwedToTheWorker:
         mock_webhook_send_email.assert_not_awaited()
 
     async def test_a_user_with_no_first_name_is_greeted_generically(
-        self, mock_webhook_users_collection, mock_webhook_send_email
+        self, mock_webhook_user_repository, mock_webhook_send_email
     ) -> None:
-        mock_webhook_users_collection.get = AsyncMock(
+        mock_webhook_user_repository.get = AsyncMock(
             return_value=MagicMock(first_name=None, email="a@example.com")
         )
 
@@ -890,7 +890,7 @@ class TestAFailedWorkflowSyncIsOwedToTheWorker:
         assert mock_webhook_send_email.await_args.kwargs["user_name"] == "User"
 
     async def test_a_mail_failure_is_swallowed_and_logged(
-        self, mock_webhook_users_collection, mock_webhook_send_email
+        self, mock_webhook_user_repository, mock_webhook_send_email
     ) -> None:
         mock_webhook_send_email.side_effect = RuntimeError("SMTP down")
 
@@ -908,25 +908,25 @@ class TestAFailedWorkflowSyncIsOwedToTheWorker:
 @pytest.mark.unit
 class TestResolveSubscriptionOwner:
     async def test_metadata_user_id_wins_without_touching_the_user_repository(
-        self, mock_webhook_users_collection
+        self, mock_webhook_user_repository
     ) -> None:
         owner = await resolve_subscription_owner(_sub_data())
 
         assert owner == FAKE_USER_ID
-        mock_webhook_users_collection.get_by_email.assert_not_awaited()
+        mock_webhook_user_repository.get_by_email.assert_not_awaited()
 
     async def test_an_empty_stamped_owner_falls_back_to_the_customer_email(
-        self, mock_webhook_users_collection
+        self, mock_webhook_user_repository
     ) -> None:
         owner = await resolve_subscription_owner(_sub_data(metadata={"user_id": ""}))
 
         assert owner == FAKE_USER_ID
-        mock_webhook_users_collection.get_by_email.assert_awaited_once()
+        mock_webhook_user_repository.get_by_email.assert_awaited_once()
 
     async def test_an_unknown_customer_email_belongs_to_nobody(
-        self, mock_webhook_users_collection
+        self, mock_webhook_user_repository
     ) -> None:
-        mock_webhook_users_collection.get_by_email = AsyncMock(return_value=None)
+        mock_webhook_user_repository.get_by_email = AsyncMock(return_value=None)
 
         assert await resolve_subscription_owner(_sub_data(metadata={})) is None
 
@@ -1226,7 +1226,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
     async def test_a_zero_amount_discount_code_subscriber_is_subscribed(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_users_collection,
+        mock_webhook_user_repository,
         mock_webhook_send_email,
         posthog_client,
     ) -> None:

@@ -4,11 +4,11 @@ The script decides which of two forked sessions survives before it writes
 anything, so the selection is pure and pinned here. The write path is asserted
 against a fake repository — the seam the script actually talks to. What it must
 never do is leave a :dm row behind or drop the newer conversation. The
-repository's own filters and update documents are proven a tier down, in
-tests/unit/db/repositories/test_bot_sessions.py and against real Mongo in
-tests/contracts/test_bot_sessions_repository.py.
+repository's own statements are proven a tier down, in
+tests/contracts/postgres/test_bot_sessions_repository.py.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -30,16 +30,23 @@ LEGACY_KEY = f"telegram:{TELEGRAM_USER}:dm"
 CANONICAL_KEY = f"telegram:{TELEGRAM_USER}:{TELEGRAM_USER}"
 
 
+def _stamp(iso: str | None) -> datetime | None:
+    return None if iso is None else datetime.fromisoformat(iso)
+
+
 def _session(
-    session_key: str, conversation_id: str, updated_at: str | None = None, **extra: Any
+    session_key: str,
+    conversation_id: str,
+    updated_at: str | None = None,
+    created_at: str | None = None,
 ) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=session_key,
         conversation_id=conversation_id,
         platform="telegram",
         platform_user_id=TELEGRAM_USER,
-        updated_at=updated_at,
-        **extra,
+        updated_at=_stamp(updated_at),
+        created_at=_stamp(created_at),
     )
 
 
@@ -167,7 +174,7 @@ class TestPlanMerge:
 class TestLastUsed:
     def test_created_at_stands_in_when_the_row_was_never_updated(self) -> None:
         session = _session(LEGACY_KEY, "conv", created_at="2026-08-16T09:23:00+00:00")
-        assert last_used(session) == "2026-08-16T09:23:00+00:00"
+        assert last_used(session) == datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
 
     def test_updated_at_wins_over_created_at(self) -> None:
         session = _session(
@@ -176,13 +183,13 @@ class TestLastUsed:
             updated_at="2026-08-16T09:23:00+00:00",
             created_at="2026-01-01T00:00:00+00:00",
         )
-        assert last_used(session) == "2026-08-16T09:23:00+00:00"
+        assert last_used(session) == datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
 
     def test_an_unstamped_row_sorts_oldest(self) -> None:
         unstamped = _session(LEGACY_KEY, "conv")
         stamped = _session(LEGACY_KEY, "conv", created_at="2026-01-01T00:00:00+00:00")
 
-        assert last_used(unstamped) == ""
+        assert last_used(unstamped) == datetime.min.replace(tzinfo=UTC)
         assert last_used(unstamped) < last_used(stamped)
 
 

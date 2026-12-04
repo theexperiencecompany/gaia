@@ -86,7 +86,7 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         client: AsyncClient,
     ) -> None:
         """Regression: a chat turn on the step carried no run identity, so the gate let every call through."""
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
         async with open_stack(executor=gated_run([]), comms=_comms()):
@@ -110,7 +110,7 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
         async with open_stack(executor=gated_run([redeem(), DRAWN]), comms=_comms()):
@@ -141,7 +141,7 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
         executor = gated_run([SKIPPED])
 
