@@ -185,3 +185,22 @@ def test_a_secret_map_that_does_not_parse_does_not_hide_the_one_after_it() -> No
 
     assert PASSWORD not in str(shown)
     assert shown["broken"] == "[hidden]"
+
+
+@pytest.mark.unit
+def test_a_secret_in_any_step_field_is_masked_without_a_typing_step() -> None:
+    """A3: a step list with no type step went unmasked, and a url or option never was."""
+    args: dict[str, object] = {
+        "secrets": {"pw": {"value": PASSWORD, "site": "github.com"}},
+        "steps": [
+            {"action": "navigate", "url": f"https://github.com/login?p={PASSWORD}"},
+            {"action": "select", "index": 3, "option": PASSWORD},
+        ],
+    }
+
+    shown = shown_tool_args(BrowserTool.ACT, args)
+
+    assert PASSWORD not in str(shown)
+    navigate, select = cast(list[dict[str, object]], shown["steps"])
+    assert navigate["url"] == "https://github.com/login?p=<secret>pw</secret>"
+    assert select["option"] == "<secret>pw</secret>"
