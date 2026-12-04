@@ -10,11 +10,12 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 2. E2B           — kill the user's sandboxes
 3. Link content  — the bytes of every snapshot the user's shared links pinned,
                    and every brief's edition image
-4. MongoDB       — every collection with a matching ``user_id`` (+ GridFS,
-                   ``support_requests`` by email, ``bot_sessions`` by platform
-                   link, ``link_reports`` by reporter, ``users`` doc last)
-5. PostgreSQL    — memory graph, OAuth/MCP credentials, bridge devices, and the
-                   LangGraph checkpoint threads of the user's conversations
+4. MongoDB       — every collection not yet moved to Postgres with a matching
+                   ``user_id`` (``support_requests`` by email, ``link_reports``
+                   by reporter)
+5. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
+                   LangGraph checkpoint threads of the user's conversations, then
+                   the users row, whose deletion cascades to every row it owns
 6. ChromaDB      — every collection, ``where={"user_id": ...}``
 7. JuiceFS       — the user's workspace directory (propagates to R2)
 8. Redis         — keys containing the uid (rate limits, caches, budgets)
@@ -56,7 +57,6 @@ import chromadb
 from chromadb.api.types import GetResult
 from composio_client import Composio
 from e2b import AsyncSandbox
-import gridfs
 import psycopg
 from psycopg.rows import TupleRow
 from pydantic import BaseModel
@@ -67,7 +67,9 @@ import resend
 from workos import AsyncWorkOSClient
 
 from app.config.settings import settings
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME, object_id_filter
+from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
@@ -79,21 +81,6 @@ from app.utils.email_utils import canonical_email
 
 UID_RE = re.compile(r"^[0-9a-f]{24}$")
 JFS_USERS_ROOT = Path("/mnt/jfs/users")
-
-# Postgres tables owned per-user. Order matters only for readability: the
-# memory_* FKs cascade (see app/models/memory_db_models.py), but deleting
-# edges/entities before memories keeps the reported counts exact.
-PG_USER_TABLES = (
-    "memory_graph_edges",
-    "memory_entities",
-    "memory_episodes",
-    "memory_documents",
-    "memories",
-    "oauth_tokens",
-    "mcp_credentials",
-    "bridge_device_mcp_servers",
-    "bridge_devices",
-)
 
 MongoDatabase: TypeAlias = Database[dict[str, Any]]
 
@@ -122,30 +109,19 @@ def _mongo_inventory(db: MongoDatabase, uid: str, email: str) -> dict[str, int]:
         if name.startswith("fs."):
             continue
         n = db[name].count_documents({"user_id": uid})
-        if name == "users":
-            n += db.users.count_documents(object_id_filter(uid))
         if name == "support_requests":
             n = db[name].count_documents({"$or": [{"user_id": uid}, {"user_email": email}]})
         if name == "link_reports":
             n = db[name].count_documents({"$or": [{"user_id": uid}, {"reporter_key": uid}]})
         if n:
             counts[name] = n
-    gridfs_count = sum(1 for _ in gridfs.GridFSBucket(db).find({"metadata.user_id": uid}))
-    if gridfs_count:
-        counts["fs.files(gridfs)"] = gridfs_count
     return counts
 
 
-def _pg_inventory(conn: psycopg.Connection[TupleRow], uid: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    with conn.cursor() as cur:
-        for table in PG_USER_TABLES:
-            # table is one of PG_USER_TABLES above, a hardcoded tuple -- never
-            # user input, so there is no injection vector here.
-            cur.execute(f"SELECT count(*) FROM {table} WHERE user_id = %s", (uid,))  # noqa: S608 -- table is one of the hardcoded PG_USER_TABLES, never user input
-            row = cur.fetchone()
-            counts[table] = int(row[0]) if row else 0
-    return {k: v for k, v in counts.items() if v}
+async def _pg_inventory(uid: str) -> dict[str, int]:
+    """The Postgres rows deleting the users row removes, by table; empty tables omitted."""
+    counts = await user_repository.count_rows_deleted_with(uid)
+    return {table: n for table, n in counts.items() if n}
 
 
 def _chroma_inventory(client: chromadb.api.ClientAPI, uid: str) -> dict[str, int]:
@@ -238,7 +214,7 @@ async def _build_footprint(
     workos_users = (await workos.user_management.list_users(email=args.email)).data
 
     print("mongo:", mongo_counts or "none")
-    print("postgres:", _pg_inventory(pg, uid) or "none")
+    print("postgres:", await _pg_inventory(uid) or "none")
     print("chroma:", chroma_counts or "none")
     print(f"redis: {len(redis_keys)} keys")
     print(f"juicefs: {jfs_path} exists={jfs_path.exists()}")
@@ -307,56 +283,37 @@ async def _delete_link_content(d: _Footprint) -> None:
             _fail(f"link_content:edition:{key}", e)
 
 
-def _platform_session_filters(
-    platform_links: dict[str, PlatformLinkEntry],
-) -> list[dict[str, str]]:
-    """Match the bot sessions of each platform account the user has linked."""
-    return [
-        {"platform": platform, "platform_user_id": entry["platformUserId"]}
-        for platform, entry in platform_links.items()
-    ]
-
-
 def _delete_mongo_data(d: _Footprint) -> None:
-    """Delete Mongo collections and GridFS; users doc last so a partial failure leaves the account findable."""
+    """Delete the user's rows from every collection still in Mongo."""
     try:
-        bucket = gridfs.GridFSBucket(d.db)
-        for grid_file in bucket.find({"metadata.user_id": d.uid}):
-            bucket.delete(grid_file._id)
         for name in sorted(d.db.list_collection_names()):
-            if name == "users" or name.startswith("fs."):
-                continue
             n = d.db[name].delete_many({"user_id": d.uid}).deleted_count
             if name == "support_requests":
                 n += d.db[name].delete_many({"user_email": d.email}).deleted_count
             if name == "link_reports":
                 n += d.db[name].delete_many({"reporter_key": d.uid}).deleted_count
-            sessions = _platform_session_filters(d.platform_links)
-            if name == "bot_sessions" and sessions:
-                n += d.db[name].delete_many({"$or": sessions}).deleted_count
             if n:
                 _step("mongo", f"{name}: deleted {n}")
-        deleted = d.db.users.delete_one(object_id_filter(d.uid)).deleted_count
-        _step("mongo", f"users: deleted {deleted}")
     except Exception as e:
         _fail("mongo", e)
 
 
-def _delete_postgres_data(d: _Footprint) -> None:
-    """Delete per-user tables and the user's LangGraph checkpoint threads.
+async def _delete_postgres_data(d: _Footprint) -> None:
+    """Delete the linked accounts' bot sessions, the checkpoint threads, then the users row.
 
-    Matches conversation_id-based thread ids (base thread plus derived
-    executor/workflow threads that embed it) — same contract as
+    The users row goes last, so a partial failure leaves the account findable; its delete
+    cascades to every row it owns. Checkpoint threads match conversation_id-based thread ids
+    (the base thread plus derived executor/workflow threads that embed it), the contract of
     conversation_service._delete_checkpoint_threads.
     """
     try:
+        for platform, entry in d.platform_links.items():
+            n = await bot_session_repository.delete_for_platform_user(
+                platform=platform, platform_user_id=entry["platformUserId"]
+            )
+            if n:
+                _step("postgres", f"bot_sessions[{platform}]: deleted {n}")
         with d.pg.cursor() as cur:
-            for table in PG_USER_TABLES:
-                # table is one of PG_USER_TABLES above, a hardcoded tuple --
-                # never user input, so there is no injection vector here.
-                cur.execute(f"DELETE FROM {table} WHERE user_id = %s", (d.uid,))  # noqa: S608 -- table is one of the hardcoded PG_USER_TABLES, never user input
-                if cur.rowcount:
-                    _step("postgres", f"{table}: deleted {cur.rowcount}")
             for conversation_id in d.conversation_ids:
                 pattern = f"%{_like_escape(conversation_id)}%"
                 for table in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
@@ -369,6 +326,9 @@ def _delete_postgres_data(d: _Footprint) -> None:
                     if cur.rowcount:
                         _step("postgres", f"{table}[{conversation_id}]: deleted {cur.rowcount}")
         d.pg.commit()
+        cascaded = await _pg_inventory(d.uid)
+        deleted = await user_repository.delete(d.uid)
+        _step("postgres", f"users: deleted {int(deleted)}, cascading to {cascaded}")
     except Exception as e:
         d.pg.rollback()
         _fail("postgres", e)
@@ -425,7 +385,7 @@ async def _verify_removal(d: _Footprint) -> int:
     print("\n=== verification ===")
     remnants: dict[str, Any] = {
         "mongo": _mongo_inventory(d.db, d.uid, d.email),
-        "postgres": _pg_inventory(d.pg, d.uid),
+        "postgres": await _pg_inventory(d.uid),
         "chroma": _chroma_inventory(d.chroma, d.uid),
         "redis": _redis_user_keys(d.redis_client, d.uid),
         "juicefs": d.jfs_path.exists(),
@@ -481,7 +441,7 @@ async def _run(args: argparse.Namespace) -> int:
     await _revoke_external_access(d)
     await _delete_link_content(d)
     _delete_mongo_data(d)
-    _delete_postgres_data(d)
+    await _delete_postgres_data(d)
     _delete_local_stores(d)
     _remove_resend_contact(d)
     await _delete_workos_identity(d)
@@ -495,7 +455,7 @@ def main() -> None:
     parser.add_argument("--execute", action="store_true", help="Actually delete (default: dry-run)")
     parser.add_argument("--uid", help="Must match the uid the email resolves to now")
     parser.add_argument("--confirm-email", help="Must match <email> exactly")
-    sys.exit(asyncio.run(_run(parser.parse_args())))
+    sys.exit(asyncio.run(run_with_postgres(_run(parser.parse_args()))))
 
 
 if __name__ == "__main__":

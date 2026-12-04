@@ -9,22 +9,19 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
-from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
-from bson import ObjectId
 from chromadb.api import ClientAPI
 import pytest
 
 from app.config.settings import settings
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME, object_id_filter
+from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
 from app.scripts.delete_user_account import (
     JFS_USERS_ROOT,
-    PG_USER_TABLES,
     _build_footprint,
     _chroma_inventory,
     _delete_link_content,
@@ -35,7 +32,6 @@ from app.scripts.delete_user_account import (
     _failures,
     _Footprint,
     _mongo_inventory,
-    _pg_inventory,
     _remove_resend_contact,
     _revoke_external_access,
     _run,
@@ -138,45 +134,14 @@ class TestChromaInventory:
 
 
 @pytest.mark.unit
-class TestObjectIdFilter:
-    def test_builds_the_id_filter_from_the_hex_string(self) -> None:
-        """The id-codec lives in app/db (repository-boundaries lint) so this script never imports bson itself."""
-        assert object_id_filter(UID) == {"_id": ObjectId(UID)}
-
-
-@pytest.mark.unit
 class TestMongoInventory:
-    def test_users_are_counted_by_object_id_on_top_of_the_string_scan(self) -> None:
-        """The users row is keyed by ObjectId while every other collection keys user_id as a string."""
-        db = MagicMock()
-        db.list_collection_names.return_value = ["users"]
-        # Non-zero on BOTH sides so the += is observable: a mutant that
-        # overwrites instead of adding reports 1 rather than 3.
-        per_collection = {"users": MagicMock()}
-        db.__getitem__.side_effect = per_collection.__getitem__
-        per_collection["users"].count_documents.return_value = 2
-        db.users.count_documents.return_value = 1
-
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
-            bucket_cls.return_value.find.return_value = []
-            counts = _mongo_inventory(db, UID, "user@example.com")
-
-        assert counts == {"users": 3}
-        db.users.count_documents.assert_called_once_with({"_id": ObjectId(UID)})
-
     def test_full_inventory_shape(self) -> None:
-        """Covers fs.* via gridfs, plain collections by user_id, and support_requests by the $or over id and email."""
+        """Covers plain collections by user_id and support_requests by the $or over id and email."""
         email = "user@example.com"
         db = MagicMock()
-        db.list_collection_names.return_value = [
-            "todos",
-            "fs.chunks",
-            "support_requests",
-            "empty_one",
-        ]
+        db.list_collection_names.return_value = ["todos", "support_requests", "empty_one"]
         per_collection = {
             "todos": MagicMock(),
-            "fs.chunks": MagicMock(),
             "support_requests": MagicMock(),
             "empty_one": MagicMock(),
         }
@@ -185,16 +150,13 @@ class TestMongoInventory:
         per_collection["support_requests"].count_documents.return_value = 2
         per_collection["empty_one"].count_documents.return_value = 0
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
-            bucket_cls.return_value.find.return_value = [object()] * 4
-            counts = _mongo_inventory(db, UID, email)
+        counts = _mongo_inventory(db, UID, email)
 
-        assert counts == {"todos": 3, "support_requests": 2, "fs.files(gridfs)": 4}
+        assert counts == {"todos": 3, "support_requests": 2}
         per_collection["todos"].count_documents.assert_called_once_with({"user_id": UID})
         per_collection["support_requests"].count_documents.assert_called_with(
             {"$or": [{"user_id": UID}, {"user_email": email}]}
         )
-        per_collection["fs.chunks"].count_documents.assert_not_called()
 
     def test_link_reports_are_counted_by_the_user_and_by_what_they_reported(self) -> None:
         db = MagicMock()
@@ -203,49 +165,12 @@ class TestMongoInventory:
         reports.count_documents.side_effect = [0, 2]
         db.__getitem__.side_effect = {"link_reports": reports}.__getitem__
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
-            bucket_cls.return_value.find.return_value = []
-            counts = _mongo_inventory(db, UID, "user@example.com")
+        counts = _mongo_inventory(db, UID, "user@example.com")
 
         assert counts == {"link_reports": 2}
         assert reports.count_documents.call_args_list[-1] == call(
             {"$or": [{"user_id": UID}, {"reporter_key": UID}]}
         )
-        bucket_cls.assert_called_once_with(db)
-        bucket_cls.return_value.find.assert_called_once_with({"metadata.user_id": UID})
-
-
-@pytest.mark.unit
-class TestPgInventory:
-    def test_counts_every_user_table_and_omits_the_empty_ones(self) -> None:
-        """Postgres is scanned by the fixed PG_USER_TABLES list, not a catalogue query."""
-        rows = iter([(3,)] + [(0,)] * (len(PG_USER_TABLES) - 1))
-        cursor = MagicMock()
-        cursor.fetchone.side_effect = lambda: next(rows)
-        conn = MagicMock()
-        conn.cursor.return_value.__enter__.return_value = cursor
-
-        counts = _pg_inventory(conn, UID)
-
-        assert counts == {PG_USER_TABLES[0]: 3}
-        assert cursor.execute.call_count == len(PG_USER_TABLES)
-
-    def test_every_query_is_scoped_to_this_user(self) -> None:
-        """An unscoped count would report, and the delete pass then act on, other people's rows."""
-        cursor = MagicMock()
-        cursor.fetchone.return_value = (1,)
-        conn = MagicMock()
-        conn.cursor.return_value.__enter__.return_value = cursor
-
-        _pg_inventory(conn, UID)
-
-        expected = [
-            f"SELECT count(*) FROM {table} WHERE user_id = %s"  # noqa: S608 -- expected literal mirrors the hardcoded PG_USER_TABLES query, no user input
-            for table in PG_USER_TABLES
-        ]
-        assert [c.args[0] for c in cursor.execute.call_args_list] == expected
-        for c in cursor.execute.call_args_list:
-            assert c.args[1] == (UID,)
 
 
 # ---------------------------------------------------------------------------
@@ -336,33 +261,16 @@ class TestRevokeExternalAccess:
 
 @pytest.mark.unit
 class TestDeleteMongoData:
-    def test_gridfs_collections_and_users_doc_are_all_deleted(self, capsys: Any) -> None:
+    def test_every_collection_is_swept_by_user_id(self, capsys: Any) -> None:
         d = _footprint()
-        files_col = MagicMock()
         todos = MagicMock()
         todos.delete_many.return_value.deleted_count = 3
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        chunks = MagicMock()
-        cols = {"fs.files": files_col, "fs.chunks": chunks, "todos": todos}
-        d.db.__getitem__.side_effect = cols.__getitem__
-        d.db.users = users
-        d.db.list_collection_names.return_value = ["todos", "users", "fs.files", "fs.chunks"]
+        d.db.__getitem__.side_effect = {"todos": todos}.__getitem__
+        d.db.list_collection_names.return_value = ["todos"]
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
-            bucket_cls.return_value.find.return_value = [SimpleNamespace(_id="file-1")]
-            _delete_mongo_data(d)
+        _delete_mongo_data(d)
 
-        # GridFS files are deleted through the bucket, one per stored file of this user.
-        bucket_cls.assert_called_once_with(d.db)
-        bucket_cls.return_value.find.assert_called_once_with({"metadata.user_id": UID})
-        bucket_cls.return_value.delete.assert_called_once_with("file-1")
-        # The plain-collection loop skips every fs.* collection...
-        files_col.delete_many.assert_not_called()
-        chunks.delete_many.assert_not_called()
         todos.delete_many.assert_called_once_with({"user_id": UID})
-        # ...and the users doc is removed by its ObjectId, last.
-        users.delete_one.assert_called_once_with(object_id_filter(UID))
         assert "[mongo] todos: deleted 3" in capsys.readouterr().out
 
     def test_support_requests_are_deleted_by_email_too(self, capsys: Any) -> None:
@@ -372,17 +280,10 @@ class TestDeleteMongoData:
             MagicMock(deleted_count=2),
             MagicMock(deleted_count=1),
         ]
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        empty_files = MagicMock()
-        empty_files.find.return_value = []
-        d.db.__getitem__.side_effect = lambda name: {"fs.files": empty_files}.get(
-            name, users if name == "users" else support
-        )
+        d.db.__getitem__.side_effect = lambda _name: support
         d.db.list_collection_names.return_value = ["support_requests"]
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
-            _delete_mongo_data(d)
+        _delete_mongo_data(d)
 
         first, second = support.delete_many.call_args_list
         assert first.args[0] == {"user_id": UID}
@@ -390,76 +291,14 @@ class TestDeleteMongoData:
         # Both counts fold into one reported step.
         assert "[mongo] support_requests: deleted 3" in capsys.readouterr().out
 
-    @pytest.mark.regression
-    def test_bot_sessions_also_delete_by_platform_ids(self, capsys: Any) -> None:
-        d = _footprint(
-            platform_links={
-                "telegram": _link("telegram", "tg-1"),
-                "whatsapp": _link("whatsapp", "wa-1"),
-            }
-        )
-        bots = MagicMock()
-        # Non-zero on BOTH sides so += is observable against = and -=.
-        bots.delete_many.side_effect = [
-            MagicMock(deleted_count=2),
-            MagicMock(deleted_count=4),
-        ]
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        empty_files = MagicMock()
-        empty_files.find.return_value = []
-        d.db.__getitem__.side_effect = lambda name: {"fs.files": empty_files}.get(
-            name, users if name == "users" else bots
-        )
-        d.db.list_collection_names.return_value = ["bot_sessions"]
-
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
-            _delete_mongo_data(d)
-
-        second = bots.delete_many.call_args_list[1]
-        # Scoped by platform too: the same id on two platforms is two accounts.
-        assert second.args[0] == {
-            "$or": [
-                {"platform": "telegram", "platform_user_id": "tg-1"},
-                {"platform": "whatsapp", "platform_user_id": "wa-1"},
-            ]
-        }
-        assert "[mongo] bot_sessions: deleted 6" in capsys.readouterr().out
-
-    def test_bot_sessions_without_platform_links_only_delete_by_user_id(self, capsys: Any) -> None:
-        d = _footprint(platform_links={})
-        bots = MagicMock()
-        bots.delete_many.side_effect = [MagicMock(deleted_count=0), MagicMock(deleted_count=7)]
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        empty_files = MagicMock()
-        empty_files.find.return_value = []
-        d.db.__getitem__.side_effect = lambda name: {"fs.files": empty_files}.get(
-            name, users if name == "users" else bots
-        )
-        d.db.list_collection_names.return_value = ["bot_sessions"]
-
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
-            _delete_mongo_data(d)
-
-        # No platform links -> only the user_id-scoped delete, never an $in sweep.
-        assert bots.delete_many.call_args_list == [call({"user_id": UID})]
-
     def test_zero_count_deletions_are_not_reported_as_steps(self, capsys: Any) -> None:
         d = _footprint()
         notes = MagicMock()
         notes.delete_many.return_value.deleted_count = 0
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        empty_files = MagicMock()
-        empty_files.find.return_value = []
-        d.db.__getitem__.side_effect = lambda name: {"fs.files": empty_files}.get(
-            name, users if name == "users" else notes
-        )
+        d.db.__getitem__.side_effect = lambda _name: notes
         d.db.list_collection_names.return_value = ["notes"]
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
-            _delete_mongo_data(d)
+        _delete_mongo_data(d)
 
         notes.delete_many.assert_called_once_with({"user_id": UID})
         out = capsys.readouterr().out
@@ -485,13 +324,10 @@ class TestDeleteNewStores:
             MagicMock(deleted_count=1),
             MagicMock(deleted_count=2),
         ]
-        users = MagicMock()
-        users.delete_one.return_value.deleted_count = 1
-        d.db.__getitem__.side_effect = lambda name: users if name == "users" else reports
+        d.db.__getitem__.side_effect = lambda _name: reports
         d.db.list_collection_names.return_value = ["link_reports"]
 
-        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
-            _delete_mongo_data(d)
+        _delete_mongo_data(d)
 
         assert [c.args[0] for c in reports.delete_many.call_args_list] == [
             {"user_id": UID},
@@ -556,58 +392,62 @@ class TestDeleteNewStores:
 
 
 class TestDeletePostgresData:
-    def test_user_tables_then_checkpoint_threads_are_deleted_and_committed(self) -> None:
+    """The checkpoint sweep; the cascade itself is proved on real Postgres (test_account_erasure)."""
+
+    @pytest.fixture(autouse=True)
+    def _repositories(self) -> Any:
+        with (
+            patch("app.scripts.delete_user_account.user_repository") as users,
+            patch("app.scripts.delete_user_account.bot_session_repository") as sessions,
+        ):
+            users.delete = AsyncMock(return_value=True)
+            users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
+            sessions.delete_for_platform_user = AsyncMock(return_value=0)
+            yield users
+
+    async def test_checkpoint_threads_are_swept_then_the_user_is_deleted(
+        self, _repositories: Any
+    ) -> None:
         d = _footprint(conversation_ids=["conv-1"])
         cur = MagicMock()
         cur.rowcount = 0
         d.pg.cursor.return_value.__enter__.return_value = cur
 
-        _delete_postgres_data(d)
+        await _delete_postgres_data(d)
 
         calls = cur.execute.call_args_list
-        # One DELETE per PG_USER_TABLES entry, each scoped to the uid...
-        for i, table in enumerate(PG_USER_TABLES):
-            assert calls[i].args == (
-                f"DELETE FROM {table} WHERE user_id = %s",  # noqa: S608 -- expected literal mirrors the hardcoded PG_USER_TABLES query, no user input
-                (d.uid,),
-            )
-        # ...then the three checkpoint tables swept by a LIKE pattern that
-        # matches derived threads embedding the conversation id.
-        checkpoint_calls = calls[len(PG_USER_TABLES) :]
-        assert [c.args[0].split("FROM ")[1].split(" ")[0] for c in checkpoint_calls] == [
+        assert [c.args[0].split("FROM ")[1].split(" ")[0] for c in calls] == [
             "checkpoint_writes",
             "checkpoint_blobs",
             "checkpoints",
         ]
-        for c in checkpoint_calls:
-            table = c.args[0].split("FROM ")[1].split(" ")[0]
-            assert (
-                c.args[0] == f"DELETE FROM {table} WHERE thread_id LIKE %s ESCAPE '\\'"  # noqa: S608 -- table comes from the asserted call itself, one of three literal checkpoint names
-            )
-            assert c.args[1] == ("%conv-1%",)
+        assert {c.args[1] for c in calls} == {("%conv-1%",)}
         d.pg.commit.assert_called_once()
+        _repositories.delete.assert_awaited_once_with(UID)
 
-    def test_the_like_pattern_escapes_wildcards_in_conversation_ids(self) -> None:
+    async def test_the_like_pattern_escapes_wildcards_in_conversation_ids(self) -> None:
         d = _footprint(conversation_ids=["a%b_c\\d"])
         cur = MagicMock()
         cur.rowcount = 0
         d.pg.cursor.return_value.__enter__.return_value = cur
 
-        _delete_postgres_data(d)
+        await _delete_postgres_data(d)
 
-        patterns = {c.args[1][0] for c in cur.execute.call_args_list[len(PG_USER_TABLES) :]}
+        patterns = {c.args[1][0] for c in cur.execute.call_args_list}
         # % _ and \\ are backslash-escaped so the id only ever matches itself.
         assert patterns == {"%a\\%b\\_c\\\\d%"}
 
-    def test_an_exception_rolls_back_and_is_recorded(self) -> None:
+    async def test_an_exception_rolls_back_keeps_the_user_and_is_recorded(
+        self, _repositories: Any
+    ) -> None:
         d = _footprint()
         d.pg.cursor.side_effect = RuntimeError("pg down")
 
-        _delete_postgres_data(d)
+        await _delete_postgres_data(d)
 
         d.pg.rollback.assert_called_once()
         d.pg.commit.assert_not_called()
-
+        _repositories.delete.assert_not_awaited()
         assert len(_failures) == 1
         assert _failures[0].startswith("postgres:")
 
@@ -793,21 +633,6 @@ class TestRunGuards:
 
 
 @pytest.mark.unit
-class TestDeletePostgresDataSteps:
-    def test_nonzero_rowcounts_are_reported_for_tables_and_checkpoints(self, capsys: Any) -> None:
-        d = _footprint(conversation_ids=["conv-7"])
-        cur = MagicMock()
-        cur.rowcount = 4
-        d.pg.cursor.return_value.__enter__.return_value = cur
-
-        _delete_postgres_data(d)
-
-        out = capsys.readouterr().out
-        assert "[postgres] memory_graph_edges: deleted 4" in out
-        assert "[postgres] checkpoints[conv-7]: deleted 4" in out
-
-
-@pytest.mark.unit
 class TestDeleteLocalStoresFailures:
     def test_a_juicefs_rmtree_failure_is_recorded_not_raised(self, tmp_path: Any) -> None:
         ws = tmp_path / "ws"
@@ -865,7 +690,11 @@ class TestVerifyRemoval:
                 "app.scripts.delete_user_account._mongo_inventory",
                 return_value=mongo or {},
             ) as mongo_inv,
-            patch("app.scripts.delete_user_account._pg_inventory", return_value=pg or {}) as pg_inv,
+            patch(
+                "app.scripts.delete_user_account._pg_inventory",
+                new_callable=AsyncMock,
+                return_value=pg or {},
+            ) as pg_inv,
             patch(
                 "app.scripts.delete_user_account._chroma_inventory",
                 return_value=chroma or {},
@@ -880,7 +709,7 @@ class TestVerifyRemoval:
         # The sweep re-inventories the SAME stores the footprint opened, scoped
         # to this user and email — a drifted argument would verify someone else.
         mongo_inv.assert_called_once_with(d.db, d.uid, d.email)
-        pg_inv.assert_called_once_with(d.pg, d.uid)
+        pg_inv.assert_awaited_once_with(d.uid)
         chroma_inv.assert_called_once_with(d.chroma, d.uid)
         redis_inv.assert_called_once_with(d.redis_client, d.uid)
         return rc
@@ -1005,7 +834,6 @@ async def _run_build_footprint(
     args = argparse.Namespace(email=RAW_EMAIL)
     conn = MagicMock()
     cur = MagicMock()
-    cur.fetchone.side_effect = [(0,)] * len(PG_USER_TABLES)
     conn.cursor.return_value.__enter__.return_value = cur
 
     composio = MagicMock()
@@ -1039,6 +867,7 @@ async def _run_build_footprint(
         ) as mock_mongo_inv,
         patch(
             "app.scripts.delete_user_account._pg_inventory",
+            new_callable=AsyncMock,
             return_value={"memories": 1} if pg_counts is None else pg_counts,
         ) as mock_pg_inv,
         patch(
@@ -1115,7 +944,7 @@ class TestBuildFootprint:
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
         mocks["mongo_inv"].assert_called_once_with(db, UID, "user@example.com")
-        mocks["pg_inv"].assert_called_once_with(mocks["conn"], UID)
+        mocks["pg_inv"].assert_awaited_once_with(UID)
         mocks["chroma_inv"].assert_called_once_with(mocks["chroma_cls"].return_value, UID)
         mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
         assert d.chroma_counts == {"vectors": 9}
@@ -1160,11 +989,8 @@ class TestBuildFootprint:
 
         assert "postgres: none" in capsys.readouterr().out.splitlines()
 
-    @pytest.mark.parametrize(
-        "links", [None, {}, {"telegram": "legacy-raw-id"}, {"slack": {"username": "no-id"}}]
-    )
-    async def test_only_links_with_an_id_reach_the_footprint(self, links: Any) -> None:
-        """A link the app itself cannot resolve to a platform account has no bot session to erase."""
+    @pytest.mark.parametrize("links", [None, {}])
+    async def test_a_user_with_no_links_has_no_bot_sessions_to_erase(self, links: Any) -> None:
         d, _ = await _run_build_footprint(MagicMock(), _user_doc(platform_links=links))
 
         assert d.platform_links == {}
@@ -1248,11 +1074,19 @@ class TestRunExecuteMode:
                 new_callable=AsyncMock,
                 return_value=footprint,
             ),
-            patch("app.scripts.delete_user_account.gridfs.GridFSBucket"),
             patch("app.scripts.delete_user_account.resend"),
+            patch(
+                "app.scripts.delete_user_account.user_repository.delete",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
             patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
             patch("app.scripts.delete_user_account._mongo_inventory", return_value={}),
-            patch("app.scripts.delete_user_account._pg_inventory", return_value={}),
+            patch(
+                "app.scripts.delete_user_account._pg_inventory",
+                new_callable=AsyncMock,
+                return_value={},
+            ),
             patch("app.scripts.delete_user_account._chroma_inventory", return_value={}),
             patch("app.scripts.delete_user_account._redis_user_keys", return_value=[]),
         ):
@@ -1288,7 +1122,7 @@ class TestRunExecuteMode:
         def mongo_phase(d: Any) -> None:
             order.append(("mongo", d))
 
-        def postgres_phase(d: Any) -> None:
+        async def postgres_phase(d: Any) -> None:
             order.append(("postgres", d))
 
         def local_phase(d: Any) -> None:

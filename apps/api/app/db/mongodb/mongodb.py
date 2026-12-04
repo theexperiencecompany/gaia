@@ -4,7 +4,6 @@ import os
 import sys
 from typing import Any, TypeAlias
 
-from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection, AsyncIOMotorDatabase
 import pymongo
 from pymongo.server_api import ServerApi
@@ -102,8 +101,3 @@ def init_mongodb() -> MongoDB:
     mongodb_instance.ping()
     log.info(f"{LogTag.MONGO} Successfully connected to MongoDB.")
     return mongodb_instance
-
-
-def object_id_filter(id_value: str) -> dict[str, ObjectId]:
-    """Build the _id filter for a 24-hex string id, so operational scripts never import bson."""
-    return {"_id": ObjectId(id_value)}
