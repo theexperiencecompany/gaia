@@ -30,7 +30,7 @@ from app.config.settings import settings
 from app.constants.memory import CONSOLIDATION_PENDING_KEY
 from app.db.redis import redis_cache
 import app.embeddings.engine as embeddings_module
-from app.embeddings.engine import embed_local_sync, rerank_local_sync
+from app.embeddings.local import embed_local_sync, rerank_local_sync
 from app.memory import consolidation, management
 import app.memory.extraction as extraction_module
 from tests.integration.real.db_fixtures import pg_engine

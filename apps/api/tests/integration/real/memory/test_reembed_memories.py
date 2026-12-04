@@ -29,7 +29,7 @@ from app.constants.memory import (
 )
 from app.db.chroma.chromadb import ChromaClient
 from app.embeddings import hosted
-from app.embeddings.engine import embed_local_sync
+from app.embeddings.local import embed_local_sync
 from app.memory import pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.pg_store._session import memory_session
