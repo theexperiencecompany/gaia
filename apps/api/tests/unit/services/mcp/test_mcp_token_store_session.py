@@ -52,6 +52,7 @@ async def _save(factory, **fields: object) -> None:
         await session.commit()
 
 
+@pytest.mark.regression
 async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, store) -> None:
     # PostHog, 2026-11-28: invalid_grant reached this, and reading the row after
     # commit raised MissingGreenlet, so the refresh logged an exception instead.
@@ -78,6 +79,7 @@ async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, st
     )
 
 
+@pytest.mark.regression
 async def test_a_rejected_grant_keeps_a_client_registered_under_another_id(
     session_factory, store
 ) -> None:

@@ -354,3 +354,51 @@ class TestAuthorizationServerEndpoints:
 
         assert refreshed is True
         assert client.post.await_args.args[0] == "http://192.168.1.20/token"
+
+    async def _refresh_logging(self, outcome: object) -> list[object]:
+        store = AsyncMock()
+        store.get_refresh_token = AsyncMock(return_value="refresh-tok")
+        with (
+            patch("app.services.mcp.token_management.mcp_http_client") as http,
+            patch("app.services.mcp.token_management.log.warning") as warning,
+        ):
+            client = AsyncMock()
+            client.post = AsyncMock(side_effect=[outcome])
+            http.return_value.__aenter__ = AsyncMock(return_value=client)
+            http.return_value.__aexit__ = AsyncMock(return_value=False)
+            refreshed = await try_refresh_token(
+                store,
+                INTEGRATION_ID,
+                MCPConfig(server_url=LAN_HTTP, client_id="cid"),
+                _discovery_with_endpoints("http://192.168.1.20"),
+            )
+        assert refreshed is False
+        return warning.call_args_list
+
+    async def test_a_malformed_refresh_response_logs_its_fields_but_never_its_tokens(
+        self,
+    ) -> None:
+        # A validation error quotes its input: this one would carry the new refresh token.
+        response = MagicMock(status_code=200)
+        response.json.return_value = {
+            "refresh_token": "rt-must-not-leak",
+            "token_type": "Bearer",
+            "expires_in": "soon",
+        }
+
+        (logged,) = await self._refresh_logging(response)
+
+        assert "rt-must-not-leak" not in repr(logged)
+        assert (logged.kwargs["error_type"], logged.kwargs["error"]) == (
+            "ValidationError",
+            "access_token: Field required; "
+            "expires_in: Input should be a valid integer, unable to parse string as an integer",
+        )
+
+    async def test_any_other_refresh_failure_logs_its_message(self) -> None:
+        (logged,) = await self._refresh_logging(RuntimeError("greenlet_spawn has not been called"))
+
+        assert (logged.kwargs["error_type"], logged.kwargs["error"]) == (
+            "RuntimeError",
+            "greenlet_spawn has not been called",
+        )

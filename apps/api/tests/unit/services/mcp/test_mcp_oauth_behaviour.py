@@ -175,6 +175,7 @@ class TestBuildOauthScopeString:
 
         assert self._scope(discovery) == "read offline_access"
 
+    @pytest.mark.regression
     def test_offline_access_is_added_when_only_the_auth_server_advertises_it(self) -> None:
         # Manicule: the resource lists ["mcp"], its auth server lists offline_access.
         # Without offline_access it issues no refresh token and the connection dies in 15 min.
