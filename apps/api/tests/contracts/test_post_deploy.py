@@ -2,6 +2,9 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta, tzinfo
+from pathlib import Path
+import subprocess
+import sys
 from typing import Any
 from unittest.mock import AsyncMock
 import uuid
@@ -340,3 +343,18 @@ class TestChunkMigrationGuard:
 
     async def test_a_fresh_install_passes(self, guard: AsyncMock) -> None:
         assert await post_deploy.run_post_deploy(apply=True) == ["require_chunk_migration"]
+
+
+def test_the_release_command_boots_the_providers_its_steps_read() -> None:
+    """A fresh release process reaches Postgres and the embedders, as deploy.sh migrate runs it."""
+    api_root = Path(__file__).resolve().parents[2]
+    finished = subprocess.run(
+        [sys.executable, "-m", "scripts.post_deploy"],
+        cwd=api_root,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+
+    assert finished.returncode == 0, finished.stderr[-2000:]

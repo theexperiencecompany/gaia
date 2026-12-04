@@ -762,6 +762,40 @@
   .checkbox.gaia-pill .checkbox__control {
     border-radius: var(--gaia-radius-pill);
   }
+  /* checkboxVariants({ size }): v2's md and lg controls (v3 draws one 16px size). */
+  .checkbox.gaia-checkbox-md .checkbox__control {
+    width: var(--gaia-checkbox-md-size);
+    height: var(--gaia-checkbox-md-size);
+  }
+  .checkbox.gaia-checkbox-md .checkbox__indicator {
+    width: var(--gaia-checkbox-md-indicator);
+    height: var(--gaia-checkbox-md-indicator);
+  }
+  .checkbox.gaia-checkbox-lg .checkbox__control {
+    width: var(--gaia-checkbox-lg-size);
+    height: var(--gaia-checkbox-lg-size);
+  }
+  .checkbox.gaia-checkbox-lg .checkbox__indicator {
+    width: var(--gaia-checkbox-lg-indicator);
+    height: var(--gaia-checkbox-lg-indicator);
+  }
+  /* checkboxVariants({ ring }): an unchecked control as a dashed ring in its colour. */
+  .checkbox.gaia-checkbox-ring:not([data-selected="true"]) .checkbox__control {
+    border: 1px dashed var(--gaia-checkbox-ring-color);
+    background-color: var(--color-zinc-900);
+  }
+  .gaia-checkbox-ring-danger {
+    --gaia-checkbox-ring-color: var(--color-red-500);
+  }
+  .gaia-checkbox-ring-warning {
+    --gaia-checkbox-ring-color: var(--color-yellow-500);
+  }
+  .gaia-checkbox-ring-accent {
+    --gaia-checkbox-ring-color: var(--color-blue-500);
+  }
+  .gaia-checkbox-ring-muted {
+    --gaia-checkbox-ring-color: var(--color-zinc-500);
+  }
   /* shape sharp/sm/md/xl: a fixed radius whatever the control's size (v2's radius prop). */
   :is(.textfield, .select, .combo-box, .search-field, .number-field, .input, .textarea, .input-group).gaia-sharp {
     --field-radius: var(--gaia-radius-xs);

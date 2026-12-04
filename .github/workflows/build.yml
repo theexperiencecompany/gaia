@@ -852,7 +852,7 @@ jobs:
     # Never in phase=build: that invocation runs BEFORE the quality gate, and
     # its GATE_RESULT would fall through to the legacy 'success' default —
     # planning there would deploy ungated code in parallel with the gate.
-    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana]
+    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana, docker-postgres]
     if: always() && inputs.phase != 'build'
     runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     outputs:
@@ -868,6 +868,7 @@ jobs:
       # docker-grafana pushes :<full sha> unconditionally every run; pin it
       # only when that lane actually succeeded this run.
       grafana_image_tag: ${{ inputs.phase == 'deploy' && inputs.grafana_image_tag || (needs.docker-grafana.result == 'success' && github.sha) || '' }}
+      postgres_image_tag: ${{ inputs.phase == 'deploy' && inputs.postgres_image_tag || (needs.docker-postgres.result == 'success' && github.sha) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -953,6 +954,7 @@ jobs:
       apps_image_tag: ${{ needs.deployment-plan.outputs.apps_image_tag }}
       bots_image_tag: ${{ needs.deployment-plan.outputs.bots_image_tag }}
       grafana_image_tag: ${{ needs.deployment-plan.outputs.grafana_image_tag }}
+      postgres_image_tag: ${{ needs.deployment-plan.outputs.postgres_image_tag }}
       manual_deploy: ${{ inputs.deployment_mode == 'deploy' }}
     secrets: inherit
 

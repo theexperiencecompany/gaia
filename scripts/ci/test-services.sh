@@ -52,6 +52,8 @@
 #   GAIA_SHARED_*_PORT      shared-set host ports.
 #   GAIA_SHARED_PG_MAX_CONNECTIONS, GAIA_SHARED_PG_SHARED_BUFFERS
 #   GAIA_SHARED_STALE_HOURS janitor threshold (default 3).
+#   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
+#   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
 #   GITHUB_ENV              when set, `prepare` publishes the endpoints to it.
 set -euo pipefail
 
@@ -67,7 +69,11 @@ source "$(dirname "$0")/lib/service-images.sh"
 POSTGRES_IMAGE="gaia-postgres:ci"
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
 
-READY_TIMEOUT_SECS=90
+READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
+# One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
+PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
+# Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
+BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -132,12 +138,19 @@ fi
 # ci_on_the_box (lib/runner-host.sh) reads the runner name; RUNNER_INDEX comes
 # from each instance's .env (gaia-infra:self-hosted-runner/setup.sh).
 
+is_lane() { [[ "$1" =~ ^[0-9]+$ ]] && (($1 <= MAX_LANE)); }
+
 lane_of() {
   local lane="${1:-${RUNNER_INDEX:-0}}"
-  [[ "$lane" =~ ^[0-9]+$ ]] || ci_die "lane must be a non-negative integer, got '${lane}'"
-  ((lane <= MAX_LANE)) || ci_die "lane ${lane} exceeds MAX_LANE=${MAX_LANE}"
+  is_lane "$lane" || ci_die "lane must be one from 0 to ${MAX_LANE}, got '${lane}'"
   echo "$lane"
 }
+
+# Checked before any subcommand runs: a per-job `up` names its containers and
+# ports after RUNNER_INDEX, so an index past the last lane started five
+# containers that every later subcommand then refused.
+is_lane "$RUNNER_INDEX" ||
+  ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
 # The host ports, in Postgres Redis Mongo RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
@@ -314,10 +327,30 @@ mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand(
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
 rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
+provision_vhost() {
+  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$1" \
+    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$1" guest ".*" ".*" ".*"
+}
+
+# bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
+bounded() {
+  "$@" &
+  local pid=$!
+  (
+    sleep "$PROBE_TIMEOUT_SECS"
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  local watchdog=$! status=0
+  wait "$pid" || status=$?
+  pkill -TERM -P "$watchdog" 2>/dev/null || true
+  kill -TERM "$watchdog" 2>/dev/null || true
+  return "$status"
+}
 
 probe_until_deadline() {
   local deadline=$((SECONDS + READY_TIMEOUT_SECS))
-  until "$@" >/dev/null 2>&1; do
+  until bounded "$@" >/dev/null 2>&1; do
     if ((SECONDS >= deadline)); then
       return 1
     fi
@@ -343,10 +376,10 @@ all_running() {
 all_healthy() {
   all_running || return 1
   config_current || return 1
-  pg_probe >/dev/null 2>&1 || return 1
-  redis_probe >/dev/null 2>&1 || return 1
-  mongo_probe >/dev/null 2>&1 || return 1
-  rabbitmq_probe >/dev/null 2>&1 || return 1
+  local probe
+  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe; do
+    bounded "$probe" >/dev/null 2>&1 || return 1
+  done
 }
 
 # Every running container was started with the flags this script would use now.
@@ -383,7 +416,7 @@ wait_ready() {
       echo "${label}: ready (slow probe, container kept)"
       return 0
     fi
-    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and restart it by hand if it is wedged."
+    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and, if it is wedged, run: docker restart ${container}"
   fi
   ci_warn "${label} not ready after ${READY_TIMEOUT_SECS}s — recreating container once (boot flake)"
   docker rm -f "$container" >/dev/null 2>&1 || true
@@ -393,7 +426,7 @@ wait_ready() {
     return 0
   fi
   docker logs "$container" 2>&1 | tail -50
-  ci_die "${label} not ready after ${READY_TIMEOUT_SECS}s and one restart"
+  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}"
 }
 
 # ── up ────────────────────────────────────────────────────────────────────
@@ -515,17 +548,16 @@ _prepare_shared() {
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete
   # before adding so the lane always starts with an empty broker.
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || true
+  # A failure is an absent vhost; only the bound killing the call is fatal.
+  local delete_status=0
+  bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || delete_status=$?
+  [[ "$delete_status" -ne "$BOUND_KILLED_STATUS" ]] \
+    || ci_die "RabbitMQ (${RABBITMQ_NAME}): delete_vhost ${vhost} gave no answer in ${PROBE_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
   # management subsystem accepts vhost commands, so right after `up` the first
   # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
-  local tries=0
-  until docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" >/dev/null 2>&1 \
-     && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$vhost" guest ".*" ".*" ".*" >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    ((tries < 30)) || ci_die "RabbitMQ: could not provision vhost ${vhost} after 30 attempts"
-    sleep 1
-  done
+  probe_until_deadline provision_vhost "$vhost" \
+    || ci_die "RabbitMQ (${RABBITMQ_NAME}): could not provision vhost ${vhost} within ${READY_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   echo "RabbitMQ: vhost ${vhost} ready"
 
   # Mongo needs no provisioning: a database springs into existence on first
@@ -648,7 +680,7 @@ cmd_reset() {
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
   fi
 
-  if docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
+  if bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost}"
   else
     echo "RabbitMQ: vhost ${vhost} was already absent (or delete failed — see above)"
