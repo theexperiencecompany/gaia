@@ -55,8 +55,11 @@ export default function IntentSuggestions({
   // session instead of spreading the SDK's input props onto it.
   const pushText = useRef(handleTextChange);
   const pushFocus = useRef(setFocused);
-  pushText.current = handleTextChange;
-  pushFocus.current = setFocused;
+
+  useEffect(() => {
+    pushText.current = handleTextChange;
+    pushFocus.current = setFocused;
+  });
 
   const query = inputText.trim();
   const shouldQuery = query.length > 0 && !query.startsWith("/");
