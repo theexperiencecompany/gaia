@@ -71,7 +71,7 @@ class TestWorkerStartup:
 
         [(started_on, builders)] = seen
         assert started_on is ctx
-        assert builders == ("build_browser_worker", "build_brief_worker", "build_scout_worker")
+        assert builders == ("build_brief_worker", "build_scout_worker")
 
     async def test_the_dead_letter_tap_is_kept_in_the_ctx_that_shutdown_stops_it_from(
         self, ctx: dict

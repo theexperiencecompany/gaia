@@ -81,7 +81,6 @@ async def test_every_tab_gets_the_users_stealth_script_once(
     assert focuses == [True, True, False]
 
 
-@pytest.mark.regression
 async def test_a_fortress_engines_tabs_get_no_stealth_script(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

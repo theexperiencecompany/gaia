@@ -43,7 +43,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
-from app.services.browser import handoff_buttons
+from app.services.browser import handoff_buttons, live
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import (
@@ -288,7 +288,7 @@ class TestDecideBrowserHandoff:
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         captured: list[tuple[object, ...]] = []
-        monkeypatch.setattr(handoff_buttons, "capture", lambda *args: captured.append(args))
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
 
         await handoff_buttons.decide_handoff_by_button(
             _HANDOFF, HandoffDecision.CANCEL, USER_ID, None
@@ -302,7 +302,7 @@ class TestDecideBrowserHandoff:
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         captured: list[tuple[object, ...]] = []
-        monkeypatch.setattr(handoff_buttons, "capture", lambda *args: captured.append(args))
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
 
         await handoff_buttons.decide_handoff_by_button(
             _HANDOFF, HandoffDecision.CANCEL, USER_ID, "  too slow  "

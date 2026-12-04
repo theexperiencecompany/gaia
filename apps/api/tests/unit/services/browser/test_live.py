@@ -34,6 +34,7 @@ from app.constants.browser import (
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
+from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserResultSnapshot, BrowserSecret, BrowserTaskFrame
@@ -861,7 +862,7 @@ async def test_right_after_the_user_answers_a_reopened_browser_its_site_is_no_lo
         created_at=datetime(2026, 12, 1, tzinfo=UTC),
     )
     monkeypatch.setattr(
-        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=left_waiting)
+        browser_task_repository, "latest_handoff_on", AsyncMock(return_value=left_waiting)
     )
     monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=None))
     sign_in = UserStep(url="https://accounts.shopify.com/login", met_by="run-1")
@@ -1422,7 +1423,7 @@ async def test_settling_a_handoff_saves_the_sign_ins_of_the_users_browser(
     saved_logins = AsyncMock()
     monkeypatch.setattr(live, "save_open_logins", saved_logins)
 
-    await settle_handoff("c1", "s1~h", HandoffDecision.CONTINUE)
+    await settle_handoff("c1", "s1~h", HandoffDecision.CONTINUE, with_note=False)
 
     saved_logins.assert_awaited_once_with(browser.host, _USER)
 

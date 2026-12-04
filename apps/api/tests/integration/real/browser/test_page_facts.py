@@ -78,7 +78,6 @@ async def _element(page: Page, selector: str) -> PageElement:
     )
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize("case", [c for c in BYPASS_PAGES.values() if c.gesture is Gesture.ENTER])
 async def test_enter_on_what_has_focus_is_the_final_step_it_commits(
     page: Page, case: BypassCase
@@ -91,7 +90,6 @@ async def test_enter_on_what_has_focus_is_the_final_step_it_commits(
     assert await _fired(page)
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize("case", [c for c in BYPASS_PAGES.values() if c.gesture is Gesture.CLICK])
 async def test_a_click_on_the_control_is_the_final_step_it_commits(
     page: Page, case: BypassCase
@@ -103,7 +101,6 @@ async def test_a_click_on_the_control_is_the_final_step_it_commits(
     assert await _fired(page)
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize("name", ["focused-button", "shadow-button", "iframe-button"])
 async def test_space_on_a_focused_button_is_the_final_step_it_commits(
     page: Page, name: str
@@ -117,7 +114,6 @@ async def test_space_on_a_focused_button_is_the_final_step_it_commits(
     assert await _fired(page)
 
 
-@pytest.mark.regression
 async def test_space_ticking_a_standalone_consent_box_is_agreeing(page: Page) -> None:
     await page.set_content(
         "<label><input type=checkbox id=c onchange='window.__hit = true'>"
@@ -129,7 +125,6 @@ async def test_space_ticking_a_standalone_consent_box_is_agreeing(page: Page) ->
     assert await _fired(page)
 
 
-@pytest.mark.regression
 async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_the_terms(
     page: Page,
 ) -> None:

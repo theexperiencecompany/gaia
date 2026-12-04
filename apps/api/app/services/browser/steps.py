@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Annotated, ClassVar, Literal, assert_never
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.browser import BrowserAction
 from app.utils.url_safety import assert_safe_url_shape
@@ -98,6 +98,9 @@ def _inputs(group: list[BrowserAction], key: str) -> list[str]:
 
 
 class _Step(BaseModel):
+    # Validated once from the model's tool call and never changed after.
+    model_config = ConfigDict(frozen=True, revalidate_instances="always")
+
     #: What the step says it does, whatever its parameters.
     verb: ClassVar[_Verb]
 

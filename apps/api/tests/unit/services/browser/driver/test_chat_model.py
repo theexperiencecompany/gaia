@@ -135,7 +135,6 @@ def test_the_wire_model_is_built_with_the_cap_it_is_given_not_the_librarys_own()
     assert model.max_completion_tokens == 123
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize("build", [_text], ids=["text"])
 async def test_on_opencode_each_model_names_its_own_session(
     monkeypatch: pytest.MonkeyPatch, build: _Build

@@ -55,6 +55,7 @@ from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserSecret
+from app.services.analytics_service import capture
 from app.services.browser import host_client
 from app.services.browser.driver.page import PASSWORD_SET, FieldValue, PageDriver
 from app.services.browser.ending import Ending, finish
@@ -92,6 +93,8 @@ from app.services.browser.tasks import site_waiting_on_user
 from app.utils.background_tasks import spawn_background_task
 from app.utils.redis_lock import DistributedLock
 from app.utils.sites import PLACEHOLDER
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
 
 _Result = TypeVar("_Result")
@@ -304,8 +307,12 @@ async def _answered(browser: LiveBrowser) -> LiveBrowser:
     """
     handoff = browser.record.handoff
     if handoff is not None and handoff.asked_by != browser.owner.stream_id:
+        # The user's reply in chat is the decision, so it always carries a note.
         await settle_handoff(
-            browser.owner.conversation_id, handoff.handoff_id, HandoffDecision.CONTINUE
+            browser.owner.conversation_id,
+            handoff.handoff_id,
+            HandoffDecision.CONTINUE,
+            with_note=True,
         )
     step = browser.record.user_step
     if step is not None and step.waiting and step.met_by != browser.owner.stream_id:
@@ -470,9 +477,9 @@ async def update_record(
 
 
 async def settle_handoff(
-    conversation_id: str, handoff_id: str, decision: HandoffDecision
+    conversation_id: str, handoff_id: str, decision: HandoffDecision, *, with_note: bool
 ) -> HandoffStatus | None:
-    """Settle the browser's waiting handoff with decision and save the sign-ins it holds; None when it no longer waits on it."""
+    """Settle the browser's waiting handoff with the user's decision and save the sign-ins it holds; None when it no longer waits on it."""
 
     def settle(record: BrowserRecord) -> tuple[HandoffStatus, BrowserRecord] | None:
         if record.handoff is None or record.handoff.handoff_id != handoff_id:
@@ -484,6 +491,10 @@ async def settle_handoff(
         return None
     status, record = settled
     await save_open_logins(record.host, record.user_id)
+    capture(
+        UserId(record.user_id),
+        BrowserHandoffResolved(decision=decision.value, with_note=with_note),
+    )
     return status
 
 

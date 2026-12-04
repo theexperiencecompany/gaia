@@ -16,10 +16,12 @@ from app.constants.browser import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.db.repositories.browser_tasks import browser_task_repository
+from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_log_models import WorkOutcome
 from app.models.notification.notification_models import NotificationRequest, notification_id
 from app.schemas.browser import BrowserHandoffSnapshot
-from app.services.browser import handoff, live, tasks
+from app.services.browser import handoff, live
 from app.services.browser.exceptions import BrowserWaitsOnUser
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import LiveBrowser, settle_handoff
@@ -28,6 +30,8 @@ from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.notification_service import notification_service
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeDriver, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -58,7 +62,7 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
     monkeypatch.setattr(notification_service, "notify", fake.notify)
     # A conversation a client or bot follows unless a test makes it a background run's.
     monkeypatch.setattr(
-        unwatched.conversation_repository,
+        conversation_repository,
         "get_source",
         AsyncMock(return_value=ConversationSource.WEB),
     )
@@ -139,7 +143,7 @@ async def test_a_finished_sign_in_is_saved_for_the_site_it_was_asked_on(shown: _
     browser = await _browser()
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     [card] = shown.cards
-    settled = await settle_handoff("c1", card.handoff_id, HandoffDecision.CONTINUE)
+    settled = await settle_handoff("c1", card.handoff_id, HandoffDecision.CONTINUE, with_note=False)
     assert settled is HandoffStatus.COMPLETED
     saved = await load_record("c1")
     assert saved is not None
@@ -151,7 +155,9 @@ async def test_a_finished_sign_in_is_saved_for_the_site_it_was_asked_on(shown: _
 async def test_a_stopped_sign_in_saves_no_login(shown: _Shown) -> None:
     browser = await _browser()
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
-    settled = await settle_handoff("c1", shown.cards[0].handoff_id, HandoffDecision.CANCEL)
+    settled = await settle_handoff(
+        "c1", shown.cards[0].handoff_id, HandoffDecision.CANCEL, with_note=False
+    )
     assert settled is HandoffStatus.CANCELLED
     assert browser.host.login_domains == {"shop.test"}
 
@@ -162,11 +168,14 @@ async def test_a_decision_on_a_handoff_the_browser_no_longer_waits_on_settles_no
     browser = await _browser()
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     handoff_id = shown.cards[0].handoff_id
-    assert await settle_handoff("c1", "other", HandoffDecision.CONTINUE) is None
-    assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE) is not None
+    assert await settle_handoff("c1", "other", HandoffDecision.CONTINUE, with_note=False) is None
+    assert (
+        await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE, with_note=False)
+        is not None
+    )
     assert await get_handoff_entry(handoff_id) is None
-    assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE) is None
-    assert await settle_handoff("c2", handoff_id, HandoffDecision.CONTINUE) is None
+    assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE, with_note=False) is None
+    assert await settle_handoff("c2", handoff_id, HandoffDecision.CONTINUE, with_note=False) is None
     assert browser.record.handoff is None
 
 
@@ -187,6 +196,25 @@ async def test_a_sign_in_the_user_answers_in_chat_is_saved_for_its_site(shown: _
     assert saved.host.login_domains == {"shop.test", "accounts.test"}
 
 
+async def test_a_hand_off_answered_in_chat_is_counted_as_continued_with_a_note(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: list[tuple[object, ...]] = []
+    monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+
+    answered = await live.attached_browser(replace(browser.owner, stream_id="run-2"))
+    assert answered is not None
+    await answered.touch()
+
+    assert captured == [
+        (UserId(browser.owner.user_id), BrowserHandoffResolved(decision="continue", with_note=True))
+    ]
+
+
 async def test_a_hand_off_is_not_answered_by_the_run_that_asked_it(shown: _Shown) -> None:
     browser = await _browser()
     browser.owner = replace(browser.owner, stream_id="run-1")
@@ -201,13 +229,12 @@ async def test_a_hand_off_is_not_answered_by_the_run_that_asked_it(shown: _Shown
     assert saved.host.login_domains == {"shop.test"}
 
 
-@pytest.mark.regression
 async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Regression for #2092 lost in the executor path: a todo run's handoff showed only in its unwatched chat."""
     monkeypatch.setattr(
-        unwatched.conversation_repository,
+        conversation_repository,
         "get_source",
         AsyncMock(return_value=ConversationSource.BACKGROUND),
     )
@@ -231,7 +258,7 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        unwatched.conversation_repository,
+        conversation_repository,
         "get_source",
         AsyncMock(return_value=ConversationSource.BACKGROUND),
     )
@@ -253,14 +280,11 @@ async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
     assert shown.cards[0].chat_ask == []
 
 
-@pytest.mark.regression
 async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the_user_acts(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Regression for #2099 lost in the executor path: a scheduled rerun took the sign-in it was blocked on as answered."""
-    monkeypatch.setattr(
-        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None))
     browser = await _browser(url="https://accounts.shopify.com/login")
     browser.owner = replace(browser.owner, stream_id="run-1", unattended=True)
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
@@ -280,7 +304,7 @@ async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the
     assert saved is not None and saved.handoff is not None
 
     # The user acts: Done on the live page, whose message starts an attended run on the browser.
-    await settle_handoff("c1", shown.cards[0].handoff_id, HandoffDecision.CONTINUE)
+    await settle_handoff("c1", shown.cards[0].handoff_id, HandoffDecision.CONTINUE, with_note=False)
     answered = await live.attached_browser(replace(rerun, stream_id="run-3", unattended=False))
     assert answered is not None
     await answered.touch()

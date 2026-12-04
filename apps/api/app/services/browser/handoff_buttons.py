@@ -10,7 +10,6 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
-from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.live import settle_handoff
 from app.services.browser.live_code import revoke_handoff_live_code
@@ -18,8 +17,6 @@ from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.mongo_log_base import not_found
 from app.services.conversation.send import send_message
 from app.services.conversation_stop_service import press_stop
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
 
 
@@ -37,13 +34,12 @@ async def decide_handoff_by_button(
     if entry.owner != user_id:
         raise BrowserHandoffNotOwned("Not authorized to resolve this handoff")
     conversation_id = entry.conversation_id
-    settled = await settle_handoff(conversation_id, handoff_id, decision)
+    note = (message or "").strip()
+    settled = await settle_handoff(conversation_id, handoff_id, decision, with_note=bool(note))
     if settled is None:
         return None
     await revoke_handoff_live_code(handoff_id)
-    note = (message or "").strip()
     log.info(f"{LogTag.BROWSER} Browser handoff decided", handoff_id=handoff_id, status=settled)
-    capture(UserId(user_id), BrowserHandoffResolved(decision=decision.value, with_note=bool(note)))
     if decision is HandoffDecision.CANCEL:
         await press_stop(conversation_id, user_id)
         return settled

@@ -15,7 +15,12 @@
  *                                                      on approvals it asked
  */
 
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { PlatformName } from "@gaia/shared/bots";
 import type { HarnessAdapter } from "./adapter";
 import { bootAdapter } from "./runner";
@@ -33,6 +38,16 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_FAILED = 500;
+
+// Plain text, never sniffed: a body can echo the request's own URL or a parse error.
+const TEXT_HEADERS = {
+  "Content-Type": "text/plain; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+};
+
+function reply(response: ServerResponse, status: number, body: string): void {
+  response.writeHead(status, TEXT_HEADERS).end(body);
+}
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -104,12 +119,12 @@ export async function serve(params: {
   const adapter = await bootAdapter(emulate, apiUrl, transcript);
   const server = createServer((request, response) => {
     control(adapter, request).then(
-      ({ status, body }) => response.writeHead(status).end(body),
+      ({ status, body }) => reply(response, status, body),
       (error: unknown) => {
         log(
           `gaia-sim serve: ${request.method} ${request.url} failed: ${error}`,
         );
-        response.writeHead(HTTP_FAILED).end(String(error));
+        reply(response, HTTP_FAILED, String(error));
       },
     );
   });

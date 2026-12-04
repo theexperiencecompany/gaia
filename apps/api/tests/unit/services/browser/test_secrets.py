@@ -144,7 +144,6 @@ def test_a_secret_that_starts_a_longer_one_never_cuts_it_short() -> None:
     assert secrets.redact("hunter2-long and hunter2") == f"{SECRET_MASK} and {SECRET_MASK}"
 
 
-@pytest.mark.regression
 def test_a_password_the_run_typed_is_masked_in_what_a_model_reads() -> None:
     """A page echoing a typed password (a GET form's URL) reached the executor's snapshot unmasked."""
     secrets = RunSecrets({})

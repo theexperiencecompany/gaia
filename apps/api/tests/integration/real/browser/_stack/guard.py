@@ -48,19 +48,25 @@ def _die_with(parent_pid: int) -> None:
         _kill_the_group(_PARENT_DIED, None)
 
 
-def _watch_on_kqueue(parent_pid: int) -> None:
-    """Kill the group from a watcher thread the moment the parent exits (macOS has no PDEATHSIG)."""
-    queue = select.kqueue()
-    watch = select.kevent(
-        parent_pid, filter=select.KQ_FILTER_PROC, flags=select.KQ_EV_ADD, fflags=select.KQ_NOTE_EXIT
-    )
-    queue.control([watch], 0)
+# Defined only on macOS: Linux has no kqueue, and the platform check lets mypy skip it there.
+if sys.platform == "darwin":
 
-    def wait_for_exit() -> None:
-        queue.control(None, 1)
-        _kill_the_group(_PARENT_DIED, None)
+    def _watch_on_kqueue(parent_pid: int) -> None:
+        """Kill the group from a watcher thread the moment the parent exits (macOS has no PDEATHSIG)."""
+        queue = select.kqueue()
+        watch = select.kevent(
+            parent_pid,
+            filter=select.KQ_FILTER_PROC,
+            flags=select.KQ_EV_ADD,
+            fflags=select.KQ_NOTE_EXIT,
+        )
+        queue.control([watch], 0)
 
-    threading.Thread(target=wait_for_exit, name="parent-exit", daemon=True).start()
+        def wait_for_exit() -> None:
+            queue.control(None, 1)
+            _kill_the_group(_PARENT_DIED, None)
+
+        threading.Thread(target=wait_for_exit, name="parent-exit", daemon=True).start()
 
 
 def main() -> None:
