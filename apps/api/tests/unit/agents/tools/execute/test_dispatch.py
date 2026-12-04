@@ -1188,6 +1188,9 @@ class TestAClaimsEdges:
 
         assert replayed.error is not None
         assert replayed.resolved_name == "GMAIL_SEND_EMAIL"
+        assert replayed.error.detail == (
+            "'GMAIL_SEND_EMAIL' was sent before this run restarted, and its result was lost."
+        )
         assert replayed.error.hint == (
             "It may or may not have taken effect. Check its effect with a read before "
             "running it again: an identical retry can duplicate it."

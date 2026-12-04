@@ -1484,6 +1484,7 @@ async def test_a_fold_keeps_the_work_it_folds_away_and_restates_the_work_list() 
     )
     call: ToolCall = {"name": "fetch_thread", "args": {"id": "t1"}, "id": "c1", "type": "tool_call"}
     todos = [Todo(id="x1", content="reply to Ana", status="pending", created_at="")]
+    kept = WorkRecord(request_id="request", call=call, result="an earlier fold's read")
     state = {
         "messages": [
             HumanMessage(content="triage my inbox", id="request"),
@@ -1494,17 +1495,22 @@ async def test_a_fold_keeps_the_work_it_folds_away_and_restates_the_work_list() 
             *(AIMessage(content=f"note {i}", id=f"n{i}") for i in range(6)),
         ],
         "todos": todos,
+        "work_log": [kept],
     }
     with _graph_config(user_id="u1", thread_id="c1"):
         update = await mw.abefore_model(cast("AgentState[object]", state), _runtime())
 
     assert update is not None
     assert update["work_log"] == [
-        WorkRecord(request_id="request", call=call, result="thread t1: Ana asks")
+        kept,
+        WorkRecord(request_id="request", call=call, result="thread t1: Ana asks"),
     ]
     summary = update["messages"][0]
     assert isinstance(summary, HumanMessage)
-    assert str(summary.content).endswith(f"\n\n{format_work_list(todos)}")
+    content = str(summary.content)
+    # The work list follows the summary; it never replaces it.
+    assert content.startswith("Here is a summary of the conversation to date:")
+    assert content.endswith(f"\n\n{format_work_list(todos)}")
 
 
 # --- a worker's fold counts only the history it can remove -------------------- #

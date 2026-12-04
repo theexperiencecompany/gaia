@@ -40,6 +40,16 @@ async def test_a_conversation_it_can_claim_resumes_the_run_here() -> None:
     assert result == "continued:task-1 (paused)"
 
 
+async def test_a_run_with_no_logged_work_still_continues() -> None:
+    item: ExecutorRunItem = {"task": "t", "configurable": {"user_id": "user-1"}, "resumes": True}
+    prepared = SimpleNamespace(run="the run", task="t", configurable={})
+    with (
+        patch.object(executor_tasks, "prepare_run_from_item", AsyncMock(return_value=prepared)),
+        patch.object(executor_tasks, "run_executor_background", AsyncMock(return_value=None)),
+    ):
+        assert await continue_executor_run({}, "conv-1", item) == "continued: (ended)"
+
+
 async def test_a_run_that_ends_says_so() -> None:
     prepared = SimpleNamespace(run="the run", task="t", configurable={})
     with (
@@ -49,15 +59,21 @@ async def test_a_run_that_ends_says_so() -> None:
         assert await continue_executor_run({}, "conv-1", ITEM) == "continued:task-1 (ended)"
 
 
-async def test_a_busy_conversation_retries_the_continuation_later() -> None:
+@pytest.mark.parametrize(
+    "attempt", [None, len(EXECUTOR_CONTINUE_BACKOFF) - 2], ids=["first", "next-to-last"]
+)
+async def test_a_busy_conversation_retries_the_continuation_later(attempt: int | None) -> None:
     with (
         patch.object(executor_tasks, "prepare_run_from_item", AsyncMock(return_value=None)),
         patch.object(executor_tasks, "queue_continuation", AsyncMock()) as queued,
         patch.object(executor_tasks, "record_work_finished", AsyncMock()) as finished,
     ):
-        result = await continue_executor_run({}, "conv-1", ITEM, 1)
+        if attempt is None:
+            result = await continue_executor_run({}, "conv-1", ITEM)
+        else:
+            result = await continue_executor_run({}, "conv-1", ITEM, attempt)
 
-    queued.assert_awaited_once_with("conv-1", ITEM, 2)
+    queued.assert_awaited_once_with("conv-1", ITEM, (attempt or 0) + 1)
     finished.assert_not_awaited()
     assert result == "continuation_deferred:task-1"
 

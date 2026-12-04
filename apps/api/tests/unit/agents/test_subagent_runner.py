@@ -38,6 +38,8 @@ from app.agents.core.subagents.subagent_runner import (
     execute_subagent_stream,
     prepare_executor_execution,
     resume_subagent,
+    thread_messages,
+    thread_state,
 )
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
@@ -2461,3 +2463,70 @@ def test_a_resumed_run_continues_its_checkpoint_with_no_new_input() -> None:
     assert resumed.initial_state is None
     assert (resumed.config, resumed.subagent_graph) == (ctx.config, ctx.subagent_graph)
     assert ctx.initial_state is not None
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestTheRunsTurns:
+    async def test_different_turns_in_a_row_are_work_not_a_cycle(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("read"), _turn("send"), _tool_result(progress=True)], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert (outcome.stalled, len(graph.calls)) == (False, 1)
+
+    async def test_a_paused_run_keeps_the_calls_it_announced_and_is_metered_paused(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _turn("never-reached")], False))
+        with (
+            patch("app.agents.core.subagents.subagent_runner.observe_subagent_run") as observe,
+            patch("app.agents.core.subagents.subagent_runner.time.monotonic", return_value=50.0),
+        ):
+            outcome = await _run_segments(graph, slot_ends_at=50.0)
+
+        assert outcome.paused is True
+        announced = [m for m in outcome.run_messages if isinstance(m, AIMessage)]
+        assert [m.tool_calls[0]["name"] for m in announced] == ["look"]
+        assert observe.call_args.kwargs == {"subagent_id": "test", "status": "paused"}
+        assert observe.call_args.args[0] >= 0
+
+
+@pytest.mark.unit
+class TestAFinishTheGateRefused:
+    def test_its_result_answers_nothing(self) -> None:
+        run = _StreamRun(
+            ctx=_make_ctx(), stream_writer=None, integration_metadata=None, subagent_id=None
+        )
+        refused = ToolMessage(
+            content="Not finished: open items",
+            tool_call_id="f1",
+            name="finish_task",
+            status="error",
+        )
+
+        _process_messages_payload(run, (refused, {}))
+
+        assert run.finish_result is None
+
+
+@pytest.mark.unit
+class TestAThreadReadBack:
+    async def test_its_state_and_messages_come_from_the_runs_own_checkpoint(self) -> None:
+        message = HumanMessage(content="hi")
+        graph = MagicMock()
+        graph.aget_state = AsyncMock(return_value=MagicMock(values={"messages": [message]}))
+        ctx = _make_ctx(subagent_graph=graph)
+
+        assert await thread_state(ctx) == {"messages": [message]}
+        assert await thread_messages(ctx) == [message]
+        graph.aget_state.assert_awaited_with(ctx.config)
+
+    @pytest.mark.parametrize("values", [{}, None, "not a channel map"])
+    async def test_a_thread_that_never_ran_holds_nothing(self, values: object) -> None:
+        graph = MagicMock()
+        graph.aget_state = AsyncMock(return_value=MagicMock(values=values))
+        ctx = _make_ctx(subagent_graph=graph)
+
+        assert await thread_state(ctx) == {}
+        assert await thread_messages(ctx) == []

@@ -238,6 +238,17 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         assert (run.task_id, ctx is not None) == ("task-1", True)
         assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
 
+    async def test_a_thread_that_never_ran_has_read_no_decision(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
+        ctx = _executor_ctx()
+        create_session("s1", RunKind.QUEUED)
+        with patch.object(er, "thread_state", AsyncMock(return_value={})):
+            await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
+
+        assert boundaries.logged.await_args.args[1].decision_waits is True
+
     async def test_a_decision_the_run_already_read_leaves_nothing_waiting(
         self, boundaries: _Boundaries
     ) -> None:
@@ -1141,6 +1152,7 @@ def test_a_run_with_no_task_writes_its_frames_into_its_own_session() -> None:
     teardown_session("s-writer")
 
 
+@pytest.mark.usefixtures("fake_redis")
 class TestARunsEndIsLoggedAsItEnded:
     """_log_work_finished: the WorkFinished a run's end logs, with its report, cards and review."""
 
@@ -1410,9 +1422,13 @@ class TestARunPausedAtItsTimeSlot:
 class TestAContinuationIsQueued:
     """A paused run's work is held alive until the job that continues it is due."""
 
-    @pytest.mark.parametrize(("attempt", "delay"), [(0, 0), (2, 180)])
-    async def test_its_work_lives_until_the_job_is_due(self, attempt: int, delay: int) -> None:
-        item = {"task": "t", "task_id": "task-1", "resumes": True}
+    @pytest.mark.parametrize(
+        ("attempt", "delay", "task_id"), [(0, 0, "task-1"), (2, 180, "task-1"), (0, 0, None)]
+    )
+    async def test_its_work_lives_until_the_job_is_due(
+        self, attempt: int, delay: int, task_id: str | None
+    ) -> None:
+        item = {"task": "t", "resumes": True, **({"task_id": task_id} if task_id else {})}
         pool = MagicMock()
         with (
             patch.object(er, "hold_run_alive", new_callable=AsyncMock) as alive,
@@ -1423,8 +1439,9 @@ class TestAContinuationIsQueued:
             clock.now.return_value = datetime(2026, 12, 4, tzinfo=UTC)
             await er.queue_continuation("conv-1", cast(Any, item), attempt)
 
+        clock.now.assert_called_once_with(UTC)
         alive.assert_awaited_once_with(
-            "conv-1", build_lock_value(None, "task-1"), ttl_seconds=delay + EXECUTOR_ALIVE_TTL
+            "conv-1", build_lock_value(None, task_id or ""), ttl_seconds=delay + EXECUTOR_ALIVE_TTL
         )
         enqueue.assert_awaited_once_with(
             pool,

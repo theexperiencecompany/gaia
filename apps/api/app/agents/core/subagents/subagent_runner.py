@@ -724,8 +724,8 @@ async def _consume_stream_event(run: _StreamRun, stream_mode: str, payload: obje
 
 def _snapshot_state(snapshot: StateSnapshot) -> State:
     """Return the channels a checkpoint holds. No messages means the thread has never run."""
-    values = getattr(snapshot, "values", None) or {}
-    return cast(State, values) if isinstance(values, dict) else State(messages=[])
+    values = getattr(snapshot, "values", None)
+    return cast(State, values if isinstance(values, dict) else {})
 
 
 async def thread_state(ctx: SubagentExecutionContext) -> State:

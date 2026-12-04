@@ -54,6 +54,7 @@ from app.models.notification.notification_models import (
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
+from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerType, WorkflowExecutionRequest, WorkflowStep
@@ -104,6 +105,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
 )
 from shared.py.conversation_wire import ReplyOutcome
+from shared.py.wide_events import WorkflowContext
 from tests.helpers import UNKNOWN_USER_ID, users_get
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -1186,9 +1188,16 @@ class TestExecuteWorkflowAsChat:
         logged = [call.args[3] for call in boundaries["accept"].await_args_list]
         assert not any(isinstance(entry, StopRequested) for entry in logged)
         handed.assert_awaited_once_with(wait.return_value)
-        assert wait.call_args.kwargs["execution_id"] == "exec_1"
-        assert wait.call_args.kwargs["conversation_id"] == "conv_wf"
-        assert wait.call_args.kwargs["fired"] is boundaries["accept"].return_value.appended.logged
+        fired: WorkflowFired = boundaries["accept"].await_args_list[0].args[3]
+        assert wait.call_args.kwargs == {
+            "workflow_id": "wf_morning",
+            "user_id": USER_ID,
+            "execution_id": "exec_1",
+            "conversation_id": "conv_wf",
+            "fired": boundaries["accept"].return_value.appended.logged,
+            "run": fired.run,
+            "trigger_type": "manual",
+        }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
@@ -2712,7 +2721,7 @@ class TestAFireWhoseRunOutlivedItsJob:
             }
             mocks["scheduler"] = stack.enter_context(patch(f"{MODULE}.workflow_scheduler"))
             mocks["scheduler"].get_task = AsyncMock(return_value=MagicMock(id="wf_morning"))
-            stack.enter_context(patch(f"{MODULE}.runtime_ports"))
+            mocks["runtime_ports"] = stack.enter_context(patch(f"{MODULE}.runtime_ports"))
             yield mocks
 
     async def test_a_settled_fire_is_delivered_and_recorded_a_success(
@@ -2721,9 +2730,19 @@ class TestAFireWhoseRunOutlivedItsJob:
         wait = self._wait()
         seams["_finish_chat_fire"].return_value = [RecordedCall(tool_name="GMAIL_FETCH")]
 
-        result = await continue_workflow_fire({}, wait)
+        with patch(f"{MODULE}.log") as log:
+            result = await continue_workflow_fire({}, wait)
 
         assert result == "Workflow wf_morning executed successfully after continuing"
+        log.set.assert_any_call(workflow=WorkflowContext(id="wf_morning", execution_id="exec_1"))
+        seams["scheduler"].get_task.assert_awaited_once_with("wf_morning")
+        seams["await_outcome"].assert_awaited_once_with(
+            seams["runtime_ports"].return_value.log,
+            "conv_wf",
+            USER_ID,
+            wait.fired,
+            BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
+        )
         workflow = seams["scheduler"].get_task.return_value
         seams["_finish_chat_fire"].assert_awaited_once_with(
             workflow, "exec_1", "conv_wf", wait.run, seams["await_outcome"].return_value
@@ -2737,6 +2756,25 @@ class TestAFireWhoseRunOutlivedItsJob:
                 "conv_wf", [RecordedCall(tool_name="GMAIL_FETCH")], workflow_tasks.AGENT_RUN_SUMMARY
             ),
         )
+
+    async def test_a_fire_let_through_quiet_hours_says_so_in_its_summary(
+        self, seams: dict[str, Any]
+    ) -> None:
+        wait = self._wait()
+        bypass = QuietHoursBypass(reason="the boss replied")
+        wait = wait.model_copy(
+            update={
+                "run": wait.run.model_copy(
+                    update={"trigger": wait.run.trigger.model_copy(update={"quiet_hours": bypass})}
+                )
+            }
+        )
+        seams["_finish_chat_fire"].return_value = []
+
+        await continue_workflow_fire({}, wait)
+
+        closed = seams["_record_success"].await_args.args[4]
+        assert closed.summary == f"{bypass.summary}. {workflow_tasks.AGENT_RUN_SUMMARY}"
 
     async def test_a_fire_still_running_hands_its_wait_on(self, seams: dict[str, Any]) -> None:
         wait = self._wait()

@@ -696,6 +696,28 @@ class TestTheFinishedRunsFields:
         assert str(raised.value) == "its work never finished"
 
 
+async def test_a_first_hand_off_is_due_at_once() -> None:
+    paused = PausedTodoRun(
+        todo_id=RUN.todo_id,
+        user_id="user-1",
+        todo_run=RUN,
+        task=REQUEST.task,
+        conversation_id="run-conv",
+        task_id="task-1",
+        woke=WOKE,
+    )
+    with (
+        patch.object(todo_run, "hold_paused_work", AsyncMock()) as held,
+        patch(f"{todo_run.__name__}.RedisPoolManager.get_pool", AsyncMock()),
+        patch.object(todo_run, "enqueue_worker_job", AsyncMock()) as enqueue,
+    ):
+        await todo_run.hand_paused_run_to_job(paused)
+
+    held.assert_awaited_once_with("run-conv", "task-1", timedelta(0))
+    assert enqueue.await_args.args[3] == 0
+    assert enqueue.await_args.kwargs == {"_defer_by": timedelta(0)}
+
+
 async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> None:
     paused = PausedTodoRun(
         todo_id=RUN.todo_id,

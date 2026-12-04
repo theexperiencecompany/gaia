@@ -273,7 +273,14 @@ class TestABlockingRun:
             result = await delegate(delegation, background=False)
 
         assert result == "done"
-        first, resumed = (c.kwargs["ctx"] for c in h.execute.await_args_list)
+        first_call, resumed_call = h.execute.await_args_list
+        first, resumed = first_call.kwargs["ctx"], resumed_call.kwargs["ctx"]
+        # The resume streams to the same row under the same subagent, with the same metadata.
+        assert {k: v for k, v in resumed_call.kwargs.items() if k != "ctx"} == {
+            k: v for k, v in first_call.kwargs.items() if k != "ctx"
+        }
+        assert resumed_call.kwargs["subagent_id"] == delegation.subagent_id
+        assert resumed_call.kwargs["stream_writer"] is h.writer
         assert first is delegation.ctx
         assert resumed.initial_state is None
         assert resumed.config is delegation.ctx.config

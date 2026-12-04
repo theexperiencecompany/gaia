@@ -5401,10 +5401,12 @@ class TestContinueTrackedTodo:
         user = AuthenticatedUser(user_id="user-7")
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=doc)
+        load_user = AsyncMock(return_value=(user, MagicMock()))
+        pool.repo, pool.load_user = repo, load_user
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}._load_user_with_tz", AsyncMock(return_value=(user, MagicMock()))),
+            patch(f"{MODULE}._load_user_with_tz", load_user),
             patch(f"{MODULE}.run_todo_on_executor", agent),
             patch(f"{MODULE}.reschedule_todo_trigger_drain", AsyncMock()),
             patch(f"{MODULE}.hand_paused_run_to_job", AsyncMock()) as handed,
@@ -5419,6 +5421,12 @@ class TestContinueTrackedTodo:
         assert result == f"continued:{_paused_run().todo_id}"
         (request,) = agent.await_args.args
         assert request.continues == paused
+        assert request.todo_run == paused.todo_run
+        pool.repo.get_by_id.assert_awaited_once_with(paused.todo_id)
+        pool.load_user.assert_awaited_once_with("user-7")
+        pool.set.assert_awaited_once_with(
+            RUN_LOCK_KEY.format(todo_id=paused.todo_id), "1", nx=True, ex=LOCK_TTL_SECONDS
+        )
         assert (request.conversation_id, request.task, request.fresh_thread) == (
             "conv-todo",
             "Run the morning brief",
@@ -5427,6 +5435,14 @@ class TestContinueTrackedTodo:
         assert request.user.user_id == "user-7"
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
+
+    async def test_a_first_continuation_that_waits_takes_the_first_backoff_step(self) -> None:
+        pool = _pool()
+        pool.set = AsyncMock(return_value=None)
+        with self._patched(pool, AsyncMock(), doc=_doc(user_id="user-7")) as handed:
+            await continue_tracked_todo({}, _paused_run())
+
+        handed.assert_awaited_once_with(_paused_run(), attempt=1, after=LOCK_DEFER_BACKOFF[0])
 
     async def test_a_todo_gone_since_drops_its_continuation(self) -> None:
         agent = AsyncMock()
