@@ -23,7 +23,7 @@ from pydantic import PrivateAttr
 import pytest
 
 from app.config.settings import settings
-from app.constants.summarization import WORKER_CONTEXT_BUDGET_TOKENS
+from app.constants.summarization import WORKER_FOLD_TRIGGER_TOKENS
 from tests.e2e._harness.graph_run import (
     FINISH_NODE,
     StreamingScriptedModel,
@@ -131,7 +131,7 @@ async def test_a_long_conversation_stays_bounded_and_keeps_an_early_fact(workspa
 
     assert model._folds > 0, "the conversation never folded, so its bound was not exercised"
     assert max(model._worker_tokens) <= MAX_REQUEST_TOKENS
-    assert max(model._worker_tokens) > WORKER_CONTEXT_BUDGET_TOKENS // 2
+    assert max(model._worker_tokens) > WORKER_FOLD_TRIGGER_TOKENS // 2
     assert run.results_from(FINISH_NODE) == [f"The code was {FACT}."]
     assert model._reads, "the early fact was answered without reading the archive"
     assert FACT not in _all_text(model.prompts[-1][:-1]), "the fact was never folded away"

@@ -59,7 +59,8 @@ class WorkerLog:
 
     request_tokens: list[int] = field(default_factory=list)
     toolless_calls: int = 0
-    folds: int = 0
+    #: How many worker requests had been made when each fold ran.
+    fold_points: list[int] = field(default_factory=list)
     digests: int = 0
     saw_wrap_up: bool = False
     turns: int = 0
@@ -105,7 +106,7 @@ class ScriptedWorker(BaseChatModel):
     def _reply(self, messages: list[BaseMessage], *, tools_bound: bool) -> AIMessage:
         log = self._log
         if not isinstance(messages[0], SystemMessage):
-            log.folds += 1
+            log.fold_points.append(len(log.request_tokens))
             return AIMessage(content="Summary: the earlier turns did their part of the task.")
         if _DIGEST_MARKER in str(messages[-1].content):
             log.digests += 1
@@ -226,9 +227,15 @@ async def run_spawn(
     task: str,
     *,
     execution_mode: str = "background",
+    context_tokens: int = 0,
 ) -> SpawnRun:
-    """Run one blocking spawn of task on the executor's real spawner; return what it produced."""
-    async with spawn_harness(llm, tools, execution_mode=execution_mode) as harness:
+    """Run one blocking spawn of task on the executor's real spawner; return what it produced.
+
+    context_tokens pads the spawn's stable context, standing in for prod's fixed prefix.
+    """
+    async with spawn_harness(
+        llm, tools, execution_mode=execution_mode, context_tokens=context_tokens
+    ) as harness:
         return await harness.run(task)
 
 
@@ -239,6 +246,7 @@ async def spawn_harness(
     *,
     execution_mode: str = "background",
     saver: BaseCheckpointSaver | None = None,
+    context_tokens: int = 0,
 ) -> AsyncIterator[SpawnHarness]:
     """Wire the executor's real spawner over tools, the seams patched; saver defaults to in-memory."""
     saver = saver or InMemorySaver()
@@ -304,7 +312,8 @@ async def spawn_harness(
             AsyncMock(
                 return_value=AssembledContext(
                     stable=SystemMessage(
-                        content="ctx", additional_kwargs={"dynamic_context": True}
+                        content="ctx" + "c" * (4 * context_tokens),
+                        additional_kwargs={"dynamic_context": True},
                     ),
                     volatile=None,
                 )
