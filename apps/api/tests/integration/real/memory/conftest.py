@@ -1,12 +1,12 @@
 """Fixtures for the memory engine suite — real stores, mocked LLM only.
 
-Postgres, ChromaDB and Redis are the real local docker services from
-apps/api/.env; the local embedding model is real and warmed once per worker:
-the suite runs self-host's embedder, since CI has no OpenAI key. The only mocked boundary is the LLM:
+Postgres (with pgvector) and Redis are the real local docker services from
+apps/api/.env; the local embedding model and the reranker are real and warmed once per
+worker: the suite runs self-host's embedder, since CI has no OpenAI key. The only mocked boundary is the LLM:
 app.memory.extraction._invoke_structured (see tests/integration/real/memory/llm.py).
 
 Because the suite's event loop is function-scoped, each test gets its own
-Postgres engine (NullPool), Chroma HTTP client and Redis client patched
+Postgres engine (NullPool) and Redis client patched
 into the production accessors — loop-bound connections never leak between
 tests.
 """
@@ -19,8 +19,6 @@ from pathlib import Path
 import tempfile
 import uuid
 
-import chromadb
-from chromadb.api import AsyncClientAPI
 from langchain_core.messages import BaseMessage
 from pydantic import BaseModel
 import pytest
@@ -31,12 +29,11 @@ from sqlalchemy.pool import NullPool
 from app.config.deployment import DeploymentProfile
 from app.config.settings import settings
 from app.constants.memory import CONSOLIDATION_PENDING_KEY
-from app.db.chroma.chromadb import ChromaClient
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
-from app.memory import chroma_store, consolidation, management
+from app.memory import consolidation, management
 import app.memory.embeddings as embeddings_module
-from app.memory.embeddings import embed_local_sync
+from app.memory.embeddings import embed_local_sync, rerank_local_sync
 import app.memory.extraction as extraction_module
 from tests.integration.real.memory.llm import FakeMemoryLLM
 
@@ -55,6 +52,7 @@ def warm_embedding_models() -> None:
     with lock_path.open("w") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         embed_local_sync(["warmup"])
+        rerank_local_sync("warmup", ["warmup document"])
 
 
 @pytest.fixture(autouse=True)
@@ -89,26 +87,6 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngi
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
     yield engine
     await engine.dispose()
-
-
-@pytest.fixture
-async def chroma(
-    monkeypatch: pytest.MonkeyPatch,
-) -> AsyncGenerator[AsyncClientAPI, None]:
-    """Per-test Chroma client patched into ChromaClient; collection cache reset."""
-    client = await chromadb.AsyncHttpClient(
-        host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
-    )
-
-    async def _get_client(*_args: object, **_kwargs: object) -> AsyncClientAPI:
-        # Must be async: replaces ChromaClient.get_client which is awaited by callers.
-        await asyncio.sleep(0)
-        return client
-
-    monkeypatch.setattr(ChromaClient, "get_client", _get_client)
-    chroma_store._loop_states.clear()
-    yield client
-    chroma_store._loop_states.clear()
 
 
 @pytest.fixture
@@ -174,7 +152,6 @@ async def cleanup_consolidation_waiters() -> AsyncGenerator[None, None]:
 @pytest.fixture
 async def make_memory_user(
     pg_engine: AsyncEngine,
-    chroma: AsyncClientAPI,
     real_redis: Redis,
 ) -> AsyncGenerator[Callable[[], str], None]:
     """Return a factory for isolated test users, each hard-wiped from every store on teardown."""

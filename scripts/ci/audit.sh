@@ -8,7 +8,7 @@
 #   pip                Fail-loud `pip-audit` gate over every package in uv.lock.
 #   playwright-pin     apps/api/Dockerfile's PLAYWRIGHT_VERSION must equal the
 #                      playwright version in uv.lock.
-#   model-pin          apps/api/Dockerfile's baked EMBEDDING_MODEL
+#   model-pin          apps/api/Dockerfile's baked EMBEDDING_MODEL/RERANKER_MODEL
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
@@ -279,6 +279,7 @@ cmd_model_pin() {
   }
 
   check LOCAL_EMBEDDING_MODEL EMBEDDING_MODEL
+  check RERANKER_MODEL_NAME RERANKER_MODEL
   exit "$fail"
 }
 

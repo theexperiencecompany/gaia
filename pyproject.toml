@@ -20,7 +20,7 @@ exclude-newer-package = { certifi = false }
 # namespace; installing both can leave a mixed tree, so the app's real litellm wins.
 exclude-dependencies = ["patchright", "unclecode-litellm"]
 # fastembed (latest 0.9.0) still caps pillow<13, but nine pillow 12.x CVEs are
-# fixed only in 13.0.0. GAIA uses fastembed's text embedding only,
+# fixed only in 13.0.0. GAIA uses fastembed's text embedding and reranking,
 # which never touch its PIL image path, so lift the cap rather than ship them.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
 # (unbounded tracestate parsing) is fixed only in 1.45.1 and CVE-2026-126360

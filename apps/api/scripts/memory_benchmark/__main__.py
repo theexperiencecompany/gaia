@@ -1,9 +1,9 @@
 """Entry point: uv run python -m scripts.memory_benchmark.
 
 Bootstrap strategy (mirrors tests/memory/conftest.py):
-  The engine's Postgres and ChromaDB accessors sit behind a lazy-provider
+  The engine's Postgres accessor sits behind a lazy-provider
   registry that only initialises inside a live FastAPI app.  We bypass the
-  registry by directly monkey-patching the two accessor functions before any
+  registry by directly monkey-patching the accessor before any
   memory code runs, exactly as the memory test conftest does.
 """
 
@@ -17,16 +17,13 @@ import time
 
 
 async def _bootstrap() -> None:
-    """Patch Postgres and Chroma accessors to bypass the lazy-provider registry."""
-    import chromadb
+    """Patch Postgres and Redis accessors to bypass the lazy-provider registry."""
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
     from app.config.settings import settings
-    from app.db.chroma.chromadb import ChromaClient
     import app.db.postgresql as postgresql_module
     from app.db.redis import redis_cache
-    from app.memory import chroma_store
 
     # ── Postgres ─────────────────────────────────────────────────────────────
     assert settings.POSTGRES_URL, "POSTGRES_URL must be set"
@@ -36,7 +33,7 @@ async def _bootstrap() -> None:
     # Ensure memory tables exist
 
     async with engine.begin() as conn:
-        await conn.run_sync(postgresql_module.Base.metadata.create_all)
+        await postgresql_module.bootstrap_schema(conn)
 
     async def _get_engine():  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
         # Must be async: replaces get_postgresql_engine which is awaited by callers.
@@ -45,20 +42,6 @@ async def _bootstrap() -> None:
 
     postgresql_module.get_postgresql_engine = _get_engine
     print("  [bootstrap] Postgres engine ready", flush=True)
-
-    # ── ChromaDB ─────────────────────────────────────────────────────────────
-    chroma_client = await chromadb.AsyncHttpClient(
-        host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
-    )
-
-    async def _get_client(*_args: object, **_kwargs: object):  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
-        # Must be async: replaces ChromaClient.get_client which is awaited by callers.
-        await asyncio.sleep(0)
-        return chroma_client
-
-    ChromaClient.get_client = _get_client  # type: ignore[method-assign]  # benchmark swaps the client getter for the run
-    chroma_store._collections.clear()
-    print("  [bootstrap] ChromaDB client ready", flush=True)
 
     # ── Redis ─────────────────────────────────────────────────────────────────
     from redis.asyncio import Redis

@@ -183,7 +183,8 @@ runs:
           # 71s per worker, builtins.compile 16.5s of 77s).
         } >> "$GITHUB_ENV"
 
-    # The memory suite loads the ONNX weights of mxbai-embed-large. Downloading them inside pytest made the whole suite
+    # The memory suite loads ~1.3 GB of ONNX weights (mxbai-embed-large plus the
+    # jina reranker). Downloading them inside pytest made the whole suite
     # hostage to one network blip: fastembed catches a failed download and
     # silently falls back to whatever is on disk, so a half-written blob
     # surfaces minutes later as an opaque onnxruntime NO_SUCHFILE from an
@@ -233,10 +234,11 @@ runs:
       run: |
         for attempt in 1 2 3; do
           if uv run --frozen --no-sync --no-build python -c '
-        from app.memory.embeddings import embed_local_sync
+        from app.memory.embeddings import embed_local_sync, rerank_local_sync
 
         embed_local_sync(["warmup"])
-        print("embedding model ready")
+        rerank_local_sync("warmup", ["warmup document"])
+        print("embedding + reranker models ready")
         '; then
             exit 0
           fi

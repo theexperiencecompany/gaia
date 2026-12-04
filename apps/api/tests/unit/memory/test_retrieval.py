@@ -1,6 +1,6 @@
 """Unit tests for app.memory.retrieval — the hybrid recall read path.
 
-Every external boundary (Chroma, Postgres, the embedding model, Redis)
+Every external boundary (Chroma, Postgres, the embedding/rerank models, Redis)
 is mocked; the fusion, filtering, scoring and assembly logic under test is real.
 """
 
@@ -18,6 +18,7 @@ import httpx
 import pytest
 
 from app.constants.memory import (
+    CONFIDENT_RERANK_LOGIT,
     DEFAULT_RECALL_LIMIT,
     EPISODE_SEARCH_DAYS,
     EPISODE_SEARCH_MIN_TOKEN_LENGTH,
@@ -25,25 +26,23 @@ from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
     IMPORTANCE_BOOST_BASE,
     IMPORTANCE_BOOST_WEIGHT,
-    LOCAL_EMBEDDING_MODEL,
     MAX_WEAK_RESULTS,
     MEMORY_SEARCH_CACHE_PATTERN,
-    RECALL_CANDIDATES,
     RECENCY_BOOST_DECAY_DAYS,
     RECENCY_BOOST_WEIGHT,
     RELEVANCE_DROPOFF_RATIO,
+    RERANK_CANDIDATES,
     RRF_K,
-    EmbeddingModel,
     MemoryKind,
     MemoryRelationType,
 )
-from app.memory import chroma_store, pg_store, retrieval
+from app.memory import pg_store, retrieval, vector_store
+from app.memory.embeddings import active_model
 from app.memory.retrieval import (
     EpisodeHit,
     _cap_weak_results,
     _drop_below_relevance,
     _elapsed_ms,
-    _episode_id_to_date,
     _episode_summary_search,
     _graph_siblings,
     _hydrate_candidates,
@@ -51,8 +50,8 @@ from app.memory.retrieval import (
     _in_category,
     _recall_cache_key,
     _recency_boost,
+    _rerank_and_boost,
     _rrf_fuse,
-    _score_and_boost,
     build_entries,
     invalidate_recall_cache,
     recall,
@@ -124,6 +123,52 @@ class TestRrfFuse:
         fused = _rrf_fuse(["a", "b"], ["b", "a"])
         assert sorted(fused) == ["a", "b"]
         assert len(fused) == 2
+
+
+# ---------------------------------------------------------------------------
+# _sigmoid
+# ---------------------------------------------------------------------------
+
+
+class TestSigmoid:
+    # Replaced min-max normalization: the pinned invariant is now the stronger
+    # one — the mapping is absolute (a logit always maps to the same relevance
+    # regardless of what else is in the pool) and gap-preserving.
+
+    def test_zero_logit_is_the_midpoint(self) -> None:
+        assert retrieval._sigmoid(0.0) == pytest.approx(0.5)
+
+    def test_is_strictly_monotonic(self) -> None:
+        assert (
+            retrieval._sigmoid(-5.0)
+            < retrieval._sigmoid(-1.0)
+            < retrieval._sigmoid(0.0)
+            < retrieval._sigmoid(1.0)
+            < retrieval._sigmoid(5.0)
+        )
+
+    def test_stays_within_the_unit_interval(self) -> None:
+        for logit in (-12.0, -3.0, 0.0, 3.0, 12.0):
+            assert 0.0 < retrieval._sigmoid(logit) < 1.0
+
+    def test_a_thin_raw_gap_stays_thin(self) -> None:
+        # Min-max would stretch 2.01 vs 2.00 to 1.0 vs 0.0; the sigmoid keeps
+        # near-identical logits at near-identical relevance.
+        assert retrieval._sigmoid(2.01) - retrieval._sigmoid(2.00) < 0.01
+
+    def test_is_symmetric_around_zero(self) -> None:
+        assert retrieval._sigmoid(3.0) + retrieval._sigmoid(-3.0) == pytest.approx(1.0)
+
+    def test_extreme_logits_saturate_without_overflow(self) -> None:
+        assert retrieval._sigmoid(1000.0) == pytest.approx(1.0)
+        assert retrieval._sigmoid(-1000.0) == pytest.approx(0.0)
+
+    def test_each_side_of_zero_matches_the_closed_form_exactly(self) -> None:
+        # The two stable branches are algebraically equal but not bit-equal
+        # (e.g. at ±0.03), so exact equality pins which closed form serves
+        # which side — this calibrated relevance feeds the blend verbatim.
+        assert retrieval._sigmoid(0.03) == 1.0 / (1.0 + math.exp(-0.03))
+        assert retrieval._sigmoid(-0.03) == math.exp(-0.03) / (1.0 + math.exp(-0.03))
 
 
 # ---------------------------------------------------------------------------
@@ -209,22 +254,8 @@ class TestInCategory:
 
 
 # ---------------------------------------------------------------------------
-# _episode_id_to_date / tokenize / _elapsed_ms
+# tokenize / _elapsed_ms
 # ---------------------------------------------------------------------------
-
-
-class TestEpisodeIdToDate:
-    def test_parses_the_trailing_date_segment(self) -> None:
-        assert _episode_id_to_date(f"{USER}:2026-03-12") == date_type(2026, 3, 12)
-
-    def test_unparseable_tail_returns_none(self) -> None:
-        assert _episode_id_to_date(f"{USER}:not-a-date") is None
-
-    def test_id_without_separator_returns_none(self) -> None:
-        assert _episode_id_to_date("garbage") is None
-
-    def test_empty_id_returns_none(self) -> None:
-        assert _episode_id_to_date("") is None
 
 
 class TestTokenize:
@@ -259,25 +290,26 @@ def test_elapsed_ms_is_non_negative_integer() -> None:
 
 
 def _cand(
-    relevance: float,
+    base: float,
     content: str = "c",
     *,
+    relevance: float | None = None,
     score: float | None = None,
     confident: bool = False,
-    similarity: float | None = None,
 ) -> retrieval._ScoredCandidate:
     return retrieval._ScoredCandidate(
         row=make_row(content),
-        relevance=relevance,
-        score=relevance if score is None else score,
+        base=base,
+        relevance=base if relevance is None else relevance,
+        score=base if score is None else score,
         confident=confident,
-        similarity=similarity,
     )
 
 
 class TestDropBelowRelevance:
-    # Survival reads ``relevance``, never the boosted ``score``. Confident
-    # candidates are exempt.
+    # Survival reads calibrated ``relevance``, never blended ``base`` or boosted
+    # ``score``. Confident candidates are exempt as the escape hatch for shapes
+    # the cross-encoder misjudges.
 
     def test_empty_input_returns_empty(self) -> None:
         assert _drop_below_relevance([]) == []
@@ -305,28 +337,21 @@ class TestDropBelowRelevance:
         scored = [_cand(0.0, "zero"), _cand(-0.5, "negative")]
         assert len(_drop_below_relevance(scored)) == 2
 
+    @pytest.mark.regression
+    def test_a_high_blended_base_cannot_save_below_floor_relevance(self) -> None:
+        """Measured: the sibling kept 72% blended base but only 9% relevance — survives on base, dies on relevance."""
+        scored = [
+            _cand(0.473, "birthday", relevance=0.122, confident=True),
+            _cand(0.341, "sibling", relevance=0.011, confident=False),
+        ]
+        assert [item.row.content for item in _drop_below_relevance(scored)] == ["birthday"]
+
     def test_a_boosted_score_cannot_save_below_floor_relevance(self) -> None:
         scored = [_cand(1.0, "top"), _cand(0.1, "marginal", score=2.0)]
         assert [item.row.content for item in _drop_below_relevance(scored)] == ["top"]
 
-    @pytest.mark.regression
-    @pytest.mark.parametrize("model", [LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL])
-    def test_a_dense_hit_below_the_model_s_floor_is_dropped_however_close_to_the_best(
-        self, model: EmbeddingModel
-    ) -> None:
-        """Without a reranker, relevance is only relative: an off-topic memory 0.6x the best survived the ratio cut."""
-        scored = [
-            _cand(1.0, "answer", confident=True),
-            _cand(0.9, "noise", similarity=model.min_similarity - 0.001),
-            _cand(0.9, "at the floor", similarity=model.min_similarity),
-            _cand(0.9, "keyword only"),
-        ]
-        with patch.object(retrieval, "active_model", return_value=model):
-            kept = _drop_below_relevance(scored)
-        assert [item.row.content for item in kept] == ["answer", "at the floor", "keyword only"]
-
     def test_a_confident_candidate_is_never_dropped(self) -> None:
-        """The escape hatch: a keyword/cosine-anchored result with low relative relevance still reaches the prompt."""
+        """The escape hatch: a keyword/cosine-anchored result the cross-encoder hates still reaches the prompt."""
         scored = [_cand(1.0, "top"), _cand(0.01, "anchored", confident=True)]
         assert [item.row.content for item in _drop_below_relevance(scored)] == [
             "top",
@@ -344,6 +369,7 @@ class TestCapWeakResults:
         scored = [
             retrieval._ScoredCandidate(
                 row=make_row(f"c{i}"),
+                base=1.0 - i / 100,
                 relevance=1.0 - i / 100,
                 score=1.0 - i / 100,
                 confident=True,
@@ -356,6 +382,7 @@ class TestCapWeakResults:
         scored = [
             retrieval._ScoredCandidate(
                 row=make_row(f"w{i}"),
+                base=1.0 - i / 100,
                 relevance=1.0 - i / 100,
                 score=1.0 - i / 100,
                 confident=False,
@@ -378,16 +405,16 @@ class TestCapWeakResults:
     def test_weak_cap_does_not_consume_the_confident_budget(self) -> None:
         scored = [
             retrieval._ScoredCandidate(
-                row=make_row("w1"), relevance=0.9, score=0.9, confident=False
+                row=make_row("w1"), base=0.9, relevance=0.9, score=0.9, confident=False
             ),
             retrieval._ScoredCandidate(
-                row=make_row("s1"), relevance=0.8, score=0.8, confident=True
+                row=make_row("s1"), base=0.8, relevance=0.8, score=0.8, confident=True
             ),
             retrieval._ScoredCandidate(
-                row=make_row("w2"), relevance=0.7, score=0.7, confident=False
+                row=make_row("w2"), base=0.7, relevance=0.7, score=0.7, confident=False
             ),
             retrieval._ScoredCandidate(
-                row=make_row("s2"), relevance=0.6, score=0.6, confident=True
+                row=make_row("s2"), base=0.6, relevance=0.6, score=0.6, confident=True
             ),
         ]
         kept = _cap_weak_results(scored)
@@ -396,10 +423,10 @@ class TestCapWeakResults:
     def test_ranking_order_and_scores_survive_the_cap(self) -> None:
         scored = [
             retrieval._ScoredCandidate(
-                row=make_row("first"), relevance=0.9, score=0.9, confident=True
+                row=make_row("first"), base=0.9, relevance=0.9, score=0.9, confident=True
             ),
             retrieval._ScoredCandidate(
-                row=make_row("second"), relevance=0.5, score=0.5, confident=True
+                row=make_row("second"), base=0.5, relevance=0.5, score=0.5, confident=True
             ),
         ]
         assert _cap_weak_results(scored) == [
@@ -550,91 +577,182 @@ class TestHydrateCandidates:
 
 
 # ---------------------------------------------------------------------------
-# _score_and_boost
+# _rerank_and_boost
 # ---------------------------------------------------------------------------
 
 
-class TestScoreAndBoost:
-    def test_no_candidates_scores_nothing(self) -> None:
-        assert _score_and_boost([], ann_similarity={}, fts_ids=set()) == []
+class TestRerankAndBoost:
+    async def test_empty_candidates_short_circuits_without_calling_the_model(self) -> None:
+        rerank = AsyncMock()
+        with patch.object(retrieval, "rerank", new=rerank):
+            assert await _rerank_and_boost("q", [], ann_similarity={}, fts_ids=set()) == []
+        rerank.assert_not_awaited()
 
-    def test_relevance_is_cosine_over_the_pool_s_best(self) -> None:
-        best, other = make_row("best"), make_row("other")
-        scored = _score_and_boost(
-            [best, other],
-            ann_similarity={str(best.id): 0.8, str(other.id): 0.4},
-            fts_ids=set(),
-        )
-        by_content = {item.row.content: item for item in scored}
-        assert by_content["best"].relevance == 1.0
-        assert by_content["other"].relevance == 0.5
+    async def test_sorts_by_blended_score_descending(self) -> None:
+        weak, strong = make_row("weak"), make_row("strong")
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[-8.0, 4.0])):
+            scored = await _rerank_and_boost("q", [weak, strong], ann_similarity={}, fts_ids=set())
+        assert [item.row.content for item in scored] == ["strong", "weak"]
 
-    def test_sorts_by_score_descending(self) -> None:
+    async def test_rerank_timeout_falls_back_to_retrieval_order(self) -> None:
+        # A slow/overloaded sidecar must not fail the user's turn: recall
+        # degrades to dense-retrieval order (by cosine) instead of raising.
         low, high = make_row("low"), make_row("high")
-        scored = _score_and_boost(
-            [low, high], ann_similarity={str(low.id): 0.3, str(high.id): 0.9}, fts_ids=set()
-        )
+        with patch.object(
+            retrieval, "rerank", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
+        ):
+            scored = await _rerank_and_boost(
+                "q",
+                [low, high],
+                ann_similarity={str(low.id): 0.3, str(high.id): 0.9},
+                fts_ids=set(),
+            )
+        assert [item.row.content for item in scored] == ["high", "low"]
+        assert len(scored) == 2
+        # In the fallback branch relevance IS the retrieval score, and a weak
+        # cosine with no FTS anchor is not confident (no rerank signal to lean on).
+        low_scored = next(item for item in scored if item.row.content == "low")
+        assert low_scored.relevance == low_scored.base
+        assert low_scored.confident is False
+
+    async def test_rerank_operation_timeout_falls_back_to_retrieval_order(self) -> None:
+        # The whole-operation deadline raises TimeoutError (not an httpx error);
+        # the fallback must catch it too, not just HTTP failures.
+        low, high = make_row("low"), make_row("high")
+        with patch.object(retrieval, "rerank", new=AsyncMock(side_effect=TimeoutError)):
+            scored = await _rerank_and_boost(
+                "q",
+                [low, high],
+                ann_similarity={str(low.id): 0.3, str(high.id): 0.9},
+                fts_ids=set(),
+            )
         assert [item.row.content for item in scored] == ["high", "low"]
 
-    def test_importance_boost_is_applied_to_the_final_score(self) -> None:
+    async def test_importance_boost_is_applied_to_the_final_score(self) -> None:
         now = datetime.now(UTC)
         dull = make_row("dull", importance=0.1, mentioned_at=now)
         vital = make_row("vital", importance=1.0, mentioned_at=now)
-        # Identical cosines: the only separator is the importance boost, and the
-        # higher-importance row is last in the input so a missing boost keeps it last.
-        scored = _score_and_boost(
-            [dull, vital], ann_similarity={str(dull.id): 0.6, str(vital.id): 0.6}, fts_ids=set()
-        )
+        # Identical rerank logits and identical cosines: the ONLY separator
+        # left is the importance boost, and the higher-importance row is
+        # deliberately last in the input so a missing boost keeps it last.
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[1.0, 1.0])):
+            scored = await _rerank_and_boost(
+                "q",
+                [dull, vital],
+                ann_similarity={str(dull.id): 0.6, str(vital.id): 0.6},
+                fts_ids=set(),
+            )
         assert [item.row.content for item in scored] == ["vital", "dull"]
 
-    def test_recency_boost_is_applied_to_the_final_score(self) -> None:
+    async def test_recency_boost_is_applied_to_the_final_score(self) -> None:
         now = datetime.now(UTC)
         stale = make_row("stale", mentioned_at=now - timedelta(days=400))
         fresh = make_row("fresh", mentioned_at=now)
-        scored = _score_and_boost(
-            [stale, fresh], ann_similarity={str(stale.id): 0.6, str(fresh.id): 0.6}, fts_ids=set()
-        )
-        assert [item.row.content for item in scored] == ["fresh", "stale"]
-
-    @pytest.mark.parametrize("model", [LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL])
-    def test_confidence_reads_the_active_model_s_threshold(self, model: EmbeddingModel) -> None:
-        at, below = make_row("at"), make_row("below")
-        with patch.object(retrieval, "active_model", return_value=model):
-            scored = _score_and_boost(
-                [at, below],
-                ann_similarity={
-                    str(at.id): model.confident_cosine,
-                    str(below.id): model.confident_cosine - 0.001,
-                },
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[1.0, 1.0])):
+            scored = await _rerank_and_boost(
+                "q",
+                [stale, fresh],
+                ann_similarity={str(stale.id): 0.6, str(fresh.id): 0.6},
                 fts_ids=set(),
             )
-        confident = {item.row.content: item.confident for item in scored}
-        assert confident == {"at": True, "below": False}
+        assert [item.row.content for item in scored] == ["fresh", "stale"]
 
-    def test_keyword_anchor_marks_a_candidate_confident(self) -> None:
+    async def test_strong_cosine_marks_a_candidate_confident(self) -> None:
         row = make_row()
-        scored = _score_and_boost([row], ann_similarity={}, fts_ids={str(row.id)})
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[-9.0])):
+            scored = await _rerank_and_boost(
+                "q",
+                [row],
+                ann_similarity={str(row.id): HOSTED_EMBEDDING_MODEL.confident_cosine},
+                fts_ids=set(),
+            )
         assert scored[0].confident is True
 
-    def test_no_signal_leaves_a_candidate_unconfident(self) -> None:
+    async def test_cosine_just_below_the_threshold_is_not_confident(self) -> None:
         row = make_row()
-        scored = _score_and_boost([row], ann_similarity={}, fts_ids=set())
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[-9.0])):
+            scored = await _rerank_and_boost(
+                "q",
+                [row],
+                ann_similarity={str(row.id): HOSTED_EMBEDDING_MODEL.confident_cosine - 0.001},
+                fts_ids=set(),
+            )
         assert scored[0].confident is False
 
-    def test_fts_only_candidate_falls_back_to_its_rank_position(self) -> None:
-        # The fallback is 1 - index/total, on the same 0-1 scale as the cosine
-        # ratio; a shifted scale would rank FTS-only rows above a perfect cosine match.
+    async def test_strong_raw_logit_marks_a_candidate_confident(self) -> None:
+        row = make_row()
+        with patch.object(
+            retrieval, "rerank", new=AsyncMock(return_value=[CONFIDENT_RERANK_LOGIT])
+        ):
+            scored = await _rerank_and_boost("q", [row], ann_similarity={}, fts_ids=set())
+        assert scored[0].confident is True
+
+    async def test_keyword_anchor_marks_a_candidate_confident(self) -> None:
+        row = make_row()
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[-9.0])):
+            scored = await _rerank_and_boost("q", [row], ann_similarity={}, fts_ids={str(row.id)})
+        assert scored[0].confident is True
+
+    async def test_no_signal_leaves_a_candidate_unconfident(self) -> None:
+        row = make_row()
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[-9.0])):
+            scored = await _rerank_and_boost("q", [row], ann_similarity={}, fts_ids=set())
+        assert scored[0].confident is False
+
+    async def test_fts_only_candidate_falls_back_to_its_rank_position(self) -> None:
+        # No cosine for either row: both fall back to rank position, so the
+        # earlier (better-fused) row must win on an otherwise-flat rerank.
         first, second = make_row("first", importance=0.5), make_row("second", importance=0.5)
         now = datetime.now(UTC)
         first.mentioned_at = second.mentioned_at = now
-        scored = _score_and_boost([first, second], ann_similarity={}, fts_ids=set())
-        assert [item.row.content for item in scored] == ["first", "second"]
-        assert [item.relevance for item in scored] == [1.0, 0.5]
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[1.0, 1.0])):
+            scored = await _rerank_and_boost("q", [first, second], ann_similarity={}, fts_ids=set())
+        assert scored[0].row.content == "first"
+        assert scored[0].score > scored[1].score
+        # The fallback is 1 - index/total, on the same 0-1 scale as the cosine
+        # ratio — a shifted scale (e.g. 2 - index/total) would rank FTS-only
+        # rows above a perfect cosine match.
+        sig = 1.0 / (1.0 + math.exp(-1.0))
+        assert scored[0].base == 0.6 * sig + 0.4 * (1.0 - 0 / 2)
+        assert scored[1].base == 0.6 * sig + 0.4 * (1.0 - 1 / 2)
 
-    def test_a_zero_top_cosine_contributes_no_relevance(self) -> None:
+    async def test_base_blends_sigmoid_and_cosine_ratio_at_60_40(self) -> None:
+        # base = 0.6 * sigmoid(logit) + 0.4 * (cosine / best cosine) — exact
+        # equality on purpose: the blend weights and best-cosine normalization
+        # are the recall contract.
+        best, other = make_row("best"), make_row("other")
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[1.25, -0.75])):
+            scored = await _rerank_and_boost(
+                "q",
+                [best, other],
+                ann_similarity={str(best.id): 0.8, str(other.id): 0.4},
+                fts_ids=set(),
+            )
+        by_content = {item.row.content: item for item in scored}
+        assert by_content["best"].base == 0.6 * (1.0 / (1.0 + math.exp(-1.25))) + 0.4 * (0.8 / 0.8)
+        # ``relevance`` is the sigmoid leg alone — it is what survival reads.
+        assert by_content["best"].relevance == 1.0 / (1.0 + math.exp(-1.25))
+        assert by_content["other"].relevance == math.exp(-0.75) / (1.0 + math.exp(-0.75))
+        assert by_content["other"].base == 0.6 * (
+            math.exp(-0.75) / (1.0 + math.exp(-0.75))
+        ) + 0.4 * (0.4 / 0.8)
+
+    async def test_a_zero_top_cosine_contributes_no_retrieval_signal(self) -> None:
+        # A degenerate pool whose best cosine is 0.0 must neither divide by it
+        # nor award free retrieval relevance: base is the sigmoid term alone.
         row = make_row("flat")
-        scored = _score_and_boost([row], ann_similarity={str(row.id): 0.0}, fts_ids=set())
-        assert scored[0].relevance == 0.0
+        with patch.object(retrieval, "rerank", new=AsyncMock(return_value=[1.0])):
+            scored = await _rerank_and_boost(
+                "q", [row], ann_similarity={str(row.id): 0.0}, fts_ids=set()
+            )
+        assert scored[0].base == 0.6 * (1.0 / (1.0 + math.exp(-1.0)))
+
+    async def test_the_query_reaches_the_reranker_with_candidate_contents(self) -> None:
+        rows = [make_row("alpha"), make_row("beta")]
+        rerank = AsyncMock(return_value=[0.0, 0.0])
+        with patch.object(retrieval, "rerank", new=rerank):
+            await _rerank_and_boost("my query", rows, ann_similarity={}, fts_ids=set())
+        rerank.assert_awaited_once_with("my query", ["alpha", "beta"], interactive=True)
 
 
 # ---------------------------------------------------------------------------
@@ -893,34 +1011,14 @@ class _RecallHarness:
     """Drives the real recall pipeline with every I/O boundary faked."""
 
     def __init__(self) -> None:
-        self.embed = AsyncMock(return_value=[0.1] * 8)
-        #: Cosine of each graph sibling to the query, by memory id.
-        self.sibling_similarity: dict[str, float] = {}
-        self.ann: list[tuple[str, float]] = []
-        #: Contents of each candidate pool recall scored.
-        self.scored_pools: list[list[str]] = []
+        self.rerank_inputs: list[list[str]] = []
+        self.rerank_scores: dict[str, float] = {}
 
-    def recording_score(
-        self,
-        candidates: list[MemoryRecord],
-        *,
-        ann_similarity: dict[str, float],
-        fts_ids: set[str],
-    ) -> list[retrieval._ScoredCandidate]:
-        self.scored_pools.append([row.content for row in candidates])
-        return _score_and_boost(candidates, ann_similarity=ann_similarity, fts_ids=fts_ids)
-
-    async def fake_query_similar(
-        self,
-        _user_id: str,
-        _embedding: list[float],
-        _n: int,
-        only_latest: bool = True,
-        ids: list[str] | None = None,
-    ) -> list[tuple[str, float]]:
-        if ids is None:
-            return self.ann
-        return [(i, self.sibling_similarity[i]) for i in ids if i in self.sibling_similarity]
+    async def fake_rerank(
+        self, _query: str, documents: list[str], *, interactive: bool = False
+    ) -> list[float]:
+        self.rerank_inputs.append(list(documents))
+        return [self.rerank_scores.get(document, 0.0) for document in documents]
 
     def patches(
         self,
@@ -931,11 +1029,9 @@ class _RecallHarness:
         entities: dict | None = None,
         siblings: list[MemoryRecord] | None = None,
     ):
-        self.ann = ann
         return (
-            patch.object(retrieval, "embed_query", new=self.embed),
-            patch.object(retrieval, "_score_and_boost", new=self.recording_score),
-            patch.object(chroma_store, "query_similar", new=self.fake_query_similar),
+            patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1] * 8)),
+            patch.object(vector_store, "nearest_memories", new=AsyncMock(return_value=ann)),
             patch.object(pg_store, "fts_search", new=AsyncMock(return_value=fts)),
             patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=rows)),
             patch.object(
@@ -948,6 +1044,7 @@ class _RecallHarness:
                 "get_memories_for_entities",
                 new=AsyncMock(return_value=siblings or []),
             ),
+            patch.object(retrieval, "rerank", new=self.fake_rerank),
         )
 
 
@@ -978,12 +1075,13 @@ class TestRecallCaching:
     async def test_full_result_is_cached_and_served_to_the_next_call(self, fake_redis) -> None:
         row = make_row("the answer")
         harness = _RecallHarness()
+        harness.rerank_scores = {"the answer": 5.0}
         patches = harness.patches(ann=[(str(row.id), 0.9)], fts=[], rows=[row])
         first, second = await self._recall_twice(harness, patches)
 
         assert first.degraded is False
         assert [m.content for m in second.memories] == ["the answer"]
-        assert harness.embed.await_count == 1  # second call was a cache hit
+        assert len(harness.rerank_inputs) == 1  # second call was a cache hit
 
     @pytest.mark.regression
     async def test_timed_out_embed_is_not_cached_and_the_next_call_recomputes(
@@ -991,6 +1089,7 @@ class TestRecallCaching:
     ) -> None:
         row = make_row("the answer")
         harness = _RecallHarness()
+        harness.rerank_scores = {"the answer": 5.0}
         patches = harness.patches(ann=[(str(row.id), 0.9)], fts=[], rows=[row])
         embed = AsyncMock(side_effect=[httpx.ReadTimeout("slow"), [0.1] * 8])
         patches = (patch.object(retrieval, "embed_query", new=embed), *patches[1:])
@@ -1008,11 +1107,31 @@ class TestRecallCaching:
             "result_count": 0,
         } in event["warnings"]
 
+    async def test_skipped_rerank_is_not_cached(self, fake_redis) -> None:
+        row = make_row("the answer")
+        harness = _RecallHarness()
+        patches = harness.patches(ann=[(str(row.id), 0.9)], fts=[], rows=[row])
+        rerank = AsyncMock(side_effect=TimeoutError)
+        patches = (*patches[:-1], patch.object(retrieval, "rerank", new=rerank))
+        async with captured_wide_event() as event:
+            first, second = await self._recall_twice(harness, patches)
+
+        assert first.degraded is True
+        assert second.degraded is True
+        assert rerank.await_count == 2
+        assert await fake_redis.keys("user:*:memories:*") == []
+        assert {
+            "msg": "memory_recall_degraded",
+            "reasons": ["rerank_skipped"],
+            "result_count": 1,
+        } in event["warnings"]
+
 
 class TestRecall:
     async def test_returns_hydrated_ranked_entries(self) -> None:
         best, worst = make_row("the answer"), make_row("unrelated")
         harness = _RecallHarness()
+        harness.rerank_scores = {"the answer": 5.0, "unrelated": -9.0}
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1025,15 +1144,16 @@ class TestRecall:
         assert [memory.content for memory in result.memories] == ["the answer"]
         assert result.total_count == 1
 
-    @pytest.mark.parametrize(("cosine", "confident"), [(0.9, True), (0.3, False)])
+    @pytest.mark.parametrize(("logit", "confident"), [(5.0, True), (-9.0, False)])
     async def test_it_reports_whether_anything_matched_confidently(
-        self, cosine: float, confident: bool
+        self, logit: float, confident: bool
     ) -> None:
         row = make_row("a fact")
         harness = _RecallHarness()
+        harness.rerank_scores = {"a fact": logit}
         result = await _run_recall(
             harness,
-            harness.patches(ann=[(str(row.id), cosine)], fts=[], rows=[row]),
+            harness.patches(ann=[(str(row.id), 0.1)], fts=[], rows=[row]),
             include_graph_expansion=False,
         )
         assert result.memories
@@ -1050,6 +1170,7 @@ class TestRecall:
     async def test_limit_truncates_the_result_set(self) -> None:
         rows = [make_row(f"fact {i}") for i in range(6)]
         harness = _RecallHarness()
+        harness.rerank_scores = {row.content: 5.0 - index * 0.01 for index, row in enumerate(rows)}
         result = await _run_recall(
             harness,
             harness.patches(ann=[(str(row.id), 0.9) for row in rows], fts=[], rows=rows),
@@ -1062,6 +1183,7 @@ class TestRecall:
         base = make_row("base")
         sibling = make_row("sibling")
         harness = _RecallHarness()
+        harness.rerank_scores = {"base": 5.0, "sibling": 5.0}
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1076,13 +1198,15 @@ class TestRecall:
         assert [memory.content for memory in result.memories] == ["base"]
 
     async def test_graph_sibling_survives_a_full_base_candidate_pool(self) -> None:
-        """A sibling appended to the end of the pool must not be discarded when slicing to RECALL_CANDIDATES."""
-        base = [make_row(f"base fact {i}") for i in range(RECALL_CANDIDATES + 5)]
+        """A sibling appended to the end of the pool must not be discarded when slicing to RERANK_CANDIDATES."""
+        base = [make_row(f"base fact {i}") for i in range(RERANK_CANDIDATES + 5)]
         sibling = make_row("the sibling that answers the query")
         harness = _RecallHarness()
-        # Base rows sit far from the query, the sibling close to it: scored on its
-        # own cosine, the sibling must come out on top.
-        harness.sibling_similarity = {str(sibling.id): 0.9}
+        # Base rows rerank very low, the sibling very high: under absolute
+        # scoring the sibling must come out on top (the old min-max assertion
+        # that it was the ONLY survivor pinned relative-deletion behavior).
+        harness.rerank_scores = {row.content: -9.0 for row in base}
+        harness.rerank_scores[sibling.content] = 5.0
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1094,15 +1218,20 @@ class TestRecall:
             ),
             include_graph_expansion=True,
         )
+        assert sibling.content in harness.rerank_inputs[0], (
+            "graph sibling never reached the reranker"
+        )
         assert result.memories[0].content == sibling.content
 
-    def test_scored_pool_cap_is_sixteen(self) -> None:
-        assert RECALL_CANDIDATES == 16
+    def test_rerank_pool_cap_is_sixteen(self) -> None:
+        """Pin the rerank pool cap: sidecar load dominates ranking cost."""
+        assert RERANK_CANDIDATES == 16
 
     async def test_recall_reports_per_stage_timings(self) -> None:
         """Every pipeline stage must report its own timing bucket."""
         best = make_row("the answer")
         harness = _RecallHarness()
+        harness.rerank_scores = {"the answer": 5.0}
         async with captured_wide_event() as event:
             await _run_recall(
                 harness,
@@ -1120,39 +1249,41 @@ class TestRecall:
             "fusion_ms",
             "hydrate_ms",
             "siblings_ms",
-            "score_ms",
+            "rerank_ms",
             "build_ms",
             "total_ms",
         }
 
-    async def test_base_pool_is_still_capped_at_the_scoring_budget(self) -> None:
-        base = [make_row(f"base fact {i}") for i in range(RECALL_CANDIDATES + 5)]
+    async def test_base_pool_is_still_capped_at_the_rerank_budget(self) -> None:
+        base = [make_row(f"base fact {i}") for i in range(RERANK_CANDIDATES + 5)]
         harness = _RecallHarness()
         result = await _run_recall(
             harness,
             harness.patches(ann=[(str(row.id), 0.4) for row in base], fts=[], rows=base),
             include_graph_expansion=False,
         )
-        assert len(harness.scored_pools[0]) == RECALL_CANDIDATES
+        assert len(harness.rerank_inputs[0]) == RERANK_CANDIDATES
         assert result.memories
 
     async def test_pool_never_smaller_than_the_requested_limit(self) -> None:
         """A search asking for more than the cap must not be truncated by it."""
-        base = [make_row(f"base fact {i}") for i in range(RECALL_CANDIDATES + 5)]
+        base = [make_row(f"base fact {i}") for i in range(RERANK_CANDIDATES + 5)]
         harness = _RecallHarness()
+        harness.rerank_scores = {row.content: 5.0 for row in base}
         result = await _run_recall(
             harness,
             harness.patches(ann=[(str(row.id), 0.4) for row in base], fts=[], rows=base),
-            limit=RECALL_CANDIDATES + 4,
+            limit=RERANK_CANDIDATES + 4,
             include_graph_expansion=False,
         )
-        assert len(harness.scored_pools[0]) == RECALL_CANDIDATES + 4
-        assert len(result.memories) == RECALL_CANDIDATES + 4
+        assert len(harness.rerank_inputs[0]) == RERANK_CANDIDATES + 4
+        assert len(result.memories) == RERANK_CANDIDATES + 4
 
-    async def test_superseded_row_is_never_scored(self) -> None:
+    async def test_superseded_row_never_reaches_the_reranker(self) -> None:
         stale = make_row("old value", is_latest=False)
         live = make_row("current value")
         harness = _RecallHarness()
+        harness.rerank_scores = {"current value": 5.0}
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1160,12 +1291,13 @@ class TestRecall:
             ),
             include_graph_expansion=False,
         )
-        assert "old value" not in harness.scored_pools[0]
+        assert "old value" not in harness.rerank_inputs[0]
         assert [memory.content for memory in result.memories] == ["current value"]
 
     async def test_fts_only_hit_is_recalled_without_any_ann_hit(self) -> None:
         row = make_row("PROJ-4821 tracks the refactor")
         harness = _RecallHarness()
+        harness.rerank_scores = {row.content: 5.0}
         result = await _run_recall(
             harness,
             harness.patches(ann=[], fts=[(row, 0.8)], rows=[]),
@@ -1174,10 +1306,11 @@ class TestRecall:
         assert [memory.content for memory in result.memories] == [row.content]
 
     @pytest.mark.regression
-    async def test_recall_degrades_to_fts_only_when_the_embedder_fails(self) -> None:
+    async def test_recall_degrades_to_fts_only_when_the_embed_sidecar_fails(self) -> None:
         """A failed interactive embedding degrades recall to the FTS order instead of sinking it."""
         row = make_row("PROJ-4821 tracks the refactor")
         harness = _RecallHarness()
+        harness.rerank_scores = {row.content: 5.0}
         patches = harness.patches(ann=[], fts=[(row, 0.8)], rows=[])
         # Swap the success-returning embed patch for one that fails fast.
         patches = (
@@ -1219,6 +1352,7 @@ class TestRecallQualityRegressions:
         dog = make_row("my dog is Rex")
         allergy = make_row("Rex is allergic to chicken")
         harness = _RecallHarness()
+        harness.rerank_scores = {dog.content: 2.01, allergy.content: 2.00}
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1247,6 +1381,11 @@ class TestRecallQualityRegressions:
         )
         noise = make_row("user's favorite color is green", importance=0.5, mentioned_at=now)
         harness = _RecallHarness()
+        harness.rerank_scores = {
+            old_relevant.content: 0.0,
+            boosted_marginal.content: 3.0,
+            noise.content: -5.0,
+        }
         result = await _run_recall(
             harness,
             harness.patches(
@@ -1420,60 +1559,27 @@ class TestRecallEpisodes:
 
 class TestEpisodeSummarySearch:
     async def test_returns_a_hit_per_summarized_day(self) -> None:
-        episode = MagicMock()
-        episode.summary = "a productive day"
+        nearest = AsyncMock(
+            return_value=[
+                vector_store.EpisodeHit(
+                    date=date_type(2026, 3, 12), summary="a productive day", similarity=0.812345
+                )
+            ]
+        )
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(
-                chroma_store,
-                "query_episodes",
-                new=AsyncMock(return_value=[(f"{USER}:2026-03-12", 0.812345)]),
-            ),
-            patch.object(pg_store, "get_episode", new=AsyncMock(return_value=episode)),
+            patch.object(vector_store, "nearest_episodes", new=nearest),
         ):
             hits = await _episode_summary_search(USER, "productive", 5)
         assert hits == [
             EpisodeHit(date=date_type(2026, 3, 12), text="a productive day", score=0.8123)
         ]
+        nearest.assert_awaited_once_with(USER, active_model().name, [0.1], 5)
 
-    async def test_unparseable_vector_id_is_skipped_without_a_db_hit(self) -> None:
-        get_episode = AsyncMock()
+    async def test_no_matching_days_gives_no_hits(self) -> None:
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(
-                chroma_store,
-                "query_episodes",
-                new=AsyncMock(return_value=[("no-date-here", 0.8)]),
-            ),
-            patch.object(pg_store, "get_episode", new=get_episode),
-        ):
-            hits = await _episode_summary_search(USER, "q", 5)
-        assert hits == []
-        get_episode.assert_not_awaited()
-
-    async def test_day_without_a_summary_is_skipped(self) -> None:
-        episode = MagicMock()
-        episode.summary = None
-        with (
-            patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(
-                chroma_store,
-                "query_episodes",
-                new=AsyncMock(return_value=[(f"{USER}:2026-03-12", 0.8)]),
-            ),
-            patch.object(pg_store, "get_episode", new=AsyncMock(return_value=episode)),
-        ):
-            assert await _episode_summary_search(USER, "q", 5) == []
-
-    async def test_missing_episode_row_is_skipped(self) -> None:
-        with (
-            patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(
-                chroma_store,
-                "query_episodes",
-                new=AsyncMock(return_value=[(f"{USER}:2026-03-12", 0.8)]),
-            ),
-            patch.object(pg_store, "get_episode", new=AsyncMock(return_value=None)),
+            patch.object(vector_store, "nearest_episodes", new=AsyncMock(return_value=[])),
         ):
             assert await _episode_summary_search(USER, "q", 5) == []
 
@@ -1482,24 +1588,31 @@ class TestRecallTranscripts:
     async def test_embeds_the_query_and_returns_chunk_tuples(self) -> None:
         from app.constants.memory import TRANSCRIPT_RECALL_LIMIT
 
-        chunks = [("2026-03-12", "the exact passage", 0.91)]
-        query_chunks = AsyncMock(return_value=chunks)
+        query_chunks = AsyncMock(
+            return_value=[
+                vector_store.ChunkHit(
+                    date=date_type(2026, 3, 12), content="the exact passage", similarity=0.91
+                )
+            ]
+        )
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5, 0.5])),
-            patch.object(chroma_store, "query_conversation_chunks", new=query_chunks),
+            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
         ):
             got = await recall_transcripts(USER, "that list you gave me")
-        assert got == chunks
-        query_chunks.assert_awaited_once_with(USER, [0.5, 0.5], TRANSCRIPT_RECALL_LIMIT)
+        assert got == [("2026-03-12", "the exact passage", 0.91)]
+        query_chunks.assert_awaited_once_with(
+            USER, active_model().name, [0.5, 0.5], TRANSCRIPT_RECALL_LIMIT
+        )
 
     async def test_custom_limit_is_forwarded(self) -> None:
         query_chunks = AsyncMock(return_value=[])
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5])),
-            patch.object(chroma_store, "query_conversation_chunks", new=query_chunks),
+            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
         ):
             await recall_transcripts(USER, "q", limit=11)
-        assert query_chunks.await_args.args[2] == 11
+        assert query_chunks.await_args.args[3] == 11
 
 
 @pytest.mark.unit
@@ -1519,7 +1632,7 @@ class TestEpisodeSearchWindowFollowsTheUsersTimezone:
 
 
 class TestInteractiveRecallEmbeds:
-    """Recall embeds on the user's turn use the fail-fast budget; a slow embedder warns instead of stalling."""
+    """Recall embeds and reranks on the user's turn use the fail-fast budget; a slow sidecar warns instead of stalling."""
 
     async def test_ann_search_embeds_interactively_with_the_query_vector(self) -> None:
         seen: dict[str, object] = {}
@@ -1528,19 +1641,21 @@ class TestInteractiveRecallEmbeds:
             seen["embed"] = (query, interactive)
             return [0.42]
 
-        async def fake_query(user_id: str, embedding: list[float], *args: object, **kwargs: object):
+        async def fake_query(
+            user_id: str, model: str, embedding: list[float], *args: object, **kwargs: object
+        ):
             seen["vector"] = embedding
             return [("m1", 0.9)]
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(chroma_store, "query_similar", new=fake_query),
+            patch.object(vector_store, "nearest_memories", new=fake_query),
         ):
             hits = await retrieval._ann_search(USER, "the query", {})
 
         assert seen["embed"] == ("the query", True)
         assert seen["vector"] == [0.42]
-        assert hits == retrieval._AnnResult(embedding=[0.42], hits=[("m1", 0.9)])
+        assert hits == [("m1", 0.9)]
 
     async def test_recall_transcripts_embeds_interactively_with_the_query_vector(self) -> None:
         seen: dict[str, object] = {}
@@ -1549,13 +1664,13 @@ class TestInteractiveRecallEmbeds:
             seen["embed"] = (query, interactive)
             return [0.7]
 
-        async def fake_chunks(user_id: str, embedding: list[float], limit: int):
+        async def fake_chunks(user_id: str, model: str, embedding: list[float], limit: int):
             seen["vector"] = embedding
             return []
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(chroma_store, "query_conversation_chunks", new=fake_chunks),
+            patch.object(vector_store, "nearest_conversation_chunks", new=fake_chunks),
         ):
             await retrieval.recall_transcripts(USER, "the query", 5)
 
@@ -1569,22 +1684,39 @@ class TestInteractiveRecallEmbeds:
             seen["embed"] = (query, interactive)
             return [0.55]
 
-        async def fake_episodes(user_id: str, embedding: list[float], limit: int):
+        async def fake_episodes(user_id: str, model: str, embedding: list[float], limit: int):
             seen["vector"] = embedding
             return []
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(chroma_store, "query_episodes", new=fake_episodes),
+            patch.object(vector_store, "nearest_episodes", new=fake_episodes),
         ):
             await retrieval._episode_summary_search(USER, "the query", 5)
 
         assert seen["embed"] == ("the query", True)
         assert seen["vector"] == [0.55]
 
+    async def test_rerank_scores_warns_with_context_when_the_sidecar_fails(self) -> None:
+        with patch.object(
+            retrieval, "rerank", new=AsyncMock(side_effect=httpx.ReadTimeout("boom"))
+        ):
+            async with captured_wide_event() as event:
+                result = await retrieval._rerank_scores("q", ["a", "b"])
+
+        assert result is None
+        assert event["warnings"] == [
+            {
+                "msg": "memory_rerank_skipped",
+                "error": "boom",
+                "error_type": "ReadTimeout",
+                "document_count": 2,
+            }
+        ]
+
     @pytest.mark.regression
-    async def test_ann_search_falls_back_to_no_hits_when_the_embedder_fails(self) -> None:
-        # A slow or failing embedder must degrade recall to the FTS leg,
+    async def test_ann_search_falls_back_to_no_hits_when_the_embed_sidecar_fails(self) -> None:
+        # A slow/overloaded embedding sidecar must degrade recall to the FTS leg,
         # not fail the user's turn: _ann_search reports the skip (None) and never touches
         # Chroma. Before the fix the raw HTTP error propagated out of recall.
         query_similar = AsyncMock()
@@ -1592,35 +1724,35 @@ class TestInteractiveRecallEmbeds:
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(chroma_store, "query_similar", new=query_similar),
+            patch.object(vector_store, "nearest_memories", new=query_similar),
         ):
             hits = await retrieval._ann_search(USER, "the query", {})
         assert hits is None
         query_similar.assert_not_awaited()
 
-    async def test_recall_transcripts_returns_empty_when_the_embedder_fails(self) -> None:
+    async def test_recall_transcripts_returns_empty_when_the_embed_sidecar_fails(self) -> None:
         query_chunks = AsyncMock()
         with (
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(chroma_store, "query_conversation_chunks", new=query_chunks),
+            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
         ):
             assert await retrieval.recall_transcripts(USER, "q", 5) == []
         query_chunks.assert_not_awaited()
 
-    async def test_episode_summary_search_returns_empty_when_the_embedder_fails(self) -> None:
+    async def test_episode_summary_search_returns_empty_when_the_embed_sidecar_fails(self) -> None:
         query_episodes = AsyncMock()
         with (
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(chroma_store, "query_episodes", new=query_episodes),
+            patch.object(vector_store, "nearest_episodes", new=query_episodes),
         ):
             assert await retrieval._episode_summary_search(USER, "q", 5) == []
         query_episodes.assert_not_awaited()
 
-    async def test_embed_query_interactive_warns_with_context_when_the_embedder_fails(self) -> None:
+    async def test_embed_query_interactive_warns_with_context_when_the_sidecar_fails(self) -> None:
         with patch.object(
             retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("boom"))
         ):
@@ -1638,6 +1770,6 @@ class TestInteractiveRecallEmbeds:
 
     async def test_embed_query_operation_timeout_is_also_handled(self) -> None:
         # The interactive budget can raise a bare TimeoutError, not only httpx
-        # errors; the fallback must catch it too.
+        # errors; the fallback must catch it too (mirrors the rerank leg).
         with patch.object(retrieval, "embed_query", new=AsyncMock(side_effect=TimeoutError)):
             assert await retrieval._embed_query_interactive("q") is None

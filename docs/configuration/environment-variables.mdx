@@ -220,7 +220,7 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 
 ### Memory & Context
 
-Self-hosted memory runs on PostgreSQL, ChromaDB and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. There is no reranker. GAIA Cloud embeds memory with OpenAI instead.
+Self-hosted memory runs on PostgreSQL, ChromaDB and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. A local reranker orders search results. GAIA Cloud embeds memory with OpenAI instead and uses the same reranker.
 
 <Accordion title="Tuning variables">
   | Variable | Description |

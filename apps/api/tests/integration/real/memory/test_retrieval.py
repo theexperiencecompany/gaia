@@ -2,9 +2,9 @@
 
 The corpus deliberately plants distractors with overlapping vocabulary
 ("Nadia loves Italian food" / "Arjun ate Italian in SF" / "Marco is Arjun's
-Italian colleague") so dense similarity has to actually discriminate, not
-just match keywords. Everything runs against real Postgres FTS, real Chroma
-ANN and the real local embedding model; only ingestion-time LLM calls are
+Italian colleague") so the rerank stage has to actually discriminate, not
+just match keywords. Everything runs against real Postgres FTS, real pgvector
+ANN and the real fastembed cross-encoder; only ingestion-time LLM calls are
 canned (and none of these tests need one).
 """
 
@@ -18,10 +18,10 @@ from app.memory.engine import memory_engine
 from app.models.memory_models import MemorySearchResult
 from tests.integration.real.memory.store import (
     MemorySpec,
-    chroma_user_vector_ids,
-    chroma_vector_metadata,
     fetch_memory_rows,
+    memory_vector_ids,
     seed_memories,
+    vector_matches,
 )
 
 pytestmark = pytest.mark.memory
@@ -241,9 +241,8 @@ async def test_expired_forget_after_never_returned_even_with_live_vector(
             },
         ],
     )
-    # Chroma still holds the expired vector (expiry is read-time only)...
-    vector_ids = await chroma_user_vector_ids(memory_user)
-    assert str(expired.id) in vector_ids
+    # The expired memory keeps its vector (expiry is read-time only)...
+    assert expired.id in await memory_vector_ids(memory_user)
 
     # ...but recall must filter it out at hydration.
     result = await memory_engine.recall(memory_user, "dentist appointment")
@@ -267,8 +266,7 @@ async def test_superseded_chain_returns_only_newest_version(memory_user: str) ->
     assert "Arjun lives in San Francisco." in contents
     assert "Arjun lives in Bengaluru." not in contents, "superseded version leaked into recall"
 
-    old_metadata = await chroma_vector_metadata(str(old.id))
-    assert old_metadata is not None and old_metadata["is_latest"] is False
+    assert not await vector_matches(memory_user, old.id)
 
 
 async def test_cross_user_isolation_is_absolute(make_memory_user: Callable[[], str]) -> None:
@@ -312,7 +310,7 @@ async def test_graph_expansion_surfaces_relevant_sibling_not_incidental(
     memory_user: str,
 ) -> None:
     # Both facts are excluded by the category filter; the only path back is
-    # 1-hop entity expansion through "Nadia", scored on its similarity to the query.
+    # 1-hop entity expansion through "Nadia", reranked against the query.
     relevant_sibling = "Nadia's ideal birthday gift is a vintage film camera."
     incidental_sibling = "Nadia works at Stripe in the payments division."
     await seed_memories(
@@ -395,7 +393,7 @@ async def test_warm_recall_returns_results_and_reports_latency(corpus_user: str)
 async def test_graph_expansion_drops_incidental_sibling(
     memory_user: str,
 ) -> None:
-    """Expansion scores siblings in the same pool as base results, so an off-topic sibling sharing only the entity is dropped by the relevance cutoff."""
+    """Expansion reranks siblings in the same pool as base results, so an off-topic sibling sharing only the entity is dropped by the relevance cutoff."""
     await seed_memories(
         memory_user,
         [

@@ -19,7 +19,7 @@ from app.constants.memory import (
     EmbeddingModel,
     ReconcileOutcome,
 )
-from app.memory import chroma_store, pg_store
+from app.memory import pg_store, vector_store
 from app.memory.embeddings import active_model
 from app.memory.extraction import SimilarMemory, reconcile_facts
 from app.memory.schemas import ExtractedFact
@@ -52,10 +52,10 @@ async def reconcile(
     if not facts:
         return []
 
-    # One concurrent Chroma scatter rather than N serial roundtrips.
+    model = active_model().name
     similar_lists = await asyncio.gather(
         *(
-            chroma_store.query_similar(user_id, embedding, n=RECONCILE_CANDIDATES, only_latest=True)
+            vector_store.nearest_memories(user_id, model, embedding, RECONCILE_CANDIDATES)
             for embedding in embeddings
         )
     )

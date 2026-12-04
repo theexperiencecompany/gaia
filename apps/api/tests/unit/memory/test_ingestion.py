@@ -45,7 +45,8 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.repositories.users import user_repository
-from app.memory import cap_counter, chroma_store, ingestion, pg_store, vector_index
+from app.memory import cap_counter, ingestion, pg_store, vector_index, vector_store
+from app.memory.embeddings import active_model
 from app.memory.ingestion import (
     RetainResult,
     TranscriptTurn,
@@ -158,7 +159,6 @@ class Boundaries:
     get_unsummarized_episode_dates: AsyncMock
     set_episode_summary: AsyncMock
     upsert_memories: AsyncMock
-    set_memory_flags: AsyncMock
     upsert_conversation_chunks: AsyncMock
     upsert_episode: AsyncMock
     embed_batch: AsyncMock
@@ -171,7 +171,7 @@ class Boundaries:
     schedule_vfs_sync: MagicMock
     schedule_consolidation: AsyncMock
     render_agenda_document: AsyncMock
-    query_similar: AsyncMock
+    nearest_memories: AsyncMock
     forget_memory: AsyncMock
     get_user: AsyncMock
     index_memories: AsyncMock
@@ -182,16 +182,14 @@ class Boundaries:
         if not self.upsert_conversation_chunks.await_args_list:
             return []
         return [
-            item["document"]
+            chunk.content
             for call in self.upsert_conversation_chunks.await_args_list
-            for item in call.args[0]
+            for chunk in call.args[2]
         ]
 
     @property
-    def vector_items(self) -> list[dict[str, Any]]:
-        return [
-            item for call in self.upsert_memories.await_args_list for item in (call.args[0] or [])
-        ]
+    def vector_items(self) -> list[tuple[uuid.UUID, list[float]]]:
+        return [item for call in self.upsert_memories.await_args_list for item in call.args[2]]
 
 
 @pytest.fixture
@@ -201,7 +199,7 @@ def boundaries() -> Any:
 
     async def fake_insert(records: list[MemoryRecord]) -> list[MemoryRecord]:
         # Mirror the real flush: the DB default populates `id` on insert, and
-        # the Chroma vector ids are read off the records afterwards.
+        # the vector ids are read off the records afterwards.
         for record in records:
             if record.id is None:
                 record.id = uuid.uuid4()
@@ -226,12 +224,11 @@ def boundaries() -> Any:
         "get_unsummarized_episode_dates": AsyncMock(return_value=[]),
         "set_episode_summary": AsyncMock(return_value=None),
     }
-    chroma_patches = {
+    vector_patches = {
         "upsert_memories": AsyncMock(return_value=None),
-        "set_memory_flags": AsyncMock(return_value=None),
         "upsert_conversation_chunks": AsyncMock(return_value=None),
         "upsert_episode": AsyncMock(return_value=None),
-        "query_similar": AsyncMock(return_value=[]),
+        "nearest_memories": AsyncMock(return_value=[]),
     }
     insert_mock = AsyncMock(side_effect=fake_insert)
     embed_batch_mock = AsyncMock(side_effect=fake_embed_batch)
@@ -256,7 +253,7 @@ def boundaries() -> Any:
         patch.object(user_repository, "get", get_user_mock),
         patch.object(vector_index, "index_memories", index_memories_mock),
         patch.multiple(pg_store, insert_memories=insert_mock, **patches),
-        patch.multiple(chroma_store, **chroma_patches),
+        patch.multiple(vector_store, **vector_patches),
         patch.multiple(ingestion, schedule_memory_vfs_sync=vfs_mock, **module_patches),
         # Paid plan -> the free memory cap never applies, so these tests exercise
         # ingestion itself without the cap's plan/count lookups reaching real infra.
@@ -281,10 +278,9 @@ def boundaries() -> Any:
             append_episode_entries=patches["append_episode_entries"],
             get_unsummarized_episode_dates=patches["get_unsummarized_episode_dates"],
             set_episode_summary=patches["set_episode_summary"],
-            upsert_memories=chroma_patches["upsert_memories"],
-            set_memory_flags=chroma_patches["set_memory_flags"],
-            upsert_conversation_chunks=chroma_patches["upsert_conversation_chunks"],
-            upsert_episode=chroma_patches["upsert_episode"],
+            upsert_memories=vector_patches["upsert_memories"],
+            upsert_conversation_chunks=vector_patches["upsert_conversation_chunks"],
+            upsert_episode=vector_patches["upsert_episode"],
             embed_batch=embed_batch_mock,
             embed_query=module_patches["embed_query"],
             extract_memories=module_patches["extract_memories"],
@@ -295,7 +291,7 @@ def boundaries() -> Any:
             schedule_vfs_sync=vfs_mock,
             schedule_consolidation=module_patches["schedule_consolidation"],
             render_agenda_document=module_patches["render_agenda_document"],
-            query_similar=chroma_patches["query_similar"],
+            nearest_memories=vector_patches["nearest_memories"],
             forget_memory=module_patches["forget_memory"],
             get_user=get_user_mock,
             index_memories=index_memories_mock,
@@ -562,7 +558,7 @@ class TestStoreConversationChunks:
         )
         assert len(boundaries.chunk_documents) == TRANSCRIPT_CHUNKS_PER_SESSION_CAP
 
-    async def test_chunk_ids_and_metadata_are_derived_from_session_and_day(
+    async def test_chunk_ids_source_and_day_are_derived_from_session_and_day(
         self, boundaries: Boundaries
     ) -> None:
         await ingestion._store_conversation_chunks(
@@ -571,11 +567,13 @@ class TestStoreConversationChunks:
             source_id="conv-7",
             local_now=datetime(2026, 3, 5, 12, 0, tzinfo=UTC),
         )
-        items = boundaries.upsert_conversation_chunks.await_args.args[0]
-        assert [item["id"] for item in items] == [
-            f"{USER}:conv-7:{index}" for index in range(len(items))
+        user_id, model, chunks = boundaries.upsert_conversation_chunks.await_args.args
+        assert (user_id, model) == (USER, active_model().name)
+        assert [chunk.id for chunk in chunks] == [
+            f"{USER}:conv-7:{index}" for index in range(len(chunks))
         ]
-        assert all(item["metadata"] == {"user_id": USER, "date": "2026-03-05"} for item in items)
+        assert all(chunk.source_id == "conv-7" for chunk in chunks)
+        assert all(chunk.date == date_type(2026, 3, 5) for chunk in chunks)
 
     async def test_missing_source_id_gets_a_random_session_key(
         self, boundaries: Boundaries
@@ -586,7 +584,7 @@ class TestStoreConversationChunks:
             source_id=None,
             local_now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        chunk_id = boundaries.upsert_conversation_chunks.await_args.args[0][0]["id"]
+        chunk_id = boundaries.upsert_conversation_chunks.await_args.args[2][0].id
         prefix, session_key, index = chunk_id.split(":")
         assert prefix == USER
         assert index == "0"
@@ -601,10 +599,10 @@ class TestStoreConversationChunks:
         await ingestion._store_conversation_chunks(
             USER, messages, source_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
         )
-        items = boundaries.upsert_conversation_chunks.await_args.args[0]
+        chunks = boundaries.upsert_conversation_chunks.await_args.args[2]
         # The stub embedder returns [index, 0.5] per input, in order.
-        assert [item["embedding"] for item in items] == [
-            [float(index), 0.5] for index in range(len(items))
+        assert [list(chunk.embedding) for chunk in chunks] == [
+            [float(index), 0.5] for index in range(len(chunks))
         ]
 
 
@@ -706,11 +704,12 @@ class TestSummarizeEpisode:
             date_type(2026, 1, 1),
             "A productive day.",
         )
-        item = boundaries.upsert_episode.await_args.args[0]
-        assert item["id"] == f"{USER}:2026-01-01"
-        assert item["document"] == "A productive day."
-        assert item["embedding"] == [0.9, 0.9]
-        assert item["metadata"] == {"user_id": USER, "date": "2026-01-01"}
+        assert boundaries.upsert_episode.await_args.args == (
+            USER,
+            date_type(2026, 1, 1),
+            active_model().name,
+            [0.9, 0.9],
+        )
 
     async def test_failed_summarization_writes_nothing(self, boundaries: Boundaries) -> None:
         boundaries.get_episode.return_value = make_episode(
@@ -785,9 +784,7 @@ class TestApplyReconciled:
         assert applied.inserted == []
         assert boundaries.vector_items == []
 
-    async def test_extends_supersedes_its_parent_and_retires_its_vector(
-        self, boundaries: Boundaries
-    ) -> None:
+    async def test_extends_supersedes_its_parent(self, boundaries: Boundaries) -> None:
         parent = make_row(content="sam drinks tea")
         superseding = make_row(content="sam drinks matcha")
         boundaries.supersede_memory.return_value = superseding
@@ -806,7 +803,6 @@ class TestApplyReconciled:
         target_id, _user, _record, relation = boundaries.supersede_memory.await_args.args
         assert target_id == str(parent.id)
         assert relation is MemoryRelationType.EXTENDS
-        boundaries.set_memory_flags.assert_awaited_once_with(str(parent.id), is_latest=False)
 
     async def test_extends_with_a_vanished_parent_degrades_to_a_plain_new(
         self, boundaries: Boundaries
@@ -835,9 +831,7 @@ class TestApplyReconciled:
         assert (applied.new, applied.extended) == (1, 0)
         boundaries.supersede_memory.assert_not_awaited()
 
-    async def test_updates_supersedes_the_target_and_retires_its_vector(
-        self, boundaries: Boundaries
-    ) -> None:
+    async def test_updates_supersedes_the_target(self, boundaries: Boundaries) -> None:
         boundaries.supersede_memory.return_value = make_row()
         reconciled = [
             make_reconciled(
@@ -853,7 +847,6 @@ class TestApplyReconciled:
         target_id, user_id, record, relation = boundaries.supersede_memory.await_args.args
         assert (target_id, user_id, relation) == ("old-1", USER, MemoryRelationType.UPDATES)
         assert record.content == "sam moved to berlin"
-        boundaries.set_memory_flags.assert_awaited_once_with("old-1", is_latest=False)
 
     async def test_updates_whose_target_vanished_is_stored_as_new(
         self, boundaries: Boundaries
@@ -866,10 +859,8 @@ class TestApplyReconciled:
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, source_id=None
         )
         assert (applied.new, applied.updated) == (1, 0)
-        # The row must still be persisted, and the vanished target's vector
-        # must not be retired.
+        # The row must still be persisted.
         assert [record.content for record in boundaries.inserted_records] == ["racy"]
-        boundaries.set_memory_flags.assert_not_awaited()
 
     async def test_updates_without_a_target_id_is_stored_rather_than_dropped(
         self, boundaries: Boundaries
@@ -886,7 +877,7 @@ class TestApplyReconciled:
         boundaries.supersede_memory.assert_not_awaited()
         assert [record.content for record in boundaries.inserted_records] == ["x"]
 
-    async def test_vectors_carry_the_row_id_content_and_latest_flags(
+    async def test_vectors_are_stored_under_the_row_id_for_the_active_model(
         self, boundaries: Boundaries
     ) -> None:
         reconciled = [make_reconciled(make_fact("a", category_path="work/x"), embedding=[7.0])]
@@ -894,18 +885,8 @@ class TestApplyReconciled:
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, source_id=None
         )
         record = applied.inserted[0][0]
-        item = boundaries.vector_items[0]
-        assert item["id"] == str(record.id)
-        assert item["id"] != "None"
-        assert item["document"] == "a"
-        assert item["embedding"] == [7.0]
-        assert item["metadata"] == {
-            "user_id": USER,
-            "kind": MemoryKind.FACT.value,
-            "category_path": "work/x",
-            "is_latest": True,
-            "is_forgotten": False,
-        }
+        assert boundaries.vector_items == [(record.id, [7.0])]
+        assert boundaries.upsert_memories.await_args.args[:2] == (USER, active_model().name)
 
     async def test_each_row_gets_its_own_vector_id(self, boundaries: Boundaries) -> None:
         reconciled = [
@@ -915,7 +896,7 @@ class TestApplyReconciled:
         await ingestion._apply_reconciled(
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, source_id=None
         )
-        ids = [item["id"] for item in boundaries.vector_items]
+        ids = [memory_id for memory_id, _ in boundaries.vector_items]
         assert len(set(ids)) == 2
 
     async def test_mentioned_at_is_propagated_to_every_row(self, boundaries: Boundaries) -> None:
@@ -1436,8 +1417,8 @@ class TestRetain:
         _, day, entries = boundaries.append_episode_entries.await_args.args
         assert day == date_type(2019, 7, 4)
         assert entries[0]["time"] == "08:15"
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[0][0]
-        assert chunk["metadata"]["date"] == "2019-07-04"
+        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        assert chunk.date == date_type(2019, 7, 4)
 
     async def test_email_ingestion_drops_journal_lines_and_agenda_updates(
         self, boundaries: Boundaries
@@ -1503,9 +1484,9 @@ class TestRetain:
             source_type=MemorySourceType.CONVERSATION,
             source_id="conv-42",
         )
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[0][0]
-        assert chunk["id"].startswith(f"{USER}:conv-42:")
-        assert chunk["document"] == "user: the transcript body"
+        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        assert chunk.id.startswith(f"{USER}:conv-42:")
+        assert chunk.content == "user: the transcript body"
 
     async def test_caches_are_invalidated_after_a_write(self, boundaries: Boundaries) -> None:
         fact = make_fact("a")
@@ -1594,8 +1575,8 @@ class TestJournalDaysFollowTheUsersTimezone:
         boundaries.get_unsummarized_episode_dates.assert_awaited_once_with(
             USER, date_type(2026, 8, 27)
         )
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[0][0]
-        assert chunk["metadata"]["date"] == "2026-08-27"
+        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        assert chunk.date == date_type(2026, 8, 27)
 
     async def test_extraction_sees_the_local_current_date(self, boundaries: Boundaries) -> None:
         boundaries.get_user.return_value = SimpleNamespace(timezone="Asia/Kolkata")
@@ -1760,8 +1741,8 @@ class TestShelfLifeRouting:
 
         with (
             patch.object(
-                chroma_store,
-                "query_similar",
+                vector_store,
+                "nearest_memories",
                 AsyncMock(return_value=[(str(open_row.id), 0.99)]),
             ),
             patch.object(ingestion, "forget_memory", AsyncMock(return_value=True)) as forget,
@@ -1912,7 +1893,7 @@ class TestCloseResolvedAgendaItems:
         boundaries.embed_batch.assert_not_awaited()
 
     async def test_an_item_with_no_match_closes_nothing(self, boundaries: Boundaries) -> None:
-        boundaries.query_similar.return_value = []
+        boundaries.nearest_memories.return_value = []
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
         boundaries.forget_memory.assert_not_awaited()
@@ -1922,13 +1903,13 @@ class TestCloseResolvedAgendaItems:
     ) -> None:
         await ingestion._close_resolved_agenda_items(USER, ["shipped it"])
 
-        call = boundaries.query_similar.await_args
-        assert call.args == (USER, [0.0, 0.5])
-        assert call.kwargs == {"n": 1, "only_latest": True}
+        call = boundaries.nearest_memories.await_args
+        assert call.args == (USER, active_model().name, [0.0, 0.5], 1)
+        assert call.kwargs == {}
 
     async def test_a_match_below_the_threshold_is_not_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [
+        boundaries.nearest_memories.return_value = [
             (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity - 0.01)
         ]
         boundaries.get_memories_by_ids.return_value = [row]
@@ -1938,7 +1919,7 @@ class TestCloseResolvedAgendaItems:
 
     async def test_a_match_exactly_at_the_threshold_is_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [
+        boundaries.nearest_memories.return_value = [
             (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity)
         ]
         boundaries.get_memories_by_ids.return_value = [row]
@@ -1949,7 +1930,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.side_effect = [
+        boundaries.nearest_memories.side_effect = [
             [("no-match", 0.1)],
             [(str(row.id), 0.95)],
         ]
@@ -1961,7 +1942,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [(str(row.id), 0.95)]
+        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
         boundaries.get_memories_by_ids.return_value = [row]
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped it"])
@@ -1969,7 +1950,7 @@ class TestCloseResolvedAgendaItems:
         assert boundaries.get_memories_by_ids.await_args.args == (USER, [str(row.id)])
 
     async def test_a_match_whose_row_is_gone_closes_nothing(self, boundaries: Boundaries) -> None:
-        boundaries.query_similar.return_value = [("vanished", 0.95)]
+        boundaries.nearest_memories.return_value = [("vanished", 0.95)]
         boundaries.get_memories_by_ids.return_value = []
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
@@ -1982,7 +1963,7 @@ class TestCloseResolvedAgendaItems:
         # and the next item must still be considered.
         ordinary = make_row(content="sam likes green tea", category_path="preferences")
         agenda = self._agenda_row()
-        boundaries.query_similar.side_effect = [
+        boundaries.nearest_memories.side_effect = [
             [(str(ordinary.id), 0.95)],
             [(str(agenda.id), 0.95)],
         ]
@@ -1999,7 +1980,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [(str(row.id), 0.95)]
+        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
         boundaries.get_memories_by_ids.return_value = [row]
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped the billing migration"])
@@ -2013,7 +1994,7 @@ class TestCloseResolvedAgendaItems:
     async def test_every_closed_item_is_counted(self, boundaries: Boundaries) -> None:
         first = self._agenda_row("ship the billing migration")
         second = self._agenda_row("file the tax return")
-        boundaries.query_similar.side_effect = [
+        boundaries.nearest_memories.side_effect = [
             [(str(first.id), 0.95)],
             [(str(second.id), 0.95)],
         ]
@@ -2025,7 +2006,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [(str(row.id), 0.95)]
+        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
         boundaries.get_memories_by_ids.return_value = [row]
         boundaries.forget_memory.return_value = False
 
@@ -2043,7 +2024,7 @@ class TestRetainAgendaSideEffects:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             agenda_updates=[AgendaUpdate(item="ship the billing migration", resolved=True)]
         )
-        boundaries.query_similar.return_value = [(str(open_row.id), 0.95)]
+        boundaries.nearest_memories.return_value = [(str(open_row.id), 0.95)]
         boundaries.get_memories_by_ids.return_value = [open_row]
 
         await retain(

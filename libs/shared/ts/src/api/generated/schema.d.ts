@@ -14184,7 +14184,7 @@ export interface components {
         MemorySearchResult: {
             /**
              * Degraded
-             * @description Whether the embedding provider failed fast and recall ran without dense search; such a result is never cached
+             * @description Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached
              * @default false
              */
             degraded: boolean;

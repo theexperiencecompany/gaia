@@ -73,8 +73,8 @@ class TestTheDeploymentPicksTheModel:
     def test_self_host_uses_the_local_model(self) -> None:
         assert embeddings.active_model() is LOCAL_EMBEDDING_MODEL
 
-    def test_the_two_models_never_share_a_collection(self) -> None:
-        assert HOSTED_EMBEDDING_MODEL.collection_suffix != LOCAL_EMBEDDING_MODEL.collection_suffix
+    def test_the_two_models_never_share_a_vector_model_name(self) -> None:
+        assert HOSTED_EMBEDDING_MODEL.name != LOCAL_EMBEDDING_MODEL.name
 
     @pytest.mark.usefixtures("cloud")
     async def test_cloud_embeds_through_openai_and_never_loads_the_local_model(
@@ -231,3 +231,49 @@ class TestTheLocalModel:
         embeddings.embed_local_sync(["a", "b"])
 
         model.embed.assert_called_once_with(["a", "b"], batch_size=LOCAL_EMBEDDING_BATCH_TEXTS)
+
+
+@pytest.mark.unit
+class TestTheReranker:
+    @pytest.mark.parametrize("deployment", ["cloud", "selfhost"])
+    async def test_every_deployment_reranks_with_the_local_cross_encoder(
+        self, deployment: str, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        request.getfixturevalue(deployment)
+        seen: list[tuple[str, list[str]]] = []
+
+        def rerank_local_sync(query: str, documents: list[str]) -> list[float]:
+            seen.append((query, documents))
+            return [0.9, 0.1]
+
+        monkeypatch.setattr(embeddings, "rerank_local_sync", rerank_local_sync)
+
+        assert await embeddings.rerank("q", ["a", "b"]) == [0.9, 0.1]
+        assert seen == [("q", ["a", "b"])]
+
+    async def test_no_documents_scores_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        called: list[str] = []
+
+        def rerank_local_sync(query: str, documents: list[str]) -> list[float]:
+            called.append(query)
+            return []
+
+        monkeypatch.setattr(embeddings, "rerank_local_sync", rerank_local_sync)
+
+        assert await embeddings.rerank("q", []) == []
+        assert called == []
+
+    async def test_an_interactive_rerank_gives_up_at_the_deadline(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = asyncio.Event()
+
+        async def model_still_loading(func: object, *args: object) -> list[float]:
+            await release.wait()
+            return [0.1]
+
+        monkeypatch.setattr(asyncio, "to_thread", model_still_loading)
+        monkeypatch.setattr(embeddings, "INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS", 0.05)
+
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(embeddings.rerank("q", ["d"], interactive=True), timeout=2)

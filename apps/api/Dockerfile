@@ -45,8 +45,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # files fastembed loads are taken, at a pinned commit, laid out as
 # /opt/models/<repo id>; app/memory/embeddings.py loads them through
 # MEMORY_BAKED_MODELS_DIR. Keyed only on these ARGs and scripts/bake_models.py,
-# so the layer is shared across every build. The repo id must equal LOCAL_EMBEDDING_MODEL.name in
-# app/constants/memory.py (scripts/ci/audit.sh model-pin).
+# so the layer is shared across every build. The repo ids must equal LOCAL_EMBEDDING_MODEL.name and
+# RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).
 FROM python:${PYTHON_VERSION}-slim AS models
 ARG HF_HUB_VERSION=1.5.0
 # Same index override as the browsers stage.
@@ -54,11 +54,13 @@ ARG PIP_INDEX_URL=https://pypi.org/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 ARG EMBEDDING_MODEL=mixedbread-ai/mxbai-embed-large-v1
 ARG EMBEDDING_MODEL_REVISION=b33106f585b9ce46904ad7443a3b52b7a63e231c
+ARG RERANKER_MODEL=jinaai/jina-reranker-v1-turbo-en
+ARG RERANKER_MODEL_REVISION=b8c14f4e723d9e0aab4732a7b7b93741eeeb77c2
 RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,source=apps/api/scripts/bake_models.py,target=/bake_models.py \
     pip install --only-binary :all: "huggingface_hub==${HF_HUB_VERSION}" \
     && python /bake_models.py /opt/models \
-       "${EMBEDDING_MODEL}@${EMBEDDING_MODEL_REVISION}"
+       "${EMBEDDING_MODEL}@${EMBEDDING_MODEL_REVISION}" "${RERANKER_MODEL}@${RERANKER_MODEL_REVISION}"
 
 # ---- Builder: install the Python dependency closure (no browsers here) ----
 FROM python:${PYTHON_VERSION}-slim AS builder

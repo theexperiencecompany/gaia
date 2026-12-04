@@ -1,12 +1,13 @@
-"""Retrieval-only A/B of memory embedders.
+"""Retrieval-only A/B of memory embedders and rerankers.
 
 Holds the corpus, the queries and the candidate depth fixed and varies only the
-embedder, so a difference in the numbers is a difference in the
+embedder and the reranker, so a difference in the numbers is a difference in the
 models — not in extraction, reconciliation or LLM answering, which the full
 ``memory_benchmark`` runner mixes in.
 
 Pipeline per query, mirroring ``retrieval.recall``'s dense half: cosine ANN over
-the corpus, top ``RECALL_CANDIDATES`` candidates, ranked list.
+the corpus, top ``RERANK_CANDIDATES`` candidates, cross-encoder rerank of those,
+ranked list. Metrics are scored before and after the rerank.
 
 Datasets:
   lme   LongMemEval ``_s`` (cleaned). Per question, the corpus is that question's
@@ -16,7 +17,7 @@ Datasets:
         is the probe's own-scenario user turns containing a ``must_contain`` term.
 
 The baseline runs the app's own fastembed helpers (``embed_local_sync``,
-``embed_local_query_sync``), so it is the production math, not a
+``embed_local_query_sync``, ``rerank_local_sync``), so it is the production math, not a
 reimplementation. Embeddings are cached on disk per model, so reruns only pay
 for new texts.
 
@@ -50,8 +51,8 @@ from numpy.typing import NDArray
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config.settings import settings
-from app.constants.memory import RECALL_CANDIDATES
-from app.memory.embeddings import embed_local_query_sync, embed_local_sync
+from app.constants.memory import RERANK_CANDIDATES
+from app.memory.embeddings import embed_local_query_sync, embed_local_sync, rerank_local_sync
 
 from .dataset import SCENARIOS
 
@@ -70,7 +71,7 @@ CF_MAX_PADDED_TOKENS: Final = 16_000
 #: longer-context models get no extra text the 512-token baseline never sees.
 MAX_DOC_CHARS: Final = 2000
 BOOTSTRAP_SAMPLES: Final = 10_000
-BASELINE_ARM: Final = "mxbai-embed-large-v1"
+BASELINE_ARM: Final = "mxbai-embed-large-v1 + jina-reranker-v1-turbo"
 BENCH_DIR: Final = Path.home() / ".cache" / "gaia" / "embedding_ab"
 CACHE_DIR: Final = BENCH_DIR / "vectors"
 REPORT_PATH: Final = BENCH_DIR / "report.json"
@@ -87,6 +88,12 @@ class Embedder(Protocol):
 
     async def embed_queries(self, texts: list[str]) -> list[Vector]: ...
     async def embed_docs(self, texts: list[str]) -> list[Vector]: ...
+
+
+class Reranker(Protocol):
+    name: str
+
+    async def score(self, query: str, docs: list[str]) -> list[float]: ...
 
 
 class _VectorCache:
@@ -138,7 +145,7 @@ async def _cached(
 
 @dataclass
 class LocalFastembed:
-    """The production stack: fastembed mxbai, via the app's sync helpers."""
+    """The production stack: fastembed mxbai + jina, via the app's sync helpers."""
 
     name: str = "mxbai-embed-large-v1"
     _cache: _VectorCache = field(init=False)
@@ -161,6 +168,14 @@ class LocalFastembed:
             return [np.asarray(v, dtype=np.float32) for v in vectors]
 
         return await _cached(self._cache, "d", texts, run)
+
+
+@dataclass
+class LocalJinaReranker:
+    name: str = "jina-reranker-v1-turbo"
+
+    async def score(self, query: str, docs: list[str]) -> list[float]:
+        return await asyncio.to_thread(rerank_local_sync, query, docs)
 
 
 class _CloudflareClient:
@@ -419,6 +434,24 @@ class HostedEmbedder:
         return await _cached(self._cache, "d", texts, lambda b: self._embed(b, self._spec.doc_body))
 
 
+@dataclass
+class CloudflareReranker:
+    client: _CloudflareClient
+    name: str = "bge-reranker-base"
+
+    async def score(self, query: str, docs: list[str]) -> list[float]:
+        result = await self.client.run(
+            "@cf/baai/bge-reranker-base",
+            {"query": query, "contexts": [{"text": d} for d in docs], "top_k": len(docs)},
+        )
+        scores = [0.0] * len(docs)
+        response = result["response"]
+        assert isinstance(response, list)
+        for item in response:
+            scores[int(item["id"])] = float(item["score"])
+        return scores
+
+
 # ── Datasets ─────────────────────────────────────────────────────────────────
 
 
@@ -567,7 +600,7 @@ def _normalize(vectors: list[Vector]) -> NDArray[np.float32]:
 
 
 async def ann_rankings(embedder: Embedder, dataset: Dataset) -> list[list[int]]:
-    """Top RECALL_CANDIDATES corpus indices per query, by cosine."""
+    """Top RERANK_CANDIDATES corpus indices per query, by cosine."""
     corpus_matrix: dict[str, NDArray[np.float32]] = {}
     for corpus_id, docs in dataset.corpora.items():
         corpus_matrix[corpus_id] = _normalize(await embedder.embed_docs(docs))
@@ -575,8 +608,21 @@ async def ann_rankings(embedder: Embedder, dataset: Dataset) -> list[list[int]]:
     rankings: list[list[int]] = []
     for q, qv in zip(dataset.queries, query_matrix, strict=True):
         sims = corpus_matrix[q.corpus_id] @ qv
-        rankings.append([int(i) for i in np.argsort(-sims)[:RECALL_CANDIDATES]])
+        rankings.append([int(i) for i in np.argsort(-sims)[:RERANK_CANDIDATES]])
     return rankings
+
+
+async def reranked(
+    reranker: Reranker, dataset: Dataset, rankings: list[list[int]]
+) -> list[list[int]]:
+    async def one(q: Query, ranking: list[int]) -> list[int]:
+        docs = dataset.corpora[q.corpus_id]
+        scores = await reranker.score(q.text, [docs[i] for i in ranking])
+        return [ranking[i] for i in np.argsort(-np.asarray(scores))]
+
+    return list(
+        await asyncio.gather(*(one(q, r) for q, r in zip(dataset.queries, rankings, strict=True)))
+    )
 
 
 def per_query(dataset: Dataset, rankings: list[list[int]]) -> dict[str, list[float]]:
@@ -592,6 +638,7 @@ async def run(datasets: list[Dataset], embedder_names: list[str], seed: int) -> 
         HostedEmbedder(name) if name in HOSTED_EMBEDDERS else CloudflareEmbedder(name, client)
         for name in embedder_names
     ]
+    rerankers: list[Reranker] = [LocalJinaReranker(), CloudflareReranker(client)]
 
     report: dict[str, object] = {}
     for dataset in datasets:
@@ -603,7 +650,11 @@ async def run(datasets: list[Dataset], embedder_names: list[str], seed: int) -> 
         for embedder in embedders:
             started = time.perf_counter()
             ann = await ann_rankings(embedder, dataset)
-            scores[embedder.name] = per_query(dataset, ann)
+            scores[f"{embedder.name} (ANN only)"] = per_query(dataset, ann)
+            for reranker in rerankers:
+                scores[f"{embedder.name} + {reranker.name}"] = per_query(
+                    dataset, await reranked(reranker, dataset, ann)
+                )
             print(f"   {embedder.name} done in {time.perf_counter() - started:.0f}s")
 
         base = scores[BASELINE_ARM]

@@ -6,9 +6,7 @@ Reuses scripts.memory_benchmark wholesale instead of reimplementing it:
   offsets (_retain_at), probes via memory_engine.recall, teardown
 - runner._score_probe — the benchmark's own substring verdicts, re-applied in
   score() so the stored run is independently re-judged
-- bootstrap — in-process Postgres/Chroma/Redis patch (no API server),
-  replicated here because the benchmark's copy references a removed
-  chroma_store attribute (see _bootstrap_dbs)
+- bootstrap — in-process Postgres/Redis patch (no API server), see _bootstrap_dbs
 
 LLM lane: the harness pins the custom_llm lane per case via pin_settings, and
 this suite forces every memory LLM call onto it (see _force_the_pinned_lane).
@@ -85,56 +83,48 @@ def _is_local(target: str) -> bool:
     return host in _LOCAL_HOSTS
 
 
-def _refuse_non_development_target(env: str, postgres_url: str, chroma_host: str) -> None:
+def _refuse_non_development_target(env: str, postgres_url: str) -> None:
     """Refuse to bootstrap against anything but a local development stack.
 
-    _bootstrap_dbs runs Base.metadata.create_all and creates Chroma
-    collections, and the suite then writes memory rows for 45 scenarios. Pointed
+    _bootstrap_dbs bootstraps the schema, and the suite then writes memory rows
+    for 45 scenarios. Pointed
     at a staging or production environment by a stale shell, it would do all of
     that to real user data — silently, because none of those calls fail on a
     healthy database.
     """
-    if env == "development" and _is_local(postgres_url) and _is_local(chroma_host):
+    if env == "development" and _is_local(postgres_url):
         return
     raise RuntimeError(
         "memory suite refuses to bootstrap a non-development target — it creates "
         f"schema and writes scenario data. ENV={env!r}, postgres host="
-        f"{urlsplit(postgres_url).hostname!r}, chroma host={chroma_host!r}. "
-        "Point POSTGRES_URL and CHROMADB_HOST at a local stack and set ENV=development."
+        f"{urlsplit(postgres_url).hostname!r}. "
+        "Point POSTGRES_URL at a local stack and set ENV=development."
     )
 
 
 async def _bootstrap_dbs() -> None:
-    """In-process Postgres/Chroma/Redis patch (mirrors memory_benchmark._bootstrap).
+    """In-process Postgres/Redis patch (mirrors memory_benchmark._bootstrap).
 
     The engine's accessors sit behind a lazy-provider registry that only
     initialises inside a live FastAPI app; monkeypatching them directly lets
-    the suite run without the API server. Replicated here (not imported)
-    because the benchmark's copy still clears the pre-refactor
-    chroma_store._collections attribute, which no longer exists — the
-    collection cache is now per event loop (_loop_states) and is what must be
-    cleared so lookups re-bind to the patched client.
+    the suite run without the API server.
     """
 
-    import chromadb
-    from chromadb.api import AsyncClientAPI
     from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
     from sqlalchemy.pool import NullPool
 
     from app.config.settings import settings
-    from app.db.chroma.chromadb import ChromaClient
     import app.db.postgresql as postgresql_module
     from app.db.redis import redis_cache
-    from app.memory import chroma_store
 
     if not settings.POSTGRES_URL:
         raise RuntimeError("POSTGRES_URL must be set to run the memory suite")
-    _refuse_non_development_target(settings.ENV, settings.POSTGRES_URL, settings.CHROMADB_HOST)
+    _refuse_non_development_target(settings.ENV, settings.POSTGRES_URL)
     url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
     engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
 
     async with engine.begin() as conn:
-        await conn.run_sync(postgresql_module.Base.metadata.create_all)
+        await postgresql_module.bootstrap_schema(conn)
 
     async def _get_engine() -> AsyncEngine:
         await asyncio.sleep(0)
@@ -142,18 +132,6 @@ async def _bootstrap_dbs() -> None:
 
     postgresql_module.get_postgresql_engine = _get_engine
     print("  [bootstrap] Postgres engine ready", flush=True)
-
-    chroma_client = await chromadb.AsyncHttpClient(
-        host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
-    )
-
-    async def _get_client(*_args: object, **_kwargs: object) -> AsyncClientAPI:
-        await asyncio.sleep(0)
-        return chroma_client
-
-    ChromaClient.get_client = _get_client
-    chroma_store._loop_states.clear()
-    print("  [bootstrap] ChromaDB client ready", flush=True)
 
     from redis.asyncio import Redis
 

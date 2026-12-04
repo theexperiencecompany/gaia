@@ -18,17 +18,18 @@ from pydantic import TypeAdapter
 
 from app.constants.memory import (
     FAST_RECALL_MAX_TOKENS,
+    FAST_RECALL_MIN_SIMILARITY,
     FAST_RECALL_SEMANTIC_BUDGET_SECONDS,
     FAST_RECALL_SEMANTIC_K,
-    HOSTED_EMBEDDING_MODEL,
     MEMORY_RECALL_BLOCK_LIMIT,
+    MEMORY_VECTOR_MODEL,
     PRECOMPUTED_RECALL_KEY,
     PRECOMPUTED_RECALL_LIMIT,
     PRECOMPUTED_RECALL_TTL,
     QUERY_EMBEDDING_TTL_SECONDS,
 )
 from app.db.redis import redis_cache
-from app.memory import hosted_embeddings, pg_store, vector_index
+from app.memory import hosted_embeddings, pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
 from app.models.memory_db_models import MemoryRecord
@@ -87,15 +88,19 @@ async def _query_vector(query: str) -> list[float]:
 
 
 async def _semantic_ids(user_id: str, query: str) -> list[str]:
-    if not hosted_embeddings.configured() or not await vector_index.has_vectors(user_id):
+    if not hosted_embeddings.configured() or not await vector_store.has_memories(
+        user_id, MEMORY_VECTOR_MODEL
+    ):
         return []
     vector = await _query_vector(query)
-    return await vector_index.nearest(
+    hits = await vector_store.nearest_memories(
         user_id,
+        MEMORY_VECTOR_MODEL,
         vector,
         FAST_RECALL_SEMANTIC_K,
-        min_similarity=HOSTED_EMBEDDING_MODEL.min_similarity,
+        min_similarity=FAST_RECALL_MIN_SIMILARITY,
     )
+    return [memory_id for memory_id, _ in hits]
 
 
 async def _semantic_in_time(user_id: str, query: str) -> list[str]:

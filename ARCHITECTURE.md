@@ -311,7 +311,7 @@ A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/.
   - `pg_store.py` — Postgres storage of core documents, last-30-days journal episodes, live facts by category.
   - `projection.py` — materializes memory to JuiceFS as Markdown (`materialize_memory`, `render_facts_page`, `render_journal_page`).
   - `retrieval.py` — `EpisodeHit` type, semantic search.
-  - `embeddings.py` — the one embedding entry point. GAIA Cloud embeds with OpenAI `text-embedding-3-small`; self-host runs the local mxbai model inside the API process. There is no embedding sidecar and no reranker.
+  - `embeddings.py` — the one embedding entry point. GAIA Cloud embeds with OpenAI `text-embedding-3-small`; self-host runs the local mxbai model inside the API process. The jina reranker runs inside the API process on both. There is no embedding sidecar.
 
 ### Memory agent & active learning
 

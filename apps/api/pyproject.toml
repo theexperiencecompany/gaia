@@ -40,6 +40,7 @@ dependencies = [
   "langchain-text-splitters>=1.1.2",
   "genson>=1.4.0",
   "filetype>=1.2.0",
+  "pgvector>=0.5.1",
 ]
 
 [tool.taskipy.tasks]

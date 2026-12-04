@@ -1,6 +1,6 @@
 """Unit tests for app.memory.reconciliation — dedupe/supersession verdicts.
 
-Chroma similarity, Postgres hydration and the reconcile LLM are mocked seams;
+Vector similarity, Postgres hydration and the reconcile LLM are mocked seams;
 the similarity banding, exact-duplicate collapse and candidate liveness
 filtering under test are real.
 """
@@ -13,7 +13,7 @@ from freezegun import freeze_time as _freeze_time
 import pytest
 
 from app.constants.memory import MemoryKind, MemoryShelfLife, ReconcileOutcome
-from app.memory import reconciliation
+from app.memory import pg_store, reconciliation, vector_store
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
 from app.models.memory_db_models import MemoryRecord
 
@@ -76,15 +76,15 @@ async def _reconcile_one(
     similarity: float = 0.99,
     llm: AsyncMock | None = None,
 ) -> tuple[list[reconciliation.ReconciledFact], AsyncMock]:
-    """Run reconcile for one fact whose only Chroma hit hydrates to row."""
+    """Run reconcile for one fact whose only vector hit hydrates to row."""
     llm_mock = llm if llm is not None else AsyncMock(return_value=ReconcileBatchResult())
     with (
         patch.object(
-            reconciliation.chroma_store,
-            "query_similar",
+            vector_store,
+            "nearest_memories",
             AsyncMock(return_value=[(str(row.id), similarity)]),
         ),
-        patch.object(reconciliation.pg_store, "get_memories_by_ids", AsyncMock(return_value=[row])),
+        patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=[row])),
         patch.object(reconciliation, "reconcile_facts", llm_mock),
         # The rows' expiry is relative to NOW; read against the real clock, a
         # "live for 30 days" row expired on 2026-09-26 and the suite went red.
@@ -208,12 +208,12 @@ class TestCandidateLiveness:
         llm = AsyncMock(return_value=ReconcileBatchResult())
         with (
             patch.object(
-                reconciliation.chroma_store,
-                "query_similar",
+                vector_store,
+                "nearest_memories",
                 AsyncMock(return_value=[(str(dead_row.id), 0.99), (str(live.id), 0.98)]),
             ),
             patch.object(
-                reconciliation.pg_store,
+                pg_store,
                 "get_memories_by_ids",
                 AsyncMock(return_value=[dead_row, live]),
             ),
@@ -235,14 +235,14 @@ class TestCandidateLiveness:
         llm = AsyncMock(return_value=ReconcileBatchResult())
         with (
             patch.object(
-                reconciliation.chroma_store,
-                "query_similar",
+                vector_store,
+                "nearest_memories",
                 AsyncMock(
                     side_effect=[[(str(dead.id), 0.99)], [(str(live.id), 0.99)]],
                 ),
             ),
             patch.object(
-                reconciliation.pg_store,
+                pg_store,
                 "get_memories_by_ids",
                 AsyncMock(return_value=[dead, live]),
             ),

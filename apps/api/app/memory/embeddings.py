@@ -1,9 +1,9 @@
-"""The memory engine's embedder: OpenAI on GAIA Cloud, the local fastembed model on self-host.
+"""The memory engine's models: the embedder (OpenAI on GAIA Cloud, local on self-host) and the local reranker.
 
-active_model() names the one in use, with its vector size, collection suffix and
-the similarity thresholds calibrated to it; every embed goes through embed_batch
-or embed_query. The local model loads once per process on first use; fastembed is
-CPU-bound, so it runs in a thread under a threading.Lock.
+active_model() names the embedder in use, with its vector size, collection suffix
+and the similarity thresholds calibrated to it; every embed goes through
+embed_batch or embed_query, every rerank through rerank. Local models load once
+per process on first use; fastembed is CPU-bound, so it runs in a thread.
 """
 
 import asyncio
@@ -14,6 +14,7 @@ import time
 from typing import TypeVar, cast
 
 from fastembed import TextEmbedding
+from fastembed.rerank.cross_encoder import TextCrossEncoder
 import httpx
 
 from app.config.settings import settings
@@ -26,6 +27,7 @@ from app.constants.memory import (
     MODEL_CACHE_DIR,
     ONNX_ENABLE_CPU_MEM_ARENA,
     ONNX_INTRA_OP_THREADS,
+    RERANKER_MODEL_NAME,
     EmbeddingModel,
 )
 from app.memory import hosted_embeddings
@@ -35,6 +37,8 @@ _T = TypeVar("_T")
 
 _local_model: TextEmbedding | None = None
 _local_model_lock = threading.Lock()
+_reranker: TextCrossEncoder | None = None
+_reranker_lock = threading.Lock()
 
 # What an interactive embed raises when it fails fast; recall degrades on exactly these.
 FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
@@ -83,6 +87,40 @@ def _get_local_model() -> TextEmbedding:
     return _local_model
 
 
+def _get_reranker() -> TextCrossEncoder:
+    """Return the process's reranker, loading it on first call."""
+    global _reranker
+    if _reranker is None:
+        with _reranker_lock:
+            if _reranker is None:
+                started = time.perf_counter()
+                baked_path = _baked_model_path(RERANKER_MODEL_NAME)
+                _reranker = TextCrossEncoder(
+                    model_name=RERANKER_MODEL_NAME,
+                    cache_dir=MODEL_CACHE_DIR,
+                    specific_model_path=baked_path,
+                    threads=ONNX_INTRA_OP_THREADS,
+                    enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
+                )
+                log.info(
+                    "Loaded memory reranker model",
+                    model_name=RERANKER_MODEL_NAME,
+                    source="baked" if baked_path else "cache",
+                    duration_s=round(time.perf_counter() - started, 2),
+                )
+    return _reranker
+
+
+def rerank_local_sync(query: str, documents: list[str]) -> list[float]:
+    """Score documents against the query with the cross-encoder (CPU-bound; call from a thread)."""
+    return [
+        float(score)
+        for score in _get_reranker().rerank(
+            query, documents, batch_size=LOCAL_EMBEDDING_BATCH_TEXTS
+        )
+    ]
+
+
 def embed_local_sync(texts: list[str]) -> list[list[float]]:
     """Embed passage texts with the local model (CPU-bound; call from a thread)."""
     return [
@@ -101,7 +139,7 @@ def embed_local_query_sync(text: str) -> list[float]:
 
 
 async def _observed(
-    operation: str, count: int, awaitable: Awaitable[_T], *, interactive: bool
+    operation: str, model: str, count: int, awaitable: Awaitable[_T], *, interactive: bool
 ) -> _T:
     """Await an embed; record an unhandled failure at error level and re-raise.
 
@@ -120,7 +158,7 @@ async def _observed(
         log.error(
             "memory_embedding_failed",
             operation=operation,
-            model=active_model().name,
+            model=model,
             batch_size=count,
             latency_ms=round((time.perf_counter() - started) * 1000, 2),
             error_type=type(exc).__name__,
@@ -135,10 +173,18 @@ async def embed_batch(texts: list[str]) -> list[list[float]]:
         return []
     if settings.deployment.hosted_embeddings:
         return await _observed(
-            "embed", len(texts), hosted_embeddings.embed_documents(texts), interactive=False
+            "embed",
+            active_model().name,
+            len(texts),
+            hosted_embeddings.embed_documents(texts),
+            interactive=False,
         )
     return await _observed(
-        "embed", len(texts), asyncio.to_thread(embed_local_sync, texts), interactive=False
+        "embed",
+        active_model().name,
+        len(texts),
+        asyncio.to_thread(embed_local_sync, texts),
+        interactive=False,
     )
 
 
@@ -150,8 +196,29 @@ async def embed_query(text: str, *, interactive: bool = False) -> list[float]:
     """
     if settings.deployment.hosted_embeddings:
         return await _observed(
-            "embed_query", 1, hosted_embeddings.embed_query(text), interactive=interactive
+            "embed_query",
+            active_model().name,
+            1,
+            hosted_embeddings.embed_query(text),
+            interactive=interactive,
         )
     return await _observed(
-        "embed_query", 1, asyncio.to_thread(embed_local_query_sync, text), interactive=interactive
+        "embed_query",
+        active_model().name,
+        1,
+        asyncio.to_thread(embed_local_query_sync, text),
+        interactive=interactive,
+    )
+
+
+async def rerank(query: str, documents: list[str], *, interactive: bool = False) -> list[float]:
+    """Return relevance scores for documents, aligned with input order; interactive gives up at the deadline."""
+    if not documents:
+        return []
+    return await _observed(
+        "rerank",
+        RERANKER_MODEL_NAME,
+        len(documents),
+        asyncio.to_thread(rerank_local_sync, query, documents),
+        interactive=interactive,
     )

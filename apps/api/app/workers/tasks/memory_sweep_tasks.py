@@ -10,7 +10,7 @@ actually happen, and repairs the derived state of the users it touched.
 from typing import Any
 
 from app.constants.log_tags import LogTag
-from app.memory import chroma_store, pg_store
+from app.memory import pg_store
 from app.memory.cap_counter import set_cached_live_count
 from app.memory.consolidation import render_agenda_document
 from app.memory.context import invalidate_user_memory_caches
@@ -26,11 +26,6 @@ async def sweep_expired_memories(_ctx: dict[str, Any]) -> str:
     if backfilled:
         log.info(f"{LogTag.WORKER} legacy agenda rows stamped", backfilled=backfilled)
     swept = await pg_store.sweep_expired_memories()
-    # Postgres alone isn't enough: Chroma still has is_latest=True/is_forgotten=
-    # False, so reconciliation would match the retired row and drop identical
-    # restatements as DUPLICATE. Retire the same rows' Chroma flags here too.
-    for row in swept:
-        await chroma_store.set_memory_flags(row.memory_id, is_latest=False, is_forgotten=True)
     affected = sorted({row.user_id for row in swept})
 
     for user_id in affected:
