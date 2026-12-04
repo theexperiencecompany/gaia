@@ -156,9 +156,14 @@ the pilot: copy it. The public contract is the Mongo one, so a ported call site 
 | `sort=[("created_at", -1)]` | the same pairs; nulls sort as Mongo did (lowest) |
 
 **The document is the table.** Every field of the document model must be a column (checked at
-import), and `extra="allow"` is refused: a table drops what it has no column for. A table with
-child rows extends `_document_select()` with a `json_agg` subquery and `_to_model()` with its
-mapping, so a read stays one statement (the contract asserts one statement per read).
+import), and `extra="allow"` is refused: a table drops what it has no column for. A field
+composed from several columns or from child rows is named in `composed_fields`; the repository
+appends its expressions to `_document_columns()` (a `jsonb_agg` / `jsonb_build_object` scalar
+subquery per child table) and maps them in `_to_model()`, so a read, and a write's RETURNING,
+stays one statement. The subquery names the outer row as `literal_column("<table>.id")`: an
+INSERT's or UPDATE's RETURNING list is not auto-correlated. Writes to child tables refresh the
+parent's cache after commit (`users.py`, `bot_sessions.py`). A JSONB column's None is stored as
+SQL NULL, never the JSON value null.
 
 **Units of work.** `async with unit_of_work() as uow:` (`app/db/unit_of_work.py`) is one
 transaction per service operation. Every repository call inside the block joins it through a
