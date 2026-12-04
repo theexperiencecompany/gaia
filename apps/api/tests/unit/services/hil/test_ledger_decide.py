@@ -691,7 +691,7 @@ class TestRedeemExecution:
     async def test_a_ticket_whose_action_ended_reads_finished_so_a_retry_asks_afresh(
         self, action: ActionResult
     ) -> None:
-        """Regression: a retry read an unknown row as unconfirmed and never proposed a new browser_task."""
+        """Regression: a retry read an unknown row as unconfirmed and never proposed the gated call again."""
         repo = self._redeem_repo()
         repo.get_by_approval_id = AsyncMock(
             return_value=_row(outcome=ApprovalOutcome.APPROVED, action=action)

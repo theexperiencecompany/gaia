@@ -37,7 +37,7 @@ async def show_card() -> str:
 
 @tool
 async def start_job(tool_call_id: Annotated[str, InjectedToolCallId], task: str) -> str:
-    """Start a job tied to the call that ran it, as browser_task does."""
+    """Start a job tied to the call that ran it, as a tool injecting its call id does."""
     return f"started {task} for {tool_call_id}"
 
 
@@ -129,7 +129,7 @@ async def test_an_approved_tool_streams_its_card_on_the_run_that_redeems_it() ->
 async def test_an_approved_tool_that_takes_its_call_id_runs_under_the_execute_call_that_redeems_it() -> (
     None
 ):
-    """Regression: every approved browser_task failed with 'must always be invoked with a full model ToolCall'."""
+    """Regression: every approved tool taking its call id failed with 'must always be invoked with a full model ToolCall'."""
     repo = MagicMock()
     repo.get_by_approval_id = AsyncMock(
         return_value=_approved_row("start_job", {"task": "wellfound login"})
