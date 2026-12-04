@@ -13,7 +13,6 @@ from app.models.conversation_log_models import (
     CancelWork,
     LoggedEntry,
     StepClaim,
-    StopBrowser,
     StopBy,
     StopRequested,
     WorkFinished,
@@ -21,7 +20,7 @@ from app.models.conversation_log_models import (
     WorkStarted,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.log import accept, publish_appended
+from app.services.conversation.log import accept, publish_appended, run_effect
 from app.services.conversation.ports import ClaimLost, EntryRejected
 from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_analytics import capture_unanswered_stop, stopped_waking
@@ -335,11 +334,7 @@ async def record_gaia_stop(
     await publish_appended(ports.frames, conversation_id, appended)
     cancelled = WorkCancelled()
     for effect in appended.effects:
-        match effect:
-            case CancelWork():
-                cancelled = await ports.effects.cancel_work(conversation_id, user_id, effect)
-            case StopBrowser():
-                cancelled = await ports.effects.stop_browser(conversation_id, user_id)
+        cancelled = await run_effect(ports.effects, conversation_id, user_id, effect) or cancelled
     return cancelled
 
 

@@ -41,7 +41,7 @@ async def accept(ports: RuntimePorts, conversation_id: str, user_id: str, entry:
     cancelled = WorkCancelled()
     for effect in appended.effects:
         try:
-            outcome = await _run(ports.effects, conversation_id, user_id, effect)
+            outcome = await run_effect(ports.effects, conversation_id, user_id, effect)
         except (
             Exception
         ) as error:  # the entry is already durable; the caller gets the failed effect back
@@ -69,7 +69,7 @@ async def publish_appended(frames: Frames, conversation_id: str, appended: Appen
         await frames.publish(conversation_id, entry)
 
 
-async def _run(
+async def run_effect(
     effects: Effects, conversation_id: str, user_id: str, effect: Effect
 ) -> WorkCancelled | None:
     """Run one effect; a CancelWork or StopBrowser returns what it cancelled."""
