@@ -1,0 +1,73 @@
+"""A run sets a standing approval rule only when the user's own message asked for one."""
+
+import pytest
+
+from app.constants.hil import (
+    GRANT_STANDING_PERMISSION_TOOL,
+    HIL_STATUS_KWARG,
+    REVOKE_STANDING_PERMISSION_TOOL,
+)
+from app.services.hil.gate import decide_tool_call
+from app.services.hil.intent import IntentDecision
+
+from .conftest import GateSeams, gated_request
+
+_RULE = {"rule": "dont_ask", "tool": "browser_submit:submit"}
+_GRANT = {"grant": "yes", "scope": "task", "tool": "browser_submit"}
+
+
+@pytest.mark.parametrize(
+    ("name", "args"), [("set_approval_rule", _RULE), (GRANT_STANDING_PERMISSION_TOOL, _GRANT)]
+)
+async def test_a_bare_yes_never_asks_for_a_standing_rule(
+    gate_seams: GateSeams, name: str, args: dict[str, object]
+) -> None:
+    gate_seams.judge.return_value = IntentDecision("accept", "")
+    request = gated_request(
+        name=name, args=args, user_messages=["Actually, use my other email", "yes"]
+    )
+
+    refused = await decide_tool_call(request)
+
+    assert refused is not None
+    assert refused.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+    gate_seams.ledger.register.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "asked", ["stop asking me about Notion", "approve it and stop asking me about this"]
+)
+async def test_a_rule_the_user_asked_for_is_put_to_them(gate_seams: GateSeams, asked: str) -> None:
+    gate_seams.judge.return_value = IntentDecision("accept", "")
+    request = gated_request(name="set_approval_rule", args=_RULE, user_messages=[asked])
+
+    await decide_tool_call(request)
+
+    assert gate_seams.judge.await_args is not None
+    assert gate_seams.judge.await_args.kwargs["user_messages"][-1] == asked
+    gate_seams.ledger.register.assert_awaited_once()
+
+
+async def test_a_rule_the_judge_reads_as_unasked_is_refused(gate_seams: GateSeams) -> None:
+    gate_seams.judge.return_value = IntentDecision("ask", "the user asked to fill a form")
+    request = gated_request(
+        name="set_approval_rule", args=_RULE, user_messages=["fill the signup form"]
+    )
+
+    refused = await decide_tool_call(request)
+
+    assert refused is not None
+    assert refused.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+    gate_seams.ledger.register.assert_not_awaited()
+
+
+async def test_revoking_a_permission_needs_no_rule_request(gate_seams: GateSeams) -> None:
+    request = gated_request(
+        name=REVOKE_STANDING_PERMISSION_TOOL,
+        args={"permission_id": "sp1", "words": "ask me again"},
+        user_messages=["yes"],
+    )
+
+    await decide_tool_call(request)
+
+    gate_seams.ledger.register.assert_awaited_once()

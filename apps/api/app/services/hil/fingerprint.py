@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from app.constants.hil import APPROVAL_WORDING_ARGUMENTS
+
 
 def canonical_digest(payload: object) -> str:
     """Return a 32-char SHA-256 hex digest of a canonically key-sorted JSON payload."""
@@ -21,9 +23,12 @@ def approval_fingerprint(
 
     Key order, nesting, and JSON round-trips do not move it; any byte of
     difference does. Rephrasing is a bypass vector, so there is deliberately
-    no normalization beyond key sorting and no fuzzy match anywhere.
+    no normalization beyond key sorting and no fuzzy match anywhere; an argument
+    only worded for the user (APPROVAL_WORDING_ARGUMENTS) is not part of the call.
     """
-    call: dict[str, object] = {"tool": tool_name, "args": args or {}}
+    wording = APPROVAL_WORDING_ARGUMENTS.get(tool_name, frozenset())
+    bound = {key: value for key, value in (args or {}).items() if key not in wording}
+    call: dict[str, object] = {"tool": tool_name, "args": bound}
     # Only when named, so a primary-account call keeps the id it always had.
     if account:
         call["account"] = account

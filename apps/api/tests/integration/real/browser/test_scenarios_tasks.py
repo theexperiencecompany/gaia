@@ -439,7 +439,7 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
             "Account created.",
         ],
     )
-    await stack.pending_approval(play.user, BrowserTool.SUBMIT)
+    await stack.pending_approval(play.user, BrowserTool.SUBMIT, naming=_OTHER_EMAIL)
     await play.answer("yes")
     await play.heard("Account created", reply.conversation_id)
 

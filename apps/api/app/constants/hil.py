@@ -14,6 +14,7 @@ from typing import Final, Literal
 from app.constants.browser import (
     ALWAYS_ASKED_KINDS,
     SUBMIT_KIND_ARGUMENT,
+    SUBMIT_REASON_ARGUMENT,
     BrowserTool,
     IrreversibleKind,
     NotFinal,
@@ -52,6 +53,12 @@ GATE_COMPUTED_ARGUMENTS: Final[dict[str, GateComputedArgument]] = {
         always_asked=frozenset(ALWAYS_ASKED_KINDS),
         cleared_by=NotFinal.NOT_FINAL,
     ),
+}
+
+#: Arguments only worded for the user, left out of a call's approval fingerprint: asking the
+#: same stamped target again in other words is the approval already asked, never a new card.
+APPROVAL_WORDING_ARGUMENTS: Final[dict[str, frozenset[str]]] = {
+    BrowserTool.SUBMIT: frozenset({SUBMIT_REASON_ARGUMENT}),
 }
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
@@ -268,6 +275,10 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
+# A bare yes or no with no approval waiting: the card it answered was just changed or decided.
+HIL_ACK_NOTHING_WAITING = (
+    "Nothing is waiting on a yes or no right now; I'll ask again if something needs one."
+)
 # The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
@@ -368,6 +379,7 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 
 # The agent's tools for the user's standing permissions; each grant or revoke always asks.
 GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+SET_APPROVAL_RULE_TOOL = "set_approval_rule"
 REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
 UPDATE_USER_INSTRUCTIONS_TOOL = "update_user_instructions"
 #: What a saved standing permission tells the agent: confirm it in one line, with the undo.
@@ -380,6 +392,11 @@ STANDING_PERMISSION_SAVED = (
 #: that separates the user from it. A card's button still decides them.
 SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
     {GRANT_STANDING_PERMISSION_TOOL, REVOKE_STANDING_PERMISSION_TOOL, UPDATE_USER_INSTRUCTIONS_TOOL}
+)
+#: The tools that set a standing rule: a run may ask for one only when the user's own message
+#: asked for it, never on its own initiative (revoking stays open: it only makes GAIA ask again).
+RULE_SETTING_TOOLS: Final[frozenset[str]] = frozenset(
+    {SET_APPROVAL_RULE_TOOL, GRANT_STANDING_PERMISSION_TOOL}
 )
 #: How long a separate-turn consent question waits for its typed yes.
 CONSENT_REPLY_WINDOW = timedelta(minutes=10)
@@ -404,7 +421,7 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         UNPUBLISH_INTEGRATION_TOOL,
         UPDATE_USER_INSTRUCTIONS_TOOL,
         "update_integration_instructions",
-        "set_approval_rule",
+        SET_APPROVAL_RULE_TOOL,
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
     }

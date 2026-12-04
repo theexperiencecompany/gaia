@@ -16,6 +16,7 @@ from app.models.conversation_frame_models import (
     EntryFrame,
 )
 from app.models.conversation_log_models import (
+    ApprovalDecided,
     Batch,
     CommsPhase,
     ConversationState,
@@ -46,8 +47,9 @@ from app.services.conversation.step_writes import (
 from app.services.conversation.todo_wake import nothing_to_report
 from app.services.conversation.turns_before import turns_before
 from app.services.conversation.verdict import merge_group
-from app.utils.hot_path import first_text_gate
+from app.utils.hot_path import reply_shown_gate
 from app.utils.liveness import keep_proving
+from shared.py.approvals import ApprovalOutcome
 from shared.py.conversation_wire import (
     FailureReason,
     ReplyOutcome,
@@ -216,7 +218,7 @@ async def _serve(
     pending = [logged for logged in entries if logged.seq in state.unsettled_waking]
     if not pending:
         return False, None
-    typed = _typed_decision(state, pending[0])
+    typed = _typed_decision(state, entries, pending[0])
     batch = _batch(pending[:1] if typed else pending)
     attempt = Attempt(
         claim=claim,
@@ -243,7 +245,7 @@ async def _serve(
         for logged in entries
         if logged not in batch.waking and logged.seq not in state.unsettled_waking
     ]
-    with first_text_gate():
+    with reply_shown_gate():
         await run_attempt(ports, attempt, context)
     return True, attempt.settled_view()
 
@@ -275,12 +277,30 @@ def _batch(pending: Sequence[LoggedEntry]) -> Batch:
     return Batch(start=joined[0].seq, end=joined[-1].seq, waking=joined, first_at=joined[0].at)
 
 
-def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage | None:
-    """Return first when it may decide the approvals waiting: a button-less surface's message."""
+def _typed_decision(
+    state: ConversationState, entries: Sequence[LoggedEntry], first: LoggedEntry
+) -> UserMessage | None:
+    """Return first when it may decide the approvals waiting: a button-less surface's message.
+
+    So may one typed while the user's own change amended a card the work has not asked again yet:
+    its yes answered that card, never a new request.
+    """
     message = first.entry
-    if state.asking and isinstance(message, UserMessage):
-        return message if message.surface in BOT_CONVERSATION_SOURCES else None
-    return None
+    if not isinstance(message, UserMessage) or message.surface not in BOT_CONVERSATION_SOURCES:
+        return None
+    return message if state.asking or _awaiting_a_re_ask(state, entries) else None
+
+
+def _awaiting_a_re_ask(state: ConversationState, entries: Sequence[LoggedEntry]) -> bool:
+    """Whether live work owes the user a re-ask: a card it asked was approved with a change since the last settle."""
+    decided = {approval for work in state.work for approval in work.decided_approvals}
+    return any(
+        isinstance(logged.entry, ApprovalDecided)
+        and logged.entry.approval_id in decided
+        and logged.entry.outcome is ApprovalOutcome.APPROVED
+        and logged.entry.feedback
+        for logged in entries
+    )
 
 
 async def _answered_without_run(

@@ -8,6 +8,7 @@ import pytest
 from app.constants.hil import (
     HIL_ACK_APPROVED,
     HIL_ACK_DENIED,
+    HIL_ACK_NOTHING_WAITING,
     HIL_ACKS_APPROVED_ONLY,
     HIL_ACKS_DENIED_ONLY,
     HIL_CLASSIFIER_HISTORY_TURNS,
@@ -80,6 +81,13 @@ async def test_a_reply_that_decided_nothing_is_no_answer(
 ) -> None:
     with patch(_RESOLVE, AsyncMock(return_value=outcome)):
         assert await HilApprovalReplies().resolve("c1", "u1", "hi", _HISTORY) is None
+
+
+async def test_a_bare_yes_with_nothing_waiting_is_told_so_plainly() -> None:
+    with patch(_RESOLVE, AsyncMock(return_value=None)):
+        answer = await HilApprovalReplies().resolve("c1", "u1", "yes", _HISTORY)
+
+    assert answer == ApprovalAnswer(ack=HIL_ACK_NOTHING_WAITING)
 
 
 async def test_a_yes_with_a_change_answers_with_no_words_of_its_own() -> None:
