@@ -39,6 +39,14 @@ HOSTED_EMBEDDING_MODEL = EmbeddingModel(
     confident_cosine=0.38,
 )
 
+EMBEDDING_MODELS: dict[str, EmbeddingModel] = {
+    model.name: model for model in (LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL)
+}
+# Memory search walks a per-model HNSW index; relaxed_order keeps scanning past rows the
+# user/liveness filters drop, so a filtered search still fills its limit.
+HNSW_EF_SEARCH = 100
+HNSW_ITERATIVE_SCAN = "relaxed_order"
+
 # ONNX CPU mem arena retains buffers to fill RAM (~5GB for ~2GB of weights); off
 # keeps RSS near model size. Thread cap bounds per-thread arenas. Vectors unchanged.
 ONNX_ENABLE_CPU_MEM_ARENA = os.getenv("MEMORY_ONNX_CPU_MEM_ARENA", "0") == "1"

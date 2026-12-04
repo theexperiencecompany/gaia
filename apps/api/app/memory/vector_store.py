@@ -12,10 +12,21 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 import uuid
 
-from sqlalchemy import ColumnElement, Label, delete, exists, func, select
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    ColumnElement,
+    Label,
+    cast,
+    delete,
+    exists,
+    func,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app.constants.memory import EMBEDDING_MODELS, HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import (
     MemoryConversationChunk,
@@ -55,10 +66,23 @@ class EpisodeHit:
     similarity: float
 
 
-def _similarity(column: InstrumentedAttribute[list[float]], query: Sequence[float]) -> Label[float]:
+def _embedding(
+    column: InstrumentedAttribute[list[float]], model: str
+) -> ColumnElement[list[float]]:
+    # Cast to the model's size: it is what the HNSW index covers, and a wrong-size vector fails loud.
+    return cast(column, Vector(EMBEDDING_MODELS[model].dims))
+
+
+def _cosine_distance(
+    column: ColumnElement[list[float]], query: Sequence[float]
+) -> ColumnElement[float]:
     # pgvector's comparator is untyped; the expression is a float, cosine distance in [0, 2].
     distance: ColumnElement[float] = column.cosine_distance(list(query))
-    return (1 - distance).label("similarity")
+    return distance
+
+
+def _similarity(column: ColumnElement[list[float]], query: Sequence[float]) -> Label[float]:
+    return (1 - _cosine_distance(column, query)).label("similarity")
 
 
 def _not_expired() -> ColumnElement[bool]:
@@ -99,9 +123,9 @@ async def nearest_memories(
 
     Forgotten, expired and superseded memories never match; min_similarity drops weaker matches.
     """
-    similarity = _similarity(MemoryEmbedding.embedding, query)
+    distance = _cosine_distance(_embedding(MemoryEmbedding.embedding, model), query)
     statement = (
-        select(MemoryEmbedding.memory_id, similarity)
+        select(MemoryEmbedding.memory_id, (1 - distance).label("similarity"))
         .join(MemoryRecord, MemoryRecord.id == MemoryEmbedding.memory_id)
         .where(
             MemoryEmbedding.user_id == user_id,
@@ -110,14 +134,18 @@ async def nearest_memories(
             MemoryRecord.is_forgotten.is_(False),
             _not_expired(),
         )
-        .order_by(similarity.desc())
+        .order_by(distance)
         .limit(n)
     )
     if min_similarity is not None:
-        statement = statement.where(similarity >= min_similarity)
+        statement = statement.where(distance <= 1 - min_similarity)
     async with memory_session() as session:
+        await session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
+        await session.execute(text(f"SET LOCAL hnsw.iterative_scan = {HNSW_ITERATIVE_SCAN}"))
         rows = (await session.execute(statement)).all()
-    return [(str(memory_id), float(score)) for memory_id, score in rows]
+    # relaxed_order may return near-ties out of order; the caller gets best first.
+    hits = [(str(memory_id), float(score)) for memory_id, score in rows]
+    return sorted(hits, key=lambda hit: hit[1], reverse=True)
 
 
 async def has_memories(user_id: str, model: str) -> bool:
@@ -166,7 +194,7 @@ async def nearest_episodes(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[EpisodeHit]:
     """Return up to n of the user's summarized days most similar to the query, best first."""
-    similarity = _similarity(MemoryEpisodeEmbedding.embedding, query)
+    similarity = _similarity(_embedding(MemoryEpisodeEmbedding.embedding, model), query)
     statement = (
         select(MemoryEpisode.date, MemoryEpisode.summary, similarity)
         .join(MemoryEpisode, MemoryEpisode.id == MemoryEpisodeEmbedding.episode_id)
@@ -223,7 +251,7 @@ async def nearest_conversation_chunks(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[ChunkHit]:
     """Return up to n of the user's conversation chunks most similar to the query, best first."""
-    similarity = _similarity(MemoryConversationChunk.embedding, query)
+    similarity = _similarity(_embedding(MemoryConversationChunk.embedding, model), query)
     statement = (
         select(MemoryConversationChunk.date, MemoryConversationChunk.content, similarity)
         .where(MemoryConversationChunk.user_id == user_id, MemoryConversationChunk.model == model)
