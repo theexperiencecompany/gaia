@@ -1,34 +1,35 @@
-"""Jev inside the executor's loop: one burst of fast clicks and typing on the page the browser is on.
+"""Jev inside the executor's loop: the fields of one browser_act call filled in one burst of fast typing.
 
-The executor hands Jev a single-page objective (browser_fill) instead of picking
-every field itself; Jev decides each step on its own small model and reports
-what it did. The tab Jev drives withholds any final action, as browser_act
-does: the burst stops there and the executor asks the user.
+browser_act hands Jev the typing and choosing steps it was given on one form;
+Jev types each value into its labelled field on its own small model, far faster
+than a step at a time. The tab Jev drives withholds any final action and any
+step that is the user's alone, as browser_act does.
 """
 
 from __future__ import annotations
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
-from app.constants.browser import JEV_GOAL_QUOTES_A_NAME
 from app.constants.log_tags import LogTag
 from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
-from app.services.browser.jev.loop import BurstContext, JevRunner
+from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner
 from app.services.browser.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
-from app.services.browser.jev.tool import report, step_action
-from app.services.browser.native.actions import typed_value
-from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.chat_model import build_text_model
 from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import Gesture, final_kind, typed_gestures
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.steps import Tense, caption
-from app.services.browser.native.user_only import user_only_step
+from app.services.browser.native.steps import Select, Type
+from app.services.browser.native.user_only import Typed, user_only_step
 from shared.py.wide_events import log
 
 _CLICK = "click"
 _ENTER = "enter"
+_QUOTE = '"'
+_DONE_WHEN = "Every one of those fields shows the value given for it."
+
+#: One field browser_act was asked to fill, with the element it fills.
+FormField = tuple[Type | Select, PageElement]
 
 
 def _gestures(action: PageAction, text: str | None) -> tuple[Gesture, ...]:
@@ -50,7 +51,16 @@ def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction, text: str | None) -> None:
         gestures = _gestures(action, text)
         target = await _target(browser, action)
-        typed = typed_value(browser, text, guessed=False) if text is not None else None
+        typed = (
+            Typed.of(
+                text,
+                guessed=False,
+                said_by_user=browser.owner.said_by_user,
+                refused=browser.record.refused_secrets,
+            )
+            if text is not None
+            else None
+        )
         if target is not None and (why := user_only_step(target, typed)) is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is the user\'s own step ({why.value})')
         kind = final_kind(target, *gestures) if target is not None else None
@@ -80,13 +90,30 @@ def _context(browser: NativeBrowser) -> BurstContext:
     )
 
 
-async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
-    """Run one Jev burst on the current page, show it as one step card, and return Jev's report."""
-    if untagged := sorted(set(browser.secrets.names).intersection(literals(goal))):
-        # Jev would type the name itself: a goal names a secret only by its placeholder.
-        return JEV_GOAL_QUOTES_A_NAME.format(names=", ".join(untagged))
-    if (unusable := browser.unusable_secrets(goal)) is not None:
-        return unusable
+def _goal(fields: list[FormField]) -> str:
+    said = [
+        f'type "{step.text}" into "{element.label}"'
+        if isinstance(step, Type)
+        else f'choose "{step.option}" in "{element.label}"'
+        for step, element in fields
+    ]
+    return f"Fill only these fields, then stop: {'; '.join(said)}."
+
+
+def _declined(browser: NativeBrowser, fields: list[FormField], goal: str) -> bool:
+    """Whether Jev cannot be handed these values: one breaks the goal's quoting, or names a secret outright."""
+    values = [step.text if isinstance(step, Type) else step.option for step, _ in fields]
+    if any(_QUOTE in value for value in values):
+        return True
+    # Jev would type the name itself: a value names a secret only by its placeholder.
+    return bool(set(browser.secrets.names).intersection(literals(goal)))
+
+
+async def fill_fields(browser: NativeBrowser, fields: list[FormField]) -> BurstResult | None:
+    """Fill the fields in one Jev burst on the current page; None when Jev declines them."""
+    goal = _goal(fields)
+    if _declined(browser, fields, goal):
+        return None
     if browser.jev_client is None:
         browser.jev_client = await browser.scope.enter_async_context(open_jev_client())
     runner = JevRunner(
@@ -95,18 +122,11 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
         text_model=build_text_model(browser.meter),
         run=_context(browser),
     )
-    result = await runner.burst(goal, done_when)
+    result = await runner.burst(goal, _DONE_WHEN)
     log.info(
-        f"{LogTag.BROWSER} Native Jev burst", stop=result.stop.value, actions=len(result.steps)
+        f"{LogTag.BROWSER} Native Jev burst",
+        stop=result.stop.value,
+        fields=len(fields),
+        actions=len(result.steps),
     )
-    if result.steps:
-        actions = [step_action(step) for step in result.steps]
-        show_step(
-            browser,
-            caption=caption(actions, Tense.PAST),
-            actions=actions,
-            url=result.url,
-            title=result.title,
-            photo=await photograph(browser),
-        )
-    return report(result)
+    return result

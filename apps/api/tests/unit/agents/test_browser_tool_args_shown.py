@@ -109,10 +109,9 @@ _SECRETS = {"github_password": {"value": PASSWORD, "site": "github.com"}}
     ("tool", "args"),
     [
         (NativeBrowserTool.ACT, {"steps": [{"action": "click", "index": 5}], "secrets": _SECRETS}),
-        (NativeBrowserTool.FILL, {"goal": "Sign in", "done_when": "in", "secrets": _SECRETS}),
         (NativeBrowserTool.OPEN, {"task": f"Sign in with {PASSWORD}", "url": "https://github.com"}),
     ],
-    ids=["act", "fill", "task"],
+    ids=["act", "task"],
 )
 def test_every_browser_tools_credentials_are_masked(tool: str, args: dict[str, object]) -> None:
     if "secrets" not in args:

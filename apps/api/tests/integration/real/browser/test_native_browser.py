@@ -60,7 +60,7 @@ def _act(*steps: dict[str, object]) -> ExecutorCall:
     return ExecutorCall("browser_act", {"steps": list(steps)})
 
 
-async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_submit(
+async def test_browser_act_fills_a_forms_fields_in_one_jev_burst_and_the_user_approves_its_submit(
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
@@ -68,25 +68,24 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
     dm = stack.watch(user.telegram_id)
     marker = _marker()
     form = stack.site.url("/form")
+    # The typed value carries the marker: Jev's goal is written from the fields' values.
+    typed = f"Aryan {marker}"
     stack.models.script(
         marker,
         jev=[
-            JevMove("TYPE_TEXT", "Text input", value="Aryan"),
+            JevMove("TYPE_TEXT", "Text input", value=typed),
             JevMove("SELECT", "Dropdown", option="Two"),
-            JevMove("CLICK", "Checkbox 2"),
-            JevMove("CLICK", "Submit"),
+            JevMove("DONE"),
         ],
     )
     stack.models.script_executor(
         marker,
         [
             ExecutorCall("browser_open", {"task": "Fill the web form", "url": form}),
-            ExecutorCall(
-                "browser_fill",
-                {
-                    "goal": f'Type "Aryan" in Text input, pick "Two", tick Checkbox 2. {marker}',
-                    "done_when": "the form shows those values",
-                },
+            _act(
+                {"action": "type", "index": Text("Text input"), "text": typed},
+                {"action": "select", "index": Text("Dropdown"), "option": "Two"},
+                {"action": "click", "index": Text("Checkbox 2")},
             ),
             ExecutorCall(
                 "browser_submit",
@@ -120,11 +119,11 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
-    # Jev's burst stopped at the submit it may not take, and said why.
-    burst = next(r for r in stack.models.executor_results[marker] if "Jev ran on" in r)
-    assert "Stopped: final_step" in burst
+    # The two fields went in one burst; the checkbox click ran on its own after it.
+    acted = next(r for r in stack.models.executor_results[marker] if "Jev filled these" in r)
+    assert "3. " in acted
     (sent,) = stack.site.posts_to("/submitted-form.html")
-    assert sent.fields["my-text"] == ["Aryan"]
+    assert sent.fields["my-text"] == [typed]
     assert sent.fields["my-select"] == ["2"]
     assert sent.fields["my-check"] == ["on", "on"]
 

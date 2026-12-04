@@ -65,6 +65,30 @@ interface Followed {
   abort: AbortController;
 }
 
+/** A mark that sets field on the active wide event to the ms since it was made, the first time only. */
+function timeOnce(field: string): () => void {
+  const since = Date.now();
+  let marked = false;
+  return () => {
+    if (marked) return;
+    marked = true;
+    wideLog.set({ [field]: Date.now() - since });
+  };
+}
+
+/** The surface, recording on the follow's wide event how long after the follow opened its first message went out. */
+function timedFirstMessage(surface: FollowSurface): FollowSurface {
+  const firstMessage = timeOnce("first_message_ms");
+  return {
+    ...surface,
+    send: async (text, replyTo) => {
+      const sent = await surface.send(text, replyTo);
+      firstMessage();
+      return sent;
+    },
+  };
+}
+
 /** A follow a transient failure ended: what it delivered is on its cursor, and the rest is still owed. */
 class FollowInterrupted extends Error {
   constructor(readonly failure: unknown) {
@@ -206,7 +230,7 @@ export class ConversationFollowers {
         },
       },
       this.options,
-      surface,
+      timedFirstMessage(surface),
       conversationId,
     );
     const followed = { follower, abort: new AbortController() };
@@ -301,6 +325,8 @@ export class ConversationFollowers {
   ): Promise<void> {
     let failures = 0;
     let reconnects = 0;
+    // The stream opens only once the POST returned: this is its open plus the server's first read.
+    const firstFrame = timeOnce("events_first_frame_ms");
     while (!abort.signal.aborted) {
       try {
         for await (const frame of this.events(
@@ -309,6 +335,7 @@ export class ConversationFollowers {
           abort.signal,
           follower.resumeAfter,
         )) {
+          firstFrame();
           await follower.apply(frame);
           this.changed();
           failures = 0;

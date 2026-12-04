@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import BrowserUseAction
 from app.schemas.browser import BrowserAction
-from app.utils.sites import host_of
 from app.utils.url_safety import assert_safe_url_shape
 
 _GUESSED = Field(
@@ -197,7 +196,8 @@ class GoBack(_Step):
 
 class Navigate(_Step):
     browser_use: ClassVar[BrowserUseAction] = BrowserUseAction.NAVIGATE
-    verb: ClassVar[_Verb] = _Verb(present="Opening", past="Opened")
+    #: Never the host: the user gave the URL, and the card already shows the page.
+    verb: ClassVar[_Verb] = _Verb(present="Opening the page", past="Opened the page")
     action: Literal["navigate"]
     url: str
     new_tab: bool = False
@@ -208,13 +208,6 @@ class Navigate(_Step):
         """Refuse a non-http(s) or private address: the one gate for every page the executor opens."""
         assert_safe_url_shape(url)
         return url
-
-    @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
-        """Name the sites opened by host."""
-        hosts = [host_of(url) for url in _inputs(group, "url")]
-        named = [host.removeprefix("www.") for host in hosts if host]
-        return [cls.verb(tense, _names(named) if named else "the page")]
 
 
 class SwitchTab(_Step):

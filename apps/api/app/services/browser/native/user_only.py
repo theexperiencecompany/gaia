@@ -13,6 +13,9 @@ wrote it; their site failing its open and its retry ends the run, which then
 opens no site they never gave; and a run stops at its time cap.
 """
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 from urllib.parse import urlsplit
@@ -25,6 +28,7 @@ from app.constants.browser_native import (
 )
 from app.services.browser.native.driver.page import PageElement, PageLoad, SignInPage
 from app.services.browser.native.irreversible import FIELD_TAGS, signs_in
+from app.utils.sites import PLACEHOLDER
 
 #: The scheme of the browser's own error and warning pages (Chrome's interstitials).
 BROWSER_ERROR_SCHEMES = frozenset({"chrome-error"})
@@ -75,6 +79,19 @@ class Typed:
     guessed: bool
     from_user: bool
     refused_secret: bool
+
+    @classmethod
+    def of(
+        cls, text: str, *, guessed: bool, said_by_user: Sequence[str], refused: Sequence[str]
+    ) -> Typed:
+        """Read what typing text puts in: a guess, the user's own words or secret, or a refused secret."""
+        names = set(PLACEHOLDER.findall(text))
+        value = text.strip()
+        return cls(
+            guessed=guessed,
+            from_user=bool(names) or any(value in said for said in said_by_user),
+            refused_secret=bool(names.intersection(refused)),
+        )
 
 
 def _from_widget_host(url: str) -> bool:

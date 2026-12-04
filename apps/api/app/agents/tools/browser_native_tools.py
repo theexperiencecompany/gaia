@@ -44,7 +44,6 @@ from app.services.browser.native.actions import (
 from app.services.browser.native.approval import ApprovalNoLongerHolds, SubmitApproval
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.handoff import hand_over
-from app.services.browser.native.jev import fill
 from app.services.browser.native.live import (
     BrowserOwner,
     NativeBrowser,
@@ -59,7 +58,6 @@ from app.services.browser.native.steps import BrowserStep, Navigate
 from app.templates.docstrings.browser_native_docs import (
     BROWSER_ACT,
     BROWSER_CLOSE,
-    BROWSER_FILL,
     BROWSER_HANDOFF,
     BROWSER_OPEN,
     BROWSER_READ,
@@ -181,21 +179,6 @@ async def browser_submit(
     return _answer(lines, browser, snapshot)
 
 
-@tool(NativeBrowserTool.FILL)
-@with_doc(BROWSER_FILL)
-async def browser_fill(
-    config: RunnableConfig,
-    goal: str,
-    done_when: str,
-    secrets: dict[str, BrowserSecret] | None = None,
-) -> str:
-    async with _driving(config) as browser:
-        browser.secrets.add(secrets or {})
-        burst = await fill(browser, goal, done_when)
-        snapshot = await take_snapshot(browser)
-    return _answer([burst], browser, snapshot)
-
-
 @tool(NativeBrowserTool.READ)
 @with_doc(BROWSER_READ)
 async def browser_read(config: RunnableConfig, query: str) -> str:
@@ -228,7 +211,6 @@ NATIVE_BROWSER_TOOLS = [
     browser_snapshot,
     browser_act,
     browser_submit,
-    browser_fill,
     browser_read,
     browser_handoff,
     browser_close,
