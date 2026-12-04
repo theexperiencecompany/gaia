@@ -74,6 +74,10 @@ prek = "0.2.23"
 # The proxy the browser stack runs in front of the API: the Caddy self-host ships
 # (docker-compose.selfhost.yml) and CI installs (scripts/ci/browser.sh locate).
 caddy = "2.10.2"
+# Postgres schema gates (mise db:lint, db:schema-lint, db:erd): squawk lints the migration
+# SQL, tbls lints the migrated schema and draws its ERD.
+"github:sbdchd/squawk" = "2.74.0"
+tbls = "1.97.0"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -481,6 +485,48 @@ run = "uv run --project apps/api --frozen --group backend --with-editable tools/
 description = "Propose each migrated collection's Postgres shape (SQL type, nullability, column / child table / array / JSONB, with prod array sizes and index use) from its stored models and .agents/db-migration/inventory.json, into .agents/db-migration/shape.json. Input to the schema review"
 env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR" }
 run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-shape --out .agents/db-migration/shape.json"
+
+[tasks."db:upgrade"]
+description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (the app does the same on startup)"
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic upgrade head"
+
+[tasks."db:revision"]
+description = "Autogenerate an Alembic revision from the table models against POSTGRES_URL's database, which must be at head: mise db:revision -- -m \"<what changed>\""
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic revision --autogenerate"
+
+[tasks."db:check"]
+description = "Fail when the table models and the migrations disagree (alembic check against POSTGRES_URL's database at head)"
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic check"
+
+[tasks."db:lint"]
+description = "Lint the SQL of every migration after the baseline (alembic upgrade --sql, offline) with squawk for locking and safety hazards; the baseline only re-creates the tables that predate Alembic, as they are"
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic upgrade 0001_baseline:head --sql | squawk"
+
+[tasks."db:schema-lint"]
+description = "Migrate a scratch database (gaia_schema_scratch on POSTGRES_URL's server, local by default) from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment and every Mongo-born table its rollback triggers"
+env = { LOG_LEVEL = "ERROR" }
+run = """
+dsn=$(uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py fresh)
+tbls lint --config config/tbls.yml --dsn "$dsn?sslmode=disable"
+uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py check
+"""
+
+[tasks."db:erd"]
+description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, into .agents/db-migration/erd/"
+env = { LOG_LEVEL = "ERROR" }
+run = """
+dsn=$(uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py fresh)
+tbls doc --config config/tbls.yml --dsn "$dsn?sslmode=disable" --er-format mermaid --force .agents/db-migration/erd/mermaid
+tbls doc --config config/tbls.yml --dsn "$dsn?sslmode=disable" --er-format svg --force .agents/db-migration/erd/svg
+"""
 
 [tasks."analytics:types"]
 description = "Export the Pydantic event catalog to analytics-catalog.json and regenerate the TypeScript event types in libs/shared/ts/src/analytics/generated (CI fails when either drifts)"

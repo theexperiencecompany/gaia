@@ -6,8 +6,8 @@ into every importer, including the graph builder and the test helpers that
 only need the integer.
 """
 
-# Serializes schema bootstrap: concurrent create_all calls (API replicas, xdist
-# workers) race on CREATE TYPE for enum columns and fail on pg_type's unique index.
+# Serializes Alembic migrations: concurrent starters (API replicas, the worker, xdist
+# workers) would each apply the same revision; app/db/migrations/env.py takes it.
 SCHEMA_BOOTSTRAP_LOCK_ID = 743_001_993
 
 # Same race in langgraph's checkpointer/store setup(): its CREATE TABLE IF NOT EXISTS

@@ -1,0 +1,65 @@
+"""Columns and constraints every table moved from a Mongo collection shares.
+
+A closed value set is a text column plus a CHECK listing the Python enum's (or Literal's)
+members, so the enum stays the one owner of the set and no native Postgres type has to be
+altered when it grows.
+"""
+
+from collections.abc import Iterable
+from datetime import datetime
+from enum import Enum
+import types
+from typing import Literal, Union, get_args, get_origin
+
+from pydantic import BaseModel
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy.orm import MappedColumn, mapped_column
+
+#: Mongo's ObjectId as the 24 lowercase hex characters every id is stored as.
+OBJECT_ID_PATTERN = "^[0-9a-f]{24}$"
+#: The users table's key, which every user-owned row references.
+USERS_ID = "users.id"
+
+
+def members(enum: type[Enum]) -> list[str]:
+    """Return a str-valued enum's values: the members a CHECK admits."""
+    return [str(member.value) for member in enum]
+
+
+def literal_members(model: type[BaseModel], field: str) -> list[str]:
+    """Return the values of a model field annotated with a Literal (optionally | None)."""
+    annotation = model.model_fields[field].annotation
+    if get_origin(annotation) in (Union, types.UnionType):
+        annotation = next(arg for arg in get_args(annotation) if arg is not type(None))
+    if get_origin(annotation) is not Literal:
+        raise TypeError(f"{model.__name__}.{field} is not a Literal")
+    return [str(getattr(value, "value", value)) for value in get_args(annotation)]
+
+
+def _sql_list(values: Iterable[str]) -> str:
+    return ", ".join("'" + value.replace("'", "''") + "'" for value in sorted(set(values)))
+
+
+def one_of(column: str, values: Iterable[str]) -> CheckConstraint:
+    """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule."""
+    return CheckConstraint(f"{column} IN ({_sql_list(values)})", name=column)
+
+
+def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
+    """CHECK that every element of a text[] column is one of values."""
+    return CheckConstraint(f"{column} <@ ARRAY[{_sql_list(values)}]::text[]", name=column)
+
+
+def object_id(column: str = "id") -> CheckConstraint:
+    """CHECK that column holds an ObjectId-format id."""
+    return CheckConstraint(f"{column} ~ '{OBJECT_ID_PATTERN}'", name=f"{column}_object_id")
+
+
+def user_id_column() -> MappedColumn[str]:
+    """Return the owning user's column: deleting the user deletes the row."""
+    return mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False)
+
+
+def updated_at_column() -> MappedColumn[datetime]:
+    """Return the last-write column the rollback_touch_updated_at trigger keeps on every UPDATE."""
+    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -1,0 +1,345 @@
+"""Users, their onboarding and linked platform accounts, local auth, devices and instance settings."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.constants.auth import InstanceRole
+from app.constants.platform_links import Platform
+from app.db.postgresql import Base
+from app.db.tables.columns import (
+    USERS_ID,
+    each_one_of,
+    members,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
+from app.models.device_token_models import PlatformType
+from app.models.user_instructions_models import InstructionsEditor
+from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase
+from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
+
+#: The hours of a local day a quiet-hours window may start or end on.
+_HOUR_RANGE = "BETWEEN 0 AND 23"
+
+
+class UserRow(Base):
+    """One GAIA account. Every user-owned row in the schema references it and goes with it."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    email: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    picture: Mapped[str | None] = mapped_column(Text)
+    timezone: Mapped[str | None] = mapped_column(Text)
+    role: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_column()
+    last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    quiet_hours_start_hour: Mapped[int | None] = mapped_column(Integer)
+    quiet_hours_end_hour: Mapped[int | None] = mapped_column(Integer)
+    hil_preferences: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="HIL approval mode and per-tool overrides, read and written whole"
+    )
+    notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="Per-channel notification opt-ins, read and written whole"
+    )
+    chat_channel_priority: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    starred_voice_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    selected_voice_id: Mapped[str | None] = mapped_column(Text)
+    email_memory_processed: Mapped[bool | None] = mapped_column(Boolean)
+    email_memory_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_memory_count: Mapped[int | None] = mapped_column(Integer)
+    integration_scan_states: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="Per-integration memory scan progress, read and written whole"
+    )
+    memory_backfilled: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_inactive_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    inactive_email_count: Mapped[int | None] = mapped_column(Integer)
+    last_limit_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    highest_activity_tier: Mapped[str | None] = mapped_column(Text)
+    highest_activity_tier_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    nurture: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="Nurture email sequence state (completed steps, history), read whole"
+    )
+    first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
+    first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    welcome_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    feature_flags: Mapped[dict[str, bool] | None] = mapped_column(
+        JSONB, comment="FeatureFlag name to on/off, read and written whole"
+    )
+
+    __table_args__ = (
+        object_id(),
+        one_of("role", members(InstanceRole)),
+        CheckConstraint(
+            "(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL)"
+            " AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)",
+            name="quiet_hours_whole",
+        ),
+        CheckConstraint(
+            f"quiet_hours_start_hour {_HOUR_RANGE} AND quiet_hours_end_hour {_HOUR_RANGE}",
+            name="quiet_hours_hours",
+        ),
+        UniqueConstraint("email"),
+        Index("ix_users_last_active_at_created_at", "last_active_at", "created_at"),
+        Index(
+            "ix_users_last_inactive_email_sent",
+            "last_inactive_email_sent",
+            postgresql_where=text("last_inactive_email_sent IS NOT NULL"),
+        ),
+    )
+
+
+class UserOnboardingRow(Base):
+    """A user's onboarding progress and answers: one row per user that has begun onboarding."""
+
+    __tablename__ = "user_onboarding"
+
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
+    )
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    phase: Mapped[str | None] = mapped_column(Text)
+    profession: Mapped[str | None] = mapped_column(Text)
+    needs: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    response_style: Mapped[str | None] = mapped_column(Text)
+    other_need: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(Text)
+    heard_from: Mapped[str | None] = mapped_column(Text)
+    clarify_answers: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default="[]",
+        comment="The clarifying questions' answers as asked, read whole",
+    )
+    first_message_conversation_id: Mapped[str | None] = mapped_column(Text)
+    getting_started_conversation_id: Mapped[str | None] = mapped_column(Text)
+    holo_conversation_id: Mapped[str | None] = mapped_column(Text)
+    starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
+    starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    first_message: Mapped[str | None] = mapped_column(Text)
+    gmail_personalization_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    bio_status: Mapped[str | None] = mapped_column(Text)
+    writing_style: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="The user's writing style summary and example, read whole"
+    )
+    triage_summary: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, comment="The inbox triage summary shown in onboarding, read whole"
+    )
+    social_profiles: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default="[]",
+        comment="Social profiles found for the user, read whole",
+    )
+    suggested_workflows: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    house: Mapped[str | None] = mapped_column(Text)
+    personality_phrase: Mapped[str | None] = mapped_column(Text)
+    user_bio: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    account_number: Mapped[int | None] = mapped_column(Integer)
+    member_since: Mapped[str | None] = mapped_column(Text)
+    overlay_color: Mapped[str] = mapped_column(Text, nullable=False)
+    overlay_opacity: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        one_of("phase", members(OnboardingPhase)),
+        one_of("bio_status", members(BioStatus)),
+        one_of("heard_from", members(HeardFrom)),
+        each_one_of("needs", members(OnboardingNeed)),
+        CheckConstraint(
+            "(starting_jobs_fingerprint IS NULL) = (starting_jobs_chips IS NULL)",
+            name="starting_jobs_whole",
+        ),
+    )
+
+
+class UserOnboardingStepRow(Base):
+    """When a user first reached one onboarding step."""
+
+    __tablename__ = "user_onboarding_steps"
+
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("user_onboarding.user_id", ondelete="CASCADE"), nullable=False
+    )
+    step: Mapped[str] = mapped_column(Text, nullable=False)
+    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id", "step"),
+        one_of("step", members(OnboardingStep)),
+    )
+
+
+class UserPlatformLinkRow(Base):
+    """A user's link to one account on a chat platform; one GAIA user per platform account."""
+
+    __tablename__ = "user_platform_links"
+
+    user_id: Mapped[str] = user_id_column()
+    platform: Mapped[str] = mapped_column(Text, nullable=False)
+    platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    username: Mapped[str | None] = mapped_column(Text)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id", "platform"),
+        UniqueConstraint("platform", "platform_user_id"),
+        one_of("platform", members(Platform)),
+    )
+
+
+class LocalCredentialRow(Base):
+    """A self-hosted instance's password login for one user."""
+
+    __tablename__ = "auth_credentials"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    slot: Mapped[str | None] = mapped_column(Text)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("user_id"),
+        Index(
+            "ix_auth_credentials_slot",
+            "slot",
+            unique=True,
+            postgresql_where=text("slot IS NOT NULL"),
+        ),
+    )
+
+
+class LocalInviteRow(Base):
+    """A self-hosted instance's single-use invite, stored by its token's hash."""
+
+    __tablename__ = "auth_invites"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = user_id_column()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("token_hash"),
+        Index("ix_auth_invites_created_by", "created_by"),
+    )
+
+
+class PendingPlatformRegistrationRow(Base):
+    """A chat platform account waiting to be linked to the user who started the link."""
+
+    __tablename__ = "pending_platform_registrations"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    platform: Mapped[str] = mapped_column(Text, nullable=False)
+    platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("platform", members(Platform)),
+        UniqueConstraint("platform", "platform_user_id"),
+        Index("ix_pending_platform_registrations_user_id_platform", "user_id", "platform"),
+        Index("ix_pending_platform_registrations_created_at", "created_at"),
+    )
+
+
+class DeviceTokenRow(Base):
+    """A mobile device's push token for one user."""
+
+    __tablename__ = "device_tokens"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    token: Mapped[str] = mapped_column(Text, nullable=False)
+    platform: Mapped[str] = mapped_column(Text, nullable=False)
+    device_id: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("platform", members(PlatformType)),
+        UniqueConstraint("token"),
+        Index("ix_device_tokens_user_id_is_active", "user_id", "is_active"),
+    )
+
+
+class UserInstructionsRow(Base):
+    """The standing instructions a user (or the agent for them) wrote for one scope."""
+
+    __tablename__ = "user_instructions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("updated_by", members(InstructionsEditor)),
+        UniqueConstraint("user_id", "scope"),
+    )
+
+
+class InstanceSettingRow(Base):
+    """One instance-wide setting of a self-hosted install, by key."""
+
+    __tablename__ = "instance_settings"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default="{}",
+        comment="The setting's value, shaped by its key's owner, read and written whole",
+    )
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (object_id(), UniqueConstraint("key"))

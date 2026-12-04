@@ -1,0 +1,14 @@
+# tbls (mise db:schema-lint, db:erd) over the scratch database Alembic migrates to head.
+# scripts/dev/schema_db.py check adds the rules tbls has no lint for: a primary key on every
+# table, a comment on every JSONB column, the rollback triggers on every Mongo-born table.
+name: GAIA
+exclude:
+  - alembic_version
+er:
+  comment: true
+  distance: 1
+lint:
+  requireForeignKeyIndex:
+    enabled: true
+  duplicateRelations:
+    enabled: true

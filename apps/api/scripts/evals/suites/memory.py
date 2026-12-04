@@ -88,7 +88,7 @@ def _is_local(target: str) -> bool:
 def _refuse_non_development_target(env: str, postgres_url: str, chroma_host: str) -> None:
     """Refuse to bootstrap against anything but a local development stack.
 
-    _bootstrap_dbs runs Base.metadata.create_all and creates Chroma
+    _bootstrap_dbs migrates the Postgres schema and creates Chroma
     collections, and the suite then writes memory rows for 45 scenarios. Pointed
     at a staging or production environment by a stale shell, it would do all of
     that to real user data — silently, because none of those calls fail on a
@@ -138,7 +138,7 @@ async def _bootstrap_dbs() -> None:
     engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
 
     async with engine.begin() as conn:
-        await conn.run_sync(postgresql_module.Base.metadata.create_all)
+        await postgresql_module.bootstrap_schema(conn)
 
     async def _get_engine() -> AsyncEngine:
         await asyncio.sleep(0)

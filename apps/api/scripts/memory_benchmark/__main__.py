@@ -40,7 +40,7 @@ async def _bootstrap() -> None:
     # Ensure memory tables exist
 
     async with engine.begin() as conn:
-        await conn.run_sync(postgresql_module.Base.metadata.create_all)
+        await postgresql_module.bootstrap_schema(conn)
 
     async def _get_engine():  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
         # Must be async: replaces get_postgresql_engine which is awaited by callers.

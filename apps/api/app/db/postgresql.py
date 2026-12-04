@@ -9,98 +9,32 @@ from contextlib import asynccontextmanager
 from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import Connection, text
+from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
-from sqlalchemy.orm import declarative_base
-from sqlalchemy.schema import DDL
+from sqlalchemy.orm import DeclarativeBase
 
 from app.config.settings import settings
-from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.db.schema_migrations import upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
 
-# Create a SQLAlchemy base class for declarative models
-Base = declarative_base()
-
-# Datetime columns that must store tz-aware instants. create_all only CREATEs
-# missing tables and never ALTERs existing ones, so legacy tables still hold
-# naive timestamp columns; _ensure_timestamptz_columns promotes them in place.
-_TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("oauth_tokens", "expires_at"),
-    ("oauth_tokens", "created_at"),
-    ("oauth_tokens", "updated_at"),
-    ("mcp_credentials", "token_expires_at"),
-    ("mcp_credentials", "connected_at"),
-    ("mcp_credentials", "created_at"),
-    ("mcp_credentials", "updated_at"),
-)
+#: Postgres's own default names, so the tables create_all built before Alembic owned
+#: the schema (which left naming to the server) match what migrations name now.
+NAMING_CONVENTION: dict[str, str] = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "%(table_name)s_%(column_0_N_name)s_key",
+    "ck": "%(table_name)s_%(constraint_name)s_check",
+    "fk": "%(table_name)s_%(column_0_N_name)s_fkey",
+    "pk": "%(table_name)s_pkey",
+}
 
 
-def _ensure_timestamptz_columns(connection: Connection) -> None:
-    """Promote legacy naive timestamp columns (stored as UTC wall-clock) to timestamptz in place."""
-    preparer = connection.dialect.identifier_preparer
-    for table, column in _TIMESTAMPTZ_COLUMNS:
-        data_type = connection.execute(
-            text(
-                "SELECT data_type FROM information_schema.columns "
-                "WHERE table_name = :table AND column_name = :column"
-            ),
-            {"table": table, "column": column},
-        ).scalar()
-        if data_type is None or data_type == "timestamp with time zone":
-            continue
-        # DDL, not text(): identifiers can never be bind parameters. Values come from the
-        # _TIMESTAMPTZ_COLUMNS whitelist, not user input.
-        quoted_table = preparer.quote(table)
-        quoted_column = preparer.quote(column)
-        connection.execute(
-            DDL(
-                f"ALTER TABLE {quoted_table} ALTER COLUMN {quoted_column} "
-                f"TYPE timestamptz USING {quoted_column} AT TIME ZONE 'UTC'"
-            )
-        )
-        log.info(f"{LogTag.STARTUP} Promoted column to timestamptz", table=table, column=column)
+class Base(DeclarativeBase):
+    """Every Postgres table's declarative base; Alembic diffs the schema against its metadata."""
 
-
-# Columns added to a table that already exists in production (create_all only CREATEs
-# missing tables). Each entry is (table, column, definition); a NOT NULL definition
-# must carry a DEFAULT so existing rows stay valid.
-_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
-    ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
-    ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
-    ("bridge_devices", "client", "varchar(20)"),
-    ("memory_vectors", "updated_at", "timestamptz NOT NULL DEFAULT now()"),
-)
-
-
-def _ensure_added_columns(connection: Connection) -> None:
-    """Add columns declared on a model but missing from an existing table.
-
-    Idempotent — a fresh database already has them from create_all, and a
-    re-run finds them present. Existing rows take the column's DEFAULT, which
-    is why every NOT NULL entry declares one.
-    """
-    preparer = connection.dialect.identifier_preparer
-    for table, column, definition in _ADDED_COLUMNS:
-        exists = connection.execute(
-            text(
-                "SELECT 1 FROM information_schema.columns "
-                "WHERE table_name = :table AND column_name = :column"
-            ),
-            {"table": table, "column": column},
-        ).scalar()
-        if exists:
-            continue
-        # DDL, not text(): identifiers can never be bind parameters. Table,
-        # column and definition all come from the whitelist above, never input.
-        connection.execute(
-            DDL(
-                f"ALTER TABLE {preparer.quote(table)} ADD COLUMN {preparer.quote(column)} {definition}"
-            )
-        )
-        log.info(f"{LogTag.STARTUP} Added missing column", table=table, column=column)
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
 def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, bool]]:
@@ -129,17 +63,8 @@ def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, bool]]:
 
 
 async def bootstrap_schema(conn: AsyncConnection) -> None:
-    """Bring the schema up to the models: create missing tables, then add and promote columns.
-
-    The advisory lock is the transaction's first statement, so concurrent starters
-    never race CREATE TYPE.
-    """
-    await conn.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
-    )
-    await conn.run_sync(Base.metadata.create_all)
-    await conn.run_sync(_ensure_added_columns)
-    await conn.run_sync(_ensure_timestamptz_columns)
+    """Migrate the schema to the newest revision before the engine serves a query."""
+    await conn.run_sync(upgrade_to_head)
 
 
 @lazy_provider(

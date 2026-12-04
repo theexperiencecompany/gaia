@@ -13,18 +13,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.constants.log_tags import LogTag
 from app.db.postgresql import (
     Base,
     _adapt_url_for_asyncpg,
-    _ensure_added_columns,
-    _ensure_timestamptz_columns,
     close_postgresql_db,
     get_db_session,
     get_postgresql_engine,
     init_postgresql_engine,
 )
+from app.db.schema_migrations import upgrade_to_head
 
 
 def _get_original_init_fn():
@@ -332,8 +330,8 @@ class TestInitPostgresqlEngine:
 
         assert create.call_args.kwargs["hide_parameters"] is True
 
-    async def test_creates_tables_on_init(self) -> None:
-        """Startup runs the three schema steps, in order."""
+    async def test_migrates_the_schema_to_head_on_init(self) -> None:
+        """Startup applies the pending Alembic revisions before the engine serves anything."""
         mock_engine = MagicMock()
         mock_conn = AsyncMock()
         mock_ctx = AsyncMock()
@@ -350,37 +348,9 @@ class TestInitPostgresqlEngine:
 
             await _get_original_init_fn()()
 
-            # Named, not counted: _ensure_added_columns backfills columns added
-            # after a table existed (memories.shelf_life) on existing databases.
             assert [call.args[0] for call in mock_conn.run_sync.await_args_list] == [
-                Base.metadata.create_all,
-                _ensure_added_columns,
-                _ensure_timestamptz_columns,
+                upgrade_to_head
             ]
-
-    async def test_schema_bootstrap_takes_the_advisory_lock_before_create_all(self) -> None:
-        """Concurrent starters must not race CREATE TYPE; the lock is the transaction's first statement."""
-        mock_engine = MagicMock()
-        mock_conn = AsyncMock()
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
-        mock_ctx.__aexit__ = AsyncMock(return_value=None)
-        mock_engine.begin.return_value = mock_ctx
-
-        with (
-            patch("app.db.postgresql.settings") as mock_settings,
-            patch("app.db.postgresql.create_async_engine", return_value=mock_engine),
-            patch("app.db.postgresql.log"),
-        ):
-            mock_settings.POSTGRES_URL = "postgresql://localhost/test"
-
-            await _get_original_init_fn()()
-
-        first = mock_conn.mock_calls[0]
-        assert first[0] == "execute"
-        statement, params = first.args
-        assert str(statement) == "SELECT pg_advisory_xact_lock(:lock_id)"
-        assert params == {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
 
     async def test_engine_pool_configuration(self) -> None:
         """Engine should be created with expected pool settings."""
