@@ -101,7 +101,7 @@ def _make_catalog_store_mock() -> MagicMock:
     store = MagicMock()
     store.aget = AsyncMock(return_value=None)
     store.aput = AsyncMock(return_value=None)
-    store.asearch = AsyncMock(return_value=[])
+    store.abatch = AsyncMock(return_value=[])
     store.alist_namespaces = AsyncMock(return_value=[])
     return store
 

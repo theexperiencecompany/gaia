@@ -17,7 +17,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
-from langgraph.store.base import PutOp, SearchItem
+from langgraph.store.base import PutOp, SearchItem, SearchOp
 import pytest
 
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
@@ -28,6 +28,7 @@ from app.override.langgraph_bigtool.utils import RetrieveToolsResult
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest, index_custom_mcp_as_subagent
 from app.services.mcp.tool_naming import stamp_tool_metadata
+from tests.helpers import search_store
 
 
 def _fake_tool(name: str, description: str = "test tool"):
@@ -137,8 +138,7 @@ class TestRetrieveToolsDiscoveryMode:
             _fake_search_item("persons-list", ("posthog",)),
             _fake_search_item("query-trends", ("posthog",)),
         ]
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=catalog_hits)
+        store = search_store(lambda _op: catalog_hits)
 
         with (
             patch(
@@ -273,14 +273,13 @@ async def _discover_with_activated_acme(
     """Discovery in a conversation that activated Acme, against a cold MCPClient."""
     searched: list[tuple[str, ...]] = []
 
-    async def fake_asearch(namespace: tuple[str, ...], query: str = "", limit: int = 25) -> list:
-        searched.append(namespace)
-        if namespace == (_ACME_NAMESPACE,):
-            return [_fake_search_item(catalog_key, namespace)]
+    def answer(op: SearchOp) -> list:
+        searched.append(op.namespace_prefix)
+        if op.namespace_prefix == (_ACME_NAMESPACE,):
+            return [_fake_search_item(catalog_key, op.namespace_prefix)]
         return []
 
-    store = MagicMock()
-    store.asearch = fake_asearch
+    store = search_store(answer)
     client = _fake_mcp_client({})
     client.ensure_connected = AsyncMock(
         return_value=[live_tool or _live_acme_tool("ACME_LIST_INVOICES")]
@@ -416,11 +415,7 @@ class TestRetrieveToolsCustomMcpPointerIsolation:
         """The subagents namespace is shared; the pointer list each user gets is not."""
         pointers = await _indexed_pointer_docs()
 
-        async def fake_asearch(namespace: tuple[str, ...], query: str = "", limit: int = 25):
-            return pointers if namespace == ("subagents",) else []
-
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(lambda op: pointers if op.namespace_prefix == ("subagents",) else [])
         registry = MagicMock()
         registry.get_tool_names = MagicMock(return_value=[])
         registry.get_tool_meta = MagicMock(return_value=None)

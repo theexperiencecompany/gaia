@@ -2,10 +2,12 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.config.settings import settings
 from app.constants.memory import HOSTED_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
 from app.embeddings import hosted
 from app.memory import fast_recall, vector_index, vector_store
@@ -33,8 +35,9 @@ def query_embeds_to(vector: Sequence[float]) -> Iterator[None]:
 
     The deadline is the unit tests' subject; on a shared runner it cut off these plumbing checks.
     """
-    fast_recall._inflight.clear()
+    hosted_deployment = replace(settings.deployment, hosted_embeddings=True)
     with (
+        patch.object(type(settings), "deployment", new=property(lambda _self: hosted_deployment)),
         patch.object(hosted, "configured", return_value=True),
         patch.object(hosted, "embed_query", new=AsyncMock(return_value=list(vector))),
         patch.object(fast_recall, "FAST_RECALL_SEMANTIC_BUDGET_SECONDS", _NO_DEADLINE_SECONDS),

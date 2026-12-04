@@ -7,6 +7,7 @@ its value and the fields embedded from it, so reconciling a catalog against what
 is stored embeds only the documents that changed.
 """
 
+import asyncio
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -116,26 +117,53 @@ class CatalogStore(BaseStore):
         raise NotImplementedError("CatalogStore is async only; use abatch")
 
     async def abatch(self, ops: Iterable[Op]) -> list[Result]:
-        """Run get and search ops, then apply the puts; list_namespaces is not supported."""
+        """Run get and search ops, then apply the puts; list_namespaces is not supported.
+
+        The searches run together and embed each distinct query once.
+        """
         ops_list = list(ops)
         results: list[Result] = [None] * len(ops_list)
         puts: dict[DocKey, PutOp] = {}
+        searches: dict[int, SearchOp] = {}
         for index, op in enumerate(ops_list):
             if isinstance(op, GetOp):
                 results[index] = await self._get(op)
             elif isinstance(op, SearchOp):
-                results[index] = await self._search(op)
+                searches[index] = op
             elif isinstance(op, PutOp):
                 puts[(namespace_of(op.namespace), op.key)] = op
             elif isinstance(op, ListNamespacesOp):
                 raise NotImplementedError("the catalog does not list namespaces")
             else:
                 raise ValueError(f"Unknown operation type: {type(op)}")
+        answers = await self._search_all(list(searches.values()))
+        for index, hits in zip(searches, answers, strict=True):  # pragma: no mutate — lengths match
+            results[index] = hits
         await self._apply(
             upserts=[op for op in puts.values() if op.value is not None],
             deletes=[key for key, op in puts.items() if op.value is None],
         )
         return results
+
+    async def _search_all(self, ops: Sequence[SearchOp]) -> list[list[SearchItem]]:
+        """Search concurrently, embedding each distinct query once."""
+        if not ops:
+            return []
+        for op in ops:
+            if not op.query:
+                raise ValueError("a catalog search needs a query")
+            if op.filter:
+                raise NotImplementedError("the catalog does not filter on values")
+        embedder = await catalog_embedder()
+        queries = list(dict.fromkeys(cast(str, op.query) for op in ops))
+        vectors = dict(
+            zip(queries, await asyncio.gather(*map(embedder.embeddings.aembed_query, queries)))
+        )
+        return list(
+            await asyncio.gather(
+                *(self._search(op, embedder.model, vectors[cast(str, op.query)]) for op in ops)
+            )
+        )
 
     async def _get(self, op: GetOp) -> Item | None:
         namespace = namespace_of(op.namespace)
@@ -160,17 +188,10 @@ class CatalogStore(BaseStore):
             updated_at=updated_at,
         )
 
-    async def _search(self, op: SearchOp) -> list[SearchItem]:
-        if not op.query:
-            raise ValueError("a catalog search needs a query")
-        if op.filter:
-            raise NotImplementedError("the catalog does not filter on values")
+    async def _search(self, op: SearchOp, model: str, vector: list[float]) -> list[SearchItem]:
         namespace = namespace_of(op.namespace_prefix)
         log.set(vector=VectorContext(operation="query", collection=_COLLECTION))
-        embedder = await catalog_embedder()
-        score = cosine_similarity(
-            CatalogEmbedding.embedding, await embedder.embeddings.aembed_query(op.query)
-        )
+        score = cosine_similarity(CatalogEmbedding.embedding, vector)
         statement = (
             select(
                 CatalogEmbedding.key,
@@ -180,7 +201,7 @@ class CatalogStore(BaseStore):
                 score,
             )
             .where(
-                CatalogEmbedding.model == embedder.model,
+                CatalogEmbedding.model == model,
                 CatalogEmbedding.namespace == namespace,
             )
             .order_by(score.desc())

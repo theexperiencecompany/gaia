@@ -44,6 +44,7 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 from app.config.posthog import init_posthog
 from app.core.lazy_loader import MissingKeyStrategy, providers
 from app.db.redis import redis_cache
+from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
     SubscriptionStatus,
@@ -344,6 +345,13 @@ def _no_arq_pool_carryover() -> Iterator[None]:
     """Forget the process ARQ pool a test built; its connections belong to that test's loop, which closes."""
     yield
     RedisPoolManager._pool = None
+
+
+@pytest.fixture(autouse=True)
+def _no_hosted_query_carryover() -> Iterator[None]:
+    """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
+    yield
+    embeddings_engine._hosted_queries.clear()
 
 
 @pytest.fixture

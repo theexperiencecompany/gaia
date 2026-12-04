@@ -73,6 +73,7 @@ from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError
 from app.utils.todo_vector_utils import (
     TodoSearchFilters,
+    changes_embedded_text,
     delete_todo_embedding,
     hybrid_search_todos as vector_hybrid_search,
     semantic_search_todos as vector_search,
@@ -475,6 +476,20 @@ async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -
     return _drop_completion_fields(update)
 
 
+async def _reindex_after_bulk_update(user_id: str, todo_ids: list[str], update: TodoUpdate) -> None:
+    """Embed the todos a bulk edit changed the text of; a failure is logged, never raised."""
+    if not changes_embedded_text(update):
+        return
+    try:
+        updated_todos = await todo_repository.find_by_ids(user_id, todo_ids)
+        await asyncio.gather(
+            *(store_todo_embedding(t) for t in updated_todos),
+            return_exceptions=True,
+        )
+    except Exception as e:
+        log.warning("todo.bulk_index_update_failed", error=str(e))
+
+
 class TodoService:
     """Persistence + caching live in the todos/projects repositories; this layer holds orchestration only."""
 
@@ -659,10 +674,11 @@ class TodoService:
         if not updated:
             raise TodoNotFoundError(todo_id)
 
-        try:
-            await store_todo_embedding(updated)
-        except Exception as e:
-            log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
+        if changes_embedded_text(update):
+            try:
+                await store_todo_embedding(updated)
+            except Exception as e:
+                log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
 
         schedule_user_todos_sync(user_id)
         await release_on_tell_me_now(user_id, [todo_id], updates.delivery)
@@ -778,14 +794,7 @@ class TodoService:
             succeeded.extend(plain_ids[:modified])
 
         if succeeded:
-            try:
-                updated_todos = await todo_repository.find_by_ids(user_id, request.todo_ids)
-                await asyncio.gather(
-                    *(store_todo_embedding(t) for t in updated_todos),
-                    return_exceptions=True,
-                )
-            except Exception as e:
-                log.warning("todo.bulk_index_update_failed", error=str(e))
+            await _reindex_after_bulk_update(user_id, request.todo_ids, update)
             schedule_user_todos_sync(user_id)
             await release_on_tell_me_now(user_id, succeeded, request.updates.delivery)
             _capture_bulk_update(user_id, update, succeeded, completion.already_completed)

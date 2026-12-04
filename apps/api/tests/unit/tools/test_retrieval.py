@@ -1,14 +1,13 @@
 """Tests for app/agents/tools/core/retrieval.py — tool retrieval functions."""
 
-import asyncio
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.tools import BaseTool
-from langgraph.store.base import SearchItem
+from langgraph.store.base import SearchItem, SearchOp
 import pytest
 
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
@@ -21,7 +20,7 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import tool_naming
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.utils.log_identifiers import user_text_shape
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, search_store
 
 
 def _make_subagent_mock(
@@ -128,107 +127,78 @@ class TestGetUserContext:
 
 
 # ---------------------------------------------------------------------------
-# _build_search_tasks
+# _build_search_ops
 # ---------------------------------------------------------------------------
 
 
-class TestBuildSearchTasks:
-    def test_tool_space_in_namespaces(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+def _namespaces_and_limits(ops: list[SearchOp]) -> list[tuple[tuple[str, ...], int | None]]:
+    return [(op.namespace_prefix, op.limit) for op in ops]
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+
+class TestBuildSearchOps:
+    def test_tool_space_in_namespaces(self):
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
+
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="gmail", include_subagents=False),
             {"gmail", "general"},
             limit=10,
         )
         # gmail search + general search (limited)
-        assert len(tasks) == 2
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("gmail",), 10), (("general",), 5)]
+        assert {op.query for op in ops} == {"email"}
 
     def test_general_space_no_duplicate(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only one search for general (tool_space == general, skip second general search)
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
 
     def test_no_subagent_searches_when_disabled(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only the general search — scoped agents never look for subagents.
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
 
-    def test_subagent_and_public_searches_when_enabled(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+    def test_subagent_search_when_enabled(self):
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        public_search = AsyncMock(return_value=[])
-        with patch.object(retrieval, "search_public_integrations", public_search):
-            tasks = _build_search_tasks(
-                store,
-                "email",
-                _RetrievalScope(user_id="u1", tool_space="general", include_subagents=True),
-                {"general"},
-                limit=10,
-            )
-        # general + subagents namespace (MCP pointers) + public integrations
-        assert len(tasks) == 3
-        assert store.asearch.call_args_list == [
-            call(("general",), query="email", limit=10),
-            call((SUBAGENTS_NAMESPACE,), query="email", limit=15),
+        ops = _build_search_ops(
+            "email",
+            _RetrievalScope(user_id="u1", tool_space="general", include_subagents=True),
+            {"general"},
+            limit=10,
+        )
+        # general + subagents namespace (MCP pointers); public integrations are not a store search
+        assert ops == [
+            SearchOp(("general",), None, 10, 0, "email"),
+            SearchOp((SUBAGENTS_NAMESPACE,), None, 15, 0, "email"),
         ]
-        public_search.assert_called_once_with(query="email", limit=15)
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
 
     def test_tool_space_not_in_namespaces(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="slack", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only general search (slack not in namespaces)
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 5)]
 
 
 # ---------------------------------------------------------------------------
@@ -636,9 +606,8 @@ class TestRetrieveToolsDiscovery:
 
         log.reset()
         fn = get_retrieve_tools_function(include_subagents=False, limit=5)
-        store = MagicMock()
-        store.asearch = AsyncMock(
-            return_value=[
+        store = search_store(
+            lambda _op: [
                 SimpleNamespace(key="TOOL_A", score=0.9, namespace=("general",), value={}),
                 SimpleNamespace(key="TOOL_B", score=0.8, namespace=("general",), value={}),
             ]
@@ -689,8 +658,7 @@ class TestRetrieveToolsDiscovery:
         from app.agents.tools.core.retrieval import get_retrieve_tools_function
 
         fn = get_retrieve_tools_function(include_subagents=False, limit=5)
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
+        store = search_store(lambda _op: [])
         config: dict = {"configurable": {"user_id": "u1"}}
 
         mock_registry = MagicMock()
@@ -721,8 +689,7 @@ class TestRetrieveToolsDiscovery:
         from app.agents.tools.core.retrieval import get_retrieve_tools_function
 
         fn = get_retrieve_tools_function(include_subagents=False)
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
+        store = search_store(lambda _op: [])
         config: dict = {
             "configurable": {},
             "metadata": {"user_id": "from_metadata"},
@@ -773,14 +740,11 @@ class TestActivatedNamespaceDiscovery:
 
         seen: list = []
 
-        async def fake_asearch(namespace, query="", limit=25):
-            seen.append(namespace)
-            if namespace == ("github",):
-                return [self._github_hit()]
-            return []
+        def answer(op):
+            seen.append(op.namespace_prefix)
+            return [self._github_hit()] if op.namespace_prefix == ("github",) else []
 
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(answer)
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = MagicMock()
@@ -824,12 +788,11 @@ class TestActivatedNamespaceDiscovery:
 
         seen: list = []
 
-        async def fake_asearch(namespace, query="", limit=25):
-            seen.append(namespace)
+        def answer(op):
+            seen.append(op.namespace_prefix)
             return []
 
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(answer)
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = MagicMock()
@@ -954,13 +917,7 @@ class TestActivatedNamespaceTools:
         item.score = 0.9
         item.namespace = ("github",)
 
-        async def fake_asearch(namespace, query="", limit=25):
-            if namespace == ("github",):
-                return [item]
-            return []
-
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(lambda op: [item] if op.namespace_prefix == ("github",) else [])
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = self._delegated_registry()
@@ -1105,26 +1062,22 @@ def _search_item(
 @pytest.mark.unit
 class TestSearchPlanForActivatedNamespaces:
     def test_each_activated_namespace_is_searched_once_at_the_callers_limit(self) -> None:
-        store = MagicMock()
-        tasks = retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "open a pr",
             retrieval._RetrievalScope(user_id="u1", tool_space="gmail", include_subagents=False),
             {"gmail"},
             limit=10,
             active_namespaces={"general", "gmail", "github"},
         )
-        assert len(tasks) == 3
-        assert store.asearch.call_args_list == [
-            call(("gmail",), query="open a pr", limit=10),
-            call(("general",), query="open a pr", limit=5),
-            call(("github",), query="open a pr", limit=10),
+        assert _namespaces_and_limits(ops) == [
+            (("gmail",), 10),
+            (("general",), 5),
+            (("github",), 10),
         ]
+        assert {op.query for op in ops} == {"open a pr"}
 
     def test_a_desktop_session_also_searches_the_desktop_namespace(self) -> None:
-        store = MagicMock()
-        retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "click save",
             retrieval._RetrievalScope(
                 user_id="u1", tool_space="general", include_subagents=False, include_desktop=True
@@ -1132,10 +1085,8 @@ class TestSearchPlanForActivatedNamespaces:
             {"general"},
             limit=25,
         )
-        assert store.asearch.call_args_list == [
-            call(("general",), query="click save", limit=25),
-            call(("desktop",), query="click save", limit=10),
-        ]
+        assert _namespaces_and_limits(ops) == [(("general",), 25), (("desktop",), 10)]
+        assert {op.query for op in ops} == {"click save"}
 
 
 @pytest.mark.unit
@@ -1275,9 +1226,8 @@ class TestDiscoveryResponseGuidance:
 @pytest.mark.unit
 class TestDiscoveryCallContract:
     async def test_discovery_scopes_user_context_and_caps_results_at_the_limit(self) -> None:
-        store = MagicMock()
-        store.asearch = AsyncMock(
-            return_value=[
+        store = search_store(
+            lambda _op: [
                 _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.9),
                 _search_item("GMAIL_FETCH_EMAILS", ("gmail",), 0.8),
             ]
@@ -1310,8 +1260,7 @@ class TestDiscoveryCallContract:
 
 async def _discover(query: str, status: dict[str, bool], configurable: dict[str, str]) -> dict:
     """Run a discovery call whose searches all come back empty — no public-store hits."""
-    store = MagicMock()
-    store.asearch = AsyncMock(return_value=[])
+    store = search_store(lambda _op: [])
     registry = MagicMock()
     registry.get_tool_names.return_value = []
     with (
@@ -1540,28 +1489,21 @@ class TestActivatedMcpIntegrations:
         assert await retrieval._active_tool_spaces({"github": github}) == {github.config.tool_space}
 
     def test_an_entitled_stamped_custom_namespace_is_searched(self) -> None:
-        store = MagicMock()
-        retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "list invoices",
             retrieval._RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general", "mcp.acme.dev/v1"},
             limit=10,
             active_namespaces={"mcp.acme.dev/v1"},
         )
-        assert store.asearch.call_args_list == [
-            call(("general",), query="list invoices", limit=10),
-            call(("mcp.acme.dev/v1",), query="list invoices", limit=10),
-        ]
+        assert _namespaces_and_limits(ops) == [(("general",), 10), (("mcp.acme.dev/v1",), 10)]
 
     async def test_a_stamped_namespace_the_user_is_not_entitled_to_is_never_searched(
         self,
     ) -> None:
         """Another user's custom MCP namespace stays unsearched even when stamped: the stamp is not the entitlement."""
-        store = MagicMock()
         async with captured_wide_event() as event:
-            retrieval._build_search_tasks(
-                store,
+            ops = retrieval._build_search_ops(
                 "list invoices",
                 retrieval._RetrievalScope(
                     user_id="u1", tool_space="general", include_subagents=False
@@ -1570,7 +1512,7 @@ class TestActivatedMcpIntegrations:
                 limit=10,
                 active_namespaces={"mcp.other-user.dev"},
             )
-        assert store.asearch.call_args_list == [call(("general",), query="list invoices", limit=10)]
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
         (warning,) = event["warnings"]
         assert warning["namespace"] == "mcp.other-user.dev"
 
@@ -1757,13 +1699,7 @@ class TestMcpIntegrationPointers:
 async def _discovered_pointers(connected_ids: set[str], pointers: list[SearchItem]) -> list[str]:
     """Run discovery for a user connected to connected_ids; return its mcp_integration: entries."""
 
-    async def fake_asearch(
-        namespace: tuple[str, ...], query: str = "", limit: int = 25
-    ) -> list[SearchItem]:
-        return pointers if namespace == ("subagents",) else []
-
-    store = MagicMock()
-    store.asearch = fake_asearch
+    store = search_store(lambda op: pointers if op.namespace_prefix == ("subagents",) else [])
     registry = MagicMock()
     registry.get_tool_names.return_value = []
     registry.get_tool_meta.return_value = None

@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import BaseTool, tool
+from langgraph.store.base import SearchOp
 import pytest
 
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
@@ -171,14 +172,10 @@ class _FakeStore:
         self._data = data
         self.calls: list[tuple[tuple[str, ...], str, int]] = []
 
-    async def asearch(
-        self,
-        namespace: tuple[str, ...],
-        query: str = "",
-        limit: int = 25,
-    ) -> list[Any]:
-        self.calls.append((namespace, query, limit))
-        return self._data.get(namespace, [])
+    async def abatch(self, ops: list[SearchOp]) -> list[list[Any]]:
+        for op in ops:
+            self.calls.append((op.namespace_prefix, op.query or "", op.limit))
+        return [self._data.get(op.namespace_prefix, []) for op in ops]
 
 
 class _RetrieveRegistry:

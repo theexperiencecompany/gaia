@@ -266,7 +266,7 @@ class TestEmbedderLookup:
 
 class TestBatchRouting:
     async def test_each_op_answers_at_its_own_position(
-        self, seams: _Seams, monkeypatch: pytest.MonkeyPatch
+        self, seams: _Seams, embedder: _Embedder, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         got, found = object(), [object()]
         get = AsyncMock(return_value=got)
@@ -280,7 +280,31 @@ class TestBatchRouting:
 
         assert results == [None, got, found]
         get.assert_awaited_once_with(get_op)
-        search.assert_awaited_once_with(search_op)
+        search.assert_awaited_once_with(search_op, "test-model", [0.5])
+
+    async def test_each_distinct_query_of_a_batch_is_embedded_once(
+        self, seams: _Seams, embedder: _Embedder, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One retrieval searches several namespaces for the same text: one embedding call, not one per namespace."""
+        vectors = {"mail": [1.0], "files": [2.0]}
+        embedder.query.side_effect = lambda text: vectors[text]
+        search = AsyncMock(side_effect=lambda op, _model, vector: [(op.namespace_prefix, vector)])
+        monkeypatch.setattr(seams.store, "_search", search)
+
+        results = await seams.store.abatch(
+            [
+                SearchOp(("gmail",), None, 5, 0, "mail"),
+                SearchOp(("general",), None, 5, 0, "mail"),
+                SearchOp(("drive",), None, 5, 0, "files"),
+            ]
+        )
+
+        assert results == [
+            [(("gmail",), [1.0])],
+            [(("general",), [1.0])],
+            [(("drive",), [2.0])],
+        ]
+        assert [c.args for c in embedder.query.await_args_list] == [("mail",), ("files",)]
 
     async def test_an_unknown_op_is_refused_naming_its_type(self, seams: _Seams) -> None:
         with pytest.raises(ValueError, match="^Unknown operation type: <class 'str'>$"):
@@ -321,15 +345,14 @@ class TestGet:
 
 
 class TestSearch:
-    async def test_the_query_is_embedded_and_ranked_within_the_namespace_under_the_model(
-        self, embedder: _Embedder
-    ) -> None:
+    async def test_the_vector_is_ranked_within_the_namespace_under_the_model(self) -> None:
         session = new_session(rows())
 
         with patched_session(_SESSION, session):
-            await CatalogStore()._search(SearchOp(("gmail",), None, 5, 2, "send mail"))
+            await CatalogStore()._search(
+                SearchOp(("gmail",), None, 5, 2, "send mail"), "test-model", [0.5]
+            )
 
-        embedder.query.assert_awaited_once_with("send mail")
         sql, params = compiled(executed(session)[0])
         assert sql == (
             "SELECT catalog_embeddings.key, catalog_embeddings.value, "
@@ -348,15 +371,15 @@ class TestSearch:
             "param_3": 2,
         }
 
-    async def test_rows_become_search_items_with_their_similarity(
-        self, embedder: _Embedder
-    ) -> None:
+    async def test_rows_become_search_items_with_their_similarity(self) -> None:
         created, updated = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC)
         session = new_session(rows(("send", {"description": "d"}, created, updated, 0.75)))
 
         async with captured_wide_event() as event:
             with patched_session(_SESSION, session):
-                (item,) = await CatalogStore()._search(SearchOp(("gmail",), None, 5, 0, "mail"))
+                (item,) = await CatalogStore()._search(
+                    SearchOp(("gmail",), None, 5, 0, "mail"), "test-model", [0.5]
+                )
 
         assert (item.namespace, item.key, item.value) == (("gmail",), "send", {"description": "d"})
         assert (item.created_at, item.updated_at, item.score) == (created, updated, 0.75)
