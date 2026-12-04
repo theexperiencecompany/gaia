@@ -62,7 +62,8 @@ async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, st
         client_registration=DCRClientRegistration(client_id="dcr-client").model_dump_json(),
     )
 
-    await store.forget_rejected_grant("posthog", "refresh", client_id="dcr-client")
+    with patch.object(mcp_token_store.log, "info") as info:
+        await store.forget_rejected_grant("posthog", "refresh", client_id="dcr-client")
 
     async with session_factory() as session:
         cred = (await session.execute(select(MCPCredential))).scalar_one()
@@ -71,6 +72,32 @@ async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, st
             None,
             None,
         )
+    info.assert_called_once_with(
+        "[MCP] Forgot rejected OAuth grant", integration_id="posthog", client_forgotten=True
+    )
+
+
+async def test_a_rejected_grant_keeps_a_client_registered_under_another_id(
+    session_factory, store
+) -> None:
+    registration = DCRClientRegistration(client_id="dcr-client").model_dump_json()
+    await _save(
+        session_factory,
+        status=MCPCredentialStatus.CONNECTED,
+        access_token=store._encrypt("access"),
+        refresh_token=store._encrypt("refresh"),
+        client_registration=registration,
+    )
+
+    with patch.object(mcp_token_store.log, "info") as info:
+        await store.forget_rejected_grant("posthog", "refresh", client_id="other-client")
+
+    async with session_factory() as session:
+        cred = (await session.execute(select(MCPCredential))).scalar_one()
+        assert (cred.refresh_token, cred.client_registration) == (None, registration)
+    info.assert_called_once_with(
+        "[MCP] Forgot rejected OAuth grant", integration_id="posthog", client_forgotten=False
+    )
 
 
 @pytest.mark.parametrize(
