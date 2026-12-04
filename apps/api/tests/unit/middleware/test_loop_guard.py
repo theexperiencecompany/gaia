@@ -892,7 +892,7 @@ def _folded_read_state(name: str = "GMAIL_FETCH_THREAD") -> dict[str, Any]:
 
 def _read_request(state: dict[str, Any], *, name: str = "GMAIL_FETCH_THREAD") -> ToolCallRequest:
     request = _request(name=name, args={"thread_ids": ["t1"]}, call_id="again")
-    return request.override(state=state)
+    return request.override(state=state, tool=_tool_named(name))
 
 
 @pytest.fixture
@@ -931,7 +931,11 @@ async def test_a_read_past_the_repeat_block_gets_its_saved_result_instead(
     ]
     state = {"messages": [request, *earlier]}
     results = [
-        await _wrap(mw, _request().override(state=state), _succeeding("the answer"))
+        await _wrap(
+            mw,
+            _request().override(state=state, tool=_tool_named("search")),
+            _succeeding("the answer"),
+        )
         for _ in range(LOOP_GUARD_STOP_REPEAT)
     ]
 
@@ -1100,7 +1104,7 @@ async def test_a_proxied_tool_that_no_longer_resolves_is_judged_as_nothing() -> 
     ):
         await _wrap(LoopGuardMiddleware(), _proxied_read(_folded_read_state()), handler)
 
-    judged.assert_awaited_once_with(None)
+    judged.assert_not_awaited()
     handler.assert_awaited_once()
 
 
@@ -1114,3 +1118,114 @@ async def test_a_read_the_classifier_cannot_judge_runs_as_any_call() -> None:
 
     handler.assert_awaited_once()
     assert result.content == "fetched again"
+
+
+def _read_then(later_tool: str) -> dict[str, Any]:
+    """Build a run whose fold took both its read and a later call into its work log."""
+    state = _folded_read_state()
+    later = WorkRecord(
+        request_id="request-1",
+        call={
+            "name": later_tool,
+            "args": {"thread_ids": ["t1"]},
+            "id": "later",
+            "type": "tool_call",
+        },
+        result="done",
+    )
+    return {**state, "work_log": [*state["work_log"], later]}
+
+
+async def _judge_by_name(tool: MagicMock | None) -> bool:
+    return tool is not None and tool.name != "GMAIL_TRASH_THREAD"
+
+
+async def _resolve_by_name(_user_id: str | None, name: str) -> ResolvedTool:
+    return ResolvedTool(name, _tool_named(name), True)
+
+
+@pytest.mark.parametrize(
+    ("later_tool", "reused"),
+    [("GMAIL_TRASH_THREAD", False), ("GMAIL_LIST_LABELS", True)],
+)
+async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
+    later_tool: str, reused: bool
+) -> None:
+    """A thread trashed after it was read reads differently now, so it is fetched again."""
+    handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then(later_tool)).override(tool=_tool_named("GMAIL_FETCH_THREAD"))
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.resolve_tool", AsyncMock(side_effect=_resolve_by_name)
+        ),
+        patch(
+            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+        ),
+    ):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    assert (handler.await_count == 0) is reused
+    assert (result.content == "fetched again") is not reused
+
+
+async def test_a_later_tool_that_cannot_be_resolved_means_the_read_runs_again() -> None:
+    handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then("GMAIL_LIST_LABELS")).override(
+        tool=_tool_named("GMAIL_FETCH_THREAD")
+    )
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.resolve_tool",
+            AsyncMock(side_effect=RuntimeError("registry down")),
+        ),
+        patch(
+            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+        ),
+    ):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == "fetched again"
+
+
+async def test_a_saved_success_breaks_the_consecutive_identical_streak(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    reused = await _wrap(mw, _read_request(_folded_read_state()), AsyncMock())
+    assert mw._runs[("thread-1", _UNKNOWN_RUN)].last_failure_key is None
+    result = await _wrap(mw, _request(), _failing())
+
+    assert str(reused.content).endswith(LOOP_GUARD_REUSED_NOTE)
+    # Without the reset this would be the threshold-th consecutive failure.
+    assert "loop_guard_warned" not in result.additional_kwargs
+
+
+async def test_a_workspace_read_under_an_alias_still_runs_again(reads_only: AsyncMock) -> None:
+    """The model may name query_json as query-json; the canonical tool decides, not the alias."""
+    proxied = {"tool_name": "query-json", "data": {"path": "out.json"}}
+    record = WorkRecord(
+        request_id="request-1",
+        call={"name": "execute", "args": proxied, "id": "early", "type": "tool_call"},
+        result="old contents",
+    )
+    state = {
+        "messages": [HumanMessage(content="check the file", id="request-1")],
+        "work_log": [record],
+    }
+    request = ToolCallRequest(
+        tool_call={"name": "execute", "args": proxied, "id": "again"},
+        tool=_tool_named("execute"),
+        state=state,
+        runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
+    )
+    handler = AsyncMock(side_effect=_succeeding("current contents", name="execute"))
+    resolved = ResolvedTool("query_json", _tool_named("query_json"), False)
+    with patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock(return_value=resolved)):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == "current contents"
+    reads_only.assert_not_awaited()

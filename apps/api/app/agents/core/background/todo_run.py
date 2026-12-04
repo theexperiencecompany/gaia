@@ -31,8 +31,8 @@ from app.agents.core.background.executor_runner import (
     RunCut,
     end_paused_work,
     hold_paused_work,
+    paused_work_open,
     run_executor_background,
-    take_over_paused_run,
 )
 from app.agents.core.background.running_registry import stop_stream
 from app.agents.core.background.session import (
@@ -145,17 +145,20 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
     configurable = await _todo_run_configurable(request, stream_id)
     if paused is not None:
         configurable["root_request_id"] = paused.root_request_id
-        if not await take_over_paused_run(
-            conversation_id, user_id, task_id, paused.paused_stream_id
-        ):
-            log.set_ns("tracked_todo", continuation_stopped=True)
-            return None
+    paused_lock = None if paused is None else build_lock_value(paused.paused_stream_id, task_id)
 
-    if not await claim_conversation(conversation_id, build_lock_value(stream_id, task_id)):
+    if not await claim_conversation(
+        conversation_id, build_lock_value(stream_id, task_id), taking_over=paused_lock
+    ):
         raise ExecutorBusyError(
             f"the executor is already running in conversation {conversation_id}"
         )
 
+    if paused is not None and not await paused_work_open(conversation_id, user_id, task_id):
+        # A Stop ended the work while it was paused: nothing runs for it.
+        await release_lock_if_owned(conversation_id, stream_id, task_id)
+        log.set_ns("tracked_todo", continuation_stopped=True)
+        return None
     try:
         woke = paused.woke if paused is not None else await _start_the_run(request, task_id)
     except Exception:

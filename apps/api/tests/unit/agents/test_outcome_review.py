@@ -154,6 +154,39 @@ class TestReviewOutcome:
 
         assert not review.result_follows
 
+    def test_a_browser_start_a_fold_took_away_still_leaves_the_result_to_the_job(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "browser_task", "args": {"task": "t"}, "id": "c1", "type": "tool_call"},
+            result=started,
+        )
+
+        review = review_outcome([_task(), *_finish("schedule")], folded=[folded])
+
+        assert review.verified
+        assert review.result_follows
+
+    def test_other_work_a_fold_took_away_still_means_the_run_reports(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "create_calendar_event", "args": {}, "id": "c0", "type": "tool_call"},
+            result="created",
+        )
+
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ],
+            folded=[folded],
+        )
+
+        assert review.verified
+        assert not review.result_follows
+
     def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
         refused = "A browser task is already running in this conversation (job j0)."
         review = review_outcome(
@@ -624,7 +657,7 @@ class TestAnEarlierResult:
         state = State(messages=[request, *live], work_log=[other])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
-            "the thread", folded=False
+            "the thread", folded=False, later_tools=frozenset()
         )
 
     def test_a_result_a_fold_took_away_is_a_folded_one(self) -> None:
@@ -637,7 +670,7 @@ class TestAnEarlierResult:
         state = State(messages=[request], work_log=[folded])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
-            "the thread", folded=True
+            "the thread", folded=True, later_tools=frozenset()
         )
         assert earlier_result(state, *_read_call({"id": "t2"})) is None
 
@@ -652,5 +685,42 @@ class TestAnEarlierResult:
 
         assert earlier_result(state, *_read_call({"id": "t1"}, account="Personal")) is None
         assert earlier_result(state, *_read_call({"id": "t1"}, account="Work")) == SavedResult(
-            "the work inbox's thread", folded=True
+            "the work inbox's thread", folded=True, later_tools=frozenset()
+        )
+
+    def test_it_names_the_tools_the_run_ran_after_it(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        folded = WorkRecord(
+            request_id="request-1",
+            call=_tool_call("read_mail", {"id": "t1"}),
+            result="the thread",
+        )
+        later = _answered("archive_mail", {"id": "t1"}, "c1", "archived")
+        state = State(messages=[request, *later], work_log=[folded])
+
+        saved = earlier_result(state, *_read_call({"id": "t1"}))
+
+        assert saved is not None
+        assert saved.later_tools == frozenset({"archive_mail"})
+
+    def test_a_read_whose_latest_run_failed_has_no_saved_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        folded = WorkRecord(
+            request_id="request-1",
+            call=_tool_call("read_mail", {"id": "t1"}),
+            result="the thread",
+        )
+        failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
+        state = State(messages=[request, *failed], work_log=[folded])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) is None
+
+    def test_a_read_that_failed_then_succeeded_has_its_latest_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
+        read = _answered("read_mail", {"id": "t1"}, "c2", "the thread")
+        state = State(messages=[request, *failed, *read], work_log=[])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
+            "the thread", folded=False, later_tools=frozenset()
         )

@@ -2,14 +2,17 @@
 
 from collections.abc import Mapping
 
-from app.agents.core.background.executor_queue import prepare_run_from_item
+from app.agents.core.background.executor_queue import (
+    prepare_run_from_item,
+    release_lock_if_owned,
+)
 from app.agents.core.background.executor_runner import (
     end_paused_work,
+    paused_work_open,
     queue_continuation,
     run_executor_background,
-    take_over_paused_run,
 )
-from app.agents.core.background.session import run_user_from_configurable
+from app.agents.core.background.session import run_user_from_configurable, teardown_session
 from app.constants.cache import EXECUTOR_CONTINUE_BACKOFF
 from app.constants.log_tags import LogTag
 from app.models.agent_config import ExecutorRunItem
@@ -30,12 +33,12 @@ async def continue_executor_run(
     task_id = item.get("task_id") or ""
     log.set(conversation_id=conversation_id, task_id=task_id, continuation_attempt=attempt)
     user_id = run_user_from_configurable(item.get("configurable") or {}).user_id
-    if not await take_over_paused_run(
-        conversation_id, user_id, task_id, item.get("paused_stream_id")
-    ):
-        return f"continuation_stopped:{task_id}"
     prepared = await prepare_run_from_item(conversation_id, item)
     if prepared is not None:
+        if not await paused_work_open(conversation_id, user_id, task_id):
+            await release_lock_if_owned(conversation_id, prepared.run.stream_id, task_id)
+            teardown_session(prepared.run.stream_id)
+            return f"continuation_stopped:{task_id}"
         cut = await run_executor_background(prepared.run, prepared.task, prepared.configurable)
         return f"continued:{task_id} ({cut.value if cut else 'ended'})"
     if attempt + 1 < len(EXECUTOR_CONTINUE_BACKOFF):

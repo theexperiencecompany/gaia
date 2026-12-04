@@ -240,12 +240,35 @@ async def reclaim_dead_lock(conversation_id: str) -> bool:
     return await break_holder_lock(conversation_id, holder)
 
 
-async def claim_conversation(conversation_id: str, lock_value: str) -> bool:
-    """Take the busy lock for lock_value unless a live run holds it; a dead holder's lock is reclaimed first."""
+async def claim_conversation(
+    conversation_id: str, lock_value: str, *, taking_over: str | None = None
+) -> bool:
+    """Take the busy lock for lock_value unless a live run holds it; a dead holder's lock is reclaimed first.
+
+    taking_over names a paused run's kept lock: it passes to lock_value in one step, so no other
+    run can take the conversation between the two.
+    """
     lock_key = f"{EXECUTOR_BUSY_PREFIX}{conversation_id}"
+    if taking_over is not None and await _hand_over_lock(lock_key, taking_over, lock_value):
+        return True
     if await try_acquire_lock(lock_key, lock_value):
         return True
     return await reclaim_dead_lock(conversation_id) and await try_acquire_lock(lock_key, lock_value)
+
+
+async def _hand_over_lock(lock_key: str, held: str, lock_value: str) -> bool:
+    """Replace the lock's value held with lock_value atomically; False when held no longer holds it."""
+    async with redis_cache.client.pipeline() as pipe:
+        await pipe.watch(lock_key)
+        if await pipe.get(lock_key) != held:
+            return False
+        pipe.multi()
+        pipe.set(lock_key, lock_value, ex=EXECUTOR_BUSY_TTL)
+        try:
+            await pipe.execute()
+        except WatchError:
+            return False
+    return True
 
 
 async def release_lock_if_owned(conversation_id: str, stream_id: str, task_id: str | None) -> None:
@@ -351,7 +374,11 @@ async def prepare_run_from_item(
     queued_stream_id = f"{QUEUED_STREAM_ID_PREFIX}{uuid4()}"
 
     lock_value = build_lock_value(queued_stream_id, task_id or "")
-    if not await claim_conversation(conversation_id, lock_value):
+    paused_stream_id = item.get("paused_stream_id")
+    paused_lock = (
+        None if paused_stream_id is None else build_lock_value(paused_stream_id, task_id or "")
+    )
+    if not await claim_conversation(conversation_id, lock_value, taking_over=paused_lock):
         log.info(
             f"{LogTag.AGENT} Conversation already has a running executor; no run started",
             conversation_id=conversation_id,

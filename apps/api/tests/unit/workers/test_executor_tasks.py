@@ -24,25 +24,30 @@ ITEM: ExecutorRunItem = {
 
 
 @pytest.fixture(autouse=True)
-def taken_over() -> Iterator[AsyncMock]:
-    """Report the paused run's work still open, its kept lock handed to the continuation."""
-    with patch.object(
-        executor_tasks, "take_over_paused_run", AsyncMock(return_value=True)
-    ) as take_over:
-        yield take_over
+def work_open() -> Iterator[AsyncMock]:
+    """Report the paused run's work still open once its continuation holds the chat."""
+    with patch.object(executor_tasks, "paused_work_open", AsyncMock(return_value=True)) as is_open:
+        yield is_open
 
 
-async def test_work_a_stop_ended_while_paused_is_never_continued(taken_over: AsyncMock) -> None:
-    taken_over.return_value = False
+async def test_work_a_stop_ended_while_paused_is_never_continued(work_open: AsyncMock) -> None:
+    """The check runs after the claim, so the lock it took is freed and nothing runs."""
+    work_open.return_value = False
+    prepared = SimpleNamespace(
+        run=SimpleNamespace(stream_id="queued_s2"), task="t", configurable={}
+    )
     with (
-        patch.object(executor_tasks, "prepare_run_from_item", AsyncMock()) as prepare,
+        patch.object(executor_tasks, "prepare_run_from_item", AsyncMock(return_value=prepared)),
         patch.object(executor_tasks, "run_executor_background", AsyncMock()) as run,
+        patch.object(executor_tasks, "release_lock_if_owned", AsyncMock()) as released,
+        patch.object(executor_tasks, "teardown_session") as torn_down,
     ):
         result = await continue_executor_run({}, "conv-1", ITEM)
 
     assert result == "continuation_stopped:task-1"
-    taken_over.assert_awaited_once_with("conv-1", "user-1", "task-1", "queued_s1")
-    prepare.assert_not_awaited()
+    work_open.assert_awaited_once_with("conv-1", "user-1", "task-1")
+    released.assert_awaited_once_with("conv-1", "queued_s2", "task-1")
+    torn_down.assert_called_once_with("queued_s2")
     run.assert_not_awaited()
 
 

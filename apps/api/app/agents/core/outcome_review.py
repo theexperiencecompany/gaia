@@ -150,14 +150,20 @@ def _starts_a_browser_job(message: AnyMessage) -> bool:
     )
 
 
-def _only_started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
-    """Return whether this delegation's only work, failed calls included, was starting browser jobs."""
-    work = [
+def _only_started_a_browser_job(
+    delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]
+) -> bool:
+    """Return whether this delegation's only work, folded and failed calls included, was starting browser jobs."""
+    live = [
         m
         for m in delegation
         if isinstance(m, ToolMessage) and m.name not in COMPLETION_NON_WORK_TOOLS
     ]
-    return bool(work) and all(_starts_a_browser_job(m) for m in work)
+    return (
+        bool(live or folded)
+        and all(_starts_a_browser_job(m) for m in live)
+        and all(_BROWSER_STARTED.match(r["result"]) for r in folded)
+    )
 
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
@@ -257,7 +263,7 @@ def review_outcome(
         finish.nothing_for_user is True,
         result_follows=finish.declared is OutcomeState.SCHEDULE
         and problem is None
-        and _only_started_a_browser_job(delegation),
+        and _only_started_a_browser_job(delegation, folded),
     )
 
 
@@ -313,10 +319,15 @@ def review_state(state: State) -> OutcomeReview:
 
 
 class SavedResult(NamedTuple):
-    """What an earlier identical call returned, and whether a fold took it out of the thread."""
+    """What an earlier identical call returned, whether a fold took it away, and what ran since.
+
+    later_tools are the tools the run's successful calls ran after it: a write among them
+    can have changed what the saved result shows.
+    """
 
     result: str
     folded: bool
+    later_tools: frozenset[str]
 
 
 def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedResult | None:
@@ -327,11 +338,33 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
     """
     delegation, folded, _ = _state_evidence(state)
     wanted = _identity(name, args)
-    for index, work in reversed(list(enumerate(_work_done(delegation, folded)))):
+    if _failed_since_its_last_success(delegation, wanted):
+        return None
+    done = _work_done(delegation, folded)
+    for index, work in reversed(list(enumerate(done))):
         call: ToolCall = work.call
         if _identity(call["name"], call["args"]) == wanted:
-            return SavedResult(work.result, folded=index < len(folded))
+            later = frozenset(_effective_call(w.call)[0] for w in done[index + 1 :])
+            return SavedResult(work.result, folded=index < len(folded), later_tools=later)
     return None
+
+
+def _failed_since_its_last_success(
+    delegation: Sequence[AnyMessage], wanted: tuple[str, str, str | None]
+) -> bool:
+    """Return whether the identical call's latest outcome in the thread is a failure."""
+    calls = {
+        call["id"]: _identity(call["name"], call["args"])
+        for message in delegation
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+    }
+    succeeded = [
+        is_successful_work(message)
+        for message in delegation
+        if isinstance(message, ToolMessage) and calls.get(message.tool_call_id) == wanted
+    ]
+    return bool(succeeded) and not succeeded[-1]
 
 
 def _identity(name: str, args: dict[str, object]) -> tuple[str, str, str | None]:

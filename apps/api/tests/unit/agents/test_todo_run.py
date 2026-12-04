@@ -173,7 +173,7 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
     # The todo's job continues a run that ran past its slot, so the runner must not queue its own.
     assert (dispatched.owner_continues, dispatched.resumes) == (True, False)
     claim.assert_awaited_once_with(
-        "run-conv", build_lock_value(dispatched.stream_id, dispatched.task_id)
+        "run-conv", build_lock_value(dispatched.stream_id, dispatched.task_id), taking_over=None
     )
     (finished,) = seams.finish.await_args.args
     assert (finished.run_id, finished.write_up, finished.result_text) == (
@@ -268,15 +268,19 @@ class TestARunPastItsTimeSlot:
             paused_stream_id="s-paused",
             root_request_id=None,
         )
-        run, claim = AsyncMock(), AsyncMock(return_value=True)
+        run, released, claim = AsyncMock(), AsyncMock(), AsyncMock(return_value=True)
         with (
-            patch.object(todo_run, "take_over_paused_run", AsyncMock(return_value=False)),
+            patch.object(todo_run, "paused_work_open", AsyncMock(return_value=False)),
             patch.object(todo_run, "claim_conversation", claim),
+            patch.object(todo_run, "release_lock_if_owned", released),
             patch.object(todo_run, "run_executor_background", run),
         ):
             assert await run_todo_on_executor(replace(REQUEST, continues=paused)) is None
 
-        claim.assert_not_awaited()
+        # The check follows the claim, so the lock the continuation took is given back.
+        conversation_id, stream_id, task_id = released.await_args.args
+        assert (conversation_id, task_id) == ("run-conv", "task-paused")
+        assert claim.await_args.args[1] == build_lock_value(stream_id, task_id)
         run.assert_not_awaited()
         seams.finish.assert_not_awaited()
 
@@ -333,17 +337,21 @@ class TestARunPastItsTimeSlot:
         )
         seams.task_ids.append("task-paused")
         run = AsyncMock(return_value=None)
-        take_over = AsyncMock(return_value=True)
+        is_open, claim = AsyncMock(return_value=True), AsyncMock(return_value=True)
         with (
-            patch.object(todo_run, "take_over_paused_run", take_over),
-            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
+            patch.object(todo_run, "paused_work_open", is_open),
+            patch.object(todo_run, "claim_conversation", claim),
             patch.object(todo_run, "run_executor_background", run),
         ):
             finished = await run_todo_on_executor(
                 replace(REQUEST, fresh_thread=True, continues=paused)
             )
 
-        take_over.assert_awaited_once_with("run-conv", "user-1", "task-paused", "s-paused")
+        is_open.assert_awaited_once_with("run-conv", "user-1", "task-paused")
+        # The paused run's kept lock passes to the continuation in one step.
+        assert claim.await_args.kwargs == {
+            "taking_over": build_lock_value("s-paused", "task-paused")
+        }
         dispatched = run.await_args.kwargs["run"]
         assert (dispatched.task_id, dispatched.resumes) == ("task-paused", True)
         # Every slot of the run spends one per-request token ceiling.

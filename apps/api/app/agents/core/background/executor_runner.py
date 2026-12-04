@@ -181,15 +181,13 @@ async def run_executor_background(
     return cut
 
 
-async def take_over_paused_run(
-    conversation_id: str, user_id: str, task_id: str, paused_stream_id: str | None
-) -> bool:
-    """Free the lock the paused run kept; return whether its work is still open to continue.
+async def paused_work_open(conversation_id: str, user_id: str, task_id: str) -> bool:
+    """Return whether a paused run's work is still open, read once its continuation holds the chat.
 
-    A Stop, or the chat's deletion, ends the work in the log while the run is paused:
-    then nothing may run for it, and no tool may act after that Stop.
+    A Stop, or the chat's deletion, ends the work in the log: then nothing may run for it.
+    Read after the claim, so a Stop landing before it is seen here, and one landing after
+    it finds the continuation holding the lock and stops it as any running task.
     """
-    await break_holder_lock(conversation_id, build_lock_value(paused_stream_id, task_id))
     try:
         state = await runtime_ports().log.state(conversation_id, user_id)
     except ConversationNotFoundError:
@@ -200,8 +198,10 @@ async def take_over_paused_run(
 async def end_paused_work(
     conversation_id: str, user_id: str, task_id: str, paused_stream_id: str | None
 ) -> None:
-    """End a paused run's work that no job will continue, and free the lock it kept for one."""
-    await break_holder_lock(conversation_id, build_lock_value(paused_stream_id, task_id))
+    """End a paused run's work that no job will continue, and free the lock it kept for one.
+
+    The work's end is recorded first: with Redis down, the lock lapses on its own TTL.
+    """
     await record_work_finished(
         conversation_id,
         user_id,
@@ -209,6 +209,7 @@ async def end_paused_work(
         WorkOutcome.FAILED,
         WorkReport(WORK_NOT_CONTINUED_REPORT),
     )
+    await break_holder_lock(conversation_id, build_lock_value(paused_stream_id, task_id))
 
 
 async def queue_continuation(conversation_id: str, item: ExecutorRunItem, attempt: int = 0) -> None:

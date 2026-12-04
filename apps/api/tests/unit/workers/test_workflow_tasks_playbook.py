@@ -80,6 +80,7 @@ from app.services.workflow.playbook.runner import FALLBACK_LINE_MAX_CHARS, Playb
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.timezone import Timezone
 from app.workers.tasks.workflow_tasks import (
+    AGENT_CLOSE,
     AGENT_RUN_SUMMARY,
     HEAL_RUN_SUMMARY,
     OVERLAPPED_AWAITING_APPROVAL_SUMMARY,
@@ -90,6 +91,7 @@ from app.workers.tasks.workflow_tasks import (
     REPLAY_STOPPED_SUMMARY,
     REPLAY_SUMMARY,
     SHORTCUT_DISCARDED_SUMMARY,
+    FireClose,
     PendingHeal,
     _fallback_note,
     _in_run_timezone,
@@ -171,9 +173,9 @@ def _agent_run(*tool_names: str) -> AsyncMock:
         *,
         execution_id: str,
         replayed: Sequence[RecordedCall] = (),
-        heal: PendingHeal | None = None,
+        close: FireClose = AGENT_CLOSE,
     ) -> tuple[str, list[RecordedCall]]:
-        del heal
+        del close
         return "conv_1", [*replayed, *(RecordedCall(tool_name=name) for name in tool_names)]
 
     return AsyncMock(side_effect=run)
@@ -403,7 +405,11 @@ async def test_a_fire_carrying_a_wait_met_note_runs_on_the_agent_that_reads_it()
     assert ran_workflow.id == workflow.id
     assert ran_user.user_id == USER_ID
     assert context["wait_met"] == "The user just connected Gmail."
-    assert harness.chat.await_args.kwargs == {"execution_id": harness.execution.execution_id}
+    assert harness.chat.await_args.kwargs == {
+        "execution_id": harness.execution.execution_id,
+        "replayed": (),
+        "close": AGENT_CLOSE,
+    }
     harness.log.set_ns.assert_any_call("playbook", mode="agent", reason="wait_met", llm_calls=0)
 
 
@@ -1891,13 +1897,17 @@ async def _fire_with_context(harness: _Harness, context: dict[str, object]) -> s
 AGENT_USER = AuthenticatedUser(user_id=USER_ID)
 
 
-def _agent_call(harness: _Harness, context: dict[str, object] | None = None) -> object:
+def _agent_call(
+    harness: _Harness, context: dict[str, object] | None = None, close: FireClose = AGENT_CLOSE
+) -> object:
     """Make the call the agent path makes: the fire's context, for its record."""
     return call(
         harness.workflow,
         AGENT_USER,
         context or {},
         execution_id=harness.execution.execution_id,
+        replayed=(),
+        close=close,
     )
 
 
@@ -2038,7 +2048,12 @@ class TestDiscardingAShortcutSaysWhichOneAndWhy:
             "playbook_id": "pb_1",
             "llm_calls": 0,
         }
-        assert harness.chat.await_args_list == [_agent_call(harness)]
+        assert harness.chat.await_args_list == [
+            _agent_call(
+                harness,
+                close=FireClose(summary=SHORTCUT_DISCARDED_SUMMARY, checks_fresh_playbook=True),
+            )
+        ]
         assert harness.summary() == SHORTCUT_DISCARDED_SUMMARY
 
     async def test_a_delete_that_fails_says_the_shortcut_stays_on_file(self) -> None:
@@ -2114,7 +2129,12 @@ class TestTheHealRunCarriesTheFireItWasGiven:
                 AGENT_USER,
                 {},
                 execution_id=harness.execution.execution_id,
-                heal=PendingHeal(playbook_id="pb_1", revision=0),
+                replayed=(),
+                close=FireClose(
+                    summary=HEAL_RUN_SUMMARY,
+                    checks_fresh_playbook=False,
+                    heal=PendingHeal(playbook_id="pb_1", revision=0),
+                ),
             )
         ]
         assert harness.summary() == HEAL_RUN_SUMMARY
@@ -2307,7 +2327,11 @@ class TestAnUntrustedReplayHandsOverWithItsRecord:
                 {PLAYBOOK_FALLBACK_CONTEXT_KEY: _fallback_note(result)},
                 execution_id=harness.execution.execution_id,
                 replayed=result.trace,
-                heal=PendingHeal(playbook_id="pb_1", revision=0),
+                close=FireClose(
+                    summary=REPLAY_STOPPED_SUMMARY,
+                    checks_fresh_playbook=False,
+                    heal=PendingHeal(playbook_id="pb_1", revision=0),
+                ),
             )
         ]
 
@@ -3183,3 +3207,34 @@ class TestTheAdmissionNamesWhatHoldsTheConversation:
         await _fire_with_context(harness, {"execution_id": "exec_manual"})
 
         assert create.await_args.kwargs["execution_id"] == "exec_manual"
+
+
+def _cancelled_replay() -> tuple[str, PlaybookRunResult]:
+    return (
+        "conv_1",
+        PlaybookRunResult(
+            ok=False,
+            stopped=True,
+            failure="Playbook stopped at step 2 (send_email): the replay was stopped.",
+            trace=[RecordedCall(tool_name="list_events")],
+            llm_calls=2,
+        ),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replay", [_finished_replay, _cancelled_replay])
+async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen(
+    replay: Callable[[], tuple[str, PlaybookRunResult]],
+) -> None:
+    """A replay runs the playbook it was given: the run that froze it already had its check."""
+    workflow = _workflow()
+    harness = _Harness(workflow)
+    harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+    harness.playbook_run = AsyncMock(return_value=replay())
+    distrust = AsyncMock(return_value=None)
+    harness.extra.append(patch(f"{MODULE}.distrust_fresh_playbook", distrust))
+
+    await _fire(harness)
+
+    assert distrust.await_args.kwargs == {"healing": True}

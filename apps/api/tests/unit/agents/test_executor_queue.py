@@ -175,6 +175,70 @@ class TestAcquireLock:
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
 
 
+class TestAContinuationTakesOverItsPausedRunsLock:
+    """The paused run's kept lock passes to its continuation in one step, never through a free gap."""
+
+    async def test_the_kept_lock_is_handed_to_the_continuation(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        # Its holder still reads alive: only the handover, never a dead-lock reclaim, frees it.
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION, _item(paused_stream_id="queued_paused")
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "task-7")
+        assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
+
+    async def test_a_lock_another_run_took_is_never_handed_over(self, redis) -> None:
+        held = build_lock_value("live-stream", "task-0")
+        await redis.set(BUSY_KEY, held)
+
+        handed = await eq._hand_over_lock(
+            BUSY_KEY, build_lock_value("queued_paused", "task-7"), "continuation"
+        )
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == held
+
+    async def test_a_lock_taken_mid_handover_is_never_overwritten(self, redis) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        real_pipeline = redis.pipeline
+
+        def racing_pipeline(*args: Any, **kwargs: Any) -> Any:
+            pipe = real_pipeline(*args, **kwargs)
+            execute = pipe.execute
+
+            async def execute_after_a_rival() -> Any:
+                await redis.set(BUSY_KEY, "rival")
+                return await execute()
+
+            pipe.execute = execute_after_a_rival
+            return pipe
+
+        with patch.object(redis, "pipeline", racing_pipeline):
+            handed = await eq._hand_over_lock(BUSY_KEY, kept, "continuation")
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == "rival"
+
+    async def test_a_run_with_no_task_id_takes_over_its_kept_lock(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "")
+        await redis.set(BUSY_KEY, kept)
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION,
+            _item(identity=_identity(task_id=None), paused_stream_id="queued_paused"),
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "")
+
+
 class TestLockOwnership:
     """The ownership contract behind safe finalize handoffs.
 

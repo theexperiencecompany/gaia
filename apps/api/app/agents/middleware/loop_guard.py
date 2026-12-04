@@ -23,6 +23,7 @@ from typing import Any, cast
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
+from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
 from app.agents.core.outcome_review import earlier_result
@@ -123,6 +124,8 @@ class LoopGuardMiddleware(AgentMiddleware):
         counters.calls[failure_key] = repeat
 
         if (reused := await self._reused_read(request, configurable, repeat)) is not None:
+            # A saved success breaks the consecutive failure streak as a real one does.
+            counters.last_failure_key = None
             return reused
 
         # Only a background run has no user to be surprised by a refused call.
@@ -224,14 +227,16 @@ class LoopGuardMiddleware(AgentMiddleware):
         a read the model can still see may be checking something its own work changed.
         """
         call = unpack_tool_call(request)
-        if call.name in CODING_TOOL_NAMES:
-            return None
         raw = raw_tool_call(request)
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
             return None
+        # A write since the saved read may have changed what it shows: read it again then.
+        for later in saved.later_tools - {call.name}:
+            if not await _reads_outside_the_workspace(await _resolved_tool(later, configurable)):
+                return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated read from the run's record")
         log.set_ns("loop_guard", reused_reads=1)
         return ToolMessage(
@@ -348,20 +353,41 @@ class LoopGuardMiddleware(AgentMiddleware):
 
 
 async def _reads_only(request: ToolCallRequest, name: str, configurable: AgentConfigurable) -> bool:
-    """Return whether the call's real tool only reads, seen through the execute proxy.
-
-    A tool that cannot be judged is not one: the guard then treats the call as it treats any.
-    """
+    """Return whether the call's real tool only reads, seen through the execute proxy."""
     tool = tool_of(request)
+    if tool is not None and tool.name != name:
+        tool = await _resolved_tool(name, configurable)
+    return await _reads_outside_the_workspace(tool)
+
+
+async def _resolved_tool(name: str, configurable: AgentConfigurable) -> BaseTool | None:
+    """Return the tool the user's run knows by name, aliases included; None when it cannot be found."""
     try:
-        if tool is not None and tool.name != name:
-            resolved = await resolve_tool(configurable.get("user_id"), name)
-            tool = resolved.tool if resolved is not None else None
+        resolved = await resolve_tool(configurable.get("user_id"), name)
+    except Exception as e:  # the registry or a provider lookup; the guard then reuses nothing
+        log.error(
+            f"{LogTag.AGENT} Loop guard could not resolve a tool to judge it",
+            tool_name=name,
+            error_type=type(e).__name__,
+        )
+        return None
+    return resolved.tool if resolved is not None else None
+
+
+async def _reads_outside_the_workspace(tool: BaseTool | None) -> bool:
+    """Return whether the tool only reads, and reads no workspace file the run may have changed.
+
+    A tool that cannot be found or judged is not one. The canonical name decides, so an alias
+    cannot slip by.
+    """
+    if tool is None or tool.name in CODING_TOOL_NAMES:
+        return False
+    try:
         return await is_read_only(tool)
     except Exception as e:  # the classifier's model call; the repeat guard still holds the call
         log.error(
             f"{LogTag.AGENT} Loop guard could not judge whether a repeated call only reads",
-            tool_name=name,
+            tool_name=tool.name,
             error_type=type(e).__name__,
         )
         return False

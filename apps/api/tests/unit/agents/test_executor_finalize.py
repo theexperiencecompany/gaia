@@ -1493,31 +1493,41 @@ class TestAPausedRunKeepsItsConversation:
 
 
 @pytest.mark.usefixtures("fake_redis")
-class TestTakingOverAPausedRun:
-    async def test_open_work_is_continued_and_its_kept_lock_handed_over(
-        self, fake_redis: Any
-    ) -> None:
-        held = build_lock_value("queued_s1", "task-1")
-        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}conv-1", held)
+class TestAPausedRunsWorkIsStillOpen:
+    async def test_open_work_is_continued(self) -> None:
         state = SimpleNamespace(work=[SimpleNamespace(task_id="task-1")])
         ports = SimpleNamespace(log=SimpleNamespace(state=AsyncMock(return_value=state)))
         with patch.object(er, "runtime_ports", return_value=ports):
-            assert await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+            assert await er.paused_work_open("conv-1", "user-1", "task-1")
 
-        assert await fake_redis.get(f"{EXECUTOR_BUSY_PREFIX}conv-1") is None
         ports.log.state.assert_awaited_once_with("conv-1", "user-1")
 
     async def test_work_a_stop_ended_is_not_continued(self) -> None:
         state = SimpleNamespace(work=[SimpleNamespace(task_id="another-task")])
         ports = SimpleNamespace(log=SimpleNamespace(state=AsyncMock(return_value=state)))
         with patch.object(er, "runtime_ports", return_value=ports):
-            assert not await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+            assert not await er.paused_work_open("conv-1", "user-1", "task-1")
 
     async def test_work_in_a_deleted_chat_is_not_continued(self) -> None:
         missing = AsyncMock(side_effect=ConversationNotFoundError("conv-1"))
         ports = SimpleNamespace(log=SimpleNamespace(state=missing))
         with patch.object(er, "runtime_ports", return_value=ports):
-            assert not await er.take_over_paused_run("conv-1", "user-1", "task-1", "queued_s1")
+            assert not await er.paused_work_open("conv-1", "user-1", "task-1")
+
+    async def test_ending_paused_work_is_recorded_even_when_its_lock_cannot_be_freed(
+        self,
+    ) -> None:
+        """With Redis down the lock lapses on its TTL, but the work must still read as ended."""
+        with (
+            patch.object(er, "record_work_finished", new_callable=AsyncMock) as finished,
+            patch.object(
+                er, "break_holder_lock", AsyncMock(side_effect=ConnectionError("redis down"))
+            ),
+            pytest.raises(ConnectionError),
+        ):
+            await er.end_paused_work("conv-1", "user-1", "t1", "queued_s1")
+
+        finished.assert_awaited_once()
 
     async def test_ending_paused_work_frees_its_lock_and_fails_the_work(
         self, fake_redis: Any

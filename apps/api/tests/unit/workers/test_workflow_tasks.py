@@ -1176,7 +1176,11 @@ class TestExecuteWorkflowAsChat:
     ) -> None:
         """Regression: the wait's timeout logged a GAIA Stop, so the run died and read "You stopped this"."""
         boundaries["await_outcome"].side_effect = TimeoutError
-        heal = workflow_tasks.PendingHeal(playbook_id="pb-1", revision=2)
+        close = workflow_tasks.FireClose(
+            summary=workflow_tasks.HEAL_RUN_SUMMARY,
+            checks_fresh_playbook=False,
+            heal=workflow_tasks.PendingHeal(playbook_id="pb-1", revision=2),
+        )
         with (
             patch("app.workers.tasks.workflow_tasks.FireWait") as wait,
             patch(
@@ -1189,7 +1193,7 @@ class TestExecuteWorkflowAsChat:
                 AuthenticatedUser(user_id=USER_ID, timezone="Europe/Paris"),
                 {},
                 execution_id="exec_1",
-                heal=heal,
+                close=close,
             )
 
         logged = [call.args[3] for call in boundaries["accept"].await_args_list]
@@ -1204,7 +1208,7 @@ class TestExecuteWorkflowAsChat:
             "fired": boundaries["accept"].return_value.appended.logged,
             "run": fired.run,
             "trigger_type": "manual",
-            "heal": heal,
+            "close": close,
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
@@ -2764,7 +2768,7 @@ class TestAFireWhoseRunOutlivedItsJob:
                 "conv_wf",
                 [RecordedCall(tool_name="GMAIL_FETCH")],
                 workflow_tasks.AGENT_RUN_SUMMARY,
-                healing=False,
+                workflow_tasks.AGENT_CLOSE,
             ),
         )
 
@@ -2850,10 +2854,14 @@ async def test_a_fire_whose_run_continues_arms_its_next_occurrence_and_records_n
     recorded.assert_not_awaited()
 
 
-async def test_a_heal_that_outlived_its_job_spends_its_attempt_once_it_finishes() -> None:
-    wait = TestAFireWhoseRunOutlivedItsJob._wait().model_copy(
-        update={"heal": workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3)}
+async def test_a_fire_that_outlived_its_job_closes_as_its_run_kind_said() -> None:
+    """The replay fallback's summary and its heal ride the wait, never recomputed from defaults."""
+    close = workflow_tasks.FireClose(
+        summary=workflow_tasks.REPLAY_STOPPED_SUMMARY,
+        checks_fresh_playbook=False,
+        heal=workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3),
     )
+    wait = TestAFireWhoseRunOutlivedItsJob._wait().model_copy(update={"close": close})
     workflow = MagicMock(id="wf_morning", user_id=USER_ID)
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
@@ -2861,17 +2869,40 @@ async def test_a_heal_that_outlived_its_job_spends_its_attempt_once_it_finishes(
         patch(f"{MODULE}.await_outcome", new_callable=AsyncMock),
         patch(f"{MODULE}._finish_chat_fire", AsyncMock(return_value=[])),
         patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
-        patch(f"{MODULE}.playbook_repository") as playbooks,
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)
-        playbooks.increment_heal_attempts = AsyncMock()
         await continue_workflow_fire({}, wait)
 
     closed = recorded.await_args.args[4]
-    assert (closed.summary, closed.healing) == (workflow_tasks.HEAL_RUN_SUMMARY, True)
-    playbooks.increment_heal_attempts.assert_awaited_once_with(
-        "wf_morning", USER_ID, playbook_id="pb-1", revision=3
+    assert (closed.summary, closed.close) == (workflow_tasks.REPLAY_STOPPED_SUMMARY, close)
+
+
+async def test_a_heal_spends_its_attempt_before_the_execution_is_closed() -> None:
+    """A closeout that fails after the heal ran still counts the heal against its playbook."""
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    close = workflow_tasks.FireClose(
+        summary=workflow_tasks.HEAL_RUN_SUMMARY,
+        checks_fresh_playbook=False,
+        heal=workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3),
     )
+    spend = AsyncMock()
+    with (
+        patch(f"{MODULE}.playbook_repository.increment_heal_attempts", spend),
+        patch(
+            f"{MODULE}.WorkflowService.increment_execution_count",
+            AsyncMock(side_effect=ConnectionError("mongo away")),
+        ),
+        pytest.raises(ConnectionError),
+    ):
+        await workflow_tasks._record_success(
+            workflow,
+            "wf_morning",
+            "schedule",
+            "exec_1",
+            workflow_tasks._RunClosed("conv_wf", [], close.summary, close),
+        )
+
+    spend.assert_awaited_once_with("wf_morning", USER_ID, playbook_id="pb-1", revision=3)
 
 
 async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
@@ -2889,7 +2920,7 @@ async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
         patch(f"{MODULE}._system_run_of", return_value=None),
         patch(
             f"{MODULE}._run_workflow",
-            AsyncMock(return_value=("conv_wf", [], workflow_tasks.AGENT_RUN_SUMMARY)),
+            AsyncMock(return_value=("conv_wf", [], workflow_tasks.AGENT_CLOSE)),
         ),
         patch(f"{MODULE}._rearm_quietly", new_callable=AsyncMock),
         patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
@@ -2898,5 +2929,29 @@ async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
         await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
 
     closed = recorded.await_args.args[4]
-    assert closed.healing is False
+    assert closed.close.checks_fresh_playbook is True
     assert closed.summary.endswith(workflow_tasks.AGENT_RUN_SUMMARY)
+
+
+async def test_a_system_run_never_checks_a_fresh_playbook() -> None:
+    """A system pipeline authors no playbook, so there is nothing fresh to distrust."""
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    fire = workflow_tasks._Fire(
+        workflow=workflow,
+        workflow_id="wf_morning",
+        context={},
+        user=AuthenticatedUser(user_id=USER_ID),
+        execution_id="exec_1",
+    )
+    with (
+        patch(f"{MODULE}._system_run_of", return_value=AsyncMock(return_value="Brief sent")),
+        patch(f"{MODULE}._rearm_quietly", new_callable=AsyncMock),
+        patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
+        patch(f"{MODULE}.workflow_scheduler"),
+    ):
+        await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
+
+    closed = recorded.await_args.args[4]
+    assert closed.close == workflow_tasks.FireClose(
+        summary="Brief sent", checks_fresh_playbook=False
+    )

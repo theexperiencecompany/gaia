@@ -99,10 +99,13 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
     ):
         async with spawn_harness(llm, list(proxied.values()), saver=memory_saver) as harness:
             killed = asyncio.create_task(harness.spawn(TASK))
-            await asyncio.wait_for(in_flight.wait(), timeout=60)
-            killed.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await killed
+            try:
+                await asyncio.wait_for(in_flight.wait(), timeout=60)
+            finally:
+                # Cancelled on every exit, so no spawn outlives the patches it runs under.
+                killed.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await killed
             hang.set()
             # As delegation resumes a run after a crash: its own thread, no new input.
             delegation = await harness.spawner.build_delegation(
