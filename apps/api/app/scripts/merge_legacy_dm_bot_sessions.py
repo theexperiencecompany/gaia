@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import (
     LEGACY_DM_SESSION_KEY_SUFFIX,
     bot_session_repository,
@@ -161,7 +162,7 @@ def main() -> None:
         help="Restrict to this platform (e.g. telegram).",
     )
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(_run(args)))
+    raise SystemExit(asyncio.run(run_with_postgres(_run(args))))
 
 
 if __name__ == "__main__":

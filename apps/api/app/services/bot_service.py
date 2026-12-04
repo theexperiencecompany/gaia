@@ -125,7 +125,7 @@ class BotService:
             await BotService._absorb_channel_keyed_dm(platform, platform_user_id, channel_id)
             channel_id = None
         session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
 
         # conversation_id is set once, on insert, via $setOnInsert, so two racing
         # first-messages can't mint two conversations — only the inserter wins the

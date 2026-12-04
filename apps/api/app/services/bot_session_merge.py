@@ -15,11 +15,15 @@ unreferenced.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.bot_models import BotSessionDocument
+
+#: The recency of a session that was never stamped: older than any real use.
+_NEVER = datetime.min.replace(tzinfo=UTC)
 
 
 class MergeAction(StrEnum):
@@ -42,15 +46,9 @@ class SessionMerge:
     reason: str
 
 
-def last_used(session: BotSessionDocument) -> str:
-    """Return the row's recency marker for the newer-wins comparison.
-
-    updated_at/created_at are both written by datetime.now(UTC).isoformat()
-    (see BotSessionsRepository.claim_session), so the strings share one format
-    and one offset — lexicographic order is chronological order. A row missing
-    both sorts oldest, which is the safe way for an unstamped row to lose.
-    """
-    return session.updated_at or session.created_at or ""
+def last_used(session: BotSessionDocument) -> datetime:
+    """Return when the row was last used, for the newer-wins comparison; an unstamped row sorts oldest."""
+    return session.updated_at or session.created_at or _NEVER
 
 
 def dm_channel_of(canonical_key: str) -> str:
