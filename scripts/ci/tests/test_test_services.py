@@ -321,6 +321,25 @@ def test_perjob_prepare_publishes_endpoints_without_the_bookkeeping_list(
     assert "DATABASE_URL=postgresql://gaia:gaia@localhost:5732/gaia_test" in gh_env.read_text()
 
 
+def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: Path) -> None:
+    # A developer machine's `up` reuses healthy per-job containers, so one local
+    # run's booked spend tripped the budget wall in the next (#2114).
+    proc = run(tmp_path, "prepare")
+    assert proc.returncode == 0, proc.stderr
+    log = docker_log(tmp_path)
+    assert "DROP DATABASE IF EXISTS gaia_test WITH (FORCE)" in log
+    assert "CREATE DATABASE gaia_test OWNER gaia" in log
+    assert "seq 0 31" in log  # every Redis DB the per-job server has
+    assert "delete_vhost /" in log
+    assert "add_vhost /" in log
+    assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
+    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", log)
+    assert found is not None
+    job = re.compile(found.group(1))
+    names = ["gaia_test", "gaia_test_gw0", "gaia_testing", "admin", "GAIA"]
+    assert [name for name in names if job.search(name)] == ["gaia_test", "gaia_test_gw0"]
+
+
 def test_a_developer_machine_defaults_to_a_lane_clear_of_the_dev_stacks_ports(
     tmp_path: Path,
 ) -> None:

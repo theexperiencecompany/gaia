@@ -485,18 +485,15 @@ cmd_prepare() {
   fi
 }
 
-# The lane's namespace is made CLEAN here rather than trusted to have been left
-# clean. A reset is best-effort by design (see cmd_reset) and a job that was
-# cancelled never ran one at all, so "the previous lane tidied up" is not a
-# property this can rely on — the next suite would then start against a
-# half-populated database and fail in ways that look like test pollution.
-_prepare_shared() {
-  local lane="$1"
-  local pg_db="gaia_test_r${lane}"
-  local vhost="r${lane}"
-  local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
-  local mongo_base="gaia_test_r${lane}"
-  local chroma_suffix="_r${lane}"
+# A namespace is made CLEAN here rather than trusted to have been left clean. A
+# reset is best-effort by design (see cmd_reset) and a job that was cancelled
+# never ran one at all; a developer machine's `up` reuses the per-job containers
+# a previous run left. Either way the next suite would start against a
+# half-populated store and fail in ways that look like test pollution.
+# Args: postgres db, first redis DB of a REDIS_STRIPE block, mongo db prefix,
+# chroma collection suffix ("" clears every collection), rabbitmq vhost.
+clean_namespace() {
+  local pg_db="$1" redis_base="$2" mongo_prefix="$3" chroma_suffix="$4" vhost="$5"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -507,11 +504,11 @@ _prepare_shared() {
     || ci_die "Postgres: could not create ${pg_db}"
   echo "Postgres: ${pg_db} created empty"
 
-  flush_redis_stripe "$redis_base" || ci_warn "Redis: flushing the lane stripe failed — continuing"
-  drop_mongo_databases "$lane" || ci_warn "MongoDB: dropping stale gaia_test_r${lane}[_*] failed — continuing"
-  # Fatal, unlike the warnings around it: the lane's collections share one
+  flush_redis_stripe "$redis_base" || ci_warn "Redis: flushing DBs from ${redis_base} failed — continuing"
+  drop_mongo_databases "$mongo_prefix" || ci_warn "MongoDB: dropping stale ${mongo_prefix}[_*] failed — continuing"
+  # Fatal, unlike the warnings around it: on the box the collections share one
   # server with every other lane's, so a listing that failed cleared nothing.
-  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in ${chroma_suffix}"
+  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in '${chroma_suffix}'"
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete
   # before adding so the lane always starts with an empty broker.
@@ -527,6 +524,17 @@ _prepare_shared() {
     sleep 1
   done
   echo "RabbitMQ: vhost ${vhost} ready"
+}
+
+_prepare_shared() {
+  local lane="$1"
+  local pg_db="gaia_test_r${lane}"
+  local vhost="r${lane}"
+  local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
+  local mongo_base="gaia_test_r${lane}"
+  local chroma_suffix="_r${lane}"
+
+  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$chroma_suffix" "$vhost"
 
   # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
   # collection both spring into existence on first write. Only their names have
@@ -556,11 +564,15 @@ ENVEOF
   ci_ok "test services: lane ${lane} prepared (${pg_db}, redis ${redis_base}-$((redis_base + REDIS_STRIPE - 1)), vhost ${vhost})"
 }
 
-# The per-job containers were created by this job's own `up` and hold nothing
-# from anyone else, so there is no namespace to clean — only the endpoint
-# contract to publish. This is the single source of truth for the suite's
-# service URLs: consumers never recompute the port arithmetic.
+# The per-job containers belong to this runner index alone, but on a developer
+# machine `up` reuses the ones a previous run left, so their whole contents are
+# cleaned like a lane's. The env file below is the single source of truth for
+# the suite's service URLs: consumers never recompute the port arithmetic.
 _prepare_perjob() {
+  # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test* Mongo
+  # database, every Chroma collection, and the default vhost the URL below names.
+  clean_namespace gaia_test 0 gaia_test "" /
+
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
   cat > "$env_file" <<ENVEOF
@@ -597,15 +609,15 @@ flush_redis_stripe() {
     "for db in \$(seq $base $((base + REDIS_STRIPE - 1))); do redis-cli -n \$db flushdb >/dev/null; done"
 }
 
-# Every database of this lane: the app's gaia_test_r<lane> (MONGO_DB_NAME, the one the
-# live-server fuzz boots on) and the workers' gaia_test_r<lane>_gw0, _gw1, ...
+# Every database under a prefix: the app's own (gaia_test_r<lane> on the box, MONGO_DB_NAME,
+# the one the live-server fuzz boots on) and the workers' <prefix>_gw0, _gw1, ...
 drop_mongo_databases() {
-  local lane="$1"
+  local prefix="$1"
   docker exec "$MONGO_NAME" mongosh --quiet \
     -u gaia -p gaia --authenticationDatabase admin \
     --eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
       .map(d => d.name)
-      .filter(n => /^gaia_test_r${lane}(_|$)/.test(n))
+      .filter(n => /^${prefix}(_|$)/.test(n))
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
 }
 
@@ -682,7 +694,7 @@ cmd_reset() {
     ci_warn "Redis: flushing DBs ${redis_base}-$((redis_base + REDIS_STRIPE - 1)) failed"
   fi
 
-  if drop_mongo_databases "$lane"; then
+  if drop_mongo_databases "gaia_test_r${lane}"; then
     echo "MongoDB: dropped gaia_test_r${lane}[_*] databases"
   else
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
