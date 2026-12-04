@@ -40,6 +40,7 @@ from app.services.browser.steps import (
     StepKind,
     Tense,
     Type,
+    Wait,
     caption,
 )
 from tests.unit.services.browser.conftest import (
@@ -940,3 +941,25 @@ async def test_a_users_site_that_fails_onto_the_browsers_error_page_is_told_with
     )
 
     assert lines[-1] == "I couldn't reach shop.test: net: failed: refused"
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        Wait(action=StepKind.WAIT, seconds=3),
+        Scroll(action=StepKind.SCROLL, down=True),
+    ],
+    ids=["wait", "scroll"],
+)
+async def test_a_step_that_changes_no_page_state_by_design_is_never_a_circle(
+    shown: list[_Shown], step: BrowserStep
+) -> None:
+    """A slow page needs several waits and a long one several scrolls: three of either ended the run as circling."""
+    browser = live_browser(FakeDriver({1: _NAME}))
+
+    for _ in range(PAGE_STATE_REVISITS + 1):
+        lines = await run_steps(browser, [step])
+
+    assert not browser.this_run().went_in_circles
+    assert browser.outcome is not StepOutcome.CIRCLING
+    assert not any("circles" in line for line in lines)

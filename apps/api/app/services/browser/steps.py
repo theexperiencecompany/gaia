@@ -103,6 +103,9 @@ class _Step(BaseModel):
 
     #: What the step says it does, whatever its parameters.
     verb: ClassVar[_Verb]
+    #: Whether the step is meant to change what the page holds. A wait gives a slow page
+    #: time and a scroll moves the view: repeating either on an unchanged page is no circle.
+    changes_the_page: ClassVar[bool] = True
 
     def inputs(self) -> dict[str, object]:
         """Return the step's inputs: every field but the executor's own."""
@@ -186,6 +189,7 @@ class Press(_Step):
 
 class Scroll(_Step):
     verb: ClassVar[_Verb] = _Verb(present="Scrolling", past="Scrolled")
+    changes_the_page: ClassVar[bool] = False
     action: Literal[StepKind.SCROLL]
     down: bool = True
     pages: float = 1.0
@@ -226,6 +230,7 @@ class CloseTab(_Step):
 
 class Wait(_Step):
     verb: ClassVar[_Verb] = _Verb(present="Waiting for the page", past="Waited for the page")
+    changes_the_page: ClassVar[bool] = False
     action: Literal[StepKind.WAIT]
     seconds: int = Field(default=2, ge=1, le=10)
 

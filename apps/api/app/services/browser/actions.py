@@ -243,7 +243,7 @@ def _held_by(fields: list[BlockingField]) -> str:
 
 async def _held(browser: LiveBrowser, step: BrowserStep, before: str) -> str | None:
     """Judge a step that left the page where it was: going in circles when it changed nothing again, else the fields that hold it."""
-    if await browser.driver.page_state() == before:
+    if step.changes_the_page and await browser.driver.page_state() == before:
         # Hashed as page_state hashes field values: a typed value is never kept in the record.
         digest = hashlib.sha256(step.model_dump_json().encode()).hexdigest()[:_STEP_DIGEST_CHARS]
         stuck = _count_visit(browser, f"{digest}@{before}")
