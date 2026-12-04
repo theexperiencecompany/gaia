@@ -85,6 +85,7 @@ from app.services.browser.sinks import (
     card_entry,
     ended_work_sink,
     notice_sink,
+    work_sink,
 )
 from app.services.browser.steps import Navigate, StepKind
 from app.services.browser.store import (
@@ -563,8 +564,9 @@ async def after_run(
                 status=BrowserSessionStatus.AWAITING_USER,
                 session_id=kept.host.session_id,
             )
-            show = ended_work_sink(conversation_id, user_id, task_id)
-            await show(card_entry(waiting), kept.task)
+            # pragma: no mutate start — a work's cards take no words: its reply says them
+            await work_sink(conversation_id, task_id)(card_entry(waiting), kept.task)
+            # pragma: no mutate end
         return
     end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
     await end_browser(

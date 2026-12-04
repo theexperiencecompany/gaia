@@ -58,8 +58,8 @@ class FakeHostClient:
         self.created: list[tuple[StorageState | None, str]] = []
         self.deleted: list[tuple[str, str]] = []
         self.reads: list[tuple[str, str]] = []
-        #: Each lease asked of the host: the session and how many seconds it holds.
-        self.renewals: list[tuple[str, float]] = []
+        #: Each lease asked of the host: the session, its host and how many seconds it holds.
+        self.renewals: list[tuple[str, str, float]] = []
         self.probes: list[tuple[str, str, float]] = []
 
     def _alive(self, session_id: str, host_url: str) -> None:
@@ -96,7 +96,7 @@ class FakeHostClient:
         return self._state(session_id)
 
     async def renew_session_lease(self, session_id: str, host_url: str, seconds: float) -> None:
-        self.renewals.append((session_id, seconds))
+        self.renewals.append((session_id, host_url, seconds))
         if self.renew_errors:
             raise self.renew_errors.pop(0)
         self._alive(session_id, host_url)

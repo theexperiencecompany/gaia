@@ -233,6 +233,7 @@ def host(
     monkeypatch.setattr(live, "notice_sink", lambda cid, uid: fake.sink(f"notice:{cid}:{uid}"))
     monkeypatch.setattr(sinks, "notice_sink", lambda cid, uid: fake.sink(f"notice:{cid}:{uid}"))
     monkeypatch.setattr(sinks, "work_sink", lambda cid, task: fake.sink(f"work:{cid}:{task}"))
+    monkeypatch.setattr(live, "work_sink", lambda cid, task: fake.sink(f"work:{cid}:{task}"))
     monkeypatch.setattr(ending, "release_host_session", fake.release_host_session)
     monkeypatch.setattr(ending, "create_replay_link", fake.replay)
     monkeypatch.setattr(ending, "record_browser_task", fake.record_task)
@@ -1643,6 +1644,6 @@ async def test_every_write_holds_the_host_context_as_long_as_the_record_lives(
     await _open()
     await update_record("c1", _waiting)
     assert leases.renewals == [
-        ("s1", BROWSER_IDLE_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
-        ("s1", BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
+        ("s1", "http://host", BROWSER_IDLE_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
+        ("s1", "http://host", BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
     ]

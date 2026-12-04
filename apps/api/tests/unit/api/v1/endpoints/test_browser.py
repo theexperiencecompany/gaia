@@ -43,7 +43,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
-from app.services.browser import handoff_buttons, live
+from app.services.browser import handoff_buttons, host_client, live
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import (
@@ -176,6 +176,8 @@ async def button_world(
     async def _stop(conversation_id: str, user_id: str) -> None:
         world.stopped.append((conversation_id, user_id))
 
+    # A settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     monkeypatch.setattr(handoff_buttons, "send_message", _send)
     monkeypatch.setattr(handoff_buttons, "press_stop", _stop)
     monkeypatch.setattr(conversation_repository, "get_source", _source)
