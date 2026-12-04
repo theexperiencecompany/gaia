@@ -454,7 +454,7 @@ async def test_a_composer_that_breaks_the_contract_twice_gets_the_plain_render_s
 
     [message] = await tl.ledger()
     assert message.degraded is True
-    assert "Standup; Join now" in message.parts[0]
+    assert message.parts[0] == "Standup\nJoin now"
     assert tl.sinks.analytics[0].degraded is True
 
 
