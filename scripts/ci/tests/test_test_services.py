@@ -60,6 +60,11 @@ case "$1" in
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
     # $REC/redis-down and $REC/mongo-down stand in for those servers erroring.
     [ -f "$REC/redis-down" ] && case "$*" in *redis-cli*) exit 1 ;; esac
+    # $REC/mongo-loopback-only models the entrypoint's temporary mongod: it
+    # answers on loopback but not on the container's own address.
+    if [ -f "$REC/mongo-loopback-only" ]; then
+      case "$*" in *mongosh*) case "$*" in *'--host "$(hostname)"'*) ;; *) exit 1 ;; esac ;; esac
+    fi
     [ -f "$REC/mongo-down" ] && case "$*" in *mongosh*) exit 1 ;; esac
     exit 0 ;;
 esac
@@ -289,6 +294,19 @@ def test_prepare_fails_when_a_store_cannot_be_cleaned(
     assert service in proc.stderr
     assert "docker restart" in proc.stderr
     assert not env_file.exists()
+
+
+def test_mongo_readiness_and_clean_use_the_real_server_not_the_init_one(
+    tmp_path: Path,
+) -> None:
+    # Regression for the queue ejection: a loopback ping passed against the
+    # entrypoint's temporary mongod, which was gone by the time the clean ran.
+    (tmp_path / "mongo-loopback-only").touch()
+    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    mongo_calls = [ln for ln in docker_log(tmp_path).splitlines() if "mongosh" in ln]
+    assert mongo_calls
+    assert all("-u gaia -p gaia" in ln for ln in mongo_calls)
 
 
 def test_reset_warns_but_succeeds_when_chroma_cannot_list(tmp_path: Path) -> None:

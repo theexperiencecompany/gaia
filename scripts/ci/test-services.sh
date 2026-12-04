@@ -295,7 +295,18 @@ pull_with_retry() {
 
 pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
-mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
+# The image's entrypoint first runs a temporary mongod bound to loopback only,
+# then stops it and starts the real one on every interface. A ping to localhost
+# is answered by the temporary one, so "ready" lasted until it was torn down
+# (ECONNREFUSED in the clean right after). The container's own hostname resolves
+# to its eth0 address, which only the real server listens on, and the probe and
+# the clean authenticate the same way so a pass means the clean's connection works.
+mongosh_eval() {
+  docker exec "$MONGO_NAME" sh -c \
+    'exec mongosh --quiet --host "$(hostname)" -u gaia -p gaia --authenticationDatabase admin --eval "$1"' \
+    sh "$1"
+}
+mongo_probe() { mongosh_eval "db.runCommand({ping:1}).ok"; }
 
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
@@ -615,9 +626,7 @@ flush_redis_stripe() {
 # the one the live-server fuzz boots on) and the workers' <prefix>_gw0, _gw1, ...
 drop_mongo_databases() {
   local prefix="$1"
-  docker exec "$MONGO_NAME" mongosh --quiet \
-    -u gaia -p gaia --authenticationDatabase admin \
-    --eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
+  mongosh_eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
       .map(d => d.name)
       .filter(n => /^${prefix}(_|$)/.test(n))
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
