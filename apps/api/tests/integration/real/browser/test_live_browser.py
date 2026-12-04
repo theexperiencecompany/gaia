@@ -23,6 +23,7 @@ from app.constants.browser import (
     BROWSER_PAUSED_PREFIX,
     BROWSER_RECORD_PREFIX,
     BROWSER_SESSION_LEASE_SECONDS,
+    GOING_IN_CIRCLES_ENDED,
     PAGE_STATE_REVISITS,
     BrowserEnd,
 )
@@ -259,6 +260,8 @@ async def test_next_and_back_forever_stops_going_in_circles(stack: BrowserStack)
     marker = _marker()
     apply = stack.site.url("/apply")
     circling = "I'm stuck going back and forth on the application."
+    # The one message the run ends on, up to its counted part (GOING_IN_CIRCLES_ENDED).
+    ended = re.escape(GOING_IN_CIRCLES_ENDED.split("{count}")[0].format(page="Apply"))
     back_and_forth = [
         call
         for _ in range(PAGE_STATE_REVISITS)
@@ -279,14 +282,17 @@ async def test_next_and_back_forever_stops_going_in_circles(stack: BrowserStack)
     )
 
     reply = await stack.say(user, _ask("Apply", apply, marker))
-    await wait_for(dm, re.escape(circling), timeout=RUN_SECONDS)
+    await wait_for(dm, ended, timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
-    results = stack.models.executor_results[marker]
-    stopped = [i for i, result in enumerate(results) if "going in circles" in result]
-    assert stopped, results
-    assert all("going in circles" in result for result in results[stopped[0] :])
+    assert len(dm.matching(ended)) == 1, [d.said for d in dm.deliveries]
+    assert not dm.matching(re.escape(circling))
+    assert len(dm.matching("recap of the run")) == 1
+    assert await load_record(reply.conversation_id) is None
+    # The run stop ended it before the model's next turn: the rest of the script never ran.
+    ran = stack.models.calls_for(marker, "executor")
+    assert ran < len(back_and_forth) + 3, ran
 
 
 async def test_a_password_refused_in_place_is_not_typed_again(stack: BrowserStack) -> None:
