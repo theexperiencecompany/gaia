@@ -15,9 +15,10 @@ from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 import dataclasses
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 import time
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
@@ -35,18 +36,19 @@ from app.agents.core.background import (
     running_registry,
 )
 from app.agents.core.background.confirmation_gate import spend_confirmation
+from app.agents.core.background.executor_channel import as_interjection
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     build_lock_value,
     build_run_item,
 )
+from app.agents.core.background.run_stop import request_stop
 from app.agents.core.background.session import (
     ExecutorRun,
     RunIdentity,
     RunKind,
     create_session,
     get_session,
-    mark_executor_failed,
     teardown_session,
 )
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview
@@ -54,8 +56,9 @@ from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, 
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag, OutcomeState
-from app.constants.cache import EXECUTOR_BUSY_PREFIX
+from app.constants.cache import EXECUTOR_ALIVE_TTL, EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
+    CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
     INBOX_ENTRY_ID,
@@ -65,7 +68,7 @@ from app.constants.general import FINISH_TASK_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
 from app.models.chat_models import SourceCategory
-from app.models.conversation_log_models import WorkOutcome
+from app.models.conversation_log_models import StopBy, WorkOutcome
 from app.models.executor_activity_models import ExecutorActivity
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -234,6 +237,16 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         run, ctx = carry.await_args_list[0].args
         assert (run.task_id, ctx is not None) == ("task-1", True)
         assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
+
+    async def test_a_decision_the_run_already_read_leaves_nothing_waiting(
+        self, boundaries: _Boundaries
+    ) -> None:
+        entry = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")
+        boundaries.pending = [entry]
+
+        await self._finalize(boundaries, [as_interjection(entry), *_delegation(outcome="ask")])
+
+        assert boundaries.logged.await_args.args[1].decision_waits is False
 
     @pytest.mark.parametrize(
         "pending",
@@ -1034,15 +1047,21 @@ class TestARunHandsFinalizeWhatItProduced:
 
 
 @pytest.mark.parametrize(
-    ("cut", "said"),
+    ("cut", "stopped_by", "said"),
     [
-        ("stopped", "WORK_STOPPED_REPORT"),
-        (None, "WORK_STOPPED_REPORT"),
-        ("interrupted", "WORK_INTERRUPTED_REPORT"),
+        ("stopped", StopBy.USER, "WORK_STOPPED_REPORT"),
+        (None, StopBy.USER, "WORK_STOPPED_REPORT"),
+        ("stopped", StopBy.GAIA, "WORK_STOPPED_BY_GAIA_REPORT"),
+        ("stopped", None, "WORK_STOPPED_BY_GAIA_REPORT"),
+        ("interrupted", StopBy.USER, "WORK_INTERRUPTED_REPORT"),
     ],
 )
-async def test_a_stopped_run_reports_who_stopped_it(cut: str | None, said: str) -> None:
-    """Regression (live test): a user Stop reported "The executor_agent run ended without reporting a result"."""
+async def test_a_stopped_run_reports_who_stopped_it(
+    fake_redis: Any, cut: str | None, stopped_by: StopBy | None, said: str
+) -> None:
+    """Regression: a stop comms issued itself told the user "You stopped this before it finished"."""
+    run = _run(RunKind.LIVE)
+    await request_stop(run.stream_id, stopped_by)
     stopped = er.TerminalOutcome(
         result_text="The executor_agent run ended without reporting a result, so nothing confirms any of it happened.",
         result_type="final",
@@ -1052,9 +1071,7 @@ async def test_a_stopped_run_reports_who_stopped_it(cut: str | None, said: str) 
         patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
         patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
     ):
-        await er._log_work_finished(
-            _run(RunKind.LIVE), stopped, cut=er.RunCut(cut) if cut else None
-        )
+        await er._log_work_finished(run, stopped, cut=er.RunCut(cut) if cut else None)
     report = record.await_args.args[4]
     assert record.await_args.args[3] is WorkOutcome.CANCELLED
     assert report.text == getattr(conversation_constants, said)
@@ -1130,7 +1147,7 @@ class TestARunsEndIsLoggedAsItEnded:
     @staticmethod
     async def _log(
         run: ExecutorRun,
-        outcome: er.TerminalOutcome | None,
+        outcome: er.TerminalOutcome,
         *,
         cut: str | None = None,
         published: FoldedCards | None = None,
@@ -1230,11 +1247,6 @@ class TestARunsEndIsLoggedAsItEnded:
         logged.record.assert_not_awaited()
         logged.cards.assert_not_awaited()
 
-    async def test_an_abandoned_run_logs_nothing(self) -> None:
-        logged = await self._log(_run(RunKind.LIVE), None)
-
-        logged.record.assert_not_awaited()
-
 
 class TestTheRunsStreamWriter:
     def test_a_step_dispatched_run_also_publishes_its_cards(self) -> None:
@@ -1271,14 +1283,6 @@ class TestFinalizeHandsOnHowTheRunEnded:
 
 
 class TestFinalizeOnlyReviewsAFinalAnswer:
-    async def test_a_run_its_waiter_gave_up_on_hands_on_no_outcome(self, boundaries) -> None:
-        create_session("s1", RunKind.LIVE)
-        mark_executor_failed("s1", "the waiter gave up")
-
-        await er._finalize_executor_run(_run(RunKind.LIVE), "late", "final")
-
-        assert boundaries.logged.await_args.args[1] is None
-
     async def test_a_failed_run_is_not_reviewed(self, boundaries) -> None:
         with patch.object(er, "_review_outcome", new_callable=AsyncMock) as review:
             await er._finalize_executor_run(_run(RunKind.LIVE), "boom", "error", _executor_ctx())
@@ -1379,7 +1383,7 @@ class TestARunPausedAtItsTimeSlot:
         assert boundaries.logged.await_args.kwargs["cut"] is er.RunCut.PAUSED
 
     async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(self) -> None:
-        run = _run(RunKind.LIVE)
+        run = replace(_run(RunKind.LIVE), workflow_execution_id="exec-9")
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
             patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
@@ -1390,6 +1394,7 @@ class TestARunPausedAtItsTimeSlot:
         conversation_id, item = queued.await_args.args
         assert conversation_id == run.conversation_id
         assert (item["task"], item["task_id"], item["resumes"]) == ("the task", run.task_id, True)
+        assert item["workflow_execution_id"] == "exec-9"
 
     async def test_a_todo_run_is_left_to_the_job_that_owns_it(self) -> None:
         run = replace(_run(RunKind.LIVE), owner_continues=True)
@@ -1400,3 +1405,32 @@ class TestARunPausedAtItsTimeSlot:
             await er.run_executor_background(run=run, task="the task", configurable={})
 
         queued.assert_not_awaited()
+
+
+class TestAContinuationIsQueued:
+    """A paused run's work is held alive until the job that continues it is due."""
+
+    @pytest.mark.parametrize(("attempt", "delay"), [(0, 0), (2, 180)])
+    async def test_its_work_lives_until_the_job_is_due(self, attempt: int, delay: int) -> None:
+        item = {"task": "t", "task_id": "task-1", "resumes": True}
+        pool = MagicMock()
+        with (
+            patch.object(er, "hold_run_alive", new_callable=AsyncMock) as alive,
+            patch(f"{er.__name__}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+            patch.object(er, "enqueue_worker_job", new_callable=AsyncMock) as enqueue,
+            patch.object(er, "datetime") as clock,
+        ):
+            clock.now.return_value = datetime(2026, 12, 4, tzinfo=UTC)
+            await er.queue_continuation("conv-1", cast(Any, item), attempt)
+
+        alive.assert_awaited_once_with(
+            "conv-1", build_lock_value(None, "task-1"), ttl_seconds=delay + EXECUTOR_ALIVE_TTL
+        )
+        enqueue.assert_awaited_once_with(
+            pool,
+            CONTINUE_EXECUTOR_RUN_TASK,
+            "conv-1",
+            item,
+            attempt,
+            _defer_until=datetime(2026, 12, 4, tzinfo=UTC) + timedelta(seconds=delay),
+        )

@@ -369,6 +369,29 @@ class TestPrepareRunFromItem:
         assert await get_lock_state(CONVERSATION, run.stream_id, run.task_id) is LockState.OURS
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
 
+    @pytest.mark.parametrize("resumes", [True, False])
+    async def test_a_continuation_is_rebuilt_as_one_and_a_queued_run_never_is(
+        self, redis, stream_side, resumes: bool
+    ) -> None:
+        item = _item(identity=_identity(resumes=resumes))
+        assert item["resumes"] is resumes
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is resumes
+
+    async def test_an_item_stored_before_continuations_is_never_one(
+        self, redis, stream_side
+    ) -> None:
+        item = _item()
+        del item["resumes"]
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is False
+
     async def test_a_rebuilt_run_is_the_same_analytics_fact_as_the_one_stored(
         self, redis, stream_side
     ) -> None:

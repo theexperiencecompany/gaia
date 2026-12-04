@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 import json
+import re
 import time
 from types import SimpleNamespace
 from typing import Any, cast
@@ -29,6 +30,7 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
+    ToolCall,
     ToolMessage,
     get_buffer_string,
 )
@@ -47,12 +49,14 @@ from app.agents.context.slots import (
     SUMMARY_SOURCE,
     is_conversation_summary,
 )
+from app.agents.core.outcome_review import WorkRecord
 from app.agents.llm import client as client_module
 from app.agents.middleware import summarization as summarization_module
 from app.agents.middleware.summarization import (
     CONVERSATION_SUMMARY_PROMPT,
     WorkspaceArchivingSummarizationMiddleware,
 )
+from app.agents.tools.todo_tools import Todo, format_work_list
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
@@ -306,8 +310,10 @@ async def test_archive_writes_the_history_and_returns_the_sandbox_path(
 
     assert captured["user_id"] == "u1"
     assert captured["conversation_id"] == "c1"
-    assert captured["relative_path"].startswith("archives/pre_summary_")
-    assert captured["relative_path"].endswith(".json")
+    # Timestamped to the second plus a fold id, so two folds in one second keep both archives.
+    assert re.fullmatch(
+        r"archives/pre_summary_\d{8}_\d{6}_[0-9a-f]{8}\.json", captured["relative_path"]
+    )
     assert path == f"/workspace/sessions/c1/{captured['relative_path']}"
     assert [entry["content"] for entry in json.loads(captured["content"])] == ["m0", "m1", "m2"]
 
@@ -1452,3 +1458,38 @@ async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends
     summary, *removals = result["messages"]
     assert summary.id == "call1"
     assert "task" not in {r.id for r in removals}
+
+
+async def test_a_fold_keeps_the_work_it_folds_away_and_restates_the_work_list() -> None:
+    """The run's results and plan must outlive the turns a fold removes."""
+    mw = _RecordingMiddleware(
+        parent_result=_summary_result(),
+        model=_model(),
+        trigger=("messages", 4),
+        keep=("messages", 2),
+        token_counter=_one_token_per_message,
+        archive=None,
+    )
+    call: ToolCall = {"name": "fetch_thread", "args": {"id": "t1"}, "id": "c1", "type": "tool_call"}
+    todos = [Todo(id="x1", content="reply to Ana", status="pending", created_at="")]
+    state = {
+        "messages": [
+            HumanMessage(content="triage my inbox", id="request"),
+            AIMessage(content="", tool_calls=[call], id="a1"),
+            ToolMessage(
+                content="thread t1: Ana asks", tool_call_id="c1", name="fetch_thread", id="r1"
+            ),
+            *(AIMessage(content=f"note {i}", id=f"n{i}") for i in range(6)),
+        ],
+        "todos": todos,
+    }
+    with _graph_config(user_id="u1", thread_id="c1"):
+        update = await mw.abefore_model(cast("AgentState[object]", state), _runtime())
+
+    assert update is not None
+    assert update["work_log"] == [
+        WorkRecord(request_id="request", call=call, result="thread t1: Ana asks")
+    ]
+    summary = update["messages"][0]
+    assert isinstance(summary, HumanMessage)
+    assert str(summary.content).endswith(f"\n\n{format_work_list(todos)}")

@@ -462,7 +462,8 @@ async def search_todos(
                 "count": len(results),
                 "todos": [todo.model_dump(mode="json") for todo in results],
             }
-            for query, results in zip(queries, found, strict=True)
+            # Equivalent under mutation: gather returns one result per query, so strict never trips.
+            for query, results in zip(queries, found, strict=True)  # pragma: no mutate
         ]
         unique = list({todo.id: todo for results in found for todo in results}.values())
 

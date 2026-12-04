@@ -40,6 +40,7 @@ import time_machine
 
 from app.agents.core.background.todo_run import (
     ExecutorBusyError,
+    PausedTodoRun,
     TodoRunCancelledError,
     TodoRunRequest,
 )
@@ -68,6 +69,7 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
 from app.constants.agents import TODO_REARM_TAG, TODO_WAKES_AGAIN_TAG
+from app.constants.conversation import WORK_NOT_CONTINUED_REPORT
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
@@ -83,6 +85,7 @@ from app.constants.todos import (
     OPEN_STATE_REPAIR_CHECK,
     REFERENCED_TODOS_PROMPT_LIMIT,
     RETRY_BACKOFF,
+    RUN_LOCK_KEY,
     STANDING_RULES_MAX_CHARS,
     SUB_TODO_STATE_EXCERPT_CHARS,
     SUB_TODOS_PROMPT_LIMIT,
@@ -103,7 +106,13 @@ from app.constants.waits import WAIT_MET_TRIGGER
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.models.brief_settings_models import BriefingSchedule
-from app.models.conversation_log_models import ApprovalDecided, TodoReportForm
+from app.models.conversation_log_models import (
+    ApprovalDecided,
+    LoggedEntry,
+    TodoReportForm,
+    TodoWoke,
+    WorkOutcome,
+)
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
@@ -135,6 +144,7 @@ from app.models.trigger_subscription_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
+from app.services.conversation.work_log import WorkReport
 from app.services.hil.jev_client import decisions_url
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -159,6 +169,7 @@ from app.workers.tasks.tracked_todo_tasks import (
     _execute_todo_with_retry,
     _mark_todo_failed,
     _schedule_retry,
+    continue_tracked_todo,
     execute_tracked_todo,
     resume_tracked_todo,
     safety_net_check_orphaned_todos,
@@ -182,6 +193,7 @@ from tests.helpers import (
     users_get,
 )
 from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
 # Analytics attributes a todo run to its owner, so the owner is a real user id.
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cf"
@@ -5356,3 +5368,102 @@ class TestCollectRunContext:
             await collect_run_context(doc, Timezone.utc())
 
         mock_log.warning.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# continue_tracked_todo
+# ---------------------------------------------------------------------------
+
+
+def _paused_run() -> PausedTodoRun:
+    run = typed_todo_run()
+    return PausedTodoRun(
+        todo_id=run.todo_id,
+        user_id="user-7",
+        todo_run=run,
+        task="Run the morning brief",
+        conversation_id="conv-todo",
+        task_id="task-paused",
+        woke=LoggedEntry(
+            seq=4, at=datetime(2026, 12, 4, tzinfo=UTC), entry=TodoWoke(id="todo:w", run=run)
+        ),
+    )
+
+
+class TestContinueTrackedTodo:
+    """A run past its time slot continues on its own thread and work, under the todo's lock."""
+
+    @staticmethod
+    @contextmanager
+    def _patched(
+        pool: MagicMock, agent: AsyncMock, *, doc: TodoDocument | None = None
+    ) -> Iterator[MagicMock]:
+        user = AuthenticatedUser(user_id="user-7")
+        repo = MagicMock()
+        repo.get_by_id = AsyncMock(return_value=doc)
+        with (
+            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+            patch(f"{MODULE}.todo_repository", repo),
+            patch(f"{MODULE}._load_user_with_tz", AsyncMock(return_value=(user, MagicMock()))),
+            patch(f"{MODULE}.run_todo_on_executor", agent),
+            patch(f"{MODULE}.reschedule_todo_trigger_drain", AsyncMock()),
+            patch(f"{MODULE}.hand_paused_run_to_job", AsyncMock()) as handed,
+        ):
+            yield handed
+
+    async def test_it_resumes_the_paused_run_and_frees_the_todos_lock(self) -> None:
+        pool, agent, paused = _pool(), AsyncMock(), _paused_run()
+        with self._patched(pool, agent, doc=_doc(user_id="user-7")):
+            result = await continue_tracked_todo({}, paused)
+
+        assert result == f"continued:{_paused_run().todo_id}"
+        (request,) = agent.await_args.args
+        assert request.continues == paused
+        assert (request.conversation_id, request.task, request.fresh_thread) == (
+            "conv-todo",
+            "Run the morning brief",
+            False,
+        )
+        assert request.user.user_id == "user-7"
+        assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
+        pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
+
+    async def test_a_todo_gone_since_drops_its_continuation(self) -> None:
+        agent = AsyncMock()
+        with self._patched(_pool(), agent, doc=None):
+            assert (
+                await continue_tracked_todo({}, _paused_run())
+                == f"not_found:{_paused_run().todo_id}"
+            )
+        agent.assert_not_awaited()
+
+    @pytest.mark.parametrize("held", ["lock held", "executor busy"])
+    async def test_a_held_todo_or_chat_defers_the_continuation(self, held: str) -> None:
+        pool = _pool()
+        agent = AsyncMock(side_effect=ExecutorBusyError("busy"))
+        if held == "lock held":
+            pool.set = AsyncMock(return_value=None)
+        with self._patched(pool, agent, doc=_doc(user_id="user-7")) as handed:
+            result = await continue_tracked_todo({}, _paused_run(), 1)
+
+        assert result == f"continuation_deferred:{_paused_run().todo_id} ({held})"
+        handed.assert_awaited_once_with(_paused_run(), attempt=2, after=LOCK_DEFER_BACKOFF[1])
+
+    async def test_one_deferred_past_the_last_step_ends_its_work_failed(self) -> None:
+        pool = _pool()
+        pool.set = AsyncMock(return_value=None)
+        with (
+            self._patched(pool, AsyncMock(), doc=_doc(user_id="user-7")) as handed,
+            patch(f"{MODULE}.record_work_finished", AsyncMock()) as finished,
+        ):
+            result = await continue_tracked_todo({}, _paused_run(), len(LOCK_DEFER_BACKOFF))
+
+        assert result == f"continuation_dropped:{_paused_run().todo_id} (lock held)"
+        handed.assert_not_awaited()
+        finished.assert_awaited_once_with(
+            "conv-todo",
+            "user-7",
+            "task-paused",
+            WorkOutcome.FAILED,
+            WorkReport(WORK_NOT_CONTINUED_REPORT),
+        )

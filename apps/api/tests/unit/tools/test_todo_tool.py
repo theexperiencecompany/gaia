@@ -558,7 +558,7 @@ class TestSearchTodos:
         mock_writer_factory.return_value = _writer_mock()
         by_query = {
             "rent": [_make_todo_response(title="Pay rent")],
-            "passport": [_make_todo_response(title="Renew passport")],
+            "passport": [_make_todo_response(id="todo-2", title="Renew passport")],
             "gym": [],
         }
         mock_service.side_effect = lambda query, user_id: by_query[query]
@@ -574,7 +574,14 @@ class TestSearchTodos:
         assert [group["query"] for group in result["results"]] == ["rent", "passport", "gym"]
         assert [group["count"] for group in result["results"]] == [1, 1, 0]
         assert result["results"][1]["todos"][0]["title"] == "Renew passport"
-        assert mock_service.await_count == 3
+        assert result["count"] == 2
+        assert [c.args for c in mock_service.await_args_list] == [
+            ("rent", FAKE_USER_ID),
+            ("passport", FAKE_USER_ID),
+            ("gym", FAKE_USER_ID),
+        ]
+        card = mock_writer_factory.return_value.call_args.args[0]["todo_data"]
+        assert card["message"] == "Found 2 tasks across 3 searches"
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)
@@ -593,8 +600,32 @@ class TestSearchTodos:
             queries=["nonexistent"],
         )
 
-        assert result["error"] is None
-        assert result["results"] == [{"query": "nonexistent", "count": 0, "todos": []}]
+        assert result == {
+            "results": [{"query": "nonexistent", "count": 0, "todos": []}],
+            "count": 0,
+            "error": None,
+        }
+        card = mock_writer_factory.return_value.call_args.args[0]["todo_data"]
+        assert card["message"] == "Found 0 tasks across 1 search"
+
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)
+    async def test_a_failed_search_returns_its_error_and_no_results(
+        self,
+        mock_service: AsyncMock,
+        mock_writer_factory: MagicMock,
+    ) -> None:
+        mock_writer_factory.return_value = _writer_mock()
+        mock_service.side_effect = Exception("DB down")
+
+        from app.agents.tools.todo_tool import search_todos
+
+        result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            config=_make_config(),
+            queries=["rent"],
+        )
+
+        assert result == {"error": "Error searching todos: DB down", "results": []}
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)

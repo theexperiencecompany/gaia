@@ -9,7 +9,6 @@ guard for multi-worker deployments.
 """
 
 import asyncio
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -248,8 +247,6 @@ def create_session(stream_id: str, kind: RunKind) -> StreamSession:
     """
     session = StreamSession(stream_id=stream_id, kind=kind)
     _sessions[stream_id] = session
-    if stream_id in _abandoned:
-        _abandoned.remove(stream_id)
     return session
 
 
@@ -264,12 +261,6 @@ def teardown_session(stream_id: str) -> None:
 
 
 # ── Executor lifecycle helpers ───────────────────────────────────────
-
-#: Streams whose todo run gave up on the executor and stopped it, oldest first.
-#: Bounded because nothing else forgets a stream id; a finalize for one of these
-#: skips delivery, since the worker retries the todo and a late answer would double it.
-_ABANDONED_REMEMBERED = 1024
-_abandoned: deque[str] = deque(maxlen=_ABANDONED_REMEMBERED)
 
 
 def mark_executor_spawned(stream_id: str) -> None:
@@ -290,20 +281,6 @@ def signal_executor_done(
         session.done_event.set()
 
 
-def mark_executor_failed(stream_id: str, reason: str) -> None:
-    """Record that the executor failed without finishing (a todo run gave up and stopped it).
-
-    The stream is also marked abandoned, outside the session: the waiter tears
-    the session down right after, and the executor's own finalize, whenever it
-    comes, has to find out that nobody is listening any more.
-    """
-    session = _sessions.get(stream_id)
-    if session is not None:
-        session.executor_failed = True
-        session.executor_failure = reason
-    _abandoned.append(stream_id)
-
-
 def mark_executor_paused(stream_id: str) -> None:
     """Record that the run's owner is cutting it at the end of its time slot, to continue it."""
     session = _sessions.get(stream_id)
@@ -315,11 +292,6 @@ def executor_paused(stream_id: str) -> bool:
     """Whether the run on this stream was cut at the end of its time slot."""
     session = _sessions.get(stream_id)
     return bool(session and session.paused)
-
-
-def executor_abandoned(stream_id: str) -> bool:
-    """Whether the run that waited on this executor gave up on it."""
-    return stream_id in _abandoned
 
 
 def executor_failed(stream_id: str) -> bool:

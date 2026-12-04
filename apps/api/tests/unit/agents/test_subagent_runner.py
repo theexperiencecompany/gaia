@@ -1,6 +1,8 @@
 """Unit tests for subagent_runner.py."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager
+import time
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -22,6 +24,7 @@ from app.agents.core.background.session import RunKind, StreamSession, create_se
 from app.agents.core.background.session_writer import make_session_writer
 from app.agents.core.background.subagent_channel import SubagentCancel
 from app.agents.core.graph_manager import GraphUnavailableError
+from app.agents.core.run_progress import StallSignal
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
@@ -34,6 +37,7 @@ from app.agents.core.subagents.subagent_runner import (
     build_initial_messages,
     execute_subagent_stream,
     prepare_executor_execution,
+    resume_subagent,
 )
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
@@ -50,6 +54,7 @@ from app.constants.llm import (
     DEV_MODEL_OPTIONS,
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_SIGNAL_KWARG,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
@@ -2306,3 +2311,153 @@ def test_each_stamped_result_of_the_run_itself_counts_once() -> None:
         _process_messages_payload(run, (message, {}))
 
     assert run.progress == 2
+
+
+@pytest.fixture
+def _no_tool_cards() -> Iterator[None]:
+    """Announce no tool cards: these runs are about turns and segments, not what the UI shows."""
+    with patch(
+        "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+        AsyncMock(return_value=[]),
+    ):
+        yield
+
+
+def _turn(*names: str) -> _StreamEvent:
+    """One agent-node update whose model turn called names, with its token count."""
+    message = AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": {}, "id": f"{name}-c"} for name in names],
+        usage_metadata={"input_tokens": 100, "output_tokens": 1, "total_tokens": 101},
+    )
+    return ("updates", {"agent": {"messages": [message]}})
+
+
+def _signalled(signal: StallSignal) -> _StreamEvent:
+    message = ToolMessage(
+        content="r",
+        tool_call_id="c",
+        name="look",
+        additional_kwargs={LOOP_GUARD_SIGNAL_KWARG: signal.value},
+    )
+    return ("messages", (message, {"agent_thread_id": "t1"}))
+
+
+async def _stalled_event(graph: _SegmentedGraph) -> dict[str, Any]:
+    with patch("app.agents.core.subagents.subagent_runner.log") as log:
+        await execute_subagent_stream(_make_ctx(subagent_graph=graph), subagent_id="sub-1")
+    (stalled,) = [
+        c.kwargs["run_stalled"] for c in log.set.call_args_list if "run_stalled" in c.kwargs
+    ]
+    return stalled
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAStalledRunsTelemetry:
+    """What a stalled run was stuck on goes on its wide event, never into its result."""
+
+    async def test_the_loop_guards_latest_signal_names_the_stall(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _signalled(StallSignal.SAME_RESULT)], True),
+            ([_turn("look"), _signalled(StallSignal.IDENTICAL_FAILURE)], True),
+            ([_reply("report")], False),
+        )
+        graph.aget_state = AsyncMock(
+            return_value=MagicMock(
+                values={
+                    "todos": [
+                        {"id": "a", "content": "x", "status": "pending", "created_at": ""},
+                        {"id": "b", "content": "y", "status": "completed", "created_at": ""},
+                    ]
+                }
+            )
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert stalled == {
+            "signal": StallSignal.IDENTICAL_FAILURE.value,
+            "segments": 2,
+            "input_tokens": 200,
+            "open_items": 1,
+        }
+
+    async def test_with_no_signal_a_stall_is_no_new_state(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("report")], False),
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert (stalled["signal"], stalled["open_items"]) == (StallSignal.NO_NEW_STATE.value, 0)
+
+    async def test_progress_clears_an_old_segments_signal(self) -> None:
+        graph = _SegmentedGraph(
+            ([_signalled(StallSignal.SAME_RESULT)], True),
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("report")], False),
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert stalled["signal"] == StallSignal.NO_NEW_STATE.value
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAStuckSegment:
+    async def test_a_turn_repeated_three_times_ends_its_segment_early(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("look"), _turn("look"), _turn("never-reached")], False),
+            ([_turn("look"), _turn("look"), _turn("look")], False),
+            ([_reply("report")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert outcome.stalled is True
+        assert len(graph.calls) == 3
+        assert graph.calls[1][0] is None
+
+    async def test_a_cycle_is_looked_for_within_one_segment(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("look"), _tool_result(progress=True)], True),
+            ([_turn("look"), _reply("done")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert (outcome.text, outcome.stalled) == ("done", False)
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestARunsTimeSlot:
+    async def test_a_run_past_its_slot_pauses_after_the_step_under_way(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _turn("never-reached")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert (outcome.paused, outcome.stalled, outcome.text) == (True, False, "")
+
+    async def test_a_run_inside_its_slot_runs_on(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _reply("done")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=time.monotonic() + 3600)
+
+        assert (outcome.paused, outcome.stalled, len(graph.calls)) == (False, False, 1)
+
+
+def test_a_resumed_run_continues_its_checkpoint_with_no_new_input() -> None:
+    ctx = _make_ctx(subagent_graph=MagicMock())
+
+    resumed = resume_subagent(ctx)
+
+    assert resumed.initial_state is None
+    assert (resumed.config, resumed.subagent_graph) == (ctx.config, ctx.subagent_graph)
+    assert ctx.initial_state is not None

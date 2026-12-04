@@ -5,6 +5,7 @@ These are the proxy's two load-bearing behaviors.
 
 import asyncio
 from collections.abc import Container, Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated
@@ -12,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
+from langgraph.errors import GraphInterrupt
 from langgraph.prebuilt import InjectedState
 from prometheus_client import REGISTRY
 from pydantic import BaseModel, Field, field_validator
@@ -23,6 +25,7 @@ from app.agents.tools.execute.dispatch import (
     dispatch_config_for,
     dispatch_tool,
 )
+from app.agents.tools.execute.effect_claims import StoredEffect
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
@@ -1084,20 +1087,27 @@ _GRAPH_CALL: RunnableConfig = {
 
 
 async def _send_in_graph(
-    tool: MagicMock, config: RunnableConfig = _GRAPH_CALL
+    tool: MagicMock,
+    config: RunnableConfig = _GRAPH_CALL,
+    *,
+    account: str | None = None,
+    capture_patched: bool = True,
 ) -> ToolExecutionResult:
-    with (
-        patch(
-            f"{MODULE}.resolve_tool",
-            new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
-        ),
-        patch(f"{MODULE}.capture"),
-    ):
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+            )
+        )
+        if capture_patched:
+            stack.enter_context(patch(f"{MODULE}.capture"))
         return await dispatch_tool(
             user_id=USER_ID,
             tool_name="GMAIL_SEND_EMAIL",
             data={"recipient": "a@b.c", "subject": "hi"},
             config=config,
+            account=account,
         )
 
 
@@ -1146,3 +1156,110 @@ class TestASideEffectRunsOncePerCall:
         await _send_in_graph(tool, CONFIG)
 
         assert tool.ainvoke.await_count == 2
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestAClaimsEdges:
+    """What a claimed call hands back, and when a call is never claimed or its claim given back."""
+
+    async def test_a_replay_names_the_account_the_first_run_acted_as(
+        self, account_record: AsyncMock
+    ) -> None:
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        tool = _tool()
+
+        first = await _send_in_graph(tool, account="Personal")
+        replayed = await _send_in_graph(tool, account="Personal")
+
+        assert tool.ainvoke.await_count == 1
+        assert first.account == "Personal"
+        assert replayed.account == "Personal"
+
+    async def test_a_call_cut_off_mid_flight_says_how_to_check_it_and_is_counted_failed(
+        self,
+    ) -> None:
+        tool = _tool()
+        tool.ainvoke = AsyncMock(side_effect=asyncio.CancelledError)
+        with pytest.raises(asyncio.CancelledError):
+            await _send_in_graph(tool)
+
+        with patch(f"{MODULE}.capture") as capture:
+            replayed = await _send_in_graph(tool, capture_patched=False)
+
+        assert replayed.error is not None
+        assert replayed.resolved_name == "GMAIL_SEND_EMAIL"
+        assert replayed.error.hint == (
+            "It may or may not have taken effect. Check its effect with a read before "
+            "running it again: an identical retry can duplicate it."
+        )
+        capture.assert_called_once_with(
+            UserId(USER_ID),
+            ToolExecuteFailed(tool_name="GMAIL_SEND_EMAIL", reason="interrupted"),
+        )
+
+    async def test_a_call_paused_for_approval_gives_its_claim_back(self) -> None:
+        tool = _tool()
+        tool.ainvoke = AsyncMock(side_effect=GraphInterrupt(()))
+        with pytest.raises(GraphInterrupt):
+            await _send_in_graph(tool)
+        tool.ainvoke = AsyncMock(return_value={"status": "sent"})
+
+        resumed = await _send_in_graph(tool)
+
+        tool.ainvoke.assert_awaited_once()
+        assert resumed.output == {"status": "sent"}
+
+    async def test_an_account_that_cannot_act_gives_its_claim_back(
+        self, account_record: AsyncMock
+    ) -> None:
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        tool = _tool()
+
+        refused = await _send_in_graph(tool, account="Nobody")
+        retried = await _send_in_graph(tool, account="Personal")
+
+        assert refused.ok is False
+        tool.ainvoke.assert_awaited_once()
+        assert retried.ok is True
+
+    @pytest.mark.parametrize(
+        "configurable",
+        [
+            pytest.param({"user_id": USER_ID, "thread_id": "spawn_t1"}, id="no-call-id"),
+            pytest.param({"user_id": USER_ID, "execute_call_id": "call-7"}, id="no-thread"),
+        ],
+    )
+    async def test_a_call_missing_its_thread_or_call_id_is_never_claimed(
+        self, configurable: dict[str, str]
+    ) -> None:
+        tool = _tool()
+        config: RunnableConfig = {"configurable": configurable}
+
+        await _send_in_graph(tool, config)
+        await _send_in_graph(tool, config)
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_the_same_call_id_on_another_thread_acts_again(self) -> None:
+        tool = _tool()
+        other: RunnableConfig = {
+            "configurable": {**_GRAPH_CALL["configurable"], "thread_id": "spawn_t2"}
+        }
+
+        await _send_in_graph(tool)
+        await _send_in_graph(tool, other)
+
+        assert tool.ainvoke.await_count == 2
+
+
+class _Opaque:
+    def __str__(self) -> str:
+        return "opaque"
+
+
+def test_a_stored_effect_keeps_its_account_and_writes_an_opaque_output_as_text() -> None:
+    effect = StoredEffect.of("GMAIL_SEND_EMAIL", {"sent": _Opaque()}, "Personal")
+
+    assert effect == StoredEffect(
+        resolved_name="GMAIL_SEND_EMAIL", output={"sent": "opaque"}, account="Personal"
+    )

@@ -170,6 +170,8 @@ OWED_REACTION_MAX_AGE = timedelta(hours=24)
 SWEEP_SECONDS = frozenset({0, 15, 30, 45})
 #: What a user's Stop leaves as the work's report, in the user's words, not the runner's.
 WORK_STOPPED_REPORT = "You stopped this before it finished."
+#: What GAIA stopping work leaves as its report: the user did not stop it, so it never says they did.
+WORK_STOPPED_BY_GAIA_REPORT = "This was stopped before it finished."
 #: What work cut off mid-run by its process shutting down (a deploy, a restart) leaves as its report.
 WORK_INTERRUPTED_REPORT = "This was interrupted when the server restarted."
 #: What work paused at the end of its time slot leaves when no job could ever continue it.

@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -1423,11 +1424,10 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
 
     await _record_success(
         workflow,
+        workflow_id,
         trigger_type,
         execution_id,
-        conversation_id=conversation_id,
-        trace=trace,
-        summary=_with_quiet_hours(summary, fire.quiet_hours),
+        _RunClosed(conversation_id, trace, _with_quiet_hours(summary, fire.quiet_hours)),
     )
 
     # Arm the next occurrence (scheduled recurring workflows only). A re-arm
@@ -1441,17 +1441,19 @@ def _with_quiet_hours(summary: str, quiet_hours: QuietHoursBypass | QuietHoursHo
     return summary if quiet_hours is None else f"{quiet_hours.summary}. {summary}"
 
 
+class _RunClosed(NamedTuple):
+    """What a finished fire closes its execution with: its conversation, record and summary."""
+
+    conversation_id: str | None
+    trace: list[RecordedCall]
+    summary: str
+
+
 async def _record_success(
-    workflow: Workflow,
-    trigger_type: str,
-    execution_id: str,
-    *,
-    conversation_id: str | None,
-    trace: list[RecordedCall],
-    summary: str,
+    workflow: Workflow, workflow_id: str, trigger_type: str, execution_id: str, closed: _RunClosed
 ) -> None:
     """Close the execution as a success: its count, its record, its fresh playbook, its event."""
-    workflow_id = workflow.id
+    conversation_id, trace, summary = closed
     await WorkflowService.increment_execution_count(
         workflow_id, workflow.user_id, is_successful=True
     )
@@ -2081,7 +2083,7 @@ async def execute_workflow_as_chat(
                 trigger_type=_derive_trigger_type(_FireStamp.model_validate(context)),
             )
         )
-        raise WorkflowRunContinues(execution_id) from None
+        raise WorkflowRunContinues(f"execution {execution_id} continues in a later job") from None
     return conversation_id, await _finish_chat_fire(
         workflow, execution_id, conversation_id, run, outcome
     )
@@ -2151,7 +2153,12 @@ async def continue_workflow_fire(
             wait.fired,
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
-    except TimeoutError:
+    except TimeoutError as still_running:
+        log.warning(
+            f"{LogTag.WORKER} Continued workflow fire still running; wait handed on",
+            workflow_id=wait.workflow_id,
+            error_type=type(still_running).__name__,
+        )
         await _hand_fire_wait_to_job(wait)
         return f"Workflow {wait.workflow_id} still running; wait handed on"
     try:
@@ -2159,17 +2166,26 @@ async def continue_workflow_fire(
             workflow, wait.execution_id, wait.conversation_id, wait.run, outcome
         )
     except WorkflowTurnFailed as failed:
+        log.warning(
+            f"{LogTag.WORKER} Continued workflow fire failed",
+            workflow_id=wait.workflow_id,
+            error=str(failed),
+            error_type=type(failed).__name__,
+        )
         await _record_execution_failure(
             failed, workflow, wait.workflow_id, wait.execution_id, record=failed
         )
         return f"Workflow {wait.workflow_id} failed after continuing"
     await _record_success(
         workflow,
+        wait.workflow_id,
         wait.trigger_type,
         wait.execution_id,
-        conversation_id=wait.conversation_id,
-        trace=trace,
-        summary=_with_quiet_hours(AGENT_RUN_SUMMARY, wait.run.trigger.quiet_hours),
+        _RunClosed(
+            wait.conversation_id,
+            trace,
+            _with_quiet_hours(AGENT_RUN_SUMMARY, wait.run.trigger.quiet_hours),
+        ),
     )
     return f"Workflow {wait.workflow_id} executed successfully after continuing"
 

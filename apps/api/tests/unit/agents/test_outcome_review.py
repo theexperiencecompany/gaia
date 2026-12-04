@@ -9,7 +9,10 @@ import pytest
 
 from app.agents.core.outcome_review import (
     OutcomeReview,
+    SavedResult,
     WorkRecord,
+    earlier_result,
+    finish_gate,
     record_folded_work,
     review_outcome,
     review_state,
@@ -572,3 +575,57 @@ class TestARunOfATodoThatWakesAgain:
         )
 
         assert review.problem is not None
+
+
+class TestAPlainStopOfABriefedTodo:
+    """The finish gate holds a plain-text stop to the todo's next check, folded work included."""
+
+    REQUEST = HumanMessage(
+        content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}", id="request-1"
+    )
+
+    def _folded(self, name: str, args: dict[str, Any]) -> list[WorkRecord]:
+        steps = _call(name, args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        return record_folded_work([self.REQUEST, *steps], steps, kept=[])
+
+    def test_a_rearm_a_fold_took_away_still_lets_it_stop(self) -> None:
+        folded = self._folded("update_tracked_todo", {"scheduled_at": "3d"})
+        state = State(messages=[self.REQUEST, AIMessage(content="shipped")], work_log=folded)
+
+        assert finish_gate(state) is None
+
+    def test_work_with_no_next_check_is_refused_as_leaving_it_asleep(self) -> None:
+        folded = self._folded("search", {"q": "x"})
+        state = State(messages=[self.REQUEST, AIMessage(content="shipped")], work_log=folded)
+
+        assert finish_gate(state) == LEFT_ASLEEP
+
+
+class TestAnEarlierResult:
+    """What a repeated read is answered from, and whether a fold took it out of the thread."""
+
+    def test_a_result_still_in_the_thread_is_not_a_folded_one(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        other = WorkRecord(request_id="request-1", call=_record_call("other"), result="old")
+        live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
+        state = State(messages=[request, *live], work_log=[other])
+
+        assert earlier_result(state, "read_mail", {"id": "t1"}) == SavedResult(
+            "the thread", folded=False
+        )
+
+    def test_a_result_a_fold_took_away_is_a_folded_one(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "read_mail", "args": {"id": "t1"}, "id": "c0", "type": "tool_call"},
+            result="the thread",
+        )
+        state = State(messages=[request], work_log=[folded])
+
+        assert earlier_result(state, "read_mail", {"id": "t1"}) == SavedResult(
+            "the thread", folded=True
+        )
+        assert earlier_result(state, "read_mail", {"id": "t2"}) is None

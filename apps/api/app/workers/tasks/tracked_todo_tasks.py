@@ -1168,7 +1168,9 @@ async def continue_tracked_todo(
             )
         )
         return f"continued:{paused.todo_id}"
-    except ExecutorBusyError:
+    except ExecutorBusyError as busy:
+        # Another run holds the todo's chat: the continuation waits its turn.
+        log.set_ns("tracked_todo", continuation_deferred_by=type(busy).__name__)
         return await _defer_continuation(paused, attempt, reason="executor busy")
     finally:
         await _release_run_lock(pool, paused.todo_id)

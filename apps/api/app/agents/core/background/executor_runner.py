@@ -42,11 +42,10 @@ from app.agents.core.background.executor_queue import (
     prepare_run_from_item,
     release_lock_if_owned,
 )
-from app.agents.core.background.run_stop import stop_requested
+from app.agents.core.background.run_stop import stop_requested, stopped_by_user
 from app.agents.core.background.session import (
     ExecutorRun,
     RunIdentity,
-    executor_abandoned,
     executor_paused,
     get_session,
     signal_executor_done,
@@ -69,7 +68,11 @@ from app.constants.cache import (
     EXECUTOR_CONTINUE_BACKOFF,
     EXECUTOR_TIME_SLOT_SECONDS,
 )
-from app.constants.conversation import WORK_INTERRUPTED_REPORT, WORK_STOPPED_REPORT
+from app.constants.conversation import (
+    WORK_INTERRUPTED_REPORT,
+    WORK_STOPPED_BY_GAIA_REPORT,
+    WORK_STOPPED_REPORT,
+)
 from app.constants.executor import (
     CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
@@ -137,9 +140,6 @@ class RunCut(StrEnum):
     INTERRUPTED = "interrupted"
     #: GAIA's clock ended its time slot: its work stays open and a fresh job continues its thread.
     PAUSED = "paused"
-
-
-_CUT_REPORTS = {RunCut.STOPPED: WORK_STOPPED_REPORT, RunCut.INTERRUPTED: WORK_INTERRUPTED_REPORT}
 
 
 @traceable(name="executor_background", run_type="chain")
@@ -550,7 +550,7 @@ async def _settle_executor_run(
     finally:
         await _release_executor_lock(run)
 
-    if outcome is not None and outcome.decision_waits:
+    if outcome.decision_waits:
         # Started first, so the log shows this work taken over and only the carry run reports.
         await _carry_pending_into_new_run(run, ctx)
     await _log_work_finished(run, outcome, cut=cut)
@@ -573,8 +573,8 @@ async def _close_executor_run(
     ctx: SubagentExecutionContext | None,
     *,
     cut: RunCut | None,
-) -> tuple[bool, TerminalOutcome | None]:
-    """Snapshot the run's terminal facts and signal its stream done; None when its waiter gave up."""
+) -> tuple[bool, TerminalOutcome]:
+    """Snapshot the run's terminal facts and signal its stream done."""
     finished = result_type == "final" and cut is None
     was_cancelled = bool(run.stream_id) and not finished and await stop_requested(run.stream_id)
 
@@ -590,20 +590,6 @@ async def _close_executor_run(
         reason=result_text if result_type == "error" else None,
     )
 
-    # The waiter gave up on this executor and closed its run as failed. A result
-    # delivered now would answer a turn that is over, and a collection queued
-    # now would start work on it; only the lock release below is still owed.
-    abandoned = executor_abandoned(run.stream_id)
-    if abandoned:
-        log.warning(
-            f"{LogTag.AGENT} Executor finished after its waiter gave up; result not delivered",
-            stream_id=run.stream_id,
-            task_id=run.task_id,
-            result_type=result_type,
-        )
-
-    if abandoned:
-        return was_cancelled, None
     review, decision_waits = (
         await _review_outcome(run.conversation_id, run.task_id, ctx)
         if ctx is not None and result_type == "final"
@@ -682,6 +668,15 @@ async def _review_outcome(
     return review, waits
 
 
+async def _cut_report(run: ExecutorRun, cut: RunCut | None) -> str:
+    """Say why the work ended unfinished; it names the user only when their own Stop did it."""
+    if cut is RunCut.INTERRUPTED:
+        return WORK_INTERRUPTED_REPORT
+    if await stopped_by_user(run.stream_id):
+        return WORK_STOPPED_REPORT
+    return WORK_STOPPED_BY_GAIA_REPORT
+
+
 def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcome:
     """Name how the run ended for the conversation log."""
     if outcome.was_cancelled or cut is not None:
@@ -692,13 +687,13 @@ def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcom
 
 
 async def _log_work_finished(
-    run: ExecutorRun, outcome: TerminalOutcome | None, *, cut: RunCut | None
+    run: ExecutorRun, outcome: TerminalOutcome, *, cut: RunCut | None
 ) -> None:
     """Log the run's end once its busy lock is free; the step narrates it in the task's reply.
 
     A paused run has not ended: its work stays open for the run that continues it.
     """
-    if outcome is None or not run.task_id or cut is RunCut.PAUSED:
+    if not run.task_id or cut is RunCut.PAUSED:
         return
     review = outcome.review
     ended_as = _work_outcome(outcome, cut=cut)
@@ -715,7 +710,7 @@ async def _log_work_finished(
             run.task_id,
             ended_as,
             WorkReport(
-                _CUT_REPORTS[cut or RunCut.STOPPED]
+                await _cut_report(run, cut)
                 if ended_as is WorkOutcome.CANCELLED
                 else outcome.result_text,
                 cards.tool_data,

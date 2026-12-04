@@ -128,6 +128,7 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StepClaim,
+    StopBy,
     StopRequested,
     TodoRun,
     TodoWoke,
@@ -735,7 +736,7 @@ async def test_a_stop_cancels_only_the_work_before_it_and_reports_what_it_cancel
     ):
         stopped = await press_stop(rig.conversation_id, rig.user_id)
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",))]
+    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",), by=StopBy.USER)]
     assert (stopped.work.executor_stopped, stopped.work.executor_task_id) == (True, "t1")
     assert await real_redis.get(lock) == "stream-2:t2"
     assert [work.task_id for work in state.work] == ["t2"]
@@ -2207,7 +2208,7 @@ async def _todo_rig(
     rig_for: RigFactory,
     model: GatedModel,
     todo: TodoDocument,
-    executor: Callable[..., Awaitable[None]],
+    executor: Callable[..., Awaitable[object]],
 ) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()

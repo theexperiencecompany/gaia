@@ -45,7 +45,7 @@ class WorkRecord(TypedDict):
     """A successful work call a fold took out of the thread: the review counts it, a repeat reads it."""
 
     #: The id of the request message the call worked toward.
-    request_id: str
+    request_id: str | None
     call: ToolCall
     #: Its result as the thread held it (a spilled result is its stub and file path).
     result: str
@@ -81,7 +81,7 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
             continue
         call: ToolCall
         for call in message.tool_calls:
-            if (result := results.get(call["id"] or "")) is not None:
+            if call["id"] is not None and (result := results.get(call["id"])) is not None:
                 work.append(_Work(call, result))
     return work
 
@@ -101,7 +101,7 @@ def record_folded_work(
     start = running_turn_start(conversation)
     if start is None:
         return []
-    request_id = conversation[start].id or ""
+    request_id = conversation[start].id
     steps = {m.id for m in conversation[start + 1 :]}
     return [
         *(r for r in kept if r["request_id"] == request_id),
@@ -298,7 +298,7 @@ def _named(todos: Sequence[Todo]) -> str:
 def _state_evidence(state: State) -> tuple[list[AnyMessage], list[WorkRecord], list[Todo]]:
     """Return the running delegation, its folded work records and the run's work list."""
     delegation = current_delegation(state)
-    request_id = (delegation[0].id or "") if delegation else None
+    request_id = delegation[0].id if delegation else None
     records: list[WorkRecord] = list(state.get("work_log") or [])
     return (
         delegation,

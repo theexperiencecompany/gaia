@@ -8,9 +8,10 @@ import asyncio
 from collections.abc import Coroutine, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import pytest
 
@@ -33,6 +34,7 @@ from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
 from app.models.conversation_log_models import (
     ConversationState,
@@ -167,6 +169,9 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
     assert seams.order == ["started", "wake", "run"]
     dispatched = run.await_args.kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
+    assert UUID(dispatched.task_id).version == 4
+    # The todo's job continues a run that ran past its slot, so the runner must not queue its own.
+    assert (dispatched.owner_continues, dispatched.resumes) == (True, False)
     claim.assert_awaited_once_with(
         "run-conv", build_lock_value(dispatched.stream_id, dispatched.task_id)
     )
@@ -689,3 +694,27 @@ class TestTheFinishedRunsFields:
             _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (other,)))
 
         assert str(raised.value) == "its work never finished"
+
+
+async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> None:
+    paused = PausedTodoRun(
+        todo_id=RUN.todo_id,
+        user_id="user-1",
+        todo_run=RUN,
+        task=REQUEST.task,
+        conversation_id="run-conv",
+        task_id="task-1",
+        woke=WOKE,
+    )
+    pool = object()
+    with (
+        patch.object(todo_run, "hold_paused_work", AsyncMock()) as held,
+        patch(f"{todo_run.__name__}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+        patch.object(todo_run, "enqueue_worker_job", AsyncMock()) as enqueue,
+    ):
+        await todo_run.hand_paused_run_to_job(paused, attempt=2, after=timedelta(minutes=3))
+
+    held.assert_awaited_once_with("run-conv", "task-1", timedelta(minutes=3))
+    enqueue.assert_awaited_once_with(
+        pool, CONTINUE_TRACKED_TODO_TASK, paused, 2, _defer_by=timedelta(minutes=3)
+    )

@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from app.agents.core.background.executor_queue import prepare_run_from_item
 from app.agents.core.background.executor_runner import queue_continuation, run_executor_background
+from app.agents.core.background.session import run_user_from_configurable
 from app.constants.cache import EXECUTOR_CONTINUE_BACKOFF
 from app.constants.conversation import WORK_NOT_CONTINUED_REPORT
 from app.constants.log_tags import LogTag
@@ -39,7 +40,7 @@ async def continue_executor_run(
     )
     await record_work_finished(
         conversation_id,
-        str((item.get("configurable") or {}).get("user_id") or ""),
+        run_user_from_configurable(item.get("configurable") or {}).user_id,
         task_id,
         WorkOutcome.FAILED,
         WorkReport(WORK_NOT_CONTINUED_REPORT),
