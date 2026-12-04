@@ -33,6 +33,7 @@ import {
   workItem,
 } from "../../../../../libs/shared/ts/src/conversation/testing";
 import type { ConversationFrame } from "../../../../../libs/shared/ts/src/conversation/types";
+import { captureBotEvents } from "../helpers/capture-bot-event";
 import {
   answer,
   CONVERSATION_LINK,
@@ -1554,5 +1555,34 @@ describe("the follower's typing indicator", () => {
       { op: "typing", state: "start", on: "12" },
       { op: "typing", state: "stop" },
     ]);
+  });
+});
+
+describe("a follow's timings", () => {
+  it("records when the events stream's first frame came and when the first message went out", async () => {
+    const { surface } = recorder();
+    const source: ConversationEventSource = async function* () {
+      yield screenFrame([inbound("u1", 1, "11")]);
+      yield* answer(2, "r1", "Hi there.");
+      yield stateFrame(2, "idle");
+    };
+    const followers = new ConversationFollowers(source, EDITING, NOT_KEPT);
+
+    const [event] = await captureBotEvents("conversation_follow", async () => {
+      followers.follow(
+        { platform: EDITING.platform, platformUserId: "7" },
+        "c1",
+        1,
+        cursorAt(0),
+        surface,
+      );
+      await followers.idle();
+    });
+
+    expect(event.events_first_frame_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms as number).toBeGreaterThanOrEqual(
+      event.events_first_frame_ms as number,
+    );
   });
 });
