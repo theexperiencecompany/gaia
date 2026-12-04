@@ -458,3 +458,12 @@ class TestCuratedPhrases:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", "blocks": blocks})
 
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
+
+
+def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
+    asked = describe(
+        "grant_standing_permission",
+        {"grant": "stop asking about drafts", "integration": "gmail", "scope": "app"},
+    )
+
+    assert asked.question == "OK to stop asking before gmail?"

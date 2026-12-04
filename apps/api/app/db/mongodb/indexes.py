@@ -6,6 +6,7 @@ from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
+from pydantic import BaseModel
 from pymongo.errors import OperationFailure
 
 from app.constants.auth import InstanceRole
@@ -95,16 +96,16 @@ class _DuplicateShapeGroup(TypedDict):
     ids: list[ObjectId]
 
 
-class _McpConfigProjection(TypedDict, total=False):
-    server_url: str | None
+class _McpConfigProjection(BaseModel):
+    server_url: str | None = None
 
 
-class _ServerUrlBackfillDoc(TypedDict):
+class _ServerUrlBackfillDoc(BaseModel):
     """The projection _backfill_custom_server_url_keys reads."""
 
     integration_id: str
-    created_by: NotRequired[str | None]
-    mcp_config: NotRequired[_McpConfigProjection | None]
+    created_by: str | None = None
+    mcp_config: _McpConfigProjection | None = None
 
 
 class _SlugBackfillDoc(TypedDict):
@@ -1548,49 +1549,40 @@ async def _backfill_custom_server_url_keys() -> None:
     integrations_collection = get_async_collection("integrations")
     try:
         total_backfilled = 0
-        while True:
-            cursor = (
-                integrations_collection.find(
-                    {
-                        "source": "custom",
-                        "mcp_config.server_url_normalized": {"$exists": False},
-                    },
-                    {
-                        "integration_id": 1,
-                        "created_by": 1,
-                        "mcp_config.server_url": 1,
-                    },
-                )
-                .sort("created_at", 1)
-                .limit(500)
+        # One pass: a row left keyless (a lost contest, no URL) still matches the
+        # filter, so re-running the query would return it forever.
+        docs = integrations_collection.find(
+            {
+                "source": "custom",
+                "mcp_config.server_url_normalized": {"$exists": False},
+            },
+            {
+                "integration_id": 1,
+                "created_by": 1,
+                "mcp_config.server_url": 1,
+            },
+        ).sort("created_at", 1)
+        async for raw_doc in docs:
+            doc = _ServerUrlBackfillDoc.model_validate(raw_doc)
+            raw = (doc.mcp_config.server_url if doc.mcp_config else None) or ""
+            key = dedup_server_url_key(raw)
+            if not key:
+                continue
+            claimed = await integrations_collection.find_one(
+                {
+                    "source": "custom",
+                    "created_by": doc.created_by,
+                    "mcp_config.server_url_normalized": key,
+                },
+                {"_id": 1},
             )
-            docs: list[_ServerUrlBackfillDoc] = cast(
-                list[_ServerUrlBackfillDoc], await cursor.to_list(length=500)
+            if claimed is not None:
+                continue
+            await integrations_collection.update_one(
+                {"integration_id": doc.integration_id},
+                {"$set": {"mcp_config.server_url_normalized": key}},
             )
-            if not docs:
-                break
-
-            for doc in docs:
-                mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
-                raw = mcp_config.get("server_url") or ""
-                key = dedup_server_url_key(raw)
-                if not key:
-                    continue
-                claimed = await integrations_collection.find_one(
-                    {
-                        "source": "custom",
-                        "created_by": doc.get("created_by"),
-                        "mcp_config.server_url_normalized": key,
-                    },
-                    {"_id": 1},
-                )
-                if claimed is not None:
-                    continue
-                await integrations_collection.update_one(
-                    {"integration_id": doc["integration_id"]},
-                    {"$set": {"mcp_config.server_url_normalized": key}},
-                )
-                total_backfilled += 1
+            total_backfilled += 1
 
         if total_backfilled:
             log.info(
@@ -1943,11 +1935,15 @@ async def create_browser_tasks_indexes() -> None:
     """Create indexes for the browser_tasks collection.
 
     The settings history lists a user's tasks newest-first, so index on
-    (user_id, created_at desc) to serve that query without a scan.
+    (user_id, created_at desc) to serve that query without a scan; an unattended
+    run reads the user's newest handoff on a domain, served by the domain-scoped one.
     """
     browser_tasks_collection = get_async_collection("browser_tasks")
     try:
         await browser_tasks_collection.create_index([("user_id", 1), ("created_at", -1)])
+        await browser_tasks_collection.create_index(
+            [("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]
+        )
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating browser_tasks indexes",

@@ -34,6 +34,7 @@ from app.models import hil_models
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPreferences, StartingJobs, UserDocument
+from app.utils.errors import AppError
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 from tests.helpers import captured_wide_event
 
@@ -466,14 +467,98 @@ class TestStandingPermissions:
             integration="gmail",
             grant="never ask me for gmail",
         )
-        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)) as raw:
-            await repo.add_standing_permission(USER_ID, permission)
+        appended = UserDocument(id=USER_ID)
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=appended)) as raw:
+            held = await repo.add_standing_permission(USER_ID, permission)
 
+        assert held == permission
         raw.assert_awaited_once_with(
             {"_id": ObjectId(USER_ID)},
             {"$push": {"hil_preferences.standing_permissions": permission.model_dump(mode="json")}},
+            extra_filter={
+                "hil_preferences.standing_permissions": {
+                    "$not": {
+                        "$elemMatch": {
+                            "scope": "app",
+                            "todo_id": None,
+                            "integration": "gmail",
+                            "tool": None,
+                        }
+                    }
+                }
+            },
             return_document=False,
         )
+
+    @pytest.mark.regression
+    async def test_a_grant_reaching_where_one_is_held_keeps_one_in_the_newest_words(self) -> None:
+        """Regression: two identical grants in one turn stored two, and revoking one left the other."""
+        repo = UserRepository()
+        held = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        again = held.model_copy(update={"id": "sp_2", "grant": "stop asking about gmail"})
+        reworded = held.model_copy(update={"grant": again.grant})
+        after = UserDocument(
+            id=USER_ID,
+            hil_preferences={"standing_permissions": [reworded.model_dump(mode="json")]},
+        )
+        raw = AsyncMock(side_effect=[None, after])
+        with patch.object(repo, "_apply_raw_update", new=raw):
+            assert await repo.add_standing_permission(USER_ID, again) == reworded
+
+        assert raw.await_args_list[1].args == (
+            {"_id": ObjectId(USER_ID)},
+            {"$set": {"hil_preferences.standing_permissions.$[same].grant": again.grant}},
+        )
+        assert raw.await_args_list[1].kwargs == {
+            "array_filters": [
+                {
+                    "same.scope": "app",
+                    "same.todo_id": None,
+                    "same.integration": "gmail",
+                    "same.tool": None,
+                }
+            ]
+        }
+
+    async def test_a_grant_whose_match_was_revoked_meanwhile_says_so(self) -> None:
+        repo = UserRepository()
+        permission = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        without = UserDocument(id=USER_ID, hil_preferences={"standing_permissions": []})
+        with (
+            patch.object(repo, "_apply_raw_update", new=AsyncMock(side_effect=[None, without])),
+            pytest.raises(AppError) as raised,
+        ):
+            await repo.add_standing_permission(USER_ID, permission)
+
+        assert (raised.value.message, raised.value.fix, raised.value.status_code) == (
+            "That permission was removed while it was being saved",
+            "Ask the user to confirm it again if they still want it",
+            409,
+        )
+
+    async def test_a_grant_for_no_user_fails_loud(self) -> None:
+        repo = UserRepository()
+        permission = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        with (
+            patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
+            pytest.raises(LookupError, match=f"^no user {USER_ID} to hold a standing permission$"),
+        ):
+            await repo.add_standing_permission(USER_ID, permission)
 
     async def test_removing_pulls_by_id_and_returns_the_permission_it_removed(self) -> None:
         held = hil_models.StandingPermission(

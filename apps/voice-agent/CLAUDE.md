@@ -61,7 +61,7 @@ The entry points are not a hardcoded list: `tools/evlog_map/voice.py` parses `Wo
 
 ### Tooling and the autofix hook
 
-After every `.py` edit, a PostToolUse hook runs `uv run --project apps/api --group dev ruff format` then `... ruff check --fix` on the file. Formatting, import order/grouping, `Optional[X]` → `X | None`, `Union[X, Y]` → `X | Y`, lowercase generics, unused imports, mutable default args, bare `except`, and `print` are corrected automatically — do not hand-fix them.
+Same ruff-on-edit hook as `apps/api/CLAUDE.md` § Tooling and the autofix hook: `ruff format` then `ruff check --fix` after every `.py` edit. Formatting, import order, modern syntax, unused imports, mutable defaults, bare `except` and `print` are corrected automatically — don't hand-fix them.
 
 What the hook does NOT fix, you handle manually: lint warnings ruff can't auto-resolve (`nx lint voice-agent`, read the rule, fix the cause) and type errors (`nx type-check voice-agent`, which runs mypy in voice-agent's own environment so livekit's real types are checked). Fix the cause, never silence it.
 

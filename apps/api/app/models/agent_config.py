@@ -178,6 +178,12 @@ class AgentConfigurable(TypedDict, total=False):
     execute_call_id: str | None
     active_todo_id: str | None
     execution_mode: ExecutionMode
+    #: Set by the subagent runner on a run it drives in segments: the step limit
+    #: ends a segment, not the run, so the model is never told it is out of steps.
+    segmented: bool
+    #: Set by the subagent runner on a stalled run's last call, which goes out with
+    #: no tools so the run reports and ends.
+    winding_down: bool
     #: The specific channel (``ConversationSource`` value) and its generalized
     #: category (``SourceCategory`` value).
     conversation_source: str | None
@@ -278,7 +284,6 @@ class AgentConfigurableView(BaseModel):
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
-    conversation_step: StepTurnRef | None = None
 
     @model_validator(mode="before")
     @classmethod

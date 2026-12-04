@@ -81,6 +81,26 @@ async def test_an_actor_that_raises_ends_the_job_and_fails_the_case(
     assert job_cancelled.is_set()
 
 
+def test_the_signed_out_404_case_passes_only_on_a_sign_in_handoff() -> None:
+    """A bot-check or guidance handoff is not the login the case asks for."""
+    case = next(c for c in _cases() if c.id == "browser-hard-signed-out-404")
+    declined = {"summary": "Stopped.", "success": False, "status": "cancelled", "steps": 2}
+
+    def failures(categories: list[str]) -> list[str]:
+        return outcome_failures(
+            case,
+            CaseRun(
+                case_id=case.id,
+                end_state={**declined, "handoffs": ["Sign in."], "handoff_categories": categories},
+            ),
+        )
+
+    assert failures(["credentials"]) == []
+    assert failures(["none"]) == [
+        "gave up on the signed-out page instead of handing the login over"
+    ]
+
+
 def test_a_run_its_actor_never_acted_on_fails_its_gate() -> None:
     stop_case = next(c for c in _cases() if c.setup.get("actor") == Actor.STOP.value)
     stopped = {"summary": "Stopped.", "success": False, "status": "stopped", "steps": 3}
