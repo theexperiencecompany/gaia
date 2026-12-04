@@ -134,9 +134,16 @@ class RunSecrets:
             text = text[: len(text) - split]
         return self.mask(text)
 
-    def lacks_any(self, names: Iterable[str]) -> bool:
-        """Whether names holds a secret whose value this process lacks, so it cannot mask that value."""
-        return not set(names) <= set(self._values)
+    def hold_unmaskable(self, names: Iterable[str], values: Iterable[str]) -> None:
+        """Treat every value as a secret when names holds one this process has no value for.
+
+        A process that reattached to a browser holds none of the secrets typed into it,
+        so it cannot tell which of the page's values is one: it withholds them all.
+        """
+        if set(names) <= set(self._values):
+            return
+        for value in values:
+            self.learn(value)
 
     def learn(self, typed: str) -> None:
         """Treat a value the run typed into a password field as a secret for everything a person reads.

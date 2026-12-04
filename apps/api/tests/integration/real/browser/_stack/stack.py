@@ -305,6 +305,14 @@ class BrowserStack:
             await self.redis.aclose()
         self.progress.say("stopped")
 
+    async def restart_api(self) -> None:
+        """Kill the API as a crashed machine would and serve again: what it held in memory is gone."""
+        if self.api is None:
+            raise RuntimeError("the API is started with the stack")
+        self.api.kill()
+        self.api.start()
+        await self.api.wait_healthy(f"{self.api_url}/health")
+
     def logs(self) -> str:
         """Every process's log tail, for a failing scenario's report."""
         processes = [

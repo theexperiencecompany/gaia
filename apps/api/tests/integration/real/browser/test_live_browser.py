@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 
 import pytest
 
 from app.constants.browser import (
     BROWSER_END_SUMMARY,
+    BROWSER_PAUSED_PREFIX,
+    BROWSER_RECORD_PREFIX,
     PAGE_STATE_REVISITS,
     BrowserEnd,
 )
@@ -315,3 +318,59 @@ async def test_a_password_refused_in_place_is_not_typed_again(stack: BrowserStac
     assert stack.models.errors == []
     results = stack.models.executor_results[marker]
     assert "refused that password" in results[2], results
+
+
+async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_with_a_secret(
+    stack: BrowserStack,
+) -> None:
+    """A1: a reattached browser held no secret values, so its snapshot and its pause kept a typed one."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    apply = stack.site.url("/apply")
+    secret = "Sk-Fixture-9f3a71"  # pragma: allowlist secret
+    question = "Which city should go on the application?"
+    ask = ExecutorCall(
+        "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
+    )
+    typed = _marker()
+    stack.models.script_executor(
+        typed,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "task": "Apply for the engineer role",
+                    "url": apply,
+                    "secrets": {"key": {"value": secret, "site": host_of(apply)}},
+                },
+            ),
+            _act({"action": "type", "index": Text("Full name"), "text": "<secret>key</secret>"}),
+            ask,
+            question,
+        ],
+    )
+    reply = await stack.say(user, _ask("Apply for the engineer role", apply, typed))
+    await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    # The process that was given the secret is gone: the next one reattaches without its value.
+    await stack.restart_api()
+    looked = _marker()
+    stack.models.script_executor(looked, [ExecutorCall("browser_snapshot", {}), ask, question])
+    await stack.say(user, f"Which city? [[tool:browser_snapshot {{}}]] {looked}")
+    await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    [snapshot] = stack.models.executor_results[looked][:1]
+    assert "Full name = " in snapshot and secret not in snapshot
+
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None and waiting.waiting_on_user()
+    waiting.deadline = time.time() - 1
+    assert stack.redis is not None
+    await stack.redis.set(
+        f"{BROWSER_RECORD_PREFIX}{reply.conversation_id}", waiting.model_dump_json(), keepttl=True
+    )
+    await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
+    paused = await stack.redis.get(f"{BROWSER_PAUSED_PREFIX}{reply.conversation_id}")
+    assert paused is not None and "Full name" in paused and secret not in paused
+    assert stack.models.errors == []
