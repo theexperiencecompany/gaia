@@ -327,7 +327,8 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     user = await stack.new_user()
     dm = stack.watch(user.telegram_id)
     apply = stack.site.url("/apply")
-    secret = "Sk-Fixture-9f3a71"  # pragma: allowlist secret
+    # A name the user typed as a secret: the test reads where its words end up.
+    given = "Ada Lovelace Fixture"
     question = "Which city should go on the application?"
     ask = ExecutorCall(
         "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
@@ -341,7 +342,7 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
                 {
                     "task": "Apply for the engineer role",
                     "url": apply,
-                    "secrets": {"key": {"value": secret, "site": host_of(apply)}},
+                    "secrets": {"key": {"value": given, "site": host_of(apply)}},
                 },
             ),
             _act({"action": "type", "index": Text("Full name"), "text": "<secret>key</secret>"}),
@@ -361,7 +362,7 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
     [snapshot] = stack.models.executor_results[looked][:1]
-    assert "Full name = " in snapshot and secret not in snapshot
+    assert "Full name = " in snapshot and given not in snapshot
 
     waiting = await load_record(reply.conversation_id)
     assert waiting is not None and waiting.waiting_on_user()
@@ -372,5 +373,5 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     )
     await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
     paused = await stack.redis.get(f"{BROWSER_PAUSED_PREFIX}{reply.conversation_id}")
-    assert paused is not None and "Full name" in paused and secret not in paused
+    assert paused is not None and "Full name" in paused and given not in paused
     assert stack.models.errors == []

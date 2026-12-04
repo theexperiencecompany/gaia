@@ -14,6 +14,7 @@ from browser_use.dom.views import EnhancedDOMTreeNode, SerializedDOMState
 from bubus import BaseEvent, EventBus
 import pytest
 
+from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.services.browser.driver import page as driver_mod
 from app.services.browser.driver.chat_model import MeteredChatModel
@@ -529,9 +530,7 @@ async def test_a_private_page_on_an_origin_the_hosts_may_reach_is_opened(
     registry = _registry(monkeypatch, driver)
     monkeypatch.setattr("app.utils.url_safety._resolve", lambda host, port: ["127.0.0.1"])
     monkeypatch.setattr(
-        driver_mod.settings,
-        "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
-        frozenset({"https://site.test:8443"}),
+        settings, "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS", frozenset({"https://site.test:8443"})
     )
     await driver.run_step(Navigate(action=StepKind.NAVIGATE, url="https://site.test:8443/a"), None)
     assert len(registry.calls) == 1
