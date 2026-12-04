@@ -4720,6 +4720,13 @@ class TestBindStickySession:
 
         assert self._bound(bound)["prompt_cache_key"] == "conv-1"
 
+    def test_an_openai_cache_key_at_the_limit_is_bound_as_it_is(self) -> None:
+        key = "k" * OPENAI_PROMPT_CACHE_KEY_MAX_CHARS
+
+        bound = wire_module.bind_sticky_session(ChatOpenAI(model="m", api_key=SecretStr("k")), key)
+
+        assert self._bound(bound)["prompt_cache_key"] == key
+
     def test_an_openai_cache_key_past_the_limit_is_bound_as_its_digest(self) -> None:
         key = "k" * (OPENAI_PROMPT_CACHE_KEY_MAX_CHARS + 1)
 

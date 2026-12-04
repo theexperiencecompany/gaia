@@ -547,6 +547,13 @@ class TestBrowserSubmitKinds:
         ):
             assert await resolve_policy(_submit("not_final"), USER_ID, "browser_submit") == "allow"
 
+    async def test_a_call_that_is_not_final_runs_even_under_a_rule_that_asks(self) -> None:
+        asking = HILPreferences(
+            mode="always_ask", tool_overrides={"browser_submit:not_final": True}
+        )
+        with patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=asking)):
+            assert await resolve_policy(_submit("not_final"), USER_ID, "browser_submit") == "allow"
+
     @pytest.mark.parametrize(("destructive", "policy"), [(True, "ask"), (False, "allow")])
     async def test_a_send_with_no_rule_follows_the_classifier(
         self, destructive: bool, policy: str
