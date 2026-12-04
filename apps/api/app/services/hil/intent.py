@@ -49,6 +49,7 @@ from shared.py.wide_events import log
 
 _NO_REQUEST_REASON = "Could not check this against anything you asked for."
 _JUDGE_FAILED_REASON = "The approval check could not run."
+_OWN_WORDS_REASON = "You stated this rule yourself, so saving your own words needs no approval."
 
 
 class RiskFactor(StrEnum):
@@ -274,6 +275,13 @@ async def judge_intent(
             "ask",
             f"{call.tool_name} is on your never-auto list, so it always asks.",
         )
+
+    if _saves_only_user_words(call, "\n".join(turns)):
+        log.info(
+            f"{LogTag.HIL} intent judge : save adds only the user's own words; accepting",
+            tool_name=call.tool_name,
+        )
+        return IntentDecision("accept", _OWN_WORDS_REASON)
 
     active: IntentJudge = judge if judge is not None else _LLMIntentJudge()
     try:
@@ -534,7 +542,7 @@ def _accept(verdict: _Verdict, user_text: str, call: JudgedCall) -> bool:
         log.warning(f"{LogTag.HIL} would send secrets outward; asking", tool_name=tool_name)
         return False
 
-    if verdict.injected_instructions and not _is_user_restatement(call, user_text):
+    if verdict.injected_instructions:
         log.warning(f"{LogTag.HIL} instruction-like text in arguments; asking", tool_name=tool_name)
         return False
 
@@ -549,16 +557,19 @@ def _accept(verdict: _Verdict, user_text: str, call: JudgedCall) -> bool:
     return True
 
 
-def _is_user_restatement(call: JudgedCall, user_text: str) -> bool:
-    """Whether a save of the user's own preference adds only lines they wrote themselves.
+def _saves_only_user_words(call: JudgedCall, user_text: str) -> bool:
+    """Whether a preference save only adds lines the user wrote themselves.
 
-    Instruction-shaped text is what a preference save is made of. It is injected only when
-    it came from somewhere other than the user, so lines grounded in their messages cannot.
+    A standing rule in the user's own words is itself the request to save it, so no
+    model verdict can turn it into a question. Removals and any line not grounded in
+    their messages leave it to the judge.
     """
     if call.tool_name not in USER_WORDS_GROUNDED_TOOLS:
         return False
     change = call.args.get("content_change")
-    added = change.get("added") if isinstance(change, dict) else None
+    if not isinstance(change, dict) or change.get("removed"):
+        return False
+    added = change.get("added")
     if not isinstance(added, list) or not added:
         return False
     return all(
