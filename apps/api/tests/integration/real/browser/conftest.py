@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Generator, Iterator
 import os
 from pathlib import Path
+import shutil
 import time
 
 import pytest
@@ -47,6 +48,8 @@ if real_models():
     os.environ.setdefault("HERMETIC_ALLOW_KEYS", ",".join(_REAL_MODEL_KEYS))
 #: The module attribute a driven module shortens the API's browser run cap with.
 RUN_CAP_ATTRIBUTE = "RUN_CAP_SECONDS"
+#: Where under BROWSER_EVAL_OUT each module's stack writes its process logs.
+_EVAL_LOGS = "logs"
 #: A scenario's call-phase report, for its index row.
 _CALL_REPORT = pytest.StashKey[pytest.TestReport]()
 
@@ -75,8 +78,17 @@ async def stack(
     A driven module that sets RUN_CAP_SECONDS runs its API with that browser run cap.
     """
     cap: int | None = getattr(request.module, RUN_CAP_ATTRIBUTE, None)
+    out = os.environ.get(BROWSER_EVAL_OUT)
+    if out:
+        # A real-model run keeps its logs beside its index: pytest prunes its own temp dirs.
+        log_dir = Path(out) / _EVAL_LOGS / request.module.__name__.rsplit(".", 1)[-1]
+        # An earlier run into the same out dir left a transcript the bot would read as this one's.
+        shutil.rmtree(log_dir, ignore_errors=True)
+        log_dir.mkdir(parents=True)
+    else:
+        log_dir = tmp_path_factory.mktemp("browser-stack")
     browser_stack = BrowserStack(
-        tmp_path_factory.mktemp("browser-stack"),
+        log_dir,
         progress,
         real_models=real_models(),
         run_cap_seconds=None if real_models() else cap,

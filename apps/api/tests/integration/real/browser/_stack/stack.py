@@ -21,6 +21,7 @@ from collections.abc import Awaitable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+import json
 import os
 from pathlib import Path
 import secrets
@@ -93,6 +94,8 @@ _BOT_SESSION_SECRET = "browser-stack-session-" + "y" * 42  # pragma: allowlist s
 _FAKE_MODEL = "browser-stack-model"
 _FAKE_KEY = "browser-stack-model-key"  # pragma: allowlist secret
 _POLL_SECONDS = 0.2
+#: How long one quiet check waits on the bot: a run that takes the lock meanwhile is named at the next check.
+_DRAIN_SLICE_SECONDS = 2.0
 #: Where the web live view dials a live link's code: liveSocketUrl in apps/web's browserApi.ts.
 _LIVE_SOCKET_PATH = "/api/v1/browser/live/"
 #: The key a stack claims its Redis database by, and how long a claim lives unrefreshed.
@@ -398,16 +401,28 @@ class BrowserStack:
         await update_hil_preferences(user.user_id, mode="always_ask")
 
     async def pending_approval(
-        self, user: BotUser, tool_name: str, *, timeout: float = RUN_SECONDS
+        self,
+        user: BotUser,
+        tool_name: str,
+        *,
+        naming: str | None = None,
+        timeout: float = RUN_SECONDS,
     ) -> str:
-        """Return the id of the approval a tool call of the user's waits on, once it is asked."""
+        """Return the id of the approval a tool call of the user's waits on, once it is asked.
+
+        With naming, only an approval whose call carries that value: one the run asked before it
+        read a value the user changed is not the one the user answers.
+        """
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for row in await approval_ledger_repository.list_pending_for_user(user.user_id):
-                if row.tool_name == tool_name:
+                if row.tool_name == tool_name and (
+                    naming is None or naming in json.dumps(row.args, default=str)
+                ):
                     return row.approval_id
             await asyncio.sleep(_POLL_SECONDS)
-        raise AssertionError(f"no {tool_name} approval was asked within {timeout}s\n{self.logs()}")
+        asked = f"{tool_name} approval" + (f" naming {naming!r}" if naming else "")
+        raise AssertionError(f"no {asked} was asked within {timeout}s\n{self.logs()}")
 
     async def approvals_asked(self, user: BotUser) -> list[ApprovalLedgerDocument]:
         """Every approval the user was asked, oldest first, whatever they answered."""
@@ -439,7 +454,7 @@ class BrowserStack:
                 holding = f"the busy lock, held by {holder}"
             elif open_work:
                 holding = f"work started and never finished: {sorted(open_work)}"
-            elif not await self.bot.drained(deadline - time.monotonic()):
+            elif not await self.bot.drained(_DRAIN_SLICE_SECONDS):
                 holding = "the bot, still answering or with deliveries queued"
             else:
                 holding = ""

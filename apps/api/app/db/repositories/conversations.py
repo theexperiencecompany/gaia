@@ -98,7 +98,7 @@ from app.utils.errors import (
     ConversationIdTakenError,
     ConversationStoreError,
 )
-from app.utils.hot_path import after_first_text
+from app.utils.hot_path import after_reply_shown
 from shared.py.wide_events import spawn_logged_task
 
 #: A quote, a settle's quote, an approval, its work: the longest chain a message reads beside it.
@@ -691,17 +691,17 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
     def _spawn_flush(
         self, conversation_id: str, user_id: str, staged: Sequence[StoredEntry]
     ) -> None:
-        """Flush what the caller staged and read still unflushed, once a reply being shown has its first text."""
+        """Flush what the caller staged and read still unflushed, once a reply being shown has opened."""
         spawn_logged_task(
             "conversation_flush",
-            self._flush_after_first_text(conversation_id, user_id, staged),
+            self._flush_after_reply_shown(conversation_id, user_id, staged),
             conversation_id=conversation_id,
         )
 
-    async def _flush_after_first_text(
+    async def _flush_after_reply_shown(
         self, conversation_id: str, user_id: str, staged: Sequence[StoredEntry]
     ) -> None:
-        await after_first_text()
+        await after_reply_shown()
         await self._flush(conversation_id, user_id, staged)
 
     async def _read_heads(
