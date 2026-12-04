@@ -294,7 +294,6 @@ class TestRealMiddlewarePath:
         ]
         assert last == "Nothing happened yet. Call it again with these arguments fixed."
 
-    @pytest.mark.regression
     async def test_invalid_arguments_text_stays_small_however_many_fields_fail(self) -> None:
         """Regression: one malformed browser_act call left a 53,804-char error in the executor's history."""
         message = await _run(
