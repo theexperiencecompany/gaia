@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.core.provider_registration import boot_process
+from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.services.todos.inbox_desk import provision_inbox_desk
@@ -92,7 +93,11 @@ async def main() -> None:
     mode.add_argument("--dry-run", action="store_true", help="preview only (default)")
     args = parser.parse_args()
 
-    result = await run_backfill(dry_run=not args.execute)
+    init_postgresql_engine()
+    try:
+        result = await run_backfill(dry_run=not args.execute)
+    finally:
+        await close_postgresql_db()
     _render(result)
 
     if not args.execute:

@@ -27266,8 +27266,7 @@
         "type": "object"
       },
       "SubscriptionDocument": {
-        "additionalProperties": true,
-        "description": "A subscription as stored in the ``subscriptions`` collection.\n\nGlobal (webhook updates key on ``dodo_subscription_id`` with no user in scope);\n``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` \u2014 kept so\nthe status endpoint returns the same id it did before the repository.\n``extra=\"allow\"`` preserves the many Dodo billing fields verbatim in responses.",
+        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on dodo_subscription_id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field Dodo\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
         "properties": {
           "cancel_at_next_billing_date": {
             "anyOf": [
@@ -27335,6 +27334,27 @@
             ],
             "title": "Last Event At"
           },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          },
           "next_billing_date": {
             "anyOf": [
               {
@@ -27345,6 +27365,17 @@
               }
             ],
             "title": "Next Billing Date"
+          },
+          "payment_frequency_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Frequency Count"
           },
           "payment_frequency_interval": {
             "anyOf": [
@@ -27405,6 +27436,28 @@
             "default": "pending",
             "title": "Status",
             "type": "string"
+          },
+          "subscription_period_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Period Count"
+          },
+          "subscription_period_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Period Interval"
           },
           "updated_at": {
             "anyOf": [

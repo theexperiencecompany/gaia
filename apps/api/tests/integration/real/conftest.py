@@ -50,15 +50,20 @@ from app.db.mongodb.indexes import (
     TODO_OPEN_EXTERNAL_REF_KEYS,
     TODO_OPEN_EXTERNAL_REF_OPTIONS,
 )
+from app.db.postgresql import get_postgresql_engine
 from app.db.redis import delete_cache, redis_cache
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
-from app.models.payment_models import PlanType
+from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
 from app.utils.redis_utils import RedisPoolManager
+from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
 from tests.helpers import (
     HeaderDrivenAuthMiddleware,
+    drop_postgres_user,
+    ensure_postgres_user,
     log_history,
     pg_advisory_lock,
     pick_free_port,
@@ -293,25 +298,24 @@ def make_conversation(conversations_collection):
 
 
 @pytest.fixture
-async def make_pro_subscription(mongo_db, real_redis: Redis):
+async def make_pro_subscription(real_redis: Redis):
     """Make a user PRO for the paid-only gate, in real storage.
 
-    Writes both halves of PRO state: the subscriptions row (what production reads) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
+    Writes both halves of PRO state: the subscriptions row in Postgres (what production reads, with the bare users row its foreign key needs until the identity port) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
     """
-    seeded: list[tuple[str, object]] = []
+    seeded: list[str] = []
+    engine = await get_postgresql_engine()
 
     async def _make(user_id: str) -> None:
-        now = datetime.now(UTC)
-        result = await mongo_db["subscriptions"].insert_one(
-            {
-                "dodo_subscription_id": f"sub_test_{ObjectId()}",
-                "user_id": user_id,
-                "status": "active",
-                "created_at": now,
-                "updated_at": now,
-            }
+        await ensure_postgres_user(engine, user_id)
+        await subscription_repository.create(
+            SubscriptionDocument(
+                dodo_subscription_id=f"sub_test_{new_object_id()}",
+                user_id=user_id,
+                status=SubscriptionStatus.ACTIVE.value,
+            )
         )
-        seeded.append((user_id, result.inserted_id))
+        seeded.append(user_id)
         await redis_cache.set(
             f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{user_id}",
             {"plan_type": PlanType.PRO.value},
@@ -320,8 +324,8 @@ async def make_pro_subscription(mongo_db, real_redis: Redis):
 
     yield _make
 
-    for user_id, inserted_id in seeded:
-        await mongo_db["subscriptions"].delete_one({"_id": inserted_id})
+    for user_id in seeded:
+        await drop_postgres_user(engine, user_id)
         await real_redis.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{user_id}")
 
 

@@ -50,6 +50,8 @@ from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
 import respx
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -1170,3 +1172,17 @@ async def log_history(
         )
         await log.append(conversation_id, user_id, settle)
         asked = []
+
+
+async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> None:
+    """Insert the bare users row a billing row's foreign key needs; users still live in Mongo until the identity port."""
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
+        )
+
+
+async def drop_postgres_user(engine: AsyncEngine, user_id: str) -> None:
+    """Delete a users row and, by cascade, every row it owns."""
+    async with engine.begin() as connection:
+        await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})

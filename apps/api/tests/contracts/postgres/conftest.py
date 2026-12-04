@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
+from tests.helpers import ensure_postgres_user
 
 import app.db.postgresql as postgresql_module
 from app.db.tables import metadata
@@ -77,10 +78,7 @@ def make_user(pg_engine: AsyncEngine) -> MakeUser:
     """Return an inserter of bare users rows: the identity domain is not ported yet."""
 
     async def insert(user_id: str) -> str:
-        async with pg_engine.begin() as connection:
-            await connection.execute(
-                text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
-            )
+        await ensure_postgres_user(pg_engine, user_id)
         return user_id
 
     return insert

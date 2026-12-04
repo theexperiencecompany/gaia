@@ -47,6 +47,7 @@ from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLA
 from app.constants.llm import LLMProviderName
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
+from app.db.postgresql import get_postgresql_engine
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
@@ -61,7 +62,12 @@ from app.services.feature_flags import set_user_flag
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.conversation_sweep_tasks import conversation_sweep_cron
 from shared.py.conversation_wire import ReplyOutcome
-from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
+from tests.helpers import (
+    ensure_postgres_user,
+    pick_free_port,
+    worker_mongo_db_name,
+    worker_redis_url,
+)
 from tests.integration.real.browser._stack.fake_models import FakeModels
 from tests.integration.real.browser._stack.fixture_site import FixtureSite
 from tests.integration.real.browser._stack.live_viewer import LiveViewer
@@ -561,6 +567,7 @@ def _cards_in(frame: Any) -> list[dict[str, Any]]:
 async def _make_pro(user_id: str) -> None:
     """Both halves of PRO state the paid gate reads: the subscription row and the plan cache."""
     now = datetime.now(UTC)
+    await ensure_postgres_user(await get_postgresql_engine(), user_id)
     await subscription_repository.create(
         SubscriptionDocument(
             dodo_subscription_id=f"sub_browser_stack_{ObjectId()}",

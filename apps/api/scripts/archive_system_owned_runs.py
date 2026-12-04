@@ -50,7 +50,8 @@ SYSTEM_OWNED_WORKFLOW_IDS = (
 )
 ARCHIVE_SUMMARY = "Auto-archived: owned by the template owner, not a GAIA user"
 
-#: Collections whose rows carry a user_id, read off the repositories and indexes.
+#: Collections whose rows carry a user_id, read off the repositories and indexes. Billing is
+#: in Postgres, where every row's user_id must name a real user, so "system" cannot own one.
 #: skills is left out: system skills are the template owner's legitimate rows.
 USER_OWNED_COLLECTIONS = (
     "approval_ledger",
@@ -58,7 +59,6 @@ USER_OWNED_COLLECTIONS = (
     "browser_profiles",
     "browser_tasks",
     "calendar",
-    "checkout_sessions",
     "conversation_entries",
     "conversations",
     "device_tokens",
@@ -72,7 +72,6 @@ USER_OWNED_COLLECTIONS = (
     "playbooks",
     "projects",
     "reminders",
-    "subscriptions",
     "support_requests",
     "todos",
     "usage_daily",

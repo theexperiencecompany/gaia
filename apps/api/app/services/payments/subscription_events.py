@@ -30,6 +30,7 @@ from app.constants.payments import (
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import UnitOfWork, unit_of_work
 from app.models.payment_models import (
     PlanType,
     SubscriptionDocument,
@@ -275,9 +276,9 @@ async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | No
 def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     """Active with the billing dates the event carries.
 
-    A date is set only when the event carries it: the repository writes
-    exclude_unset as $set, so a date the event omits must stay out of
-    the update rather than write null over the stored value.
+    A date is set only when the event carries it: the repository writes only the
+    update's set fields, so a date the event omits must stay out of the update
+    rather than write null over the stored value.
     """
     desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE.value)
     if data.next_billing_date is not None:
@@ -341,7 +342,6 @@ def _changes(row: SubscriptionDocument, desired: SubscriptionUpdate) -> Subscrip
 
 
 def _is_stale(row: SubscriptionDocument, event: SubscriptionEvent) -> bool:
-    # Mongo hands datetimes back naive; the event's is aware (Dodo sends "Z").
     last_event_at = as_utc(row.last_event_at)
     return last_event_at is not None and event.occurred_at < last_event_at
 
@@ -482,7 +482,7 @@ async def _sync_paid_person_properties(
         )
 
 
-async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
+async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEventResult:
     data = event.data
     user_id = await resolve_subscription_owner(data)
     if not user_id:
@@ -493,33 +493,34 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
         return SubscriptionEventResult(SubscriptionEventOutcome.NO_OWNER, None)
 
     now = datetime.now(UTC)
-    # Built as a dict, not keyword construction: SubscriptionDocument declares
-    # only the fields GAIA reads and keeps Dodo's remaining billing fields via
-    # ``extra="allow"``, which model_validate preserves and kwargs would reject.
     await subscription_repository.create(
-        SubscriptionDocument.model_validate(
-            {
-                "dodo_subscription_id": data.subscription_id,
-                "user_id": user_id,
-                "product_id": data.product_id,
-                "status": SubscriptionStatus.ACTIVE.value,
-                "quantity": data.quantity,
-                "currency": data.currency,
-                "recurring_pre_tax_amount": data.recurring_pre_tax_amount,
-                "payment_frequency_count": data.payment_frequency_count,
-                "payment_frequency_interval": data.payment_frequency_interval,
-                "subscription_period_count": data.subscription_period_count,
-                "subscription_period_interval": data.subscription_period_interval,
-                "next_billing_date": data.next_billing_date,
-                "previous_billing_date": data.previous_billing_date,
-                "last_event_at": event.occurred_at,
-                "created_at": now,
-                "updated_at": now,
-                "metadata": data.metadata.model_dump(exclude_unset=True),
-            }
+        SubscriptionDocument(
+            dodo_subscription_id=data.subscription_id,
+            user_id=user_id,
+            product_id=data.product_id,
+            status=SubscriptionStatus.ACTIVE.value,
+            quantity=data.quantity,
+            currency=data.currency,
+            recurring_pre_tax_amount=data.recurring_pre_tax_amount,
+            payment_frequency_count=data.payment_frequency_count,
+            payment_frequency_interval=data.payment_frequency_interval,
+            subscription_period_count=data.subscription_period_count,
+            subscription_period_interval=data.subscription_period_interval,
+            next_billing_date=data.next_billing_date,
+            previous_billing_date=data.previous_billing_date,
+            last_event_at=event.occurred_at,
+            created_at=now,
+            updated_at=now,
+            metadata=data.metadata.model_dump(exclude_unset=True),
         )
     )
+    uow.after_commit(partial(_after_activation, event, user_id))
+    log.info(f"{LogTag.PAYMENT} Subscription activated", subscription_id=data.subscription_id)
+    return SubscriptionEventResult(SubscriptionEventOutcome.CREATED, user_id)
 
+
+async def _after_activation(event: SubscriptionEvent, user_id: str) -> None:
+    """Fire what a newly created subscription owes, once it committed."""
     _capture_transition(event, user_id, SubscriptionUpdate(status=SubscriptionStatus.ACTIVE.value))
     identify_user(
         UserId(user_id),
@@ -531,23 +532,25 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
     await resume_paywall_pauses_safely(user_id)
     await queue_inbox_desk_safely(user_id)
 
-    log.info(f"{LogTag.PAYMENT} Subscription activated", subscription_id=data.subscription_id)
-    return SubscriptionEventResult(SubscriptionEventOutcome.CREATED, user_id)
-
 
 async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEventResult:
-    """Bring the local row in line with event and fire what the change owes.
+    """Bring the local row in line with event and fire what the change owes once it commits.
 
-    Only an ACTIVATED event may create a row — it is the one that carries a
-    subscription GAIA has not seen. Every other kind needs the row to exist,
-    and answers NO_ROW when it does not, so the caller can decide whether
-    the activation may still be on its way.
+    Runs in the caller's unit of work (the webhook's, with its claim) or in one of its own.
+    Only an ACTIVATED event may create a row: it is the one that carries a subscription GAIA
+    has not seen. Every other kind needs the row to exist, and answers NO_ROW when it does
+    not, so the caller can decide whether the activation may still be on its way.
     """
+    async with unit_of_work() as uow:
+        return await _apply(event, uow)
+
+
+async def _apply(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEventResult:
     data = event.data
     row = await subscription_repository.get_by_dodo_id(data.subscription_id)
     if row is None:
         if event.kind is SubscriptionEventKind.ACTIVATED:
-            return await _create_row(event)
+            return await _create_row(event, uow)
         # Whether a missing row is an error is the caller's call: it may still be on its way.
         log.set_ns(
             "payment",
@@ -593,17 +596,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
-    await invalidate_plan_cache(row.user_id)
-
-    new_status = changes.status
-    _capture_transition(event, row.user_id, changes)
-    if new_status == SubscriptionStatus.ACTIVE.value:
-        await reactivate_workflows_safely(row.user_id)
-        await resume_paywall_pauses_safely(row.user_id)
-        await queue_inbox_desk_safely(row.user_id)
-    elif new_status in LAPSED_STATUSES:
-        await deactivate_workflows_safely(row.user_id)
-    await _sync_paid_person_properties(row.user_id, data.subscription_id, changes)
+    uow.after_commit(partial(_after_transition, event, row.user_id, changes))
 
     log.info(
         f"{LogTag.PAYMENT} Subscription event applied",
@@ -612,3 +605,18 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         changed_fields=sorted(changes.model_fields_set),
     )
     return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, row.user_id)
+
+
+async def _after_transition(
+    event: SubscriptionEvent, user_id: str, changes: SubscriptionUpdate
+) -> None:
+    """Fire what an applied change owes once it committed: the cache drop, analytics, automation."""
+    await invalidate_plan_cache(user_id)
+    _capture_transition(event, user_id, changes)
+    if changes.status == SubscriptionStatus.ACTIVE.value:
+        await reactivate_workflows_safely(user_id)
+        await resume_paywall_pauses_safely(user_id)
+        await queue_inbox_desk_safely(user_id)
+    elif changes.status in LAPSED_STATUSES:
+        await deactivate_workflows_safely(user_id)
+    await _sync_paid_person_properties(user_id, event.data.subscription_id, changes)

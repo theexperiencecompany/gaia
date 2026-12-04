@@ -15,7 +15,6 @@ import pytest
 from app.db.mongodb import indexes as indexes_module
 from app.db.mongodb.indexes import (
     create_conversation_indexes,
-    create_payment_indexes,
     create_playbook_indexes,
     create_short_link_indexes,
 )
@@ -551,34 +550,6 @@ class TestCreateConversationIndexes:
         assert [("user_id", 1), ("messages.message_id", 1)] not in heads
 
 
-class TestCreatePaymentIndexes:
-    @patch("app.db.mongodb.indexes.get_async_collection")
-    async def test_checkout_sessions_indexes_back_the_webhook_race_lookups(
-        self, mock_get_collection: MagicMock
-    ) -> None:
-        """A checkout session is looked up by its unique provider session_id and listed per user newest-first."""
-        collections: dict[str, MagicMock] = {}
-
-        def collection_for(name: str) -> MagicMock:
-            if name not in collections:
-                collection = MagicMock()
-                collection.create_index = AsyncMock()
-                collections[name] = collection
-            return collections[name]
-
-        mock_get_collection.side_effect = collection_for
-
-        await create_payment_indexes()
-
-        assert "checkout_sessions" in collections
-        checkout_calls = collections["checkout_sessions"].create_index.await_args_list
-        assert [call.args for call in checkout_calls] == [
-            ("session_id",),
-            ([("user_id", 1), ("created_at", -1)],),
-        ]
-        assert [call.kwargs for call in checkout_calls] == [{"unique": True}, {}]
-
-
 class TestCreateAllIndexes:
     """Tests for create_all_indexes() and its error handling."""
 
@@ -908,27 +879,6 @@ class TestIndividualIndexCreators:
                 if any(isinstance(arg, list) and any(t == "text" for _, t in arg) for arg in c.args)
             ]
             assert len(text_calls) >= 1
-
-    async def test_create_processed_webhook_indexes_has_ttl(self) -> None:
-        """create_processed_webhook_indexes should include a TTL index."""
-        mock_collection = AsyncMock()
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            from app.db.mongodb.indexes import create_processed_webhook_indexes
-
-            await create_processed_webhook_indexes()
-
-            # Check that expireAfterSeconds appears in kwargs
-            ttl_calls = [
-                c
-                for c in mock_collection.create_index.call_args_list
-                if c.kwargs.get("expireAfterSeconds") is not None
-            ]
-            assert len(ttl_calls) >= 1
-            assert ttl_calls[0].kwargs["expireAfterSeconds"] == 2592000  # 30 days
 
 
 # ---------------------------------------------------------------------------

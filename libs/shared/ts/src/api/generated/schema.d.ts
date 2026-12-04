@@ -18596,12 +18596,11 @@ export interface components {
         };
         /**
          * SubscriptionDocument
-         * @description A subscription as stored in the ``subscriptions`` collection.
+         * @description A subscription as stored in the subscriptions table.
          *
-         *     Global (webhook updates key on ``dodo_subscription_id`` with no user in scope);
-         *     ``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` — kept so
-         *     the status endpoint returns the same id it did before the repository.
-         *     ``extra="allow"`` preserves the many Dodo billing fields verbatim in responses.
+         *     Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
+         *     plain field. id is the row id the status endpoint has always returned. Every field Dodo
+         *     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
          */
         SubscriptionDocument: {
             /** Cancel At Next Billing Date */
@@ -18621,8 +18620,14 @@ export interface components {
             id?: string;
             /** Last Event At */
             last_event_at?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: string | null;
+            } | null;
             /** Next Billing Date */
             next_billing_date?: string | null;
+            /** Payment Frequency Count */
+            payment_frequency_count?: number | null;
             /** Payment Frequency Interval */
             payment_frequency_interval?: string | null;
             /** Previous Billing Date */
@@ -18638,12 +18643,14 @@ export interface components {
              * @default pending
              */
             status?: string;
+            /** Subscription Period Count */
+            subscription_period_count?: number | null;
+            /** Subscription Period Interval */
+            subscription_period_interval?: string | null;
             /** Updated At */
             updated_at?: string | null;
             /** User Id */
             user_id: string;
-        } & {
-            [key: string]: unknown;
         };
         /**
          * SubscriptionResolution

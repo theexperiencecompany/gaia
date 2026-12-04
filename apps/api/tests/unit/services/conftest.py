@@ -185,7 +185,6 @@ def mock_processed_webhook_repository():
     ) as mock_repo:
         mock_repo.claim = AsyncMock(return_value=True)
         mock_repo.record_outcome = AsyncMock()
-        mock_repo.release = AsyncMock()
         yield mock_repo
 
 

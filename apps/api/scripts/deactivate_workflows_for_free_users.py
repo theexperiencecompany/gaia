@@ -35,6 +35,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.constants.vfs import SYSTEM_USER_ID
+from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.workflows import workflow_repository
 from app.services.workflow.subscription_pause import (
@@ -154,7 +155,11 @@ async def main() -> None:
     parser.add_argument("--limit", type=int, default=25, help="users to list in the report")
     args = parser.parse_args()
 
-    result = await run_migration(dry_run=not args.execute)
+    init_postgresql_engine()
+    try:
+        result = await run_migration(dry_run=not args.execute)
+    finally:
+        await close_postgresql_db()
     _render(result, args.limit)
 
     if not args.execute:

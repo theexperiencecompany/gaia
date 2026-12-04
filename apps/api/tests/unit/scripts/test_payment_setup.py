@@ -11,14 +11,14 @@ import error is not proof of anything. The mutation check that backs them is
 in the PR: reverting either behavior turns these red.
 """
 
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dodopayments.types.price import OneTimePrice, RecurringPrice
 import pytest
 from scripts.payment_setup import (
-    catalogue_fields,
     deactivate_free_plan,
     fetch_product_price,
     invalidate_plan_cache,
@@ -27,7 +27,7 @@ from scripts.payment_setup import (
 )
 from scripts.plan_catalogue import ProductPrice, build_plan_catalogue
 
-from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
 
 MONTHLY = ProductPrice(product_id="monthly-id", amount=3000, currency="USD")
 YEARLY = ProductPrice(product_id="yearly-id", amount=30000, currency="USD")
@@ -57,80 +57,79 @@ def _recurring(
     )
 
 
-def _stored_document(plan, **overrides):
-    """Build the catalogue plan as Mongo would hand it back, with an older timestamp."""
-    stored = {
-        "_id": "plan-id",
-        **catalogue_fields(plan),
-        "created_at": datetime(2020, 1, 1, tzinfo=UTC),
-        "updated_at": datetime(2020, 1, 1, tzinfo=UTC),
-    }
-    stored.update(overrides)
-    return stored
+def _stored_plan(plan: PlanDocument, **overrides: object) -> PlanDocument:
+    """Return the catalogue plan as the repository hands it back, with an older timestamp."""
+    return plan.model_copy(
+        update={
+            "id": "6a0000000000000000000001",
+            "created_at": datetime(2020, 1, 1, tzinfo=UTC),
+            "updated_at": datetime(2020, 1, 1, tzinfo=UTC),
+            **overrides,
+        }
+    )
 
 
-async def test_reconcile_leaves_an_already_matching_plan_untouched() -> None:
+@pytest.fixture
+def plans() -> Iterator[MagicMock]:
+    """Patch the plan repository the script reconciles through, holding no row unless a test gives it one."""
+    with patch("scripts.payment_setup.plan_repository") as repository:
+        repository.get_by_name_and_duration = AsyncMock(return_value=None)
+        repository.list_plans = AsyncMock(return_value=[])
+        repository.create = AsyncMock()
+        repository.update = AsyncMock()
+        yield repository
+
+
+async def test_reconcile_leaves_an_already_matching_plan_untouched(plans: MagicMock) -> None:
     """A plan whose content matches is not rewritten just to move updated_at."""
     plan = build_plan_catalogue(MONTHLY, YEARLY)[1]
-    collection = AsyncMock()
-    collection.find_one.return_value = _stored_document(plan)
+    plans.get_by_name_and_duration.return_value = _stored_plan(plan)
 
-    outcome = await reconcile_plan(collection, plan, dry_run=False)
+    outcome = await reconcile_plan(plan, dry_run=False)
 
     assert outcome == "unchanged"
-    collection.update_one.assert_not_awaited()
+    plans.update.assert_not_awaited()
 
 
-async def test_dry_run_and_write_agree_on_whether_a_plan_changes() -> None:
+async def test_dry_run_and_write_agree_on_whether_a_plan_changes(plans: MagicMock) -> None:
     """Whatever the dry run reports for a plan, the real run must do."""
     plan = build_plan_catalogue(MONTHLY, YEARLY)[1]
-    collection = AsyncMock()
-    collection.find_one.return_value = _stored_document(plan)
+    plans.get_by_name_and_duration.return_value = _stored_plan(plan)
 
-    previewed = await reconcile_plan(collection, plan, dry_run=True)
-    applied = await reconcile_plan(collection, plan, dry_run=False)
+    previewed = await reconcile_plan(plan, dry_run=True)
+    applied = await reconcile_plan(plan, dry_run=False)
 
     assert previewed == applied
 
 
-async def test_reconcile_updates_a_plan_whose_price_drifted() -> None:
-    """A differing catalogue field is written, with a fresh updated_at."""
+async def test_reconcile_updates_only_the_field_that_drifted(plans: MagicMock) -> None:
     plan = build_plan_catalogue(MONTHLY, YEARLY)[1]
-    collection = AsyncMock()
-    collection.find_one.return_value = _stored_document(plan, amount=plan.amount + 500)
-    before = datetime.now(UTC) - timedelta(seconds=1)
+    stored = _stored_plan(plan, amount=plan.amount + 500)
+    plans.get_by_name_and_duration.return_value = stored
 
-    outcome = await reconcile_plan(collection, plan, dry_run=False)
+    outcome = await reconcile_plan(plan, dry_run=False)
 
     assert outcome == "updated"
-    written = collection.update_one.await_args.args[1]["$set"]
-    assert written["amount"] == plan.amount
-    assert written["updated_at"] > before
+    assert plans.update.await_args.args == (stored.id, PlanUpdate(amount=plan.amount))
 
 
-async def test_reconcile_creates_a_missing_plan() -> None:
-    """A plan with no stored counterpart is inserted."""
+async def test_reconcile_creates_a_missing_plan(plans: MagicMock) -> None:
     plan = build_plan_catalogue(MONTHLY, YEARLY)[0]
-    collection = AsyncMock()
-    collection.find_one.return_value = None
 
-    outcome = await reconcile_plan(collection, plan, dry_run=False)
+    outcome = await reconcile_plan(plan, dry_run=False)
 
     assert outcome == "created"
-    collection.insert_one.assert_awaited_once()
+    plans.create.assert_awaited_once_with(plan)
 
 
-async def test_dry_run_writes_nothing_for_a_missing_plan() -> None:
-    """The preview of a create touches neither insert nor update."""
+async def test_dry_run_writes_nothing_for_a_missing_plan(plans: MagicMock) -> None:
     plan = build_plan_catalogue(MONTHLY, YEARLY)[0]
-    collection = AsyncMock()
-    collection.find_one.return_value = None
 
-    outcome = await reconcile_plan(collection, plan, dry_run=True)
+    outcome = await reconcile_plan(plan, dry_run=True)
 
     assert outcome == "created"
-    collection.insert_one.assert_not_awaited()
-    collection.update_one.assert_not_awaited()
+    plans.create.assert_not_awaited()
+    plans.update.assert_not_awaited()
 
 
 def test_catalogue_has_no_free_plan() -> None:
@@ -140,39 +139,56 @@ def test_catalogue_has_no_free_plan() -> None:
     assert not any(plan.name == "Free" for plan in catalogue)
 
 
-async def test_deactivate_free_plan_marks_an_existing_active_free_row_inactive() -> None:
+def _free_row(**overrides: object) -> PlanDocument:
+    now = datetime(2020, 1, 1, tzinfo=UTC)
+    fields: dict[str, object] = {
+        "id": "6a0000000000000000000002",
+        "name": "Free",
+        "plan_type": PlanTier.FREE,
+        "amount": 0,
+        "currency": "USD",
+        "duration": PlanDuration.MONTHLY,
+        "is_active": True,
+        "created_at": now,
+        "updated_at": now,
+    }
+    return PlanDocument.model_validate({**fields, **overrides})
+
+
+async def test_deactivate_free_plan_marks_an_existing_active_free_row_inactive(
+    plans: MagicMock,
+) -> None:
     """A leftover Free row is turned off, not deleted, so the historical record survives."""
-    collection = AsyncMock()
-    collection.find_one.return_value = {"_id": "free-id", "name": "Free", "is_active": True}
+    plans.list_plans.return_value = [_free_row()]
 
-    changed = await deactivate_free_plan(collection, dry_run=False)
-
-    assert changed is True
-    written = collection.update_one.await_args.args[1]["$set"]
-    assert written["is_active"] is False
-    assert written["plan_type"] == "free"
-    assert collection.update_one.await_args.args[0] == {"_id": "free-id"}
-
-
-async def test_deactivate_free_plan_dry_run_writes_nothing() -> None:
-    collection = AsyncMock()
-    collection.find_one.return_value = {"_id": "free-id", "name": "Free", "is_active": True}
-
-    changed = await deactivate_free_plan(collection, dry_run=True)
+    changed = await deactivate_free_plan(dry_run=False)
 
     assert changed is True
-    collection.update_one.assert_not_awaited()
+    assert plans.update.await_args.args == (
+        "6a0000000000000000000002",
+        PlanUpdate(is_active=False, plan_type=PlanTier.FREE),
+    )
 
 
-async def test_deactivate_free_plan_is_a_noop_when_no_active_free_row_exists() -> None:
+async def test_deactivate_free_plan_dry_run_writes_nothing(plans: MagicMock) -> None:
+    plans.list_plans.return_value = [_free_row()]
+
+    changed = await deactivate_free_plan(dry_run=True)
+
+    assert changed is True
+    plans.update.assert_not_awaited()
+
+
+async def test_deactivate_free_plan_is_a_noop_when_the_free_row_is_already_retired(
+    plans: MagicMock,
+) -> None:
     """Idempotent: a second run, or a catalogue that never had Free, does nothing rather than erroring."""
-    collection = AsyncMock()
-    collection.find_one.return_value = None
+    plans.list_plans.return_value = [_free_row(is_active=False)]
 
-    changed = await deactivate_free_plan(collection, dry_run=False)
-
-    assert changed is False
-    collection.update_one.assert_not_awaited()
+    assert await deactivate_free_plan(dry_run=False) is False
+    plans.list_plans.return_value = []
+    assert await deactivate_free_plan(dry_run=False) is False
+    plans.update.assert_not_awaited()
 
 
 async def test_invalidate_plan_cache_drops_every_key() -> None:
@@ -187,27 +203,23 @@ async def test_invalidate_plan_cache_drops_every_key() -> None:
     assert set(client.delete.await_args.args) == {"plans:active", "plans:all"}
 
 
-async def test_apply_clears_the_cached_catalogue_even_when_an_untagged_row_fails_the_run(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_apply_clears_the_cached_catalogue_after_the_writes(
+    monkeypatch: pytest.MonkeyPatch, plans: MagicMock
 ) -> None:
-    """The new prices are already written, so a stale cache would serve the old ones for an hour."""
+    """The new prices are written, so a stale cache would serve the old ones for an hour."""
     monkeypatch.setenv("DODO_PAYMENTS_API_KEY", "key")
-    price = ProductPrice(product_id="pdt_1", amount=3000, currency="USD")
     invalidate = AsyncMock()
     with (
         patch("scripts.payment_setup.payment_service"),
-        patch("scripts.payment_setup.fetch_product_price", return_value=price),
-        patch("scripts.payment_setup.AsyncIOMotorClient"),
-        patch("scripts.payment_setup.cleanup_old_indexes", new=AsyncMock()),
-        patch("scripts.payment_setup.reconcile_plan", new=AsyncMock(return_value="unchanged")),
-        patch("scripts.payment_setup.deactivate_free_plan", new=AsyncMock(return_value=False)),
-        patch("scripts.payment_setup.count_untagged_plans", new=AsyncMock(return_value=1)),
+        patch("scripts.payment_setup.fetch_product_price", side_effect=[MONTHLY, YEARLY]),
+        patch("scripts.payment_setup.init_postgresql_engine"),
+        patch("scripts.payment_setup.close_postgresql_db", new=AsyncMock()),
         patch("scripts.payment_setup.invalidate_plan_cache", new=invalidate),
-        pytest.raises(RuntimeError, match="1 plan row"),
     ):
-        await setup_payment_plans("pdt_m", "pdt_y", dry_run=False)
+        assert await setup_payment_plans("pdt_m", "pdt_y", dry_run=False) is True
 
     invalidate.assert_awaited_once_with()
+    assert plans.create.await_count == len(build_plan_catalogue(MONTHLY, YEARLY))
 
 
 async def test_invalidate_plan_cache_propagates_a_redis_failure() -> None:
@@ -283,15 +295,12 @@ def test_fetch_product_price_refuses_a_one_time_product() -> None:
         fetch_product_price(_dodo_with(one_time), "pdt_1", PlanDuration.MONTHLY)
 
 
-async def test_deactivate_free_plan_tags_an_already_inactive_untagged_row() -> None:
+async def test_deactivate_free_plan_tags_an_inactive_mistagged_free_row(plans: MagicMock) -> None:
     """The API reads inactive rows too, so a retired Free row still needs its tier."""
-    collection = AsyncMock()
-    collection.find_one.return_value = {"_id": "free-id", "name": "Free", "is_active": False}
+    plans.list_plans.return_value = [_free_row(is_active=False, plan_type=PlanTier.PRO)]
 
-    changed = await deactivate_free_plan(collection, dry_run=False)
-
-    assert changed is True
-    assert collection.update_one.await_args.args[1]["$set"]["plan_type"] == "free"
+    assert await deactivate_free_plan(dry_run=False) is True
+    assert plans.update.await_args.args[1].plan_type is PlanTier.FREE
 
 
 @pytest.mark.parametrize(
@@ -306,16 +315,16 @@ async def test_setup_refuses_a_monthly_price_the_marketing_copy_does_not_adverti
 ) -> None:
     """Static marketing pages quote the shared advertised price, so a catalogue that disagrees must not be written."""
     monkeypatch.setenv("DODO_PAYMENTS_API_KEY", "key")
-    mongo = MagicMock()
+    connect = MagicMock()
     with (
         patch("scripts.payment_setup.payment_service"),
         patch("scripts.payment_setup.fetch_product_price", side_effect=[dodo_monthly, YEARLY]),
-        patch("scripts.payment_setup.AsyncIOMotorClient", new=mongo),
+        patch("scripts.payment_setup.init_postgresql_engine", new=connect),
         pytest.raises(ValueError, match="the marketing pages advertise"),
     ):
         await setup_payment_plans("pdt_m", "pdt_y", dry_run=False)
 
-    mongo.assert_not_called()
+    connect.assert_not_called()
 
 
 async def test_setup_accepts_the_advertised_monthly_price(
@@ -325,10 +334,10 @@ async def test_setup_accepts_the_advertised_monthly_price(
     with (
         patch("scripts.payment_setup.payment_service"),
         patch("scripts.payment_setup.fetch_product_price", side_effect=[MONTHLY, YEARLY]),
-        patch("scripts.payment_setup.AsyncIOMotorClient"),
+        patch("scripts.payment_setup.init_postgresql_engine"),
+        patch("scripts.payment_setup.close_postgresql_db", new=AsyncMock()),
         patch("scripts.payment_setup.reconcile_plan", new=AsyncMock(return_value="unchanged")),
         patch("scripts.payment_setup.deactivate_free_plan", new=AsyncMock(return_value=False)),
-        patch("scripts.payment_setup.count_untagged_plans", new=AsyncMock(return_value=0)),
         patch("scripts.payment_setup.print_active_plans", new=AsyncMock()),
     ):
         assert await setup_payment_plans("pdt_m", "pdt_y", dry_run=True) is True
@@ -337,5 +346,5 @@ async def test_setup_accepts_the_advertised_monthly_price(
 def test_every_catalogue_row_loads_back_as_the_plan_the_api_reads() -> None:
     """Regression (live test): the dev seed wrote a hand-made row without duration/created_at, so /payments/plans 500'd."""
     for plan in build_plan_catalogue(MONTHLY, YEARLY):
-        stored = plan.model_dump(by_alias=True, exclude={"id"})
-        assert PlanDocument.model_validate({**stored, "_id": "row"}).name == plan.name
+        stored = plan.model_dump(exclude={"id"})
+        assert PlanDocument.model_validate({**stored, "id": "row"}).name == plan.name

@@ -17,7 +17,6 @@ from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NOTIFICATION_RETENTION
-from app.constants.payments import CLAIMED_STATUS
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.mongodb.collections import get_async_collection
@@ -134,8 +133,6 @@ async def create_all_indexes() -> None:
             create_notification_indexes(),
             create_reminder_indexes(),
             create_workflow_indexes(),
-            create_payment_indexes(),
-            create_processed_webhook_indexes(),
             create_usage_indexes(),
             create_integration_indexes(),
             create_user_integration_indexes(),
@@ -187,8 +184,6 @@ async def create_all_indexes() -> None:
             "notifications",
             "reminders",
             "workflows",
-            "payments",
-            "processed_webhooks",
             "usage",
             "integrations",
             "user_integrations",
@@ -884,84 +879,6 @@ async def create_award_indexes() -> None:
             f"{LogTag.MONGO} Error creating award indexes",
             error_type=type(e).__name__,
             error=str(e),
-        )
-        raise
-
-
-async def create_payment_indexes() -> None:
-    """Create indexes for payment-related collections."""
-    payments_collection = get_async_collection("payments")
-    plans_collection = get_async_collection("subscription_plans")
-    subscriptions_collection = get_async_collection("subscriptions")
-    checkout_sessions_collection = get_async_collection("checkout_sessions")
-    try:
-        # Create payment collection indexes
-        await asyncio.gather(
-            # Payment indexes - for successful payments only
-            payments_collection.create_index("dodo_payment_id", unique=True),
-            payments_collection.create_index("dodo_subscription_id", sparse=True),
-            payments_collection.create_index("customer_email"),
-            payments_collection.create_index("status"),
-            payments_collection.create_index([("customer_email", 1), ("created_at", -1)]),
-            payments_collection.create_index("webhook_processed_at", sparse=True),
-            # Subscription indexes - for active subscriptions only
-            subscriptions_collection.create_index("user_id"),
-            subscriptions_collection.create_index("dodo_subscription_id", unique=True),
-            subscriptions_collection.create_index("product_id"),
-            subscriptions_collection.create_index("status"),
-            subscriptions_collection.create_index([("user_id", 1), ("status", 1)]),
-            subscriptions_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            subscriptions_collection.create_index("webhook_processed_at", sparse=True),
-            # Checkout session indexes - webhook-race resolution lookups
-            checkout_sessions_collection.create_index("session_id", unique=True),
-            checkout_sessions_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            # Plans indexes
-            plans_collection.create_index("is_active"),
-            plans_collection.create_index("dodo_product_id", sparse=True),
-            plans_collection.create_index([("is_active", 1), ("amount", 1)]),
-            plans_collection.create_index([("name", 1), ("duration", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating payment indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_processed_webhook_indexes() -> None:
-    """
-    Create indexes for processed_webhooks collection for idempotency.
-
-    - Unique index for idempotency check
-    - TTL index for automatic cleanup
-    """
-    processed_webhooks_collection = get_async_collection("processed_webhooks")
-    try:
-        await asyncio.gather(
-            # Unique index on webhook_id - required for idempotency
-            processed_webhooks_collection.create_index("webhook_id", unique=True),
-            # TTL index to auto-delete old records after 30 days
-            processed_webhooks_collection.create_index(
-                "processed_at",
-                expireAfterSeconds=2592000,  # 30 days
-            ),
-            # A claim with no outcome blocks Dodo's retry for its whole 30-day TTL;
-            # the eight attempts span ~27.5h, so stuck ones expire at 48h.
-            processed_webhooks_collection.create_index(
-                "processed_at",
-                expireAfterSeconds=172800,  # 48h
-                partialFilterExpression={"status": CLAIMED_STATUS},
-                name="claimed_ttl",
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating processed webhook indexes",
-            error=str(e),
-            error_type=type(e).__name__,
         )
         raise
 

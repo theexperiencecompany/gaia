@@ -43,6 +43,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config.settings import settings
+from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.redis import redis_cache
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
@@ -149,7 +150,11 @@ async def main() -> None:
     mode.add_argument("--dry-run", action="store_true", help="preview only (default)")
     args = parser.parse_args()
 
-    result = await run_reset(dry_run=not args.execute)
+    init_postgresql_engine()
+    try:
+        result = await run_reset(dry_run=not args.execute)
+    finally:
+        await close_postgresql_db()
     _render(result)
 
     if not args.execute:

@@ -201,10 +201,10 @@ class UserSubscriptionStatus(ResponseModel):
 
 # Database Models (Internal)
 class PlanDocument(MongoDocument):
-    """A subscription plan as stored in the ``subscription_plans`` collection.
+    """A subscription plan as stored in the subscription_plans table.
 
-    Global (not user-scoped); ``id`` is the stringified Mongo ``_id``. Seeded by
-    scripts and read-only in the app, so the base never stamps its timestamps.
+    Global (not user-scoped); id is the row id. Seeded by scripts/payment_setup.py and
+    read-only in the app.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -224,23 +224,27 @@ class PlanDocument(MongoDocument):
 
 
 class PlanUpdate(BaseModel):
-    """Typed ``$set`` fields for a plan row (admin/seed edits)."""
+    """The fields a plan write sets: the seed script's reconcile and retire."""
 
     model_config = ConfigDict(extra="forbid")
 
+    dodo_product_id: str | None = None
+    plan_type: PlanTier | None = None
+    description: str | None = None
+    amount: int | None = None
+    currency: str | None = None
+    max_users: int | None = None
+    features: list[str] | None = None
     is_active: bool | None = None
 
 
 class SubscriptionDocument(MongoDocument):
-    """A subscription as stored in the ``subscriptions`` collection.
+    """A subscription as stored in the subscriptions table.
 
-    Global (webhook updates key on ``dodo_subscription_id`` with no user in scope);
-    ``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` — kept so
-    the status endpoint returns the same id it did before the repository.
-    ``extra="allow"`` preserves the many Dodo billing fields verbatim in responses.
+    Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
+    plain field. id is the row id the status endpoint has always returned. Every field Dodo
+    hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
     """
-
-    model_config = ConfigDict(extra="allow")
 
     dodo_subscription_id: str
     user_id: str
@@ -250,6 +254,9 @@ class SubscriptionDocument(MongoDocument):
     #: Dodo billing fields the web reads off the status endpoint.
     currency: str | None = None
     payment_frequency_interval: str | None = None
+    payment_frequency_count: int | None = None
+    subscription_period_interval: str | None = None
+    subscription_period_count: int | None = None
     recurring_pre_tax_amount: int | None = None
     cancel_at_next_billing_date: bool | None = None
     #: The ISO strings Dodo sends, stored verbatim (see ``SubscriptionUpdate``).
@@ -260,12 +267,14 @@ class SubscriptionDocument(MongoDocument):
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
+    #: Dodo's checkout metadata as sent (GAIA's user_id among it), written once at activation.
+    metadata: dict[str, str | None] | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
 
 class SubscriptionUpdate(BaseModel):
-    """Typed ``$set`` fields for a subscription.
+    """The fields a subscription write sets.
 
     Covers every field the Dodo subscription webhooks write. Types mirror
     ``DodoSubscriptionData`` (``app/models/webhook_models.py``), which is where
@@ -274,7 +283,7 @@ class SubscriptionUpdate(BaseModel):
 
     ``validate_assignment`` because the renewal handler sets the billing dates by
     assignment, only when the event carries them. Without it assignment neither
-    validates nor coerces, so a wrong-typed value would reach Mongo's ``$set``
+    validates nor coerces, so a wrong-typed value would reach the write
     unchecked — the same gap ``ReminderUpdate`` carries a flag for.
     """
 
@@ -306,10 +315,10 @@ class CheckoutSessionDocument(UserScopedDocument):
 
 
 class ProcessedWebhookDocument(MongoDocument):
-    """An idempotency record in the ``processed_webhooks`` collection.
+    """An idempotency record in the processed_webhooks table.
 
-    Keyed by the business ``webhook_id`` (a unique index enforces
-    once-only processing). ``processed_at`` carries a 30-day TTL (see indexes).
+    Keyed by the business webhook_id, which is UNIQUE: the once-only guarantee. processed_at
+    anchors the 30-day retention.
     """
 
     model_config = ConfigDict(extra="ignore")

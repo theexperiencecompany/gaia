@@ -349,7 +349,6 @@ class TestProcessWebhookIdempotency:
         async with captured_wide_event() as wide:
             result = await webhook_service.process_webhook(bad_data, "wh_bad")
 
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_bad")
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
         assert result.status == "abandoned"
@@ -377,7 +376,7 @@ class TestProcessWebhookIdempotency:
 
         result = await webhook_service.process_webhook(bad_data, "wh_no_data")
 
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_no_data")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
         assert result.status == "abandoned"
         assert result.message == f"Invalid payload: {rejected.value!s}"
 
@@ -427,7 +426,7 @@ class TestProcessWebhookLogFields:
         result = await webhook_service.process_webhook(event_data, "wh_bad_customer")
 
         assert result.status == "abandoned"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_bad_customer")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
     async def test_a_processed_delivery_syncs_the_account_named_in_its_metadata(
         self,
@@ -1515,14 +1514,13 @@ class TestAFailedHandlerReleasesItsClaim:
         assert "errors" not in wide
         assert wide["warnings"] == [
             {
-                "msg": f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; releasing the claim for Dodo's redelivery",
+                "msg": f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for Dodo's redelivery",
                 "webhook_id": webhook_id,
                 "event_type": event_type,
             },
         ]
         assert wide["payment"]["subscription_outcome"] == "no_row"
         assert wide["payment"]["subscription_id"] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
-        mock_processed_webhook_repository.release.assert_awaited_once_with(webhook_id)
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
         mock_deactivate_workflows.assert_not_awaited()
 
@@ -1609,7 +1607,6 @@ class TestTheHandlerHandsTheReducerTheEventAsDodoSentIt:
         assert (result.status, result.message) == ("ignored", "Stale event")
         assert result.subscription_id == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
         mock_processed_webhook_repository.record_outcome.assert_awaited_once()
-        mock_processed_webhook_repository.release.assert_not_awaited()
 
 
 class TestAnUnlistedEventTypeIsAcknowledged:
@@ -1625,7 +1622,6 @@ class TestAnUnlistedEventTypeIsAcknowledged:
         assert result.status == "ignored"
         assert result.event_type == "subscription.brand_new_thing"
         mock_processed_webhook_repository.record_outcome.assert_awaited_once()
-        mock_processed_webhook_repository.release.assert_not_awaited()
         assert wide["warnings"] == [
             {
                 "msg": f"{LogTag.PAYMENT} Unlisted Dodo event type acknowledged and ignored",
@@ -1656,7 +1652,6 @@ class TestAPermanentFailureIsAbandonedNotRetried:
 
         assert result.status == "abandoned"
         assert result.message == "User not found"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_active_nobody")
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
     async def test_a_young_lifecycle_event_with_no_row_still_asks_for_a_retry(
@@ -1673,7 +1668,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         result = await webhook_service.process_webhook(event_data, "wh_renew_young")
 
         assert result.status == "deferred"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_renew_young")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
     async def test_an_event_exactly_at_the_wait_limit_is_still_retried(
         self,
@@ -1708,10 +1703,10 @@ class TestAPermanentFailureIsAbandonedNotRetried:
 
         assert result.status == "abandoned"
         assert result.message == "Subscription not found"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_renew_old")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
         assert wide["errors"] == [
             {
-                "msg": f"{LogTag.PAYMENT} Webhook abandoned; releasing the claim for manual redelivery",
+                "msg": f"{LogTag.PAYMENT} Webhook abandoned; nothing kept for a manual redelivery",
                 "webhook_id": "wh_renew_old",
                 "event_type": "subscription.renewed",
                 "failure_reason": "Subscription not found",
@@ -1727,7 +1722,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         result = await webhook_service.process_webhook(event_data, "wh_bad_body")
 
         assert result.status == "abandoned"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_bad_body")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
     async def test_an_infrastructure_error_is_still_a_retry(
         self,
@@ -1744,4 +1739,4 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         result = await webhook_service.process_webhook(event_data, "wh_mongo_down")
 
         assert result.status == "failed"
-        mock_processed_webhook_repository.release.assert_awaited_once_with("wh_mongo_down")
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()

@@ -10,6 +10,8 @@ Run:  uv run --group backend python scripts/seed_usage_demo.py [email] [free|pro
 import argparse
 from datetime import UTC, datetime, timedelta
 import math
+import subprocess
+import sys
 
 import pymongo
 import redis
@@ -128,21 +130,13 @@ for i in range(30):
 db["usage_snapshots"].insert_many(snaps)
 print(f"usage_snapshots: {len(snaps)} days (chat day limit={chat_day_limit})")
 
-# --- 3. subscription (pro => active doc; free => none) ---------------------
-db["subscriptions"].delete_many({"user_id": uid})
-if PLAN == "pro":
-    db["subscriptions"].insert_one(
-        {
-            # Synthetic but schema-valid: SubscriptionDocument requires
-            # dodo_subscription_id (webhooks key on it).
-            "dodo_subscription_id": f"sub_demo_{uid}",
-            "user_id": uid,
-            "status": "active",
-            "product_id": "pro",
-            "created_at": now,
-            "updated_at": now,
-        }
-    )
+# --- 3. subscription (pro => an active dev subscription; free => none) -----
+# Billing lives in Postgres: the one dev Pro grant (grant_pro_access.py) writes or cancels it.
+subprocess.run(
+    [sys.executable, "scripts/grant_pro_access.py", "--email", EMAIL]
+    + ([] if PLAN == "pro" else ["--remove"]),
+    check=True,
+)
 print(f"subscription: {'active (PRO)' if PLAN == 'pro' else 'none (FREE)'}")
 
 # --- 4. Redis live counters — MUST agree with today's snapshot -------------
