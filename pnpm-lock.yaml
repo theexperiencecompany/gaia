@@ -20,7 +20,7 @@ overrides:
   '@react-native/metro-config': 0.86.3
   flatted@<3.4.2: 3.4.2
   glob@>=10.2.0 <10.5.0: 10.5.0
-  dompurify@<3.4.17: 3.4.17
+  dompurify@<3.5.1: 3.5.1
   axios@<1.20.0: 1.20.0
   follow-redirects@<1.16.2: 1.16.2
   markdown-it@<14.3.3: 14.3.3
@@ -45,7 +45,7 @@ overrides:
   koa@>=3.0.0 <3.1.2: 3.1.2
   lodash-es@<=4.17.23: 4.18.0
   prismjs@<1.30.0: 1.30.0
-  dompurify@>=3.4.4 <3.4.17: 3.4.17
+  dompurify@>=3.4.4 <3.5.1: 3.5.1
   esbuild@<=0.24.2: 0.25.0
   esbuild@>=0.27.3 <0.28.1: 0.28.1
   postcss@<8.5.32: 8.5.32
@@ -914,8 +914,8 @@ importers:
         specifier: ^1.9.9
         version: 1.9.9
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       fuse.js:
         specifier: ^7.4.2
         version: 7.4.2
@@ -9880,8 +9880,8 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -26565,7 +26565,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -29603,7 +29603,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.21
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       es-toolkit: 1.49.0
       fastdom: 1.0.12
       katex: 0.18.11
@@ -31648,7 +31648,7 @@ snapshots:
       '@posthog/core': 1.49.2
       '@posthog/types': 1.407.1
       core-js: 3.49.0
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       fflate: 0.4.9
       preact: 10.29.7
       query-selector-shadow-dom: 1.0.1
