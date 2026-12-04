@@ -40,7 +40,7 @@ class _Verb:
     past: str
 
     def __call__(self, tense: Tense, rest: str = "") -> str:
-        verb = self.present if tense is Tense.PRESENT else self.past
+        verb = {Tense.PRESENT: self.present, Tense.PAST: self.past}[tense]
         return f"{verb} {rest}" if rest else verb
 
 

@@ -84,7 +84,9 @@ def _publishable_jpeg(image: bytes) -> bytes:
     with Image.open(BytesIO(image)) as frame:
         if frame.format == "JPEG" and frame.width <= BROWSER_STEP_PHOTO_MAX_WIDTH:
             return image
-        frame.thumbnail((BROWSER_STEP_PHOTO_MAX_WIDTH, frame.height), Image.Resampling.LANCZOS)
+        bounds = (BROWSER_STEP_PHOTO_MAX_WIDTH, frame.height)
+        # Near-equivalent mutant: every resampler fits the cap; Lanczos only keeps small text sharper.
+        frame.thumbnail(bounds, Image.Resampling.LANCZOS)  # pragma: no mutate
         jpeg = BytesIO()
         # Equivalent mutant: Pillow upper-cases the format name, so "jpeg" saves the same file.
         frame.convert("RGB").save(

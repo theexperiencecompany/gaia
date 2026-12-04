@@ -28,7 +28,7 @@ from cdp_use.cdp.network.events import (
 )
 from cdp_use.cdp.page.commands import CaptureScreenshotReturns, GetLayoutMetricsReturns
 from cdp_use.cdp.page.events import DomContentEventFiredEvent
-from cdp_use.cdp.page.types import Viewport
+from cdp_use.cdp.page.types import Viewport, VisualViewport
 from cdp_use.cdp.runtime.commands import EvaluateReturns
 from cdp_use.cdp.runtime.types import ExceptionDetails, RemoteObject
 from cdp_use.cdp.target.events import TargetCreatedEvent
@@ -689,7 +689,7 @@ class JevPage:
             session.cdp_client.send.Page.getLayoutMetrics(session_id=session.session_id),
             "Page.getLayoutMetrics",
         )
-        view = metrics["cssVisualViewport"]
+        view: VisualViewport = metrics["cssVisualViewport"]
         # The clip is in document pixels: the visible part of a scrolled page starts at its offset.
         clip: Viewport = {
             "x": view["pageX"],

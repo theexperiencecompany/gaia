@@ -780,15 +780,16 @@ async def test_a_tab_narrower_than_the_cap_is_photographed_at_its_own_size() -> 
     assert shot["clip"]["scale"] == 1.0
 
 
-async def test_a_step_photo_the_tab_never_takes_names_the_screenshot_call(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("hangs", ["Page.getLayoutMetrics", "Page.captureScreenshot"])
+async def test_a_step_photo_the_tab_never_takes_names_the_call_that_hung(
+    monkeypatch: pytest.MonkeyPatch, hangs: str
 ) -> None:
     monkeypatch.setattr(page_mod, "JEV_CDP_TIMEOUT_SECONDS", 0.01)
-    page, _ = _page(_Tab(hangs="Page.captureScreenshot"))
+    page, _ = _page(_Tab(hangs=hangs))
 
     async with captured_wide_event() as event:
-        with pytest.raises(PageUnresponsive, match="^Page.captureScreenshot got no answer"):
+        with pytest.raises(PageUnresponsive, match=f"^{hangs} got no answer"):
             await page.screenshot()
 
     [warning] = event["warnings"]
-    assert warning["call"] == "Page.captureScreenshot"
+    assert warning["call"] == hangs

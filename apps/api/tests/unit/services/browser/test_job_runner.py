@@ -2563,3 +2563,21 @@ async def test_a_jobs_result_card_records_its_ending_with_the_result_to_tell() -
 
     # The feed was never closed: the record alone gives every reader the result.
     assert await done_state("job-9") == BrowserJobFinished(result=answer)
+
+
+async def test_the_run_ending_closes_the_tool_thread_group_it_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    finished = _result(BrowserSessionStatus.COMPLETED, True, "Booked.")
+
+    async def _opened_then_returned(h: Harness) -> BrowserResultSnapshot:
+        await h.emit(BrowserSessionSnapshot(task="x", status=BrowserSessionStatus.RUNNING))
+        return finished
+
+    h = _install(monkeypatch, run_body=_opened_then_returned)
+
+    await jr.execute_browser_job(_request(task="x"))
+
+    kinds = [next(iter(w)) for w in h.writes]
+    assert kinds.count("subagent_end") == 1
+    assert kinds.index("subagent_end") > kinds.index(BROWSER_TASK_EVENT)
