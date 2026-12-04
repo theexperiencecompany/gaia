@@ -78,8 +78,8 @@ class BrowserHostSettings(BaseSettings):
     # egress-geo matching, so production sets both to its egress country's.
     FORTRESS_TIMEZONE: str = FORTRESS_DEFAULT_TIMEZONE
     FORTRESS_LANGUAGES: Annotated[tuple[str, ...], NoDecode] = FORTRESS_DEFAULT_LANGUAGES
-    # Fortress's license, which its binary verifies offline at launch: set, the
-    # Chromium engine runs Fortress's v3 engine; unset, its public v1 engine.
+    # Fortress's license, which its binary verifies offline at launch. The pinned
+    # release runs its strongest engine with or without it (measured 2026-12-03).
     TILION_LICENSE_KEY: SecretStr | None = None
     # Every engine's traffic goes through this proxy, http://[user:password@]host:port,
     # with a startup check that it answers; unset, the engines reach sites directly.

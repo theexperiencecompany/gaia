@@ -51,8 +51,8 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
     COMMS_SUMMARIZATION_KEEP_TOKENS,
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
-    WORKER_CONTEXT_BUDGET_TOKENS,
-    WORKER_SUMMARIZATION_KEEP_TOKENS,
+    WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, tool_call_request
@@ -103,8 +103,8 @@ class TestChatLlmWiring:
         summarizer = next(
             mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
         )
-        assert summarizer.trigger == ("tokens", WORKER_CONTEXT_BUDGET_TOKENS)
-        assert summarizer.keep == ("tokens", WORKER_SUMMARIZATION_KEEP_TOKENS)
+        assert summarizer.trigger == ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
+        assert summarizer.keep == ("tokens", WORKER_FOLD_KEEP_TOKENS)
 
     def test_executor_stack_takes_chat_llm(self) -> None:
         llm = _fake_llm()
@@ -125,14 +125,14 @@ class TestChatLlmWiring:
         # the executor instead of naming a tool it cannot call.
         assert summarizer.archive == "executor"
         # Settled turns fold in the background at the budget; the in-graph fold is the
-        # safety valve past twice it. Past 272K input tokens OpenAI bills the whole
-        # request at 2x, so even the valve stays under it.
+        # safety valve past it. Past 272K input tokens OpenAI bills the whole request
+        # at 2x, so even the valve stays under it.
         assert summarizer.trigger == ("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS)
         fold = create_comms_history_fold(llm)
         assert fold.trigger == ("tokens", COMMS_SUMMARIZATION_TRIGGER_TOKENS)
         assert fold.keep == ("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS)
         assert fold.archive == "executor"
-        assert COMMS_SUMMARIZATION_CEILING_TOKENS == 2 * COMMS_SUMMARIZATION_TRIGGER_TOKENS
+        assert COMMS_SUMMARIZATION_CEILING_TOKENS > COMMS_SUMMARIZATION_TRIGGER_TOKENS
         assert COMMS_SUMMARIZATION_CEILING_TOKENS < 272_000
 
     def test_subagent_stack_rides_its_own_llm(self) -> None:

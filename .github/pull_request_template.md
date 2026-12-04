@@ -18,6 +18,18 @@ The diff, the commit log, and the Checks tab already carry that, and it goes sta
 the moment this merges.
 -->
 
+## Merge readiness
+
+<!-- Tick an item only when it is true right now. The `ready: N%` label is 20 x the ticked
+items and is checked against this list; never delete this section; update both at every push and handoff. When to
+untick, and the label commands: .agents/skills/writing-pull-requests, "Labels and readiness". -->
+
+- [ ] Code complete: every planned change is in, including fixes for review findings; nothing left on the agent's list.
+- [ ] Proven: every claim in this PR is proven the way the PR says (real stack, real model, real UI where it matters), not just unit tests; "Not verified" names what isn't.
+- [ ] Review clear: every review finding (bots and humans) is fixed or answered with a reason; no unresolved threads.
+- [ ] CI green: the latest push's required checks passed.
+- [ ] PR body complete: what, why, root cause, before/after (screenshots if user-facing), deploy steps if any, what was not tested.
+
 ## Summary
 
 <!-- 2–4 sentences. What this changes and what it means for a user or an operator.

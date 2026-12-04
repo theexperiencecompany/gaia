@@ -8,23 +8,19 @@ results go to, as its question and a link to that chat. One notification keyed
 by the approval, so a replayed gate sends nothing twice.
 """
 
-from app.constants.chat import SourceCategory
 from app.constants.notifications import (
     APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
-    CHANNEL_TYPE_PUSH,
     NotificationKind,
 )
-from app.db.repositories.conversations import conversation_repository
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
-    ChannelConfig,
     NotificationContent,
     NotificationRequest,
     NotificationSourceEnum,
     notification_id,
 )
-from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
+from app.services.delivery.unwatched import unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.services.notification_service import notification_service
 from app.utils.artifact_utils import FILE_LINKS
@@ -32,21 +28,14 @@ from app.utils.artifact_utils import FILE_LINKS
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
     """Push the pending approval to the user's phones, and to their chat app when no bot follows its chat."""
-    channels = [ChannelConfig(channel_type=CHANNEL_TYPE_PUSH)]
-    source = await conversation_repository.get_source(
-        approval.conversation_id, user_id=approval.user_id
-    )
-    if SourceCategory.from_source(source) is SourceCategory.BG:
-        target = await resolve_proactive_target(approval.user_id)
-        if isinstance(target, ChatChannel):
-            channels.append(ChannelConfig(channel_type=target.source.value))
+    chat = await unwatched_chat(approval.user_id, approval.conversation_id)
     page = FILE_LINKS.conversation_page(approval.conversation_id)
     await notification_service.notify(
         NotificationRequest(
             id=notification_id(approval.user_id, "approval", approval.approval_id),
             user_id=approval.user_id,
             source=NotificationSourceEnum.APPROVAL,
-            channels=channels,
+            channels=waiting_channels(chat),
             content=NotificationContent(title=APPROVAL_PUSH_TITLE, body=approval.summary),
             details=ApprovalNotification(
                 kind=NotificationKind.APPROVAL,

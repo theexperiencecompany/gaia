@@ -13,6 +13,7 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.session import RunKind, create_session, teardown_session
 from app.agents.tools import browser_tool as tool_mod
 from app.agents.tools.browser_tool import browser_task
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_STOPPED_NOTICE,
@@ -33,11 +34,23 @@ from app.services.browser import job_relay, jobs
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_stop import stop_browser_job
 from app.services.browser.job_teller import end_job
+from app.utils import url_safety
 from app.utils.redis_utils import RedisPoolManager
 from tests.helpers import captured_wide_event
 
 # A job that never runs records its ending in Redis (jobs.record_ending), so each test gets its own fakeredis.
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis")]
+
+#: What DNS answers here: docs.lab.heygaia.io is a tailnet name (prod's own record), the rest public.
+DNS = {"docs.lab.heygaia.io": "100.126.190.120", "intranet.corp.test": "10.1.2.3"}
+PUBLIC_ADDRESS = "93.184.216.34"
+
+
+@pytest.fixture(autouse=True)
+def _dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer every lookup from DNS, a public address otherwise, so no test leaves the machine."""
+    monkeypatch.setattr(url_safety, "_resolve", lambda host, _port: [DNS.get(host, PUBLIC_ADDRESS)])
+
 
 TOOL_CALL_ID = "call-browser-1"
 #: One card a run publishes to its feed.
@@ -169,6 +182,7 @@ def _install(
         coro.close()
         return MagicMock()
 
+    monkeypatch.setattr(tool_mod, "site_waiting_on_user", AsyncMock(return_value=None))
     monkeypatch.setattr(tool_mod, "claim_conversation_slot", _claim)
     monkeypatch.setattr(tool_mod, "put_job_state", _put_state)
     monkeypatch.setattr(tool_mod, "release_conversation_slot", _release)
@@ -232,6 +246,259 @@ async def test_a_refused_start_url_is_reported_on_the_wide_event_with_its_reason
     assert warning["msg"].startswith(LogTag.BROWSER)
     assert warning["error"] == "refusing to connect to non-public address 169.254.169.254"
     assert event["browser"] == {"operation": "task", "source_category": "ui", "in_background": True}
+
+
+@pytest.mark.regression
+async def test_a_task_naming_a_tailnet_host_is_refused_before_any_job_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a prod run spent 8 steps hunting for a runbook on a tailnet host the browser could never reach."""
+    recorder = _install(monkeypatch)
+
+    out = await _start(
+        {
+            "task": "Review the runbook at https://docs.lab.heygaia.io/production/runbooks/x "
+            "and report what it says.",
+        },
+        config=HEADLESS_CONFIG,
+    )
+
+    assert out == tool_mod._PRIVATE_TARGET.format(
+        host="docs.lab.heygaia.io", address="100.126.190.120"
+    )
+    assert recorder.claims == []
+    assert recorder.enqueued == []
+
+
+async def test_a_start_url_resolving_to_a_private_network_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _install(monkeypatch)
+
+    async with captured_wide_event() as event:
+        out = await _start(
+            {"task": "read the wiki", "start_url": "https://intranet.corp.test/wiki"},
+            config=UI_CONFIG,
+        )
+
+    assert "intranet.corp.test" in out
+    assert "10.1.2.3" in out
+    assert recorder.enqueued == []
+    assert event["browser"]["refused"] == "private_target"
+    assert event["browser"]["private_host"] == "intranet.corp.test"
+
+
+def _site_waiting(
+    monkeypatch: pytest.MonkeyPatch, site: str | None
+) -> list[tuple[str, str, str | None]]:
+    """Answer the waiting-site check with site, recording each question it was asked."""
+    asked: list[tuple[str, str, str | None]] = []
+
+    async def _site_waiting_on_user(user_id: str, task: str, start_url: str | None) -> str | None:
+        asked.append((user_id, task, start_url))
+        return site
+
+    monkeypatch.setattr(tool_mod, "site_waiting_on_user", _site_waiting_on_user)
+    return asked
+
+
+@pytest.mark.regression
+async def test_an_unattended_run_on_a_site_still_waiting_on_the_user_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: todos re-ran the same Shopify run after every unanswered sign-in; the user is asked once per site."""
+    recorder = _install(monkeypatch)
+    asked = _site_waiting(monkeypatch, "shopify.com")
+
+    async with captured_wide_event() as event:
+        out = await _start(
+            {
+                "task": "Review order 143623 in the indiquehair Shopify admin",
+                "start_url": "https://admin.shopify.com/store/indiquehair/orders/1",
+            },
+            config=HEADLESS_CONFIG,
+        )
+
+    assert asked == [
+        (
+            "u1",
+            "Review order 143623 in the indiquehair Shopify admin",
+            "https://admin.shopify.com/store/indiquehair/orders/1",
+        )
+    ]
+    assert out == tool_mod._BLOCKED_RERUN.format(site="shopify.com")
+    assert recorder.claims == []
+    assert recorder.enqueued == []
+    assert event["browser"]["refused"] == "site_waiting_on_user"
+    assert event["browser"]["blocked_site"] == "shopify.com"
+
+
+async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the user in the turn a handoff gets answered, which is exactly what changed."""
+    recorder = _install(monkeypatch)
+    asked = _site_waiting(monkeypatch, "shopify.com")
+
+    await _start(
+        {"task": "Review the order", "start_url": "https://admin.shopify.com/store/x/orders/1"},
+        config=UI_CONFIG,
+    )
+
+    assert asked == []
+    assert len(recorder.enqueued) == 1
+
+
+async def test_an_unattended_run_with_nothing_blocking_it_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _install(monkeypatch)
+    _site_waiting(monkeypatch, None)
+
+    await _start({"task": "Review the order"}, config=HEADLESS_CONFIG)
+
+    assert len(recorder.enqueued) == 1
+
+
+async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hermetic stack's fixture site is on loopback; the hosts reach it, so the tool must not refuse it."""
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(
+        settings,
+        "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
+        frozenset({"https://intranet.corp.test:8443"}),
+    )
+
+    await _start(
+        {"task": "read the wiki", "start_url": "https://intranet.corp.test:8443/wiki"},
+        config=UI_CONFIG,
+    )
+
+    assert len(recorder.enqueued) == 1
+
+
+@pytest.mark.parametrize(
+    ("task", "starts"),
+    [
+        # The browser stack writes its fixture pages into the task this way.
+        ("Open https://localhost:8443/form and fill it", True),
+        ("Open https://localhost:9999/form and fill it", False),
+        ("Open https://localhost:8443/form, then https://localhost:9999/admin", False),
+        ("Open https://localhost:8443/form, then localhost:8443/admin", False),
+        # A port httpx cannot parse: no origin, so none the hosts may reach.
+        ("Open https://localhost:84a3/form", False),
+    ],
+    ids=[
+        "allowed-origin",
+        "same-host-other-port",
+        "also-on-another-port",
+        "also-written-bare",
+        "unparseable-origin",
+    ],
+)
+async def test_a_task_url_is_exempt_only_on_an_origin_the_hosts_may_reach(
+    monkeypatch: pytest.MonkeyPatch, task: str, starts: bool
+) -> None:
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(
+        settings, "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS", frozenset({"https://localhost:8443"})
+    )
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    await _start({"task": task}, config=UI_CONFIG)
+
+    assert len(recorder.enqueued) == (1 if starts else 0)
+
+
+@pytest.mark.parametrize(
+    ("task", "host"),
+    [
+        ("Open 10.0.0.5/admin and read it", "10.0.0.5"),
+        ("Check the dashboard at 192.168.1.20:3000", "192.168.1.20"),
+        ("Open localhost:8080/admin", "localhost"),
+        ("Open the report (http://10.1.2.3) and read it", "10.1.2.3"),
+        ("Open fd00::5 and read the status page", "fd00::5"),
+    ],
+)
+async def test_a_bare_private_address_in_the_task_is_refused(
+    monkeypatch: pytest.MonkeyPatch, task: str, host: str
+) -> None:
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    out = await _start({"task": task}, config=UI_CONFIG)
+
+    assert out.startswith(f"Not started: {host} resolves to ")
+    assert recorder.enqueued == []
+
+
+async def test_a_secret_written_in_the_task_is_never_sent_to_dns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A credential that looks like a host name must not leave the process as a lookup."""
+    recorder = _install(monkeypatch)
+    looked_up: list[str] = []
+
+    def _resolve(host: str, _port: int) -> list[str]:
+        looked_up.append(host)
+        return [PUBLIC_ADDRESS]
+
+    monkeypatch.setattr(url_safety, "_resolve", _resolve)
+
+    await _start(
+        {
+            "task": "On github.com sign in with token session-7f39.example.com",
+            "secrets": {"token": {"value": "session-7f39.example.com", "site": "github.com"}},
+        },
+        config=UI_CONFIG,
+    )
+
+    assert looked_up == ["github.com"]
+    assert len(recorder.enqueued) == 1
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("http://10.1.2.3/report", "10.1.2.3"),
+        ("http://localhost:8080/admin", "localhost"),
+        ("http://[fd00::5]/status", "fd00::5"),
+    ],
+)
+async def test_a_url_in_the_task_on_a_literal_private_address_is_refused(
+    monkeypatch: pytest.MonkeyPatch, url: str, host: str
+) -> None:
+    """A written URL whose host is an IP or localhost is a target even with no start page."""
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    out = await _start({"task": f"Open {url} and read it"}, config=UI_CONFIG)
+
+    assert out.startswith(f"Not started: {host} resolves to ")
+    assert recorder.enqueued == []
+
+
+async def test_a_task_whose_hosts_are_public_or_unresolvable_still_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A written name that resolves nowhere (a file name, a typo) is no private target to refuse."""
+    recorder = _install(monkeypatch)
+
+    def _resolve(host: str, _port: int) -> list[str]:
+        if host == "report.pdf":
+            raise OSError("Name or service not known")
+        return [PUBLIC_ADDRESS]
+
+    monkeypatch.setattr(url_safety, "_resolve", _resolve)
+
+    await _start(
+        {"task": "Open github.com and attach report.pdf", "start_url": "https://github.com"},
+        config=UI_CONFIG,
+    )
+
+    assert len(recorder.enqueued) == 1
 
 
 # ---------------------------------------------------------------------------

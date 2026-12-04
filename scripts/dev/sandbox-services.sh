@@ -59,10 +59,23 @@ install_apt_services() {
   command -v redis-server   >/dev/null || missing+=(redis-server)
   command -v rabbitmq-server >/dev/null || missing+=(rabbitmq-server)
   command -v psql           >/dev/null || missing+=(postgresql)
-  [ ${#missing[@]} -eq 0 ] && return 0
-  log "apt-get install: ${missing[*]}"
+  if [ ${#missing[@]} -gt 0 ]; then
+    log "apt-get install: ${missing[*]}"
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}"
+  fi
+  install_pgvector
+}
+
+# GAIA's Postgres image ships pgvector; the distro cluster needs the package that
+# matches its major version.
+install_pgvector() {
+  compgen -G "/usr/share/postgresql/*/extension/vector.control" >/dev/null && return 0
+  local pg_major
+  pg_major="$(ls /etc/postgresql | head -1)"
+  log "apt-get install: postgresql-${pg_major}-pgvector"
   apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "postgresql-${pg_major}-pgvector"
 }
 
 start_all() {

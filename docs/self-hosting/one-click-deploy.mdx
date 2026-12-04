@@ -121,7 +121,7 @@ There is no template yet, so you create the services yourself. You also need a [
   | `gaia-web` | `ghcr.io/theexperiencecompany/gaia-web:latest` | — | `API_BASE_URL_INTERNAL=http://${{gaia-backend.RAILWAY_PRIVATE_DOMAIN}}:8000/api/v1/` |
   | `gaia-backend` | `ghcr.io/theexperiencecompany/gaia:latest` | — | the shared variables below |
   | `mongo` | `mongo:8` | `/data/db` | `GLIBC_TUNABLES=glibc.pthread.rseq=0` (needed on Linux 6.19+) |
-  | `postgres` | `postgres:18-alpine` | `/var/lib/postgresql` | `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=<generate>`, `POSTGRES_DB=langgraph` |
+  | `postgres` | `ghcr.io/theexperiencecompany/gaia-postgres:latest` | `/var/lib/postgresql` | `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=<generate>`, `POSTGRES_DB=langgraph` |
   | `redis` | `redis:8-alpine`, start command `redis-server --appendonly yes` | `/data` | — |
   | `rabbitmq` | `rabbitmq:4.1.8-management` | `/var/lib/rabbitmq` | `RABBITMQ_NODENAME=rabbit@localhost` |
   | `chromadb` | `chromadb/chroma:1.5.1` | `/chroma/chroma` | `PERSIST_DIRECTORY=/chroma/chroma`, `CHROMA_SERVER_HOST=0.0.0.0`, `CHROMA_SERVER_PORT=8000` |
