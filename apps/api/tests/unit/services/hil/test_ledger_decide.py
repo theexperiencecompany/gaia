@@ -1158,7 +1158,13 @@ class TestApproveResumesBackgroundOwner:
             patch.object(ledger_decide, "stopped_since_decided", new=stopped),
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
         ):
-            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
 
         stopped.assert_awaited_once_with("conv-1", USER_ID, "ap_abc")
         assert result.approval_id == "ap_abc"
@@ -1187,7 +1193,13 @@ class TestApproveResumesBackgroundOwner:
             patch.object(ledger_decide, "stamped", new=now),
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
         ):
-            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
 
         now.assert_awaited_once_with("browser_submit", stored, USER_ID, "conv-1")
         assert result.approval_id == "ap_abc"
