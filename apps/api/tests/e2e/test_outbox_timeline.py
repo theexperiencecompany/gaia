@@ -1949,6 +1949,36 @@ async def test_a_composer_cannot_skip_an_item_that_waited_out_quiet_hours(
     assert sorted(message.report_ids) == list(ids)
 
 
+async def test_a_background_item_that_waited_out_quiet_hours_may_be_skipped_by_the_composer(
+    tl: OutboxTimeline,
+) -> None:
+    """Regression: a newsletter re-judged to background at the flush was forced into the morning message."""
+    _judged_routine(tl, "run-1")
+    tl.judge.verdicts["run-2"] = verdict(urgency=UrgencyClass.BACKGROUND)
+    for n, report_id in enumerate(("run-1", "run-2")):
+        await _told_at(tl, _routine(report_id, f"todo-{n}", 840 + 30 * n), 840 + 30 * n)
+    tl.compose.script = [
+        ComposeResult.model_validate(
+            {
+                "dispositions": [
+                    {"item_id": "run-1", "action": "include", "reason": "tell it"},
+                    {"item_id": "run-2", "action": "skip", "reason": "adds nothing"},
+                ],
+                "parts": ["run-1: said"],
+            }
+        )
+    ]
+
+    await tl.at(1400)
+    await tl.drain()
+
+    states = await _states(tl)
+    assert states["run-1"] is ItemState.SENT
+    assert states["run-2"] is not ItemState.SENT
+    [message] = await tl.ledger()
+    assert message.report_ids == ["run-1"]
+
+
 async def _hold_two_overnight_and_miss_their_flush_job(tl: OutboxTimeline) -> None:
     _judged_routine(tl, "run-1", "run-2")
     for n, report_id in enumerate(("run-1", "run-2")):

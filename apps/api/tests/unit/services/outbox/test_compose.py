@@ -365,23 +365,36 @@ class TestHowTheMessageIsAddressed:
         skipped = _result(("late", "skip"), parts=[])
         assert "must be said" in (_validate(skipped, [late]) or "")
 
-    @pytest.mark.parametrize(
-        "reason", [HoldReason.QUIET_HOURS, HoldReason.GAP, HoldReason.BAD_MOMENT]
-    )
-    def test_an_item_released_from_a_hold_must_be_said_and_cannot_be_skipped(
-        self, reason: HoldReason
-    ) -> None:
-        """Regression: the quiet-hours flush skipped the shipping and delivery items the Rails had held to tell."""
-        released = _item("released", UrgencyClass.BACKGROUND, Initiative.SELF_INITIATED)
-        released.hold = ItemHold(
+    @pytest.mark.parametrize("reason", [HoldReason.QUIET_HOURS, HoldReason.BAD_MOMENT])
+    def test_a_background_fyi_released_from_a_hold_may_be_skipped(self, reason: HoldReason) -> None:
+        """Regression: a newsletter the flush re-judged to urgency 0 was forced out of the morning message."""
+        newsletter = _item("newsletter", UrgencyClass.BACKGROUND, Initiative.SELF_INITIATED)
+        newsletter.hold = ItemHold(
             reason=reason,
             until=datetime(2026, 11, 10, 6, tzinfo=UTC),
             since=datetime(2026, 11, 9, tzinfo=UTC),
         )
 
-        assert _item_view(released)["must_say"] is True
-        skipped = _result(("released", "skip"), parts=[])
-        assert "must be said" in (_validate(skipped, [released]) or "")
+        assert _item_view(newsletter)["must_say"] is False
+        assert _validate(_result(("newsletter", "skip"), parts=[]), [newsletter]) is None
+
+    @pytest.mark.parametrize(
+        "reason", [HoldReason.QUIET_HOURS, HoldReason.GAP, HoldReason.BAD_MOMENT]
+    )
+    def test_a_routine_item_released_from_a_hold_still_must_be_said(
+        self, reason: HoldReason
+    ) -> None:
+        """Regression: the quiet-hours flush skipped the shipping and delivery items the Rails had held to tell."""
+        shipping = _item("shipping", UrgencyClass.ROUTINE, Initiative.SELF_INITIATED)
+        shipping.hold = ItemHold(
+            reason=reason,
+            until=datetime(2026, 11, 10, 6, tzinfo=UTC),
+            since=datetime(2026, 11, 9, tzinfo=UTC),
+        )
+
+        assert "must be said" in (
+            _validate(_result(("shipping", "skip"), parts=[]), [shipping]) or ""
+        )
 
     def test_an_item_that_waited_for_a_dormant_users_return_may_still_be_skipped(self) -> None:
         waited = _item("waited", UrgencyClass.BACKGROUND, Initiative.SELF_INITIATED)
@@ -694,3 +707,85 @@ def test_an_unremarkable_item_carries_no_judge_marks(judgement: ItemJudgement | 
     view = _item_view(MUST.model_copy(update={"judgement": judgement}))
 
     assert "suspicious" not in view and "soften" not in view
+
+
+GMAIL_NOT_CONNECTED = (
+    "The email draft could not be saved in Gmail because Gmail is not connected. No email was sent. "
+    "Prepared message for review: To: vendor@example.com; Subject: Q4 pricing"
+)
+
+
+def _scratch_notes_run() -> OutboxItemDocument:
+    """Build the G2-07 run: notes written, the requested email not sent."""
+    item = _run_item("run-1", outcome=OutcomeState.PARTIAL)
+    facts = [
+        {"text": "Created three scratch notes in the workspace.", "kind": "did"},
+        {"text": GMAIL_NOT_CONNECTED, "kind": "not_done"},
+    ]
+    report = item.report.report.model_validate({"outcome": "partial", "facts": facts})
+    item.report = item.report.model_copy(update={"report": report})
+    return item
+
+
+def _told(item_id: str, *told_not_done: int, parts: list[str]) -> ComposeResult:
+    return ComposeResult.model_validate(
+        {
+            "dispositions": [
+                {
+                    "item_id": item_id,
+                    "action": "include",
+                    "reason": "r",
+                    "told_not_done": list(told_not_done),
+                }
+            ],
+            "parts": parts,
+        }
+    )
+
+
+class TestANotDoneFactOfAnAnswerIsNeverLeftOut:
+    """Regression G2-07: the message told the notes and never said the requested email was not sent."""
+
+    def test_the_item_view_lists_the_not_done_facts_by_index(self) -> None:
+        assert _item_view(_scratch_notes_run())["not_done_facts"] == {1: GMAIL_NOT_CONNECTED}
+
+    def test_an_included_answer_that_leaves_its_not_done_fact_untold_is_refused(self) -> None:
+        run = _scratch_notes_run()
+
+        violation = _validate(_told("run-1", parts=["The notes are in your workspace."]), [run])
+
+        assert "not_done_facts [1]" in (violation or "")
+
+    def test_an_answer_that_tells_its_not_done_fact_passes(self) -> None:
+        run = _scratch_notes_run()
+
+        assert _validate(_told("run-1", 1, parts=["Notes saved; no email sent."]), [run]) is None
+
+    def test_an_unsolicited_item_owes_no_such_coverage(self) -> None:
+        run = _scratch_notes_run()
+        run.report = run.report.model_copy(update={"initiative": Initiative.SELF_INITIATED})
+
+        assert "not_done_facts" not in _item_view(run)
+        assert _validate(_told("run-1", parts=["Notes saved."]), [run]) is None
+
+    async def test_the_composer_is_asked_again_and_the_second_answer_is_used(self) -> None:
+        model = _model(
+            _told("run-1", parts=["The notes are in your workspace."]),
+            _told("run-1", 1, parts=["Notes saved. Gmail is not connected, so no email was sent."]),
+        )
+
+        composed = await _compose(model, [_scratch_notes_run()])
+
+        assert model.await_count == 2
+        assert "not_done_facts [1]" in model.await_args_list[1].args[1][-1].content
+        assert composed.degraded is False
+
+    async def test_a_composer_that_keeps_omitting_it_gets_the_degraded_render_with_the_fact(
+        self,
+    ) -> None:
+        silent = _told("run-1", parts=["The notes are in your workspace."])
+
+        composed = await _compose(_model(silent, silent), [_scratch_notes_run()])
+
+        assert composed.degraded is True
+        assert GMAIL_NOT_CONNECTED in composed.parts[0]

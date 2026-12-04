@@ -347,6 +347,13 @@ class ItemDisposition(BaseModel):
         description="include: the message says it. skip: it adds nothing the user needs."
     )
     reason: str = Field(description="One line on why, for the log.")
+    told_not_done: list[int] = Field(
+        default_factory=list,
+        description=(
+            "For an included item with not_done_facts: the index of each one the message tells, "
+            "so the user learns what did not happen. Empty otherwise."
+        ),
+    )
 
 
 class ComposeResult(BaseModel):

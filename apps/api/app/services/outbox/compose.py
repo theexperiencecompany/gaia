@@ -37,6 +37,7 @@ from app.constants.outbox import (
     OUTBOX_COMPOSE_LABEL,
 )
 from app.constants.outbox_attention import HoldReason
+from app.constants.task_report import FactKind
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.db.repositories.outbox_messages import outbox_messages_repository
 from app.models.chat_models import ConversationSource
@@ -54,9 +55,10 @@ from app.services.outbox.models import (
     NoticeOutcome,
     NoticeReport,
     RunReport,
+    UrgencyClass,
     facts_of,
 )
-from app.services.outbox.policy import must_include
+from app.services.outbox.policy import is_answer, must_include
 from app.services.outbox.prerendered import (
     GREETING_KINDS,
     PrerenderedKind,
@@ -102,10 +104,24 @@ def _released_from_hold(item: OutboxItemDocument) -> bool:
 
 
 def _must_say(item: OutboxItemDocument) -> bool:
-    """Whether the message has to say the item; a released item was re-judged at its flush, so compose does not cull it."""
+    """Whether the message has to say the item; a released item the flush kept at routine or above was re-judged worth telling."""
     if item.urgency is None:
         raise ValueError(f"outbox item {item.report_id} reached compose without an urgency")
-    return must_include(item.urgency, item.report) or _released_from_hold(item)
+    return must_include(item.urgency, item.report) or (
+        _released_from_hold(item) and item.urgency >= UrgencyClass.ROUTINE
+    )
+
+
+def _unfinished_facts(item: OutboxItemDocument) -> dict[int, str]:
+    """Return a waited-on run's not-done facts by report index: the message cannot leave them out."""
+    report = item.report
+    if not isinstance(report, RunReport) or not is_answer(report):
+        return {}
+    return {
+        index: fact.text
+        for index, fact in enumerate(report.report.facts)
+        if fact.kind is FactKind.NOT_DONE
+    }
 
 
 def _item_view(item: OutboxItemDocument) -> dict[str, object]:
@@ -115,6 +131,8 @@ def _item_view(item: OutboxItemDocument) -> dict[str, object]:
         "subject": report.subject.label,
         "must_say": _must_say(item),
     }
+    if unfinished := _unfinished_facts(item):
+        view["not_done_facts"] = unfinished
     verdict = item.judgement.verdict if item.judgement else None
     if verdict is not None and verdict.suspicious:
         view["suspicious"] = True
@@ -229,6 +247,17 @@ def _validate(result: ComposeResult, items: list[OutboxItemDocument]) -> str | N
             and _squashed(cast(RunReport, item.report).result) not in told
         ):
             return f"item {item_id} must be told exactly as its result is written"
+    for disposition in result.dispositions:
+        if disposition.action is not Disposition.INCLUDE:
+            continue
+        untold = sorted(
+            _unfinished_facts(by_id[disposition.item_id]).keys() - set(disposition.told_not_done)
+        )
+        if untold:
+            return (
+                f"item {disposition.item_id} has not_done_facts {untold} the message must tell "
+                "the user, because the user is waiting on it and would assume it happened"
+            )
     includes = any(action is Disposition.INCLUDE for action in chosen.values())
     spoken = [part for part in result.parts if part.strip()]
     if includes and not spoken:
