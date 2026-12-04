@@ -353,16 +353,18 @@ def _failed_since_its_last_success(
     delegation: Sequence[AnyMessage], wanted: tuple[str, str, str | None]
 ) -> bool:
     """Return whether the identical call's latest outcome in the thread is a failure."""
-    calls = {
-        call["id"]: _identity(call["name"], call["args"])
-        for message in delegation
-        if isinstance(message, AIMessage)
-        for call in message.tool_calls
-    }
+    call_ids: set[str | None] = set()
+    for message in delegation:
+        if not isinstance(message, AIMessage):
+            continue
+        call: ToolCall
+        for call in message.tool_calls:
+            if _identity(call["name"], call["args"]) == wanted:
+                call_ids.add(call["id"])
     succeeded = [
         is_successful_work(message)
         for message in delegation
-        if isinstance(message, ToolMessage) and calls.get(message.tool_call_id) == wanted
+        if isinstance(message, ToolMessage) and message.tool_call_id in call_ids
     ]
     return bool(succeeded) and not succeeded[-1]
 
