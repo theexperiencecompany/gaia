@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 from enum import StrEnum
-from typing import Literal
+from typing import Final, Literal
 
 # How many charges a payment-history read returns. Deep history belongs in the
 # billing portal; the agent only ever needs "what have I been charged lately".
@@ -114,3 +114,10 @@ DEV_PRO_TERM_DAYS = 365
 # The state a delivery's idempotency record carries between "claimed" and an
 # outcome. A record left in it means the handler died mid-flight.
 CLAIMED_STATUS = "processing"
+
+#: How long a delivery's idempotency record is kept: past Dodo's retry window, a
+#: redelivery of the same id can no longer arrive.
+PROCESSED_WEBHOOK_RETENTION: Final = timedelta(days=30)
+#: How long a claim that never got an outcome is kept: Dodo's eight attempts span
+#: about 27.5h, so one still claimed at 48h is never coming back.
+CLAIMED_WEBHOOK_RETENTION: Final = timedelta(hours=48)

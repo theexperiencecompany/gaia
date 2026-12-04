@@ -79,6 +79,7 @@ from app.workers.tasks.paid_person_tasks import sync_paid_person_properties_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
+from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
@@ -160,6 +161,7 @@ _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_purge_expired_rows = arq_task(purge_expired_rows)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
 _send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
@@ -236,6 +238,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
     _sweep_expired_briefings,
+    _purge_expired_rows,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
@@ -370,6 +373,9 @@ WorkerSettings.cron_jobs = [
         minute=45,
         second=0,
     ),
+    # Rows past their table's retention (app/db/retention.py), the TTL indexes Mongo had. Hourly,
+    # so no table holds more than an hour past its retention.
+    cron(cast(WorkerCoroutine, _purge_expired_rows), minute=50, second=0),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(
