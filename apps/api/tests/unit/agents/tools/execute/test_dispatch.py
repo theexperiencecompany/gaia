@@ -7,7 +7,6 @@ import asyncio
 from collections.abc import Container, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
-import json
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -399,6 +398,26 @@ class TestDispatchTool:
             UserId(USER_ID),
             ToolExecuteFailed(tool_name="GMAIL_SEND_EMAIL", reason="invalid_args"),
         )
+
+    @pytest.mark.regression
+    async def test_invalid_args_detail_names_fields_without_echoing_the_input(self) -> None:
+        """Regression: the detail echoed every error's input; one bad browser_act call left 53,804 chars in history."""
+        tool = _tool()
+        huge = "x" * 50_000
+        with patch(
+            f"{MODULE}.resolve_tool",
+            new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": huge},  # subject missing
+                config=CONFIG,
+            )
+        assert result.error is not None
+        assert huge[:1000] not in result.error.detail
+        assert "subject: Field required" in result.error.detail
+        assert len(result.error.detail) < 2_000
 
     async def test_valid_args_invoke_with_coerced_supplied_fields_only(self) -> None:
         tool = _tool()
@@ -853,16 +872,7 @@ REFUSALS = {
         resolved=ResolvedTool("GMAIL_SEND_EMAIL", _GMAIL, is_integration=True),
         error=DispatchError(
             kind=DispatchErrorKind.INVALID_ARGS,
-            detail=json.dumps(
-                [
-                    {
-                        "type": "missing",
-                        "loc": ["subject"],
-                        "msg": "Field required",
-                        "input": {"recipient": "a@b.c"},
-                    }
-                ]
-            ),
+            detail="subject: Field required",
             hint=(
                 "Fix `data` to match the GMAIL_SEND_EMAIL schema shown by retrieve_tools, "
                 "then retry."
@@ -1048,7 +1058,7 @@ class TestArgsValidation:
             {"when": "2026-01-02T03:04:05", "title": "sync"}, config=CONFIG
         )
 
-    async def test_a_validator_error_detail_is_plain_json_without_doc_links(self) -> None:
+    async def test_a_validator_error_detail_names_the_field_and_its_message(self) -> None:
         tool = _tool(name="CAL_CREATE", schema=_ScheduleArgs)
         with (
             patch(
@@ -1064,10 +1074,7 @@ class TestArgsValidation:
                 config=CONFIG,
             )
         assert result.error is not None
-        (error,) = json.loads(result.error.detail)
-        assert error["msg"] == "Value error, title is blank"
-        assert error["ctx"] == {"error": "title is blank"}
-        assert "url" not in error
+        assert result.error.detail == "title: Value error, title is blank"
 
 
 #: An in-graph execute call: the run's thread and the call id the claim is keyed on.

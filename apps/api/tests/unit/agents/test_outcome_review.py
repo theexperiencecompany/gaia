@@ -110,6 +110,47 @@ class TestReviewOutcome:
 
         assert review.verified
 
+    @pytest.mark.regression
+    def test_a_run_that_only_started_a_browser_job_leaves_its_result_to_the_job(self) -> None:
+        """Regression: the start was narrated as a second message beside comms' own (conv 5a9dac9f)."""
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.result_follows
+
+    def test_a_run_that_did_other_work_beside_the_browser_start_still_reports(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        review = review_outcome(
+            [
+                _task(),
+                *_call("create_calendar_event", {}, "c0"),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.verified
+        assert not review.result_follows
+
+    def test_a_run_whose_other_work_failed_beside_the_browser_start_still_reports(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        review = review_outcome(
+            [
+                _task(),
+                *_call("create_calendar_event", {}, "c0", error=True),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert not review.result_follows
+
     def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
         refused = "A browser task is already running in this conversation (job j0)."
         review = review_outcome(

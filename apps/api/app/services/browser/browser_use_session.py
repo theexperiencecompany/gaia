@@ -14,7 +14,7 @@ from browser_use.browser.session import BrowserSession, CDPSession
 from browser_use.browser.views import TabInfo
 from cdp_use.cdp.runtime.commands import EvaluateReturns
 from cdp_use.cdp.runtime.types import RemoteObject
-from pydantic import PrivateAttr
+from pydantic import PrivateAttr, TypeAdapter
 from typing_extensions import override
 
 from app.browser_host.stealth import build_stealth_script
@@ -27,6 +27,37 @@ _DEFAULT_SEED = 0x5EED
 # Browser-Use waits 3 s same-domain, 8 s cross-domain for a load event that may never come;
 # measured, that wait was 8.5 s of a 21 s time-to-first-action. StalledLoads tells the agent.
 _MAX_READINESS_WAIT_SECONDS = 4.0
+# The labels of the visible, enabled, required controls left empty in a form the run has
+# started filling (one with a typed value or a ticked box); an untouched form is not the task's.
+_EMPTY_REQUIRED_FIELDS_SCRIPT = """(() => {
+  const controls = [...document.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'hidden' && !el.disabled);
+  const owner = el => el.form || document;
+  const ticks = el => el.type === 'checkbox' || el.type === 'radio';
+  const typed = el => el.tagName !== 'SELECT' && !ticks(el) &&
+    !['button', 'submit', 'reset', 'image'].includes(el.type) && String(el.value || '').trim();
+  const started = new Set(controls.filter(el => typed(el) || (ticks(el) && el.checked)).map(owner));
+  const required = el => el.required || el.getAttribute('aria-required') === 'true';
+  const shown = el => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return box.width > 0 && box.height > 0 && style.visibility !== 'hidden';
+  };
+  const empty = el => {
+    if (el.type === 'checkbox') return !el.checked;
+    if (el.type === 'radio') {
+      return !controls.some(r => r.type === 'radio' && r.name === el.name &&
+        owner(r) === owner(el) && r.checked);
+    }
+    return !String(el.value || '').trim();
+  };
+  const label = el => ((el.labels && el.labels[0] && el.labels[0].innerText) ||
+    el.getAttribute('aria-label') || el.placeholder || el.name || el.id || el.tagName).trim();
+  const fields = controls
+    .filter(el => started.has(owner(el)) && required(el) && shown(el) && empty(el));
+  return [...new Set(fields.map(label))];
+})()"""
+_LABELS: TypeAdapter[list[str]] = TypeAdapter(list[str])
 
 
 def seed_for_user(user_id: str | None) -> int:
@@ -108,6 +139,16 @@ class GaiaBrowserSession(BrowserSession):
         if target and (title := await self.document_title()):
             target.title = title
         return await super().get_tabs()
+
+    async def empty_required_fields(self) -> list[str]:
+        """Return the labels of the focused page's visible required form fields still empty."""
+        cdp = await self.get_or_create_cdp_session(focus=False)
+        reply: EvaluateReturns = await cdp.cdp_client.send.Runtime.evaluate(
+            params={"expression": _EMPTY_REQUIRED_FIELDS_SCRIPT, "returnByValue": True},
+            session_id=cdp.session_id,
+        )
+        result: RemoteObject = reply["result"]
+        return _LABELS.validate_python(result.get("value"))
 
     async def document_title(self) -> str | None:
         """Return the focused page's document.title, or None when it has none or does not answer."""

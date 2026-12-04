@@ -58,11 +58,15 @@ async def _unscripted_request(models: FakeModels) -> None:
         await client.post(f"{models.base_url}/chat/completions", json={"messages": []})
 
 
+async def _never_fills(fields: list[str]) -> str | None:
+    raise AssertionError(f"no done reads {fields}")
+
+
 async def test_a_scripted_wait_lasts_the_second_a_step_s_patience_counts() -> None:
     """A wait that took no time spent a step's patience before a 1.5 s page timer fired."""
     [(action, params)] = WAIT_A_SECOND.items()
     started = time.monotonic()
-    await GaiaTools().registry.execute_action(action, params)
+    await GaiaTools(fill_required=_never_fills).registry.execute_action(action, params)
     assert time.monotonic() - started >= 1.0
 
 

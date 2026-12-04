@@ -721,6 +721,7 @@ async def _log_work_finished(
                 cards.tool_data,
                 note=outcome_delivery_note(review.declared, review.problem),
                 nothing_for_user=review.nothing_for_user,
+                result_follows=review.result_follows,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
                 blocked=review.declared is OutcomeState.BLOCKED,

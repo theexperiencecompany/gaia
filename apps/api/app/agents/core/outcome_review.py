@@ -144,6 +144,22 @@ def _started_a_browser_job(work: Sequence[_Work]) -> bool:
     return any(_BROWSER_STARTED.match(w.result) for w in work)
 
 
+def _starts_a_browser_job(message: AnyMessage) -> bool:
+    return is_successful_work(message) and bool(
+        _BROWSER_STARTED.match(extract_text_content(message.content))
+    )
+
+
+def _only_started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
+    """Return whether this delegation's only work, failed calls included, was starting browser jobs."""
+    work = [
+        m
+        for m in delegation
+        if isinstance(m, ToolMessage) and m.name not in COMPLETION_NON_WORK_TOOLS
+    ]
+    return bool(work) and all(_starts_a_browser_job(m) for m in work)
+
+
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
     return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
@@ -184,6 +200,8 @@ class OutcomeReview:
     problem: str | None
     #: The run's own word that it found nothing to tell the user; no call can back it.
     nothing_for_user: bool = False
+    #: Its only work started a browser job, whose own result is told later: nothing to say now.
+    result_follows: bool = False
 
     @property
     def verified(self) -> bool:
@@ -232,10 +250,14 @@ def review_outcome(
 ) -> OutcomeReview:
     """Check the declared outcome against this delegation's successful calls and its work list."""
     finish = _finish_args(delegation)
+    problem = _unbacked(finish.declared, delegation, folded, todos)
     return OutcomeReview(
         finish.declared,
-        _unbacked(finish.declared, delegation, folded, todos),
+        problem,
         finish.nothing_for_user is True,
+        result_follows=finish.declared is OutcomeState.SCHEDULE
+        and problem is None
+        and _only_started_a_browser_job(delegation),
     )
 
 
