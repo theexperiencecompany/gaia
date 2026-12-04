@@ -13,7 +13,6 @@ import wt_env  # the path insert above must precede this import
 from wt_env import ENV_FILE, RESERVED_PORTS, SLOT_COUNT, Allocation, allocate, preferred_slot
 
 SCRIPT = Path(__file__).resolve().parents[1] / "wt_env.py"
-TEST_SERVICES = Path(__file__).resolve().parents[3] / "scripts" / "ci" / "test-services.sh"
 
 
 GIT_LOCATION_VARIABLES = (
@@ -180,37 +179,3 @@ def test_default_ports_gives_a_linked_worktree_the_main_slot(
 
     assert _env(linked)["API_PORT"] == "8000"
     assert _env(linked)["GAIA_WT_SLOT"] == "0"
-
-
-def test_a_worktree_never_takes_a_port_a_test_services_lane_binds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Slot 120's API port 9200 is lane 12's Chroma, the lane test-services runs on a laptop."""
-    main = tmp_path / "main"
-    main.mkdir()
-    _git("init", "-q", cwd=main)
-    _git(
-        "-c",
-        "user.email=t@t",
-        "-c",
-        "user.name=t",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "x",
-        cwd=main,
-    )
-    linked = tmp_path / "linked"
-    _git("worktree", "add", "-q", "--detach", str(linked), cwd=main)
-    monkeypatch.setattr(wt_env, "preferred_slot", lambda _root: 120)
-    monkeypatch.chdir(linked)
-
-    wt_env.main([])
-
-    lane_ports = subprocess.run(
-        ["bash", str(TEST_SERVICES), "ports"], check=True, capture_output=True, text=True
-    ).stdout.split()
-    env = _env(linked)
-    taken = {env[name] for name in env if name.endswith("_PORT")}
-    assert taken.isdisjoint(lane_ports), sorted(taken & set(lane_ports))

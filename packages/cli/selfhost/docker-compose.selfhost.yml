@@ -21,25 +21,6 @@ x-default-logging: &default_logging
 services:
   # ─── Infrastructure ───
 
-  chromadb:
-    image: chromadb/chroma:1.5.1
-    logging: *default_logging
-    volumes:
-      - chroma_data:/chroma/chroma
-    environment:
-      - PERSIST_DIRECTORY=/chroma/chroma
-      - CHROMA_SERVER_HOST=0.0.0.0
-      - CHROMA_SERVER_PORT=8000
-    restart: on-failure
-    healthcheck:
-      test:
-        ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000"]
-      interval: 10s
-      timeout: 10s
-      retries: 5
-    networks:
-      - gaia_network
-
   postgres:
     image: ${GAIA_POSTGRES_IMAGE:-ghcr.io/theexperiencecompany/gaia-postgres}:${GAIA_VERSION:-latest}
     logging: *default_logging
@@ -177,8 +158,6 @@ services:
     stdin_open: true
     depends_on:
       <<: &datastores
-        chromadb:
-          condition: service_healthy
         postgres:
           condition: service_healthy
         redis:
@@ -304,8 +283,6 @@ services:
       retries: 5
 
 volumes:
-  chroma_data:
-    name: gaia-selfhost_chroma_data
   pgdata:
   redis_data:
   mongo_data:

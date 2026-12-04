@@ -1,7 +1,7 @@
 """One open tracked todo per Gmail thread, watched both ways, against real Mongo + Redis.
 
 Composio is not reached: both Gmail triggers are account-level, so registering a
-watch stores it on the todo and calls nothing upstream. The ChromaDB embeddings
+watch stores it on the todo and calls nothing upstream. The pgvector embeddings
 and the VFS projection are the patched seams.
 """
 

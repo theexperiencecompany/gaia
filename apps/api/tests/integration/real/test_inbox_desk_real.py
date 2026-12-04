@@ -1,6 +1,6 @@
 """One Inbox desk per user, however many times Gmail connects, against real Mongo.
 
-The plan and Gmail reads, analytics, ChromaDB embeddings and the VFS projection are patched
+The plan and Gmail reads, analytics, pgvector embeddings and the VFS projection are patched
 seams; the run is enqueued on a fakeredis ArqRedis so no real worker picks it up.
 """
 

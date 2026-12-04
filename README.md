@@ -65,7 +65,7 @@ Gmail, Calendar, Slack, Notion, Linear — different tools, same problem: your d
 
 Go to **[heygaia.io](https://heygaia.io)**. Nothing to install, always up to date.
 
-This is how most people should use GAIA — you skip standing up Postgres, Mongo, Redis, ChromaDB and RabbitMQ yourself.
+This is how most people should use GAIA — you skip standing up Postgres, Mongo, Redis and RabbitMQ yourself.
 
 ### Self-host — full control
 

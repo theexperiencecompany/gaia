@@ -160,9 +160,6 @@ def test_real_journal_faults_are_recognised_as_outages(exc: Exception) -> None:
     ("message", "raised_by"),
     [
         ("PostgreSQL engine not available", "app/db/postgresql.py:147"),
-        ("ChromaDB client not initialized", "app/db/chroma/chromadb.py:50"),
-        ("ChromaDB client could not be initialized", "app/db/chroma/chromadb.py:44"),
-        ("ChromaDB connection failed: timed out", "app/db/chroma/chromadb.py:285"),
         ("Failed to establish RabbitMQ connection", "app/db/rabbitmq.py:85"),
     ],
 )

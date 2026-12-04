@@ -165,8 +165,8 @@ COUNTED_STATUSES = frozenset(
         "caught by type check",
     }
 )
-# A chromadb client's Rust core does not survive fork(): SIGTRAP on macOS,
-# a deadlock killed at its CPU limit on Linux.
+# A native client core that does not survive fork() dies with SIGTRAP on macOS,
+# or a deadlock killed at its CPU limit on Linux.
 FORK_CRASH_EXIT_CODES = frozenset({-5, -24})
 # scripts/test/mutmut_in_test_marker.py leaves one file here per mutant child
 # killed inside a test body: a real timeout, never the fork crash.
@@ -1463,7 +1463,7 @@ def _ungraded_outcome(
 ) -> Outcome:
     """Judge a run where no mutant was killed or survived: a timeout, the fork crash, or nothing."""
     module = request.module
-    # The chromadb carve-out: EVERY mutant died in the fork (exit codes from
+    # The fork-crash carve-out: EVERY mutant died in the fork (exit codes from
     # mutmut's own record) and none inside a test, where a timeout dies.
     in_test = killed_in_test(workdir)
     if in_test:
@@ -1477,7 +1477,7 @@ def _ungraded_outcome(
     if codes and codes <= FORK_CRASH_EXIT_CODES:
         return _skip(
             f"MUTATION SKIPPED — {module} was NOT graded: all {total} mutant(s) died in the "
-            "fork, not in a test (a chromadb client's Rust core cannot survive fork()). "
+            "fork, not in a test (a native client core cannot survive fork()). "
             f"Buckets: {counts['suspicious']} suspicious, {counts['timeout']} timeout."
         )
     return _error(

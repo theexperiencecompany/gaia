@@ -2,7 +2,7 @@
 
 PostgreSQL is the source of truth for memories: fact records with
 supersession lineage, full-text search, entities, graph edges, episodic
-memory, and core documents. ChromaDB holds only the dense vectors.
+memory, and core documents. The dense vectors live in sibling pgvector tables.
 """
 
 from datetime import date, datetime

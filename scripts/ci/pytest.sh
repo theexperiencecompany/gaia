@@ -65,7 +65,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     Postgres table, which another xdist worker's fixture would wipe mid-test.
 #   * node: only bridge drives the real `gaia bridge` CLI via tsx.
 #   * browser runs 2 workers, each booting a whole stack (API, worker, two hosts):
-#     measured on 4 pinned cores against a fresh Postgres, Chroma and Mongo,
+#     measured on 4 pinned cores against a fresh Postgres and Mongo,
 #     2:40 for the 13 scenarios; 15 min leaves the GitHub VM a slow boot and a
 #     flake-gate rerun. Building Obscura is not in it: ci.yml's obscura-bin job
 #     builds it (cold: tens of minutes) and the engine slices wait on that job.

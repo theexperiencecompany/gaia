@@ -4,13 +4,13 @@ description: >
   install Node + pnpm deps (the device-bridge e2e tests drive the real
   `gaia bridge` CLI via tsx; the artifact-validator tests build its bundle) when requested, sync Python deps with uv, install
   headless Chromium when requested, and start
-  PostgreSQL/Redis/MongoDB/ChromaDB/RabbitMQ containers on the local Docker
+  PostgreSQL/Redis/MongoDB/RabbitMQ containers on the local Docker
   daemon.
 
 inputs:
   services:
     description: >
-      Start the Postgres/Redis/Mongo/Chroma/RabbitMQ containers. tests/unit + tests/meta pass without any of them
+      Start the Postgres/Redis/Mongo/RabbitMQ containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus five containers' RAM.
     required: false
@@ -52,15 +52,15 @@ runs:
     - uses: ./.github/actions/setup-uv
 
     # Container boot (image pull on a cold daemon, then 10-30s of Postgres /
-    # Mongo / RabbitMQ / Chroma readiness) is pure waiting, and uv sync is
+    # Mongo / RabbitMQ readiness) is pure waiting, and uv sync is
     # mostly I/O — they overlap. Started here, joined after the sync.
     # test-services.sh decides for itself whether this runner gets the box's
     # shared set or its own per-job containers, so there is one step here, not
     # a self-hosted branch and a GitHub-hosted branch that could drift.
     # On the box that is ONE persistent set per box and a namespace per job
-    # (Postgres database, Redis DB stripe, Mongo database, Chroma collection
-    # suffix, RabbitMQ vhost) keyed by RUNNER_INDEX — measured: prepare 1s,
-    # reset 2s, versus 20-45s to boot five containers per job, and ~0.6 GB of
+    # (Postgres database, Redis DB stripe, Mongo database,
+    # RabbitMQ vhost) keyed by RUNNER_INDEX — measured: prepare 1s,
+    # reset 2s, versus 20-45s to boot four containers per job, and ~0.6 GB of
     # RAM instead of ~15 GB for six sets, with the memory suite running at
     # identical speed. GitHub-hosted runners are ephemeral and get their own.
     - name: Start test services (background)

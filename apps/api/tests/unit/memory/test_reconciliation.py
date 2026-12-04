@@ -97,10 +97,10 @@ async def _reconcile_one(
 
 @pytest.mark.unit
 class TestCandidateLiveness:
-    """A dead row hydrated from a lagging Chroma match must never absorb a fact.
+    """A dead row hydrated from a lagging pgvector match must never absorb a fact.
 
-    Chroma metadata can lag Postgres by one flag update (the expiry sweep, a
-    supersession, a forget), so a candidate that looks live in Chroma can
+    pgvector metadata can lag Postgres by one flag update (the expiry sweep, a
+    supersession, a forget), so a candidate that looks live in pgvector can
     hydrate to a dead row. Matching against it swallows an identical
     restatement as DUPLICATE forever.
     """

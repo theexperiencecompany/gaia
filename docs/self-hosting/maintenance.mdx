@@ -27,7 +27,6 @@ All your data lives in Docker volumes, so updates and restarts keep it.
   | `pgdata` | PostgreSQL data |
   | `mongo_data` | MongoDB data |
   | `redis_data` | Redis data |
-  | `chroma_data` | ChromaDB vectors |
   | `rabbitmq_data` | RabbitMQ messages |
   | `files` | Uploaded and generated files |
   | `workspace` | Every user's workspace: uploads the agent opens, artifacts, installed skills |
@@ -63,7 +62,7 @@ What is saved:
 - **Files and workspaces**: the `files` and `workspace` volumes
 - Your `apps/api/.env`
 
-Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
+Redis and RabbitMQ are not backed up. They rebuild on their own.
 
 <Accordion title="More backup and restore options">
   ```bash
@@ -100,22 +99,7 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
   ```
 </Accordion>
 
-<Accordion title="Backing up ChromaDB and RabbitMQ (optional)">
-  ChromaDB's vectors can be rebuilt from your content, but a backup saves the re-embedding. Stop the writers first:
-
-  ```bash
-  docker compose -f docker-compose.selfhost.yml stop gaia-backend
-  docker compose -f docker-compose.selfhost.yml exec chromadb tar czf - -C /chroma/chroma . > backups/chroma_data-$STAMP.tar.gz
-  docker compose -f docker-compose.selfhost.yml start gaia-backend
-  ```
-
-  To restore, untar into a fresh volume before starting GAIA:
-
-  ```bash
-  docker volume create gaia-selfhost_chroma_data
-  docker run --rm -v gaia-selfhost_chroma_data:/data -v "$PWD/backups:/backups" alpine tar xzf /backups/chroma_data-<stamp>.tar.gz -C /data
-  ```
-
+<Accordion title="Backing up RabbitMQ (optional)">
   RabbitMQ holds only temporary messages and is rebuilt on boot. To keep custom queue setup, export it. The file contains password hashes, so treat it like a credential:
 
   ```bash
@@ -157,6 +141,12 @@ This moves you to the GAIA release your CLI ships. Your data, `.env` files and `
   Every start, the manual `docker compose up` included, first runs the release's data updates in a one-off `migrate` container. The server and background jobs wait until it finishes. If it fails, they don't start: read `docker compose -f docker-compose.selfhost.yml logs migrate`, fix the cause, and start again. Each update runs once, so a second start skips what already finished.
 
   An install made by an older `gaia up` is a git checkout. Its next `gaia update` converts it: tracked files and `.git` are removed, and your `.env` files and `backups/` stay. A checkout on a branch, or with local edits, is refused and pointed at `gaia update --git`. Contributors use `gaia update --git` to pull and rebuild from source.
+
+  GAIA no longer runs ChromaDB. The first start after upgrading from a release that did rebuilds your memory and search vectors in PostgreSQL from your own data, so there is nothing to migrate. Verbatim snippets of past conversations that only ChromaDB held are not rebuilt; new conversations are captured again. The old volume stays on disk, unused. Once you have checked that search works, remove it:
+
+  ```bash
+  docker volume rm gaia-selfhost_chroma_data
+  ```
 
   After an update that changes the embedding model, old vectors can go stale. Failures are logged and flagged for reindexing instead of stopping writes. Watch for them:
 

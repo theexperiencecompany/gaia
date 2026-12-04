@@ -3,7 +3,7 @@
 A section's *text* is the thing under test; the store it reads from is not. This
 module pins each of those reads to a declared value and — just as importantly —
 fences the real clients underneath them, so a section that grows a new read
-fails loudly here instead of quietly reaching Mongo/Redis/Chroma in a unit test
+fails loudly here instead of quietly reaching Mongo/Redis in a unit test
 and passing for the wrong reason.
 """
 
@@ -74,7 +74,6 @@ _FENCED_CLIENTS = (
     "app.db.mongodb.collections.get_async_collection",
     "app.db.redis.get_cache",
     "app.db.redis.set_cache",
-    "app.db.chroma.chromadb.ChromaClient.get_langchain_client",
     "app.agents.llm.client.init_llm",
 )
 

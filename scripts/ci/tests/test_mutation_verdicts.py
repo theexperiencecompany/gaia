@@ -340,7 +340,7 @@ OUTCOMES = [
         1,
     ),
     (
-        "chromadb-fork-crash",
+        "fork-crash",
         Run(
             output="    worker exit code -5\n    worker exit code -5\n",
             results={KILLED: "suspicious", OTHER: "suspicious"},
@@ -350,7 +350,7 @@ OUTCOMES = [
         0,
     ),
     (
-        "chromadb-fork-deadlock",
+        "fork-deadlock",
         Run(
             output="    worker exit code -24\n    worker exit code -24\n",
             results={KILLED: "timeout", OTHER: "timeout"},
@@ -567,7 +567,7 @@ def test_local_names_the_refusal_when_a_shard_never_ran(tmp_path: Path) -> None:
 # --- behaviour the rewrite changed, each a bug -------------------------------
 
 
-def test_a_mutant_timeout_is_not_mistaken_for_the_chromadb_fork_crash(tmp_path: Path) -> None:
+def test_a_mutant_timeout_is_not_mistaken_for_the_fork_crash(tmp_path: Path) -> None:
     """One mutant killed at its CPU limit (-24) must not skip a module nothing graded.
 
     The carve-out matched "worker exit code -5|-24" anywhere in the log, and -24
@@ -588,7 +588,7 @@ def test_a_mutant_timeout_is_not_mistaken_for_the_chromadb_fork_crash(tmp_path: 
 def test_a_module_whose_every_mutant_hangs_a_test_is_not_the_fork_crash(tmp_path: Path) -> None:
     """Every mutant killed at -24 inside a test body is a real timeout, not a skip.
 
-    -24 is both the chromadb deadlock and mutmut's own timeout, so exit codes
+    -24 is both the fork deadlock and mutmut's own timeout, so exit codes
     alone skipped green a module whose mutants all hung its tests.
     """
     test = "tests/unit/test_x.py::test_t"

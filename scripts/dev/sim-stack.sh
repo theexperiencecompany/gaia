@@ -162,7 +162,7 @@ cmd_up() {
 
   echo "sim stack starting (logs in $state_dir/):"
   wait_for stub "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$LLM_STUB_PORT/health"
-  # /health/ready, not /health: it answers only once Mongo, Postgres, Redis, RabbitMQ and Chroma do.
+  # /health/ready, not /health: it answers only once Mongo, Postgres, Redis and RabbitMQ do.
   wait_for api "curl -sf --max-time $probe_timeout_s -o /dev/null $api/health/ready"
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     wait_for 'queue worker' queue_worker_registered

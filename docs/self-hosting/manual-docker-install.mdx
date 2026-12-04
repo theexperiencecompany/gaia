@@ -63,8 +63,6 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
     MONGO_DB=mongodb://mongo:27017/gaia
     REDIS_URL=redis://redis:6379
     POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-    CHROMADB_HOST=chromadb
-    CHROMADB_PORT=8000
     RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     AGENT_SECRET=$(openssl rand -hex 32)
     BOT_SESSION_TOKEN_SECRET=$(openssl rand -hex 32)
@@ -183,9 +181,8 @@ Updates, backups and restores have manual steps too: see [Upgrades](/self-hostin
   | `gaia-web` | The Next.js web app |
   | `gaia-backend` | The FastAPI API, which also runs the background jobs: reminders, workflows, email |
   | `mongo` | Accounts, chats, settings and saved provider keys |
-  | `postgres` | Agent state |
+  | `postgres` | Agent state, plus the vectors for memory and search |
   | `redis` | Cache, sessions and the job queue |
-  | `chromadb` | Vectors for memory and search |
   | `rabbitmq` | Message broker |
 </Accordion>
 

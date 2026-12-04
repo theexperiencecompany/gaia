@@ -30,7 +30,7 @@ from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from tests.helpers import BindableToolsFakeModel
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
-    _make_chroma_store_mock,
+    _make_catalog_store_mock,
 )
 
 _PROVIDER_COST = 0.0123
@@ -58,7 +58,7 @@ def _posthog_or(real: Callable[[str], Any], posthog_answer: object) -> Callable[
 async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
     """Run one comms turn whose single model call is answered by _reply."""
     user_id = str(ObjectId())
-    patches = _common_patches(_make_chroma_store_mock())
+    patches = _common_patches(_make_catalog_store_mock())
     with (
         patches[0],
         patches[1],

@@ -168,16 +168,7 @@ NODE
 # Advisories pip-audit may ignore, each with no fixed release and a reason it
 # cannot reach us. Re-check on every release of the package; drop the line once
 # a fixed version exists.
-PIP_AUDIT_IGNORED=(
-  # chromadb (1.5.9 is the latest release): all four are in chromadb's Python
-  # server (FastAPI routes, SimpleRBACAuthorizationProvider, server-side
-  # trust_remote_code). GAIA imports chromadb only as an HTTP client; the server
-  # is the chromadb/chroma image, a single Rust binary with no Python in it.
-  GHSA-f4j7-r4q5-qw2c
-  GHSA-2wm9-hf6c-p5cr
-  GHSA-xph7-9rjv-w5fr
-  GHSA-36p7-vc44-83pf
-)
+PIP_AUDIT_IGNORED=()
 
 cmd_pip() {
 

@@ -68,12 +68,6 @@ MODEL_CACHE_DIR = os.getenv("MEMORY_MODEL_CACHE_DIR") or None
 # (a GAIA_EMBEDDING_MODEL override) still goes through MODEL_CACHE_DIR.
 BAKED_MODELS_DIR = os.getenv("MEMORY_BAKED_MODELS_DIR") or None
 
-# The Chroma collections memory used before pgvector: read once by
-# scripts/reembed_memories.py (chunks have no other copy), then dropped.
-LEGACY_CHROMA_MEMORIES_COLLECTION = "gaia_memories"
-LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION = "gaia_memory_episodes"
-LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION = "gaia_conversation_chunks"
-
 # Raw-conversation retention: extracted facts lose verbatim micro-details, so
 # each transcript is also chunked and embedded to keep them searchable verbatim.
 TRANSCRIPT_CHUNK_TURNS = 4

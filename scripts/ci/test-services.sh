@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-services.sh — the PostgreSQL/Redis/MongoDB/ChromaDB/RabbitMQ topology the
+# test-services.sh — the PostgreSQL/Redis/MongoDB/RabbitMQ topology the
 # API pytest suite runs against, on whichever runner it lands on.
 #
 # Subcommands:
@@ -24,18 +24,17 @@
 #
 #   the home box (ci_on_the_box)  ONE persistent set of containers per box,
 #                                 namespaced per lane by $RUNNER_INDEX.
-#   any other runner              five containers for this job alone, host
+#   any other runner              four containers for this job alone, host
 #   (GitHub-hosted, Blacksmith)   ports offset by $RUNNER_INDEX * 100.
 #
-# Why the shared set on the box: five containers per job × six concurrent jobs
-# is 30 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
-# of RAM. The same five kept warm cost ~0.6 GB and zero boot time; only the
+# Why the shared set on the box: four containers per job × six concurrent jobs
+# is 24 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
+# of RAM. The same four kept warm cost ~0.6 GB and zero boot time; only the
 # NAMESPACE each lane writes into has to differ:
 #
 #   Postgres  a database per lane        gaia_test_r<r>       (CREATE DATABASE)
 #   Redis     a 32-DB stripe per lane    GAIA_REDIS_DB_BASE=8+r*32
 #   MongoDB   a db-name prefix per lane  gaia_test_r<r> (the app) + _gw<n>
-#   ChromaDB  a collection suffix        _r<r>   (Chroma has no namespaces)
 #   RabbitMQ  a vhost per lane           /r<r>
 #
 # Plain `docker run`, never GitHub `services:`, because Redis needs a command
@@ -140,34 +139,32 @@ lane_of() {
   echo "$lane"
 }
 
-# The host ports, in Postgres Redis Mongo Chroma RabbitMQ order, of the box's
+# The host ports, in Postgres Redis Mongo RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
 # arithmetic has nothing to disambiguate here. High, non-standard host ports:
-# the home box runs its own Postgres/Redis/Mongo/RabbitMQ/Chroma alongside CI
-# (5432/6379/27017/5672/8000 are taken, and so are 15432/15673), and the
+# the home box runs its own Postgres/Redis/Mongo/RabbitMQ alongside CI
+# (5432/6379/27017/5672 are taken, and so are 15432/15673), and the
 # per-job CI containers use <base>+index*100 below 10000. Surveyed free on
 # 2026-08-28: 25432 16379 37017 18000 25673.
 shared_ports() {
   echo "${GAIA_SHARED_POSTGRES_PORT:-25432}" "${GAIA_SHARED_REDIS_PORT:-16379}" \
-    "${GAIA_SHARED_MONGO_PORT:-37017}" "${GAIA_SHARED_CHROMA_PORT:-18000}" \
-    "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
+    "${GAIA_SHARED_MONGO_PORT:-37017}" "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
 }
 
 # The host ports, in the same order, of per-job lane $1: each canonical port
 # offset by lane*100, so concurrent lanes on one runner never collide.
 perjob_ports() {
   local offset=$(($1 * 100))
-  echo $((5432 + offset)) $((6379 + offset)) $((27017 + offset)) $((8000 + offset)) $((5672 + offset))
+  echo $((5432 + offset)) $((6379 + offset)) $((27017 + offset)) $((5672 + offset))
 }
 
 # Names and host ports differ per topology; everything below reads these.
 set_topology() {
   if ci_on_the_box; then
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT CHROMA_PORT RABBITMQ_PORT <<<"$(shared_ports)"
+    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(shared_ports)"
     PG_NAME="gaia-shared-postgres"
     REDIS_NAME="gaia-shared-redis"
     MONGO_NAME="gaia-shared-mongo"
-    CHROMA_NAME="gaia-shared-chroma"
     RABBITMQ_NAME="gaia-shared-rabbitmq"
   else
     # Per-runner isolation: fixed host ports would make a second concurrent
@@ -177,11 +174,10 @@ set_topology() {
     # canonical ports.
     local idx
     idx="${RUNNER_INDEX:-0}"
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT CHROMA_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
+    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
     PG_NAME="gaia-test-postgres-${idx}"
     REDIS_NAME="gaia-test-redis-${idx}"
     MONGO_NAME="gaia-test-mongo-${idx}"
-    CHROMA_NAME="gaia-test-chroma-${idx}"
     RABBITMQ_NAME="gaia-test-rabbitmq-${idx}"
   fi
 }
@@ -269,13 +265,6 @@ start_mongo() {
     -p "127.0.0.1:${MONGO_PORT}:27017" "$MONGO_IMAGE"
 }
 
-_chroma_spec() { echo "${CHROMA_IMAGE}|${CHROMA_PORT}"; }
-
-start_chroma() {
-  _run_labelled "$CHROMA_NAME" "$(_chroma_spec)" \
-    -p "127.0.0.1:${CHROMA_PORT}:8000" "$CHROMA_IMAGE"
-}
-
 _rabbitmq_spec() { echo "${RABBITMQ_IMAGE}|${RABBITMQ_PORT}"; }
 
 start_rabbitmq() {
@@ -326,13 +315,6 @@ mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand(
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
 rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
 
-# Chroma's heartbeat path moved between API v1 and v2; probe both so an image
-# bump across that boundary can't silently break readiness.
-chroma_probe() {
-  curl -sf "http://localhost:${CHROMA_PORT}/api/v2/heartbeat" \
-    || curl -sf "http://localhost:${CHROMA_PORT}/api/v1/heartbeat"
-}
-
 probe_until_deadline() {
   local deadline=$((SECONDS + READY_TIMEOUT_SECS))
   until "$@" >/dev/null 2>&1; do
@@ -353,7 +335,7 @@ container_config() {
 
 all_running() {
   local name
-  for name in "$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME"; do
+  for name in "$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME"; do
     container_running "$name" || return 1
   done
 }
@@ -365,14 +347,13 @@ all_healthy() {
   redis_probe >/dev/null 2>&1 || return 1
   mongo_probe >/dev/null 2>&1 || return 1
   rabbitmq_probe >/dev/null 2>&1 || return 1
-  chroma_probe >/dev/null 2>&1 || return 1
 }
 
 # Every running container was started with the flags this script would use now.
 config_current() {
   local i
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_chroma_spec)" "$(_rabbitmq_spec)")
+  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
   for i in "${!names[@]}"; do
     [ "$(container_config "${names[$i]}")" = "$(_fingerprint "${specs[$i]}")" ] || return 1
   done
@@ -419,7 +400,7 @@ wait_ready() {
 
 cmd_up() {
   set_topology
-  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} chroma=${CHROMA_PORT} rabbit=${RABBITMQ_PORT}"
+  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT}"
 
   # The whole point is to pay nothing on the common path: every lane calls `up`
   # and only the first one on a cold box does any work. The pre-lock check keeps
@@ -444,7 +425,7 @@ cmd_up() {
   local pull_pids=() pull_failed=0 image pid
   build_postgres_image &
   pull_pids+=("$!")
-  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$CHROMA_IMAGE" "$RABBITMQ_IMAGE"; do
+  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$RABBITMQ_IMAGE"; do
     pull_with_retry "$image" &
     pull_pids+=("$!")
   done
@@ -463,9 +444,9 @@ cmd_up() {
   # also recreated, under the lock, so a flag bump takes effect.
   ci_group "Start missing or stale containers"
   local i name spec start_fn
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_chroma_spec)" "$(_rabbitmq_spec)")
-  local starts=(start_postgres start_redis start_mongo start_chroma start_rabbitmq)
+  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
+  local starts=(start_postgres start_redis start_mongo start_rabbitmq)
   for i in "${!names[@]}"; do
     name="${names[$i]}"; spec="${specs[$i]}"; start_fn="${starts[$i]}"
     if container_running "$name"; then
@@ -485,9 +466,8 @@ cmd_up() {
   wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe
   wait_ready "MongoDB" "$MONGO_NAME" start_mongo mongo_probe
   wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe
-  wait_ready "ChromaDB" "$CHROMA_NAME" start_chroma chroma_probe
   ci_endgroup
-  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} chroma=${CHROMA_PORT} rabbit=${RABBITMQ_PORT})"
+  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT})"
 }
 
 # ── prepare ───────────────────────────────────────────────────────────────
@@ -520,7 +500,6 @@ _prepare_shared() {
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
   local mongo_base="gaia_test_r${lane}"
-  local chroma_suffix="_r${lane}"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -533,9 +512,6 @@ _prepare_shared() {
 
   flush_redis_stripe "$redis_base" || ci_warn "Redis: flushing the lane stripe failed — continuing"
   drop_mongo_databases "$lane" || ci_warn "MongoDB: dropping stale gaia_test_r${lane}[_*] failed — continuing"
-  # Fatal, unlike the warnings around it: the lane's collections share one
-  # server with every other lane's, so a listing that failed cleared nothing.
-  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in ${chroma_suffix}"
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete
   # before adding so the lane always starts with an empty broker.
@@ -552,9 +528,8 @@ _prepare_shared() {
   done
   echo "RabbitMQ: vhost ${vhost} ready"
 
-  # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
-  # collection both spring into existence on first write. Only their names have
-  # to be agreed, which is what this env file does.
+  # Mongo needs no provisioning: a database springs into existence on first
+  # write. Only its name has to be agreed, which is what this env file does.
   local env_file
   env_file="$(env_file_for "$lane")"
   cat > "$env_file" <<ENVEOF
@@ -566,9 +541,6 @@ MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource
 MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource=admin
 MONGO_DB_NAME=${mongo_base}
 GAIA_MONGO_DB_BASE=${mongo_base}
-CHROMADB_HOST=localhost
-CHROMADB_PORT=${CHROMA_PORT}
-GAIA_CHROMA_COLLECTION_SUFFIX=${chroma_suffix}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/${vhost}
 ENVEOF
   echo "Lane ${lane} env contract written to ${env_file}"
@@ -593,10 +565,8 @@ POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
 REDIS_URL=redis://localhost:${REDIS_PORT}/0
 MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
-CHROMADB_HOST=localhost
-CHROMADB_PORT=${CHROMA_PORT}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
-GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${CHROMA_NAME} ${RABBITMQ_NAME}"
+GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${RABBITMQ_NAME}"
 ENVEOF
   echo "Service endpoints written to $env_file"
 
@@ -633,39 +603,6 @@ drop_mongo_databases() {
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
 }
 
-# Chroma has no namespace concept, so the lane's collections are identified by
-# the name suffix the app appended (GAIA_CHROMA_COLLECTION_SUFFIX) and deleted
-# one by one through the v2 REST API. python3 does the JSON parsing: the runner
-# has it (it runs the pytest suite), and jq is not guaranteed to be installed.
-# A listing that fails returns 1: read as "no collections", it once let a lane
-# start on another lane's leftovers, failing in ways that look like pollution.
-reset_chroma() {
-  local suffix="$1"
-  local base="http://localhost:${CHROMA_PORT}/api/v2/tenants/default_tenant/databases/default_database/collections"
-  local listing names
-  listing="$(curl -sf "${base}?limit=1000")" || return 1
-  names="$(python3 -c 'import json,sys
-for c in json.load(sys.stdin):
-    print(c["name"])' <<< "$listing")" || return 1
-  if [ -z "$names" ]; then
-    echo "ChromaDB: the server holds no collections"
-    return 0
-  fi
-  local name deleted=0
-  while IFS= read -r name; do
-    case "$name" in
-      *"$suffix")
-        if curl -sf -X DELETE "${base}/${name}" >/dev/null; then
-          deleted=$((deleted + 1))
-        else
-          ci_warn "ChromaDB: failed to delete collection ${name}"
-        fi
-        ;;
-    esac
-  done <<< "$names"
-  echo "ChromaDB: deleted ${deleted} collection(s) ending in ${suffix}"
-}
-
 # Releasing a namespace must NEVER red a green lane. Teardown runs from
 # `if: always()`, and lanes that took no services (unit-a/unit-b run with
 # services: "false") call it too — "there is nothing to reset" is the normal
@@ -688,7 +625,6 @@ cmd_reset() {
   local pg_db="gaia_test_r${lane}"
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
-  local suffix="_r${lane}"
 
   # Every step below is best-effort: under set -e one Mongo or Rabbit hiccup
   # would abort the reset half-way. A warning per failed step, and the env file
@@ -711,8 +647,6 @@ cmd_reset() {
   else
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
   fi
-
-  reset_chroma "$suffix" || ci_warn "ChromaDB: resetting collections ending in ${suffix} failed"
 
   if docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost}"
@@ -738,7 +672,7 @@ _down_perjob() {
   else
     containers=""
   fi
-  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $MONGO_NAME $CHROMA_NAME $RABBITMQ_NAME"
+  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $MONGO_NAME $RABBITMQ_NAME"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086
   docker rm -f $containers >/dev/null 2>&1 || true

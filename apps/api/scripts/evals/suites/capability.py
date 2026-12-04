@@ -1,6 +1,6 @@
 """Capability suite: 30 real-executor scenarios across 8 families.
 
-Runs the executor graph in-process against real Mongo/Chroma/Postgres,
+Runs the executor graph in-process against real Mongo/Postgres,
 fresh UUID user per case. Gmail has no real OAuth: Composio and the
 REST seam (mail_service.invoke_gmail_tool) fake a per-user corpus
 mailbox (data/capability/mail/corpus.json).

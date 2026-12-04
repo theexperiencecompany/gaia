@@ -54,7 +54,7 @@ def _as_items(rows: list[SimpleNamespace]) -> list[CommunityIntegrationItem]:
 
 
 async def test_semantic_search_results_respect_the_category_filter() -> None:
-    """A category filter must constrain semantic-search hits too, not just the fallback: ChromaDB indexes no category."""
+    """A category filter must constrain semantic-search hits too, not just the fallback: pgvector indexes no category."""
     hits = [
         PublicIntegrationSearchHit(integration_id="int-a", relevance_score=0.9),
         PublicIntegrationSearchHit(integration_id="int-b", relevance_score=0.9),

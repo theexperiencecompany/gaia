@@ -2,11 +2,11 @@
 
 After the resilience rewrite removed per-user mcp_{iid}_{user_id} categories from ToolRegistry,
 MCP tool names stopped appearing in tool_registry.get_tool_names(). retrieve_tools had two filters
-keyed against that set -- one in discovery mode (Chroma post-processing), one in binding mode
+keyed against that set -- one in discovery mode (pgvector post-processing), one in binding mode
 (exact_tool_names validation) -- and both dropped every MCP tool as "unknown".
 
-Exercises the live retrieve_tools factory with the Chroma and MCPClient boundaries mocked:
-discovery mode returns the tool names from a Chroma hit, binding mode validates them directly via
+Exercises the live retrieve_tools factory with the pgvector and MCPClient boundaries mocked:
+discovery mode returns the tool names from a pgvector hit, binding mode validates them directly via
 MCPClient, and user A's tools never leak into user B's results.
 """
 
@@ -127,18 +127,18 @@ class TestRetrieveToolsBindingMode:
 @pytest.mark.integration
 class TestRetrieveToolsDiscoveryMode:
     async def test_discovery_keeps_mcp_tool_hits(self):
-        """Chroma hits with posthog tool names must survive the available-names filter."""
+        """Catalog hits with posthog tool names must survive the available-names filter."""
         user_id = "user-a"
         mcp_tools = [_fake_tool("persons-list"), _fake_tool("query-trends")]
 
         retrieve_tools = get_retrieve_tools_function(tool_space="posthog")
 
-        chroma_hits = [
+        catalog_hits = [
             _fake_search_item("persons-list", ("posthog",)),
             _fake_search_item("query-trends", ("posthog",)),
         ]
         store = MagicMock()
-        store.asearch = AsyncMock(return_value=chroma_hits)
+        store.asearch = AsyncMock(return_value=catalog_hits)
 
         with (
             patch(
@@ -268,7 +268,7 @@ def _live_acme_tool(server_name: str, live_name: str | None = None) -> MagicMock
 async def _discover_with_activated_acme(
     user_namespaces: set[str],
     live_tool: MagicMock | None = None,
-    chroma_key: str = "ACME_LIST_INVOICES",
+    catalog_key: str = "ACME_LIST_INVOICES",
 ) -> tuple[RetrieveToolsResult, list[tuple[str, ...]], MagicMock]:
     """Discovery in a conversation that activated Acme, against a cold MCPClient."""
     searched: list[tuple[str, ...]] = []
@@ -276,7 +276,7 @@ async def _discover_with_activated_acme(
     async def fake_asearch(namespace: tuple[str, ...], query: str = "", limit: int = 25) -> list:
         searched.append(namespace)
         if namespace == (_ACME_NAMESPACE,):
-            return [_fake_search_item(chroma_key, namespace)]
+            return [_fake_search_item(catalog_key, namespace)]
         return []
 
     store = MagicMock()
@@ -353,11 +353,11 @@ class TestRetrieveToolsActivatedCustomMcp:
         assert "ACME_LIST_INVOICES" in result["response"]
 
     async def test_a_tool_another_server_also_exposes_is_found_under_its_prefixed_name(self):
-        """Seen on this branch: Chroma keys the tool search, the user holds acme_mcp_search, so discovery dropped it."""
+        """Seen on this branch: pgvector keys the tool search, the user holds acme_mcp_search, so discovery dropped it."""
         result, _, _ = await _discover_with_activated_acme(
             {"general", "subagents", _ACME_NAMESPACE},
             live_tool=_live_acme_tool("search", "acme_mcp_search"),
-            chroma_key="search",
+            catalog_key="search",
         )
 
         assert "acme_mcp_search" in result["response"]

@@ -1,7 +1,7 @@
 """Schemathesis contract gate for the real API, driven over HTTP.
 
 Boots the REAL GAIA app as a subprocess (uvicorn app.main:app) with real
-Postgres/Redis/Mongo/Chroma in Docker and the dev-auth bypass, then fuzzes
+Postgres/Redis/Mongo/pgvector in Docker and the dev-auth bypass, then fuzzes
 SCOPED_OPERATIONS below from the live OpenAPI schema — asserting no 5xx,
 schema-valid responses, and no undocumented status codes on those paths.
 

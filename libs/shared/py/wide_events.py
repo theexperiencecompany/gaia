@@ -547,7 +547,7 @@ class SkillContext(TypedDict, total=False):
 
 
 class VectorContext(TypedDict, total=False):
-    """Vector-store (ChromaDB) operation context."""
+    """Vector-store (pgvector) operation context."""
 
     operation: str  # "query"|"upsert"|"delete"|"get"|"embed"|"create_collection"
     collection: str

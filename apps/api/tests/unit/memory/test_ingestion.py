@@ -1,11 +1,11 @@
 """Unit tests for app.memory.ingestion — the memory write path.
 
-Every external boundary (Postgres, Chroma, the embedding/extraction models,
+Every external boundary (Postgres, pgvector, the embedding/extraction models,
 the projection and consolidation schedulers) is mocked; the reconciliation
 application, chunking, journaling and scheduling logic under test is real.
 
 insert_memories is faked to populate record.id the way a real flush
-does, because the Chroma vector ids are derived from it after the insert.
+does, because the pgvector vector ids are derived from it after the insert.
 """
 
 from dataclasses import dataclass, field

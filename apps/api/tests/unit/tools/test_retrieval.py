@@ -224,11 +224,11 @@ class TestBuildSearchTasks:
 
 
 # ---------------------------------------------------------------------------
-# _process_chroma_search_result
+# _process_catalog_search_result
 # ---------------------------------------------------------------------------
 
 
-class TestProcessChromaSearchResult:
+class TestProcessCatalogSearchResult:
     def _make_item(self, key: str, score: float = 0.8, namespace=None, value=None):
         item = MagicMock()
         item.key = key
@@ -239,13 +239,13 @@ class TestProcessChromaSearchResult:
         return item
 
     def test_regular_tool_in_available(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("GMAIL_SEND", namespace=("gmail",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -255,13 +255,13 @@ class TestProcessChromaSearchResult:
         assert result[0]["id"] == "GMAIL_SEND"
 
     def test_regular_tool_not_in_available(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("UNKNOWN_TOOL", namespace=("gmail",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -270,14 +270,14 @@ class TestProcessChromaSearchResult:
         assert len(result) == 0
 
     def test_general_namespace_filters_non_webpage_tools_for_subagent(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         # tool_space != "general" -> general namespace should filter non-webpage tools
         item = self._make_item("create_todo", namespace=("general",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"create_todo"},
             registry,
@@ -288,7 +288,7 @@ class TestProcessChromaSearchResult:
     def test_general_namespace_allows_webpage_tools(self):
         from app.agents.tools.core.retrieval import (
             WEBPAGE_TOOLS,
-            _process_chroma_search_result,
+            _process_catalog_search_result,
         )
 
         webpage_tool = WEBPAGE_TOOLS[0]
@@ -296,7 +296,7 @@ class TestProcessChromaSearchResult:
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {webpage_tool},
             registry,
@@ -305,7 +305,7 @@ class TestProcessChromaSearchResult:
         assert len(result) == 1
 
     def test_delegated_tools_filtered_when_subagents_included(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("GMAIL_SEND", namespace=("gmail",))
         registry = MagicMock()
@@ -314,7 +314,7 @@ class TestProcessChromaSearchResult:
         category.is_delegated = True
         registry.get_category.return_value = category
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -667,11 +667,11 @@ class TestRetrieveToolsDiscovery:
             "user_id": "u1",
             "namespaces_searched": ["general"],
             "tools_discovered": 1,
-            "chroma_hits": 2,
+            "catalog_hits": 2,
             "public_hits": 0,
             "per_namespace_hits": {"general": 2},
             "candidates_after_filter": 1,
-            "chroma_preview": ["('general',)::TOOL_A", "('general',)::TOOL_B"],
+            "catalog_preview": ["('general',)::TOOL_A", "('general',)::TOOL_B"],
             "active_namespaces": [],
             "not_connected": [],
         }
@@ -901,9 +901,9 @@ class TestActivatedNamespaceTools:
         return registry
 
     def test_activated_namespace_delegated_hit_survives(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -912,9 +912,9 @@ class TestActivatedNamespaceTools:
         assert [r["id"] for r in result] == ["GITHUB_LIST_PULL_REQUESTS"]
 
     def test_non_activated_delegated_hit_still_dropped(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -923,9 +923,9 @@ class TestActivatedNamespaceTools:
         assert result == []
 
     def test_no_stamp_still_drops(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -935,7 +935,7 @@ class TestActivatedNamespaceTools:
 
     @pytest.mark.asyncio
     async def test_discovery_end_to_end_no_provider_subagent_surface(self):
-        """The reported bug: a github-namespace Chroma hit reached the model as nothing (delegated filter) next to a subagent:github pointer."""
+        """The reported bug: a github-namespace pgvector hit reached the model as nothing (delegated filter) next to a subagent:github pointer."""
         import json
 
         from app.agents.tools.core import retrieval
@@ -1001,12 +1001,12 @@ class TestActivatedNamespaceTools:
 
     def test_mcp_pointer_in_subagents_namespace_survives(self):
         """Custom MCP pointers (source=='custom') render as mcp_integration: entries the model activates."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("my-mcp", namespace=("subagents",))
         item.value = {"name": "My MCP", "source": "custom", "tool_namespace": "my-mcp.dev"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1019,12 +1019,12 @@ class TestActivatedNamespaceTools:
 
     def test_stale_provider_doc_in_subagents_namespace_dropped(self):
         """Docs with an unknown source (pre-removal provider entries that were re-tagged, never "custom" or "mcp") never surface, even though the namespace is searched."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("github", namespace=("subagents",))
         item.value = {"name": "GitHub", "source": "provider"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"github"},
             registry,
@@ -1034,12 +1034,12 @@ class TestActivatedNamespaceTools:
 
     def test_static_mcp_pointer_in_subagents_namespace_survives(self):
         """Static registry MCP pointers (source=='mcp', keyed "subagent:<id>" by the seed) render as mcp_integration:<id> entries."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("subagent:notes", namespace=("subagents",))
         item.value = {"name": "Notes", "source": "mcp", "integration_id": "notes"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1049,12 +1049,12 @@ class TestActivatedNamespaceTools:
 
     def test_legacy_pointer_without_source_is_treated_as_mcp(self):
         """Docs written before the source field existed carry no source; they are the static pointers the seed used to write, so they surface."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("subagent:notes", namespace=("subagents",))
         item.value = {"name": "Notes"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1131,7 +1131,7 @@ class TestSearchPlanForActivatedNamespaces:
 
 
 @pytest.mark.unit
-class TestChromaHitsWithRealSearchItems:
+class TestCatalogHitsWithRealSearchItems:
     def test_a_stale_pointer_is_dropped_without_hiding_the_hits_after_it(self) -> None:
         stale = _search_item(
             "github", ("subagents",), value={"name": "GitHub", "source": "provider"}
@@ -1142,7 +1142,7 @@ class TestChromaHitsWithRealSearchItems:
             0.7,
             {"name": "My MCP", "source": "custom", "tool_namespace": "my-mcp.dev"},
         )
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [stale, pointer],
             set(),
             MagicMock(),
@@ -1158,7 +1158,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item("my-mcp", ("subagents",), 0.9, {"name": "My MCP", "source": "custom"}),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.8),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"GMAIL_SEND_EMAIL"},
             MagicMock(),
@@ -1178,7 +1178,7 @@ class TestChromaHitsWithRealSearchItems:
             score=0.9,
         )
         pointer = _search_item("my-mcp", ("subagents",), 0.7, {"name": "My MCP", "source": "mcp"})
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [corrupt, pointer],
             set(),
             MagicMock(),
@@ -1196,7 +1196,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item(retrieval.WEBPAGE_TOOLS[0], ("general",), 0.8),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.7),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"create_todo", retrieval.WEBPAGE_TOOLS[0], "GMAIL_SEND_EMAIL"},
             registry,
@@ -1214,7 +1214,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item("GITHUB_LIST_PULL_REQUESTS", ("github",), 0.9),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.8),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"GITHUB_LIST_PULL_REQUESTS", "GMAIL_SEND_EMAIL"},
             registry,
@@ -1588,8 +1588,8 @@ class TestActivatedMcpIntegrations:
         mcp_client.ensure_connected.assert_awaited_once_with(_CUSTOM_MCP.id)
 
     @pytest.mark.usefixtures("core_tool_registry")
-    async def test_an_activated_mcps_chroma_keys_map_to_the_users_prefixed_names(self) -> None:
-        """Seen on this branch: Chroma keys a collided tool search, the user holds acme_search, so discovery dropped it."""
+    async def test_an_activated_mcps_catalog_keys_map_to_the_users_prefixed_names(self) -> None:
+        """Seen on this branch: pgvector keys a collided tool search, the user holds acme_search, so discovery dropped it."""
         renamed = _live_mcp_tool("search", _CUSTOM_MCP.id)
         renamed.name = "acme_search"
         mcp_client = MagicMock()
@@ -1608,12 +1608,12 @@ class TestActivatedMcpIntegrations:
             "mcp.acme": {"search": "acme_search", "invoices": "invoices"}
         }
 
-    def test_a_collided_chroma_hit_surfaces_under_the_users_live_name(self) -> None:
+    def test_a_collided_catalog_hit_surfaces_under_the_users_live_name(self) -> None:
         hit = MagicMock(key="search", namespace=("mcp.acme",), score=0.9, value={})
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [hit],
             {"acme_search"},
             registry,
@@ -1646,7 +1646,7 @@ class TestActivatedMcpIntegrations:
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        hits = retrieval._process_chroma_search_result(
+        hits = retrieval._process_catalog_search_result(
             [
                 MagicMock(key="search", namespace=("mcp.posthog",), score=0.9, value={}),
                 MagicMock(key="search", namespace=("mcp.context7",), score=0.8, value={}),
@@ -1708,7 +1708,7 @@ class TestMcpIntegrationPointers:
             0.8,
             {"name": "Acme MCP", "source": "custom", "tool_namespace": _OWN_NAMESPACE},
         )
-        (hit,) = retrieval._process_chroma_search_result(
+        (hit,) = retrieval._process_catalog_search_result(
             [pointer],
             set(),
             MagicMock(),

@@ -1,6 +1,6 @@
 """test-services.sh: topology choice, reconciliation and namespace hygiene.
 
-``docker`` and ``curl`` are stubbed with recorders, so these exercise the real
+``docker`` is stubbed with a recorder, so these exercise the real
 script — its fingerprinting, its flock-guarded reconcile loop and its SQL —
 without a Docker daemon. Each test names a defect that shipped:
 
@@ -11,7 +11,7 @@ without a Docker daemon. Each test names a defect that shipped:
   since been sized for 1200;
 * ``reset`` is best-effort and a cancelled job never runs it at all, yet
   ``prepare`` trusted the namespace it inherited to be clean;
-* the five service image digests lived in three files at once.
+* the four service image digests lived in three files at once.
 """
 
 from __future__ import annotations
@@ -63,27 +63,13 @@ esac
 exit 0
 """
 
-CURL_STUB = """\
-#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$REC/curl.log"
-case "$*" in
-  *heartbeat*) echo '{"nanosecond heartbeat":1}'; exit 0 ;;
-  *collections*limit*)
-    # $REC/chroma-down stands in for Chroma refusing the connection.
-    [ -f "$REC/chroma-down" ] && exit 7
-    echo '[]'; exit 0 ;;
-esac
-exit 0
-"""
-
 
 def make_env(tmp_path: Path, **extra: str) -> dict[str, str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    for name, body in (("docker", DOCKER_STUB), ("curl", CURL_STUB)):
-        p = bin_dir / name
-        p.write_text(body)
-        p.chmod(0o755)
+    p = bin_dir / "docker"
+    p.write_text(DOCKER_STUB)
+    p.chmod(0o755)
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -167,7 +153,7 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert not any("--restart" in line for line in runs)
 
 
@@ -175,7 +161,7 @@ def test_the_box_gives_every_container_a_restart_policy(tmp_path: Path) -> None:
     proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert all("--restart unless-stopped" in line for line in runs)
 
 
@@ -236,7 +222,7 @@ def test_prepare_drops_and_recreates_the_lane_database(tmp_path: Path) -> None:
     assert "CREATE DATABASE gaia_test_r4 OWNER gaia" in log
 
 
-def test_prepare_clears_the_other_four_namespaces(tmp_path: Path) -> None:
+def test_prepare_clears_the_other_three_namespaces(tmp_path: Path) -> None:
     proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0
     log = docker_log(tmp_path)
@@ -244,7 +230,6 @@ def test_prepare_clears_the_other_four_namespaces(tmp_path: Path) -> None:
     assert "dropDatabase" in log  # Mongo lane databases
     assert "delete_vhost r4" in log  # RabbitMQ, before add_vhost
     assert "add_vhost r4" in log
-    assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
 
 
 @pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
@@ -260,24 +245,6 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     lane = re.compile(found.group(1))
     names = ["gaia_test_r4", "gaia_test_r4_gw0", "gaia_test_r40", "gaia_test_r41_gw0", "GAIA"]
     assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
-
-
-def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -> None:
-    # Read as "no collections", an unreachable Chroma let the lane start on the
-    # last lane's leftover data, failing in ways that look like test pollution.
-    (tmp_path / "chroma-down").touch()
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode != 0
-    assert "ChromaDB" in proc.stderr
-    assert "no collections" not in proc.stdout
-
-
-def test_reset_warns_but_succeeds_when_chroma_cannot_list(tmp_path: Path) -> None:
-    (tmp_path / "chroma-down").touch()
-    proc = run(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    assert "::warning::ChromaDB" in proc.stderr
-    assert "no collections" not in proc.stdout
 
 
 def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
@@ -296,7 +263,6 @@ def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
     for key in (
         "DATABASE_URL=postgresql://gaia:gaia@localhost:25432/gaia_test_r4",
         "GAIA_REDIS_DB_BASE=136",  # 8 + 4 * 32
-        "GAIA_CHROMA_COLLECTION_SUFFIX=_r4",
         "RABBITMQ_URL=amqp://guest:guest@localhost:25673/r4",
     ):
         assert key in written

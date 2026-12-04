@@ -57,7 +57,7 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
 # via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
-# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/ChromaDB.
+# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/pgvector.
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 

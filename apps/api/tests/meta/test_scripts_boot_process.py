@@ -93,14 +93,12 @@ def test_the_script_trees_are_found() -> None:
         ),
         ("capture_running_loop()", ["line 1: capture_running_loop() by hand"]),
         (
-            "async def main():\n    await providers.aget('chromadb_constructor')",
+            "async def main():\n    await providers.aget('catalog_store')",
             ["line 2: providers.aget() without boot_process()"],
         ),
         ("boot_process()\nproviders.get('x')", []),
         (
-            "async def main():\n"
-            "    await providers.aget('chromadb_constructor')\n"
-            "    boot_process()",
+            "async def main():\n    await providers.aget('catalog_store')\n    boot_process()",
             ["line 2: providers.aget() before boot_process()"],
         ),
         ("other.register(x)\nsettings.get('x')", []),

@@ -14,7 +14,7 @@
     "vector search"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA uses ChromaDB as its vector database to store embeddings of your emails, tasks, notes, and documents. When you ask GAIA to find information or when the agent needs context for a task, it performs semantic search across your embedded data.",
+  "howGaiaUsesIt": "GAIA uses pgvector as its vector database to store embeddings of your emails, tasks, notes, and documents. When you ask GAIA to find information or when the agent needs context for a task, it performs semantic search across your embedded data.",
   "relatedTerms": [
     "semantic-search",
     "graph-based-memory",
@@ -28,7 +28,7 @@
     },
     {
       "question": "What is a vector database?",
-      "answer": "A vector database stores and indexes vector embeddings for fast similarity search. GAIA uses ChromaDB as its vector database, enabling semantic search across all your connected data sources."
+      "answer": "A vector database stores and indexes vector embeddings for fast similarity search. GAIA uses pgvector as its vector database, enabling semantic search across all your connected data sources."
     }
   ],
   "relatedComparisons": [

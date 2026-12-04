@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
-from app.constants.chroma import GEMINI_EMBEDDING_MODEL
+from app.constants.catalog import GEMINI_EMBEDDING_MODEL
 from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import (

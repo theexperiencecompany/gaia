@@ -33,7 +33,7 @@ Always available to the executor. No `retrieve_tools` needed:
 - `create_tracked_todo`: create a todo; the result names its folder; `references=[...]` links the todos it builds on
 - `update_tracked_todo`: update labels, due_date, priority, scheduled_at, recurrence, expires_at, references
 - `complete_tracked_todo`: mark done, requires completion summary
-- `search_todo_context`: semantic search across all notes (canvas + activity, ChromaDB); includes completed
+- `search_todo_context`: semantic search across all notes (canvas + activity); includes completed
 - `list_tracked_todos`: list active tracked todos (up to 50) with full metadata; `labels=[...]` keeps the todos carrying all of those labels, `gmail_thread_id=...` returns the todo that owns that thread
 
 ## Search First, Create Last
@@ -314,7 +314,7 @@ Before calling `complete_tracked_todo`, `edit` the `## Learnings` section of can
 ### Completing
 
 1. Write `## Learnings` in canvas.md
-2. `complete_tracked_todo(todo_id="...", summary="...")`: marks completed in DB + ChromaDB
+2. `complete_tracked_todo(todo_id="...", summary="...")`: marks completed in DB and the search index
 
 Complete on your own as soon as the work is clearly resolved (the fix is live
 and verified, the PR is merged, the external system shows done, the watched

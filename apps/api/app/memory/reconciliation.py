@@ -1,6 +1,6 @@
 """Dedupe/supersession decisions for newly extracted facts.
 
-Per fact: the nearest existing memories from Chroma split the work. A fact
+Per fact: the nearest existing memories by vector split the work. A fact
 with no neighbor above the reconcile threshold is NEW (no LLM). A fact whose
 nearest neighbor is byte-identical text is a DUPLICATE (no LLM). Everything
 else — including near-identical facts that differ only in a value (a changed
@@ -94,7 +94,7 @@ def _live_candidates(
         row = rows.get(memory_id)
         if row is None or similarity < model.reconcile_similarity:
             continue
-        # Chroma metadata can lag Postgres by one flag update, so liveness
+        # A flag can flip between the vector query and this row read, so liveness
         # is re-checked on the hydrated row (mirrors the read path): a
         # superseded/forgotten/expired row must never absorb a new fact.
         if not row.is_latest or row.is_forgotten:

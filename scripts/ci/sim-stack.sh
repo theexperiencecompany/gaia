@@ -14,7 +14,7 @@
 #         MONGO_DB / MONGO_DB_NAME and the other service URLs
 #         (test-services.sh prepare), GITHUB_ENV, GITHUB_PATH, RUNNER_TEMP,
 #         BOOT_TIMEOUT_SECONDS (default 600: a cold boot indexes the tool
-#         store in Chroma, which has taken over 180s).
+#         catalog, which has taken over 180s).
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -24,7 +24,6 @@ source "$(dirname "$0")/lib/pinned-release.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# Off 8000: the per-job ChromaDB container publishes there.
 API_PORT=18400
 WEB_PORT=3000
 LLM_STUB_PORT=9797

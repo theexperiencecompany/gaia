@@ -286,8 +286,6 @@ def test_get_collection_call_outside_db_is_flagged(tmp_path: Path) -> None:
     [
         "app/db/mongodb/mongodb.py",
         "app/scripts/reset_admin_password.py",
-        # A Chroma client's get_collection, which the AST cannot tell from Mongo's.
-        "app/memory/chroma_store.py",
     ],
 )
 def test_get_collection_call_in_its_allowed_homes_is_clean(tmp_path: Path, rel: str) -> None:

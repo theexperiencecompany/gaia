@@ -21,6 +21,7 @@ import uuid
 from pymongo.errors import DuplicateKeyError
 
 from app.db.mongodb.collections import get_async_collection
+from app.memory.vector_fill import fill_memory_vectors
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -39,7 +40,6 @@ from scripts.migrate_scout_recipes import (
 from scripts.migrate_todo_delivery import migrate as migrate_todo_delivery
 from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
-from scripts.reembed_memories import run as fill_memory_vectors
 from scripts.reindex_vectors import run as fill_user_vectors
 from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
 

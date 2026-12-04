@@ -5395,7 +5395,7 @@ class TestPersistAndIndexToolsExact:
     async def test_only_the_exact_custom_source_takes_the_custom_index_path(
         self, monkeypatch: pytest.MonkeyPatch, source: str, label: str
     ) -> None:
-        """The source picks which Chroma namespace the tools index into; getting it wrong hides a user's own server from retrieval."""
+        """The source picks which pgvector namespace the tools index into; getting it wrong hides a user's own server from retrieval."""
         resolved = self._resolved()
         resolved.source = source
         client = MCPClient(user_id=USER_ID)
@@ -6645,7 +6645,7 @@ class TestDoConnectWiringExact:
     async def test_tool_persistence_and_indexing_run_off_the_connect_path(
         self, monkeypatch: pytest.MonkeyPatch, _no_persisted_mcp_state: MagicMock
     ) -> None:
-        """Chroma indexing on the connect path made every cold activation wait for it."""
+        """Vector indexing on the connect path made every cold activation wait for it."""
         resolved = self._resolved_for()
         client = MCPClient(user_id=USER_ID)
         monkeypatch.setattr(client, "_open_session", AsyncMock(return_value=AsyncMock()))

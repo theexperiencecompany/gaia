@@ -131,7 +131,7 @@ ignore_names = [
   "__instancecheck__",  # metaclass dunder called by isinstance()
   "wrap_tools",     # AgenticProvider abstract-method override (called by Composio SDK)
   "on_llm_end",     # LangChain BaseCallbackHandler override (called by the framework)
-"embed_documents",  # LangChain Embeddings interface override — Chroma invokes it
+"embed_documents",  # LangChain Embeddings interface override — the catalog store invokes it
                       # through the interface (see local_embeddings.py)
   "on_chat_model_start",  # LangChain BaseCallbackHandler override (called by the framework)
   "on_llm_new_token",  # LangChain BaseCallbackHandler override (called by the framework)
@@ -472,11 +472,6 @@ unfixable = [
 "apps/api/tests/unit/services/test_todo_service.py" = ["PLR0913"]  # test parameterization, not production complexity
 "apps/api/tests/unit/services/test_trigger_service.py" = ["PLR0913"]  # test parameterization, not production complexity
 "apps/api/tests/integration/real/test_device_bridge_e2e.py" = ["PLR0915"]  # the golden-path e2e test is one linear 8-step journey; splitting its statements into helpers hides the flow it exists to prove
-# A002: chromadb's EmbeddingFunction protocol calls
-# `self._embedding_function(input=input)` by keyword (see
-# chromadb/api/models/CollectionCommon.py), so the one implementation must
-# keep the exact parameter name `input`. The two integration tests that used
-# to carry their own copies now import this one, so they need no exemption.
 # A002: FilesFacade mirrors e2b's AsyncFilesystem.read, whose own keyword is
 # `format` (e2b/sandbox_async/filesystem/filesystem.py). The local sandbox is
 # its documented drop-in, and edit_tool.py / read_tool.py pass format= by keyword

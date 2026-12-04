@@ -6,7 +6,7 @@ agent graphs end to end; this file pins the workflow service layer itself
 (mocked I/O boundaries only).
 
 Tests the real workflow service functions with mocked I/O boundaries
-(MongoDB, Redis, ChromaDB, LLM). Verifies that:
+(MongoDB, Redis, pgvector, LLM). Verifies that:
 - CRUD lifecycle works end-to-end through real service code
 - Validation rejects invalid workflows with clear errors
 - Execution tracking records state transitions accurately

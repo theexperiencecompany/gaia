@@ -795,7 +795,7 @@ async def prepare_executor_execution(
     )
 
     # When comms provides a known tool_category, hint the executor to go straight
-    # to activate_integration(...) and skip the ChromaDB discovery call — removes
+    # to activate_integration(...) and skip the catalog discovery call — removes
     # one redundant round-trip where comms already knows the category.
     enhanced_task = task
     tool_category = configurable.get("tool_category")

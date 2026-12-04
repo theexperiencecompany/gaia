@@ -79,14 +79,13 @@ class Allocation:
             f"HOST=http://localhost:{api}",
         ]
         if self.slot:
-            # Named by offset, so a worktree keeps the Chroma collections it already indexed.
+            # Named by offset, so a worktree keeps the databases it already filled.
             name = f"gaia_wt{self.offset}"
             lines += [
                 f"MONGO_DB_NAME={name}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",
                 f"RABBITMQ_URL=amqp://guest:guest@localhost:5672/{name}",  # pragma: allowlist secret
-                f"GAIA_CHROMA_COLLECTION_SUFFIX=_wt{self.offset}",
             ]
         return lines
 
