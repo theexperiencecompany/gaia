@@ -420,6 +420,8 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         return
     # Half an hour passes with no answer: the window closes.
     assert waiting.waiting_on_user()
+    # A real model may wait on a hand-off, on a question in chat, or on its submit's approval.
+    asked_before_the_pause = await stack.approvals_asked(play.user)
     waiting.deadline = time.time() - 1
     assert stack.redis is not None
     await stack.redis.set(
@@ -446,7 +448,7 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     await play.heard("role details", reply.conversation_id)
 
     assert stack.models.errors == []
-    if waiting.handoff is None and not play.driven:
+    if asked_before_the_pause and not play.driven:
         # It paused on its submit approval with a guessed city: the late reply reaches the run,
         # which puts Pune on the reopened form and asks again for a submit naming it.
         approvals = await stack.approvals_asked(play.user)

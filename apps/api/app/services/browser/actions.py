@@ -35,6 +35,7 @@ from app.constants.browser import (
     USER_ONLY_REFUSED,
     IrreversibleKind,
     JevStop,
+    StepOutcome,
 )
 from app.schemas.browser import BrowserAction
 from app.services.browser.approval import SubmitApproval, approved_index
@@ -245,7 +246,13 @@ async def _held(browser: LiveBrowser, step: BrowserStep, before: str) -> str | N
     if not _commits(step):
         return None
     blocking = await browser.driver.blocking_fields()
-    return _held_by(blocking) if blocking else None
+    return _ended(browser, StepOutcome.HELD, _held_by(blocking)) if blocking else None
+
+
+def _ended(browser: LiveBrowser, outcome: StepOutcome, said: str) -> str:
+    """Return said, keeping outcome as what ended the tool call."""
+    browser.outcome = outcome
+    return said
 
 
 def _already_circling(browser: LiveBrowser) -> str | None:
@@ -257,7 +264,8 @@ def _already_circling(browser: LiveBrowser) -> str | None:
 def _circles_said(browser: LiveBrowser, count: int) -> str | None:
     if count < PAGE_STATE_REVISITS:
         return None
-    return GOING_IN_CIRCLES.format(page=browser.record.task, count=count)
+    said = GOING_IN_CIRCLES.format(page=browser.record.task, count=count)
+    return _ended(browser, StepOutcome.CIRCLING, said)
 
 
 async def _users_own(
@@ -285,11 +293,12 @@ async def _users_own(
     if why is None:
         return None
     await browser.met_user_step(why)
-    return USER_ONLY_REFUSED[why].format(
+    said = USER_ONLY_REFUSED[why].format(
         index=step_index(step),
         label=reached.label,
         error=reached.error_code or SECURITY_WARNING_UNNAMED,
     )
+    return _ended(browser, StepOutcome.USER_ONLY_REFUSED, said)
 
 
 async def _refusal(
@@ -303,7 +312,8 @@ async def _refusal(
     if (kind := await _final_kind(browser, step, element)) is None:
         return None
     label = element.label if element is not None else ""
-    return IRREVERSIBLE_REFUSED.format(index=step_index(step), label=label, kind=kind.value)
+    said = IRREVERSIBLE_REFUSED.format(index=step_index(step), label=label, kind=kind.value)
+    return _ended(browser, StepOutcome.IRREVERSIBLE_REFUSED, said)
 
 
 async def _stop_after(
@@ -316,7 +326,9 @@ async def _stop_after(
         return await _held(browser, step, before)
     if (circling := await _going_in_circles(browser)) is not None:
         return circling
-    return PAGE_CHANGED_STOP.format(count=remaining) if remaining else None
+    if not remaining:
+        return None
+    return _ended(browser, StepOutcome.PAGE_CHANGED, PAGE_CHANGED_STOP.format(count=remaining))
 
 
 #: Why a step does not run, said for the executor; None when it may.
@@ -345,7 +357,8 @@ async def run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]
     if not rest:
         return lines
     if moved:
-        return [*lines, PAGE_CHANGED_STOP.format(count=len(rest))]
+        changed = PAGE_CHANGED_STOP.format(count=len(rest))
+        return [*lines, _ended(browser, StepOutcome.PAGE_CHANGED, changed)]
     return [*lines, *await _run_sequence(browser, rest, _refusal, first=len(fields) + 1)]
 
 
@@ -405,7 +418,7 @@ async def _run_sequence(
         try:
             element = await _target(browser, step)
         except _Unrunnable as unrunnable:
-            lines.append(f"{position}. {unrunnable}")
+            lines.append(f"{position}. {_ended(browser, StepOutcome.UNRUNNABLE, str(unrunnable))}")
             break
         if (refused := await refusal(browser, step, element)) is not None:
             lines.append(f"{position}. {refused}")
@@ -414,6 +427,7 @@ async def _run_sequence(
         performed = await _perform(browser, step, element)
         lines.append(f"{position}. {performed.line}")
         if performed.failed:
+            browser.outcome = StepOutcome.FAILED
             break
         remaining = len(steps) - (position - first + 1)
         if (stop := await _stop_after(browser, step, performed, before, remaining)) is not None:
@@ -430,7 +444,7 @@ def _detour(browser: LiveBrowser, url: str) -> str | None:
     """Refuse a site the user never gave once their own was unreachable in this run; None when it may open."""
     if browser.this_run().unreachable is None or users_site(url, browser.owner.said_by_user):
         return None
-    return DETOUR_REFUSED.format(url=url)
+    return _ended(browser, StepOutcome.DETOUR_REFUSED, DETOUR_REFUSED.format(url=url))
 
 
 async def _load(browser: LiveBrowser, opening: Navigate) -> tuple[_Performed, str | None]:
@@ -450,7 +464,8 @@ async def open_page(browser: LiveBrowser, opening: Navigate) -> list[str]:
         update={"url": as_written(opening.url, browser.owner.said_by_user)}
     )
     if _same_page(await browser.driver.url(), opening.url):
-        return [f"1. {ALREADY_ON_PAGE.format(url=opening.url)}"]
+        kept = ALREADY_ON_PAGE.format(url=opening.url)
+        return [f"1. {_ended(browser, StepOutcome.ALREADY_ON_PAGE, kept)}"]
     if (circling := _already_circling(browser)) is not None:
         return [circling]
     if (detour := _detour(browser, opening.url)) is not None:
@@ -458,12 +473,13 @@ async def open_page(browser: LiveBrowser, opening: Navigate) -> list[str]:
     try:
         await _target(browser, opening)
     except _Unrunnable as unrunnable:
-        return [f"1. {unrunnable}"]
+        return [f"1. {_ended(browser, StepOutcome.UNRUNNABLE, str(unrunnable))}"]
     performed, missed = await _load(browser, opening)
     if missed is not None:
         performed, missed = await _load(browser, opening)
     opened = [f"1. {performed.line}"]
     if missed is not None:
+        browser.outcome = StepOutcome.NOT_REACHED
         return [*opened, *_not_reached(browser, opening.url, missed)]
     await _show(browser, performed)
     if (circling := await _going_in_circles(browser)) is not None:

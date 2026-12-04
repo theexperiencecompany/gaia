@@ -49,6 +49,7 @@ from app.constants.browser import (
     BrowserEnd,
     HandoffDecision,
     HandoffStatus,
+    StepOutcome,
     UserOnlyStep,
 )
 from app.constants.log_tags import LogTag
@@ -139,6 +140,8 @@ class LiveBrowser:
     scope: AsyncExitStack = field(default_factory=AsyncExitStack)
     #: Said to the executor with the next tool result: the browser was reopened from its pause.
     resume_note: str | None = None
+    #: What ended the tool call under way, logged with its answer (browser_tools).
+    outcome: StepOutcome = StepOutcome.DONE
 
     @property
     def host(self) -> BrowserHostSession:
