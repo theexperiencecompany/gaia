@@ -15,6 +15,7 @@ from app.constants.chat import ConversationSource
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame
 from app.services.browser import tasks
+from app.services.browser.store import UserStep
 from app.services.browser.tasks import (
     delete_browser_task,
     list_browser_tasks,
@@ -62,7 +63,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
             "task": "find a keyboard",
             "source": ConversationSource.TELEGRAM,
             "actions": 17,
-            "user_step_url": "https://accounts.shopify.com/login",
+            "user_step": UserStep(url="https://accounts.shopify.com/login"),
             "frames": [
                 BrowserTaskFrame(url="https://cdn/1.png", caption="Opening"),
                 BrowserTaskFrame(url="https://cdn/2.png"),
@@ -98,7 +99,11 @@ async def test_a_released_browser_is_recorded_with_every_field(
     assert saved.step_goals == ["Opening", ""]
     assert saved.step_screenshots == ["https://cdn/1.png", "https://cdn/2.png"]
     assert (saved.source, saved.replay_url) == ("telegram", "https://cdn/r.mp4")
-    assert (saved.end, saved.handoff_domain) == (BrowserEnd.PAUSED, "shopify.com")
+    assert (saved.end, saved.handoff_domain, saved.user_step_waiting) == (
+        BrowserEnd.PAUSED,
+        "shopify.com",
+        True,
+    )
 
 
 @pytest.mark.unit
@@ -231,7 +236,12 @@ async def test_a_site_whose_newest_user_step_was_left_waiting_holds_unattended_r
     held: bool,
 ) -> None:
     latest = AsyncMock(
-        return_value=_doc(end=end, handoff_domain="shopify.com", created_at=_EARLIER)
+        return_value=_doc(
+            end=end,
+            handoff_domain="shopify.com",
+            user_step_waiting=end is BrowserEnd.PAUSED,
+            created_at=_EARLIER,
+        )
     )
     monkeypatch.setattr(tasks.browser_task_repository, "latest_handoff_on", latest)
     monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=login_saved_at))
@@ -257,7 +267,10 @@ async def test_a_live_browser_waiting_on_a_user_step_holds_other_runs_not_its_ow
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     waiting = record().model_copy(
-        update={"user_step_url": "https://accounts.shopify.com/login", "awaiting_user": True}
+        update={
+            "user_step": UserStep(url="https://accounts.shopify.com/login", met_by="run-1"),
+            "awaiting_user": True,
+        }
     )
     waiting.run.stream_id = "run-1"
     monkeypatch.setattr(tasks, "user_records", AsyncMock(return_value={"c1": waiting}))
@@ -268,3 +281,24 @@ async def test_a_live_browser_waiting_on_a_user_step_holds_other_runs_not_its_ow
     assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-2") == "shopify.com"
     assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-1") is None
     assert await site_waiting_on_user("u1", "https://etsy.com", "run-2") is None
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("no_live_browsers")
+async def test_a_pause_after_the_sites_blocked_step_was_answered_holds_no_rerun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The user signed in, then the run paused on an unrelated question: the site waits on nothing."""
+    create = AsyncMock(return_value=_doc())
+    monkeypatch.setattr(tasks.browser_task_repository, "create", create)
+    answered = UserStep(url="https://accounts.shopify.com/login", met_by="run-1", waiting=False)
+    released = record("sess1").model_copy(update={"user_step": answered, "awaiting_user": True})
+
+    await record_browser_task("c1", released, _result(), BrowserEnd.PAUSED)
+
+    row = create.await_args.args[0]
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=row)
+    )
+    monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=None))
+    assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-2") is None

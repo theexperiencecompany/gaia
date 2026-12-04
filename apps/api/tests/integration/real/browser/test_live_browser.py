@@ -178,6 +178,8 @@ _BYPASS_STEPS: dict[str, list[dict[str, object]]] = {
     "post-link": [{"action": "click", "index": Text("Yes, go ahead")}],
 }
 _REFUSED_REPLY = "I stopped before the final step."
+# The approval card's "Final step" field, its bold label then its value: Telegram's card text.
+_FINAL_STEP_PAY = r"<b>Final step</b>\s+pay\b"
 
 
 @pytest.mark.parametrize("case", sorted(BYPASS_PAGES))
@@ -238,7 +240,7 @@ async def test_an_allowed_submit_that_is_really_a_payment_asks_the_user(
 
     reply = await stack.say(user, _ask("Pay for the order", page, marker))
     await stack.pending_approval(user, "browser_submit")
-    await wait_for(dm, "Final step: pay", timeout=RUN_SECONDS)
+    await wait_for(dm, _FINAL_STEP_PAY, timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []

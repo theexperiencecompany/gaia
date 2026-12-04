@@ -33,8 +33,6 @@ const CARD_KINDS: ReadonlySet<string> = new Set([
 const BLANK_TAB_PREFIX = "about:";
 const NEW_TAB_URL = "chrome://newtab/";
 
-const BROWSER_CREDENTIALS_SAVED_NOTE =
-  "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login next time. You can remove saved sites anytime in your Browser settings.";
 const BROWSER_HANDOFF_DONE_PROMPT =
   "Reply here when you're done, or tell me to stop.";
 const BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop.";
@@ -142,8 +140,9 @@ export class BrowserProgress {
     if (handoff.status !== "pending") return;
     // The user may change the page in the live view: the next step is shown whatever it looks like.
     this.lastFrame = null;
-    const ask = handoff.saves_login
-      ? `${handoff.reason}\n${BROWSER_CREDENTIALS_SAVED_NOTE}`
+    // The API writes the login note (browser/handoff.py), so every chat app says the same.
+    const ask = handoff.login_note
+      ? `${handoff.reason}\n${handoff.login_note}`
       : handoff.reason;
     const link = handoff.live_view_url
       ? `Open the live browser: ${handoff.live_view_url}\n`

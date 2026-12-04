@@ -16,6 +16,7 @@ import uuid
 
 from app.config.settings import settings
 from app.constants.browser import (
+    BROWSER_LOGIN_SAVED_NOTE,
     HANDOFF_ASKED,
     HandoffKind,
     HandoffMode,
@@ -28,7 +29,7 @@ from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import chat_ask_bubbles, notify_handoff_pending
 from app.services.browser.live import LiveBrowser
 from app.services.browser.live_view import create_live_view_link
-from app.services.browser.store import PendingHandoff
+from app.services.browser.store import PendingHandoff, UserStep
 from app.services.delivery.unwatched import unwatched_chat
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
@@ -58,8 +59,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
     if mode is HandoffMode.TAKE_OVER:
-        browser.record.user_step_url = url
+        browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)
     await browser.touch()
+    saves_login = category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS
     card = BrowserHandoffSnapshot(
         handoff_id=handoff_id,
         category=category,
@@ -67,7 +69,8 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         reason=browser.secrets.redact(reason),
         session_id=session_id,
         status=HandoffStatus.PENDING,
-        saves_login=category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS,
+        saves_login=saves_login,
+        login_note=BROWSER_LOGIN_SAVED_NOTE if saves_login else None,
         live_view_url=(
             await create_live_view_link(session_id, owner.user_id, handoff_id)
             if in_chat_app and mode is HandoffMode.TAKE_OVER

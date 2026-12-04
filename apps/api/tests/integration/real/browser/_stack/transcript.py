@@ -3,7 +3,7 @@
 The bot (gaia-sim serve, bot.py) records every message it sends as a JSONL event:
 a bubble it sends and then edits as the reply streams, a notice, a step photo
 (an outbound attachment, its caption beside it), a backend delivery, a
-command's reply. A chat's
+command's reply, a card (an approval, a connect prompt) as its text. A chat's
 transcript holds each message as it reads now: a bubble's newest edit, never
 one it deleted.
 """
@@ -23,9 +23,10 @@ _EDIT = "edit"
 _DELETE = "delete"
 _DELIVERY = "outbound-delivery"
 _ATTACHMENT = "outbound-attachment"
-#: A command's own messages: its reply to the one who sent it, and a structured card.
+#: A command's reply to the one who sent it.
 _EPHEMERAL = "ephemeral"
-_RICH = "rich"
+#: A card (an approval, a connect prompt, a command's answer), recorded as the text the platform shows.
+_CARD = "card"
 
 
 @dataclass
@@ -75,7 +76,7 @@ class Transcript:
             self._bubbles[event["messageId"]].text = event["text"]
         elif kind == _DELETE:
             self.deliveries.remove(self._bubbles.pop(event["messageId"]))
-        elif kind in (_DELIVERY, _EPHEMERAL, _RICH):
+        elif kind in (_DELIVERY, _EPHEMERAL, _CARD):
             self.deliveries.append(Delivery(self.destination_id, event["text"], None, at))
         elif kind == _ATTACHMENT:
             self.deliveries.append(
@@ -86,7 +87,7 @@ class Transcript:
 def destination_of(event: dict[str, Any]) -> str | None:
     """Return the chat an event put something in; None for one that shows nothing (typing, an inbound message)."""
     kind = event["type"]
-    if kind in (_SEND, _EDIT, _DELETE, _EPHEMERAL, _RICH):
+    if kind in (_SEND, _EDIT, _DELETE, _EPHEMERAL, _CARD):
         return str(event["channelId"])
     if kind in (_DELIVERY, _ATTACHMENT):
         return str(event["destinationId"])

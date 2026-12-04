@@ -3,6 +3,7 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 import time
 from typing import cast
 from unittest.mock import AsyncMock
@@ -21,9 +22,10 @@ from app.constants.browser import (
     EngineFailure,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
+from app.models.browser_task_models import BrowserTaskDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserResultSnapshot, BrowserSecret, BrowserTaskFrame
-from app.services.browser import ending, live, sinks
+from app.services.browser import ending, live, sinks, tasks
 from app.services.browser.driver.page import (
     PASSWORD_SET,
     ActionOutcome,
@@ -53,11 +55,13 @@ from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
     BrowserRecord,
     PendingHandoff,
+    UserStep,
     load_record,
     save_record,
     take_record,
     user_records,
 )
+from app.services.browser.tasks import site_waiting_on_user
 from app.services.hil.stamps import stamped
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -704,7 +708,7 @@ async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
 
 def _waiting(saved: BrowserRecord) -> None:
     saved.awaiting_user = True
-    saved.user_step_url = "https://accounts.shop.test/login"
+    saved.user_step = UserStep(url="https://accounts.shop.test/login")
     saved.guesses["City"] = "Pune"
     saved.secret_names = ["pw"]
 
@@ -749,7 +753,7 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
         ],
         guesses={"City": "Pune"},
         secret_names=["pw"],
-        user_step_url="https://accounts.shop.test/login",
+        user_step=UserStep(url="https://accounts.shop.test/login"),
     )
 
 
@@ -777,13 +781,13 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
             ],
             guesses={"City": "Pune"},
             secret_names=["pw"],
-            user_step_url="https://accounts.shop.test/login",
+            user_step=UserStep(url="https://accounts.shop.test/login"),
         ),
     )
     browser = await attached_browser(_OWNER)
     assert browser is not None
     # Reopened, it still names the step it waited on, so its release frees that site.
-    assert browser.record.user_step_url == "https://accounts.shop.test/login"
+    assert browser.record.user_step == UserStep(url="https://accounts.shop.test/login")
     assert host.opened[0]["start_url"] == "https://shop.test/apply"
     driver = host.drivers[0]
     assert driver.acted[0][:2] == ("navigate", {"url": "https://shop.test/apply", "new_tab": False})
@@ -809,7 +813,7 @@ async def test_an_unattended_run_leaves_a_browser_paused_on_a_sign_in_paused(
         task=_TASK,
         source=None,
         url="https://accounts.shopify.com/login",
-        user_step_url="https://accounts.shopify.com/login",
+        user_step=UserStep(url="https://accounts.shopify.com/login"),
     )
     await save_paused("c1", paused)
     rerun = replace(_OWNER, stream_id="run-2", unattended=True)
@@ -820,6 +824,41 @@ async def test_an_unattended_run_leaves_a_browser_paused_on_a_sign_in_paused(
     blocked.assert_awaited_once_with(_USER, "https://accounts.shopify.com/login", "run-2")
     assert host.opened == []
     assert await take_paused("c1") == paused
+
+
+async def test_right_after_the_user_answers_a_reopened_browser_its_site_is_no_longer_held(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The paused browser's history row still said it waited, though the user's reply had reopened it."""
+    left_waiting = BrowserTaskDocument(
+        user_id=_USER,
+        conversation_id="c1",
+        task=_TASK,
+        status=BrowserSessionStatus.CANCELLED,
+        success=False,
+        session_id="s0",
+        end=BrowserEnd.PAUSED,
+        handoff_domain="shopify.com",
+        user_step_waiting=True,
+        created_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=left_waiting)
+    )
+    monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=None))
+    sign_in = UserStep(url="https://accounts.shopify.com/login", met_by="run-1")
+    await save_paused(
+        "c1",
+        PausedBrowser(user_id=_USER, task=_TASK, source=None, url=sign_in.url, user_step=sign_in),
+    )
+    assert await site_waiting_on_user(_USER, "https://shopify.com/cart", "run-9") == "shopify.com"
+
+    # The user's reply starts a run whose first call reopens the browser: they took the step.
+    answered = await attached_browser(replace(_OWNER, stream_id="run-2"))
+    assert answered is not None
+    await answered.touch()
+
+    assert await site_waiting_on_user(_USER, "https://shopify.com/cart", "run-9") is None
 
 
 async def test_another_users_paused_browser_is_refused(host: _Host) -> None:

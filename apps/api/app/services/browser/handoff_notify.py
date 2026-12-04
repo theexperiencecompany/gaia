@@ -11,7 +11,6 @@ from app.constants.browser import (
     BROWSER_HANDOFF_DONE_ON_PAGE_PROMPT,
     BROWSER_HANDOFF_PUSH_TITLE,
     BROWSER_LIVE_VIEW_LINE,
-    BROWSER_LOGIN_SAVED_NOTE,
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.models.notification.notification_models import (
@@ -29,9 +28,7 @@ from app.utils.artifact_utils import FILE_LINKS
 
 def chat_ask_bubbles(handoff: BrowserHandoffSnapshot, conversation_id: str) -> list[str]:
     """Return the bubbles a chat app shows for this pending ask: the step, then where it is taken and settled."""
-    step = (
-        f"{handoff.reason}\n{BROWSER_LOGIN_SAVED_NOTE}" if handoff.saves_login else handoff.reason
-    )
+    step = f"{handoff.reason}\n{handoff.login_note}" if handoff.login_note else handoff.reason
     if handoff.live_view_url is None:
         page = FILE_LINKS.conversation_page(conversation_id)
         return [step, BROWSER_HANDOFF_ANSWER_IN_CHAT_LINE.format(link=page)]
