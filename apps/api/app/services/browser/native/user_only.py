@@ -7,10 +7,6 @@ from a guess; a password the site refused is never sent again; a one-time code
 is typed only when the user gave it. Decided from the page's raw facts (driver.page.PageElement), as
 irreversible.py decides final steps: browser_act refuses such a step and says
 what to do instead, and Jev withholds it.
-
-A run's own stops are decided here too: a URL the user wrote is opened as they
-wrote it; their site failing its open and its retry ends the run, which then
-opens no site they never gave; and a run stops at its time cap.
 """
 
 from __future__ import annotations
@@ -20,25 +16,13 @@ from dataclasses import dataclass
 import re
 from urllib.parse import urlsplit
 
-from app.config.settings import settings
-from app.constants.browser_native import (
-    SECURITY_WARNING_UNNAMED,
-    SERVER_ERROR_STATUS,
-    UserOnlyStep,
-)
-from app.services.browser.native.driver.page import PageElement, PageLoad, SignInPage
+from app.constants.browser_native import UserOnlyStep
+from app.services.browser.native.driver.page import PageElement, SignInPage
 from app.services.browser.native.irreversible import FIELD_TAGS, signs_in
 from app.utils.sites import PLACEHOLDER
 
 #: The scheme of the browser's own error and warning pages (Chrome's interstitials).
 BROWSER_ERROR_SCHEMES = frozenset({"chrome-error"})
-#: A web address as a user writes one in a message, up to the space or bracket after it.
-_WRITTEN_URL = re.compile(r"https?://[^\s<>\"'()\[\]]+", re.IGNORECASE)
-#: What may follow a URL in a sentence without being part of it.
-_SENTENCE_END = ".,;:!?"
-#: A URL's scheme, which a model may change (http for https) when it repeats the URL.
-_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
-_WWW = "www."
 #: Hosts that serve human-check widgets, matched on a frame's src or a frame document's URL.
 HUMAN_CHECK_HOSTS = (
     "google.com/recaptcha",
@@ -61,7 +45,6 @@ HUMAN_CHECK_PHRASES = (
     "i am human",
     "captcha",
 )
-PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 #: The autocomplete hint a one-time-code field carries.
 ONE_TIME_CODE_AUTOCOMPLETE = "one-time-code"
 #: What a code field's label says (Code, OTP, Verification code, 2FA code, Security code).
@@ -115,7 +98,7 @@ def is_security_warning(element: PageElement) -> bool:
 
 
 def _is_sign_in_field(element: PageElement) -> bool:
-    if element.input_type == PASSWORD_TYPE:
+    if element.is_password:
         return True
     return element.tag in FIELD_TAGS and signs_in(element.form)
 
@@ -143,7 +126,7 @@ def is_one_time_code_field(element: PageElement) -> bool:
 
 
 def _typing_step(element: PageElement, typed: Typed) -> UserOnlyStep | None:
-    if typed.refused_secret and element.input_type == PASSWORD_TYPE:
+    if typed.refused_secret and element.is_password:
         return UserOnlyStep.REFUSED_SECRET
     if typed.guessed and _is_sign_in_field(element):
         return UserOnlyStep.GUESSED_SIGN_IN
@@ -159,41 +142,3 @@ def user_only_step(element: PageElement, typed: Typed | None = None) -> UserOnly
     if _is_human_check(element):
         return UserOnlyStep.HUMAN_CHECK
     return _typing_step(element, typed) if typed is not None else None
-
-
-def unreachable(load: PageLoad, failure: str | None) -> str | None:
-    """Return why a page just opened was not reached (the browser's error code, the server's 5xx, the load's own error); None when it loaded."""
-    if urlsplit(load.url).scheme in BROWSER_ERROR_SCHEMES:
-        return load.error_code or failure or SECURITY_WARNING_UNNAMED
-    if load.status >= SERVER_ERROR_STATUS:
-        return f"HTTP {load.status}"
-    return failure
-
-
-def _bare(url: str) -> str:
-    return _SCHEME.sub("", url.strip()).rstrip("/").lower()
-
-
-def as_written(url: str, said_by_user: tuple[str, ...]) -> str:
-    """Return the URL the user wrote that url repeats apart from its scheme, a trailing slash or letter case; else url."""
-    wanted = _bare(url)
-    written = (
-        found.group(0).rstrip(_SENTENCE_END)
-        for words in said_by_user
-        for found in _WRITTEN_URL.finditer(words)
-    )
-    return next((theirs for theirs in written if _bare(theirs) == wanted), url)
-
-
-def users_site(url: str, said_by_user: tuple[str, ...]) -> bool:
-    """Whether the URL's site is one the user named in their own words."""
-    host = urlsplit(url).hostname
-    if not host:
-        return False
-    site = host.removeprefix(_WWW)
-    return any(site in words.lower() for words in said_by_user)
-
-
-def out_of_time(started_at: float, now: float) -> bool:
-    """Whether a run that first drove the browser at started_at has used its time cap by now."""
-    return now - started_at >= settings.BROWSER_RUN_CAP_SECONDS

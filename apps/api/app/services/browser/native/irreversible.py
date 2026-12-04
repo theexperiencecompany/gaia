@@ -12,7 +12,7 @@ from enum import StrEnum
 import re
 
 from app.constants.browser_native import IrreversibleKind
-from app.services.browser.native.driver.page import PageElement, PageForm
+from app.services.browser.native.driver.page import PASSWORD_INPUT_TYPE, PageElement, PageForm
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"
@@ -78,8 +78,7 @@ SAFE_PREFIX_PHRASES = (
 )
 # Safe on a sign-in form only (a password or one-time-code field): "Verify" there checks a code.
 SIGN_IN_PREFIX_PHRASES = ("verify",)
-#: The fields that make a form a sign-in: a password, or a one-time code.
-SIGN_IN_FIELD_TYPES = frozenset({"password"})
+#: The autocomplete hints that, besides a password field, make a form a sign-in.
 SIGN_IN_AUTOCOMPLETE = frozenset({"one-time-code", "current-password"})
 # Whole-label only: "cancel subscription" and "close account" are not safe.
 SAFE_EXACT_PHRASES = frozenset({"cancel", "close", "ok", "edit"})
@@ -164,7 +163,7 @@ def _normalise(text: str) -> str:
 def signs_in(form: PageForm | None) -> bool:
     """Whether a form is a sign-in: it holds a password or a one-time-code field."""
     return form is not None and any(
-        field.type in SIGN_IN_FIELD_TYPES or field.autocomplete in SIGN_IN_AUTOCOMPLETE
+        field.type == PASSWORD_INPUT_TYPE or field.autocomplete in SIGN_IN_AUTOCOMPLETE
         for field in form.fields
     )
 

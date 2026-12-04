@@ -208,6 +208,8 @@ LOAD_SCRIPT = """(() => {
     status: (load && load.responseStatus) || 0,
   };
 })()"""
+#: The type attribute of a password <input>.
+PASSWORD_INPUT_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -302,6 +304,11 @@ class PageElement(BaseModel):
     #: A field's maxlength, 0 when it sets none.
     max_length: int
     form: PageForm | None
+
+    @property
+    def is_password(self) -> bool:
+        """Whether it is a password field."""
+        return self.input_type == PASSWORD_INPUT_TYPE
 
 
 _PAGE_ELEMENT: TypeAdapter[PageElement | None] = TypeAdapter(PageElement | None)

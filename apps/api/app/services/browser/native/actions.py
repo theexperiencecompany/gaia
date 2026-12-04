@@ -50,6 +50,7 @@ from app.services.browser.native.irreversible import (
 )
 from app.services.browser.native.jev import FormField, fill_fields
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.run_rules import as_written, unreachable, users_site
 from app.services.browser.native.steps import (
     BrowserStep,
     Click,
@@ -62,19 +63,11 @@ from app.services.browser.native.steps import (
     guessed_value,
     step_index,
 )
-from app.services.browser.native.user_only import (
-    Typed,
-    as_written,
-    sign_in_refused,
-    unreachable,
-    user_only_step,
-    users_site,
-)
+from app.services.browser.native.user_only import Typed, sign_in_refused, user_only_step
 from app.utils.sites import PLACEHOLDER
 
 #: A step of any kind, kept as that kind by what reads it.
 _AnyStep = TypeVar("_AnyStep", bound=BaseModel)
-_PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
 #: Hex characters of a step's digest in the run's visits, as page_state keeps its fields'.
 _STEP_DIGEST_CHARS = 16
@@ -163,9 +156,7 @@ async def _run(
 
 def _note_password(browser: NativeBrowser, step: BrowserStep, element: PageElement | None) -> None:
     """Hold a value typed into a password field as a secret, and its placeholders for the sign-in check."""
-    if not (
-        isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE
-    ):
+    if not (isinstance(step, Type) and element is not None and element.is_password):
         return
     browser.secrets.learn(step.text)
     sent = PLACEHOLDER.findall(step.text)

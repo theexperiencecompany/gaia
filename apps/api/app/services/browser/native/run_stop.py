@@ -1,6 +1,6 @@
 """Where an executor run stops driving the browser: its user's site unreachable, or its time spent.
 
-user_only.py decides each rule; this releases the browser through end_browser
+run_rules.py decides each rule; this releases the browser through end_browser
 and returns the one message the run answers with in place of its model
 (agents/middleware/browser_stop.py asks before every executor model call).
 """
@@ -17,9 +17,9 @@ from app.constants.browser_native import (
 )
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import end_browser
+from app.services.browser.native.run_rules import out_of_time
 from app.services.browser.native.sinks import stream_sink
 from app.services.browser.native.store import NativeBrowserRecord, load_record
-from app.services.browser.native.user_only import out_of_time
 
 _SECONDS_PER_MINUTE = 60
 
