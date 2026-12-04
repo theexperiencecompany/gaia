@@ -1095,7 +1095,6 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('bot_sessions_id_object_id_check')),
     sa.CheckConstraint('(delivered_seq IS NULL) = (owed_seq IS NULL)', name=op.f('bot_sessions_delivery_whole_check')),
     sa.CheckConstraint('(partial_reply_id IS NULL) = (partial_reply_bubbles IS NULL) AND (partial_reply_id IS NULL) = (partial_reply_open_message_ids IS NULL) AND (partial_reply_id IS NULL OR delivered_seq IS NOT NULL)', name=op.f('bot_sessions_partial_reply_whole_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('bot_sessions_conversation_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('bot_sessions_pkey')),
     sa.UniqueConstraint('session_key', name=op.f('bot_sessions_session_key_key'))
     )
@@ -1461,9 +1460,6 @@ def upgrade() -> None:
     sa.CheckConstraint("needs <@ ARRAY['calendar', 'creative_deadlines', 'creative_revisions', 'engineering_notifications', 'engineering_prs', 'executive_decisions', 'executive_reports', 'finance_numbers', 'finance_reports', 'founder_competitors', 'founder_team_updates', 'grunt_work', 'inbox', 'marketing_content', 'marketing_reports', 'mornings', 'product_feedback', 'product_specs', 'reminders', 'sales_call_research', 'sales_leads', 'student_assignments', 'student_exams', 'tools']::text[]", name=op.f('user_onboarding_needs_check')),
     sa.CheckConstraint("phase IN ('completed', 'getting_started', 'initial', 'personalization_complete', 'personalization_pending')", name=op.f('user_onboarding_phase_check')),
     sa.CheckConstraint('(starting_jobs_fingerprint IS NULL) = (starting_jobs_chips IS NULL)', name=op.f('user_onboarding_starting_jobs_whole_check')),
-    sa.ForeignKeyConstraint(['first_message_conversation_id'], ['conversations.conversation_id'], name=op.f('user_onboarding_first_message_conversation_id_fkey'), ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['getting_started_conversation_id'], ['conversations.conversation_id'], name=op.f('user_onboarding_getting_started_conversation_id_fkey'), ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['holo_conversation_id'], ['conversations.conversation_id'], name=op.f('user_onboarding_holo_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_onboarding_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', name=op.f('user_onboarding_pkey'))
     )

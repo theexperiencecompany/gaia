@@ -16,6 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
+from app.db.tables.columns import USERS_ID
 
 
 class DeviceStatus(str, Enum):
@@ -44,7 +45,9 @@ class Device(Base):
     __tablename__ = "bridge_devices"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     platform: Mapped[str | None] = mapped_column(String(60), nullable=True)
     daemon_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -84,7 +87,9 @@ class DeviceMCPServer(Base):
     device_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("bridge_devices.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     integration_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     # Daemon-local identifier for this server (the ``--name`` slug, or "filesystem"
     # for the built-in server). Unique per device; the frame's ``server`` field.

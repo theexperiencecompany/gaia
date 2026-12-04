@@ -3,11 +3,20 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, Enum as SQLEnum, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    DateTime,
+    Enum as SQLEnum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
+from app.db.tables.columns import USERS_ID
 
 
 class MCPAuthType(str, Enum):
@@ -32,7 +41,9 @@ class OAuthToken(Base):
     __tablename__ = "oauth_tokens"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     provider: Mapped[str] = mapped_column(String(50), nullable=False)
     access_token: Mapped[str] = mapped_column(Text, nullable=False)
     refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -57,7 +68,9 @@ class MCPCredential(Base):
     __tablename__ = "mcp_credentials"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     integration_id: Mapped[str] = mapped_column(String(100), nullable=False)
     auth_type: Mapped[MCPAuthType] = mapped_column(
         SQLEnum(MCPAuthType, values_callable=lambda x: [e.value for e in x]),

@@ -29,7 +29,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.tables.conversations import CONVERSATION_ID
 from app.models.device_token_models import PlatformType
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase
@@ -133,15 +132,10 @@ class UserOnboardingRow(Base):
         server_default="[]",
         comment="The clarifying questions' answers as asked, read whole",
     )
-    first_message_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
-    )
-    getting_started_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
-    )
-    holo_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL"), index=True
-    )
+    # These reference conversations once they live in Postgres; the conversation port adds the keys.
+    first_message_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
+    getting_started_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
+    holo_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
     starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
     starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     first_message: Mapped[str | None] = mapped_column(Text)

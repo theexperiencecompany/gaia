@@ -33,6 +33,7 @@ from app.constants.memory import (
     MemoryShelfLife,
 )
 from app.db.postgresql import Base
+from app.db.tables.columns import USERS_ID
 
 # Weighted FTS document: content carries weight A, the category folder path
 # weight B (slashes become spaces so each folder segment is a lexeme).
@@ -56,7 +57,9 @@ class MemoryRecord(Base):
     __tablename__ = "memories"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     kind: Mapped[str] = mapped_column(String(20), nullable=False)  # MemoryKind
     # MemoryShelfLife. Decides expiry (see ingestion._forget_after) and which
     # rows may feed a core document — a value that was only true "as of" a
@@ -126,7 +129,9 @@ class MemoryVector(Base):
         UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
     )
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
     vector: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
@@ -145,7 +150,9 @@ class MemoryEntity(Base):
     __tablename__ = "memory_entities"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     # Lowercase-normalized copy of name, maintained at write time, so the
     # uniqueness constraint is case-insensitive ("Nadia" == "nadia").
@@ -179,7 +186,9 @@ class MemoryGraphEdge(Base):
     __tablename__ = "memory_graph_edges"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     source_entity_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("memory_entities.id", ondelete="CASCADE"), nullable=False
     )
@@ -211,7 +220,9 @@ class MemoryEpisode(Base):
     __tablename__ = "memory_episodes"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     entries: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, nullable=False
@@ -233,7 +244,9 @@ class MemoryDocument(Base):
     __tablename__ = "memory_documents"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     doc_type: Mapped[str] = mapped_column(String(20), nullable=False)  # MemoryDocType
     content: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

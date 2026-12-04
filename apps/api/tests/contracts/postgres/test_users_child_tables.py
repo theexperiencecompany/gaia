@@ -180,3 +180,21 @@ class TestAccountDeletion:
         assert await repo.get(user.id) is None
         assert await repo.get_by_platform_id("telegram", "tg-1") is None
         assert (await repo.count_rows_deleted_with(bystander.id))["users"] == 1
+
+
+class TestOwnership:
+    async def test_the_tables_older_than_alembic_are_owned_by_the_user(self) -> None:
+        user = await _user()
+
+        owned = set(await repo.count_rows_deleted_with(user.id))
+
+        assert {"memories", "oauth_tokens", "mcp_credentials", "bridge_devices"} <= owned
+
+    async def test_onboarding_names_a_conversation_still_kept_in_mongo(self) -> None:
+        user = await _user()
+        conversation_id = "11111111-2222-3333-4444-555555555555"
+
+        stored = await repo.set_first_conversation_id(user.id, conversation_id)
+
+        assert stored is not None and stored.onboarding is not None
+        assert stored.onboarding.getting_started_conversation_id == conversation_id

@@ -207,9 +207,8 @@ class BotSessionRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
-    conversation_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
     channel_id: Mapped[str | None] = mapped_column(Text)
