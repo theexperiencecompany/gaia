@@ -6,6 +6,7 @@ memory, and core documents. ChromaDB holds only the dense vectors.
 """
 
 from datetime import date, datetime
+import re
 from typing import Any
 import uuid
 
@@ -22,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    cast,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,6 +31,7 @@ from sqlalchemy.sql import func
 
 from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
+    EMBEDDING_MODELS,
     FORGET_REASON_MAX_CHARS,
     MemoryShelfLife,
 )
@@ -136,6 +139,19 @@ class MemoryEmbedding(Base):
     )
 
     __table_args__ = (Index("ix_memory_embeddings_user_model", "user_id", "model"),)
+
+
+# One HNSW index per model: pgvector indexes only fixed-dimension vectors, so each casts
+# to its model's size and covers only that model's rows.
+for _model in EMBEDDING_MODELS.values():
+    _label = f"embedding_{_model.dims}"
+    Index(
+        f"ix_memory_embeddings_hnsw_{re.sub(r'[^a-z0-9]+', '_', _model.name.lower())}"[:63],
+        cast(MemoryEmbedding.embedding, Vector(_model.dims)).label(_label),
+        postgresql_using="hnsw",
+        postgresql_ops={_label: "vector_cosine_ops"},
+        postgresql_where=MemoryEmbedding.model == _model.name,
+    )
 
 
 class MemoryEntity(Base):

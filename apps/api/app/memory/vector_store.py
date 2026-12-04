@@ -12,10 +12,18 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 import uuid
 
-from sqlalchemy import ColumnElement, delete, exists, func, select
+from sqlalchemy import (
+    ColumnElement,
+    delete,
+    exists,
+    func,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.db.pgvector import cosine_similarity
+from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
+from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import (
     MemoryConversationChunk,
@@ -93,9 +101,9 @@ async def nearest_memories(
 
     Forgotten, expired and superseded memories never match; min_similarity drops weaker matches.
     """
-    similarity = cosine_similarity(MemoryEmbedding.embedding, query)
+    distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
     statement = (
-        select(MemoryEmbedding.memory_id, similarity)
+        select(MemoryEmbedding.memory_id, (1 - distance).label("similarity"))
         .join(MemoryRecord, MemoryRecord.id == MemoryEmbedding.memory_id)
         .where(
             MemoryEmbedding.user_id == user_id,
@@ -104,14 +112,18 @@ async def nearest_memories(
             MemoryRecord.is_forgotten.is_(False),
             _not_expired(),
         )
-        .order_by(similarity.desc())
+        .order_by(distance)
         .limit(n)
     )
     if min_similarity is not None:
-        statement = statement.where(similarity >= min_similarity)
+        statement = statement.where(distance <= 1 - min_similarity)
     async with memory_session() as session:
+        await session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
+        await session.execute(text(f"SET LOCAL hnsw.iterative_scan = {HNSW_ITERATIVE_SCAN}"))
         rows = (await session.execute(statement)).all()
-    return [(str(memory_id), float(score)) for memory_id, score in rows]
+    # relaxed_order may return near-ties out of order; the caller gets best first.
+    hits = [(str(memory_id), float(score)) for memory_id, score in rows]
+    return sorted(hits, key=lambda hit: hit[1], reverse=True)
 
 
 async def has_memories(user_id: str, model: str) -> bool:
@@ -160,7 +172,7 @@ async def nearest_episodes(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[EpisodeHit]:
     """Return up to n of the user's summarized days most similar to the query, best first."""
-    similarity = cosine_similarity(MemoryEpisodeEmbedding.embedding, query)
+    similarity = cosine_similarity(model_vector(MemoryEpisodeEmbedding.embedding, model), query)
     statement = (
         select(MemoryEpisode.date, MemoryEpisode.summary, similarity)
         .join(MemoryEpisode, MemoryEpisode.id == MemoryEpisodeEmbedding.episode_id)
@@ -217,7 +229,7 @@ async def nearest_conversation_chunks(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[ChunkHit]:
     """Return up to n of the user's conversation chunks most similar to the query, best first."""
-    similarity = cosine_similarity(MemoryConversationChunk.embedding, query)
+    similarity = cosine_similarity(model_vector(MemoryConversationChunk.embedding, model), query)
     statement = (
         select(MemoryConversationChunk.date, MemoryConversationChunk.content, similarity)
         .where(MemoryConversationChunk.user_id == user_id, MemoryConversationChunk.model == model)

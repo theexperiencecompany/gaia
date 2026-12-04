@@ -6,17 +6,23 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.memory import MEMORY_VECTOR_MODEL
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
 from app.embeddings import hosted
 from app.memory import fast_recall, vector_index, vector_store
 from app.memory.pg_store.memories import mark_forgotten
 from tests.integration.real.memory.store import seed_memories
 
+
+def _direction(*leading: float) -> list[float]:
+    """Build a hand-made vector of the hosted model size: the given leading values, then zeros."""
+    return [*leading, *[0.0] * (HOSTED_EMBEDDING_MODEL.dims - len(leading))]
+
+
 # Hand-made unit directions stand in for a model: these tests prove the lane's
 # plumbing (held vectors, versioning, liveness, ordering), not a model's quality.
-GIRLFRIEND, DOG, MOTHER = [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
-CELLO = [0.0, 0.0, 0.0, 1.0]
-NEAR_GIRLFRIEND = [0.95, 0.05, 0.0, 0.0]
+GIRLFRIEND, DOG, MOTHER = _direction(1.0), _direction(0.0, 1.0), _direction(0.0, 0.0, 1.0)
+CELLO = _direction(0.0, 0.0, 0.0, 1.0)
+NEAR_GIRLFRIEND = _direction(0.95, 0.05)
 # Far past any stall a loaded CI worker shows (16s seen), and still a bound on a hung step.
 _NO_DEADLINE_SECONDS = 60.0
 
