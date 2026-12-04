@@ -12,7 +12,7 @@ const NAMESPACE = "theexperiencecompany";
 const REQUEST_TIMEOUT_MS = 8_000;
 
 /** The repos every self-host release must publish. */
-const APP_IMAGES = ["gaia", "gaia-web"] as const;
+const APP_IMAGES = ["gaia", "gaia-web", "gaia-postgres"] as const;
 
 const MANIFEST_ACCEPT = [
   "application/vnd.oci.image.index.v1+json",

@@ -24,3 +24,7 @@ services:
     build:
       context: ../../..
       dockerfile: apps/web/Dockerfile
+
+  postgres:
+    build:
+      context: ../../../infra/docker/postgres

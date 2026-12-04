@@ -1730,6 +1730,7 @@ jobs:
       bots_image_tag: ${{ needs.build-images.outputs.bots_tag }}
       grafana_image_tag: ${{ needs.build-images.outputs.grafana_tag }}
       web_image_tag: ${{ needs.build-images.outputs.web_tag }}
+      postgres_image_tag: ${{ needs.build-images.outputs.postgres_tag }}
       docker_release_result: ${{ needs.build-images.outputs.docker_release_result }}
     secrets: inherit # pragma: allowlist secret
   # Outside build-images so it builds beside the quality gate, not inside the

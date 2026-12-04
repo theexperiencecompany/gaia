@@ -72,11 +72,23 @@ describe("findReleaseImageGap", () => {
     stubRegistry({
       "gaia:latest": index("amd64", "arm64"),
       "gaia-web:latest": index("amd64"),
+      "gaia-postgres:latest": index("amd64", "arm64"),
     });
     expect(await findReleaseImageGap("latest", [], "arm64")).toEqual({
       kind: "wrong-cpu",
       image: "gaia-web:latest",
       arch: "arm64",
+    });
+  });
+
+  it("names a release published without its Postgres image", async () => {
+    stubRegistry({
+      "gaia:v1": index("arm64"),
+      "gaia-web:v1": index("arm64"),
+    });
+    expect(await findReleaseImageGap("v1", [], "arm64")).toEqual({
+      kind: "not-published",
+      image: "gaia-postgres:v1",
     });
   });
 
@@ -92,6 +104,7 @@ describe("findReleaseImageGap", () => {
     stubRegistry({
       "gaia:v1": index("arm64"),
       "gaia-web:v1": index("arm64"),
+      "gaia-postgres:v1": index("arm64"),
       "gaia-bot-slack:v1": index("arm64"),
     });
     expect(await findReleaseImageGap("v1", ["slack"], "arm64")).toBeNull();
