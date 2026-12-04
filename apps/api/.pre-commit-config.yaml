@@ -82,3 +82,29 @@ repos:
         files: ^pyproject\.toml$
         pass_filenames: false
         priority: 0
+
+  - repo: local
+    hooks:
+      - id: gaia-mypy
+        name: Mypy (pinned to uv.lock version)
+        language: system
+        # Same mypy as CI, same environment, same config — anything less
+        # disagrees with the lane. uvx runs mypy in an isolated venv WITHOUT
+        # the app's dependencies, so pydantic/langchain resolve to Any and it
+        # invents no-any-return / unused-ignore errors on code the lane
+        # passes; and cwd=apps/api has no [tool.mypy], so the root config has
+        # to be named explicitly. `uv run --frozen` pins the version from
+        # uv.lock, which is what the uvx pin was reaching for.
+        entry: mise exec -- bash -c 'uv run --project . --frozen --group backend --group dev mypy --config-file ../../pyproject.toml --ignore-missing-imports "$@"' --
+        # apps/api-relative: this nested config runs with cwd=apps/api, so
+        # ^apps/api/app/ can never match and the hook would always skip.
+        # `.py` is load-bearing: `^app/` alone also matches the SKILL.md files
+        # under app/agents/skills/ and the Jinja templates under app/templates/,
+        # and mypy then dies with a syntax error on Markdown and HTML —
+        # "Unterminated string literal", "Invalid character '—'" — which reads
+        # as broken Python rather than a scope mistake.
+        files: ^app/.*\.py$
+        # One mypy over the staged files, on the worktree's warm incremental cache: a
+        # few seconds. Parallel batches each started cold and imported the whole app.
+        require_serial: true
+        priority: 0
