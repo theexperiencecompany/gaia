@@ -126,7 +126,8 @@ class _Boundaries:
         )
 
 
-pytestmark = pytest.mark.usefixtures("stored_conversation_source")
+# Finalize settles the run's browser record in Redis: never let it reach a real one.
+pytestmark = pytest.mark.usefixtures("stored_conversation_source", "fake_redis")
 
 
 @pytest.fixture(autouse=True)
@@ -167,7 +168,6 @@ def _delegation(*work: list[AnyMessage], outcome: str) -> list[AnyMessage]:
     return [HumanMessage(content=TASK), *(m for turn in work for m in turn), *finish]
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     """The outcome the executor declares is checked against its own thread before delivery reads it."""
 
