@@ -11,6 +11,7 @@ Outcome is relative to what was ASKED, the deliverables, and nothing else.
 - needs_you: no deliverable was achieved yet and only the user can unblock it (a code, a sign-in, a choice, information, a payment). While you wait on an approval, use needs_you and leave the needs_you field empty: the approval system reports it.
 - blocked: it cannot proceed; put the exact reason and what would unblock it in result.
 - schedule and subscribe: as described on the outcome field.
+- schedule and subscribe describe what THIS run set up or changed. Recording a user's update into a tracker that already runs on its own schedule is done, with that schedule as an observed fact.
 - nothing_new: a scheduled or watch check covered its scope and found nothing worth telling, always with scope. If the scope was not fully covered it is partial.
 - no_action_needed: a conditional task whose condition did not hold.
 - unverified: you cannot tell whether it happened. cancelled: the user stopped it; report what already happened as did and what did not as not_done.

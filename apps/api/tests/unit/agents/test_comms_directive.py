@@ -284,6 +284,50 @@ class TestADirectiveBesideAReplyIsNeverDelivered:
 
         assert directive == CommsDirective(CommsDirectiveKind.REPLY, "")
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            # G2-12: an aside and runaway padding beside the silence the model meant.
+            pytest.param(
+                "<SILENCE>workflow created</SILENCE>\n(the user asked for a daily digest)\n"
+                + " \n \n\n" * 200,
+                CommsDirective(CommsDirectiveKind.SILENCE, "workflow created"),
+                id="g2-12-aside-and-padding",
+            ),
+            pytest.param(
+                "(internal note: nothing to add)\n<SILENCE>covered</SILENCE>",
+                CommsDirective(CommsDirectiveKind.SILENCE, "covered"),
+                id="leading-note",
+            ),
+            pytest.param(
+                f"<EMOJI>👍</EMOJI>{BREAK}[note to self]{BREAK} \n \n",
+                CommsDirective(CommsDirectiveKind.REACT, "👍"),
+                id="bracketed-note-bubble",
+            ),
+            pytest.param(
+                "<SILENCE>quiet</SILENCE>\n \n\n \n",
+                CommsDirective(CommsDirectiveKind.SILENCE, "quiet"),
+                id="padding-only",
+            ),
+        ],
+    )
+    def test_an_aside_or_padding_beside_a_directive_does_not_replace_it(
+        self, text: str, expected: CommsDirective
+    ) -> None:
+        assert interpret_comms_output(text) == expected
+
+    @pytest.mark.regression
+    def test_runaway_whitespace_in_a_reply_is_stripped(self) -> None:
+        reply = interpret_comms_output("Done, it runs daily.\n" + " \n \n\n" * 200)
+
+        assert reply == CommsDirective(CommsDirectiveKind.REPLY, "Done, it runs daily.")
+
+    def test_a_parenthetical_inside_real_prose_stays_in_the_reply(self) -> None:
+        directive = interpret_comms_output("Set (daily at 8pm).<SILENCE>x</SILENCE>")
+
+        assert directive == CommsDirective(CommsDirectiveKind.REPLY, "Set (daily at 8pm).")
+
 
 class TestVisibleCommsText:
     """What of a message streamed so far a user may see: never a directive bubble."""

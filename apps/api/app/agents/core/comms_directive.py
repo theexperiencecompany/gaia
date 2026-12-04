@@ -73,6 +73,12 @@ _EMOJI = TypeAdapter(Emoji)
 _EMOJI_GLUE = frozenset({"\u200d", "\ufe0f", "\u20e3"})
 # Symbols, plus the modifier symbols that carry skin tones.
 _EMOJI_CATEGORIES = frozenset({"So", "Sk"})
+# A whole parenthetical or bracketed span: the model's aside to itself, never addressed to a user.
+_ASIDE_RE = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+# A run of three or more whitespace-only lines is padding, not formatting.
+_BLANK_RUN = r"(?:[ \t]*\n){3,}[ \t]*"
+_TRAILING_BLANK_RUN_RE = re.compile(rf"{_BLANK_RUN}\Z")
+_BLANK_RUN_RE = re.compile(_BLANK_RUN)
 
 
 def _is_emoji(payload: str) -> bool:
@@ -96,6 +102,17 @@ def _bare_reaction(reply: str) -> CommsDirective | None:
     if not (_is_emoji_material(lone) and _is_emoji(lone)):
         return None
     return CommsDirective(CommsDirectiveKind.REACT, lone)
+
+
+def _is_user_text(text: str) -> bool:
+    """Whether text beside a directive says anything to the user: an aside or filler does not."""
+    prose = _ASIDE_RE.sub("", text)
+    return any(char.isalnum() or unicodedata.category(char) in _EMOJI_CATEGORIES for char in prose)
+
+
+def _tidy_reply(reply: str) -> str:
+    """Strip the runaway whitespace a model pads a reply with."""
+    return _BLANK_RUN_RE.sub("\n\n", _TRAILING_BLANK_RUN_RE.sub("", reply))
 
 
 def _compact_name(name: str) -> str:
@@ -226,19 +243,19 @@ def visible_comms_text_so_far(text: str) -> str:
 def interpret_comms_output(text: str) -> CommsDirective:
     """Classify comms' final narration text as a reply, a silence, or a reaction.
 
-    Only directives make the first directive the outcome; beside text, as a
-    bubble or inside one, they are dropped from the reply, and logged as the
-    model's confusion. A reply is what a user may see of it, so bare breaks
-    reply with nothing.
+    Only directives, or directives beside an aside or filler that says nothing to
+    a user, make the first directive the outcome. Beside real text they are
+    dropped from the reply and logged as the model's confusion. A reply is what
+    a user may see of it, whitespace-tidied, so bare breaks reply with nothing.
     """
     directives: list[CommsDirective] = []
     has_text = False
     for bubble in split_message_bubbles(text):
         bubble_text, found = _split_directives(bubble)
         directives.extend(found)
-        has_text = has_text or bool(bubble_text.strip())
+        has_text = has_text or _is_user_text(bubble_text)
     if not directives:
-        reply = visible_comms_text(text)
+        reply = _tidy_reply(visible_comms_text(text))
         return _bare_reaction(reply) or CommsDirective(CommsDirectiveKind.REPLY, reply)
     if not has_text:
         return directives[0]
@@ -248,4 +265,4 @@ def interpret_comms_output(text: str) -> CommsDirective:
             {"kind": directive.kind.value, "payload": directive.payload} for directive in directives
         ],
     )
-    return CommsDirective(CommsDirectiveKind.REPLY, visible_comms_text(text))
+    return CommsDirective(CommsDirectiveKind.REPLY, _tidy_reply(visible_comms_text(text)))

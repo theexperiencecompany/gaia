@@ -64,6 +64,7 @@ def _review(
 
 
 #: The problem a run that spent its todo's check without setting another is fed back.
+LABEL_ONLY = "; every fact it cites is backed by its calls, so only the outcome label is wrong"
 LEFT_ASLEEP = "the todo was left open with no next check, so nothing will look at it again"
 
 
@@ -122,7 +123,36 @@ class TestReviewOutcome:
 
         assert review == OutcomeReview(
             OutcomeState.SCHEDULE,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+            f"schedule was declared but no tracked todo was scheduled to wake GAIA{LABEL_ONLY}",
+        )
+
+    @pytest.mark.regression
+    def test_a_schedule_label_on_a_tracker_update_is_a_label_problem_not_a_fact_problem(
+        self,
+    ) -> None:
+        """M2-08: edits to a tracker's notes declared schedule; the review's text made compose doubt the verified facts."""
+        calls = [
+            *_call("read", {"path": "canvas.md"}, "c1"),
+            *_call("edit", {"path": "canvas.md"}, "c2"),
+            *_call("edit", {"path": "canvas.md"}, "c3"),
+            *_call("read", {"path": "activity.md"}, "c4"),
+            *_call("edit", {"path": "activity.md"}, "c5"),
+        ]
+        facts = [
+            {
+                "text": "Recorded your report of done for 20 minutes of stretching.",
+                "kind": "did",
+                "source_call_ids": [call_ref("c2"), call_ref("c3"), call_ref("c5")],
+                "quote": "done",
+            }
+        ]
+
+        review = _review([_task(), *calls, *_finish("schedule", facts=facts)])
+
+        assert review.declared is OutcomeState.SCHEDULE
+        assert review.problem == (
+            "schedule was declared but no tracked todo was scheduled to wake GAIA; "
+            "every fact it cites is backed by its calls, so only the outcome label is wrong"
         )
 
     def test_a_reminder_backs_done_for_a_plain_remind_me(self) -> None:
@@ -197,7 +227,8 @@ class TestReviewOutcome:
         )
 
         assert unbacked == OutcomeReview(
-            OutcomeState.SUBSCRIBE, "subscribe was declared but no trigger watch was set"
+            OutcomeState.SUBSCRIBE,
+            f"subscribe was declared but no trigger watch was set{LABEL_ONLY}",
         )
         assert backed.verified
 

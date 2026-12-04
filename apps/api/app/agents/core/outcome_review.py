@@ -187,6 +187,12 @@ def _relays_findings_only(report: FinishTaskArgs) -> bool:
     return bool(report.facts) and all(f.kind in FINDING_KINDS for f in report.facts)
 
 
+#: Appended when the facts check out and only the outcome label is wrong, so compose keeps telling the facts.
+LABEL_ONLY_SUFFIX = (
+    "; every fact it cites is backed by its calls, so only the outcome label is wrong"
+)
+
+
 def review_outcome(delegation: Sequence[AnyMessage], is_write: WriteClassifier) -> OutcomeReview:
     """Check the finish_task report against this delegation's tool calls."""
     asleep = todo_left_asleep(delegation)
@@ -203,25 +209,32 @@ def review_outcome(delegation: Sequence[AnyMessage], is_write: WriteClassifier) 
     if asleep:
         return OutcomeReview(declared, asleep, report)
     calls = _successful_calls(delegation)
+    ran = _run_calls(delegation, is_write)
+    facts_problem = report_problem(report, ran)
     if declared is OutcomeState.DONE and not calls and not _relays_findings_only(report):
         return OutcomeReview(declared, "done was declared but no work call succeeded", report)
+    label_problem = _unbacked_label_problem(declared, delegation, calls)
+    if label_problem is not None:
+        problem = label_problem if facts_problem else label_problem + LABEL_ONLY_SUFFIX
+        return OutcomeReview(declared, problem, report)
+    return OutcomeReview(declared, facts_problem, report)
+
+
+def _unbacked_label_problem(
+    declared: OutcomeState, delegation: Sequence[AnyMessage], calls: Sequence[ToolCall]
+) -> str | None:
+    """Name why a schedule or subscribe outcome is not what this run did, None when it is."""
     if (
         declared is OutcomeState.SCHEDULE
         and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
         and not any(_wakes_later(c) for c in calls)
     ):
-        return OutcomeReview(
-            declared,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
-            report,
-        )
+        return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(
         _effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
     ):
-        return OutcomeReview(
-            declared, "subscribe was declared but no trigger watch was set", report
-        )
-    return OutcomeReview(declared, report_problem(report, _run_calls(delegation, is_write)), report)
+        return "subscribe was declared but no trigger watch was set"
+    return None
 
 
 def outcome_problem(state: State) -> str | None:
