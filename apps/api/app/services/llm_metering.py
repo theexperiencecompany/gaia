@@ -168,6 +168,8 @@ class LLMCallContext:
     #: adapter that started the run — never inferred from the agent name, which
     #: is the same on every surface.
     channel: str | None = None
+    #: Which model step of its run this call was, where an agent graph counts its steps.
+    step_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -414,52 +416,53 @@ def _record_error_row(
     error_type: str | None = None,
 ) -> None:
     """Log and ledger one call that booked nothing: no money, no tokens, budget untouched."""
-    # Parity with successful calls: without this log line a failure exists only
-    # in the ledger, so the backfill (reads log lines) can't reconstruct it and
-    # an incident grep for llm_event=llm_call would show traffic drop, not errors.
+    failed = _PricedCall(
+        user_id=user_id,
+        model_name=model_name,
+        # Zeroes so a failure sums alongside the successes without inflating anything.
+        usage=TokenUsage(input_tokens=0, output_tokens=0, cached_tokens=0, reasoning_tokens=0),
+        root_request_id=None,
+        total_cost=0.0,
+        # Nothing was priced; "table" is the honest source: no provider figure was reported.
+        cost_source="table",
+        status="error",
+        error_family=family,
+    )
+    _emit_llm_call(failed, context, error_type=error_type)
+    spawn_background_task(
+        _insert_ledger_row(_build_ledger_document(failed, context)),
+        name="llm_calls_ledger_error_insert",
+    )
+
+
+def _emit_llm_call(
+    call: _PricedCall, context: LLMCallContext, *, error_type: str | None = None
+) -> None:
+    """Log the one llm_call line of a recorded call: the backfill and incident greps read it."""
+    usage = call.usage
     log.info(
         "llm_call",
         llm_event="llm_call",
-        status="error",
-        error_family=family,
+        status=call.status,
+        error_family=call.error_family,
         error_type=error_type,
         agent_name=context.agent_name,
         background=context.background,
-        model=model_name,
-        user_id=user_id,
+        model=call.model_name,
+        user_id=call.user_id,
         conversation_id=context.conversation_id,
+        thread_id=context.thread_id,
         channel=context.channel,
         generation_id=context.generation_id,
+        finish_reason=context.finish_reason,
         duration_ms=context.duration_ms,
-        # Zeroes so a failure sums alongside the successes without inflating
-        # anything: nothing reported what the attempts burned.
-        input_tokens=0,
-        cached_tokens=0,
-        output_tokens=0,
-        reasoning_tokens=0,
-        cost_usd=0.0,
-    )
-    spawn_background_task(
-        _insert_ledger_row(
-            _build_ledger_document(
-                _PricedCall(
-                    user_id=user_id,
-                    model_name=model_name,
-                    usage=TokenUsage(
-                        input_tokens=0, output_tokens=0, cached_tokens=0, reasoning_tokens=0
-                    ),
-                    root_request_id=None,
-                    total_cost=0.0,
-                    # Nothing was priced, so neither source is true. "table" is
-                    # the honest one: no provider figure was ever reported.
-                    cost_source="table",
-                    status="error",
-                    error_family=family,
-                ),
-                context,
-            )
-        ),
-        name="llm_calls_ledger_error_insert",
+        step_index=context.step_index,
+        input_tokens=usage["input_tokens"],
+        cached_tokens=usage["cached_tokens"],
+        output_tokens=usage["output_tokens"],
+        reasoning_tokens=usage["reasoning_tokens"],
+        cost_usd=call.total_cost,
+        cost_source=call.cost_source,
     )
 
 
@@ -471,6 +474,7 @@ async def _record(call: _PricedCall, context: LLMCallContext) -> float:
     captured before the spawn, so the row snapshots this call, not whatever
     context the task runs in.
     """
+    _emit_llm_call(call, context)
     spawn_background_task(
         _insert_ledger_row(_build_ledger_document(call, context)),
         name="llm_calls_ledger_insert",

@@ -1,9 +1,11 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import pytest
 
 from app.constants.browser import (
     ALREADY_ON_PAGE,
+    FILL_TOGETHER,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -13,6 +15,7 @@ from app.constants.browser import (
     PAGE_STATE_REVISITS,
     UNKNOWN_ELEMENT,
     UNREACHABLE,
+    JevStop,
     StepOutcome,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
@@ -25,9 +28,11 @@ from app.services.browser.actions import (
 )
 from app.services.browser.approval import SubmitApproval
 from app.services.browser.driver.page import ActionOutcome, BlockingField, PageElement
+from app.services.browser.jev.loop import BurstResult
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.steps import (
+    BrowserStep,
     Click,
     Navigate,
     Press,
@@ -176,6 +181,31 @@ async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circl
     assert said[PAGE_STATE_REVISITS - 1][-1] == circling
     assert said[-1] == [circling]
     assert len(driver.acted) == PAGE_STATE_REVISITS
+
+
+async def test_one_field_typed_alone_names_the_empty_fields_to_send_together(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.blocking = [
+        BlockingField(label="Name", missing=True, message=""),
+        BlockingField(label="City", missing=True, message=""),
+        BlockingField(label="Email", missing=False, message="Enter an email"),
+        BlockingField(label="Phone", missing=True, message=""),
+    ]
+
+    lines = await run_steps(live_browser(driver), [Type(action=StepKind.TYPE, index=1, text="Ada")])
+
+    assert lines[-1] == FILL_TOGETHER.format(fields="City, Phone")
+
+
+async def test_a_step_that_fills_no_field_adds_no_batching_note(shown: list[_Shown]) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.blocking = [BlockingField(label="City", missing=True, message="")]
+
+    lines = await run_steps(live_browser(driver), [Scroll(action=StepKind.SCROLL, down=True)])
+
+    assert not any(line == FILL_TOGETHER.format(fields="City") for line in lines)
 
 
 async def test_what_ended_a_step_run_is_kept_as_its_outcome(shown: list[_Shown]) -> None:
@@ -665,3 +695,127 @@ async def test_the_whole_error_that_kept_the_users_site_from_opening_is_said(
     )
 
     assert lines[-1] == UNREACHABLE.format(host="shop.test", error=error)
+
+
+_NEXT = element("Next", tag="button", input_type="submit")
+_ROBOT = element("I'm not a robot", input_type="checkbox").model_copy(
+    update={"toggle_texts": ("I'm not a robot",)}
+)
+_USERS_SITE = "https://shop.test/cart"
+
+
+async def _held(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _fake(browser).elements_by_index[1] = _NEXT
+    _fake(browser).blocking = [BlockingField(label="City", missing=True, message="")]
+    return await run_steps(browser, [Click(action=StepKind.CLICK, index=1)])
+
+
+async def _users_own(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _fake(browser).elements_by_index[3] = _ROBOT
+    return await run_steps(browser, [Click(action=StepKind.CLICK, index=3)])
+
+
+async def _moved_mid_sequence(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _fake(browser).elements_by_index.update({1: _NAME, 2: _NAME})
+    _fake(browser).moves["click"] = "https://shop.test/next"
+    steps: list[BrowserStep] = [
+        Click(action=StepKind.CLICK, index=1),
+        Type(action=StepKind.TYPE, index=2, text="a"),
+    ]
+    return await run_steps(browser, steps)
+
+
+async def _moved_by_a_burst(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    driver = _fake(browser)
+    driver.elements_by_index.update({1: _NAME, 2: element("City"), 3: _NAME})
+
+    async def fill_fields(browser: LiveBrowser, fields: object) -> BurstResult:
+        driver.current_url = "https://shop.test/next"
+        return BurstResult(
+            goal="",
+            done_when="",
+            stop=JevStop.DONE,
+            detail="",
+            steps=[],
+            url="",
+            title="",
+            hidden_frames=[],
+        )
+
+    monkeypatch.setattr(actions, "fill_fields", fill_fields)
+    steps: list[BrowserStep] = [
+        Type(action=StepKind.TYPE, index=1, text="Ada"),
+        Type(action=StepKind.TYPE, index=2, text="Pune"),
+        Click(action=StepKind.CLICK, index=3),
+    ]
+    return await run_steps(browser, steps)
+
+
+async def _unknown_element(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    browser.snapshotted = True
+    return await run_steps(browser, [Click(action=StepKind.CLICK, index=9)])
+
+
+async def _navigate_on_a_secret_not_held(
+    browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch
+) -> list[str]:
+    browser.record.secret_names = ["token"]
+    url = "https://shop.test/<secret>token</secret>"
+    return await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=url))
+
+
+async def _failed(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _fake(browser).elements_by_index[1] = _NAME
+    _fake(browser).outcomes["input"] = ActionOutcome(error="field is gone", content=None)
+    return await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text="Ada")])
+
+
+async def _detour(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    browser.this_run().unreachable = "I couldn't reach shop.test: ERR_CONNECTION_REFUSED"
+    return await open_page(browser, Navigate(action=StepKind.NAVIGATE, url="https://other.test"))
+
+
+async def _already_there(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    return await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_SITE))
+
+
+async def _not_reached(browser: LiveBrowser, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _fake(browser).current_url = "about:blank"
+    _fake(browser).queued["navigate"] = [_REFUSED, _REFUSED]
+    return await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_SITE))
+
+
+def _fake(browser: LiveBrowser) -> FakeDriver:
+    assert isinstance(browser.driver, FakeDriver)
+    return browser.driver
+
+
+@pytest.mark.parametrize(
+    ("drive", "outcome", "said"),
+    [
+        (_held, StepOutcome.HELD, "The page did not move"),
+        (_users_own, StepOutcome.USER_ONLY_REFUSED, "I'm not a robot"),
+        (_moved_mid_sequence, StepOutcome.PAGE_CHANGED, PAGE_CHANGED_STOP.format(count=1)),
+        (_moved_by_a_burst, StepOutcome.PAGE_CHANGED, PAGE_CHANGED_STOP.format(count=1)),
+        (_unknown_element, StepOutcome.UNRUNNABLE, UNKNOWN_ELEMENT.format(index=9)),
+        (_navigate_on_a_secret_not_held, StepOutcome.UNRUNNABLE, "token cannot be typed"),
+        (_failed, StepOutcome.FAILED, "failed: field is gone"),
+        (_detour, StepOutcome.DETOUR_REFUSED, "Not opened: https://other.test"),
+        (_already_there, StepOutcome.ALREADY_ON_PAGE, "it was not reloaded"),
+        (_not_reached, StepOutcome.NOT_REACHED, "I couldn't reach shop.test"),
+    ],
+)
+async def test_each_way_a_call_ends_is_said_and_kept_as_its_outcome(
+    shown: list[_Shown],
+    monkeypatch: pytest.MonkeyPatch,
+    drive: Callable[[LiveBrowser, pytest.MonkeyPatch], Awaitable[list[str]]],
+    outcome: StepOutcome,
+    said: str,
+) -> None:
+    owner = browser_owner(said_by_user=("Check my cart on shop.test",))
+    browser = live_browser(FakeDriver(), owner=owner)
+
+    lines = await drive(browser, monkeypatch)
+
+    assert said in lines[-1]
+    assert browser.outcome is outcome

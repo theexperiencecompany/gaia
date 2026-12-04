@@ -57,6 +57,7 @@ from app.services.browser.read import read_page
 from app.services.browser.sinks import stream_sink
 from app.services.browser.snapshot import take_snapshot
 from app.services.browser.steps import BrowserStep, Navigate, StepKind
+from app.services.browser.store import BrowserToolCall
 from app.templates.docstrings.browser_docs import (
     BROWSER_ACT,
     BROWSER_CLOSE,
@@ -97,11 +98,10 @@ def _answer(tool: BrowserTool, lines: list[str], browser: LiveBrowser, snapshot:
 def _said(tool: BrowserTool, browser: LiveBrowser, text: str) -> str:
     """Return the tool's answer, logging what ended the call and the answer's length, never its text."""
     said = browser.said(text)
-    results = [
-        *log.get().get("browser", {}).get("tool_results", []),
-        {"tool": tool.value, "outcome": browser.outcome.value, "chars": len(said)},
-    ]
-    log.set_ns("browser", tool_results=results[-BROWSER_LOGGED_RESULTS:])
+    run = browser.this_run()
+    called = BrowserToolCall(tool=tool.value, outcome=browser.outcome.value, chars=len(said))
+    run.tool_calls = [*run.tool_calls, called][-BROWSER_LOGGED_RESULTS:]
+    log.set_ns("browser", tool_results=[call.model_dump(mode="json") for call in run.tool_calls])
     browser.outcome = StepOutcome.DONE
     return said
 

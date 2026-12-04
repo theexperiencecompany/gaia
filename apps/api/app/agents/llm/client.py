@@ -1756,7 +1756,7 @@ async def _record_auxiliary_usage(
                 **failed_with,
             )
 
-        cost = await record_llm_call(
+        await record_llm_call(
             user_id=user_id,
             model_name=model_name,
             usage=TokenUsage(
@@ -1776,27 +1776,6 @@ async def _record_auxiliary_usage(
                 provider=booked_provider,
                 finish_reason=facts.finish_reason,
             ),
-        )
-        log.info(
-            "llm_call",
-            llm_event="llm_call",
-            background=True,
-            # What was actually booked, not merely available: a multi-model
-            # fan-out is priced from the table even when a figure was
-            # reported, or coverage reporting counts table prices as provider.
-            cost_source="provider" if booked_cost is not None else "table",
-            agent_name=label,
-            model=model_name,
-            # The attributed id, not the merely-captured one, so the event and
-            # the ledger row for this call always name the same generation.
-            generation_id=booked_generation_id,
-            user_id=user_id,
-            input_tokens=input_tokens,
-            cached_tokens=cached_tokens,
-            output_tokens=output_tokens,
-            reasoning_tokens=reasoning_tokens,
-            duration_ms=context.duration_ms,
-            cost_usd=cost,
         )
 
 

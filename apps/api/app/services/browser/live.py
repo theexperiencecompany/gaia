@@ -152,6 +152,7 @@ class LiveBrowser:
         meter_call(
             call,
             user_id=self.owner.user_id,
+            conversation_id=self.owner.conversation_id,
             root_request_id=self.owner.root_request_id,
             agent_name=BROWSER_AGENT_NAME,
         )

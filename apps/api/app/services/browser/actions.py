@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     DETOUR_REFUSED,
+    FILL_TOGETHER,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -125,11 +126,14 @@ async def _target(browser: LiveBrowser, step: BrowserStep) -> PageElement | None
 
 @dataclass(frozen=True)
 class _Performed:
-    """What one step did: the line the executor reads, whether it failed, whether it left the page."""
+    """What one step did: the line the executor reads, whether it failed, whether it left the page.
+
+    A failed step ends its sequence, so whether it left the page is never read.
+    """
 
     line: str
-    failed: bool
-    moved: bool
+    failed: bool = False
+    moved: bool = False
     #: The step as its card shows it; None once it failed, which shows no card.
     action: BrowserAction | None = None
 
@@ -143,13 +147,13 @@ async def _run(browser: LiveBrowser, step: BrowserStep, element: PageElement | N
     action = BrowserAction(name=step.action, inputs=step.inputs(), target=label)
     described = caption([action], Tense.PAST)
     _note_password(browser, step, element)
-    moved = (await driver.url(), driver.focused_tab()) != before
     if outcome.error:
         failure = browser.secrets.mask(_shorten(outcome.error))
-        return _Performed(f"{described}: failed: {failure}", failed=True, moved=moved)
+        return _Performed(f"{described}: failed: {failure}", failed=True)
+    moved = (await driver.url(), driver.focused_tab()) != before
     _note_guess(browser, step, label)
     detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
-    return _Performed(f"{described}{detail}", failed=False, moved=moved, action=action)
+    return _Performed(f"{described}{detail}", moved=moved, action=action)
 
 
 def _note_password(browser: LiveBrowser, step: BrowserStep, element: PageElement | None) -> None:
@@ -336,6 +340,35 @@ _Refusal = Callable[[LiveBrowser, BrowserStep, PageElement | None], Awaitable[st
 
 
 async def run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]:
+    """Run steps in order (_run_steps); one field filled alone names the page's other empty fields to send together."""
+    lines = await _run_steps(browser, steps)
+    if browser.outcome is StepOutcome.DONE and (alone := _one_field(steps)) is not None:
+        if (together := await _fill_together(browser, alone)) is not None:
+            lines.append(together)
+    return lines
+
+
+def _one_field(steps: list[BrowserStep]) -> Type | Select | None:
+    """Return the call's only step when it types or chooses one field."""
+    match steps:
+        case [Type() | Select() as step]:
+            return step
+    return None
+
+
+async def _fill_together(browser: LiveBrowser, filled: Type | Select) -> str | None:
+    """Say which required fields the page still holds empty, other than the one just filled."""
+    element = await browser.driver.element(filled.index)
+    just_filled = element.label if element is not None else None
+    empty = [
+        field.label
+        for field in await browser.driver.blocking_fields()
+        if field.missing and field.label != just_filled
+    ]
+    return FILL_TOGETHER.format(fields=", ".join(empty)) if empty else None
+
+
+async def _run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did.
 
     Two or more typing or choosing steps leading the call on one form run as one Jev

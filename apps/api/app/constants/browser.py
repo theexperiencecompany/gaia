@@ -635,6 +635,11 @@ class StepOutcome(StrEnum):
     APPROVAL_NO_LONGER_HOLDS = "approval_no_longer_holds"
 
 
+#: What browser_act adds after one field filled alone while others on the page are still empty.
+FILL_TOGETHER = (
+    "Still empty on this page: {fields}. Fill them in one browser_act, one step per field,"
+    " not one call each."
+)
 #: How many times a run may reach one page state (URL and field values) before it is going in circles.
 PAGE_STATE_REVISITS = 3
 GOING_IN_CIRCLES = (

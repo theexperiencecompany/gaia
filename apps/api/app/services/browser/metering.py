@@ -26,7 +26,12 @@ MeterFn = Callable[[ModelCall], None]
 
 
 def meter_call(
-    call: ModelCall, *, user_id: str | None, root_request_id: str | None, agent_name: str
+    call: ModelCall,
+    *,
+    user_id: str | None,
+    conversation_id: str,
+    root_request_id: str | None,
+    agent_name: str,
 ) -> None:
     """Record call's spend in the background, so the budget binds while the run is still going."""
     spawn_background_task(
@@ -41,7 +46,12 @@ def meter_call(
             ),
             root_request_id=root_request_id,
             provider_cost=call.cost_usd,
-            context=LLMCallContext(agent_name=agent_name, background=False, charge_to_budget=True),
+            context=LLMCallContext(
+                agent_name=agent_name,
+                background=False,
+                charge_to_budget=True,
+                conversation_id=conversation_id,
+            ),
         ),
         name="browser_meter_call",
     )

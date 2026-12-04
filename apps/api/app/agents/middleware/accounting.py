@@ -403,6 +403,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         generation_id = extract_generation_id(ai_msg)
         workflow_id = configurable.get("workflow_id")
         invoke_ms = self._pop_stamp(self._invoke_ms, thread_id)
+        step_index = self._next_step(thread_id)
         total_cost = await record_llm_call(
             user_id=str(user_id) if user_id else None,
             model_name=str(model_name),
@@ -431,6 +432,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 channel=resolve_channel(configurable),
                 duration_ms=invoke_ms,
                 finish_reason=extract_finish_reason(ai_msg),
+                step_index=step_index,
             ),
         )
         if self.ledger is not None:
@@ -438,7 +440,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         if invoke_ms is not None:
             observe_llm_call(invoke_ms / 1000.0, model=str(model_name), agent=self.agent_name)
 
-        step_index = self._next_step(thread_id)
         start = self._pop_stamp(self._start_ts, thread_id)
         handoff_latency_ms = (
             round((time.monotonic() - start) * 1000, 2) if start is not None else 0.0
@@ -476,29 +477,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 handoff_latency_ms=handoff_latency_ms,
             )
         )
-        log.info(
-            "llm_call",
-            llm_event="llm_call",
-            agent_name=self.agent_name,
-            model=model_name,
-            thread_id=thread_id,
-            user_id=user_id,
-            input_tokens=input_tokens,
-            cached_tokens=cached_tokens,
-            output_tokens=output_tokens,
-            reasoning_tokens=reasoning_tokens,
-            duration_ms=invoke_ms,
-            cost_usd=total_cost,
-            # Whether this figure is what the provider charged or what our price
-            # table guessed — the two disagree by more than 10x per upstream, so
-            # coverage of the reported price is worth being able to measure.
-            cost_source="provider" if provider_cost is not None else "table",
-            step_index=step_index,
-            # Which UPSTREAM served this call — resolved via OpenRouter's
-            # generation-metadata endpoint, spending no model call.
-            generation_id=generation_id,
-        )
-
         # Recursion high-water-mark — emitted once per thread when the run
         # crosses the configured fraction of its recursion limit.
         hwm_cap = max(1, int(self.recursion_limit * RECURSION_HWM_FRACTION))
