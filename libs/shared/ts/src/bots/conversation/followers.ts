@@ -107,7 +107,7 @@ export class ConversationFollowers {
    */
   private readonly placed = new Map<string, MessageReaction[]>();
   private readonly runs = new Set<Promise<void>>();
-  /** Waiters woken after a follow renders a frame, so settled re-checks what the follows wait on. */
+  /** Waiters woken after a follow renders a frame or ends, so settled re-checks what the follows wait on. */
   private readonly changes = new Set<() => void>();
   /** Aborted on shutdown: ends the waits between a follow's restarts. */
   private readonly stopping = new AbortController();
@@ -191,6 +191,8 @@ export class ConversationFollowers {
       })
       .finally(() => {
         this.runs.delete(run);
+        // A follow ending is a change settled waits on: another may stay parked on its approval.
+        this.changed();
       });
     this.runs.add(run);
     return follower;
@@ -266,8 +268,7 @@ export class ConversationFollowers {
         awaited.every(({ approvals }) => approvals.length > 0)
       )
         return awaited;
-      const changed = new Promise<void>((resolve) => this.changes.add(resolve));
-      await Promise.race([Promise.allSettled([...this.runs]), changed]);
+      await new Promise<void>((resolve) => this.changes.add(resolve));
     }
     return [];
   }
