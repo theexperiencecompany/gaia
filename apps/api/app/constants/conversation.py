@@ -172,6 +172,11 @@ SWEEP_SECONDS = frozenset({0, 15, 30, 45})
 WORK_STOPPED_REPORT = "You stopped this before it finished."
 #: What work cut off mid-run by its process shutting down (a deploy, a restart) leaves as its report.
 WORK_INTERRUPTED_REPORT = "This was interrupted when the server restarted."
+#: What work paused at the end of its time slot leaves when no job could ever continue it.
+WORK_NOT_CONTINUED_REPORT = (
+    "This ran past its time slot and could not be picked back up: another run kept the "
+    "conversation busy."
+)
 WORK_LOST_REPORT = (
     "The background work stopped unexpectedly when the server running it went down, "
     "so it did not finish."

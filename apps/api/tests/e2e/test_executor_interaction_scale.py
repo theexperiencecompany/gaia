@@ -25,7 +25,14 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.constants.agents import AgentTag
 from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.general import EXECUTOR_THREAD_PREFIX
-from tests.e2e._harness.graph_run import AGENT_NODE, call, executor_graph, scripted_model_of
+from tests.e2e._harness.graph_run import (
+    AGENT_NODE,
+    ToolCall,
+    call,
+    executor_graph,
+    finished,
+    scripted_model_of,
+)
 
 pytestmark = pytest.mark.e2e
 
@@ -33,7 +40,7 @@ CONVERSATION = "conv-interaction-scale"
 OTHER = "conv-interaction-other"
 
 
-def plan(*contents: str) -> dict[str, Any]:
+def plan(*contents: str) -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
 
 
@@ -99,7 +106,7 @@ def _stamped(prompt: list[Any], entry_id: str) -> list[Any]:
 class TestHandoverAtEveryDepth:
     @pytest.mark.parametrize("steps", [2, 3, 4, 5])
     async def test_handover_after_first_step(self, inbox, steps: int) -> None:
-        script: list[Any] = [plan(f"job-{i}") for i in range(steps - 1)] + ["done"]
+        script: list[Any] = [plan(f"job-{i}") for i in range(steps - 1)] + [finished()]
         async with executor_graph(script) as graph:
             _, calls = await _drive(graph, "go", {1: [("e-1", "steer-left")]})
 
@@ -112,7 +119,7 @@ class TestHandoverAtEveryDepth:
         ids=["3-at-2", "4-at-2", "4-at-3", "5-at-2", "5-at-3", "5-at-4"],
     )
     async def test_handover_after_later_step(self, inbox, steps: int, at: int) -> None:
-        script = [plan(f"job-{i}") for i in range(steps - 1)] + ["done"]
+        script = [plan(f"job-{i}") for i in range(steps - 1)] + [finished()]
         async with executor_graph(script) as graph:
             _, calls = await _drive(graph, "go", {at: [("e-1", "late-steer")]})
 
@@ -122,7 +129,7 @@ class TestHandoverAtEveryDepth:
 
     @pytest.mark.parametrize("at", [1, 2, 3])
     async def test_thread_holds_one_copy_whatever_the_depth(self, inbox, at: int) -> None:
-        async with executor_graph([plan("a"), plan("b"), plan("c"), "done"]) as graph:
+        async with executor_graph([plan("a"), plan("b"), plan("c"), finished()]) as graph:
             config, _ = await _drive(graph, "go", {at: [("e-1", "deep-note")]})
             state = await graph.aget_state(config)
 
@@ -139,7 +146,7 @@ class TestBursts:
     @pytest.mark.parametrize("n", [2, 3, 5])
     async def test_burst_lands_in_fifo_order(self, inbox, n: int) -> None:
         entries = [(f"e-{i}", f"burst-note-{i}") for i in range(n)]
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             _, calls = await _drive(graph, "go", {1: entries})
 
         second = _texts(calls[1])
@@ -148,7 +155,7 @@ class TestBursts:
 
     async def test_burst_of_five_all_survive(self, inbox) -> None:
         entries = [(f"e-{i}", f"burst-note-{i}") for i in range(5)]
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             config, _ = await _drive(graph, "go", {1: entries})
             state = await graph.aget_state(config)
 
@@ -162,7 +169,7 @@ class TestBursts:
             assert len(stamped) == 1, f"entry e-{i} lost or duplicated"
 
     async def test_two_waves_land_in_wave_order(self, inbox) -> None:
-        async with executor_graph([plan("a"), plan("b"), "done"]) as graph:
+        async with executor_graph([plan("a"), plan("b"), finished()]) as graph:
             _, calls = await _drive(graph, "go", {1: [("w1", "wave-one")], 2: [("w2", "wave-two")]})
 
         assert "wave-one" in _texts(calls[1])
@@ -172,7 +179,7 @@ class TestBursts:
 
     async def test_inbox_drains_fully_after_burst(self, inbox) -> None:
         entries = [(f"e-{i}", f"note-{i}") for i in range(3)]
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), "done", finished()]) as graph:
             await _drive(graph, "go", {1: entries})
 
         assert await inbox.read() == []
@@ -180,7 +187,7 @@ class TestBursts:
 
 class TestAcrossTurns:
     async def test_second_turn_sees_first_turns_interjection(self, inbox) -> None:
-        async with executor_graph([plan("a"), "done", plan("b"), "done"]) as graph:
+        async with executor_graph([plan("a"), finished(), plan("b"), finished()]) as graph:
             await _drive(graph, "first", {1: [("e-1", "remember-this")]})
             config, calls = await _drive(graph, "second", {})
 
@@ -192,7 +199,7 @@ class TestAcrossTurns:
         )
 
     async def test_each_turns_handover_stays_distinct(self, inbox) -> None:
-        async with executor_graph([plan("a"), "done", plan("b"), "done"]) as graph:
+        async with executor_graph([plan("a"), finished(), plan("b"), finished()]) as graph:
             await _drive(graph, "first", {1: [("e-1", "first-note")]})
             config, calls = await _drive(graph, "second", {1: [("e-2", "second-note")]})
             state = await graph.aget_state(config)
@@ -206,7 +213,7 @@ class TestAcrossTurns:
         assert "second-note" in _texts(calls[1])
 
     async def test_quiet_second_turn_reinjects_nothing(self, inbox) -> None:
-        async with executor_graph([plan("a"), "done", "fine"]) as graph:
+        async with executor_graph([plan("a"), "done", finished(), "fine", finished()]) as graph:
             await _drive(graph, "first", {1: [("e-1", "first-note")]})
             _, calls = await _drive(graph, "second", {})
 
@@ -218,7 +225,7 @@ class TestConversationIsolation:
     async def test_entries_do_not_cross_conversations(self, inbox) -> None:
         other_inbox = ExecutorInbox(OTHER)
         await other_inbox.append("other-1", "other-work")
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             _, calls = await _drive(graph, "go", {1: [("mine", "my-work")]})
 
         assert "other-work" not in _texts(calls[1])
@@ -227,7 +234,7 @@ class TestConversationIsolation:
 
     async def test_interleaved_turns_keep_their_own_notes(self, inbox) -> None:
         async with executor_graph(
-            [plan("a"), "done", plan("b"), "done", plan("c"), "done"]
+            [plan("a"), finished(), plan("b"), finished(), plan("c"), finished()]
         ) as graph:
             await _drive(graph, "mine", {1: [("mine", "my-note")]}, CONVERSATION)
             _, other_calls = await _drive(graph, "theirs", {}, OTHER)
@@ -240,7 +247,7 @@ class TestConversationIsolation:
 class TestTooLateEntries:
     async def test_entry_after_the_last_step_stays_pending(self, inbox) -> None:
         """Nothing left to drain into: the entry must sit pending, absent from the thread, so finalize carries it instead of losing it."""
-        async with executor_graph(["done"]) as graph:
+        async with executor_graph([finished()]) as graph:
             config = _config()
             async for _mode, payload in graph.astream(
                 {"messages": [HumanMessage(content="go")], "todos": []},
@@ -254,7 +261,7 @@ class TestTooLateEntries:
 
     async def test_an_absorbed_entry_is_retired_not_carried(self, inbox) -> None:
         """Committed to the thread on an earlier pass, so a later pass retires it — there is nothing left for finalize to carry into a second run."""
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), "done", finished()]) as graph:
             await _drive(graph, "go", {1: [("e-1", "absorbed")]})
 
         assert await inbox.read() == []
@@ -262,7 +269,7 @@ class TestTooLateEntries:
 
 class TestDiscardThenDrain:
     async def test_discarded_entry_never_reaches_the_model(self, inbox) -> None:
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             config = _config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -279,7 +286,7 @@ class TestDiscardThenDrain:
         assert all("cancelled thought" not in _texts(c) for c in calls)
 
     async def test_discard_one_keeps_the_other(self, inbox) -> None:
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             config = _config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -300,7 +307,7 @@ class TestDiscardThenDrain:
 
 class TestInterruptionCommitted:
     async def test_interrupt_note_lands_with_its_tag_and_stamp(self, inbox) -> None:
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             config = _config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -331,7 +338,7 @@ class TestInterruptionCommitted:
     async def test_interrupt_clears_with_clear(self, inbox) -> None:
         await inbox.append("e-1", "work")
         assert await inbox.clear() == 1
-        async with executor_graph(["done"]) as graph:
+        async with executor_graph([finished()]) as graph:
             _, calls = await _drive(graph, "go", {})
 
         assert calls, "the turn must still run"
@@ -340,7 +347,7 @@ class TestInterruptionCommitted:
 
 class TestPlacementInvariants:
     async def test_interjection_never_precedes_its_tool_result(self, inbox) -> None:
-        async with executor_graph([plan("a"), plan("b"), "done"]) as graph:
+        async with executor_graph([plan("a"), plan("b"), finished()]) as graph:
             _, calls = await _drive(graph, "go", {1: [("e-1", "steer")]})
             second = calls[1]
 
@@ -354,7 +361,7 @@ class TestPlacementInvariants:
         assert min(tool_positions) < min(steer_positions)
 
     async def test_original_request_stays_first(self, inbox) -> None:
-        async with executor_graph([plan("work"), "done"]) as graph:
+        async with executor_graph([plan("work"), finished()]) as graph:
             _, calls = await _drive(graph, "go", {1: [("e-1", "steer")]})
 
         human_texts = [str(m.content) for m in calls[1] if isinstance(m, HumanMessage)]

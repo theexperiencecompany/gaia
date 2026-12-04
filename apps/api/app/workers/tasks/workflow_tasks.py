@@ -44,7 +44,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationKind
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import WAIT_MET_CONTEXT_KEY
-from app.constants.workflows import WorkflowDelivery
+from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
 from app.core.websocket_manager import get_websocket_manager
 from app.db.redis import redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -55,8 +55,7 @@ from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.conversation_log_models import (
-    StopBy,
-    StopRequested,
+    LoggedEntry,
     WorkflowFired,
     WorkflowRun,
     WorkOutcome,
@@ -97,7 +96,7 @@ from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.log import Accepted, accept
-from app.services.conversation.outcome import await_outcome
+from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
@@ -138,6 +137,7 @@ from app.services.workflow.execution_service import (
     PlaybookReplayRefused,
     WorkflowFireOverlapped,
     WorkflowFireTimedOut,
+    WorkflowRunContinues,
     WorkflowRunFailed,
     WorkflowTurnFailed,
     complete_execution,
@@ -167,8 +167,10 @@ from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
 from app.utils.occurrence import parse_occurrence_stamp
+from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone, format_local_time
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
+from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.catalog.workflows import WorkflowCreated, WorkflowExecuted
@@ -1412,9 +1414,44 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
     if run := _system_run_of(workflow):
         conversation_id, trace, summary = None, [], await run(workflow)
     else:
-        conversation_id, trace, summary = await _run_workflow(fire)
+        try:
+            conversation_id, trace, summary = await _run_workflow(fire)
+        except WorkflowRunContinues:
+            # Its continuation closes the execution; the next occurrence is armed now.
+            await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+            return f"Workflow {workflow_id} continues past its time slot"
 
-    # Track successful execution
+    await _record_success(
+        workflow,
+        trigger_type,
+        execution_id,
+        conversation_id=conversation_id,
+        trace=trace,
+        summary=_with_quiet_hours(summary, fire.quiet_hours),
+    )
+
+    # Arm the next occurrence (scheduled recurring workflows only). A re-arm
+    # failure must not turn a successful execution into a reported failure.
+    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+
+    return f"Workflow {workflow_id} executed successfully"
+
+
+def _with_quiet_hours(summary: str, quiet_hours: QuietHoursBypass | QuietHoursHold | None) -> str:
+    return summary if quiet_hours is None else f"{quiet_hours.summary}. {summary}"
+
+
+async def _record_success(
+    workflow: Workflow,
+    trigger_type: str,
+    execution_id: str,
+    *,
+    conversation_id: str | None,
+    trace: list[RecordedCall],
+    summary: str,
+) -> None:
+    """Close the execution as a success: its count, its record, its fresh playbook, its event."""
+    workflow_id = workflow.id
     await WorkflowService.increment_execution_count(
         workflow_id, workflow.user_id, is_successful=True
     )
@@ -1425,7 +1462,7 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
     await complete_execution(
         execution_id=execution_id,
         status="success",
-        summary=summary if fire.quiet_hours is None else f"{fire.quiet_hours.summary}. {summary}",
+        summary=summary,
         conversation_id=conversation_id,
         trace=trace,
     )
@@ -1444,12 +1481,6 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
             UserId(workflow.user_id),
             WorkflowExecuted(workflow_id=workflow_id, trigger_type=trigger_type),
         )
-
-    # Arm the next occurrence (scheduled recurring workflows only). A re-arm
-    # failure must not turn a successful execution into a reported failure.
-    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
-
-    return f"Workflow {workflow_id} executed successfully"
 
 
 def _unwrapped(raised: Exception) -> Exception:
@@ -2038,14 +2069,32 @@ async def execute_workflow_as_chat(
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
     except TimeoutError:
-        # Settled as stopped, so the step can never run the fire after the job recorded it failed.
-        stop = StopRequested(
-            id=f"workflow:{execution_id}:timed_out",
-            by=StopBy.GAIA,
-            covers_through=fired.appended.logged.seq,
+        # Never a Stop: the run pauses at its time slot and resumes in a fresh job, so the wait does too.
+        await _hand_fire_wait_to_job(
+            FireWait(
+                workflow_id=workflow.id,
+                user_id=user_id,
+                execution_id=execution_id,
+                conversation_id=conversation_id,
+                fired=fired.appended.logged,
+                run=run,
+                trigger_type=_derive_trigger_type(_FireStamp.model_validate(context)),
+            )
         )
-        await accept(ports, conversation_id, user_id, stop)
-        raise
+        raise WorkflowRunContinues(execution_id) from None
+    return conversation_id, await _finish_chat_fire(
+        workflow, execution_id, conversation_id, run, outcome
+    )
+
+
+async def _finish_chat_fire(
+    workflow: Workflow,
+    execution_id: str,
+    conversation_id: str,
+    run: WorkflowRun,
+    outcome: EntryOutcome,
+) -> list[RecordedCall]:
+    """Deliver what the fire's run settled to and return its record; WorkflowTurnFailed when it failed."""
     trace = await _run_trace(execution_id, workflow.id)
     if outcome.failure is not None:
         raise WorkflowTurnFailed(
@@ -2062,7 +2111,67 @@ async def execute_workflow_as_chat(
             delivery=run.trigger.workflow_delivery,
             broke_through=isinstance(run.trigger.quiet_hours, QuietHoursBypass),
         )
-    return conversation_id, trace
+    return trace
+
+
+class FireWait(BaseModel):
+    """A chat fire whose run outlived its job's wait: what the job waiting on it next needs."""
+
+    workflow_id: str
+    user_id: str
+    execution_id: str
+    conversation_id: str
+    fired: LoggedEntry
+    run: WorkflowRun
+    trigger_type: str
+
+
+async def _hand_fire_wait_to_job(wait: FireWait) -> None:
+    await enqueue_worker_job(await RedisPoolManager.get_pool(), CONTINUE_WORKFLOW_FIRE_TASK, wait)
+    log.set_ns("workflow_fire", continues="ran past its time slot")
+
+
+async def continue_workflow_fire(
+    ctx: Mapping[str, object],  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+    wait: FireWait,
+) -> str:
+    """Wait on a fire whose run outlived its first job, then close it out as that job would have.
+
+    A run still going when this wait ends hands the wait to the next job; its cost wall stops it.
+    """
+    log.set(workflow=WorkflowContext(id=wait.workflow_id, execution_id=wait.execution_id))
+    workflow = await workflow_scheduler.get_task(wait.workflow_id)
+    if workflow is None:
+        return f"Workflow {wait.workflow_id} gone; its continued fire is dropped"
+    try:
+        outcome = await await_outcome(
+            runtime_ports().log,
+            wait.conversation_id,
+            wait.user_id,
+            wait.fired,
+            BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
+        )
+    except TimeoutError:
+        await _hand_fire_wait_to_job(wait)
+        return f"Workflow {wait.workflow_id} still running; wait handed on"
+    try:
+        trace = await _finish_chat_fire(
+            workflow, wait.execution_id, wait.conversation_id, wait.run, outcome
+        )
+    except WorkflowTurnFailed as failed:
+        await _record_execution_failure(
+            failed, workflow, wait.workflow_id, wait.execution_id, record=failed
+        )
+        return f"Workflow {wait.workflow_id} failed after continuing"
+    await _record_success(
+        workflow,
+        wait.trigger_type,
+        wait.execution_id,
+        conversation_id=wait.conversation_id,
+        trace=trace,
+        summary=_with_quiet_hours(AGENT_RUN_SUMMARY, wait.run.trigger.quiet_hours),
+    )
+    return f"Workflow {wait.workflow_id} executed successfully after continuing"
 
 
 async def regenerate_workflow_steps(

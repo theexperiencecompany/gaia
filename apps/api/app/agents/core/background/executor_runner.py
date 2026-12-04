@@ -14,7 +14,8 @@ conversation. TTL of 30 minutes is a safety net — released explicitly.
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 import time
 from typing import NamedTuple
@@ -36,6 +37,7 @@ from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     build_lock_value,
     build_run_item,
+    hold_run_alive,
     keep_alive,
     prepare_run_from_item,
     release_lock_if_owned,
@@ -45,22 +47,31 @@ from app.agents.core.background.session import (
     ExecutorRun,
     RunIdentity,
     executor_abandoned,
+    executor_paused,
     get_session,
     signal_executor_done,
     teardown_session,
 )
 from app.agents.core.background.session_writer import make_session_writer
-from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_run
+from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_state
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     execute_subagent_stream,
     prepare_executor_execution,
+    resume_subagent,
     thread_messages,
+    thread_state,
 )
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag, OutcomeState
+from app.constants.cache import (
+    EXECUTOR_ALIVE_TTL,
+    EXECUTOR_CONTINUE_BACKOFF,
+    EXECUTOR_TIME_SLOT_SECONDS,
+)
 from app.constants.conversation import WORK_INTERRUPTED_REPORT, WORK_STOPPED_REPORT
 from app.constants.executor import (
+    CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
     EXECUTOR_ERROR_NO_ANSWER,
@@ -72,11 +83,13 @@ from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
+    ExecutorRunItem,
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
+from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.browser.job_stop import stop_browser_job
 from app.services.conversation.runtime import runtime_ports
@@ -99,6 +112,8 @@ from app.services.latency_metrics import (
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
+from app.utils.redis_utils import RedisPoolManager
+from app.workers.queue import enqueue_worker_job
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
 from shared.py.conversation_wire import ToolDataEntry
@@ -116,10 +131,12 @@ DETACHED_EXECUTOR_TASK_NAME = "detached-executor-run"
 
 
 class RunCut(StrEnum):
-    """Why a run ended before it finished: a Stop told it to, or it was cancelled mid-run (its process going down)."""
+    """Why a run ended before it finished: a Stop, its process going down, or its time slot ending."""
 
     STOPPED = "stopped"
     INTERRUPTED = "interrupted"
+    #: GAIA's clock ended its time slot: its work stays open and a fresh job continues its thread.
+    PAUSED = "paused"
 
 
 _CUT_REPORTS = {RunCut.STOPPED: WORK_STOPPED_REPORT, RunCut.INTERRUPTED: WORK_INTERRUPTED_REPORT}
@@ -130,21 +147,67 @@ async def run_executor_background(
     run: ExecutorRun,
     task: str,
     configurable: AgentConfigurable,
-) -> None:
-    """Run the executor agent in background and hand its result to delivery.
+) -> RunCut | None:
+    """Run the executor agent in background and hand its result to delivery; return how it was cut short.
 
     Never raises: an exception ends the run failed, and comms hears it as the failed WorkFinished's note.
+    A run whose time slot ended is continued by a fresh job, its owner's when it has one.
     Attributed to the turn that started the run tree.
     """
     with analytics_context(run_analytics_context(configurable)):
-        await _run_executor(run, task, configurable)
+        cut = await _run_executor(run, task, configurable)
+    if cut is RunCut.PAUSED and not run.owner_continues:
+        await queue_continuation(
+            run.conversation_id,
+            build_run_item(
+                task=task,
+                configurable=configurable,
+                identity=replace(run.identity, resumes=True),
+                workflow_execution_id=run.workflow_execution_id,
+            ),
+        )
+    return cut
+
+
+async def queue_continuation(conversation_id: str, item: ExecutorRunItem, attempt: int = 0) -> None:
+    """Queue the job that continues a paused run on its own thread, under the same work.
+
+    Its work is held alive until the job is due, so the sweep never reads the pause as a lost run.
+    """
+    delay = EXECUTOR_CONTINUE_BACKOFF[attempt]
+    task_id = item.get("task_id") or ""
+    await hold_paused_work(conversation_id, task_id, delay)
+    pool = await RedisPoolManager.get_pool()
+    await enqueue_worker_job(
+        pool,
+        CONTINUE_EXECUTOR_RUN_TASK,
+        conversation_id,
+        item,
+        attempt,
+        _defer_until=datetime.now(UTC) + delay,
+    )
+    log.set(executor={"paused": "ran past its time slot", "continuation_attempt": attempt})
+    log.info(
+        f"{LogTag.AGENT} Executor run paused: it ran past its time slot; continuation queued",
+        conversation_id=conversation_id,
+        task_id=task_id,
+    )
+
+
+async def hold_paused_work(conversation_id: str, task_id: str, until_due: timedelta) -> None:
+    """Keep a paused run's open work alive until the job continuing it is due to claim it."""
+    await hold_run_alive(
+        conversation_id,
+        build_lock_value(None, task_id),
+        ttl_seconds=int(until_due.total_seconds()) + EXECUTOR_ALIVE_TTL,
+    )
 
 
 async def _run_executor(
     run: ExecutorRun,
     task: str,
     configurable: AgentConfigurable,
-) -> None:
+) -> RunCut | None:
     # This task outlives the spawning request/turn, so it needs its own
     # wide-event boundary or every log.set() (LLM accounting included) is
     # silently discarded. get_trace_id() correlates it back to the dispatcher.
@@ -197,12 +260,13 @@ async def _run_executor(
                     with span() as elapsed_active:
                         result = await _execute_executor(task, configurable, run)
                 except asyncio.CancelledError:
-                    # Cut off mid-run: its work ends interrupted, never done with an empty result.
-                    cut = RunCut.INTERRUPTED
+                    # Cut off mid-run: its work ends interrupted, never done with an empty result,
+                    # unless its owner cut it at the end of its time slot to continue it.
+                    cut = RunCut.PAUSED if executor_paused(run.stream_id) else RunCut.INTERRUPTED
                     raise
                 active_ms = round(elapsed_active() * 1000.0, 2)
                 result_text, result_type, run_ctx = result.text, result.type, result.ctx
-                cut = RunCut.STOPPED if result.stopped else None
+                cut = _cut_of(result)
                 error_type = result.error_type
                 ttft_ms = _executor_ttft_ms(run, run_start)
                 if ttft_ms is not None:
@@ -228,6 +292,7 @@ async def _run_executor(
             finally:
                 alive.cancel()
                 await _finalize_executor_run(run, result_text, result_type, run_ctx, cut=cut)
+    return cut
 
 
 def _run_props(run: ExecutorRun) -> AgentRunStarted:
@@ -312,6 +377,14 @@ class _ExecutorResult(NamedTuple):
     ctx: SubagentExecutionContext | None = None
     error_type: str | None = None
     stopped: bool = False
+    #: True when its time slot ended between two steps.
+    paused: bool = False
+
+
+def _cut_of(result: _ExecutorResult) -> RunCut | None:
+    if result.paused:
+        return RunCut.PAUSED
+    return RunCut.STOPPED if result.stopped else None
 
 
 async def _cancel_orphaned_browser_job(conversation_id: str, stream_id: str) -> None:
@@ -372,6 +445,9 @@ async def _execute_executor(
         if message_id := run.render_message_id:
             ctx.configurable["bot_message_id"] = message_id
             run_configurable["bot_message_id"] = message_id
+        ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
+        if run.resumes:
+            ctx = resume_subagent(ctx)
         progress = ProgressRecorder(
             run.conversation_id, build_lock_value(stream_id, run.task_id or "")
         )
@@ -393,7 +469,9 @@ async def _execute_executor(
         if outcome.stalled:
             # Its report is the turn's ending, so a job it left running must not speak after it.
             await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
-        return _ExecutorResult(outcome.text, "final", ctx=ctx, stopped=outcome.stopped)
+        return _ExecutorResult(
+            outcome.text, "final", ctx=ctx, stopped=outcome.stopped, paused=outcome.paused
+        )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
         # empty) is not a story, so comms invented one and offered to re-run work
@@ -447,7 +525,9 @@ async def _finalize_executor_run(
     try:
         await _settle_executor_run(run, result_text, result_type, ctx, cut=cut)
     finally:
-        await _hand_on_pending_work(run, result_type, ctx)
+        # A paused run's continuation drains what landed meanwhile, on the same thread.
+        if cut is not RunCut.PAUSED:
+            await _hand_on_pending_work(run, result_type, ctx)
 
 
 async def _settle_executor_run(
@@ -582,10 +662,10 @@ async def _review_outcome(
     The review is an addition to the result, so one that cannot run is dropped, never the result.
     """
     try:
-        messages = await thread_messages(ctx)
-        review = review_run(messages)
+        state: State = await thread_state(ctx)
+        review = review_state(state)
         inbox = await ExecutorInbox(conversation_id).read()
-        waits = task_id is not None and continues_unread(inbox, messages, task_id)
+        waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
         return NOT_REVIEWED, False
@@ -614,8 +694,11 @@ def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcom
 async def _log_work_finished(
     run: ExecutorRun, outcome: TerminalOutcome | None, *, cut: RunCut | None
 ) -> None:
-    """Log the run's end once its busy lock is free; the step narrates it in the task's reply."""
-    if outcome is None or not run.task_id:
+    """Log the run's end once its busy lock is free; the step narrates it in the task's reply.
+
+    A paused run has not ended: its work stays open for the run that continues it.
+    """
+    if outcome is None or not run.task_id or cut is RunCut.PAUSED:
         return
     review = outcome.review
     ended_as = _work_outcome(outcome, cut=cut)

@@ -749,6 +749,13 @@ class TestDigestComposition:
     def test_jsonl_pointer_also_offers_query_json(self) -> None:
         assert "query_json/grep" in self._build(fmt="jsonl").content
 
+    @pytest.mark.parametrize("fmt", ["json", "jsonl", "text"])
+    def test_pointer_leads_with_the_one_script_path(self, fmt: str) -> None:
+        body = self._build(fmt=fmt).content
+        assert "ONE `bash` script" in body
+        assert "gaia.execute" in body
+        assert body.index("ONE `bash` script") < body.index("single lookup")
+
     def test_text_pointer_offers_grep_only(self) -> None:
         body = self._build(fmt="text").content
         # exact word: "XXgrepXX" (a corrupted wording) contains "grep" too
@@ -881,6 +888,23 @@ class TestStubSpillBody:
         )
         assert "grep" in msg.content
         assert "query_json" not in msg.content
+
+    @pytest.mark.parametrize("fmt", ["json", "text"])
+    def test_stub_leads_with_the_one_script_path(self, fmt: str) -> None:
+        msg = _stub_spill_message(
+            content_str=json.dumps([{"i": i} for i in range(40)]),
+            fmt=fmt,
+            sandbox_path="/w/x.json",
+            tool_name="search",
+            tool_call_id="1",
+            reason="r",
+            status="success",
+            existing_additional_kwargs={},
+        )
+        assert "ONE `bash` script" in msg.content
+        assert "/w/x.json" in msg.content.split("ONE `bash` script")[1]
+        assert "gaia.execute" in msg.content
+        assert msg.content.index("ONE `bash` script") < msg.content.index("single lookup")
 
 
 class TestLLMSummarizeInternals:

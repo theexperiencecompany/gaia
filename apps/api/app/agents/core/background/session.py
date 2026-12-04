@@ -66,6 +66,8 @@ class StreamSession:
     tool_output_owners: dict[str, str | None] = field(default_factory=dict)
     #: The beat proving a detached stream's work runs, from its open to its close; None on a live run.
     alive: asyncio.Task[None] | None = None
+    #: Its owner cut the run at the end of its time slot, to continue it: not an interruption.
+    paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,8 @@ class RunIdentity:
     #: Wall-clock dispatch time, kept across a queue pop and a HIL resume so a
     #: rerun of the same task re-sends its lifecycle events as the same rows.
     dispatched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    #: A continuation of a run paused at the end of its time slot: it resumes its checkpoint.
+    resumes: bool = False
 
 
 def run_user_from_configurable(configurable: AgentConfigurable) -> AuthenticatedUser:
@@ -151,6 +155,11 @@ class ExecutorRun:
     queued: bool = False
     #: Dispatch time, carried from ``RunIdentity`` — see its comment.
     dispatched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    #: Carried from ``RunIdentity`` — see its comment.
+    resumes: bool = False
+    #: Whoever awaits the run continues it when its time slot ends (a tracked todo's job);
+    #: otherwise the runner queues the continuation itself.
+    owner_continues: bool = False
 
     @classmethod
     def from_configurable(
@@ -186,6 +195,7 @@ class ExecutorRun:
             t_dispatch_perf=identity.t_dispatch_perf,
             queued=identity.queued,
             dispatched_at=identity.dispatched_at,
+            resumes=identity.resumes,
         )
 
     @property
@@ -201,6 +211,7 @@ class ExecutorRun:
             t_dispatch_perf=self.t_dispatch_perf,
             queued=self.queued,
             dispatched_at=self.dispatched_at,
+            resumes=self.resumes,
         )
 
     @property
@@ -291,6 +302,19 @@ def mark_executor_failed(stream_id: str, reason: str) -> None:
         session.executor_failed = True
         session.executor_failure = reason
     _abandoned.append(stream_id)
+
+
+def mark_executor_paused(stream_id: str) -> None:
+    """Record that the run's owner is cutting it at the end of its time slot, to continue it."""
+    session = _sessions.get(stream_id)
+    if session is not None:
+        session.paused = True
+
+
+def executor_paused(stream_id: str) -> bool:
+    """Whether the run on this stream was cut at the end of its time slot."""
+    session = _sessions.get(stream_id)
+    return bool(session and session.paused)
 
 
 def executor_abandoned(stream_id: str) -> bool:

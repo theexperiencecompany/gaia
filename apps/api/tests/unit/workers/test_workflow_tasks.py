@@ -27,7 +27,6 @@ from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
-    StopBy,
     StopRequested,
     WorkFinished,
     WorkflowFired,
@@ -61,7 +60,11 @@ from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
 from app.services.workflow.conversation_service import build_selected_workflow_data
-from app.services.workflow.execution_service import WorkflowFireTimedOut, WorkflowTurnFailed
+from app.services.workflow.execution_service import (
+    WorkflowFireTimedOut,
+    WorkflowRunContinues,
+    WorkflowTurnFailed,
+)
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.services.workflow.service import WorkflowService
@@ -1160,20 +1163,27 @@ class TestExecuteWorkflowAsChat:
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
 
-    async def test_a_run_that_outlasts_the_wait_is_settled_stopped_before_it_raises(
+    async def test_a_run_that_outlasts_the_wait_is_never_stopped_and_its_wait_handed_on(
         self, boundaries
     ) -> None:
-        """The step must never run a fire the job already recorded as failed."""
+        """Regression: the wait's timeout logged a GAIA Stop, so the run died and read "You stopped this"."""
         boundaries["await_outcome"].side_effect = TimeoutError
-        with pytest.raises(TimeoutError):
+        with (
+            patch("app.workers.tasks.workflow_tasks.FireWait") as wait,
+            patch(
+                "app.workers.tasks.workflow_tasks._hand_fire_wait_to_job", new_callable=AsyncMock
+            ) as handed,
+            pytest.raises(WorkflowRunContinues),
+        ):
             await self._run()
-        ports = boundaries["runtime_ports"].return_value
-        assert boundaries["accept"].await_args.args == (
-            ports,
-            "conv_wf",
-            USER_ID,
-            StopRequested(id="workflow:exec_1:timed_out", by=StopBy.GAIA, covers_through=7),
-        )
+
+        logged = [call.args[3] for call in boundaries["accept"].await_args_list]
+        assert not any(isinstance(entry, StopRequested) for entry in logged)
+        handed.assert_awaited_once_with(wait.return_value)
+        assert wait.call_args.kwargs["execution_id"] == "exec_1"
+        assert wait.call_args.kwargs["conversation_id"] == "conv_wf"
+        assert wait.call_args.kwargs["fired"] is boundaries["accept"].return_value.appended.logged
+        boundaries["_notify_run_finished"].assert_not_awaited()
 
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
         order = MagicMock()

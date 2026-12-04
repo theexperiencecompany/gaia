@@ -10145,7 +10145,8 @@
           "out_of_scope",
           "unknown_account",
           "account_expired",
-          "timeout"
+          "timeout",
+          "interrupted"
         ],
         "title": "DispatchErrorKind",
         "type": "string"

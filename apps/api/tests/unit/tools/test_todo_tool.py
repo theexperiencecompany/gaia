@@ -550,23 +550,31 @@ class TestSearchTodos:
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)
-    async def test_happy_path(
+    async def test_one_call_searches_every_query(
         self,
         mock_service: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_service.return_value = [_make_todo_response(title="Match")]
+        by_query = {
+            "rent": [_make_todo_response(title="Pay rent")],
+            "passport": [_make_todo_response(title="Renew passport")],
+            "gym": [],
+        }
+        mock_service.side_effect = lambda query, user_id: by_query[query]
 
         from app.agents.tools.todo_tool import search_todos
 
         result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
             config=_make_config(),
-            query="test",
+            queries=["rent", "passport", "gym"],
         )
 
         assert result["error"] is None
-        assert result["count"] == 1
+        assert [group["query"] for group in result["results"]] == ["rent", "passport", "gym"]
+        assert [group["count"] for group in result["results"]] == [1, 1, 0]
+        assert result["results"][1]["todos"][0]["title"] == "Renew passport"
+        assert mock_service.await_count == 3
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)
@@ -582,12 +590,33 @@ class TestSearchTodos:
 
         result = await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
             config=_make_config(),
-            query="nonexistent",
+            queries=["nonexistent"],
         )
 
         assert result["error"] is None
-        assert result["count"] == 0
-        assert result["todos"] == []
+        assert result["results"] == [{"query": "nonexistent", "count": 0, "todos": []}]
+
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.search_todos_service", new_callable=AsyncMock)
+    async def test_card_streams_each_todo_once(
+        self,
+        mock_service: AsyncMock,
+        mock_writer_factory: MagicMock,
+    ) -> None:
+        writer = _writer_mock()
+        mock_writer_factory.return_value = writer
+        shared = _make_todo_response(title="Pay rent flat")
+        mock_service.return_value = [shared]
+
+        from app.agents.tools.todo_tool import search_todos
+
+        await search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            config=_make_config(),
+            queries=["rent", "flat"],
+        )
+
+        card = writer.call_args.args[0]
+        assert len(card["todo_data"]["todos"]) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1676,6 +1705,7 @@ class _ListToolCase(NamedTuple):
     kwargs: dict[str, object]
     action: str
     messages: tuple[str, str]  # for one result, then for two
+    returns: type = todo_tool_module.TodoListResult
 
 
 _LIST_TOOL_CASES = [
@@ -1689,9 +1719,10 @@ _LIST_TOOL_CASES = [
     _ListToolCase(
         todo_tool_module.search_todos,
         "search_todos_service",
-        {"query": "milk"},
+        {"queries": ["milk"]},
         "search",
-        ("Found 1 task matching 'milk'", "Found 2 tasks matching 'milk'"),
+        ("Found 1 task across 1 search", "Found 2 tasks across 1 search"),
+        todo_tool_module.SearchTodosResult,
     ),
     _ListToolCase(
         todo_tool_module.semantic_search_todos,
@@ -1749,9 +1780,7 @@ class TestEveryTodoToolStreamsWhatItActedOn:
             patch(f"{MODULE}.current_stream_writer", return_value=writer),
             patch(f"{MODULE}.{case.service}", AsyncMock(return_value=todos)),
         ):
-            await tool_coroutine(case.tool, todo_tool_module.TodoListResult)(
-                config=_make_config(), **case.kwargs
-            )
+            await tool_coroutine(case.tool, case.returns)(config=_make_config(), **case.kwargs)
 
         writer.assert_called_once_with(
             {

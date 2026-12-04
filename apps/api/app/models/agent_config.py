@@ -386,3 +386,5 @@ class ExecutorRunItem(TypedDict, total=False):
     workflow_execution_id: str | None
     # ISO dispatch time (RunIdentity.dispatched_at), so a rebuilt run keeps it.
     dispatched_at: str
+    # True for a continuation: the run resumes its checkpoint instead of starting from task.
+    resumes: bool

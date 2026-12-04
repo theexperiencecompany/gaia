@@ -5,6 +5,7 @@ import uuid
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from pydantic import Field
 
 from app.constants.log_tags import LogTag
 from app.constants.todos import (
@@ -120,6 +121,22 @@ class TodoListResult(TypedDict):
     """A list of todos, with the match count on the success path."""
 
     todos: list[SerializedModel]
+    count: NotRequired[int]
+    error: str | None
+
+
+class TodoSearchGroup(TypedDict):
+    """The todos one ``search_todos`` query matched."""
+
+    query: str
+    count: int
+    todos: list[SerializedModel]
+
+
+class SearchTodosResult(TypedDict):
+    """``search_todos`` — matches grouped per query, with the count of distinct todos across all of them."""
+
+    results: list[TodoSearchGroup]
     count: NotRequired[int]
     error: str | None
 
@@ -424,27 +441,40 @@ async def delete_todo(
 @with_doc(SEARCH_TODOS)
 async def search_todos(
     config: RunnableConfig,
-    query: Annotated[str, "Search query to match against todos (required)"],
-) -> TodoListResult:
+    queries: Annotated[
+        list[str],
+        Field(
+            min_length=1,
+            description="Every search to run, all in this one call (required, at least one)",
+        ),
+    ],
+) -> SearchTodosResult:
     user_id = get_user_id(config)
 
     try:
         log.set(tool={"name": "search_todos", "action": "search"})
-        log.info(f"{LogTag.TOOL} Todo Tool: Searching todos", query=user_text_shape(query))
+        log.info(f"{LogTag.TOOL} Todo Tool: Searching todos", query_count=len(queries))
 
-        results = await search_todos_service(query, user_id)
-        todos_data = [todo.model_dump(mode="json") for todo in results]
+        found = await asyncio.gather(*(search_todos_service(query, user_id) for query in queries))
+        groups: list[TodoSearchGroup] = [
+            {
+                "query": query,
+                "count": len(results),
+                "todos": [todo.model_dump(mode="json") for todo in results],
+            }
+            for query, results in zip(queries, found, strict=True)
+        ]
+        unique = list({todo.id: todo for results in found for todo in results}.values())
 
-        # Stream the search results to frontend
         _show(
             TodoCardData(
-                todos=results,
+                todos=unique,
                 action=TodoCardAction.SEARCH,
-                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''} matching '{query}'",
+                message=f"Found {len(unique)} task{'s' if len(unique) != 1 else ''} across {len(queries)} search{'es' if len(queries) != 1 else ''}",
             )
         )
 
-        return {"todos": todos_data, "count": len(results), "error": None}
+        return {"results": groups, "count": len(unique), "error": None}
 
     except Exception as e:
         error_msg = f"Error searching todos: {e!s}"
@@ -453,7 +483,7 @@ async def search_todos(
             error_type=type(e).__name__,
             error=str(e),
         )
-        return {"error": error_msg, "todos": []}
+        return {"error": error_msg, "results": []}
 
 
 @tool

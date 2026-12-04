@@ -10,20 +10,26 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 import pytest
 
+from app.agents.core.outcome_review import WorkRecord
+from app.agents.core.run_progress import StallSignal, call_key, stuck_cycle, turn_signature
 from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, _RunCounters
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_REUSED_NOTE,
+    LOOP_GUARD_SAME_RESULT_SIGNAL,
+    LOOP_GUARD_SIGNAL_KWARG,
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
@@ -304,9 +310,9 @@ async def test_hard_stop_leaves_a_healthy_tool_alone() -> None:
     # to catch, and is covered separately.
     for i in range(LOOP_GUARD_STOP_SAME_TOOL + 5):
         result = await _wrap(
-            mw, _request(execution_mode="background", args={"q": str(i)}), _succeeding()
+            mw, _request(execution_mode="background", args={"q": str(i)}), _succeeding(f"ok {i}")
         )
-        assert result.content == "ok"
+        assert result.content == f"ok {i}"
 
 
 async def test_hard_stop_keeps_blocking_while_the_model_retries() -> None:
@@ -454,19 +460,40 @@ async def test_attribute_style_tool_call_is_read_correctly() -> None:
 
 
 def test_argument_key_ignores_key_ordering() -> None:
-    key = LoopGuardMiddleware._args_key
+    key = call_key
     assert key({"a": 1, "b": 2}) == key({"b": 2, "a": 1})
 
 
 def test_argument_key_separates_different_arguments() -> None:
-    key = LoopGuardMiddleware._args_key
+    key = call_key
     assert key({"q": "a"}) != key({"q": "b"})
 
 
 def test_argument_key_survives_unserializable_arguments() -> None:
     circular: dict[str, Any] = {}
     circular["self"] = circular  # json.dumps raises ValueError on this
-    assert LoopGuardMiddleware._args_key(circular)
+    assert call_key(circular)
+
+
+def test_unserializable_arguments_still_key_by_their_value() -> None:
+    first: dict[str, Any] = {"n": 1}
+    first["self"] = first
+    second: dict[str, Any] = {"n": 2}
+    second["self"] = second
+
+    assert call_key(first) != call_key(second)
+
+
+def test_a_value_json_cannot_encode_still_keys_regardless_of_order() -> None:
+    when = datetime(2026, 12, 4, tzinfo=UTC)
+
+    assert call_key({"at": when, "q": 1}) == call_key({"q": 1, "at": when})
+
+
+def test_a_turn_with_the_same_call_on_new_arguments_is_a_new_turn() -> None:
+    assert turn_signature(_turn(("read", {"page": 1}))) != turn_signature(
+        _turn(("read", {"page": 2}))
+    )
 
 
 async def test_differently_ordered_arguments_extend_the_same_streak() -> None:
@@ -566,7 +593,7 @@ async def test_identical_successful_calls_are_warned_at_the_repeat_threshold() -
 async def test_different_arguments_never_trip_the_repeat_warning() -> None:
     mw = LoopGuardMiddleware()
     for i in range(LOOP_GUARD_WARN_REPEAT + 2):
-        result = await _wrap(mw, _request(args={"q": str(i)}), _succeeding())
+        result = await _wrap(mw, _request(args={"q": str(i)}), _succeeding(f"ok {i}"))
         assert "[Loop guard:" not in result.content
 
 
@@ -826,3 +853,177 @@ async def test_a_command_wrapped_result_is_stamped_as_progress() -> None:
     await mw.awrap_tool_call(_request(name="spawn_subagent"), handler)
 
     assert message.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}
+
+
+# --- stuck signals: what a stalled run reports it was stuck on ---------------- #
+
+
+async def test_paging_that_returns_an_old_result_is_signalled_same_result_untouched() -> None:
+    mw = LoopGuardMiddleware()
+    pages = [
+        await _wrap(mw, _request(args={"page": page}), _succeeding("no more results"))
+        for page in range(LOOP_GUARD_SAME_RESULT_SIGNAL)
+    ]
+
+    assert [LOOP_GUARD_SIGNAL_KWARG in p.additional_kwargs for p in pages] == [
+        *([False] * (LOOP_GUARD_SAME_RESULT_SIGNAL - 1)),
+        True,
+    ]
+    assert pages[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_RESULT
+    assert pages[-1].content == "no more results"
+
+
+# --- read cache: a repeated read is answered from what the run already has ----- #
+
+_FETCHED = "thread t1: 3 messages from Ana"
+
+
+def _folded_read_state(name: str = "GMAIL_FETCH_THREAD") -> dict[str, Any]:
+    """Build a run whose fold took its earlier read out of the thread into its work log."""
+    request = HumanMessage(content="triage my inbox", id="request-1")
+    record = WorkRecord(
+        request_id="request-1",
+        call={"name": name, "args": {"thread_ids": ["t1"]}, "id": "early", "type": "tool_call"},
+        result=_FETCHED,
+    )
+    return {"messages": [request], "work_log": [record]}
+
+
+def _read_request(state: dict[str, Any], *, name: str = "GMAIL_FETCH_THREAD") -> ToolCallRequest:
+    request = _request(name=name, args={"thread_ids": ["t1"]}, call_id="again")
+    return request.override(state=state)
+
+
+@pytest.fixture
+def reads_only() -> Iterator[AsyncMock]:
+    with patch(
+        "app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=True)
+    ) as judged:
+        yield judged
+
+
+async def test_a_read_folded_away_is_answered_from_the_work_log_not_run_again(
+    reads_only: AsyncMock,
+) -> None:
+    """Regression: after a fold the run re-fetched what it had, then the repeat guard blocked it."""
+    handler = AsyncMock(side_effect=_succeeding("fetched again"))
+
+    result = await _wrap(LoopGuardMiddleware(), _read_request(_folded_read_state()), handler)
+
+    handler.assert_not_awaited()
+    assert result.status == "success"
+    assert result.content == f"{_FETCHED}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    assert result.tool_call_id == "again"
+    assert "loop_guard_stopped" not in result.additional_kwargs
+    reads_only.assert_awaited_once()
+
+
+async def test_a_read_past_the_repeat_block_gets_its_saved_result_instead(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    request = HumanMessage(content="check it", id="request-1")
+    earlier = [
+        AIMessage(content="", tool_calls=[{"name": "search", "args": {"q": "x"}, "id": "c0"}]),
+        ToolMessage(content="the answer", tool_call_id="c0", name="search"),
+    ]
+    state = {"messages": [request, *earlier]}
+    results = [
+        await _wrap(mw, _request().override(state=state), _succeeding("the answer"))
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ]
+
+    assert all("loop_guard_stopped" not in r.additional_kwargs for r in results)
+    assert results[-1].content == (
+        f"the answer{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    )
+
+
+async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
+    mw = LoopGuardMiddleware()
+    request = HumanMessage(content="send it", id="request-1")
+    earlier = [
+        AIMessage(content="", tool_calls=[{"name": "search", "args": {"q": "x"}, "id": "c0"}]),
+        ToolMessage(content="sent", tool_call_id="c0", name="search"),
+    ]
+    state = {"messages": [request, *earlier]}
+    with patch("app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=False)):
+        results = [
+            await _wrap(mw, _request().override(state=state), _succeeding("sent"))
+            for _ in range(LOOP_GUARD_STOP_REPEAT)
+        ]
+
+    assert results[-1].additional_kwargs.get("loop_guard_stopped") is True
+
+
+async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -> None:
+    """A file the run reads may have changed under it since, so it is never answered stale."""
+    handler = AsyncMock(side_effect=_succeeding("current file", name="read"))
+
+    result = await _wrap(
+        LoopGuardMiddleware(),
+        _read_request(_folded_read_state("read"), name="read"),
+        handler,
+    )
+
+    handler.assert_awaited_once()
+    assert result.content == "current file"
+    reads_only.assert_not_awaited()
+
+
+async def test_a_repeated_call_is_signalled_identical_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    results = [await _wrap(mw, _request(), _succeeding()) for _ in range(LOOP_GUARD_STOP_REPEAT)]
+
+    assert (
+        results[LOOP_GUARD_WARN_REPEAT - 2].additional_kwargs.get(LOOP_GUARD_SIGNAL_KWARG) is None
+    )
+    for result in (results[LOOP_GUARD_WARN_REPEAT - 1], results[-1]):
+        assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT
+
+
+async def test_failures_are_signalled_by_how_they_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    identical = await _run(mw, LOOP_GUARD_WARN_IDENTICAL)
+    spread = [
+        await _wrap(mw, _request(name="lookup", args={"q": str(i)}), _failing(name="lookup"))
+        for i in range(LOOP_GUARD_WARN_SAME_TOOL)
+    ]
+
+    assert identical[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_FAILURE
+    assert spread[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_TOOL_FAILURE
+
+
+def _turn(*calls: tuple[str, dict[str, Any]]) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": n, "args": a, "id": f"c{i}"} for i, (n, a) in enumerate(calls)],
+    )
+
+
+def test_a_turn_is_named_by_its_calls_not_their_ids_or_order() -> None:
+    first = _turn(("read", {"page": 1}), ("send", {"to": "a"}))
+    reordered = AIMessage(content="", tool_calls=list(reversed(first.tool_calls)))
+
+    assert turn_signature(first) == turn_signature(reordered)
+    assert turn_signature(first) != turn_signature(_turn(("read", {"page": 2})))
+    assert turn_signature(AIMessage(content="done")) == turn_signature(AIMessage(content="again"))
+
+
+@pytest.mark.parametrize(
+    ("turns", "signal"),
+    [
+        pytest.param("AAA", StallSignal.IDENTICAL_REPEAT, id="one-turn-three-times"),
+        pytest.param("ABABAB", StallSignal.OSCILLATION, id="period-two"),
+        pytest.param("xABCABCABC", StallSignal.OSCILLATION, id="period-three-after-progress"),
+        pytest.param("AA", None, id="two-is-not-yet-a-loop"),
+        pytest.param("ABABA", None, id="period-two-not-yet-thrice"),
+        pytest.param("ABCDABCDABCD", None, id="period-four-is-work"),
+        pytest.param("ABCDEF", None, id="all-new"),
+    ],
+)
+def test_the_latest_turns_are_stuck_only_in_a_short_cycle_seen_three_times(
+    turns: str, signal: StallSignal | None
+) -> None:
+    assert stuck_cycle(list(turns)) is signal

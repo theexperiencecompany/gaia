@@ -387,7 +387,7 @@ async def test_the_archive_does_not_read_its_config_off_the_runtime(
     summary = next(
         m
         for m in result["messages"]
-        if getattr(m, "additional_kwargs", {}).get("lc_source") == "summarization"
+        if isinstance(m, HumanMessage) and m.additional_kwargs.get("lc_source") == "summarization"
     )
     assert "/workspace/sessions/c1/archives/a.json" in summary.content
 

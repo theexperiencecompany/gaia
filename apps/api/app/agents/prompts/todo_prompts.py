@@ -179,9 +179,9 @@ Each entry in `updates` can either:
 Mix both in one call as needed.
 
 Examples:
-  # Mark current done, start next, and add a discovered task
+  # Mark current done with the id of what it made, start next, and add a discovered task
   update_tasks(updates=[
-    {"task_id": "abc123", "status": "completed"},
+    {"task_id": "abc123", "status": "completed", "produced": "draft r-81f2"},
     {"task_id": "def456", "status": "in_progress"},
     {"content": "Also fix the related bug"},
   ])
@@ -192,6 +192,9 @@ Examples:
 Use the task IDs shown in brackets in your task list, e.g., (abc123).
 Those IDs are wiring for tool calls only: never repeat one in user-visible text.
 Valid statuses: in_progress, completed, cancelled.
+When completing a task that made something (a draft, a sent message, an event), set
+`produced` to its id: the list is the run's record of what it did, kept through any
+context fold, and finish_task(outcome="done") is refused while tasks are still open.
 
 NOTE: These update execution plan steps, not user-facing todos.
 To create/update persistent tasks, use create_tracked_todo / update_tracked_todo."""

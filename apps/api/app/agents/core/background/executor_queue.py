@@ -303,6 +303,7 @@ def build_run_item(
         "bot_message_id": identity.bot_message_id,
         "workflow_execution_id": workflow_execution_id or current_workflow_execution_id(),
         "dispatched_at": identity.dispatched_at.isoformat(),
+        "resumes": identity.resumes,
     }
 
 
@@ -375,6 +376,7 @@ async def prepare_run_from_item(
                 if (stored_dispatch := item.get("dispatched_at"))
                 else datetime.now(UTC)
             ),
+            resumes=item.get("resumes", False),
         ),
         workflow_execution_id=item.get("workflow_execution_id"),
     )

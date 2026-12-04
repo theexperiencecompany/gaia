@@ -68,6 +68,7 @@ from app.models.chat_models import SourceCategory
 from app.models.conversation_log_models import WorkOutcome
 from app.models.executor_activity_models import ExecutorActivity
 from app.models.user_models import AuthenticatedUser
+from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.tool_cards import FoldedCards
 from app.services.conversation.work_log import Continuing, WorkReport
 from shared.py.conversation_wire import ImageData, ToolDataEntry
@@ -176,8 +177,8 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> tuple[OutcomeReview, dict[str, Any]]:
         ctx = _executor_ctx()
         create_session("s1", RunKind.QUEUED)
-        read = AsyncMock(side_effect=lambda c: thread if c is ctx else [])
-        with patch.object(er, "thread_messages", read):
+        read = AsyncMock(side_effect=lambda c: State(messages=thread if c is ctx else []))
+        with patch.object(er, "thread_state", read):
             async with log_context("executor_finalize_test"):
                 await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
                 event = dict(log.get())
@@ -256,7 +257,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
         create_session("s1", RunKind.QUEUED)
         unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
-        with patch.object(er, "thread_messages", unreadable):
+        with patch.object(er, "thread_state", unreadable):
             await er._finalize_executor_run(
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
             )
@@ -269,7 +270,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         boundaries.read_inbox.side_effect = ConnectionError("redis down")
         create_session("s1", RunKind.QUEUED)
         with patch.object(
-            er, "thread_messages", AsyncMock(return_value=_delegation(outcome="done"))
+            er, "thread_state", AsyncMock(return_value=State(messages=_delegation(outcome="done")))
         ):
             await er._finalize_executor_run(
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
@@ -291,7 +292,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> None:
         create_session("s1", RunKind.QUEUED)
         unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
-        with patch.object(er, "thread_messages", unreadable):
+        with patch.object(er, "thread_state", unreadable):
             async with log_context("executor_finalize_test"):
                 await er._finalize_executor_run(
                     _run(RunKind.QUEUED), "result", "final", _executor_ctx()
@@ -931,12 +932,16 @@ class TestARunHandsFinalizeWhatItProduced:
         async def _thread_of(read_ctx: SubagentExecutionContext) -> list[HumanMessage]:
             return thread if read_ctx is ctx else []
 
+        async def _state_of(read_ctx: SubagentExecutionContext) -> State:
+            return State(messages=await _thread_of(read_ctx))
+
         with ExitStack() as stack:
             enter = stack.enter_context
             enter(patch.object(er, "prepare_executor_execution", prepare))
             enter(patch.object(er, "execute_subagent_stream", execute))
             enter(patch.object(er, "make_session_writer", MagicMock()))
             enter(patch.object(er, "thread_messages", _thread_of))
+            enter(patch.object(er, "thread_state", _state_of))
             deliver = enter(patch.object(er, "_log_work_finished", AsyncMock()))
             enter(patch.object(er, "release_lock_if_owned", AsyncMock()))
             enter(patch.object(er, "stop_requested", AsyncMock(return_value=False)))
@@ -1350,3 +1355,48 @@ async def test_only_a_run_that_declared_itself_blocked_is_logged_blocked(
     ):
         await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
     assert record.await_args.args[4].blocked is blocked
+
+
+class TestARunPausedAtItsTimeSlot:
+    """GAIA's clock ending a run is no Stop: prod told users "You stopped this before it finished"."""
+
+    async def test_its_work_stays_open_with_no_report_and_nothing_carried(self) -> None:
+        paused = er.TerminalOutcome(result_text="", result_type="final", was_cancelled=False)
+        with (
+            patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+            patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+        ):
+            await er._log_work_finished(_run(RunKind.LIVE), paused, cut=er.RunCut.PAUSED)
+
+        record.assert_not_awaited()
+
+    async def test_finalize_carries_no_pending_work_into_a_rival_run(self, boundaries) -> None:
+        create_session("s1", RunKind.LIVE)
+        with patch.object(er, "_hand_on_pending_work", new_callable=AsyncMock) as carry:
+            await er._finalize_executor_run(_run(RunKind.LIVE), "", "final", cut=er.RunCut.PAUSED)
+
+        carry.assert_not_awaited()
+        assert boundaries.logged.await_args.kwargs["cut"] is er.RunCut.PAUSED
+
+    async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(self) -> None:
+        run = _run(RunKind.LIVE)
+        with (
+            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+            patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
+        ):
+            cut = await er.run_executor_background(run=run, task="the task", configurable={})
+
+        assert cut is er.RunCut.PAUSED
+        conversation_id, item = queued.await_args.args
+        assert conversation_id == run.conversation_id
+        assert (item["task"], item["task_id"], item["resumes"]) == ("the task", run.task_id, True)
+
+    async def test_a_todo_run_is_left_to_the_job_that_owns_it(self) -> None:
+        run = replace(_run(RunKind.LIVE), owner_continues=True)
+        with (
+            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+            patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
+        ):
+            await er.run_executor_background(run=run, task="the task", configurable={})
+
+        queued.assert_not_awaited()

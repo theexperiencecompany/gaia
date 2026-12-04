@@ -1068,3 +1068,74 @@ class TestArgsValidation:
         assert error["msg"] == "Value error, title is blank"
         assert error["ctx"] == {"error": "title is blank"}
         assert "url" not in error
+
+
+#: An in-graph execute call: the run's thread and the call id the claim is keyed on.
+_GRAPH_CALL: RunnableConfig = {
+    "configurable": {"user_id": USER_ID, "thread_id": "spawn_t1", "execute_call_id": "call-7"}
+}
+
+
+async def _send_in_graph(
+    tool: MagicMock, config: RunnableConfig = _GRAPH_CALL
+) -> ToolExecutionResult:
+    with (
+        patch(
+            f"{MODULE}.resolve_tool",
+            new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+        ),
+        patch(f"{MODULE}.capture"),
+    ):
+        return await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="GMAIL_SEND_EMAIL",
+            data={"recipient": "a@b.c", "subject": "hi"},
+            config=config,
+        )
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestASideEffectRunsOncePerCall:
+    """A superstep replayed after a crash, or a resumed run, re-issues its calls under the same ids."""
+
+    async def test_a_replayed_call_returns_the_first_result_without_acting_again(self) -> None:
+        tool = _tool()
+
+        first = await _send_in_graph(tool)
+        replayed = await _send_in_graph(tool)
+
+        assert tool.ainvoke.await_count == 1
+        assert replayed == first
+        assert replayed.output == {"status": "sent"}
+
+    async def test_another_call_id_acts_again(self) -> None:
+        tool = _tool()
+        other: RunnableConfig = {
+            "configurable": {**_GRAPH_CALL["configurable"], "execute_call_id": "call-8"}
+        }
+
+        await _send_in_graph(tool)
+        await _send_in_graph(tool, other)
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_a_call_cut_off_mid_flight_is_reported_unknown_never_re_sent(self) -> None:
+        tool = _tool()
+        tool.ainvoke = AsyncMock(side_effect=asyncio.CancelledError)
+        with pytest.raises(asyncio.CancelledError):
+            await _send_in_graph(tool)
+        tool.ainvoke = AsyncMock(return_value={"status": "sent"})
+
+        replayed = await _send_in_graph(tool)
+
+        tool.ainvoke.assert_not_awaited()
+        assert replayed.error is not None
+        assert replayed.error.kind is DispatchErrorKind.INTERRUPTED
+
+    async def test_a_call_outside_a_graph_is_never_claimed(self) -> None:
+        tool = _tool()
+
+        await _send_in_graph(tool, CONFIG)
+        await _send_in_graph(tool, CONFIG)
+
+        assert tool.ainvoke.await_count == 2

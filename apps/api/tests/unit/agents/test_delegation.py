@@ -260,11 +260,23 @@ class TestABlockingRun:
         assert 'GMAIL_SEND({"to":"a@b.c"})' in result
 
     async def test_a_failed_run_frees_its_thread_and_closes_its_row(self, redis: Any) -> None:
-        with _blocking([RuntimeError("graph exploded")]) as h, pytest.raises(RuntimeError):
+        crash = RuntimeError("graph exploded")
+        with _blocking([crash, crash]) as h, pytest.raises(RuntimeError):
             await delegate(_delegation(), background=False)
 
         assert not await _thread_held()
         assert _events(h.writer) == ["subagent_start", "subagent_end"]
+
+    async def test_a_crashed_run_is_resumed_once_on_its_thread_not_redone(self, redis: Any) -> None:
+        delegation = _delegation()
+        with _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h:
+            result = await delegate(delegation, background=False)
+
+        assert result == "done"
+        first, resumed = (c.kwargs["ctx"] for c in h.execute.await_args_list)
+        assert first is delegation.ctx
+        assert resumed.initial_state is None
+        assert resumed.config is delegation.ctx.config
 
     async def test_a_held_thread_refuses_in_whole_sentences(self, redis: Any) -> None:
         await RunningSubagents(CONVERSATION).claim(

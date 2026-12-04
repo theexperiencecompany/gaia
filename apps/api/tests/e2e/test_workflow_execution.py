@@ -74,6 +74,7 @@ from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome
+from tests.e2e._harness.graph_run import finished
 from tests.e2e.conftest import build_gaia_test_graph
 from tests.helpers import BindableToolsFakeModel, users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
@@ -372,7 +373,7 @@ class TestWorkflowExecution:
                         }
                     ],
                 ),
-                AIMessage(content="Executor agent response."),
+                AIMessage(content="", tool_calls=[finished("Executor agent response.")]),
             ]
         )
 
