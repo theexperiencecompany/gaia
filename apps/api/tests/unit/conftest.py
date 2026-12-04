@@ -49,12 +49,10 @@ def recorded_activity() -> Iterator[AsyncMock]:
 
 @pytest.fixture(autouse=True)
 def _isolate_stream_registries() -> Iterator[None]:
-    # Module-global: a stream id another test left abandoned makes finalize skip delivery.
+    # Module-global: a session another test left behind changes what finalize reads.
     stream_session._sessions.clear()
-    stream_session._abandoned.clear()
     yield
     stream_session._sessions.clear()
-    stream_session._abandoned.clear()
 
 
 @pytest.fixture

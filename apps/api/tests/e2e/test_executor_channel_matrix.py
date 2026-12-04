@@ -21,7 +21,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.core.background import executor_channel as channel
@@ -34,7 +35,15 @@ from app.constants.agents import AgentTag
 from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.models.agent_models import InboxDrain, InboxEntry
-from tests.e2e._harness.graph_run import AGENT_NODE, call, executor_graph, scripted_model_of
+from app.override.langgraph_bigtool.utils import State
+from tests.e2e._harness.graph_run import (
+    AGENT_NODE,
+    ToolCall,
+    call,
+    executor_graph,
+    finished,
+    scripted_model_of,
+)
 
 pytestmark = pytest.mark.e2e
 
@@ -165,7 +174,7 @@ class TestDecideDrain:
 
     def test_many_entries_scale(self) -> None:
         entries = [_entry(f"e-{i}") for i in range(50)]
-        committed = [_committed(f"e-{i}") for i in range(0, 50, 2)]
+        committed: list[AnyMessage] = [_committed(f"e-{i}") for i in range(0, 50, 2)]
         drain = decide_drain(entries, committed)
         assert [e.id for e in drain.inject] == [f"e-{i}" for i in range(1, 50, 2)]
         assert [e.id for e in drain.retire] == [f"e-{i}" for i in range(0, 50, 2)]
@@ -438,7 +447,7 @@ def _executor_config(conversation: str = CONVERSATION) -> dict[str, Any]:
     }
 
 
-def plan(*contents: str) -> dict[str, Any]:
+def plan(*contents: str) -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
 
 
@@ -470,7 +479,7 @@ def _prompt_texts(prompt: list[Any]) -> str:
 class TestHookPlacement:
     async def test_interjection_lands_after_tool_results(self, inbox) -> None:
         """The steered message reads as a follow-up, not a pre-emption: the tool result it responds to is already in context above it."""
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -485,7 +494,7 @@ class TestHookPlacement:
         assert tool_idx < interject_idx
 
     async def test_interjection_is_the_conversation_tail(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -501,7 +510,7 @@ class TestHookPlacement:
         )
 
     async def test_first_step_cannot_see_the_future(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -509,7 +518,7 @@ class TestHookPlacement:
         assert "also check the spam folder" in _prompt_texts(calls[1])
 
     async def test_framed_as_user_speaking(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -523,7 +532,7 @@ class TestHookPlacement:
         assert "<user_interjection>" in str(framed[0].content)
 
     async def test_two_entries_land_in_fifo_order(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             config = _executor_config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -542,7 +551,7 @@ class TestHookPlacement:
 
     async def test_late_arrival_still_lands_on_next_step(self, inbox) -> None:
         """Handed over after step two of three: invisible in calls 1-2, present from call 3."""
-        async with executor_graph([plan("one"), plan("two"), plan("three"), "done"]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
             config = _executor_config()
             steps = 0
             async for _mode, payload in graph.astream(
@@ -561,7 +570,7 @@ class TestHookPlacement:
         assert any("late-arriving note" in _prompt_texts(c) for c in calls[2:])
 
     async def test_committed_once_never_shown_again(self, inbox) -> None:
-        async with executor_graph([plan("one"), plan("two"), plan("three"), "done"]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
             await _run_with_handover(graph, inbox, "go")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -576,7 +585,7 @@ class TestHookPlacement:
         assert total >= 1
 
     async def test_thread_holds_exactly_one_stamped_copy(self, inbox) -> None:
-        async with executor_graph([plan("one"), plan("two"), plan("three"), "done"]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
             config = await _run_with_handover(graph, inbox, "go")
             state = await graph.aget_state(config)
 
@@ -589,12 +598,12 @@ class TestHookPlacement:
         assert len(stamped) == 1
 
     async def test_inbox_empty_after_commit(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), "done", finished()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
         assert await inbox.read() == []
 
     async def test_quiet_run_leaves_no_trace(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             config = _executor_config()
             async for _ in graph.astream(
                 {"messages": [HumanMessage(content="go")], "todos": []},
@@ -611,7 +620,7 @@ class TestHookPlacement:
         ]
 
     async def test_interrupted_entry_frames_as_system_report(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             config = _executor_config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -632,7 +641,7 @@ class TestHookPlacement:
 
 class TestHookFailureModes:
     async def test_missing_conversation_id_leaves_state_alone(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), finished()]) as graph:
             await inbox.append("task-2", "orphan")
             config = {
                 "configurable": {"thread_id": "bare-thread", "user_id": "u-1"},
@@ -650,7 +659,7 @@ class TestHookFailureModes:
         assert all("orphan" not in _prompt_texts(c) for c in calls)
 
     async def test_redis_failure_never_breaks_the_turn(self, inbox) -> None:
-        async with executor_graph(["done"]) as graph:
+        async with executor_graph([finished()]) as graph:
             with patch.object(ExecutorInbox, "read", side_effect=RuntimeError("redis down")):
                 config = _executor_config()
                 async for _ in graph.astream(
@@ -665,7 +674,7 @@ class TestHookFailureModes:
 
     async def test_hook_error_is_contained_per_call(self, inbox) -> None:
         """One failing drain must not poison later model calls in the run."""
-        async with executor_graph([plan("a"), "done"]) as graph:
+        async with executor_graph([plan("a"), finished()]) as graph:
             real_read = ExecutorInbox.read
             calls_made = 0
 
@@ -695,7 +704,7 @@ class TestHookFailureModes:
 # ---------------------------------------------------------------------------
 
 
-def _hook_config(conversation: str = CONVERSATION) -> dict[str, Any]:
+def _hook_config(conversation: str = CONVERSATION) -> RunnableConfig:
     return {
         "configurable": {
             "thread_id": f"{EXECUTOR_THREAD_PREFIX}{conversation}",
@@ -709,7 +718,7 @@ class TestDrainHookMatrix:
     async def test_idle_hook_returns_state_untouched(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
-        state: dict[str, Any] = {"messages": [_plain("go")]}
+        state = State(messages=[_plain("go")])
         assert await drain_inbox_hook(state, _hook_config(), None) is state
 
     async def test_inject_appends_and_stages(self, inbox) -> None:
@@ -717,7 +726,7 @@ class TestDrainHookMatrix:
         from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY
 
         await inbox.append("e-1", "steer this way")
-        out = await drain_inbox_hook({"messages": [_plain("go")]}, _hook_config(), None)
+        out = await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
         assert out is not None
         assert "steer this way" in str(out["messages"][-1].content)
         assert len(out[INJECTED_MESSAGES_KEY]) == 1
@@ -727,7 +736,7 @@ class TestDrainHookMatrix:
 
         await inbox.append("e-1", "steer")
         original = [_plain("go")]
-        await drain_inbox_hook({"messages": original}, _hook_config(), None)
+        await drain_inbox_hook(State(messages=original), _hook_config(), None)
         assert len(original) == 1
 
     async def test_retire_path_removes_without_injecting(self, inbox) -> None:
@@ -735,7 +744,7 @@ class TestDrainHookMatrix:
         from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY
 
         await inbox.append("e-1", "done already")
-        state: dict[str, Any] = {"messages": [_plain("go"), _committed("e-1")]}
+        state = State(messages=[_plain("go"), _committed("e-1")])
         out = await drain_inbox_hook(state, _hook_config(), None)
         assert INJECTED_MESSAGES_KEY not in out
         assert await inbox.read() == []
@@ -747,7 +756,7 @@ class TestDrainHookMatrix:
 
         for i in range(n):
             await inbox.append(f"e-{i}", f"work-{i}")
-        out = await drain_inbox_hook({"messages": [_plain("go")]}, _hook_config(), None)
+        out = await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
         assert len(out[INJECTED_MESSAGES_KEY]) == n
         assert [m.additional_kwargs[INBOX_ENTRY_ID] for m in out[INJECTED_MESSAGES_KEY]] == [
             f"e-{i}" for i in range(n)
@@ -778,7 +787,7 @@ class TestDrainHookMatrix:
 
         for pid in pending:
             await inbox.append(pid, f"work-{pid}")
-        state: dict[str, Any] = {"messages": [_plain("go")] + [_committed(c) for c in committed]}
+        state = State(messages=[_plain("go")] + [_committed(c) for c in committed])
         out = await drain_inbox_hook(state, _hook_config(), None)
         staged = out.get(INJECTED_MESSAGES_KEY, [])
         assert [m.additional_kwargs[INBOX_ENTRY_ID] for m in staged] == want_staged
@@ -789,29 +798,29 @@ class TestDrainHookMatrix:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         await inbox.append("e-1", "steer")
-        await drain_inbox_hook({"messages": [_plain("go")]}, _hook_config(), None)
+        await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
         assert [e.id for e in await inbox.read()] == ["e-1"]
 
     async def test_no_conversation_id_returns_state(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         await inbox.append("e-1", "orphan")
-        state: dict[str, Any] = {"messages": [_plain("go")]}
-        out = await drain_inbox_hook(state, {"configurable": {}}, None)
+        state = State(messages=[_plain("go")])
+        out = await drain_inbox_hook(state, RunnableConfig(configurable={}), None)
         assert out is state
 
     async def test_empty_config_returns_state(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
-        state: dict[str, Any] = {"messages": [_plain("go")]}
-        assert await drain_inbox_hook(state, {}, None) is state
+        state = State(messages=[_plain("go")])
+        assert await drain_inbox_hook(state, RunnableConfig(), None) is state
 
     async def test_staged_messages_carry_stamps(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
         from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY
 
         await inbox.append("stamp-me", "work")
-        out = await drain_inbox_hook({"messages": []}, _hook_config(), None)
+        out = await drain_inbox_hook(State(messages=[]), _hook_config(), None)
         (staged,) = out[INJECTED_MESSAGES_KEY]
         assert staged.additional_kwargs[INBOX_ENTRY_ID] == "stamp-me"
         assert isinstance(staged, HumanMessage)

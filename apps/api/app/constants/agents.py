@@ -41,6 +41,8 @@ class AgentTag(StrEnum):
     SUBAGENT_CANCELLED = "subagent_cancelled"
     #: A worker run that stopped making progress, told in its returned result.
     RUN_STALLED = "run_stalled"
+    #: Why the executor may not end yet, told to it when it tries to.
+    FINISH_GATE = "finish_gate"
     #: What the chat's browser task is doing, told to comms each turn it can act on it.
     BROWSER_TASK = "browser_task"
     #: A background browser job's ending, told to the run that owns the conversation.

@@ -113,7 +113,8 @@ SEARCH_TODOS = """
     Search todos by title, description, or labels.
 
     This tool performs text search across todo items to find tasks matching
-    the search query. Useful for finding specific tasks quickly.
+    each search query. Pass every query in ONE call; never call it once per
+    query.
 
     When to use:
     - When user searches for tasks by keyword
@@ -122,11 +123,12 @@ SEARCH_TODOS = """
     - When user can't remember exact task details
 
     Input:
-    - query: Required, search text to match against todos
+    - queries: Required, one or more search texts to match against todos
 
     Output:
-    - List of TodoResponse objects matching the search
-    - Empty list if no matches found
+    - One group per query: the query, its count, and its TodoResponse matches
+    - An empty group for a query with no matches
+    - Total count of distinct todos across all queries
     - Error if search fails
 
     Note: Search is case-insensitive and matches partial text.

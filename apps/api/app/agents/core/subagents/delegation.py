@@ -10,7 +10,7 @@ Background needs a live conversation (interactive, with a stream). A headless ru
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import time
 from uuid import uuid4
@@ -30,6 +30,8 @@ from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
     execute_subagent_stream,
+    resume_subagent,
+    thread_messages,
 )
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
@@ -160,12 +162,7 @@ async def _run_blocking(delegation: Delegation) -> str:
     _emit_start(writer, delegation)
     start_time = time.monotonic()
     try:
-        outcome = await execute_subagent_stream(
-            ctx=delegation.ctx,
-            stream_writer=writer,
-            integration_metadata=delegation.integration_metadata,
-            subagent_id=delegation.subagent_id,
-        )
+        outcome = await _drive(delegation, delegation.ctx, writer)
     finally:
         await registry.deregister(record)
         _emit_end(writer, delegation, start_time)
@@ -199,6 +196,35 @@ async def _dispatch_background(delegation: Delegation) -> str:
         subagent_id=delegation.subagent_id,
     )
     return ack
+
+
+async def _drive(
+    delegation: Delegation, ctx: SubagentExecutionContext, writer: StreamWriterCallable
+) -> SubagentOutcome:
+    """Drive the run; one a crash cut off is resumed once on its own thread, never redone."""
+    try:
+        return await execute_subagent_stream(
+            ctx=ctx,
+            stream_writer=writer,
+            integration_metadata=delegation.integration_metadata,
+            subagent_id=delegation.subagent_id,
+        )
+    except Exception as e:
+        log.warning(
+            f"{LogTag.AGENT} Subagent run crashed; resuming it on its own thread",
+            agent_name=ctx.agent_name,
+            subagent_id=delegation.subagent_id,
+            error_type=type(e).__name__,
+        )
+    outcome = await execute_subagent_stream(
+        ctx=resume_subagent(ctx),
+        stream_writer=writer,
+        integration_metadata=delegation.integration_metadata,
+        subagent_id=delegation.subagent_id,
+    )
+    # The crashed attempt's calls are on the thread, not in the resumed stream: the call
+    # record is read from the whole thread, so it keeps every call exactly once.
+    return replace(outcome, run_messages=tuple(await thread_messages(ctx)))
 
 
 def _new_stream_id() -> str:
@@ -293,12 +319,7 @@ async def _execute_on_own_stream(
     _emit_start(writer, delegation)
     start_time = time.monotonic()
     try:
-        return await execute_subagent_stream(
-            ctx=ctx,
-            stream_writer=writer,
-            integration_metadata=delegation.integration_metadata,
-            subagent_id=delegation.subagent_id,
-        )
+        return await _drive(delegation, ctx, writer)
     finally:
         _emit_end(writer, delegation, start_time)
         # The run's cards are on its record before its work is logged as finished.

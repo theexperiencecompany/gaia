@@ -5,6 +5,8 @@ Centralized cache-related constants including TTL values and key prefixes.
 Import these instead of defining local constants in services.
 """
 
+from datetime import timedelta
+
 # TTL values (in seconds)
 ONE_YEAR_TTL = 31_536_000
 SIX_MONTH_TTL = 15_552_000
@@ -212,6 +214,16 @@ RUNNING_SUBAGENT_THREAD_PREFIX = "subagents:thread:"
 #: means the job gets cut first mid-bookkeeping. Seen live: a stopped-mid-run
 #: executor left a record stuck 'running'.
 BACKGROUND_EXECUTOR_WAIT_TIMEOUT = 25 * 60
+#: An executor run's time slot: past it the run pauses at its next step and a fresh job
+#: continues its thread. Inside the wait above, so the job that waits sees it pause.
+EXECUTOR_TIME_SLOT_SECONDS = BACKGROUND_EXECUTOR_WAIT_TIMEOUT - 5 * 60
+#: How long a continuation that found its conversation busy waits before each retry.
+EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
+    timedelta(0),
+    timedelta(minutes=1),
+    timedelta(minutes=3),
+    timedelta(minutes=10),
+)
 #: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5

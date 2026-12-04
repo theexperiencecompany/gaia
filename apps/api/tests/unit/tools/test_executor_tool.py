@@ -62,6 +62,7 @@ from app.models.agent_models import InboxEntry, RunningSubagent
 from app.models.conversation_log_models import (
     ApprovalRequested,
     CancelWork,
+    StopBy,
     StopRequested,
     WorkStarted,
 )
@@ -215,7 +216,11 @@ class _CancellingEffects(RecordingEffects):
     ) -> WorkCancelled:
         await super().cancel_work(conversation_id, user_id, cancel)
         return await cancel_named_work(
-            conversation_id, user_id, cancel.task_ids, approval_ids=cancel.approval_ids
+            conversation_id,
+            user_id,
+            cancel.task_ids,
+            approval_ids=cancel.approval_ids,
+            by=cancel.by,
         )
 
 
@@ -1076,11 +1081,13 @@ class TestCancelExecutor:
         broadcast: AsyncMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        cancelled_streams: list[str] = []
+        cancelled_streams: list[tuple[str, StopBy | None]] = []
         monkeypatch.setattr(
             running_registry,
             "request_stop",
-            AsyncMock(side_effect=cancelled_streams.append),
+            AsyncMock(
+                side_effect=lambda stream_id, by=None: cancelled_streams.append((stream_id, by))
+            ),
         )
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
         await inbox().append("q1", "first thing")
@@ -1089,7 +1096,8 @@ class TestCancelExecutor:
         response = await run_cancel_executor(config=await stopping("q1", "q2"), task_ids=[])
 
         assert response == "Cancelled: running-task, q1, q2."
-        assert cancelled_streams == ["stream-1"]
+        # Comms stopped it, not the user: its report must not say the user did.
+        assert cancelled_streams == [("stream-1", StopBy.GAIA)]
         assert await fake_redis.get(LOCK_KEY) is None
         # Everything the user asked for is gone; only the stop notice for the
         # next run survives the clear.
