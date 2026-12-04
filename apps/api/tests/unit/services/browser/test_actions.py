@@ -589,16 +589,16 @@ async def test_a_trailing_slash_does_not_make_another_page(
     assert lines == [f"1. {ALREADY_ON_PAGE.format(url=asked)}"]
 
 
-async def test_a_page_whose_address_ends_in_a_capital_x_is_not_the_page_without_it(
+async def test_a_page_whose_address_ends_in_a_capital_x_is_the_page_it_is_on(
     shown: list[_Shown],
 ) -> None:
-    driver = FakeDriver(url="https://shop.test/pageX")
+    on = "https://shop.test/pageX"
+    driver = FakeDriver(url=on)
 
-    await open_page(
-        live_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/page")
-    )
+    lines = await open_page(live_browser(driver), Navigate(action=StepKind.NAVIGATE, url=on))
 
-    assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/page"]
+    assert driver.acted == []
+    assert lines == [f"1. {ALREADY_ON_PAGE.format(url=on)}"]
 
 
 async def test_once_the_users_site_is_down_another_page_of_it_may_still_open(
@@ -628,3 +628,19 @@ async def test_the_error_that_kept_the_users_site_from_opening_ends_the_run_sayi
     )
 
     assert lines[-1] == UNREACHABLE.format(host="shop.test", error="net::ERR_CONNECTION_REFUSED")
+
+
+async def test_the_whole_error_that_kept_the_users_site_from_opening_is_said(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver(url="about:blank")
+    error = "proxy: failed: ERR_CONNECTION_REFUSED"
+    driver.outcomes["navigate"] = ActionOutcome(error=error, content=None)
+    owner = browser_owner(stream_id="run-1", said_by_user=("Check shop.test",))
+
+    lines = await open_page(
+        live_browser(driver, owner=owner),
+        Navigate(action=StepKind.NAVIGATE, url="https://shop.test/cart"),
+    )
+
+    assert lines[-1] == UNREACHABLE.format(host="shop.test", error=error)

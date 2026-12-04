@@ -191,7 +191,12 @@ async def test_the_agents_tab_is_titled_from_its_document(monkeypatch: pytest.Mo
 
 
 @pytest.mark.parametrize(
-    "answer", [{"result": {"type": "string", "value": "  "}}, {"result": {"type": "undefined"}}]
+    "answer",
+    [
+        {"result": {"type": "string", "value": ""}},
+        {"result": {"type": "string", "value": "  "}},
+        {"result": {"type": "undefined"}},
+    ],
 )
 async def test_a_page_with_no_title_keeps_the_tabs_label(
     monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any]
