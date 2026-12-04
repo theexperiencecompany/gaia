@@ -17,7 +17,7 @@ from app.schemas.browser import (
     BrowserTaskFrame,
 )
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.native import cards
+from app.services.browser.native import cards, sinks
 from app.services.browser.native.cards import (
     photograph,
     show_handoff,
@@ -63,7 +63,7 @@ class _Seams:
 @pytest.fixture
 def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
     fake = _Seams()
-    monkeypatch.setattr(cards, "current_stream_writer", lambda: fake.write)
+    monkeypatch.setattr(sinks, "current_stream_writer", lambda: fake.write)
     monkeypatch.setattr(cards, "publish_step_screenshot", fake.publish)
     return fake
 
@@ -170,7 +170,7 @@ async def test_an_unexpected_capture_failure_is_raised() -> None:
 
 
 async def test_a_session_card_names_its_task_redacted_and_its_session(seams: _Seams) -> None:
-    show_session(_browser(), f"Log in with {_SECRET}")
+    await show_session(_browser(), f"Log in with {_SECRET}")
     [card] = seams.cards()
     assert (card["kind"], card["task"], card["status"], card["session_id"]) == (
         "session",
@@ -188,7 +188,7 @@ async def test_a_handoff_card_shows_its_reason_redacted(seams: _Seams) -> None:
         reason=f"Type {_SECRET} yourself",
         status=HandoffStatus.PENDING,
     )
-    show_handoff(_browser(), handoff)
+    await show_handoff(_browser(), handoff)
     [card] = seams.cards()
     assert (card["handoff_id"], card["reason"], card["status"]) == (
         "h1",

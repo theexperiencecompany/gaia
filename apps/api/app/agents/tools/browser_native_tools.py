@@ -131,7 +131,7 @@ async def browser_open(
     )
     async with browser.in_use():
         if created:
-            cards.show_session(browser, task)
+            await cards.show_session(browser, task)
         lines = await open_page(browser, opening)
         snapshot = await take_snapshot(browser)
     return _answer(lines, browser, snapshot)

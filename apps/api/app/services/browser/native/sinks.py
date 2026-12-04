@@ -59,6 +59,11 @@ def work_sink(conversation_id: str, task_id: str) -> CardSink:
     return show
 
 
+def ended_work_sink(conversation_id: str, user_id: str, task_id: str | None) -> CardSink:
+    """Show the card of work that ended: in that work's own cards when it is a task, else as a notice."""
+    return work_sink(conversation_id, task_id) if task_id else notice_sink(conversation_id, user_id)
+
+
 def notice_sink(conversation_id: str, user_id: str) -> CardSink:
     """Log a card as a notice in the conversation, saying words, when no run is there to show it."""
 

@@ -15,7 +15,6 @@ from hashlib import sha256
 
 from app.constants.browser import BrowserSessionStatus
 from app.constants.log_tags import LogTag
-from app.models.agent_models import current_stream_writer
 from app.schemas.browser import (
     BrowserAction,
     BrowserCardSnapshot,
@@ -25,29 +24,30 @@ from app.schemas.browser import (
     BrowserTaskFrame,
 )
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.sinks import card_entry
+from app.services.browser.native.sinks import card_entry, stream_sink
 from app.services.browser.screenshots import publish_step_screenshot
 from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import log
 
 
-def _show(card: BrowserCardSnapshot) -> None:
-    current_stream_writer()({"tool_data": card_entry(card)})
+async def _show(card: BrowserCardSnapshot, words: str) -> None:
+    await stream_sink()(card_entry(card), words)
 
 
-def show_handoff(browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
+async def show_handoff(browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
     """Show a handoff waiting on the user."""
-    _show(card.model_copy(update={"reason": browser.secrets.redact(card.reason)}))
+    reason = browser.secrets.redact(card.reason)
+    await _show(card.model_copy(update={"reason": reason}), reason)
 
 
-def show_session(browser: NativeBrowser, task: str) -> None:
+async def show_session(browser: NativeBrowser, task: str) -> None:
     """Show that a browser opened for task."""
-    _show(
+    redacted = browser.secrets.redact(task)
+    await _show(
         BrowserSessionSnapshot(
-            task=browser.secrets.redact(task),
-            status=BrowserSessionStatus.RUNNING,
-            session_id=browser.host.session_id,
-        )
+            task=redacted, status=BrowserSessionStatus.RUNNING, session_id=browser.host.session_id
+        ),
+        redacted,
     )
 
 
@@ -74,7 +74,7 @@ def show_step(
     index = browser.next_step()
     browser.record.actions += len(actions)
     previous = browser.card_publish
-    writer = current_stream_writer()
+    show = stream_sink()
     card = BrowserStepSnapshot(
         index=index,
         goal=browser.secrets.redact(caption),
@@ -102,6 +102,6 @@ def show_step(
         )
         if shot is not None:
             browser.record.frames.append(BrowserTaskFrame(url=shot, caption=card.goal))
-        writer({"tool_data": card_entry(card.model_copy(update={"screenshot": shot}))})
+        await show(card_entry(card.model_copy(update={"screenshot": shot})), card.goal)
 
     browser.card_publish = spawn_background_task(publish(), name="native_step_card")

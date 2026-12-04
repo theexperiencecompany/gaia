@@ -20,7 +20,7 @@ from app.models.agent_models import RunningSubagent
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import end_browser
-from app.services.browser.native.sinks import notice_sink, work_sink
+from app.services.browser.native.sinks import ended_work_sink
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from shared.py.wide_events import log
 
@@ -78,7 +78,7 @@ async def stop_idle_browser(conversation_id: str, user_id: str) -> WorkCancelled
 
 async def _close_browser(conversation_id: str, user_id: str, task_id: str | None) -> bool:
     """Release the conversation's browser as stopped: its card joins the stopped task's cards, else a notice."""
-    show = work_sink(conversation_id, task_id) if task_id else notice_sink(conversation_id, user_id)
+    show = ended_work_sink(conversation_id, user_id, task_id)
     return await end_browser(conversation_id, Ending.of(BrowserEnd.STOPPED), show)
 
 

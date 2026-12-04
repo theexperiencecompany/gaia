@@ -26,7 +26,7 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
 )
 from app.services.browser.metering import ModelCall
-from app.services.browser.native import ending, live
+from app.services.browser.native import ending, live, sinks
 from app.services.browser.native.driver.page import (
     PASSWORD_SET,
     ActionOutcome,
@@ -187,7 +187,8 @@ def host(
     monkeypatch.setattr(live, "spawn_background_task", fake.spawn)
     monkeypatch.setattr(live, "meter_call", fake.meter)
     monkeypatch.setattr(live, "notice_sink", lambda cid, uid: fake.sink(f"notice:{cid}:{uid}"))
-    monkeypatch.setattr(live, "work_sink", lambda cid, task: fake.sink(f"work:{cid}:{task}"))
+    monkeypatch.setattr(sinks, "notice_sink", lambda cid, uid: fake.sink(f"notice:{cid}:{uid}"))
+    monkeypatch.setattr(sinks, "work_sink", lambda cid, task: fake.sink(f"work:{cid}:{task}"))
     monkeypatch.setattr(ending, "release_host_session", fake.release_host_session)
     monkeypatch.setattr(ending, "create_replay_link", fake.replay)
     monkeypatch.setattr(ending, "record_browser_task", fake.record_task)

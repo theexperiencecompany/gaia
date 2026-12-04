@@ -136,7 +136,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         seen.handed.append((reason, kind, mode))
         return "Handed over."
 
-    def show_session(browser: NativeBrowser, task: str) -> None:
+    async def show_session(browser: NativeBrowser, task: str) -> None:
         mine(browser)
         seen.sessions_shown.append(task)
 

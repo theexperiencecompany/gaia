@@ -65,7 +65,7 @@ from app.services.browser.metering import ModelCall, meter_call
 from app.services.browser.native.driver.page import PASSWORD_SET, FieldValue, PageDriver
 from app.services.browser.native.ending import Ending, finish
 from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
-from app.services.browser.native.sinks import CardSink, notice_sink, work_sink
+from app.services.browser.native.sinks import CardSink, ended_work_sink, notice_sink
 from app.services.browser.native.steps import Navigate
 from app.services.browser.native.store import (
     BrowserRun,
@@ -497,8 +497,9 @@ async def after_run(
         await update_record(conversation_id, lambda record: _mark_awaiting(record, waits_on_user))
         return
     end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
-    show = work_sink(conversation_id, task_id) if task_id else notice_sink(conversation_id, user_id)
-    await end_browser(conversation_id, Ending.of(end), show)
+    await end_browser(
+        conversation_id, Ending.of(end), ended_work_sink(conversation_id, user_id, task_id)
+    )
 
 
 def _mark_awaiting(record: NativeBrowserRecord, waiting: bool) -> None:

@@ -54,7 +54,7 @@ async def hand_over(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
     await browser.touch()
-    show_handoff(
+    await show_handoff(
         browser,
         BrowserHandoffSnapshot(
             handoff_id=handoff_id,

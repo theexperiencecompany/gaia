@@ -16,6 +16,7 @@ from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX, AgentTag
 from app.constants.browser_native import BrowserEnd
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
 from app.models.work_cancel_models import WorkCancelled
+from app.services.browser.native import sinks
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.sinks import CardSink
 from shared.py.conversation_wire import ToolDataEntry
@@ -241,8 +242,8 @@ class _Browser:
 def browser(monkeypatch: pytest.MonkeyPatch) -> _Browser:
     fake = _Browser()
     monkeypatch.setattr(work_cancel, "end_browser", fake.end)
-    monkeypatch.setattr(work_cancel, "work_sink", lambda cid, task: fake.sink(f"work:{task}"))
-    monkeypatch.setattr(work_cancel, "notice_sink", lambda cid, user: fake.sink("notice"))
+    monkeypatch.setattr(sinks, "work_sink", lambda cid, task: fake.sink(f"work:{task}"))
+    monkeypatch.setattr(sinks, "notice_sink", lambda cid, user: fake.sink("notice"))
     return fake
 
 

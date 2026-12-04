@@ -25,7 +25,7 @@ class _Shown:
     def __init__(self) -> None:
         self.cards: list[BrowserHandoffSnapshot] = []
 
-    def show(self, browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
+    async def show(self, browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
         assert isinstance(browser, NativeBrowser)
         self.cards.append(card)
 
