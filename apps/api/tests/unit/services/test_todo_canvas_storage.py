@@ -77,7 +77,14 @@ class TestEmbeddingText:
 
 class TestScheduleReindex:
     def test_reindexes_with_the_exact_row(self):
-        doc = _todo_doc(canvas_content="c", activity_content="a", labels=["x"])
+        done_at = datetime(2026, 1, 2, tzinfo=UTC)
+        doc = _todo_doc(
+            canvas_content="c",
+            activity_content="a",
+            labels=["x"],
+            completed=True,
+            completed_at=done_at,
+        )
         with patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as embed:
             with patch(f"{_MOD}.spawn_logged_task") as spawn:
                 _schedule_reindex(doc)
@@ -92,8 +99,8 @@ class TestScheduleReindex:
                 title="Ship the thing",
                 text="c\n\na",
                 revision=doc.updated_at.isoformat(),
-                completed=doc.completed,
-                completed_at=doc.completed_at,
+                completed=True,
+                completed_at=done_at,
             ),
         )
 

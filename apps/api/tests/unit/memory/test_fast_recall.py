@@ -315,15 +315,17 @@ class TestSemanticIds:
 
     async def test_hits_are_returned_as_ids_from_the_hosted_model_above_the_floor(self) -> None:
         nearest = AsyncMock(return_value=[("m1", 0.9), ("m2", 0.7)])
+        has = AsyncMock(return_value=True)
         with (
             patch.object(hosted, "configured", return_value=True),
-            patch.object(vector_store, "has_memories", new=AsyncMock(return_value=True)),
+            patch.object(vector_store, "has_memories", new=has),
             patch.object(fast_recall, "_query_vector", new=AsyncMock(return_value=[0.5])),
             patch.object(vector_store, "nearest_memories", new=nearest),
         ):
             ids = await fast_recall._semantic_ids("u1", QUERY)
 
         assert ids == ["m1", "m2"]
+        has.assert_awaited_once_with("u1", MEMORY_VECTOR_MODEL)
         nearest.assert_awaited_once_with(
             "u1",
             MEMORY_VECTOR_MODEL,

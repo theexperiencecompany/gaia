@@ -9,10 +9,11 @@ from unittest.mock import AsyncMock
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.db.vector import public_integration_store
+from app.models.integration_models import StoredIntegrationTool
 from app.models.todo_models import TodoDocument
 from app.models.vector_db_models import (
     CanvasEmbedding,
@@ -64,7 +65,7 @@ async def clean_tables(pg_engine: AsyncEngine) -> AsyncGenerator[None, None]:
         await session.commit()
 
 
-async def _count(pg_engine: AsyncEngine, table: type, *where: object) -> int:
+async def _count(pg_engine: AsyncEngine, table: type, *where: ColumnElement[bool]) -> int:
     async with async_sessionmaker(pg_engine)() as session:
         return (
             await session.execute(select(func.count()).select_from(table).where(*where))
@@ -72,7 +73,9 @@ async def _count(pg_engine: AsyncEngine, table: type, *where: object) -> int:
 
 
 def _todo(user_id: str, title: str, **fields: object) -> TodoDocument:
-    return TodoDocument(id=uuid.uuid4().hex, user_id=user_id, title=title, **fields)
+    return TodoDocument.model_validate(
+        {"id": uuid.uuid4().hex, "user_id": user_id, "title": title, **fields}
+    )
 
 
 async def test_a_todo_search_ranks_filters_and_scopes_to_the_user(user_id: str) -> None:
@@ -177,7 +180,7 @@ async def test_a_document_search_only_sees_the_users_own_listed_files(user_id: s
 
 
 async def test_public_integrations_rank_by_similarity_and_removal_drops_them() -> None:
-    tools = [{"name": "list", "description": "list items"}]
+    tools = [StoredIntegrationTool(name="list", description="list items")]
     await public_integration_store.index_public_integration(
         "garden-app", "Garden", "plants and the garden", tools
     )

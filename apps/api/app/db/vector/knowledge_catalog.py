@@ -98,4 +98,4 @@ async def search_knowledge(query: str, limit: int) -> list[str]:
     """Return the knowledge chunks nearest the query, best first; an embed or database error raises."""
     store = await get_catalog_store()
     hits = await store.asearch((KNOWLEDGE_NAMESPACE,), query=query, limit=limit)
-    return [hit.value["content"] for hit in hits]
+    return [KnowledgeChunk(**hit.value).content for hit in hits]

@@ -1,44 +1,71 @@
 """seed_catalog: an unreachable embedder degrades the seed loudly; any other failure raises."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from unittest.mock import AsyncMock
 
 from google.genai.errors import ClientError, ServerError
 import httpx
 from langchain_google_genai._common import GoogleGenerativeAIError
+from langgraph.store.base import PutOp
 import pytest
 
 from app.db.vector import catalog_seed
 from app.db.vector.catalog_seed import seed_catalog
-from app.db.vector.catalog_store import CatalogStore, SyncResult
+from app.db.vector.catalog_store import CatalogStore, DocKey, SyncResult
 from app.embeddings.hosted import HostedEmbeddingError
 from tests.helpers import captured_wide_event
 
 
 @pytest.fixture(autouse=True)
-def _no_lock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Run the seed directly: the lock itself is proven where DistributedLock is tested."""
+def _no_lock(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Run the seed directly, recording the lock names asked for: the lock itself is proven where DistributedLock is tested."""
+    lock_names: list[str] = []
 
     class _Lock:
         async def run_idempotent(self, work: Callable[[], Awaitable[None]]) -> None:
             await work()
 
-    monkeypatch.setattr(catalog_seed, "_seed_lock", lambda _name: _Lock())
+    def _lock(name: str) -> _Lock:
+        lock_names.append(name)
+        return _Lock()
+
+    monkeypatch.setattr(catalog_seed, "_seed_lock", _lock)
+    return lock_names
+
+
+class _StoreWithSync(CatalogStore):
+    def __init__(self, stub: AsyncMock) -> None:
+        super().__init__()
+        self._stub = stub
+
+    async def sync(
+        self,
+        desired: Sequence[PutOp],
+        *,
+        namespaces: Collection[str],
+        keep: Callable[[DocKey], bool] = lambda _: False,
+    ) -> SyncResult:
+        result: SyncResult = await self._stub(desired, namespaces=namespaces, keep=keep)
+        return result
 
 
 def _store(sync: AsyncMock) -> CatalogStore:
-    store = CatalogStore()
-    store.sync = sync  # type: ignore[method-assign]
-    return store
+    return _StoreWithSync(sync)
 
 
-async def test_the_seed_syncs_the_namespaces_it_was_given() -> None:
+async def test_the_seed_syncs_the_namespaces_it_was_given(_no_lock: list[str]) -> None:
     sync = AsyncMock(return_value=SyncResult(upserted=3, deleted=1))
+    desired = [PutOp(namespace=("gmail",), key="send", value={"description": "d"})]
 
-    await seed_catalog(_store(sync), [], namespaces=["gmail"], lock_name="gmail")
+    def keep(doc: DocKey) -> bool:
+        return doc[1] == "kept"
 
-    sync.assert_awaited_once()
-    assert sync.await_args.kwargs["namespaces"] == ["gmail"]
+    await seed_catalog(
+        _store(sync), desired, namespaces=["gmail"], lock_name="gmail-lock", keep=keep
+    )
+
+    sync.assert_awaited_once_with(desired, namespaces=["gmail"], keep=keep)
+    assert _no_lock == ["gmail-lock"]
 
 
 @pytest.mark.parametrize(

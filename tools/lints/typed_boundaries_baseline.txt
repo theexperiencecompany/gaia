@@ -76,7 +76,6 @@ apps/api/app/workers/tasks/cleanup_tasks.py	TB001
 apps/api/app/workers/tasks/device_tasks.py	TB001
 apps/api/app/workers/tasks/memory_email_tasks.py	TB001
 apps/api/app/workers/tasks/memory_email_tasks.py	TB002
-apps/api/app/workers/tasks/memory_sweep_tasks.py	TB001
 apps/api/app/workers/tasks/nurture_tasks.py	TB001
 apps/api/app/workers/tasks/onboarding_tasks.py	TB001
 apps/api/app/workers/tasks/platform_link_tasks.py	TB001

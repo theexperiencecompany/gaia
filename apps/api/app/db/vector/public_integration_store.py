@@ -1,6 +1,6 @@
 """Vectors of the published marketplace integrations, searched by the marketplace and retrieve_tools."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -9,7 +9,7 @@ from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
 from app.embeddings.engine import active_model, embed_batch, embed_query
-from app.models.integration_models import PublicIntegrationSearchHit
+from app.models.integration_models import PublicIntegrationSearchHit, StoredIntegrationTool
 from app.models.vector_db_models import PublicIntegrationEmbedding
 from shared.py.wide_events import VectorContext, log
 
@@ -17,10 +17,10 @@ COLLECTION_NAME = PublicIntegrationEmbedding.__tablename__
 
 
 def public_integration_text(
-    name: str, description: str, tools: Sequence[Mapping[str, str | None]]
+    name: str, description: str, tools: Sequence[StoredIntegrationTool]
 ) -> str:
     """Build the text a published integration is embedded from: its name, description and tools."""
-    tools_text = " ".join(f"{t.get('name') or ''}: {t.get('description') or ''}" for t in tools)
+    tools_text = " ".join(f"{t.name}: {t.description or ''}" for t in tools)
     return f"{name}\n{description}\n{tools_text}"
 
 
@@ -57,7 +57,7 @@ async def index_public_integration(
     integration_id: str,
     name: str,
     description: str,
-    tools: Sequence[Mapping[str, str | None]],
+    tools: Sequence[StoredIntegrationTool],
 ) -> None:
     """Embed a published integration and upsert its row; raises, so a publish never misses the marketplace."""
     log.set(vector=VectorContext(operation="upsert", collection=COLLECTION_NAME))

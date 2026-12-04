@@ -139,7 +139,7 @@ def embed_local_query_sync(text: str) -> list[float]:
 
 
 async def _observed(
-    operation: str, model: str, count: int, awaitable: Awaitable[_T], *, interactive: bool
+    operation: str, model: str, count: int, awaitable: Awaitable[_T], *, interactive: bool = False
 ) -> _T:
     """Await an embed; record an unhandled failure at error level and re-raise.
 
@@ -177,14 +177,12 @@ async def embed_batch(texts: list[str]) -> list[list[float]]:
             active_model().name,
             len(texts),
             hosted.embed_documents(texts),
-            interactive=False,
         )
     return await _observed(
         "embed",
         active_model().name,
         len(texts),
         asyncio.to_thread(embed_local_sync, texts),
-        interactive=False,
     )
 
 

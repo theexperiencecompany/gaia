@@ -53,7 +53,7 @@ async def publish_custom_integration(
     tools = integration.tools
     if not tools:
         raise PublishError("Integration must be connected with tools before publishing")
-    # The validator and the vector index still read the dumped shape.
+    # The validator still reads the dumped shape.
     tool_dicts = [t.model_dump() for t in tools]
 
     server_url = integration.mcp_config.server_url if integration.mcp_config else ""
@@ -123,7 +123,7 @@ async def publish_custom_integration(
         integration_id=integration_id,
         name=integration.name,
         description=integration.description,
-        tools=tool_dicts,
+        tools=tools,
     )
     log.info(f"{LogTag.INTEGRATION} Published integration", integration_id=integration_id)
 

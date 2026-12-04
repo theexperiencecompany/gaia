@@ -208,6 +208,12 @@ class TestDeleteTodoEmbedding:
         with patch(f"{MODULE}.get_db_session", return_value=context):
             assert await delete_todo_embedding(TODO_ID) is True
 
+        (statement,) = session.execute.await_args.args
+        compiled = statement.compile()
+        assert str(compiled) == (
+            "DELETE FROM todo_embeddings WHERE todo_embeddings.todo_id = :todo_id_1"
+        )
+        assert compiled.params == {"todo_id_1": TODO_ID}
         session.commit.assert_awaited_once()
 
     async def test_database_failure_returns_false(self) -> None:
@@ -259,6 +265,8 @@ class TestSemanticSearchTodos:
 
         assert [r.title for r in results] == ["First", "Second"]
         assert all(isinstance(r, TodoResponse) for r in results)
+        assert [call.args for call in self.mock_repo.get.await_args_list] == [(first,), (second,)]
+        assert {call.kwargs["user_id"] for call in self.mock_repo.get.await_args_list} == {USER_ID}
 
     async def test_no_matches_returns_empty_list(self) -> None:
         self.nearest.return_value = []
@@ -533,3 +541,110 @@ class TestHybridSearchTodos:
         ):
             results = await hybrid_search_todos("query", USER_ID)
             assert results == []
+
+
+class TestHybridSearchWiring:
+    @pytest.fixture(autouse=True)
+    def _patch_log(self) -> Generator[None, None, None]:
+        with patch("app.utils.todo_vector_utils.log", new_callable=MagicMock):
+            yield
+
+    async def test_both_searches_get_the_query_user_and_limits(self) -> None:
+        filters = TodoSearchFilters(completed=False)
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as semantic,
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as traditional,
+        ):
+            await hybrid_search_todos("the query", USER_ID, top_k=4, filters=filters)
+
+        semantic.assert_awaited_once_with(
+            query="the query", user_id=USER_ID, top_k=4, filters=filters
+        )
+        traditional.assert_awaited_once_with("the query", USER_ID)
+
+    async def test_the_two_rankings_are_blended_by_position_and_weight(self) -> None:
+        semantic = [_make_todo_response(id="s1"), _make_todo_response(id="s2")]
+        traditional = [_make_todo_response(id="t1"), _make_todo_response(id="t2")]
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                return_value=semantic,
+            ),
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=traditional,
+            ),
+        ):
+            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.6)
+
+        assert [todo.id for todo in results] == ["s1", "t1", "s2", "t2"]
+
+    async def test_a_todo_in_both_rankings_adds_both_scores(self) -> None:
+        shared = _make_todo_response(id="shared")
+        semantic_only = _make_todo_response(id="s1")
+        traditional_only = _make_todo_response(id="t1")
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                return_value=[shared, semantic_only],
+            ),
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=[traditional_only, shared],
+            ),
+        ):
+            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.5)
+
+        assert [todo.id for todo in results] == ["shared", "t1", "s1"]
+
+    async def test_only_the_first_top_k_of_each_ranking_is_scored(self) -> None:
+        shared = _make_todo_response(id="shared")
+        semantic = [_make_todo_response(id="s1"), _make_todo_response(id="s2"), shared]
+        traditional = [shared, _make_todo_response(id="t1")]
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                return_value=semantic,
+            ),
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=traditional,
+            ),
+        ):
+            results = await hybrid_search_todos("q", USER_ID, top_k=2, semantic_weight=0.5)
+
+        assert [todo.id for todo in results] == ["s1", "shared"]
+
+    async def test_a_traditional_match_past_top_k_adds_nothing_to_a_semantic_one(self) -> None:
+        shared = _make_todo_response(id="shared")
+        semantic = [shared, _make_todo_response(id="s1")]
+        traditional = [_make_todo_response(id="t1"), _make_todo_response(id="t2"), shared]
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                return_value=semantic,
+            ),
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=traditional,
+            ),
+        ):
+            results = await hybrid_search_todos("q", USER_ID, top_k=2, semantic_weight=0.3)
+
+        assert [todo.id for todo in results] == ["t1", "t2"]

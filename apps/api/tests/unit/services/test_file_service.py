@@ -28,7 +28,7 @@ from app.services.files.service import (
     _PreparedUpload,
     _UploadSummary,
 )
-from app.services.files.store import index_file, insert_metadata
+from app.services.files.store import build_chunks, delete_from_index, index_file, insert_metadata
 from app.services.files.summaries import process_summary
 from app.utils.errors import AppError
 from app.utils.upload_validation import MAX_UPLOAD_BYTES
@@ -248,6 +248,10 @@ class TestFileServiceUpload:
         assert result.file_id
         assert mock_cloudinary_upload.call_args.kwargs["resource_type"] == "raw"
         mock_mirror.assert_awaited_once()
+        _, replace = mock_vector_index
+        indexed_user, indexed_file, chunks, _ = replace.await_args.args
+        assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
+        assert [chunk.text for chunk in chunks] == ["This is a summary"]
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_the_projection_gets_the_bytes_and_summary(
@@ -600,9 +604,9 @@ class TestIndexFile:
 
         user_id, file_id, chunks, embeddings = replace.await_args.args
         assert (user_id, file_id) == (USER_ID, "f-1")
-        assert [(c.id, c.page_number, c.text) for c in chunks] == [
-            ("f-1:1", 1, "Summary of page 1. "),
-            ("f-1:2", 2, "Summary of page 2. "),
+        assert [(c.id, c.file_id, c.page_number, c.text) for c in chunks] == [
+            ("f-1:1", "f-1", 1, "Summary of page 1. "),
+            ("f-1:2", "f-1", 2, "Summary of page 2. "),
         ]
         assert len(embeddings) == 2
 
@@ -612,11 +616,32 @@ class TestIndexFile:
         await index_file("f-1", USER_ID, "A plain text description")
 
         [chunk] = replace.await_args.args[2]
-        assert (chunk.id, chunk.page_number, chunk.text) == (
+        assert (chunk.id, chunk.file_id, chunk.page_number, chunk.text) == (
+            "f-1",
             "f-1",
             None,
             "A plain text description",
         )
+
+    def test_no_summary_builds_no_chunks(self):
+        assert build_chunks("f-1", None) == []
+
+    async def test_delete_from_index_removes_only_the_files_rows(self):
+        session = AsyncMock()
+        session_cm = MagicMock()
+        session_cm.__aenter__ = AsyncMock(return_value=session)
+        session_cm.__aexit__ = AsyncMock(return_value=None)
+
+        with patch("app.services.files.store.get_db_session", return_value=session_cm):
+            await delete_from_index("f-1")
+
+        (statement,) = session.execute.await_args.args
+        compiled = statement.compile()
+        assert str(compiled) == (
+            "DELETE FROM document_embeddings WHERE document_embeddings.file_id = :file_id_1"
+        )
+        assert compiled.params == {"file_id_1": "f-1"}
+        session.commit.assert_awaited_once()
 
     async def test_document_summary_model_is_one_chunk(
         self, mock_vector_index, sample_document_summary_model

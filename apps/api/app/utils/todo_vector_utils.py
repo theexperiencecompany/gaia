@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -196,6 +197,16 @@ async def semantic_search_todos(
     return todos
 
 
+def _positional_scores(
+    ranked: Sequence[TodoResponse], weight: float, top_k: int
+) -> list[tuple[str, float]]:
+    """Score the first top_k of a ranking by weight, falling linearly from the top to the bottom."""
+    return [
+        (todo.id, weight * (1.0 - (position / len(ranked))))
+        for position, todo in enumerate(ranked[:top_k])
+    ]
+
+
 async def hybrid_search_todos(
     query: str,
     user_id: str,
@@ -225,15 +236,12 @@ async def hybrid_search_todos(
     if filters.project_id:
         traditional_results = [t for t in traditional_results if t.project_id == filters.project_id]
 
-    combined_scores: dict[str, float] = {}
-    for i, todo in enumerate(semantic_results[:top_k]):
-        score = semantic_weight * (1.0 - (i / len(semantic_results)))
-        combined_scores[todo.id] = combined_scores.get(todo.id, 0) + score
-
-    traditional_weight = 1.0 - semantic_weight
-    for i, todo in enumerate(traditional_results[:top_k]):
-        score = traditional_weight * (1.0 - (i / len(traditional_results)))
-        combined_scores[todo.id] = combined_scores.get(todo.id, 0) + score
+    combined_scores: defaultdict[str, float] = defaultdict(float)
+    for todo_id, score in (
+        *_positional_scores(semantic_results, semantic_weight, top_k),
+        *_positional_scores(traditional_results, 1.0 - semantic_weight, top_k),
+    ):
+        combined_scores[todo_id] += score
 
     all_todos = {todo.id: todo for todo in semantic_results + traditional_results}
     sorted_todo_ids = sorted(combined_scores, key=lambda x: combined_scores[x], reverse=True)
