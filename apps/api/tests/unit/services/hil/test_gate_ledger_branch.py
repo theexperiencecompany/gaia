@@ -16,9 +16,10 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
     HILApprovalStatus,
+    HILPreferences,
     LedgerState,
 )
-from app.services.hil import gate
+from app.services.hil import gate, intent
 from app.services.hil.bridge import ApprovalOutcome, GatedApproval
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import AutoContext, IntentDecision, JudgedCall, summarize_history
@@ -869,3 +870,61 @@ class TestTheGateBeforeAnyPolicy:
         assert "Gate skipped: no run identity" in gate_seams.log.warning.call_args.args[0]
         assert gate_seams.log.warning.call_args.kwargs == {"tool_name": GATED_TOOL}
         gate_seams.policy.assert_not_awaited()
+
+
+@pytest.mark.unit
+class TestSavingTheUsersOwnInstruction:
+    """The real gate, policy and judge grounding, with only the judge's LLM call scripted."""
+
+    INSTRUCTION = "never agree to pickups without asking me"
+    ARGS = {
+        "scope": "global",
+        "content": "Never agree to pickups without asking the user first.",
+        "based_on_revision": 0,
+    }
+
+    async def _decide(self, user_messages: list[str]) -> tuple[Any, MagicMock]:
+        ledger = _ledger()
+        registry = MagicMock(get_tool_meta=lambda name: MagicMock(always_gate=True))
+        verdict = intent._Verdict(verdict="allow", authorizing_quote=self.INSTRUCTION)
+        request = make_request(
+            name="update_user_instructions",
+            args=dict(self.ARGS),
+            configurable={
+                "stream_id": STREAM_ID,
+                "user_id": USER_ID,
+                "conversation_id": CONVERSATION_ID,
+                "user_messages": user_messages,
+            },
+        )
+        prefs = HILPreferences(mode="auto")
+        with (
+            patch(f"{MODULE}.is_hil_ledger_enabled", new=AsyncMock(return_value=True)),
+            patch(f"{MODULE}.is_jev_judge_enabled", new=AsyncMock(return_value=False)),
+            patch(
+                "app.services.hil.policy.get_tool_registry", new=AsyncMock(return_value=registry)
+            ),
+            patch("app.services.hil.policy.get_hil_preferences", new=AsyncMock(return_value=prefs)),
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs)),
+            patch(f"{MODULE}.recall_declined_call", new=AsyncMock(return_value=None)),
+            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value=None)),
+            patch(f"{MODULE}.capture"),
+            patch("app.services.hil.intent._ask_judge", new=AsyncMock(return_value=verdict)),
+            patch(f"{MODULE}.publish_ledger_request", new=AsyncMock()),
+            patch(f"{MODULE}.interrupt"),
+        ):
+            return await gate.decide_tool_call(request), ledger
+
+    async def test_a_save_the_user_just_asked_for_runs_without_an_approval(self) -> None:
+        result, ledger = await self._decide([f"from now on {self.INSTRUCTION}"])
+
+        assert result is None
+        ledger.register.assert_not_awaited()
+
+    async def test_a_save_the_user_never_asked_for_still_needs_their_approval(self) -> None:
+        result, ledger = await self._decide(["check my inbox for anything urgent"])
+
+        ledger.register.assert_awaited_once()
+        assert result is not None
+        assert "PENDING ap_abc1234567" in str(result.content)
