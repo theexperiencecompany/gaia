@@ -242,6 +242,12 @@ def outcome_problem(state: State) -> str | None:
     return review_outcome(current_delegation(state), registered_is_write).problem
 
 
+def filed_report_problem(state: State) -> str | None:
+    """Return why the report this run filed is not backed by its calls; None when none was filed."""
+    review = review_outcome(current_delegation(state), registered_is_write)
+    return review.problem if review.report is not None else None
+
+
 def leaves_a_todo_asleep(state: State) -> bool:
     """Return whether the running delegation would leave a tracked todo with nothing to wake it."""
     return todo_left_asleep(current_delegation(state)) is not None

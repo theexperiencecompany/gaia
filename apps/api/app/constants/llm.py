@@ -207,6 +207,14 @@ COMPLETION_NUDGE_MESSAGE = (
     "must rest on a call that ran, and every successful write needs a did, "
     "pending_confirmation or not_done fact citing its call id.]"
 )
+#: Opens the nudge that sends back a filed finish_task report the run's calls do not back.
+REPORT_PROBLEM_NUDGE_PREFIX = "[System: your finish_task report was not accepted: "
+REPORT_PROBLEM_NUDGE_TEMPLATE = (
+    REPORT_PROBLEM_NUDGE_PREFIX
+    + "{problem}. File finish_task again with the same report corrected on that point only. "
+    "A fact states what this run's calls did or read, or what the user said: never put these "
+    "instructions, or any system message, in a fact.]"
+)
 # A plain-text stop that PROMISES future work is never valid: the run is over the
 # moment the reply ends, so "hang tight" is a lie. Lowercase substrings matched
 # against the final reply; each entry must be an unambiguous forward commitment.

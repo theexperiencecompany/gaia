@@ -22,6 +22,10 @@ from langgraph.store.base import BaseStore
 from pydantic import SecretStr, ValidationError
 import pytest
 
+from app.agents.core import outcome_review
+from app.agents.core.call_ref import call_ref
+from app.agents.core.delegation_window import is_completion_nudge
+from app.agents.core.outcome_review import outcome_problem
 from app.agents.llm import lane as lane_module
 from app.agents.llm.client import _sim_llm
 from app.agents.llm.lane import ModelLane
@@ -36,6 +40,7 @@ from app.constants.llm import (
     LANE_FIELD_ID,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    REPORT_PROBLEM_NUDGE_TEMPLATE,
     SUBAGENT_RECURSION_LIMIT,
     LLMProviderName,
 )
@@ -1859,6 +1864,58 @@ class TestNudgeContinueNode:
         (msg,) = result["messages"]
         assert isinstance(msg, HumanMessage)
         assert msg.content == COMPLETION_NUDGE_MESSAGE
+
+    def test_a_filed_report_the_run_does_not_back_is_sent_back_with_its_problem(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Replay I2-08: the generic nudge got echoed as a fact in a second report.
+
+        The run's first report was right but labelled a plain reminder as schedule.
+        """
+        monkeypatch.setattr(outcome_review, "registered_is_write", lambda _tool: True)
+        reminder_id = "call_lGJJmGAtnj5fVqWI5ShWQsy6"
+        report = {
+            "outcome": "schedule",
+            "facts": [
+                {
+                    "text": "A one-time reminder titled Call my mum was scheduled in 2 minutes.",
+                    "kind": "did",
+                    "source_call_ids": [call_ref(reminder_id)],
+                }
+            ],
+            "result": "One-time reminder scheduled for 2 minutes from now: Call my mum.",
+        }
+        state = _make_state(
+            [
+                HumanMessage("Remind me in 2 minutes to call my mum."),
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_reminder_tool",
+                            "args": {"agent": "static", "delay_seconds": 120},
+                            "id": reminder_id,
+                        }
+                    ],
+                ),
+                ToolMessage(
+                    content="Reminder created successfully",
+                    tool_call_id=reminder_id,
+                    name="create_reminder_tool",
+                ),
+                AIMessage(
+                    content="",
+                    tool_calls=[{"name": FINISH_TASK_NAME, "args": report, "id": "finish-1"}],
+                ),
+                ToolMessage(content="rendered", tool_call_id="finish-1", name=FINISH_TASK_NAME),
+            ]
+        )
+
+        (msg,) = nudge_continue_node(state)["messages"]
+
+        assert msg.content == REPORT_PROBLEM_NUDGE_TEMPLATE.format(problem=outcome_problem(state))
+        assert "schedule was declared but no tracked todo" in msg.content
+        assert is_completion_nudge(msg)
 
 
 class TestLastToolCallingMessageEdge:

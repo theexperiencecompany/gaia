@@ -39,7 +39,11 @@ from langgraph.types import RetryPolicy, Send
 from langgraph_bigtool.tools import get_default_retrieval_tool, get_store_arg
 from pydantic import TypeAdapter
 
-from app.agents.core.outcome_review import leaves_a_todo_asleep, outcome_problem
+from app.agents.core.outcome_review import (
+    filed_report_problem,
+    leaves_a_todo_asleep,
+    outcome_problem,
+)
 from app.agents.core.task_report import finish_task_content
 from app.agents.llm.client import (
     LLMInvokeOptions,
@@ -70,6 +74,7 @@ from app.constants.llm import (
     MAX_COMPLETION_NUDGES,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    REPORT_PROBLEM_NUDGE_TEMPLATE,
     STREAMING_FIELD_ID,
 )
 from app.constants.log_tags import LogTag
@@ -730,11 +735,12 @@ def nudge_continue_node(state: State) -> State:
     # The message IS the tally: completion_nudges_spent / playbook_nudges_spent
     # count these back out of the current delegation, so there is no counter
     # to keep in sync.
-    content = (
-        PLAYBOOK_DECISION_NUDGE_MESSAGE
-        if _owes_playbook_decision(state)
-        else COMPLETION_NUDGE_MESSAGE
-    )
+    if _owes_playbook_decision(state):
+        content = PLAYBOOK_DECISION_NUDGE_MESSAGE
+    elif (problem := filed_report_problem(state)) is not None:
+        content = REPORT_PROBLEM_NUDGE_TEMPLATE.format(problem=problem)
+    else:
+        content = COMPLETION_NUDGE_MESSAGE
     return State(messages=[HumanMessage(content=content)])
 
 

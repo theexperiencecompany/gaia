@@ -22,15 +22,16 @@ from app.constants.agents import (
     REQUEST_AGENT_TAGS,
     leading_agent_tag,
 )
-from app.constants.llm import COMPLETION_NUDGE_MESSAGE
+from app.constants.llm import COMPLETION_NUDGE_MESSAGE, REPORT_PROBLEM_NUDGE_PREFIX
 from app.override.langgraph_bigtool.utils import State
 from app.utils.multimodal import extract_text_content
 
 
 def is_completion_nudge(message: AnyMessage) -> bool:
-    return isinstance(message, HumanMessage) and (
-        extract_text_content(message.content) == COMPLETION_NUDGE_MESSAGE
-    )
+    if not isinstance(message, HumanMessage):
+        return False
+    text = extract_text_content(message.content)
+    return text == COMPLETION_NUDGE_MESSAGE or text.startswith(REPORT_PROBLEM_NUDGE_PREFIX)
 
 
 def is_playbook_nudge(message: AnyMessage) -> bool:
