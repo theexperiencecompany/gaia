@@ -107,20 +107,12 @@ def _now(*actions: BrowserAction) -> str:
 
 
 @pytest.mark.parametrize(
-    ("url", "shown"),
-    [
-        ("https://www.amazon.com/dp/B0", "Opening amazon.com"),
-        ("https://news.ycombinator.com/item?id=1", "Opening news.ycombinator.com"),
-        (None, "Opening the page"),
-        ("", "Opening the page"),
-        # A relative or schemeless URL carries no host to name.
-        ("/checkout", "Opening the page"),
-    ],
+    "url", ["http://localhost:8765/form", "https://www.amazon.com/dp/B0", None, "/checkout"]
 )
-def test_opening_a_page_names_its_host_or_falls_back_to_the_page(
-    url: str | None, shown: str
-) -> None:
-    assert _now(_act("navigate", url=url)) == shown
+def test_opening_a_page_never_repeats_its_host(url: str | None) -> None:
+    """Regression: a run on a page the user gave showed "Opened localhost" on Telegram."""
+    assert _now(_act("navigate", url=url)) == "Opening the page"
+    assert caption([_act("navigate", url=url)], Tense.PAST) == "Opened the page"
 
 
 def test_a_step_filling_several_fields_names_them_once_without_their_values() -> None:
@@ -161,7 +153,7 @@ def test_clicking_next_reads_as_moving_on(target: str) -> None:
 def test_a_step_of_several_kinds_reads_as_one_sentence_in_the_order_they_ran() -> None:
     shown = _now(_act("click", "Menu"), _act("navigate", url="https://x.test"))
 
-    assert shown == 'Clicking "Menu", opening x.test'
+    assert shown == 'Clicking "Menu", opening the page'
 
 
 def test_a_burst_reads_in_the_past_naming_fields_options_and_the_move_on() -> None:
