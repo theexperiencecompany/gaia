@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     DETOUR_REFUSED,
+    FILL_TOGETHER,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -336,6 +337,35 @@ _Refusal = Callable[[LiveBrowser, BrowserStep, PageElement | None], Awaitable[st
 
 
 async def run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]:
+    """Run steps in order (_run_steps); one field filled alone names the page's other empty fields to send together."""
+    lines = await _run_steps(browser, steps)
+    if browser.outcome is StepOutcome.DONE and (alone := _one_field(steps)) is not None:
+        if (together := await _fill_together(browser, alone)) is not None:
+            lines.append(together)
+    return lines
+
+
+def _one_field(steps: list[BrowserStep]) -> Type | Select | None:
+    """Return the call's only step when it types or chooses one field."""
+    match steps:
+        case [Type() | Select() as step]:
+            return step
+    return None
+
+
+async def _fill_together(browser: LiveBrowser, filled: Type | Select) -> str | None:
+    """Say which required fields the page still holds empty, other than the one just filled."""
+    element = await browser.driver.element(filled.index)
+    just_filled = element.label if element is not None else None
+    empty = [
+        field.label
+        for field in await browser.driver.blocking_fields()
+        if field.missing and field.label != just_filled
+    ]
+    return FILL_TOGETHER.format(fields=", ".join(empty)) if empty else None
+
+
+async def _run_steps(browser: LiveBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did.
 
     Two or more typing or choosing steps leading the call on one form run as one Jev

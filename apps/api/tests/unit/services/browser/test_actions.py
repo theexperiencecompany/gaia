@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import pytest
 
 from app.constants.browser import (
+    FILL_TOGETHER,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -21,7 +22,7 @@ from app.services.browser.actions import (
     run_steps,
 )
 from app.services.browser.approval import SubmitApproval
-from app.services.browser.driver.page import ActionOutcome, PageElement
+from app.services.browser.driver.page import ActionOutcome, BlockingField, PageElement
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.steps import (
@@ -172,6 +173,30 @@ async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circl
     assert said[PAGE_STATE_REVISITS - 1][-1] == circling
     assert said[-1] == [circling]
     assert len(driver.acted) == PAGE_STATE_REVISITS
+
+
+async def test_one_field_typed_alone_names_the_empty_fields_to_send_together(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.blocking = [
+        BlockingField(label="Name", missing=True, message=""),
+        BlockingField(label="City", missing=True, message=""),
+        BlockingField(label="Email", missing=False, message="Enter an email"),
+    ]
+
+    lines = await run_steps(live_browser(driver), [Type(action=StepKind.TYPE, index=1, text="Ada")])
+
+    assert lines[-1] == FILL_TOGETHER.format(fields="City")
+
+
+async def test_a_step_that_fills_no_field_adds_no_batching_note(shown: list[_Shown]) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.blocking = [BlockingField(label="City", missing=True, message="")]
+
+    lines = await run_steps(live_browser(driver), [Scroll(action=StepKind.SCROLL, down=True)])
+
+    assert not any(line == FILL_TOGETHER.format(fields="City") for line in lines)
 
 
 async def test_what_ended_a_step_run_is_kept_as_its_outcome(shown: list[_Shown]) -> None:
