@@ -35,7 +35,8 @@ HOSTED_EMBEDDING_MODEL = EmbeddingModel(
     name="text-embedding-3-small",
     dims=1536,
     duplicate_similarity=0.92,
-    reconcile_similarity=0.60,
+    # 0.55 keeps 98.3% of facts the local 0.70 reconciled (0.60 kept 94.7%); 5.4k prod facts
+    reconcile_similarity=0.55,
     confident_cosine=0.38,
 )
 
