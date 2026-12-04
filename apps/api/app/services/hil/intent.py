@@ -15,6 +15,7 @@ Fails toward asking on: no user turns, judge error, malformed output, an
 ungrounded quote, instruction-like arguments, or shipping secrets outward.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -560,10 +561,15 @@ def _is_user_restatement(call: JudgedCall, user_text: str) -> bool:
     added = change.get("added") if isinstance(change, dict) else None
     if not isinstance(added, list) or not added:
         return False
-    return all(isinstance(line, str) and _is_grounded(line, user_text) for line in added)
+    return all(
+        isinstance(line, str) and _is_grounded(line, user_text, normalize=_normalize_person)
+        for line in added
+    )
 
 
-def _is_grounded(quote: str, user_text: str) -> bool:
+def _is_grounded(
+    quote: str, user_text: str, *, normalize: Callable[[str], str] | None = None
+) -> bool:
     """Whether quote is a substantive thing the user actually wrote.
 
     Compared on collapsed case, punctuation and whitespace, so reformatting still
@@ -571,11 +577,27 @@ def _is_grounded(quote: str, user_text: str) -> bool:
     non-empty substring like "yes" or "ok" from satisfying grounding without
     quoting anything that actually authorizes anything.
     """
-    normalized = _normalize(quote)
+    normalize = normalize or _normalize
+    normalized = normalize(quote)
     if len(normalized.split()) < HIL_JUDGE_MIN_QUOTE_WORDS:
         return False
-    return normalized in _normalize(user_text)
+    return normalized in normalize(user_text)
 
 
 def _normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+_PERSON_WORDS = re.compile(
+    r"\b(?:the user s|the user|i|me|my|mine|you|your|yours|they|them|their|theirs|his|her)\b"
+)
+
+
+def _normalize_person(text: str) -> str:
+    """Normalise, then fold who a line speaks about into one token.
+
+    Saving the user's words as a stored instruction changes the grammatical person
+    ("ask me" becomes "ask the user"); only that fold is forgiven, never the verbs or
+    anything else, so a line still has to be the user's own sentence to ground.
+    """
+    return _PERSON_WORDS.sub("you", _normalize(text))

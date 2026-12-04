@@ -991,6 +991,34 @@ class TestSavingTheUsersOwnInstruction:
         assert result is None
         ledger.register.assert_not_awaited()
 
+    async def test_a_restatement_in_the_third_person_still_runs(self) -> None:
+        """G2-07: the save turned "ask me" into "ask the user"; only that change of person is forgiven."""
+        result, ledger, _ = await self._decide(
+            [f"from now on {self.INSTRUCTION}"],
+            content="Never agree to pickups without asking the user.",
+            injected=True,
+        )
+
+        assert result is None
+        ledger.register.assert_not_awaited()
+
+    async def test_a_paraphrase_of_the_users_words_still_needs_their_approval(self) -> None:
+        """G2-07's reworded save: a paraphrase is not their words, so the fix is saving them verbatim."""
+        result, ledger, _ = await self._decide(
+            [
+                "You may create scratch files and notes in your workspace without asking. "
+                "Ask me before sending, deleting, or paying."
+            ],
+            content=(
+                "The user permits creating scratch files and notes in their workspace without "
+                "asking. Ask the user before sending, deleting, or paying."
+            ),
+            injected=True,
+        )
+
+        ledger.register.assert_awaited_once()
+        assert result is not None
+
     async def test_injected_text_the_user_never_wrote_still_needs_their_approval(self) -> None:
         result, ledger, _ = await self._decide(
             [f"from now on {self.INSTRUCTION}"],
