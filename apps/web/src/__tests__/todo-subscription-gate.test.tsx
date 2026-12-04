@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AuthoredGateView, SystemGateView } from "@shared/api/generated";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const editSubscriptionGate = vi.fn();
@@ -8,6 +8,14 @@ const updateTodoOptimistic = vi.fn();
 
 vi.mock("@/features/todo/api/todoApi", () => ({
   editSubscriptionGate: (...args: unknown[]) => editSubscriptionGate(...args),
+}));
+
+vi.mock("@/features/workflows/api/workflowApi", () => ({
+  workflowApi: {
+    getTriggerSchemas: async () => [
+      { slug: "gmail_new_message", name: "New Gmail Message" },
+    ],
+  },
 }));
 
 vi.mock("@/stores/todoStore", () => ({
@@ -20,6 +28,7 @@ vi.mock("@/stores/todoStore", () => ({
 
 import { SubscriptionGateLine } from "@/features/todo/components/SubscriptionGateLine";
 import { makeTodo } from "./fixtures/todo";
+import { renderWithQueryClient } from "./helpers/queryClient";
 
 const openDetail = () =>
   fireEvent.click(screen.getByRole("button", { name: /only when/i }));
@@ -50,6 +59,19 @@ const DESK: SystemGateView = {
 };
 
 describe("a tracked todo's runs-only-when line", () => {
+  it("names the trigger it watches under the rule", async () => {
+    renderWithQueryClient(
+      <SubscriptionGateLine
+        todoId="todo-1"
+        subscriptionId="watch-1"
+        triggerName="gmail_new_message"
+        gate={AUTHORED}
+      />,
+    );
+
+    expect(await screen.findByText("New Gmail Message")).toBeTruthy();
+  });
+
   const saved = makeTodo("todo-1");
 
   beforeEach(() => {
@@ -58,7 +80,7 @@ describe("a tracked todo's runs-only-when line", () => {
   });
 
   it("saves a rewritten rule when the user saves it", async () => {
-    render(
+    renderWithQueryClient(
       <SubscriptionGateLine
         todoId="todo-1"
         subscriptionId="watch-1"
@@ -84,7 +106,7 @@ describe("a tracked todo's runs-only-when line", () => {
   });
 
   it("sends nothing when the rule is left as it was", () => {
-    render(
+    renderWithQueryClient(
       <SubscriptionGateLine
         todoId="todo-1"
         subscriptionId="watch-1"
@@ -101,7 +123,7 @@ describe("a tracked todo's runs-only-when line", () => {
   });
 
   it("turns the gate off with enabled false alone, keeping its text", () => {
-    render(
+    renderWithQueryClient(
       <SubscriptionGateLine
         todoId="todo-1"
         subscriptionId="watch-1"
@@ -119,7 +141,7 @@ describe("a tracked todo's runs-only-when line", () => {
   });
 
   it("shows the desk's preset read only, and still lets it be turned off", () => {
-    render(
+    renderWithQueryClient(
       <SubscriptionGateLine
         todoId="todo-1"
         subscriptionId="watch-1"

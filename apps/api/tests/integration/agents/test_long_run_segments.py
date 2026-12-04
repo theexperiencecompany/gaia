@@ -6,21 +6,35 @@ ScriptedWorker), the tools, and the context, store, checkpointer and workspace s
 Not exercised: a real model's choices, a real Postgres checkpointer.
 """
 
+from itertools import pairwise
 from typing import Any
 
 from langchain_core.tools import tool
 import pytest
 
 from app.agents.core.subagents import spawn_agent
+from app.agents.middleware.factory import ContextOptions
 from app.constants.llm import LOOP_GUARD_STOP_REPEAT
 from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
 
 #: Distinct side effects the long run makes: about 120 supersteps against the spawn's 30.
 EFFECTS = 60
-#: A worker call's context bound: the 64k fold trigger plus one tool output.
-MAX_REQUEST_TOKENS = 94_000
 #: Bytes each effect returns, so the run's history passes the fold trigger several times over.
 EFFECT_OUTPUT_CHARS = 6_000
+EFFECT_TOKENS = EFFECT_OUTPUT_CHARS // 4
+#: Prod's fixed prefix (prompt slots, tool schemas, brief), which no fold can remove.
+PREFIX_TOKENS = 47_000
+#: The spawn's own system prompt and task, on top of the padded prefix.
+SPAWN_PROMPT_TOKENS = 2_000
+#: The worker stack's own fold bounds, read through its options so any version of them is tested.
+(_, FOLD_TRIGGER_TOKENS), (_, FOLD_KEEP_TOKENS) = (
+    ContextOptions().summarization_trigger,
+    ContextOptions().summarization_keep,
+)
+#: A worker call's context bound: the fixed prefix, the history trigger and one tool output.
+MAX_REQUEST_TOKENS = PREFIX_TOKENS + SPAWN_PROMPT_TOKENS + FOLD_TRIGGER_TOKENS + EFFECT_TOKENS
+#: Each fold frees at least the trigger less the kept tail, so the run folds at most this often.
+MAX_FOLDS = EFFECTS * EFFECT_TOKENS // (FOLD_TRIGGER_TOKENS - FOLD_KEEP_TOKENS) + 1
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +64,9 @@ class LoopingWorker(ScriptedWorker):
         return "I kept looking up the same thing and found nothing new."
 
 
+@pytest.mark.regression
 async def test_run_needing_four_times_the_cap_completes() -> None:
+    """Regression: a 47K prefix counted toward the fold trigger refolded on every call (trace 55fde632)."""
     effects: list[int] = []
 
     @tool
@@ -60,12 +76,17 @@ async def test_run_needing_four_times_the_cap_completes() -> None:
         return f"record {index} saved\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
 
     llm = EffectWorker()
-    run = await run_spawn(llm, [record_effect], "Save records 0 to 59, one per call.")
+    run = await run_spawn(
+        llm, [record_effect], "Save records 0 to 59, one per call.", context_tokens=PREFIX_TOKENS
+    )
 
     assert run.result == f"recorded {EFFECTS} effects"
     assert effects == list(range(EFFECTS))
     assert not llm.log.saw_wrap_up
-    assert llm.log.folds > 0, "the run never folded, so its context bound was not exercised"
+    folds = llm.log.fold_points
+    assert folds, "the run never folded, so its context bound was not exercised"
+    assert len(folds) <= MAX_FOLDS, folds
+    assert all(later - earlier > 1 for earlier, later in pairwise(folds)), folds
     assert max(llm.log.request_tokens) <= MAX_REQUEST_TOKENS
 
 

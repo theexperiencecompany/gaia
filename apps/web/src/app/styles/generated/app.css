@@ -1168,6 +1168,7 @@
 @source "../../../features/todo/components/fields/RecurrenceFieldChip.tsx";
 @source "../../../features/todo/components/fields/ScheduledFieldChip.tsx";
 @source "../../../features/todo/components/shared/SubtaskManager.tsx";
+@source "../../../features/todo/components/shared/TodoCheckbox.tsx";
 @source "../../../features/todo/components/shared/TodoFieldsRow.tsx";
 @source "../../../features/workflows/components/shared/CatalogWorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/UnifiedWorkflowCard.tsx";
