@@ -8,6 +8,7 @@ proves a run survives an API restart or that Browser-Use behaves as scripted.
 """
 
 import asyncio
+from datetime import UTC, datetime
 import json
 from typing import Any
 from unittest.mock import AsyncMock
@@ -16,12 +17,15 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.background.executor_channel import decide_drain
+from app.agents.tools import browser_tool
 from app.agents.tools.browser_chat_tools import browser_step_done, stop_browser_task
+from app.config.settings import settings
 from app.constants.agents import AgentTag
 from app.constants.browser import (
     BROWSER_ENGINE_FALLBACK_WITHOUT_STATE_NOTE,
     BROWSER_RUN_SESSION_LOST_SUMMARY,
     BROWSER_TAKEOVER_DONE_NOTE,
+    BrowserRunFailure,
     BrowserSessionStatus,
     EngineSwitchReason,
     HandoffStatus,
@@ -415,6 +419,71 @@ async def test_a_done_that_left_the_user_signed_out_is_asked_again_and_saves_not
     assert [card["status"] for card in handoffs] == ["pending", "completed", "pending", "cancelled"]
     assert world.browser.next_step == 2
     assert saves == []
+
+
+SHOPIFY_SIGN_IN = ScriptedStep(
+    actions=[],
+    url="https://accounts.shopify.com/lookup",
+    takeover=("Sign in to your Shopify admin.", "sign_in"),
+)
+
+
+async def _todo_run(world: JobWorld, todo_chat: str, order: str) -> Any:
+    """Run one scheduled todo's executor in its own chat; its browser task names the shop's admin, with no start page."""
+    task = f"Review order {order} in the admin at admin.shopify.com/store/indiquehair"
+    start = call("browser_task", {"task": task}, "b1")
+    async with executor_graph([RETRIEVE, start, "Done."]) as graph:
+        run = await run_graph(
+            graph,
+            f"check order {order}",
+            thread_id=todo_chat,
+            user_id=USER,
+            **{**_configurable(execution_mode="background"), "conversation_id": todo_chat},
+        )
+        await world.settle()
+    return run
+
+
+def _asks(world: JobWorld) -> int:
+    """Count the times the user was asked to take over: each handoff shown pending, on any stream."""
+    streams = [None, STREAM, *world.other_streams]
+    return len(
+        {
+            card["handoff_id"]
+            for stream in streams
+            for card in world.cards(stream)
+            if card["kind"] == "handoff" and card["status"] == "pending"
+        }
+    )
+
+
+@pytest.mark.regression
+async def test_two_todos_naming_a_domain_waiting_on_the_user_ask_once_and_both_run_after_a_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: todos with no start page kept starting the same Shopify run after each unanswered sign-in; the user is now asked once per domain."""
+    monkeypatch.setattr(settings, "BROWSER_USE_HANDOFF_TIMEOUT_SECONDS", 1)
+
+    async with browser_job_world(STREAM, steps=[SHOPIFY_SIGN_IN, BOOK_SIGNED_IN]) as world:
+        await _todo_run(world, "todo-chat-143623", "143623")
+        held_back = await _todo_run(world, "todo-chat-144339", "144339")
+        asks_while_blocked = _asks(world)
+        runs_while_blocked = len(world.enqueued)
+
+        world.login_saved_at = datetime.now(UTC)
+        await _todo_run(world, "todo-chat-143623", "143623")
+        await _todo_run(world, "todo-chat-144339", "144339")
+
+    [blocked, *_] = world.history
+    assert blocked.failure is BrowserRunFailure.HANDOFF_TIMEOUT
+    assert blocked.handoff_domain == "shopify.com"
+    assert world.enqueued[0].start_url is None
+    assert asks_while_blocked == 1
+    assert runs_while_blocked == 1
+    assert held_back.result_for("browser_task") == browser_tool._BLOCKED_RERUN.format(
+        site="shopify.com"
+    )
+    assert len(world.enqueued) == 3
 
 
 # ---------------------------------------------------------------------------

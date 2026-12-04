@@ -632,10 +632,17 @@ def extract_finish_reason(message: AIMessage) -> str | None:
 
     finish_reason is present on the streaming path; on non-streaming it
     stays in generation_info (never reaches an AIMessage), so this falls
-    back to the upstream-specific native_finish_reason instead.
+    back to the upstream-specific native_finish_reason instead. The Responses
+    API has neither: an incomplete reply names its reason, any other its status.
     """
     resp_meta = message.response_metadata or {}
-    reason = resp_meta.get("finish_reason") or resp_meta.get("native_finish_reason")
+    incomplete = resp_meta.get("incomplete_details")
+    reason = (
+        resp_meta.get("finish_reason")
+        or resp_meta.get("native_finish_reason")
+        or (incomplete.get("reason") if isinstance(incomplete, Mapping) else None)
+        or resp_meta.get("status")
+    )
     return str(reason) or None if reason else None
 
 

@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     blob,
     blog,
     bot,
+    bot_cards,
     bot_conversations,
     bot_delivery_failures,
     bot_links,
@@ -135,5 +136,6 @@ router.include_router(bot.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_links.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_delivery_failures.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_conversations.router, prefix="/bot", tags=["Bot"])
+router.include_router(bot_cards.router, prefix="/bot", tags=["Bot"])
 router.include_router(platform_auth.router, prefix="/platform-auth", tags=["Platform Auth"])
 router.include_router(platform_links.router, prefix="/platform-links", tags=["Platform Links"])

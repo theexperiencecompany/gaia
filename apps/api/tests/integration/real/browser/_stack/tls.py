@@ -33,8 +33,8 @@ def _name(common_name: str) -> x509.Name:
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
 
 
-def issue(directory: Path) -> FixtureTls:
-    """Write a CA and a certificate for localhost and 127.0.0.1 it signs; the chain file carries both."""
+def issue(directory: Path, *, extra_names: tuple[str, ...] = ()) -> FixtureTls:
+    """Write a CA and a certificate for localhost, 127.0.0.1 and extra_names it signs; the chain file carries both."""
     now = datetime.now(UTC)
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca = (
@@ -73,7 +73,11 @@ def issue(directory: Path) -> FixtureTls:
         .not_valid_after(now + _VALID_FOR)
         .add_extension(
             x509.SubjectAlternativeName(
-                [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+                [
+                    x509.DNSName("localhost"),
+                    x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                    *(x509.DNSName(name) for name in extra_names),
+                ]
             ),
             critical=False,
         )
