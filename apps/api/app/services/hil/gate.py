@@ -32,6 +32,7 @@ from app.constants.hil import (
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
+    RULE_SETTING_TOOLS,
     HILToolMessageStatus,
     PermissionScope,
 )
@@ -88,8 +89,10 @@ from app.services.hil.prompts import (
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     READ_ONLY_REFUSAL_TEMPLATE,
+    RULE_NOT_ASKED_REFUSAL,
 )
 from app.services.hil.read_only import is_read_only
+from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
@@ -182,6 +185,13 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+
+    if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
+        log.info(
+            f"{LogTag.HIL} Run refused a standing rule the user never asked for",
+            tool_name=call.name,
+        )
+        return _tool_message(call, RULE_NOT_ASKED_REFUSAL, "denied")
 
     try:
         policy = await resolve_policy(request, context.user_id, call.name)
@@ -360,6 +370,33 @@ async def _decide_ledger(
             error_type=type(e).__name__,
         )
         return _gate_error_message(call)
+
+
+async def _user_asked_for_a_rule(
+    request: ToolCallRequest, context: GateContext, call: GatedCall
+) -> bool:
+    """Whether the user's message that started this run asks for this standing rule.
+
+    A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
+    user's own turns count, with no standing permission or history: nothing grants a rule but them.
+    """
+    if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
+        return False
+    decision = await judge_intent(
+        AutoContext(user_id=context.user_id),
+        user_messages=context.user_messages,
+        call=JudgedCall(
+            tool_name=call.name,
+            description=tool_description(tool_of(request)),
+            args=call.args,
+            summary=describe_call(
+                call.name, call.args, None, call.account, clock=_user_clock(request)
+            ).headline,
+        ),
+        prior_calls=[],
+        judge=JevIntentJudge(),
+    )
+    return decision.outcome == "accept"
 
 
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:

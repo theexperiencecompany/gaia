@@ -396,6 +396,8 @@ SUBMIT_TERMS_ARGUMENT = "terms"
 #: The host context and the page state (URL, digest of field values) the user was asked on.
 SUBMIT_SESSION_ARGUMENT = "session"
 SUBMIT_FORM_ARGUMENT = "form"
+#: The plain sentence the user reads on a browser_submit approval; wording, never what the click binds to.
+SUBMIT_REASON_ARGUMENT = "why"
 #: The final steps no "always allow" waives: browser_submit asks before each one (hil/policy.py).
 ALWAYS_ASKED_KINDS: frozenset[IrreversibleKind] = frozenset(
     {IrreversibleKind.PAY, IrreversibleKind.DELETE}

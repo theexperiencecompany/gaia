@@ -21,6 +21,7 @@ from app.constants.briefing import BRIEFS_PAUSED_FOR_PLAN_NOTE, BriefChannel, Da
 from app.constants.hil import (
     GRANT_STANDING_PERMISSION_TOOL,
     REVOKE_STANDING_PERMISSION_TOOL,
+    SET_APPROVAL_RULE_TOOL,
     STANDING_PERMISSION_MAX_CHARS,
     STANDING_PERMISSION_SAVED,
     ApprovalRule,
@@ -311,7 +312,7 @@ manage_linked_account = define_mutation_tool(
 
 
 set_approval_rule = define_mutation_tool(
-    name="set_approval_rule",
+    name=SET_APPROVAL_RULE_TOOL,
     area="approvals",
     description=(
         "Change when GAIA asks the user before acting: for a whole integration ('never ask "
