@@ -126,13 +126,14 @@ async def _target(browser: LiveBrowser, step: BrowserStep) -> PageElement | None
 
 @dataclass(frozen=True)
 class _Performed:
-    """What one step did: the line the executor reads, whether it failed, whether it left the page.
+    """What one step did: the line the executor reads, why it failed, whether it left the page.
 
     A failed step ends its sequence, so whether it left the page is never read.
     """
 
     line: str
-    failed: bool = False
+    #: The driver's error, masked and cut; None when the step ran.
+    error: str | None = None
     moved: bool = False
     #: The step as its card shows it; None once it failed, which shows no card.
     action: BrowserAction | None = None
@@ -149,7 +150,7 @@ async def _run(browser: LiveBrowser, step: BrowserStep, element: PageElement | N
     _note_password(browser, step, element)
     if outcome.error:
         failure = browser.secrets.mask(_shorten(outcome.error))
-        return _Performed(f"{described}: failed: {failure}", failed=True)
+        return _Performed(f"{described}: failed: {failure}", error=failure)
     moved = (await driver.url(), driver.focused_tab()) != before
     _note_guess(browser, step, label)
     detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
@@ -268,6 +269,8 @@ def _already_circling(browser: LiveBrowser) -> str | None:
 def _circles_said(browser: LiveBrowser, count: int) -> str | None:
     if count < PAGE_STATE_REVISITS:
         return None
+    # The run stop ends the run before its next model call (run_stop.py).
+    browser.this_run().went_in_circles = True
     said = GOING_IN_CIRCLES.format(page=browser.record.task, count=count)
     return _ended(browser, StepOutcome.CIRCLING, said)
 
@@ -276,11 +279,8 @@ async def _users_own(
     browser: LiveBrowser, step: BrowserStep, element: PageElement | None
 ) -> str | None:
     """Return why the step is the user's alone (user_only.py), said for the executor; None when it may run."""
-    reached = (
-        await browser.driver.focused_element()
-        if isinstance(step, Press) and element is None
-        else element
-    )
+    # A key press acts on no numbered element: it reaches whatever has focus.
+    reached = await browser.driver.focused_element() if isinstance(step, Press) else element
     if reached is None:
         return None
     why = user_only_step(
@@ -459,7 +459,7 @@ async def _run_sequence(
         before = await browser.driver.page_state()
         performed = await _perform(browser, step, element)
         lines.append(f"{position}. {performed.line}")
-        if performed.failed:
+        if performed.error is not None:
             browser.outcome = StepOutcome.FAILED
             break
         remaining = len(steps) - (position - first + 1)
@@ -483,8 +483,7 @@ def _detour(browser: LiveBrowser, url: str) -> str | None:
 async def _load(browser: LiveBrowser, opening: Navigate) -> tuple[_Performed, str | None]:
     """Load the URL, showing no card; return what it did and why the page was not reached (None when it was)."""
     performed = await _run(browser, opening, None)
-    error = performed.line.partition(": failed: ")[2] if performed.failed else None
-    return performed, unreachable(await browser.driver.load(), error)
+    return performed, unreachable(await browser.driver.load(), performed.error)
 
 
 async def open_page(browser: LiveBrowser, opening: Navigate) -> list[str]:

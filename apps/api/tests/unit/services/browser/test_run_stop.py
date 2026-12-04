@@ -6,7 +6,7 @@ import fakeredis.aioredis
 import pytest
 
 from app.config.settings import settings
-from app.constants.browser import BrowserEnd
+from app.constants.browser import GOING_IN_CIRCLES_ENDED, PAGE_STATE_REVISITS, BrowserEnd
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser import run_stop
 from app.services.browser.ending import Ending
@@ -118,3 +118,20 @@ def test_the_out_of_time_status_says_nothing_was_done_when_no_step_was_captioned
     browser.run = BrowserRun(stream_id=_RUN, started_at=0.0)
 
     assert "Done: nothing yet." in run_stop._out_of_time_status(browser, 60.0)
+
+
+async def test_a_run_that_went_in_circles_ends_saying_where_it_stands(
+    ended: list[Ending],
+) -> None:
+    """Regression: a run going in circles had every later step refused and timed out saying nothing."""
+    await _saved(BrowserRun(stream_id=_RUN, went_in_circles=True))
+
+    said = await run_stop.stop_run("c1", _RUN)
+
+    expected = GOING_IN_CIRCLES_ENDED.format(
+        page="Buy the cart",
+        count=PAGE_STATE_REVISITS,
+        done='Opened shop.test; Typed "Ada" into Name',
+    )
+    assert said == expected
+    assert ended == [Ending(BrowserEnd.GOING_IN_CIRCLES, expected)]

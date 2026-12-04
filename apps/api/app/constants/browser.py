@@ -644,8 +644,13 @@ FILL_TOGETHER = (
 PAGE_STATE_REVISITS = 3
 GOING_IN_CIRCLES = (
     "I'm going in circles on {page}: the browser came back to the same page with the same "
-    "values {count} times, so nothing more runs on it in this run. End the run and tell the "
-    "user plainly where it is stuck."
+    "values {count} times, so nothing more runs on it in this run; the run ends here and the "
+    "user is told where it stands."
+)
+#: What a run that went in circles answers the user: where it is stuck and what it did.
+GOING_IN_CIRCLES_ENDED = (
+    "I'm going in circles on {page}: the browser came back to the same page with the same "
+    "values {count} times, so I stopped there. Done: {done}."
 )
 #: What a security warning is called when its page shows no error code.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
@@ -686,6 +691,8 @@ class BrowserEnd(StrEnum):
     UNREACHABLE = "unreachable"
     #: The run drove it for BROWSER_RUN_CAP_SECONDS; it ended saying what was and was not done.
     OUT_OF_TIME = "out_of_time"
+    #: The run came back to one page state too often; it ended saying where it stands.
+    GOING_IN_CIRCLES = "going_in_circles"
 
 
 class BrowserOutcome(StrEnum):
@@ -709,6 +716,7 @@ BROWSER_END_OUTCOME: dict[BrowserEnd, BrowserOutcome] = {
     BrowserEnd.CAPPED: BrowserOutcome.CANCELLED,
     BrowserEnd.UNREACHABLE: BrowserOutcome.FAILED,
     BrowserEnd.OUT_OF_TIME: BrowserOutcome.CANCELLED,
+    BrowserEnd.GOING_IN_CIRCLES: BrowserOutcome.FAILED,
 }
 #: The result card's status for each outcome. Shipped clients know only these statuses,
 #: so a paused browser's card reads stopped and its summary says it reopens.

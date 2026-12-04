@@ -82,6 +82,8 @@ class BrowserRun(BaseModel):
     visits: dict[str, int] = Field(default_factory=dict)
     #: What the run answers once the user's own site could not be reached; it opens nothing else.
     unreachable: str | None = None
+    #: Whether the run came back to one page state too often; it drives the browser no more.
+    went_in_circles: bool = False
     #: The run's newest browser tool calls, oldest first, for its wide event.
     tool_calls: list[BrowserToolCall] = Field(default_factory=list)
 

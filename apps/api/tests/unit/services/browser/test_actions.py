@@ -27,7 +27,7 @@ from app.services.browser.actions import (
     run_steps,
 )
 from app.services.browser.approval import SubmitApproval
-from app.services.browser.driver.page import ActionOutcome, BlockingField, PageElement
+from app.services.browser.driver.page import ActionOutcome, BlockingField, PageElement, PageLoad
 from app.services.browser.jev.loop import BurstResult
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
@@ -819,3 +819,138 @@ async def test_each_way_a_call_ends_is_said_and_kept_as_its_outcome(
 
     assert said in lines[-1]
     assert browser.outcome is outcome
+
+
+async def test_a_run_going_in_circles_is_marked_to_stop() -> None:
+    driver = FakeDriver({3: element("Next", tag="button", input_type="submit")})
+    browser = live_browser(driver)
+    browser.snapshotted = True
+    approval = SubmitApproval(index=3, label="Next", site="shop.test")
+
+    for _ in range(PAGE_STATE_REVISITS - 1):
+        await click_approved(browser, approval)
+    assert not browser.this_run().went_in_circles
+    await click_approved(browser, approval)
+
+    assert browser.this_run().went_in_circles
+
+
+async def test_coming_back_to_a_page_with_changed_values_is_progress_not_a_circle(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NEXT}, url="https://shop.test/apply/3")
+    browser = live_browser(driver)
+    for values in ("city=", "city=", "city=Pune", "city=Pune"):
+        driver.form_state = values
+        await run_steps(browser, [Click(action=StepKind.CLICK, index=1)])
+
+    assert not browser.this_run().went_in_circles
+
+
+async def test_a_key_that_commits_nothing_is_never_held_by_the_page(shown: list[_Shown]) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.blocking = [BlockingField(label="City", missing=True, message="")]
+
+    tab = await run_steps(live_browser(driver), [Press(action=StepKind.PRESS, keys="Tab")])
+
+    assert not any("did not move" in line for line in tab)
+
+
+async def test_two_different_steps_that_change_nothing_are_not_one_circle(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NAME, 2: element("City")})
+    browser = live_browser(driver)
+    first = Type(action=StepKind.TYPE, index=1, text="Ada")
+    second = Type(action=StepKind.TYPE, index=2, text="Pune")
+
+    for step in (first, second, first, second):
+        await run_steps(browser, [step])
+
+    assert not browser.this_run().went_in_circles
+
+
+async def test_a_step_on_an_element_is_judged_by_that_element_not_by_what_has_focus(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.focused_on = _ROBOT
+
+    lines = await run_steps(live_browser(driver), [Type(action=StepKind.TYPE, index=1, text="Ada")])
+
+    assert [name for name, _, _ in driver.acted] == ["input"]
+    assert not any("robot" in line for line in lines)
+
+
+async def test_a_burst_shows_one_card_naming_each_field_and_what_went_in(
+    shown: list[_Shown], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    driver = FakeDriver({1: _NAME, 2: element("City")})
+
+    async def fill_fields(browser: LiveBrowser, fields: object) -> BurstResult:
+        return BurstResult(
+            goal="",
+            done_when="",
+            stop=JevStop.DONE,
+            detail="",
+            steps=[],
+            url="",
+            title="",
+            hidden_frames=[],
+        )
+
+    monkeypatch.setattr(actions, "fill_fields", fill_fields)
+
+    await run_steps(
+        live_browser(driver),
+        [
+            Type(action=StepKind.TYPE, index=1, text="Ada"),
+            Type(action=StepKind.TYPE, index=2, text="Pune"),
+        ],
+    )
+
+    assert [(a.target, a.inputs) for a in shown[-1].actions] == [
+        ("Name", {"index": 1, "text": "Ada"}),
+        ("City", {"index": 2, "text": "Pune"}),
+    ]
+
+
+async def test_opening_the_page_the_browser_is_on_ignores_a_trailing_slash(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver(url="https://shop.test/apply/")
+
+    lines = await open_page(
+        live_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/apply")
+    )
+
+    assert lines == [f"1. {ALREADY_ON_PAGE.format(url='https://shop.test/apply')}"]
+    assert driver.acted == []
+
+
+async def test_once_the_users_site_is_unreachable_it_may_still_be_opened_again(
+    shown: list[_Shown],
+) -> None:
+    owner = browser_owner(said_by_user=("Check my cart on shop.test",))
+    driver = FakeDriver(url="about:blank")
+    browser = live_browser(driver, owner=owner)
+    browser.this_run().unreachable = "I couldn't reach shop.test: ERR_CONNECTION_REFUSED"
+
+    await open_page(browser, Navigate(action=StepKind.NAVIGATE, url=_USERS_SITE))
+
+    assert [name for name, _, _ in driver.acted] == ["navigate"]
+
+
+async def test_a_users_site_that_fails_onto_the_browsers_error_page_is_told_with_its_error(
+    shown: list[_Shown],
+) -> None:
+    owner = browser_owner(said_by_user=("Check my cart on shop.test",))
+    driver = FakeDriver(url="about:blank")
+    driver.outcomes["navigate"] = ActionOutcome(error="net: failed: refused", content=None)
+    driver.loaded = PageLoad(url="chrome-error://chromewebdata/", error_code="", status=0)
+
+    lines = await open_page(
+        live_browser(driver, owner=owner), Navigate(action=StepKind.NAVIGATE, url=_USERS_SITE)
+    )
+
+    assert lines[-1] == "I couldn't reach shop.test: net: failed: refused"
