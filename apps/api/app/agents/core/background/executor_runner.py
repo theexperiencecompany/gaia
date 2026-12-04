@@ -458,15 +458,18 @@ async def _settle_executor_run(
         # Started first, so the log shows this work taken over and only the carry run reports.
         await _carry_pending_into_new_run(run, ctx)
     # Before the log: a browser the run's end releases shows its result card in the work's reply.
-    await after_run(
-        run.conversation_id,
-        run.user.user_id,
-        run.task_id,
-        WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
-        waits_on_user=outcome is not None
-        and (outcome.review.declared is OutcomeState.ASK or bool(outcome.approval_cards)),
-    )
-    await _log_work_finished(run, outcome, cut=cut)
+    # A release that fails still lets the work be logged finished; its error propagates after.
+    try:
+        await after_run(
+            run.conversation_id,
+            run.user.user_id,
+            run.task_id,
+            WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
+            waits_on_user=outcome is not None
+            and (outcome.review.declared is OutcomeState.ASK or bool(outcome.approval_cards)),
+        )
+    finally:
+        await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (
         "error" if result_type == "error" else ("cancelled" if was_cancelled else "success")

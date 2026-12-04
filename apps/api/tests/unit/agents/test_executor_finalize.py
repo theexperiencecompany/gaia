@@ -202,6 +202,17 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         assert order == ["browser", "logged"]
         settled.assert_awaited_once_with("conv-1", ANY, ANY, WorkOutcome.DONE, waits_on_user=waits)
 
+    async def test_a_browser_release_that_fails_still_logs_the_work_finished_and_raises(
+        self, boundaries: _Boundaries
+    ) -> None:
+        """B6: an after_run error skipped _log_work_finished, so the work showed as running forever."""
+        failed = AsyncMock(side_effect=RuntimeError("host down"))
+        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        with patch.object(er, "after_run", failed), pytest.raises(RuntimeError, match="host down"):
+            await self._finalize(boundaries, thread)
+
+        boundaries.logged.assert_awaited_once()
+
     async def test_a_verified_ask_is_voiced_as_an_ask_and_awaits_the_users_answer(
         self, boundaries: _Boundaries
     ) -> None:
