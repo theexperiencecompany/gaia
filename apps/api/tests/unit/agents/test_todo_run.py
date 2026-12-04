@@ -121,7 +121,7 @@ class _Seams:
 def seams() -> Iterator[_Seams]:
     found = _Seams([])
     ports = SimpleNamespace(log=SimpleNamespace(state=found.state))
-    configurable = {"user_id": "user-1", "stream_id": "s"}
+    configurable = {"user_id": "user-1", "stream_id": "s", "root_request_id": "root-run"}
     with ExitStack() as stack:
         stack.enter_context(patch.object(todo_run, "reset_conversation_threads", found.reset))
         stack.enter_context(patch.object(todo_run, "release_lock_if_owned", found.release))
@@ -253,6 +253,7 @@ class TestARunPastItsTimeSlot:
             WOKE,
             REQUEST.todo_run,
         )
+        assert paused.root_request_id == "root-run"
         seams.finish.assert_not_awaited()
 
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
@@ -292,7 +293,9 @@ class TestARunPastItsTimeSlot:
                 todo_run, "hand_paused_run_to_job", AsyncMock(side_effect=ConnectionError("down"))
             ),
             patch.object(todo_run, "end_paused_work", ended),
-            pytest.raises(TodoRunFailedError, match="could not be queued"),
+            pytest.raises(
+                TodoRunFailedError, match="^the paused run's continuation could not be queued$"
+            ),
         ):
             await run_todo_on_executor(REQUEST)
 
@@ -641,7 +644,11 @@ class TestARunThatFinishedHandsItsResultOn:
         assert seams.wake.await_args.args == (REQUEST, seams.task_ids[-1])
         kwargs = run_executor.await_args.kwargs
         assert kwargs["task"] == REQUEST.task
-        assert kwargs["configurable"] == {"user_id": "user-1", "stream_id": "s"}
+        assert kwargs["configurable"] == {
+            "user_id": "user-1",
+            "stream_id": "s",
+            "root_request_id": "root-run",
+        }
         run = kwargs["run"]
         task_id = seams.task_ids[-1]
         assert (run.conversation_id, run.task_id, run.kind) == ("run-conv", task_id, RunKind.LIVE)

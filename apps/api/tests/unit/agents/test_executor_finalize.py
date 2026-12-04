@@ -1408,6 +1408,8 @@ class TestARunPausedAtItsTimeSlot:
         assert conversation_id == run.conversation_id
         assert (item["task"], item["task_id"], item["resumes"]) == ("the task", run.task_id, True)
         assert item["workflow_execution_id"] == "exec-9"
+        # The continuation takes over the lock this run kept, named by its stream.
+        assert item["paused_stream_id"] == run.stream_id
 
     async def test_a_todo_run_is_left_to_the_job_that_owns_it(self) -> None:
         run = replace(_run(RunKind.LIVE), owner_continues=True)
@@ -1470,8 +1472,11 @@ class TestAPausedRunKeepsItsConversation:
         release.assert_not_awaited()
         assert get_session("s1") is None
 
-    async def test_a_continuation_that_cannot_be_queued_ends_the_work(self) -> None:
-        run = _run(RunKind.LIVE)
+    @pytest.mark.parametrize("task_id", ["task-1", None])
+    async def test_a_continuation_that_cannot_be_queued_ends_the_work(
+        self, task_id: str | None
+    ) -> None:
+        run = replace(_run(RunKind.LIVE), task_id=task_id)
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
             patch.object(
@@ -1483,7 +1488,7 @@ class TestAPausedRunKeepsItsConversation:
 
         assert cut is er.RunCut.PAUSED
         ended.assert_awaited_once_with(
-            run.conversation_id, run.user.user_id, run.task_id, run.stream_id
+            run.conversation_id, run.user.user_id, task_id or "", run.stream_id
         )
 
 

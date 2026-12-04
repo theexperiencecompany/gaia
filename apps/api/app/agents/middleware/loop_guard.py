@@ -228,7 +228,7 @@ class LoopGuardMiddleware(AgentMiddleware):
             return None
         raw = raw_tool_call(request)
         saved = earlier_result(
-            cast(State, request.state or {}), ToolCall(name=raw.name, args=raw.args, id=raw.id)
+            cast(State, request.state or {}), ToolCall(name=raw.name, args=raw.args, id=None)
         )
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None

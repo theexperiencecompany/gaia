@@ -1176,6 +1176,7 @@ class TestExecuteWorkflowAsChat:
     ) -> None:
         """Regression: the wait's timeout logged a GAIA Stop, so the run died and read "You stopped this"."""
         boundaries["await_outcome"].side_effect = TimeoutError
+        heal = workflow_tasks.PendingHeal(playbook_id="pb-1", revision=2)
         with (
             patch("app.workers.tasks.workflow_tasks.FireWait") as wait,
             patch(
@@ -1183,7 +1184,13 @@ class TestExecuteWorkflowAsChat:
             ) as handed,
             pytest.raises(WorkflowRunContinues, match="execution exec_1 continues in a later job"),
         ):
-            await self._run()
+            await execute_workflow_as_chat(
+                self._make_workflow(),
+                AuthenticatedUser(user_id=USER_ID, timezone="Europe/Paris"),
+                {},
+                execution_id="exec_1",
+                heal=heal,
+            )
 
         logged = [call.args[3] for call in boundaries["accept"].await_args_list]
         assert not any(isinstance(entry, StopRequested) for entry in logged)
@@ -1197,7 +1204,7 @@ class TestExecuteWorkflowAsChat:
             "fired": boundaries["accept"].return_value.appended.logged,
             "run": fired.run,
             "trigger_type": "manual",
-            "heal": None,
+            "heal": heal,
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 

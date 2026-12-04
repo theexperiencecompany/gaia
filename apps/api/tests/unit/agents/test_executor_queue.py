@@ -256,6 +256,21 @@ class TestBuildRunItem:
         item = build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())
         assert item["bot_message_id"] is None
 
+    def test_a_continuation_names_the_stream_whose_lock_it_takes_over(self) -> None:
+        item = build_run_item(
+            task="do it",
+            configurable={"user_id": "u1"},
+            identity=_identity(resumes=True),
+            paused_stream_id="queued_s1",
+        )
+        assert item["paused_stream_id"] == "queued_s1"
+        assert (
+            build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())[
+                "paused_stream_id"
+            ]
+            is None
+        )
+
     def test_carries_bot_message_id_when_a_pause_supplies_it(self) -> None:
         item = build_run_item(
             task="do it",
