@@ -5,7 +5,9 @@ default_action, re-ask and hold counters). ask_user is now the one way to ask: t
 is a wait in its chat, which holds the todo's runs until it is answered or expires. Each open
 todo still waiting keeps its question as such a wait, starting its life now; every todo that
 waited on the user waits on time instead, its next check unchanged; the old fields go.
-Re-running finds nothing left to fold.
+Re-running finds nothing left to fold. The previous release keeps serving while this runs and
+may write the old shape meanwhile (TodoDocument reads its 'user' as time); the next release's
+contract_moved_fields runs this again to fold that too.
 
     cd apps/api && uv run python -m scripts.fold_todo_questions [--apply]
 """
@@ -13,13 +15,11 @@ Re-running finds nothing left to fold.
 import asyncio
 from datetime import UTC, datetime
 
-from app.constants.todos import WaitingOn
+from app.constants.todos import LEGACY_WAITING_ON_USER, WaitingOn
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.mongodb.collections import get_async_collection
 from scripts._cli import apply_requested
 
-#: The value waiting_on held for a todo waiting on the user's answer.
-_WAITING_ON_USER = "user"
 #: The todo fields the old question lived in.
 _QUESTION_FIELDS = ("question", "if_no_reply", "default_action", "reasks_used", "hold_checks")
 
@@ -32,7 +32,7 @@ async def migrate(apply: bool) -> int:
     """Fold every todo's question into a wait and drop the old fields; return how many todos it touched."""
     mode = "APPLY" if apply else "DRY RUN"
     print(f"[{mode}] Folding todo questions into ask_user questions...\n")
-    asking = {"waiting_on": _WAITING_ON_USER}
+    asking = {"waiting_on": LEGACY_WAITING_ON_USER}
     carrying = {"$or": [asking, *({field: {"$exists": True}} for field in _QUESTION_FIELDS)]}
     touched = await todos_collection.count_documents(carrying)
     kept = 0

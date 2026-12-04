@@ -67,6 +67,10 @@ class WaitingOn(StrEnum):
     UNPLANNED = "unplanned"
 
 
+#: The waiting_on a todo held while it waited on the user's answer, before ask_user owned questions.
+LEGACY_WAITING_ON_USER: Final = "user"
+
+
 class TodoCompleter(StrEnum):
     """Who closed a todo, so a recap credits each completion to whoever finished it."""
 

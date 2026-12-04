@@ -8,6 +8,8 @@ from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
 
+from app.constants.todos import WaitingOn
+from app.models.todo_models import TodoDocument
 from app.services.question_service import open_todo_questions
 from scripts import fold_todo_questions as migration
 
@@ -108,3 +110,26 @@ async def test_a_second_run_finds_nothing_left_to_fold(stores: Collections) -> N
     assert await migration.migrate(apply=True) == 0
 
     assert [doc async for doc in stores.waits.find({}, {"_id": 0, "created_at": 0})] == first
+
+
+async def test_what_the_previous_release_writes_meanwhile_reads_as_time_and_folds_next_run(
+    stores: Collections,
+) -> None:
+    """The previous release serves while the fold runs; the next release's contract folds again."""
+    await _seed(stores)
+    await migration.migrate(apply=True)
+    late = ObjectId("6acc0dac0cc0a00000000305")
+    await stores.todos.insert_one(
+        {"_id": late, "user_id": USER, "title": "Sync", "waiting_on": "user", **OLD_FIELDS}
+    )
+    await stores.conversations.insert_one(
+        {"conversation_id": "late-chat", "user_id": USER, "todo_id": str(late)}
+    )
+
+    raw = await stores.todos.find_one({"_id": late})
+    assert raw is not None
+    assert TodoDocument.model_validate({**raw, "id": str(late)}).waiting_on is WaitingOn.TIME
+
+    assert await migration.migrate(apply=True) == 1
+
+    assert await open_todo_questions(USER) == {str(ASKING): QUESTION, str(late): QUESTION}

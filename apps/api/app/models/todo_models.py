@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
+    LEGACY_WAITING_ON_USER,
     TODO_RECURRENCE_SHORTCUTS,
     TODO_UPCOMING_DAYS,
     InboxDeskAsk,
@@ -665,6 +666,17 @@ class TodoDocument(UserScopedDocument):
     completed_at: datetime | None = None
     #: Who closed it; None while open, and on completions recorded before it was.
     completed_by: TodoCompleter | None = None
+
+    @field_validator("waiting_on", mode="before")
+    @classmethod
+    def _read_legacy_user_wait(cls, value: object) -> object:
+        """Read a todo the previous release left waiting on the user as waiting on time.
+
+        The previous release still serves while fold_todo_questions runs. contract_moved_fields
+        folds what it wrote meanwhile, and this read goes with that contract.
+        """
+        return WaitingOn.TIME if value == LEGACY_WAITING_ON_USER else value
+
     # Canvas, activity, observations and log bodies for tracked todos live on the document itself.
     canvas_content: str | None = None
     activity_content: str | None = None
