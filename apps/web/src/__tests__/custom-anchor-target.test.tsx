@@ -86,12 +86,14 @@ describe("CustomAnchor width", () => {
 
   it("wraps a label without spaces that is not a URL, such as Japanese text", () => {
     const label = "ドードーにサインインする";
-    const { getByText } = render(
+    const { getByRole, getByText } = render(
       <CustomAnchor href={LONG_URL}>{label}</CustomAnchor>,
       { wrapper },
     );
 
     expect(getByText(label).className).not.toContain("truncate");
-    expect(getByText(label).className).toContain("wrap-anywhere");
+    expect(getByRole("link").className).toContain("wrap-anywhere");
+    // A span around the text makes a reply read with line breaks around its link (screen-over-time e2e).
+    expect(getByRole("link").querySelector("span")).toBeNull();
   });
 });

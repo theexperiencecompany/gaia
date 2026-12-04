@@ -37,7 +37,7 @@ const isEmailHref = (href: string) => {
 const displayHref = (href: string) =>
   href.replace(/^(https?:\/\/|mailto:)/, "");
 
-/** A label with no break opportunity (a bare URL) would stretch its bubble, so it ends in an ellipsis instead. */
+/** A bare URL would stretch its bubble, so it ends in an ellipsis; the span it needs is only for URLs, because a wrapper span makes the rest of the reply read with line breaks around the link. */
 const isUnbreakableLabel = (children: ReactNode) =>
   typeof children === "string" &&
   /^(https?:\/\/|mailto:|www\.)\S+$/i.test(children);
@@ -395,7 +395,7 @@ const CustomAnchor = memo(
             ref={elementRef}
             href={href}
             className={cn(
-              "inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 align-bottom text-sm font-medium transition-all",
+              "inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 align-bottom text-sm font-medium wrap-anywhere transition-all",
               lightBackground ? LIGHT_BUBBLE_LINK : DARK_BUBBLE_LINK,
             )}
             rel="noopener noreferrer"
@@ -414,15 +414,11 @@ const CustomAnchor = memo(
                   onError={() => handleImageError(metadata.favicon!)}
                 />
               )}
-            <span
-              className={
-                isUnbreakableLabel(children)
-                  ? "min-w-0 truncate"
-                  : "min-w-0 wrap-anywhere"
-              }
-            >
-              {children}
-            </span>
+            {isUnbreakableLabel(children) ? (
+              <span className="min-w-0 truncate">{children}</span>
+            ) : (
+              children
+            )}
           </a>
         </Tooltip.Trigger>
         <Tooltip.Content
