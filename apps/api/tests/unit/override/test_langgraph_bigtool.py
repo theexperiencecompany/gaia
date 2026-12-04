@@ -45,15 +45,15 @@ from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
+    AGENT_RECURSION_LIMIT,
     COMPLETION_NUDGE_MESSAGE,
-    EXECUTOR_RECURSION_LIMIT,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
     LLM_RETRY_MAX_ATTEMPTS,
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
-    SUBAGENT_RECURSION_LIMIT,
+    WORKFLOW_SUBAGENT_RECURSION_LIMIT,
     LLMProviderName,
 )
 from app.models.agent_models import AgentConfigurable
@@ -824,7 +824,7 @@ class TestShouldContinue:
 
         branch = builder.branches["agent"]["should_continue"]
         edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert result == END
 
     def test_no_tool_calls_with_end_hooks(self) -> None:
@@ -846,7 +846,7 @@ class TestShouldContinue:
 
         branch = builder.branches["agent"]["should_continue"]
         edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert result == "end_graph_hooks"
 
     def test_bound_tool_calls_routed_to_tools(self) -> None:
@@ -873,7 +873,7 @@ class TestShouldContinue:
         # siblings alone (LangGraph persists their writes — see
         # tests/unit/agents/test_pause_checkpointing.py).
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert len(result) == 1
         assert result[0].node == "tools"
         assert result[0].arg["tool_call"]["name"] == "dummy_tool_a"
@@ -894,7 +894,7 @@ class TestShouldContinue:
         store = MagicMock()
 
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         rejects = [s for s in result if getattr(s, "node", None) == REJECT_UNBOUND_TOOLS_NODE]
         assert len(rejects) == 1
         # The Send payload IS the node's argument: without the unbound calls the
@@ -924,10 +924,25 @@ class TestShouldContinue:
         state = _make_state(messages=[msg])
 
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=MagicMock())
+        result = edge_fn(state, {}, store=MagicMock())
 
         assert len(result) == 1
         assert result[0].arg["state"] is state
+
+    def test_a_winding_down_report_ends_the_run_instead_of_being_nudged(self) -> None:
+        builder = create_agent(
+            _make_llm(),
+            _make_tool_registry(),
+            tools_config=ToolRetrievalConfig(disable_retrieve_tools=True),
+            hooks_config=HookConfig(require_finish_to_end=True),
+        )
+        state = _make_state(messages=[HumanMessage("do it"), AIMessage(content="I looped.")])
+        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+
+        working = edge_fn(state, {"configurable": {}}, store=MagicMock())
+        winding = edge_fn(state, {"configurable": {"winding_down": True}}, store=MagicMock())
+
+        assert (working, winding) == ("nudge_continue", END)
 
 
 # ---------------------------------------------------------------------------
@@ -1877,39 +1892,34 @@ class TestMaybeInjectWrapupDirect:
         # Original messages are preserved, not replaced.
         assert result["messages"][:-1] == list(state["messages"])
 
-    def test_the_window_is_a_fraction_of_a_long_run_s_limit(self) -> None:
-        """Regression: a fixed 6 steps gave the executor ~3 of its 50 turns, and a looping model ignored all 3."""
-        window = math.ceil(EXECUTOR_RECURSION_LIMIT * RECURSION_WRAPUP_REMAINING_FRACTION)
+    def test_the_window_is_a_fraction_of_a_capped_run_s_limit(self) -> None:
+        window = math.ceil(AGENT_RECURSION_LIMIT * RECURSION_WRAPUP_REMAINING_FRACTION)
         assert window > RECURSION_WRAPUP_MIN_STEPS, "the floor, not the fraction, would decide"
 
         at_edge = _maybe_inject_wrapup(
-            _make_state(remaining_steps=window), _limited(EXECUTOR_RECURSION_LIMIT)
+            _make_state(remaining_steps=window), _limited(AGENT_RECURSION_LIMIT)
         )
         outside = _make_state(remaining_steps=window + 1)
 
         assert "almost out of steps" in at_edge["messages"][-1].content
-        assert _maybe_inject_wrapup(outside, _limited(EXECUTOR_RECURSION_LIMIT)) is outside
+        assert _maybe_inject_wrapup(outside, _limited(AGENT_RECURSION_LIMIT)) is outside
 
-    def test_a_spawn_is_not_stopped_before_it_finishes_a_sweep_slice(self) -> None:
-        """Regression: at 15 steps a spawn got the stop notice on its 5th model call."""
-        # A measured mail slice: skill, fetch, second fetch, three mining calls. Two
-        # supersteps per tool round, so model call k has limit - (2k - 1) steps left.
-        tool_calling_model_calls = 7
-        remaining = SUBAGENT_RECURSION_LIMIT - (2 * tool_calling_model_calls - 1)
-        state = _make_state(remaining_steps=remaining)
+    def test_a_segmented_run_is_never_told_it_is_out_of_steps(self) -> None:
+        state = _make_state(remaining_steps=1)
+        config: RunnableConfig = {"configurable": {"segmented": True}, "recursion_limit": 30}
 
-        assert _maybe_inject_wrapup(state, _limited(SUBAGENT_RECURSION_LIMIT)) is state
+        assert _maybe_inject_wrapup(state, config) is state
 
     def test_a_short_run_keeps_the_floor(self) -> None:
-        """A fraction of a short subagent run is one model turn, too few to answer in."""
+        """A fraction of a short capped run is one model turn, too few to answer in."""
         at_floor = _maybe_inject_wrapup(
             _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS),
-            _limited(SUBAGENT_RECURSION_LIMIT),
+            _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT),
         )
         outside = _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS + 1)
 
         assert "almost out of steps" in at_floor["messages"][-1].content
-        assert _maybe_inject_wrapup(outside, _limited(SUBAGENT_RECURSION_LIMIT)) is outside
+        assert _maybe_inject_wrapup(outside, _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT)) is outside
 
     def test_the_notice_text_is_pinned_verbatim(self) -> None:
         state = _make_state(remaining_steps=2)

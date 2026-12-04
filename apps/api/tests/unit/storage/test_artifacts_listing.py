@@ -8,17 +8,63 @@ SYMLINKED root to lock in the resolve-anchor fix.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+import errno
+import os
 from pathlib import Path
 
 import pytest
 
-from app.services.storage.sessions.artifacts import _list_files, list_artifacts, stat_artifact
+from app.services.storage.sessions.artifacts import (
+    ArtifactsScanIncomplete,
+    _list_files,
+    list_artifacts,
+    stat_artifact,
+)
 
 
 def _write(base: Path, rel: str, data: str = "x") -> None:
     p = base / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(data)
+
+
+class _FakeEntry:
+    """A regular-file DirEntry double, optionally failing its stat like a flaky JuiceFS read."""
+
+    def __init__(self, path: Path, error: type[OSError] | None = None) -> None:
+        self.path = str(path)
+        self.name = path.name
+        self._error = error
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def is_dir(self, follow_symlinks: bool = True) -> bool:
+        return False
+
+    def is_file(self, follow_symlinks: bool = True) -> bool:
+        return True
+
+    def stat(self) -> os.stat_result:
+        if self._error is not None:
+            raise self._error(errno.EIO, "read failed")
+        return os.stat_result((0o100644, 0, 0, 1, 0, 0, 7, 1_000.0, 1_000.0, 1_000.0))
+
+
+def _scandir_yielding(
+    *entries: object,
+) -> Callable[[str], AbstractContextManager[Iterator[object]]]:
+    @contextmanager
+    def fake(_path: str) -> Iterator[Iterator[object]]:
+        yield iter(entries)
+
+    return fake
+
+
+def _scandir_failing(_path: str) -> AbstractContextManager[Iterator[object]]:
+    raise OSError(errno.EIO, "Input/output error")
 
 
 # ---- _list_files (pure, real tmpdir) ---------------------------------------
@@ -61,6 +107,48 @@ def test_empty_dir_returns_empty(tmp_path: Path) -> None:
     assert _list_files(tmp_path / "empty") == []
 
 
+def test_an_unreadable_dir_is_empty_by_default_and_raises_naming_it_when_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write(tmp_path, "report.csv")
+    monkeypatch.setattr(os, "scandir", _scandir_failing)
+
+    assert _list_files(tmp_path) == []
+    with pytest.raises(ArtifactsScanIncomplete) as raised:
+        _list_files(tmp_path, complete_required=True)
+    assert str(raised.value) == str(tmp_path)
+
+
+def test_an_unreadable_entry_raises_naming_the_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = _FakeEntry(tmp_path / "report.csv", OSError)
+    monkeypatch.setattr(os, "scandir", _scandir_yielding(entry))
+
+    assert _list_files(tmp_path) == []
+    with pytest.raises(ArtifactsScanIncomplete) as raised:
+        _list_files(tmp_path, complete_required=True)
+    assert str(raised.value) == str(tmp_path / "report.csv")
+
+
+def test_an_entry_that_vanished_mid_walk_does_not_stop_the_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        os,
+        "scandir",
+        _scandir_yielding(
+            _FakeEntry(tmp_path / "gone.csv", FileNotFoundError),
+            _FakeEntry(tmp_path / "kept.csv"),
+        ),
+    )
+
+    for complete_required in (False, True):
+        listed = _list_files(tmp_path, complete_required=complete_required)
+        assert [info.path for info in listed] == ["kept.csv"]
+        assert listed[0].size_bytes == 7
+
+
 # ---- stat_artifact / list_artifacts (patched mount root) -------------------
 
 
@@ -89,6 +177,17 @@ async def test_list_artifacts_reads_session_tree(mount: Path) -> None:
 
     out = await list_artifacts("u1", "c1")
     assert {i.path for i in out} == {"out.md", "sub/x.json"}
+
+
+async def test_list_artifacts_raises_when_completeness_is_required_and_the_tree_is_unreadable(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _artifacts_dir(mount, "u1", "c1")
+    monkeypatch.setattr(os, "scandir", _scandir_failing)
+
+    assert await list_artifacts("u1", "c1") == []
+    with pytest.raises(ArtifactsScanIncomplete):
+        await list_artifacts("u1", "c1", complete_required=True)
 
 
 async def test_stat_artifact_returns_info_for_regular_file(mount: Path) -> None:

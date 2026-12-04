@@ -218,9 +218,9 @@ async def test_a_found_reply_shows_its_link_read_under_the_searching_user(
         messages=[hit], conversations=[]
     )
     mock_note_repo.search_by_plaintext.return_value = []
-    live = AsyncMock(return_value=ShortLink(slug="ab12cd", user_id=FAKE_USER_ID, target=target))
+    live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=FAKE_USER_ID, target=target)])
 
-    with patch.object(short_link_repository, "get_live_for_target", live):
+    with patch.object(short_link_repository, "live_for_owner", live):
         results = await search_messages("plan", FAKE_USER_ID)
 
     [message] = results.messages

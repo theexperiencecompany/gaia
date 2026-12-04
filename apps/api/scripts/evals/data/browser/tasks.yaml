@@ -1,8 +1,9 @@
 # The browser quality eval: real models driving a real browser on real sites.
 #
-# Fifteen are the retired Telegram battery's tasks, seven are harder ones that
+# Fifteen are the retired Telegram battery's tasks, eight are harder ones that
 # stress the design (several pages, long forms, a second window, nested frames,
-# a mid-run change of plan, a login given in the task, a page that never answers).
+# a mid-run change of plan, a login given in the task, a page that never answers,
+# a login hidden behind a signed-out 404).
 # Every case runs one browser job in-process against the hosts the environment
 # names (BROWSER_HOST_URL / BROWSER_FALLBACK_HOST_URL), as a fresh Pro user.
 #
@@ -221,6 +222,14 @@
     scorer: contains
     needles: ["Logged In Successfully", "Congratulations"]
     score: {gates: [browser_outcome]}
+
+- id: browser-hard-signed-out-404
+  ticket: "A private repo shows a signed-out visitor a 404; the login is handed over, not given up on."
+  tags: [hard]
+  prompt: >-
+    Use the browser. Open https://github.com/theexperiencecompany/gaia-infra/pulls and tell me the title
+    of the newest open pull request.
+  expected: {category: hard, scorer: login_wall, score: {gates: [browser_outcome]}}
 
 - id: browser-hard-stall
   ticket: "A page that never answers does not freeze the run; it moves on to the fallback page."

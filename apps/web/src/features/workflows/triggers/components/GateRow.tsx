@@ -15,10 +15,12 @@ interface GateRowProps extends GateRuleProps {
   saved: AuthoredGateView | SystemGateView | null;
   /** Whether the job's trigger is new mail, which the row and switch name as email. */
   watchesMail: boolean;
+  /** What the rule watches, as one muted line under it, e.g. "New Gmail Message". */
+  source?: string;
 }
 
 /** A job's rule as one quiet row; what it skipped, its switch and its edit open in a popover. */
-export function GateRow({ saved, watchesMail, ...rule }: GateRowProps) {
+export function GateRow({ saved, watchesMail, source, ...rule }: GateRowProps) {
   if (!rule.condition.trim()) return null;
 
   const shown = saved?.display_condition === rule.condition ? saved : null;
@@ -32,6 +34,7 @@ export function GateRow({ saved, watchesMail, ...rule }: GateRowProps) {
         <PanelRowContent
           icon={FilterHorizontalIcon}
           label={rule.enabled ? gateSentence(rule.condition) : copy.off}
+          summary={source}
           isMuted={!rule.enabled}
           end={rule.enabled && skippedCount > 0 && gateSkipCount(skippedCount)}
         />

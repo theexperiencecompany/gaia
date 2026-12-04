@@ -31,11 +31,6 @@ const CARD_KINDS: ReadonlySet<string> = new Set([
 const BLANK_TAB_PREFIX = "about:";
 const NEW_TAB_URL = "chrome://newtab/";
 
-const BROWSER_CREDENTIALS_SAVED_NOTE =
-  "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login next time. You can remove saved sites anytime in your Browser settings.";
-const BROWSER_HANDOFF_REPLY_PROMPT =
-  "Reply here when you're done, or tell me to stop.";
-
 const isSnapshot = (data: unknown): data is BrowserTaskSnapshot =>
   typeof data === "object" &&
   data !== null &&
@@ -141,12 +136,7 @@ export class BrowserProgress {
     if (handoff.status !== "pending") return;
     // The user may change the page in the live view: the next step is shown whatever it looks like.
     this.lastFrame = null;
-    const ask = handoff.saves_login
-      ? `${handoff.reason}\n${BROWSER_CREDENTIALS_SAVED_NOTE}`
-      : handoff.reason;
-    const link = handoff.live_view_url
-      ? [`Open the live browser: ${handoff.live_view_url}`]
-      : [];
-    await this.notify([ask, ...link, BROWSER_HANDOFF_REPLY_PROMPT]);
+    // The API writes the ask (browser/handoff_notify.py); a chat-platform run's pending card carries it.
+    if (handoff.chat_ask?.length) await this.notify(handoff.chat_ask);
   }
 }

@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from app.constants.chat import ConversationSource
 from app.constants.todos import TodoWakeKind
+from app.constants.waits import WaitCondition
+from app.models import conversation_log_models
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -111,6 +113,16 @@ def todo_woke(entry_id: str) -> TodoWoke:
 
 def notice(entry_id: str) -> Notice:
     return Notice(id=entry_id, text="delivered", origin="reminder")
+
+
+def wait_met(entry_id: str) -> "conversation_log_models.WaitMet":
+    # Read off the module so this file still imports where WaitMet does not exist yet.
+    return conversation_log_models.WaitMet(
+        id=entry_id,
+        condition=WaitCondition.INTEGRATION_CONNECTED,
+        subject_name="Gmail",
+        asked_at=T0 - timedelta(hours=1),
+    )
 
 
 def started(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:

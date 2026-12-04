@@ -470,18 +470,31 @@ async def workos_callback(
         ]
         log.set(fields_extracted=fields_extracted)
 
-        # Store user info in our database
+        # Staff signing in as the user is not the user logging in: no login is counted for them.
+        impersonator = auth_response.impersonator
         user_id, is_new_user = await store_user_info(
-            name, email, picture_url, auth_method=auth_response.authentication_method
+            name,
+            email,
+            picture_url,
+            auth_method=auth_response.authentication_method,
+            external_side_effects=impersonator is None,
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
-        log.audit(
-            "login succeeded",
-            actor=str(user_id),
-            flow="web",
-            provider="authkit",
-            is_new_user=is_new_user,
-        )
+        if impersonator:
+            log.audit(
+                "impersonation started",
+                actor=impersonator.email,
+                target_user_id=str(user_id),
+                reason=impersonator.reason,
+            )
+        else:
+            log.audit(
+                "login succeeded",
+                actor=str(user_id),
+                flow="web",
+                provider="authkit",
+                is_new_user=is_new_user,
+            )
 
         # Redirect to return_url if provided and safe, otherwise default /redirect
         if return_url and is_safe_redirect_path(return_url):
