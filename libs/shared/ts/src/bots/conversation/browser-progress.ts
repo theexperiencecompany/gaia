@@ -1,20 +1,19 @@
 /**
  * A browser run on a chat platform, rendered from its work item's cards: each new
- * step as a photo under the caption the API wrote for it, a pending hand-off as one
- * message (with its take-over link when the user acts on the page), a note shown on
- * the session card, and the recap link once the run ends.
+ * step as a photo under the caption the API wrote for it, a pending hand-off as the
+ * ask the API wrote for this chat, a note shown on the session card, and the recap
+ * link once the run ends.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
  * drives their browser and a step photo can show a signed-in page. The step is
- * answered in the chat that asked, so a group's prompt says to reply there.
+ * answered in the chat that asked; the API's ask says where.
  */
 
 import type { ToolTimeline } from "../../api/generated";
-import {
-  type BrowserHandoffSnapshot,
-  type BrowserStepSnapshot,
-  type BrowserTaskSnapshot,
-  HANDOFF_TAKE_OVER,
+import type {
+  BrowserHandoffSnapshot,
+  BrowserStepSnapshot,
+  BrowserTaskSnapshot,
 } from "../../conversation/browser-cards.types";
 import { cardData } from "../../conversation/selectors";
 import { isChatGone } from "../utils/failure-reasons";
@@ -33,15 +32,6 @@ const CARD_KINDS: ReadonlySet<string> = new Set([
 ]);
 const BLANK_TAB_PREFIX = "about:";
 const NEW_TAB_URL = "chrome://newtab/";
-
-const BROWSER_HANDOFF_DONE_PROMPT =
-  "Reply here when you're done, or tell me to stop.";
-const BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop.";
-// A run asked for in a group is answered in that group: a reply in this DM would not reach it.
-const BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT =
-  "Press Done on the live page when you're done, or reply in the group that asked.";
-const BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT =
-  "Reply in the group that asked, or tell me to stop there.";
 
 const isSnapshot = (data: unknown): data is BrowserTaskSnapshot =>
   typeof data === "object" &&
@@ -141,21 +131,7 @@ export class BrowserProgress {
     if (handoff.status !== "pending") return;
     // The user may change the page in the live view: the next step is shown whatever it looks like.
     this.lastFrame = null;
-    // The API writes the login note (browser/handoff.py), so every chat app says the same.
-    const ask = handoff.login_note
-      ? `${handoff.reason}\n${handoff.login_note}`
-      : handoff.reason;
-    const link = handoff.live_view_url
-      ? `Open the live browser: ${handoff.live_view_url}\n`
-      : "";
-    const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
-    const prompt = this.requester.inTheChat
-      ? takesOver
-        ? BROWSER_HANDOFF_DONE_PROMPT
-        : BROWSER_HANDOFF_ANSWER_PROMPT
-      : takesOver
-        ? BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT
-        : BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT;
-    await this.notify([`${ask}\n\n${link}${prompt}`]);
+    // The API writes the ask for the chat it is shown in (browser/handoff_notify.py).
+    if (handoff.chat_ask?.length) await this.notify(handoff.chat_ask);
   }
 }

@@ -73,7 +73,6 @@ export function recorder(behaviour: PlatformBehaviour = {}): {
         if (behaviour.refusePhoto) throw behaviour.refusePhoto();
         calls.push({ op: "photo", url, caption });
       },
-      inTheChat: !behaviour.group,
     },
     sendFile: async (_conversationId, file) => {
       if (behaviour.refuseFile) throw behaviour.refuseFile();

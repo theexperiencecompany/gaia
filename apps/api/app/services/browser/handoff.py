@@ -7,7 +7,8 @@ a reply in chat when the run it starts reaches the browser (live.py); either
 way a normal executor run carries on on the same browser (live.settle_handoff).
 A Stop on the card is a Stop of the conversation, which releases it. A sign-in
 the user finishes is saved for that site as the handoff settles. A background
-run's chat has no follower, so its ask is also sent to the user (handoff_notify.py).
+run's chat has no follower, so its ask is also sent to the user; every chat app's card
+carries the ask its bot shows (handoff_notify.py).
 """
 
 from __future__ import annotations
@@ -23,13 +24,19 @@ from app.constants.browser import (
     HandoffStatus,
     SensitiveCategory,
 )
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.chat_models import SourceCategory
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.cards import show_handoff
-from app.services.browser.handoff_notify import chat_ask_bubbles, notify_handoff_pending
-from app.services.browser.live import LiveBrowser
+from app.services.browser.handoff_notify import (
+    AskedIn,
+    chat_ask_bubbles,
+    notify_handoff_pending,
+)
+from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff, UserStep
+from app.services.delivery.chat_channel import ChatChannel
 from app.services.delivery.unwatched import unwatched_chat
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
@@ -51,10 +58,7 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)
     reach = await unwatched_chat(owner.user_id, owner.conversation_id)
-    # Only the web chat has the live view on its card: a chat app's user takes over through a link.
-    in_chat_app = reach is not None or (
-        owner.source is not None and SourceCategory.from_source(owner.source) is SourceCategory.BOT
-    )
+    asked_in = await _asked_in(owner, reach)
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
@@ -73,14 +77,28 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         login_note=BROWSER_LOGIN_SAVED_NOTE if saves_login else None,
         live_view_url=(
             await create_live_view_link(session_id, owner.user_id, handoff_id)
-            if in_chat_app and mode is HandoffMode.TAKE_OVER
+            # Only the web chat has the live view on its card: a chat app's user takes over through a link.
+            if asked_in is not None and mode is HandoffMode.TAKE_OVER
             else None
         ),
     )
-    if reach is not None:
-        card = card.model_copy(update={"chat_ask": chat_ask_bubbles(card, owner.conversation_id)})
+    if asked_in is not None:
+        asked = chat_ask_bubbles(card, owner.conversation_id, asked_in)
+        card = card.model_copy(update={"chat_ask": asked})
     await show_handoff(browser, card)
     if reach is not None:
         # After the card: the card is the hand-off of record, the chat app only a copy of it.
         await notify_handoff_pending(owner.user_id, card, reach)
     return HANDOFF_ASKED
+
+
+async def _asked_in(owner: BrowserOwner, reach: ChatChannel | None) -> AskedIn | None:
+    """Return the chat app chat the ask is shown in; None for the web chat, whose card is the ask."""
+    if reach is not None:
+        return AskedIn.UNWATCHED
+    if owner.source is None or SourceCategory.from_source(owner.source) is not SourceCategory.BOT:
+        return None
+    session = await bot_session_repository.get_by_conversation_id(owner.conversation_id)
+    if session is None:
+        raise RuntimeError(f"Bot conversation {owner.conversation_id} has no bot session.")
+    return AskedIn.GROUP if session.in_group else AskedIn.DM

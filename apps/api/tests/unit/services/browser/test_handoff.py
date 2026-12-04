@@ -6,6 +6,11 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.browser import (
+    BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT,
+    BROWSER_HANDOFF_ANSWER_PROMPT,
+    BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT,
+    BROWSER_HANDOFF_DONE_PROMPT,
+    BROWSER_LIVE_VIEW_LINE,
     BROWSER_LOGIN_SAVED_NOTE,
     HANDOFF_ASKED,
     HandoffDecision,
@@ -16,8 +21,10 @@ from app.constants.browser import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
+from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.models.notification.notification_models import NotificationRequest, notification_id
 from app.schemas.browser import BrowserHandoffSnapshot
@@ -68,6 +75,8 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
     )
     monkeypatch.setattr(unwatched, "resolve_proactive_target", AsyncMock(return_value=_WHATSAPP))
     monkeypatch.setattr(live, "_LIVE", {})
+    # A bot chat is a DM unless a test makes it a group's.
+    _bot_chat(monkeypatch, None)
 
     async def live_view_link(session_id: str, user_id: str, handoff_id: str) -> str:
         return f"https://live.test/{session_id}/{user_id}/{handoff_id}"
@@ -271,13 +280,57 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
     assert "/c/c1" in sent.message
 
 
+def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
+    session = BotSessionDocument(
+        session_key=f"telegram:42:{channel_id or 42}",
+        conversation_id="c1",
+        platform="telegram",
+        platform_user_id="42",
+        channel_id=channel_id,
+    )
+    monkeypatch.setattr(
+        bot_session_repository, "get_by_conversation_id", AsyncMock(return_value=session)
+    )
+
+
 async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
-    shown: _Shown,
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _bot_chat(monkeypatch, None)
     browser = await _browser(ConversationSource.TELEGRAM)
-    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await hand_over(browser, "Solve the CAPTCHA", HandoffKind.CAPTCHA, HandoffMode.TAKE_OVER)
     assert shown.sent == []
-    assert shown.cards[0].chat_ask == []
+    [card] = shown.cards
+    assert card.chat_ask == [
+        "Solve the CAPTCHA",
+        BROWSER_LIVE_VIEW_LINE.format(link=card.live_view_url),
+        BROWSER_HANDOFF_DONE_PROMPT,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("channel_id", "mode", "prompt"),
+    [
+        (None, HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
+        ("42", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
+        ("-100777", HandoffMode.TAKE_OVER, BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT),
+        ("-100777", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT),
+    ],
+)
+async def test_a_bot_chats_ask_says_where_it_is_answered_by_its_chat_kind(
+    shown: _Shown,
+    monkeypatch: pytest.MonkeyPatch,
+    channel_id: str | None,
+    mode: HandoffMode,
+    prompt: str,
+) -> None:
+    """B2: the bot wrote its own copy for a followed chat; a group's ask must send the user back there."""
+    _bot_chat(monkeypatch, channel_id)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, mode)
+    [card] = shown.cards
+    assert card.chat_ask[0] == "Which size?"
+    assert card.chat_ask[-1] == prompt
 
 
 async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the_user_acts(

@@ -66,7 +66,6 @@ export function buildFollowSurface(
       : sendNotice,
     sendPhoto: (url: string, caption: string) =>
       deliverPhoto(delivery, platformUserId, url, caption, false),
-    inTheChat: !isChannel,
   };
   const { gaia, platform } = delivery;
   return {

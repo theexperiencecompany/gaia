@@ -1273,6 +1273,12 @@ describe("a browser run on a work item", () => {
   });
   // The page did not change: the photo already sent shows it.
   const sameFrame = browserCard({ ...step.data, index: 2, goal: "scroll" });
+  // The ask as the API writes it for the chat it is shown in (browser/handoff_notify.py).
+  const ASK = [
+    "Sign in to finish the booking.",
+    `Open the live browser: ${LINK}`,
+    "Any words the API chose for this chat.",
+  ];
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
@@ -1281,6 +1287,7 @@ describe("a browser run on a work item", () => {
     status: "pending",
     live_view_url: LINK,
     mode: "take_over",
+    chat_ask: ASK,
   });
   const result = browserCard({
     kind: "result",
@@ -1300,7 +1307,7 @@ describe("a browser run on a work item", () => {
     updateFrame(running([session, step, sameFrame, handoff, result])),
   ];
 
-  it("shows each new step's photo, the hand-off with its link, and the recap, once each", async () => {
+  it("shows each new step's photo, the hand-off's ask as the API wrote it, and the recap, once each", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -1320,75 +1327,8 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      {
-        op: "notice",
-        bubbles: [
-          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
-        ],
-      },
+      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
-    ]);
-  });
-
-  it("shows the login note the API wrote under a sign-in's ask, as written", async () => {
-    const { surface, calls } = recorder();
-    const follower = new ConversationFollower(
-      startAfter(0),
-      NON_EDITING,
-      surface,
-      "c1",
-    );
-    const signIn = browserCard({
-      ...handoff.data,
-      saves_login: true,
-      login_note: "The API's own words about the saved login.",
-    });
-
-    await feed(follower, [
-      screenFrame([inbound("u1", 1, "11")]),
-      insertFrame(running([session, signIn])),
-    ]);
-
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      {
-        op: "notice",
-        bubbles: [
-          `Sign in to finish the booking.\nThe API's own words about the saved login.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
-        ],
-      },
-    ]);
-  });
-
-  it("asks a question the user answers in chat as one message with no live link", async () => {
-    const { surface, calls } = recorder();
-    const follower = new ConversationFollower(
-      startAfter(0),
-      NON_EDITING,
-      surface,
-      "c1",
-    );
-    const question = browserCard({
-      kind: "handoff",
-      handoff_id: "h2",
-      category: "none",
-      reason: "What phone number should I put on the form?",
-      status: "pending",
-      live_view_url: null,
-      mode: "reply",
-    });
-
-    await feed(follower, [
-      screenFrame([inbound("u1", 1, "11")]),
-      insertFrame(running([session, question])),
-    ]);
-
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      {
-        op: "notice",
-        bubbles: [
-          "What phone number should I put on the form?\n\nReply here, or tell me to stop.",
-        ],
-      },
     ]);
   });
 
@@ -1461,12 +1401,7 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      {
-        op: "dm",
-        bubbles: [
-          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nPress Done on the live page when you're done, or reply in the group that asked.`,
-        ],
-      },
+      { op: "dm", bubbles: ASK },
       { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
   });
@@ -1487,12 +1422,7 @@ describe("a browser run on a work item", () => {
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
       { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
-      {
-        op: "notice",
-        bubbles: [
-          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
-        ],
-      },
+      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
   });

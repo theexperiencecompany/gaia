@@ -308,6 +308,14 @@ BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
 #: A reply in the chat app reaches no background run: its live page's Done answers it.
 BROWSER_HANDOFF_DONE_ON_PAGE_PROMPT = "Press Done on the live page when you're done, or Stop there."
 BROWSER_HANDOFF_ANSWER_IN_CHAT_LINE = "Answer it in GAIA: {link}"
+#: Where a followed chat's ask is answered: in a DM the reply reaches the run; a group's
+#: ask reaches the requester's DM, so it sends them back to the group that asked.
+BROWSER_HANDOFF_DONE_PROMPT = "Reply here when you're done, or tell me to stop."
+BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop."
+BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT = (
+    "Press Done on the live page when you're done, or reply in the group that asked."
+)
+BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT = "Reply in the group that asked, or tell me to stop there."
 
 # ---------------------------------------------------------------------------
 # Observability: the reason codes a run's and a host request's wide event carry.

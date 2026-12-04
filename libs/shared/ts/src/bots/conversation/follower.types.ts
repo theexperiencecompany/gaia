@@ -58,8 +58,6 @@ export interface PrivateSurface {
   sendNotice: (bubbles: string[]) => Promise<void>;
   /** Sends the image at url (a browser step's screenshot) as a photo with its caption. */
   sendPhoto: (url: string, caption: string) => Promise<void>;
-  /** Whether it is the chat the run was asked in: a reply here reaches the run, one to a group's run does not. */
-  inTheChat: boolean;
 }
 
 /** The GAIA web pages a follower links to from a chat platform. */
