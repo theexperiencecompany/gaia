@@ -316,6 +316,8 @@ COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifac
 # Copy API application code (root-owned, readable by appuser)
 COPY apps/api/app ./apps/api/app
 COPY apps/api/scripts ./apps/api/scripts
+# The knowledge base the catalog seeds at boot (app/constants/catalog.py GAIA_KNOWLEDGE_PATH).
+COPY docs/GAIA.md ./docs/GAIA.md
 
 # Entrypoint: reads Docker Swarm secrets into env vars before exec-ing the process
 COPY scripts/docker-entrypoint.sh /entrypoint.sh

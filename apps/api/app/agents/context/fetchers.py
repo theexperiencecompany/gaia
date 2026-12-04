@@ -37,6 +37,7 @@ from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT
 from app.constants.tool_labels import humanize_tool_name
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
+from app.db.vector.knowledge_catalog import search_knowledge
 from app.memory import fast_recall
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.memory.engine import memory_engine
@@ -48,7 +49,6 @@ from app.models.user_models import BioStatus, OnboardingNeed, OnboardingSubdocum
 from app.services.device.device_service import (
     get_device_manifest,
 )
-from app.services.gaia_knowledge_service import gaia_knowledge_service
 from app.services.hil.pending import pending_approvals
 from app.services.integrations.integration_accounts import (
     describe_account,
@@ -234,14 +234,14 @@ async def build_gaia_knowledge_block(ctx: SectionContext) -> str:
     if not ctx.query:
         return ""
     try:
-        results = await gaia_knowledge_service.search_knowledge(query=ctx.query, limit=5)
+        results = await search_knowledge(ctx.query, limit=5)
     except Exception as e:
         log.warning("Error retrieving GAIA knowledge", error=str(e), error_type=type(e).__name__)
         return ""
     if not results:
         return ""
     log.info("Added knowledge items to context", results_count=len(results))
-    lines = "\n".join(f"- {result.content}" for result in results)
+    lines = "\n".join(f"- {content}" for content in results)
     return f"{GAIA_KNOWLEDGE_HEADER}\n{lines}"
 
 

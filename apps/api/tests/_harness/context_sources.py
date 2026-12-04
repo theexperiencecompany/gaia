@@ -21,7 +21,6 @@ from app.models.presence_models import PresenceSnapshot
 from app.models.todo_models import TodoDocument
 from app.services.browser.chat_task import ChatBrowserTasks
 from app.services.delivery.chat_channel import InApp, ProactiveTarget
-from app.services.gaia_knowledge_service import KnowledgeResult
 
 
 def memory(content: str, *, mentioned: str | None = None) -> MemoryEntry:
@@ -32,8 +31,8 @@ def memory(content: str, *, mentioned: str | None = None) -> MemoryEntry:
     )
 
 
-def knowledge(content: str) -> KnowledgeResult:
-    return KnowledgeResult(content=content, relevance_score=1.0, metadata={})
+def knowledge(content: str) -> str:
+    return content
 
 
 @dataclass(frozen=True)
@@ -42,7 +41,7 @@ class ContextSources:
 
     core_memory: str = ""
     memories: list[MemoryEntry] = field(default_factory=list)
-    gaia_knowledge: list[KnowledgeResult] = field(default_factory=list)
+    gaia_knowledge: list[str] = field(default_factory=list)
     tracked_todos: str = ""
     skills: str = ""
     #: ``get_connected_integrations_named`` shape: ``[{"id": ..., "name": ...}]``.
@@ -119,7 +118,7 @@ def fake_context_sources(sources: ContextSources) -> Iterator[None]:
         )
         enter(
             patch(
-                "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+                "app.agents.context.fetchers.search_knowledge",
                 AsyncMock(return_value=list(sources.gaia_knowledge)),
             )
         )

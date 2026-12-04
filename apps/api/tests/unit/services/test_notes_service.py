@@ -3,8 +3,7 @@
 The service now delegates all persistence and caching to note_repository (the
 DB/cache behaviour is covered by the repository contract tests). These tests mock
 the repository singleton and assert the service's own responsibilities: delegating
-correctly, mapping the not-found case to 404, orchestrating the ChromaDB side
-effects, and shaping the NoteResponse.
+correctly, mapping the not-found case to 404, and shaping the NoteResponse.
 """
 
 from unittest.mock import AsyncMock, patch
@@ -12,7 +11,6 @@ from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 import pytest
 
-from app.constants.chroma import CHROMA_NOTES_COLLECTION
 from app.models.notes_models import NoteDocument, NoteModel, NoteResponse
 from app.services.notes_service import (
     create_note_service,
@@ -45,22 +43,8 @@ def mock_repo():
         repo.list_notes = AsyncMock()
         repo.update = AsyncMock()
         repo.delete = AsyncMock()
+        repo.create = AsyncMock()
         yield repo
-
-
-@pytest.fixture
-def mock_chroma():
-    """Patch the collection lookup, not the collection, so a test can pin which name it opens.
-
-    The name carries the GAIA_CHROMA_COLLECTION_SUFFIX lane namespace — a
-    hardcoded "notes" would silently open the wrong collection.
-    """
-    with patch(
-        "app.services.notes_service.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-    ) as mock_client:
-        mock_client.return_value = AsyncMock()
-        yield mock_client
 
 
 @pytest.fixture
@@ -108,7 +92,7 @@ class TestGetAllNotes:
 
 
 class TestUpdateNote:
-    async def test_updates_note_and_syncs_chromadb(self, mock_repo, mock_chroma):
+    async def test_updates_note(self, mock_repo):
         mock_repo.update.return_value = _note_doc(content="<p>Updated</p>", plaintext="Updated")
 
         note = NoteModel(content="<p>Updated</p>", plaintext="Updated")
@@ -117,8 +101,6 @@ class TestUpdateNote:
         assert isinstance(result, NoteResponse)
         assert result.plaintext == "Updated"
         mock_repo.update.assert_awaited_once()
-        mock_chroma.assert_awaited_once_with(collection_name=CHROMA_NOTES_COLLECTION)
-        mock_chroma.return_value.update_document.assert_called_once()
 
     async def test_raises_404_when_note_not_matched(self, mock_repo):
         mock_repo.update.return_value = None
@@ -129,29 +111,14 @@ class TestUpdateNote:
 
         assert exc_info.value.status_code == 404
 
-    async def test_chromadb_error_does_not_fail_update(self, mock_repo):
-        mock_repo.update.return_value = _note_doc()
-
-        with patch(
-            "app.services.notes_service.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            side_effect=Exception("ChromaDB down"),
-        ):
-            note = NoteModel(content="<p>Changed</p>", plaintext="Changed")
-            result = await update_note(FAKE_NOTE_ID, note, FAKE_USER_ID)
-
-        assert isinstance(result, NoteResponse)
-
 
 class TestDeleteNote:
-    async def test_deletes_note_and_chromadb_entry(self, mock_repo, mock_chroma):
+    async def test_deletes_note(self, mock_repo):
         mock_repo.delete.return_value = True
 
         await delete_note(FAKE_NOTE_ID, FAKE_USER_ID)
 
         mock_repo.delete.assert_awaited_once_with(FAKE_NOTE_ID, user_id=FAKE_USER_ID)
-        mock_chroma.assert_awaited_once_with(collection_name=CHROMA_NOTES_COLLECTION)
-        mock_chroma.return_value.adelete.assert_called_once_with(ids=[FAKE_NOTE_ID])
 
     async def test_raises_404_when_not_found(self, mock_repo):
         mock_repo.delete.return_value = False
@@ -161,42 +128,28 @@ class TestDeleteNote:
 
         assert exc_info.value.status_code == 404
 
-    async def test_chromadb_error_does_not_fail_deletion(self, mock_repo):
-        mock_repo.delete.return_value = True
-
-        with patch(
-            "app.services.notes_service.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            side_effect=Exception("ChromaDB down"),
-        ):
-            await delete_note(FAKE_NOTE_ID, FAKE_USER_ID)  # must not raise
-
 
 class TestCreateNoteService:
-    async def test_creates_note_via_insert_note(self):
-        expected = NoteResponse(
-            id="abc123", content="<p>Hi</p>", plaintext="Hi", user_id=FAKE_USER_ID
-        )
-        with patch(
-            "app.services.notes_service.insert_note",
-            new_callable=AsyncMock,
-            return_value=expected,
-        ):
-            note = NoteModel(content="<p>Hi</p>", plaintext="Hi")
-            result = await create_note_service(note, FAKE_USER_ID)
+    async def test_creates_the_note_in_the_repository(self, mock_repo):
+        mock_repo.create.return_value = _note_doc(id="abc123", content="<p>Hi</p>", plaintext="Hi")
+
+        note = NoteModel(content="<p>Hi</p>", plaintext="Hi")
+        result = await create_note_service(note, FAKE_USER_ID)
 
         assert result.id == "abc123"
+        created = mock_repo.create.await_args.args[0]
+        assert (created.user_id, created.content, created.plaintext) == (
+            FAKE_USER_ID,
+            "<p>Hi</p>",
+            "Hi",
+        )
 
-    async def test_raises_500_on_insert_failure(self):
-        with patch(
-            "app.services.notes_service.insert_note",
-            new_callable=AsyncMock,
-            side_effect=Exception("insert failed"),
-        ):
-            note = NoteModel(content="<p>Bad</p>", plaintext="Bad")
+    async def test_raises_500_on_insert_failure(self, mock_repo):
+        mock_repo.create.side_effect = Exception("insert failed")
+        note = NoteModel(content="<p>Bad</p>", plaintext="Bad")
 
-            with pytest.raises(HTTPException) as exc_info:
-                await create_note_service(note, FAKE_USER_ID)
+        with pytest.raises(HTTPException) as exc_info:
+            await create_note_service(note, FAKE_USER_ID)
 
-            assert exc_info.value.status_code == 500
-            assert exc_info.value.detail == "Failed to create note"
+        assert exc_info.value.status_code == 500
+        assert exc_info.value.detail == "Failed to create note"

@@ -23,6 +23,7 @@ from app.services.todo_canvas_storage import (
     read_canvas,
     write_canvas,
 )
+from app.utils.canvas_vector_utils import CanvasRow
 
 _MOD = "app.services.todo_canvas_storage"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -75,7 +76,7 @@ class TestEmbeddingText:
 
 
 class TestScheduleReindex:
-    def test_reindexes_with_the_exact_arguments(self):
+    def test_reindexes_with_the_exact_row(self):
         doc = _todo_doc(canvas_content="c", activity_content="a", labels=["x"])
         with patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as embed:
             with patch(f"{_MOD}.spawn_logged_task") as spawn:
@@ -84,14 +85,17 @@ class TestScheduleReindex:
         name, coro = spawn.call_args.args
         assert name == "canvas_reindex"
         coro.close()
-        assert embed.call_args.kwargs == {
-            "todo_id": TODO_ID,
-            "canvas_content": "c\n\na",
-            "user_id": USER_ID,
-            "title": "Ship the thing",
-            "labels": ["x"],
-            "revision": doc.updated_at.isoformat(),
-        }
+        assert embed.call_args.args == (
+            CanvasRow(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                title="Ship the thing",
+                text="c\n\na",
+                revision=doc.updated_at.isoformat(),
+                completed=doc.completed,
+                completed_at=doc.completed_at,
+            ),
+        )
 
     def test_empty_bodies_delete_the_embedding_instead(self):
         doc = _todo_doc(canvas_content=None, activity_content=None)

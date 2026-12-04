@@ -125,7 +125,7 @@ def mock_repo():
 def mock_deps():
     with (
         patch(f"{_MOD}.TodoService.create_todo", new_callable=AsyncMock) as m_create,
-        patch(f"{_MOD}.store_canvas_embedding", new_callable=AsyncMock) as m_store,
+        patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as m_store,
         patch(f"{_MOD}.set_canvas_completed", new_callable=AsyncMock) as m_mark,
         patch(f"{_MOD}.schedule_gaia_tasks_sync", new_callable=MagicMock) as m_sync,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as m_pool,
@@ -546,10 +546,10 @@ class TestReopenForItsRef:
         seams.waiting.assert_awaited_once_with(
             _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by="GAIA"
         )
-        index = seams.index.await_args.kwargs
-        assert index["todo_id"] == _REOPENED_ID and index["user_id"] == USER_ID
-        assert index["title"] == seams.doc.title and index["labels"] == seams.doc.labels
-        assert index["canvas_content"].startswith(seams.doc.canvas_content or "")
+        row = seams.index.await_args.args[0]
+        assert row.todo_id == _REOPENED_ID and row.user_id == USER_ID
+        assert row.title == seams.doc.title
+        assert row.text.startswith(seams.doc.canvas_content or "")
         (user, event), _ = seams.capture.call_args
         assert user == UserId(USER_ID)
         assert event.todo_id == _REOPENED_ID and event.ref_source == ExternalRefSource.GMAIL_THREAD
@@ -703,7 +703,7 @@ class TestCreateTrackedTodo:
         assert "- Thread: NW-4471" in update.canvas_content
         assert update.activity_content.startswith("- 2026-09-12: Tracked todo created.")
         assert update.activity_content.endswith("[created]")
-        assert "Tracked todo created" in mock_deps.store.await_args.kwargs["canvas_content"]
+        assert "Tracked todo created" in mock_deps.store.await_args.args[0].text
 
     async def test_activity_and_embedding_are_joined_with_a_blank_line(self, mock_repo, mock_deps):
         """The moved activity, creation marker, and embedding text are separate paragraphs joined by a blank line; any other joiner welds them into one line the append-only parser can no longer read."""
@@ -723,7 +723,7 @@ class TestCreateTrackedTodo:
 
         update = mock_repo.update.await_args.kwargs["update"]
         assert update.activity_content == "- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
-        assert mock_deps.store.await_args.kwargs["canvas_content"] == (
+        assert mock_deps.store.await_args.args[0].text == (
             f"{update.canvas_content}\n\n- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
         )
 
@@ -874,11 +874,8 @@ class TestCreateTrackedTodo:
         assert update.activity_content.endswith("[created]")
 
         mock_deps.store.assert_awaited_once()
-        store_kwargs = mock_deps.store.call_args.kwargs
-        assert store_kwargs["todo_id"] == TODO_ID
-        assert store_kwargs["user_id"] == USER_ID
-        assert store_kwargs["title"] == "Prepare Q3 report"
-        assert GAIA_TRACKED_LABEL in store_kwargs["labels"]
+        row = mock_deps.store.call_args.args[0]
+        assert (row.todo_id, row.user_id, row.title) == (TODO_ID, USER_ID, "Prepare Q3 report")
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     async def test_a_new_todo_is_inserted_with_the_description_project_and_priority_given(
@@ -909,7 +906,7 @@ class TestCreateTrackedTodo:
         assert mock_repo.update.await_args.kwargs["update"].canvas_content.startswith(
             "custom canvas"
         )
-        assert mock_deps.store.call_args.kwargs["canvas_content"].startswith("custom canvas")
+        assert mock_deps.store.call_args.args[0].text.startswith("custom canvas")
 
     async def test_run_results_are_delivered_unless_the_caller_opts_out(self, mock_repo, mock_deps):
         """The default decides whether a new tracked todo ever messages the user at all."""
