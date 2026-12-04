@@ -42,7 +42,7 @@ from app.services.outbox.judge_clients import (
     ask_reasoning,
     decisions_body,
 )
-from app.services.outbox.judge_context_models import SettingsView
+from app.services.outbox.judge_context_models import PresenceView, SettingsView
 from app.services.outbox.judge_models import JudgePass, JudgeVerdict, Sensitivity
 from app.services.outbox.judge_verdict import (
     ChoiceAnswer,
@@ -145,11 +145,15 @@ def raw_state_of(case: Case) -> dict[str, object]:
 
 
 def state_of(case: Case) -> dict[str, object]:
-    """Return a case's state as production shows it to the Judge: the attention profile on its user, settings cut to what it sees."""
+    """Return a case's state as production shows it to the Judge: the attention profile on its user, settings and presence cut to what it sees."""
     state = raw_state_of(case)
     settings = state["attention_settings"]
     assert isinstance(settings, dict)
     state["attention_settings"] = SettingsView.shown(settings).model_dump(mode="json")
+    presence = state["presence"]
+    assert isinstance(presence, dict)
+    # production's PresenceView names what the Judge sees; live chat and voice calls are the Rails'
+    state["presence"] = {k: v for k, v in presence.items() if k in PresenceView.model_fields}
     user = state.setdefault("user", {})
     assert isinstance(user, dict)
     user["attention_profile"] = load_profile()

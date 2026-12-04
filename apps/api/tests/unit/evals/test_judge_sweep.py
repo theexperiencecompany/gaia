@@ -147,6 +147,17 @@ def test_the_judge_is_shown_a_cases_rules_and_nothing_the_rails_own(
     assert isinstance(raw, dict) and "quiet_hours" in raw
 
 
+def test_the_judge_is_not_shown_live_chat_or_voice_call_presence(cases: dict[str, Case]) -> None:
+    """Regression: the corpus told the Judge the user was in a live chat or call, which production never shows it."""
+    case = cases["tasks-T01"]
+
+    shown = state_of(case)["presence"]
+
+    assert isinstance(shown, dict)
+    assert "in_live_chat" not in shown and "in_voice_call" not in shown
+    assert "in_live_chat" in case.setup["state"]["presence"]
+
+
 def test_a_regraded_case_scores_through_the_suites_own_gate(
     cases: dict[str, Case], graded: dict[str, Graded]
 ) -> None:
