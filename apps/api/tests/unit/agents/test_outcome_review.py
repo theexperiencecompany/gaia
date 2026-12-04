@@ -22,7 +22,7 @@ from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
-from app.constants.agents import OutcomeState
+from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.general import FINISH_TASK_NAME
 from app.override.langgraph_bigtool.utils import State
 
@@ -380,6 +380,36 @@ class TestReviewRun:
         ]
 
         assert not review_state(State(messages=thread)).verified
+
+
+class TestARunWokenToTellABackgroundResult:
+    """A finished browser job wakes a run whose whole job is telling its result: no tool call is owed."""
+
+    @staticmethod
+    def _woken(*reply: AnyMessage) -> State:
+        result = HumanMessage(
+            content=wrap_agent_payload(
+                AgentTag.BROWSER_RESULT, "Browser job j1 finished: the page says Hello World!"
+            )
+        )
+        return State(messages=[HumanMessage(content="tell the user the result"), result, *reply])
+
+    def test_its_plain_report_may_end_the_run(self) -> None:
+        """Regression: the gate refused the report forever, so the result never reached the user."""
+        assert finish_gate(self._woken(AIMessage(content="The page says Hello World!"))) is None
+
+    def test_its_done_is_backed_by_the_result_it_tells(self) -> None:
+        assert review_state(self._woken(*_finish("done"))).verified
+
+    def test_a_stopped_job_backs_nothing(self) -> None:
+        stopped = HumanMessage(
+            content=wrap_agent_payload(AgentTag.BROWSER_STOPPED, "Browser job j1 was stopped.")
+        )
+        state = State(
+            messages=[HumanMessage(content="tell the user"), stopped, AIMessage(content="stopped")]
+        )
+
+        assert finish_gate(state) == "no work call succeeded"
 
 
 class TestAFoldKeepsTheWorkItRemoves:
