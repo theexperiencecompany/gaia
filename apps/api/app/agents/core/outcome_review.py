@@ -27,7 +27,9 @@ from app.constants.agents import (
     OUTCOME_TRACKED_TODO_TOOLS,
     TODO_REARM_TAG,
     TODO_WAKES_AGAIN_TAG,
+    AgentTag,
     OutcomeState,
+    leading_agent_tag,
 )
 from app.constants.browser import BROWSER_STARTED_LEAD
 from app.constants.execute import TICKET_EXECUTED_RECEIPT
@@ -171,6 +173,15 @@ def _keeps_a_todo_awake(call: ToolCall) -> bool:
     return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
 
 
+def _tells_a_finished_job(delegation: Sequence[AnyMessage]) -> bool:
+    """Return whether a background job's result reached this delegation: telling it is the run's work."""
+    return any(
+        isinstance(m, HumanMessage)
+        and leading_agent_tag(extract_text_content(m.content)) is AgentTag.BROWSER_RESULT
+        for m in delegation
+    )
+
+
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
     task = delegation[0] if delegation else None
     if not isinstance(task, HumanMessage):
@@ -294,7 +305,7 @@ def _unbacked(
         return asleep
     work = _work_done(delegation, folded)
     calls = [w.call for w in work]
-    if declared is OutcomeState.DONE and not calls:
+    if declared is OutcomeState.DONE and not calls and not _tells_a_finished_job(delegation):
         return "done was declared but no work call succeeded"
     if declared is OutcomeState.DONE and (still_open := open_todos(todos)):
         return "done was declared with work-list items still open: " + _named(still_open)
@@ -422,6 +433,6 @@ def finish_gate(state: State) -> str | None:
         return "the reply promises work that will never run"
     if asleep := todo_left_asleep(delegation, folded):
         return asleep
-    if not _work_done(delegation, folded):
+    if not _work_done(delegation, folded) and not _tells_a_finished_job(delegation):
         return "no work call succeeded"
     return None

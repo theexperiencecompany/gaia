@@ -68,6 +68,8 @@ source "$(dirname "$0")/lib/service-images.sh"
 READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
 # One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
 PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
+# Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
+BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -132,12 +134,19 @@ fi
 # ci_on_the_box (lib/runner-host.sh) reads the runner name; RUNNER_INDEX comes
 # from each instance's .env (gaia-infra:self-hosted-runner/setup.sh).
 
+is_lane() { [[ "$1" =~ ^[0-9]+$ ]] && (($1 <= MAX_LANE)); }
+
 lane_of() {
   local lane="${1:-${RUNNER_INDEX:-0}}"
-  [[ "$lane" =~ ^[0-9]+$ ]] || ci_die "lane must be a non-negative integer, got '${lane}'"
-  ((lane <= MAX_LANE)) || ci_die "lane ${lane} exceeds MAX_LANE=${MAX_LANE}"
+  is_lane "$lane" || ci_die "lane must be one from 0 to ${MAX_LANE}, got '${lane}'"
   echo "$lane"
 }
+
+# Checked before any subcommand runs: a per-job `up` names its containers and
+# ports after RUNNER_INDEX, so an index past the last lane started five
+# containers that every later subcommand then refused.
+is_lane "$RUNNER_INDEX" ||
+  ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
 # The host ports, in Postgres Redis Mongo Chroma RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
@@ -299,7 +308,18 @@ pull_with_retry() {
 
 pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
-mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
+# The image's entrypoint first runs a temporary mongod bound to loopback only,
+# then stops it and starts the real one on every interface. A ping to localhost
+# is answered by the temporary one, so "ready" lasted until it was torn down
+# (ECONNREFUSED in the clean right after). The container's own hostname resolves
+# to its eth0 address, which only the real server listens on, and the probe and
+# the clean authenticate the same way so a pass means the clean's connection works.
+mongosh_eval() {
+  docker exec "$MONGO_NAME" sh -c \
+    'exec mongosh --quiet --host "$(hostname)" -u gaia -p gaia --authenticationDatabase admin --eval "$1"' \
+    sh "$1"
+}
+mongo_probe() { mongosh_eval "db.runCommand({ping:1}).ok"; }
 
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
@@ -508,18 +528,15 @@ cmd_prepare() {
   fi
 }
 
-# The lane's namespace is made CLEAN here rather than trusted to have been left
-# clean. A reset is best-effort by design (see cmd_reset) and a job that was
-# cancelled never ran one at all, so "the previous lane tidied up" is not a
-# property this can rely on — the next suite would then start against a
-# half-populated database and fail in ways that look like test pollution.
-_prepare_shared() {
-  local lane="$1"
-  local pg_db="gaia_test_r${lane}"
-  local vhost="r${lane}"
-  local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
-  local mongo_base="gaia_test_r${lane}"
-  local chroma_suffix="_r${lane}"
+# A namespace is made CLEAN here rather than trusted to have been left clean. A
+# reset is best-effort by design (see cmd_reset) and a job that was cancelled
+# never ran one at all; a developer machine's `up` reuses the per-job containers
+# a previous run left. Either way the next suite would start against a
+# half-populated store and fail in ways that look like test pollution.
+# Args: postgres db, first redis DB of a REDIS_STRIPE block, mongo db prefix,
+# chroma collection suffix ("" clears every collection), rabbitmq vhost.
+clean_namespace() {
+  local pg_db="$1" redis_base="$2" mongo_prefix="$3" chroma_suffix="$4" vhost="$5"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -530,21 +547,38 @@ _prepare_shared() {
     || ci_die "Postgres: could not create ${pg_db}"
   echo "Postgres: ${pg_db} created empty"
 
-  flush_redis_stripe "$redis_base" || ci_warn "Redis: flushing the lane stripe failed — continuing"
-  drop_mongo_databases "$lane" || ci_warn "MongoDB: dropping stale gaia_test_r${lane}[_*] failed — continuing"
-  # Fatal, unlike the warnings around it: the lane's collections share one
-  # server with every other lane's, so a listing that failed cleared nothing.
-  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in ${chroma_suffix}"
+  # Fatal like the Chroma listing below: a store that was not cleared would start
+  # the suite on the last run's leftovers, which fails as apparent test pollution.
+  flush_redis_stripe "$redis_base" \
+    || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
+  drop_mongo_databases "$mongo_prefix" \
+    || ci_die "MongoDB: could not list or drop stale ${mongo_prefix}[_*] databases in ${MONGO_NAME} — restart it with 'docker restart ${MONGO_NAME}' and re-run"
+  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in '${chroma_suffix}'"
 
   # A vhost left by a cancelled job keeps its queues and their contents; delete
   # before adding so the lane always starts with an empty broker.
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || true
+  # A failure is an absent vhost; only the bound killing the call is fatal.
+  local delete_status=0
+  bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || delete_status=$?
+  [[ "$delete_status" -ne "$BOUND_KILLED_STATUS" ]] \
+    || ci_die "RabbitMQ (${RABBITMQ_NAME}): delete_vhost ${vhost} gave no answer in ${PROBE_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
   # management subsystem accepts vhost commands, so right after `up` the first
   # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
   probe_until_deadline provision_vhost "$vhost" \
     || ci_die "RabbitMQ (${RABBITMQ_NAME}): could not provision vhost ${vhost} within ${READY_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   echo "RabbitMQ: vhost ${vhost} ready"
+}
+
+_prepare_shared() {
+  local lane="$1"
+  local pg_db="gaia_test_r${lane}"
+  local vhost="r${lane}"
+  local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
+  local mongo_base="gaia_test_r${lane}"
+  local chroma_suffix="_r${lane}"
+
+  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$chroma_suffix" "$vhost"
 
   # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
   # collection both spring into existence on first write. Only their names have
@@ -574,11 +608,15 @@ ENVEOF
   ci_ok "test services: lane ${lane} prepared (${pg_db}, redis ${redis_base}-$((redis_base + REDIS_STRIPE - 1)), vhost ${vhost})"
 }
 
-# The per-job containers were created by this job's own `up` and hold nothing
-# from anyone else, so there is no namespace to clean — only the endpoint
-# contract to publish. This is the single source of truth for the suite's
-# service URLs: consumers never recompute the port arithmetic.
+# The per-job containers belong to this runner index alone, but on a developer
+# machine `up` reuses the ones a previous run left, so their whole contents are
+# cleaned like a lane's. The env file below is the single source of truth for
+# the suite's service URLs: consumers never recompute the port arithmetic.
 _prepare_perjob() {
+  # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test* Mongo
+  # database, every Chroma collection, and the default vhost the URL below names.
+  clean_namespace gaia_test 0 gaia_test "" /
+
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
   cat > "$env_file" <<ENVEOF
@@ -615,15 +653,13 @@ flush_redis_stripe() {
     "for db in \$(seq $base $((base + REDIS_STRIPE - 1))); do redis-cli -n \$db flushdb >/dev/null; done"
 }
 
-# Every database of this lane: the app's gaia_test_r<lane> (MONGO_DB_NAME, the one the
-# live-server fuzz boots on) and the workers' gaia_test_r<lane>_gw0, _gw1, ...
+# Every database under a prefix: the app's own (gaia_test_r<lane> on the box, MONGO_DB_NAME,
+# the one the live-server fuzz boots on) and the workers' <prefix>_gw0, _gw1, ...
 drop_mongo_databases() {
-  local lane="$1"
-  docker exec "$MONGO_NAME" mongosh --quiet \
-    -u gaia -p gaia --authenticationDatabase admin \
-    --eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
+  local prefix="$1"
+  mongosh_eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
       .map(d => d.name)
-      .filter(n => /^gaia_test_r${lane}(_|$)/.test(n))
+      .filter(n => /^${prefix}(_|$)/.test(n))
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
 }
 
@@ -700,7 +736,7 @@ cmd_reset() {
     ci_warn "Redis: flushing DBs ${redis_base}-$((redis_base + REDIS_STRIPE - 1)) failed"
   fi
 
-  if drop_mongo_databases "$lane"; then
+  if drop_mongo_databases "gaia_test_r${lane}"; then
     echo "MongoDB: dropped gaia_test_r${lane}[_*] databases"
   else
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
@@ -708,7 +744,7 @@ cmd_reset() {
 
   reset_chroma "$suffix" || ci_warn "ChromaDB: resetting collections ending in ${suffix} failed"
 
-  if docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
+  if bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost}"
   else
     echo "RabbitMQ: vhost ${vhost} was already absent (or delete failed — see above)"
