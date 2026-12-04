@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.constants.payments import DEV_SUBSCRIPTION_PREFIX
-from app.db.postgresql import close_postgresql_db, init_postgresql_engine
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.payment_models import SubscriptionStatus, SubscriptionUpdate
@@ -61,12 +61,8 @@ async def main() -> None:
     )
     args = parser.parse_args()
 
-    init_postgresql_engine()
-    try:
-        await (revoke_pro(args.email) if args.remove else grant_pro(args.email))
-    finally:
-        await close_postgresql_db()
+    await (revoke_pro(args.email) if args.remove else grant_pro(args.email))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_with_postgres(main()))

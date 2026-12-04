@@ -1669,17 +1669,6 @@
             ],
             "title": "Email Memory Processed At"
           },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
           "first_steps": {
             "anyOf": [
               {
@@ -1746,17 +1735,6 @@
             ],
             "title": "Integration Scan States"
           },
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
-          },
           "last_active_at": {
             "anyOf": [
               {
@@ -1811,7 +1789,9 @@
           "notification_channel_prefs": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "type": "boolean"
+                },
                 "type": "object"
               },
               {
@@ -1837,7 +1817,9 @@
           "platform_links": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/PlatformLinkRecord"
+                },
                 "type": "object"
               },
               {
@@ -1849,7 +1831,10 @@
           "platform_links_connected_at": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "format": "date-time",
+                  "type": "string"
+                },
                 "type": "object"
               },
               {
@@ -20777,6 +20762,29 @@
           "connectedAt"
         ],
         "title": "PlatformLinkEntry",
+        "type": "object"
+      },
+      "PlatformLinkRecord": {
+        "additionalProperties": true,
+        "description": "One linked chat-platform account (a user_platform_links row); profile keys only when supplied.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PlatformLinkRecord",
         "type": "object"
       },
       "PlatformType": {

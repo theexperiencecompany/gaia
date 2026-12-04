@@ -27,6 +27,7 @@ import asyncio
 from dataclasses import dataclass, field
 import re
 
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.users import user_repository
 
 # The derivation signup used: . _ - separate words, trailing digits ("john.doe83") are dropped.
@@ -121,4 +122,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_with_postgres(main()))

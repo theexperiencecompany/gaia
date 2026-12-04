@@ -14,9 +14,11 @@ import re
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.cached_base import CachedMongoRepository
+from app.db.repositories.users import user_repository
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.integration_models import (
+    CreatorInfo,
     Integration,
     IntegrationToolsRecord,
     IntegrationToolsSlice,
@@ -50,6 +52,18 @@ _TOOLS_RECORD_PROJECTION: dict[str, object] = {
     "name": 1,
     "icon_url": 1,
 }
+
+
+async def _with_creators(rows: list[IntegrationWithCreator]) -> list[IntegrationWithCreator]:
+    """Hydrate each integration's creator from its creator's user; none for a deleted or absent creator."""
+    creator_ids = {row.created_by for row in rows if row.created_by}
+    creators = {user.id: user for user in await user_repository.find_by_ids(creator_ids)}
+
+    def creator(row: IntegrationWithCreator) -> CreatorInfo | None:
+        user = creators.get(row.created_by or "")
+        return None if user is None else CreatorInfo(name=user.name, picture=user.picture)
+
+    return [row.model_copy(update={"creator": creator(row)}) for row in rows]
 
 
 class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdate]):
@@ -148,59 +162,14 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
             {"$set": {"requires_auth": requires_auth, "auth_type": auth_type}},
         )
 
-    # ---- creator-lookup aggregations (marketplace detail + community) ----
-
-    @staticmethod
-    def _creator_lookup_stages() -> list[dict[str, object]]:
-        """Join each integration's creator (name/picture) from the users collection.
-
-        The single canonical creator-lookup, folded in from the two divergent copies
-        that used to live in integration_helpers and integration_service. created_by
-        holds a user's ObjectId-as-string; $convert tolerates a missing/invalid
-        value (creator becomes None) rather than failing the pipeline.
-        """
-        return [
-            {
-                "$lookup": {
-                    "from": "users",
-                    "let": {
-                        "creator_id": {
-                            "$convert": {
-                                "input": "$created_by",
-                                "to": "objectId",
-                                "onError": None,
-                                "onNull": None,
-                            }
-                        }
-                    },
-                    "pipeline": [
-                        {"$match": {"$expr": {"$eq": ["$_id", "$$creator_id"]}}},
-                        {"$project": {"name": 1, "picture": 1}},
-                    ],
-                    "as": "creator_info",
-                }
-            },
-            {
-                "$addFields": {
-                    "creator": {
-                        "$cond": {
-                            "if": {"$gt": [{"$size": "$creator_info"}, 0]},
-                            "then": {"$arrayElemAt": ["$creator_info", 0]},
-                            "else": None,
-                        }
-                    }
-                }
-            },
-            {"$project": {"creator_info": 0}},
-        ]
+    # ---- marketplace reads, each with its creator hydrated (detail + community) ----
 
     async def get_public_by_slug(self, slug: str) -> IntegrationWithCreator | None:
         """Return a published integration by exact slug, with creator info joined."""
         results = await self._aggregate(
-            [{"$match": {"slug": slug, "is_public": True}}, *self._creator_lookup_stages()],
-            IntegrationWithCreator,
+            [{"$match": {"slug": slug, "is_public": True}}], IntegrationWithCreator
         )
-        return results[0] if results else None
+        return (await _with_creators(results))[0] if results else None
 
     async def get_public_by_id_prefix(self, short_id: str) -> IntegrationWithCreator | None:
         """Return a published integration by integration_id prefix (legacy hash slugs), with creator joined."""
@@ -213,24 +182,23 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
                         "is_public": True,
                     }
                 },
-                *self._creator_lookup_stages(),
             ],
             IntegrationWithCreator,
         )
-        return results[0] if results else None
+        return (await _with_creators(results))[0] if results else None
 
     async def community_by_ids(self, integration_ids: list[str]) -> list[IntegrationWithCreator]:
         """Return published integrations among the given ids, creator joined (semantic-search hits).
 
         Caller reorders to match the search ranking.
         """
-        return await self._aggregate(
+        rows = await self._aggregate(
             [
                 {"$match": {"integration_id": {"$in": integration_ids}, "is_public": True}},
-                *self._creator_lookup_stages(),
             ],
             IntegrationWithCreator,
         )
+        return await _with_creators(rows)
 
     @staticmethod
     def _community_search_filter(query: str, category: str) -> dict[str, object]:
@@ -255,16 +223,16 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
         self, query: str, category: str, *, offset: int, limit: int
     ) -> list[IntegrationWithCreator]:
         """Regex fallback search over published integrations, popular first."""
-        return await self._aggregate(
+        rows = await self._aggregate(
             [
                 {"$match": self._community_search_filter(query, category)},
                 {"$sort": {"clone_count": -1, "published_at": -1}},
                 {"$skip": offset},
                 {"$limit": limit},
-                *self._creator_lookup_stages(),
             ],
             IntegrationWithCreator,
         )
+        return await _with_creators(rows)
 
     @staticmethod
     def _community_browse_filter(category: str) -> dict[str, object]:
@@ -281,16 +249,16 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
     ) -> list[IntegrationWithCreator]:
         """Browse published integrations by the given sort (popular/recent/name)."""
         sort_spec = _COMMUNITY_SORT.get(sort, _POPULAR_COMMUNITY_SORT)
-        return await self._aggregate(
+        rows = await self._aggregate(
             [
                 {"$match": self._community_browse_filter(category)},
                 {"$sort": dict(sort_spec)},
                 {"$skip": offset},
                 {"$limit": limit},
-                *self._creator_lookup_stages(),
             ],
             IntegrationWithCreator,
         )
+        return await _with_creators(rows)
 
     # ---- publish / connection-status writes ----
 

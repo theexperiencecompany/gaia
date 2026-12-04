@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.db.mongodb.collections import get_async_collection
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
 from app.models.todo_models import ExternalRefSource
@@ -60,4 +61,4 @@ async def migrate(apply: bool) -> int:
 
 
 if __name__ == "__main__":
-    asyncio.run(migrate(apply=apply_requested(__doc__)))
+    asyncio.run(run_with_postgres(migrate(apply=apply_requested(__doc__))))

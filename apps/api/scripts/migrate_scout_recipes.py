@@ -13,10 +13,11 @@ drops it a release later. A scout already naming a recipe is left alone, so re-r
 import asyncio
 from collections.abc import Mapping
 
-from bson import ObjectId
 from pymongo import DESCENDING, ReturnDocument
 
 from app.db.mongodb.collections import get_async_collection
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.users import user_repository
 from app.models.scout_models import ScoutRecipeDocument, ScoutStatus, ScoutWatch
 from app.services.briefing.scouts.shared import is_shared_stored
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -32,17 +33,15 @@ _READ = ("user_id", "integration_id", "status", "tool_fingerprint", "learned_at"
 
 scouts_collection = get_async_collection("scouts")
 recipes_collection = get_async_collection("scout_recipes")
-users_collection = get_async_collection("users")
 
 
 async def _learners(user_ids: set[str]) -> dict[str, PlaybookUser]:
     """Return the identity each learner's calls are checked against, for every user still here."""
-    ids = [ObjectId(user_id) for user_id in user_ids if ObjectId.is_valid(user_id)]
     return {
-        str(row["_id"]): PlaybookUser(
-            email=row.get("email") or "", name=row.get("name") or "", timezone=Timezone.utc().value
+        user.id: PlaybookUser(
+            email=user.email or "", name=user.name or "", timezone=Timezone.utc().value
         )
-        async for row in users_collection.find({"_id": {"$in": ids}}, {"email": 1, "name": 1})
+        for user in await user_repository.find_by_ids(user_ids)
     }
 
 
@@ -121,4 +120,4 @@ async def contract(apply: bool) -> int:
 
 
 if __name__ == "__main__":
-    asyncio.run(migrate(apply=apply_requested(__doc__)))
+    asyncio.run(run_with_postgres(migrate(apply=apply_requested(__doc__))))

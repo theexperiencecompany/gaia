@@ -8,6 +8,7 @@ Run:  uv run --group backend python scripts/seed_usage_demo.py [email] [free|pro
 """
 
 import argparse
+import asyncio
 from datetime import UTC, datetime, timedelta
 import math
 import subprocess
@@ -15,6 +16,10 @@ import sys
 
 import pymongo
 import redis
+
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.users import user_repository
+from app.models.user_models import UserDocument
 
 _parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -30,18 +35,18 @@ mongo = pymongo.MongoClient("mongodb://127.0.0.1:27017", serverSelectionTimeoutM
 db = mongo.get_database("GAIA")  # app hardcodes db_name="GAIA"
 r = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
 
-# --- 1. dev user (upsert by email) -----------------------------------------
+
+async def _dev_user_id() -> str:
+    """Return the dev user's id, creating the user on first run."""
+    user = await user_repository.get_by_email(EMAIL)
+    if user is None:
+        user = await user_repository.create(UserDocument(email=EMAIL, name=NAME, picture=""))
+    return user.id
+
+
+# --- 1. dev user (created by email) ----------------------------------------
 now = datetime.now(UTC)
-db["users"].update_one(
-    {"email": EMAIL},
-    {
-        "$setOnInsert": {"email": EMAIL, "name": NAME, "created_at": now, "picture": ""},
-        "$set": {"updated_at": now},
-    },
-    upsert=True,
-)
-user = db["users"].find_one({"email": EMAIL})
-uid = str(user["_id"])
+uid = asyncio.run(run_with_postgres(_dev_user_id()))
 print(f"user: {EMAIL}  user_id={uid}  plan={PLAN}")
 
 # --- 2. a year of daily activity (deterministic, realistic) ----------------

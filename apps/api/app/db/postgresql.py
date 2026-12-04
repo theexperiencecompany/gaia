@@ -4,9 +4,9 @@ PostgreSQL Database Configuration.
 This module provides SQLAlchemy setup for PostgreSQL database connection.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
-from typing import cast
+from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData
@@ -19,6 +19,8 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.schema_migrations import upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
+
+_T = TypeVar("_T")
 
 #: Postgres's own default names, so the tables create_all built before Alembic owned
 #: the schema (which left naming to the server) match what migrations name now.
@@ -146,3 +148,12 @@ async def close_postgresql_db() -> None:
             error=str(e),
             error_type=type(e).__name__,
         )
+
+
+async def run_with_postgres(work: Awaitable[_T]) -> _T:
+    """Await a standalone script's work with the Postgres engine its repositories use, closed after."""
+    init_postgresql_engine()
+    try:
+        return await work
+    finally:
+        await close_postgresql_db()

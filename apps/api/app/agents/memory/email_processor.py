@@ -94,26 +94,19 @@ class DiscoveredProfile:
 
 
 class _GmailScanState(BaseModel):
-    """The Gmail entry of ``UserDocument.integration_scan_states``.
-
-    ``object``: the stored value is untyped, and a non-datetime is ignored by the
-    reader rather than rejected here.
-    """
+    """The Gmail entry of UserDocument.integration_scan_states, as set_gmail_scan_timestamp writes it."""
 
     model_config = ConfigDict(extra="ignore")
 
-    last_scan_timestamp: object = None
+    last_scan_timestamp: datetime | None = None
 
 
 class _IntegrationScanStates(BaseModel):
-    """The scan-state keys onboarding reads off the user document.
-
-    ``object``: a non-mapping Gmail entry is ignored by the reader, not rejected.
-    """
+    """The scan-state keys onboarding reads off the user document."""
 
     model_config = ConfigDict(extra="ignore")
 
-    gmail: object = None
+    gmail: _GmailScanState | None = None
 
 
 class _PlatformConfigView(BaseModel):
@@ -341,13 +334,10 @@ async def fetch_emails_for_onboarding(
 
 def _latest_gmail_scan_timestamp(user: UserDocument | None) -> datetime | None:
     """Pull the previous Gmail scan timestamp out of a user's integration scan states."""
-    if not user or not isinstance(user.integration_scan_states, dict):
+    if user is None or user.integration_scan_states is None:
         return None
     gmail = _IntegrationScanStates.model_validate(user.integration_scan_states).gmail
-    if not isinstance(gmail, dict):
-        return None
-    last_scan = _GmailScanState.model_validate(gmail).last_scan_timestamp
-    return last_scan if isinstance(last_scan, datetime) else None
+    return None if gmail is None else gmail.last_scan_timestamp
 
 
 async def _fetch_and_process_batches(

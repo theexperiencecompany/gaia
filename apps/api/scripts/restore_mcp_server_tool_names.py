@@ -5,10 +5,9 @@ Master renamed a server tool that a GAIA tool name shadows (``execute`` became
 stored description with ``MCP_RENAMED_TOOL_NOTE``, which names the original.
 The stored list is now the server's, shared by every user: collision naming is
 recomputed from it per user, and the HIL key ``mcp:<integration_id>:<server
-name>`` (the settings toggle and migrate_hil_overrides_to_scoped_keys.py) is
-built from it. A master rename there gives a key the gate never reads. Any
-connect rewrites the list from the live server; this restores the ones nobody
-has reconnected yet. Run it before migrate_hil_overrides_to_scoped_keys.py.
+name>`` (the settings toggle) is built from it. A master rename there gives a
+key the gate never reads. Any connect rewrites the list from the live server;
+this restores the ones nobody has reconnected yet.
 
 An entry is rewritten only when its description starts with the note and the
 note's rename is the entry's stored name, which is exactly what master wrote.

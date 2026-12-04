@@ -499,7 +499,9 @@ def linked_platforms_of(user: UserDocument) -> dict[str, PlatformLinkEntry]:
                 "platformUserId": stored.id,
                 "username": stored.username,
                 "displayName": stored.display_name,
-                "connectedAt": connected_at.get(platform),
+                "connectedAt": linked_at.isoformat()
+                if (linked_at := connected_at.get(platform))
+                else None,
             }
 
     return result
@@ -561,7 +563,7 @@ class PlatformLinkService:
 
         prior_link = await PlatformLinkService.ensure_linkable(user_id, platform, platform_user_id)
 
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
 
         # Build the stored dict value
         link_value: PlatformLinkRecord = {"id": platform_user_id}
@@ -591,7 +593,7 @@ class PlatformLinkService:
             status="linked",
             platform=platform,
             platform_user_id=platform_user_id,
-            connected_at=now,
+            connected_at=now.isoformat(),
             # True only when this call created a brand-new link (not a re-link of
             # the same id) — lets the caller fire a one-off "connected" greeting.
             is_new_link=not previously_linked_same,

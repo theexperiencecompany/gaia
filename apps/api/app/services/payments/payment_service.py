@@ -211,7 +211,7 @@ class DodoPaymentService:
         try:
             customer: dict[str, str] = {
                 "email": user.email,
-                "name": user.first_name or user.name or "User",
+                "name": user.name or "User",
             }
             params: dict[str, Any] = {
                 "product_cart": [

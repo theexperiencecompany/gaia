@@ -45,6 +45,7 @@ from app.services.payments.revenue_properties import subscription_revenue_proper
 from app.utils.money import to_major_units
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import as_utc
+from app.utils.user_display import display_first_name
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import (
@@ -242,7 +243,7 @@ async def send_welcome_email_safely(user_id: str) -> None:
         user = await user_repository.get(user_id)
         if user and user.email:
             await send_pro_subscription_email(
-                user_name=user.first_name or "User",
+                user_name=display_first_name(user) or "User",
                 user_email=user.email,
                 user_id=user_id,
             )

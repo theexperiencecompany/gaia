@@ -7046,8 +7046,6 @@ export interface components {
             email_memory_processed?: boolean | null;
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
-            /** First Name */
-            first_name?: string | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
             /** Hil Preferences */
             hil_preferences?: {
@@ -7062,8 +7060,6 @@ export interface components {
             integration_scan_states?: {
                 [key: string]: unknown;
             } | null;
-            /** Is Active */
-            is_active?: boolean | null;
             /** Last Active At */
             last_active_at?: string | null;
             /** Last Inactive Email Sent */
@@ -7076,18 +7072,18 @@ export interface components {
             name?: string | null;
             /** Notification Channel Prefs */
             notification_channel_prefs?: {
-                [key: string]: unknown;
+                [key: string]: boolean;
             } | null;
             onboarding: components["schemas"]["OnboardingStatusResponse"];
             /** Picture */
             picture?: string | null;
             /** Platform Links */
             platform_links?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["PlatformLinkRecord"];
             } | null;
             /** Platform Links Connected At */
             platform_links_connected_at?: {
-                [key: string]: unknown;
+                [key: string]: string;
             } | null;
             role?: components["schemas"]["InstanceRole"] | null;
             /** Selected Voice Id */
@@ -15686,6 +15682,20 @@ export interface components {
             username: string | null;
         };
         /**
+         * PlatformLinkRecord
+         * @description One linked chat-platform account (a user_platform_links row); profile keys only when supplied.
+         */
+        PlatformLinkRecord: {
+            /** Display Name */
+            display_name?: string;
+            /** Id */
+            id: string;
+            /** Username */
+            username?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PlatformType
          * @description Platform types for push notifications
          * @enum {string}
@@ -22694,6 +22704,7 @@ export type PlanTier = components['schemas']['PlanTier'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlatformConversationResponse = components['schemas']['PlatformConversationResponse'];
 export type PlatformLinkEntry = components['schemas']['PlatformLinkEntry'];
+export type PlatformLinkRecord = components['schemas']['PlatformLinkRecord'];
 export type PlatformType = components['schemas']['PlatformType'];
 export type PollPairingRequest = components['schemas']['PollPairingRequest'];
 export type PollPairingResponse = components['schemas']['PollPairingResponse'];

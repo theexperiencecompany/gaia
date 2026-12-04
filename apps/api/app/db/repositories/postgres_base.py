@@ -25,10 +25,11 @@ from sqlalchemy import (
     Update,
     delete,
     func,
+    null,
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import Insert as PgInsert, insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, Insert as PgInsert, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -81,6 +82,9 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     identity_field: ClassVar[str] = _ID
     #: Whether the base stamps created_at (when unset) and updated_at on writes.
     auto_stamp_timestamps: ClassVar[bool] = True
+    #: Document fields with no column of their own: the subclass composes them from several
+    #: columns or child rows in _document_columns and _to_model, and writes them in named methods.
+    composed_fields: ClassVar[frozenset[str]] = frozenset()
     _table: ClassVar[Table]
     _columns: ClassVar[dict[str, SqlColumn[object]]]
 
@@ -110,7 +114,9 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
                 message=f"{cls.document_model.__name__} allows extra fields {cls.table.__name__} cannot store",
                 fix="declare every stored field on the document model",
             )
-        unmapped = sorted(set(cls.document_model.model_fields) - set(cls._columns))
+        unmapped = sorted(
+            set(cls.document_model.model_fields) - set(cls._columns) - cls.composed_fields
+        )
         if unmapped:
             raise RepositoryMisconfiguredError(
                 message=f"{cls.__name__}: {', '.join(unmapped)} have no column in {cls._table.name}",
@@ -135,8 +141,13 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     def _identity_is(self, doc_id: str) -> ColumnElement[bool]:
         return self._column(self.identity_field) == doc_id
 
-    def _document_columns(self) -> list[SqlColumn[object]]:
-        return [self._columns[name] for name in self.document_model.model_fields]
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        """Return what a document is read from; a subclass with composed fields appends their expressions."""
+        return [
+            self._columns[name]
+            for name in self.document_model.model_fields
+            if name not in self.composed_fields
+        ]
 
     def _document_select(self) -> Select[tuple[object, ...]]:
         """Return the one SELECT a full document is read with; a table with child rows extends it (json_agg)."""
@@ -156,8 +167,33 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             for field, direction in sort
         ]
 
+    def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
+        """Dump a model as column values: a JSONB column's value in JSON mode, since datetimes and enums nest there.
+
+        A JSONB column's None is SQL NULL, not the JSON value null, so IS NULL and a merge onto
+        an unset value behave as they do for every other column.
+        """
+        values = model.model_dump(exclude_unset=exclude_unset, exclude=set(self.composed_fields))
+        json_columns = {
+            name
+            for name in values
+            if name in self._columns and isinstance(self._columns[name].type, JSONB)
+        }
+        if json_columns:
+            dumped = model.model_dump(
+                mode="json", exclude_unset=exclude_unset, include=json_columns
+            )
+            values.update(
+                {name: null() if value is None else value for name, value in dumped.items()}
+            )
+        return values
+
+    def _row_values(self, doc: TDoc) -> dict[str, object]:
+        """Return the column values a new document's row holds; a subclass with composed fields adds theirs."""
+        return self._dump(doc)
+
     def _insert_values(self, doc: TDoc) -> dict[str, object]:
-        values = doc.model_dump()
+        values = self._row_values(doc)
         if not values.get(_ID):
             if not self.uses_object_id:
                 raise MalformedIdError(
@@ -173,7 +209,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         return values
 
     def _set_values(self, update: BaseModel) -> dict[str, object]:
-        values = update.model_dump(exclude_unset=True)
+        values = self._dump(update, exclude_unset=True)
         if not values:
             raise EmptyUpdateError(
                 message="update contains no fields to set",
@@ -211,6 +247,11 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         async with unit_of_work() as uow:
             rows = (await uow.execute(statement)).mappings().all()
         return [self._to_model(row) for row in rows]
+
+    async def _rows(self, statement: Executable) -> list[RowMapping]:
+        """Run a projection and return its rows, for a named finder that maps them to its own model."""
+        async with unit_of_work() as uow:
+            return list((await uow.execute(statement)).mappings().all())
 
     async def _scalars(self, statement: Executable) -> list[object]:
         async with unit_of_work() as uow:

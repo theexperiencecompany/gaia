@@ -28,6 +28,7 @@ from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
 from app.db.repositories.base import MongoRepository
+from app.db.repositories.users import user_repository
 from app.models.legacy_delivery import LEGACY_WORKFLOW_NOTIFY_KEY
 from app.models.scheduler_models import (
     DeactivationReason,
@@ -43,11 +44,11 @@ from app.models.workflow_models import (
     SystemWorkflowDefinition,
     TriggerType,
     UnstoredDeliveryRow,
+    WorkflowCreatorInfo,
     WorkflowDocument,
     WorkflowStep,
     WorkflowUpdate,
 )
-from app.utils.creator import creator_lookup_stage
 from app.utils.occurrence import occurrence_window
 from shared.py.wide_events import log
 
@@ -73,6 +74,20 @@ _COMMUNITY_MATCH: dict[str, Any] = {
     "is_public": True,
     "$or": [{"is_explore": {"$exists": False}}, {"is_explore": False}],
 }
+
+
+async def _with_creators(rows: list[PublicWorkflowRow]) -> list[PublicWorkflowRow]:
+    """Hydrate each row's creator_info from its creator's user; a system or deleted creator has none."""
+    creator_ids = {row.created_by for row in rows if row.created_by}
+    creators = {user.id: user for user in await user_repository.find_by_ids(creator_ids)}
+
+    def creator_info(row: PublicWorkflowRow) -> list[WorkflowCreatorInfo]:
+        user = creators.get(row.created_by or "")
+        if user is None:
+            return []
+        return [WorkflowCreatorInfo(name=user.name, email=user.email, picture=user.picture)]
+
+    return [row.model_copy(update={"creator_info": creator_info(row)}) for row in rows]
 
 
 class WorkflowsRepository(MongoRepository[WorkflowDocument, WorkflowUpdate]):
@@ -353,27 +368,26 @@ class WorkflowsRepository(MongoRepository[WorkflowDocument, WorkflowUpdate]):
             {"slug": ref, "is_public": True} if by_slug else {"_id": ref, "is_public": True}
         )
         rows = await self._aggregate(
-            [{"$match": match}, creator_lookup_stage(), {"$limit": 1}, _ADD_ID_STAGE],
-            PublicWorkflowRow,
+            [{"$match": match}, {"$limit": 1}, _ADD_ID_STAGE], PublicWorkflowRow
         )
-        return rows[0] if rows else None
+        return (await _with_creators(rows))[0] if rows else None
 
     async def find_community(self, *, limit: int, offset: int) -> list[PublicWorkflowRow]:
         """Return a page of community-marketplace workflows (public, non-explore), newest first.
 
         Each with its creator hydrated.
         """
-        return await self._aggregate(
+        rows = await self._aggregate(
             [
                 {"$match": _COMMUNITY_MATCH},
                 {"$sort": {"created_at": -1}},
                 {"$skip": offset},
                 {"$limit": limit},
-                creator_lookup_stage(),
                 _ADD_ID_STAGE,
             ],
             PublicWorkflowRow,
         )
+        return await _with_creators(rows)
 
     async def count_community(self) -> int:
         """Total community-marketplace workflows (matches find_community)."""
@@ -415,9 +429,7 @@ class WorkflowsRepository(MongoRepository[WorkflowDocument, WorkflowUpdate]):
     async def find_explore(self, *, limit: int, offset: int) -> list[PublicWorkflowRow]:
         """Return a page of explore/featured workflows, most-run first.
 
-        The $lookup never matches (created_by is a string, users._id an
-        ObjectId), so explore workflows resolve to SYSTEM_CREATOR_NAME by
-        design.
+        No creator is hydrated: explore workflows resolve to SYSTEM_CREATOR_NAME by design.
         """
         return await self._aggregate(
             [
@@ -425,14 +437,6 @@ class WorkflowsRepository(MongoRepository[WorkflowDocument, WorkflowUpdate]):
                 {"$sort": {"total_executions": -1, "updated_at": -1}},
                 {"$skip": offset},
                 {"$limit": limit},
-                {
-                    "$lookup": {
-                        "from": "users",
-                        "localField": "created_by",
-                        "foreignField": "_id",
-                        "as": "creator_info",
-                    }
-                },
                 _ADD_ID_STAGE,
             ],
             PublicWorkflowRow,
@@ -450,17 +454,17 @@ class WorkflowsRepository(MongoRepository[WorkflowDocument, WorkflowUpdate]):
         category is regex-escaped here so it is matched literally — the
         boundary owns the ReDoS/injection guard.
         """
-        return await self._aggregate(
+        rows = await self._aggregate(
             [
                 {"$match": self._step_category_match(category)},
                 {"$sort": {"total_executions": -1, "created_at": -1}},
                 {"$skip": offset},
                 {"$limit": limit},
-                creator_lookup_stage(),
                 _ADD_ID_STAGE,
             ],
             PublicWorkflowRow,
         )
+        return await _with_creators(rows)
 
     async def count_public_by_step_category(self, category: str) -> int:
         """Total workflows matching find_public_by_step_category."""

@@ -314,7 +314,7 @@ async def _limit_email_recipient(user_id: str) -> UserDocument | None:
     claimed = await user_repository.claim_limit_email_slot(
         user_id, stale_before=datetime.now(UTC) - LIMIT_EMAIL_WINDOW
     )
-    if claimed is None:
+    if not claimed:
         return None
     return user
 

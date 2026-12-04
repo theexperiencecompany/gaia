@@ -15,9 +15,11 @@ from app.models.user_models import (
     UserDocument,
 )
 
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
 
 @pytest.fixture
-def repo(raw_collection) -> UserRepository:
+def repo() -> UserRepository:
     return UserRepository()
 
 

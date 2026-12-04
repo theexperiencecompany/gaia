@@ -21,6 +21,7 @@ import uuid
 from pymongo.errors import DuplicateKeyError
 
 from app.db.mongodb.collections import get_async_collection
+from app.db.postgresql import run_with_postgres
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -144,4 +145,4 @@ async def release(apply: bool) -> list[str]:
 
 
 if __name__ == "__main__":
-    asyncio.run(release(apply=apply_requested(__doc__)))
+    asyncio.run(run_with_postgres(release(apply=apply_requested(__doc__))))
