@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.subagents.integration_target import get_integration_target
 from app.agents.tools.core.registry import UNKNOWN_TOOL_CATEGORY, ToolRegistry, get_tool_registry
-from app.agents.tools.core.shown_args import shown_tool_args
+from app.agents.tools.core.shown_args import shown_args
 from app.agents.tools.execute.unwrap import (
     ExecuteCallArgs,
     execute_call_note,
@@ -245,7 +245,7 @@ async def format_tool_call_entry(
                 message=tool_display_name,
                 show_category=show_category,
                 tool_call_id=call.id,
-                inputs=shown_tool_args(tool_name_raw, call_args),
+                inputs=shown_args(call_args),
                 icon_url=icon_url,
                 integration_name=integration_name,
             ),

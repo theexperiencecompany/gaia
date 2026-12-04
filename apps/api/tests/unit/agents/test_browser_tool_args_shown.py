@@ -150,6 +150,7 @@ def test_what_is_not_a_secret_map_or_a_typing_step_list_is_shown_as_it_is() -> N
     args: dict[str, object] = {
         "task": "Sign in",
         "headers": {"accept": "json"},
+        "notes": {"first": "a value the user typed"},
         "empty": {},
         "tags": ["a", "b"],
         "steps": [{"foo": 1}],

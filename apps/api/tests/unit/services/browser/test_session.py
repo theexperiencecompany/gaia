@@ -257,8 +257,10 @@ async def test_a_session_opened_with_no_saved_login_is_seeded_for_no_site(
 def test_chrome_runs_on_its_own_host_when_one_is_set_else_on_the_primary(
     monkeypatch: pytest.MonkeyPatch, chrome: str, expected: str
 ) -> None:
-    monkeypatch.setattr(session_mod.settings, "BROWSER_CHROME_HOST_URL", chrome)
-    monkeypatch.setattr(session_mod.settings, "BROWSER_HOST_URL", "http://primary-host")
+    monkeypatch.setattr("app.services.browser.session.settings.BROWSER_CHROME_HOST_URL", chrome)
+    monkeypatch.setattr(
+        "app.services.browser.session.settings.BROWSER_HOST_URL", "http://primary-host"
+    )
     assert session_mod.chrome_host_url() == expected
 
 

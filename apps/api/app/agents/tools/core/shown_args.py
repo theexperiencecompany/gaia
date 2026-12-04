@@ -92,14 +92,15 @@ def _masked(value: object, secrets: RunSecrets) -> object:
     return secrets.mask(value) if isinstance(value, str) else value
 
 
-def _shown(args: Mapping[str, object]) -> dict[str, object]:
+def shown_args(args: Mapping[str, object]) -> dict[str, object]:
+    """Return a real tool's args as a card or record may show them, every credential masked."""
     secrets = RunSecrets(_secrets_of(args))
     return {name: _masked(value, secrets) for name, value in args.items()}
 
 
 def shown_tool_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
-    """Return args as a card or record may show them, with every credential the call carries masked."""
+    """Return a call's args, seen through the execute proxy, with every credential masked."""
     real_name, real_args = unwrap_execute_call(tool_name, dict(args))
     if real_name != tool_name:
-        return {**args, _EXECUTE_DATA: _shown(real_args)}
-    return _shown(args)
+        return {**args, _EXECUTE_DATA: shown_args(real_args)}
+    return shown_args(args)

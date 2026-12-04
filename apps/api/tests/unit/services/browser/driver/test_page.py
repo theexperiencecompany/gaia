@@ -316,7 +316,7 @@ async def test_a_session_that_fails_to_start_raises_its_own_error_and_leaves_no_
         return folders[-1]
 
     monkeypatch.setattr(driver_mod, "GaiaBrowserSession", _RefusedSession)
-    monkeypatch.setattr(driver_mod.tempfile, "mkdtemp", mkdtemp)
+    monkeypatch.setattr("app.services.browser.driver.page.tempfile.mkdtemp", mkdtemp)
 
     with pytest.raises(RuntimeError, match="the host refused the attach"):
         await PageDriver.connect(

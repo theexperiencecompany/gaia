@@ -1,4 +1,6 @@
+from collections.abc import Awaitable
 import time
+from typing import cast
 
 import fakeredis.aioredis
 import pytest
@@ -162,12 +164,16 @@ async def test_a_write_that_races_the_commit_is_stale_for_its_conversation(
     assert refused.value.conversation_id == "c1"
 
 
+async def _listed(redis: fakeredis.aioredis.FakeRedis, user_id: str) -> set[str]:
+    return await cast("Awaitable[set[str]]", redis.smembers(f"{BROWSER_USER_PREFIX}{user_id}"))
+
+
 async def test_a_save_lists_the_conversation_under_its_user_for_as_long_as_the_record(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
     await save_record("c1", record(user_id="u7"))
 
-    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u7") == {"c1"}
+    assert await _listed(fake_redis, "u7") == {"c1"}
     assert await fake_redis.ttl(f"{BROWSER_USER_PREFIX}u7") == await fake_redis.ttl(_KEY)
 
 
@@ -186,7 +192,7 @@ async def test_a_waiting_handoff_is_found_by_its_id_until_the_record_goes(
     await take_record("c1")
 
     assert await get_handoff_entry("s1~h") is None
-    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u7") == set()
+    assert await _listed(fake_redis, "u7") == set()
 
 
 async def test_a_users_records_are_their_live_browsers_by_conversation(
@@ -209,7 +215,7 @@ async def test_a_users_records_forget_the_conversation_whose_record_lapsed(
     await fake_redis.delete(f"{BROWSER_RECORD_PREFIX}c2")
 
     assert list(await user_records("u1")) == ["c1"]
-    assert await fake_redis.smembers(f"{BROWSER_USER_PREFIX}u1") == {"c1"}
+    assert await _listed(fake_redis, "u1") == {"c1"}
 
 
 async def test_the_session_registry_entry_lives_and_goes_with_the_record(

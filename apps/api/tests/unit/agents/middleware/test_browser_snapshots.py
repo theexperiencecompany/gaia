@@ -155,7 +155,9 @@ class TestBrowserResult:
     ) -> None:
         thread: list[AnyMessage] = [_result(f"Clicked\n{_page('[2] Cart')}", n=1)]
         opened = _result(f"Opened\n{_page('[1] Home')}", BrowserTool.OPEN, n=2)
-        wrapped = Command(update={"messages": [opened], "selected_tool_ids": ["browser_act"]})
+        wrapped: Command[str] = Command(
+            update={"messages": [opened], "selected_tool_ids": ["browser_act"]}
+        )
 
         update = _update(await _call(wrapped, thread))
 

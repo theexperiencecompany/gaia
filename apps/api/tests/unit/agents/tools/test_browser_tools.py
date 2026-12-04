@@ -375,6 +375,7 @@ class TestBrowserTools:
             answer = await _call(tools.browser_act, {"steps": [{"action": "click", "index": 1}]})
             snapshot = await _call(tools.browser_snapshot, {})
 
+        assert isinstance(answer, str) and isinstance(snapshot, str)
         assert event["browser"]["tool_results"] == [
             {"tool": "browser_act", "outcome": "done", "chars": len(answer)},
             {"tool": "browser_snapshot", "outcome": "snapshot", "chars": len(snapshot)},

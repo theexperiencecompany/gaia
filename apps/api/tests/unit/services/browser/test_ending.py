@@ -52,7 +52,7 @@ def released(monkeypatch: pytest.MonkeyPatch) -> _Released:
     monkeypatch.setattr(ending, "create_replay_link", create_replay_link)
     monkeypatch.setattr(ending, "record_browser_task", record_browser_task)
     monkeypatch.setattr(ending, "capture", seen.capture)
-    monkeypatch.setattr(ending.time, "time", lambda: _RELEASED_AT)
+    monkeypatch.setattr("app.services.browser.ending.time.time", lambda: _RELEASED_AT)
     return seen
 
 
