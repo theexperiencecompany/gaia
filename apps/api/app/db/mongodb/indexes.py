@@ -9,7 +9,6 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 from pydantic import BaseModel
 from pymongo.errors import OperationFailure
 
-from app.constants.auth import InstanceRole
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
@@ -27,7 +26,6 @@ from app.db.repositories.conversation_output_retention import HOLDS_CARDS, OUTPU
 from app.db.repositories.conversation_sweep import SWEEP_DUE_FILTER, SWEEP_INDEX_NAME
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.link_reports import REPORTER_UNIQUE_INDEX
-from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.openui_artifacts import ARTIFACT_USER_CREATED_INDEX
 from app.db.repositories.short_links import (
     CONTENT_ID_INDEX,
@@ -38,7 +36,6 @@ from app.db.repositories.short_links import (
     WORKSPACE_FILE_CONVERSATION_INDEX,
     WORKSPACE_FILE_LIVE_FILTER,
 )
-from app.db.repositories.users import user_repository
 from app.helpers.integration_helpers import dedup_server_url_key
 from shared.py.wide_events import log
 
@@ -46,12 +43,8 @@ from shared.py.wide_events import log
 # outbox flush dedupes on): a failed build aborts boot instead of warn-and-continue.
 SECURITY_CRITICAL_COLLECTIONS = frozenset(
     {
-        "auth_credentials",
-        "auth_invites",
         "composio_toolkits",
         "conversations",
-        "instance_settings",
-        "provider_credentials",
     }
 )
 
@@ -79,14 +72,6 @@ class IndexOptions(TypedDict, total=False):
     unique: bool
     sparse: bool
     partialFilterExpression: Mapping[str, object]
-
-
-class _IndexSpec(TypedDict):
-    """One list_indexes entry, narrowed to the fields the slot-index migration reads."""
-
-    name: str
-    key: Mapping[str, int]
-    partialFilterExpression: NotRequired[Mapping[str, object]]
 
 
 class _DuplicateShapeGroup(TypedDict):
@@ -123,7 +108,6 @@ async def create_all_indexes() -> None:
 
         # Create all indexes concurrently for better performance
         index_tasks = [
-            create_user_indexes(),
             create_conversation_indexes(),
             create_todo_indexes(),
             create_project_indexes(),
@@ -137,25 +121,18 @@ async def create_all_indexes() -> None:
             create_integration_indexes(),
             create_user_integration_indexes(),
             create_user_instructions_indexes(),
-            create_device_token_indexes(),
             create_installed_skills_indexes(),
-            # Security-critical (see SECURITY_CRITICAL_COLLECTIONS): these unique
-            # indexes are what enforce the bootstrap-admin claim and the provisioning
-            # upsert keys, so their creators must run with the rest.
-            create_local_credential_indexes(),
-            create_local_invite_indexes(),
-            create_instance_settings_indexes(),
+            # Security-critical (see SECURITY_CRITICAL_COLLECTIONS): this unique
+            # index is what enforces the provisioning upsert key, so its creator
+            # must run with the rest.
             create_composio_toolkit_indexes(),
-            create_provider_credential_indexes(),
             create_workflow_execution_indexes(),
             create_briefing_indexes(),
             create_award_indexes(),
-            create_bot_session_indexes(),
             create_e2b_sandbox_indexes(),
             create_short_link_indexes(),
             create_openui_artifact_indexes(),
             create_approval_ledger_indexes(),
-            create_pending_platform_registration_indexes(),
             create_browser_profiles_indexes(),
             create_browser_tasks_indexes(),
             create_llm_call_indexes(),
@@ -174,7 +151,6 @@ async def create_all_indexes() -> None:
         results = await asyncio.gather(*index_tasks, return_exceptions=True)
 
         collection_names = [
-            "users",
             "conversations",
             "todos",
             "projects",
@@ -188,22 +164,15 @@ async def create_all_indexes() -> None:
             "integrations",
             "user_integrations",
             "user_instructions",
-            "device_tokens",
             "skills",
-            "auth_credentials",
-            "auth_invites",
-            "instance_settings",
             "composio_toolkits",
-            "provider_credentials",
             "workflow_executions",
             "briefings",
             "awards",
-            "bot_sessions",
             "e2b_sandboxes",
             "short_links",
             "artifacts",
             "approval_ledger",
-            "pending_platform_registrations",
             "browser_profiles",
             "browser_tasks",
             "llm_calls",
@@ -285,41 +254,6 @@ async def _drop_index_if_present(collection: AsyncIOMotorCollection[DocumentT], 
     except OperationFailure as e:
         if e.code != _INDEX_NOT_FOUND:
             raise
-
-
-async def create_user_indexes() -> None:
-    """Create indexes for users collection."""
-    users_collection = get_async_collection("users")
-    try:
-        # Create all user indexes concurrently
-        await asyncio.gather(
-            # Email unique index (primary lookup method)
-            users_collection.create_index("email", unique=True),
-            # Onboarding status with creation date
-            users_collection.create_index([("onboarding.completed", 1), ("created_at", -1)]),
-            # Cache cleanup index (sparse since not all users have cached_at)
-            users_collection.create_index("cached_at", sparse=True),
-            # Activity-status sweeps: every branch of the last-seen $or, the never-seen
-            # (null) ones included, which a sparse index cannot serve.
-            users_collection.create_index(
-                [("last_active_at", 1), ("created_at", 1)], name="last_seen"
-            ),
-            # Inactive email tracking index (sparse since not all users have this field)
-            users_collection.create_index("last_inactive_email_sent", sparse=True),
-            # Platform links indexes for bot authentication (unique + sparse: only bot users have these,
-            # and a single platform account must not be linked to multiple GAIA users)
-            users_collection.create_index("platform_links.discord.id", unique=True, sparse=True),
-            users_collection.create_index("platform_links.slack.id", unique=True, sparse=True),
-            users_collection.create_index("platform_links.telegram.id", unique=True, sparse=True),
-            users_collection.create_index("platform_links.whatsapp.id", unique=True, sparse=True),
-        )
-        await _drop_index_if_present(users_collection, "last_active_at_1")
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating user indexes", error=str(e), error_type=type(e).__name__
-        )
-        raise
 
 
 # One chat per tracked todo: the atomic backstop that makes a racing second create
@@ -966,32 +900,6 @@ async def create_tool_read_only_verdict_indexes() -> None:
         raise
 
 
-async def create_pending_platform_registration_indexes() -> None:
-    """
-    Create indexes for the pending_platform_registrations collection.
-
-    - Unique on (platform, platform_user_id): one account per handle
-    - (user_id, platform): the per-user lookup on connect, link and unlink
-    - created_at: the range scan the abandoned-registration sweep runs
-    """
-    pending_registrations_collection = get_async_collection("pending_platform_registrations")
-    try:
-        await asyncio.gather(
-            pending_registrations_collection.create_index(
-                [("platform", 1), ("platform_user_id", 1)], unique=True
-            ),
-            pending_registrations_collection.create_index([("user_id", 1), ("platform", 1)]),
-            pending_registrations_collection.create_index("created_at"),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating pending platform registration indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
 async def create_playbook_indexes() -> None:
     """Create indexes for the playbooks collection.
 
@@ -1241,83 +1149,6 @@ async def _create_index_safe(
         raise
 
 
-async def _drop_unfiltered_slot_index(collection: AsyncIOMotorCollection[DocumentT]) -> None:
-    """Drop the single-admin era's unique slot index, which admits only one slotless member row."""
-    async for raw in collection.list_indexes():
-        index: _IndexSpec = cast("_IndexSpec", raw)
-        if dict(index["key"]) == {"slot": 1} and "partialFilterExpression" not in index:
-            await collection.drop_index(index["name"])
-
-
-async def _backfill_bootstrap_admin_role() -> None:
-    """Make the single-admin era's account an admin; idempotent, a no-op once its role is set."""
-    admin = await local_credentials_repository.get_admin()
-    if admin is None:
-        return
-    if await user_repository.set_role_if_unset(admin.user_id, InstanceRole.ADMIN):
-        log.info(f"{LogTag.MONGO} Backfilled the instance administrator role")
-
-
-async def create_local_credential_indexes() -> None:
-    """Create indexes for auth_credentials collection (local auth mode)."""
-    collection = get_async_collection("auth_credentials")
-    try:
-        await _drop_unfiltered_slot_index(collection)
-        await asyncio.gather(
-            # One credential per user — session lookups resolve by user_id.
-            _create_index_safe(collection, "user_id", unique=True),
-            # The bootstrap gate: only the first account's row carries slot=admin,
-            # so concurrent first signups race in Mongo instead of a
-            # check-then-create that two requests can both pass.
-            _create_index_safe(
-                collection,
-                "slot",
-                unique=True,
-                partialFilterExpression={"slot": {"$exists": True}},
-            ),
-        )
-        await _backfill_bootstrap_admin_role()
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating local credential indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_local_invite_indexes() -> None:
-    """Create indexes for auth_invites collection (local auth mode)."""
-    collection = get_async_collection("auth_invites")
-    try:
-        # Redemption looks an invite up by its token digest; two invites never share one.
-        await _create_index_safe(collection, "token_hash", unique=True)
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating local invite indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_instance_settings_indexes() -> None:
-    """Create indexes for instance_settings collection."""
-    collection = get_async_collection("instance_settings")
-    try:
-        await asyncio.gather(
-            # Business-key lookup (e.g. key="secrets"); one doc per key.
-            _create_index_safe(collection, "key", unique=True),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating instance settings indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
 async def create_composio_toolkit_indexes() -> None:
     """Create indexes for composio_toolkits collection."""
     collection = get_async_collection("composio_toolkits")
@@ -1327,23 +1158,6 @@ async def create_composio_toolkit_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating composio toolkit indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_provider_credential_indexes() -> None:
-    """Create indexes for provider_credentials collection."""
-    collection = get_async_collection("provider_credentials")
-    try:
-        await asyncio.gather(
-            # One credential document per provider; upserts race on this key.
-            _create_index_safe(collection, "provider", unique=True),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating provider credential indexes",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -1601,55 +1415,6 @@ async def create_user_instructions_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating user instructions indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_device_token_indexes() -> None:
-    """Create indexes for device_tokens collection for push notifications."""
-    device_tokens_collection = get_async_collection("device_tokens")
-    try:
-        await asyncio.gather(
-            # Primary lookup by user
-            device_tokens_collection.create_index("user_id"),
-            # Unique token constraint
-            device_tokens_collection.create_index("token", unique=True),
-            # For active token queries
-            device_tokens_collection.create_index([("user_id", 1), ("is_active", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating device token indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_bot_session_indexes() -> None:
-    """Create indexes for bot_sessions collection for optimal query performance and automatic cleanup."""
-    bot_sessions_collection = get_async_collection("bot_sessions")
-    try:
-        await asyncio.gather(
-            # Unique session key index (critical for session lookup)
-            bot_sessions_collection.create_index("session_key", unique=True),
-            # Compound index for platform user lookups
-            bot_sessions_collection.create_index([("platform", 1), ("platform_user_id", 1)]),
-            # Conversation ID index for conversation-based queries
-            bot_sessions_collection.create_index("conversation_id"),
-            # TTL index for automatic session cleanup after 30 days (2,592,000 seconds)
-            bot_sessions_collection.create_index(
-                "updated_at",
-                expireAfterSeconds=2592000,  # 30 days
-            ),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating bot session indexes",
             error=str(e),
             error_type=type(e).__name__,
         )

@@ -647,22 +647,22 @@ class TestCreateAllIndexes:
             mocks[name] = p.start()
 
         # Make the first creator raise
-        mocks["create_user_indexes"].side_effect = RuntimeError("user index fail")
+        mocks["create_todo_indexes"].side_effect = RuntimeError("todo index fail")
 
         try:
             from app.db.mongodb.indexes import create_all_indexes
 
             await create_all_indexes()
 
-            # Should log the failure for users
+            # Should log the failure for todos
             failed_collections = [
                 c.kwargs["collection_name"] for c in mock_log.error.call_args_list
             ]
-            assert failed_collections == ["users"]
+            assert failed_collections == ["todos"]
 
             # Should also log a warning summarising every failed collection
             mock_log.warning.assert_called_once()
-            assert mock_log.warning.call_args.kwargs["failed_collections"] == ["users"]
+            assert mock_log.warning.call_args.kwargs["failed_collections"] == ["todos"]
         finally:
             for p in patches_dict.values():
                 p.stop()
@@ -671,10 +671,7 @@ class TestCreateAllIndexes:
     @pytest.mark.parametrize(
         ("creator", "collection"),
         [
-            ("create_local_credential_indexes", "auth_credentials"),
-            ("create_local_invite_indexes", "auth_invites"),
-            ("create_instance_settings_indexes", "instance_settings"),
-            ("create_provider_credential_indexes", "provider_credentials"),
+            ("create_composio_toolkit_indexes", "composio_toolkits"),
             ("create_conversation_indexes", "conversations"),
         ],
     )
@@ -731,8 +728,8 @@ class TestCreateAllIndexes:
         for name, p in patches_dict.items():
             mocks[name] = p.start()
 
-        mocks["create_user_indexes"].side_effect = RuntimeError("user index fail")
-        mocks["create_local_credential_indexes"].side_effect = RuntimeError("slot duplicate")
+        mocks["create_todo_indexes"].side_effect = RuntimeError("todo index fail")
+        mocks["create_composio_toolkit_indexes"].side_effect = RuntimeError("slug duplicate")
 
         try:
             from app.db.mongodb.indexes import create_all_indexes
@@ -749,8 +746,8 @@ class TestCreateAllIndexes:
             for c in mock_log.error.call_args_list
             if "collection_name" in c.kwargs
         ]
-        assert set(logged_collections) == {"users", "auth_credentials"}
-        assert "auth_credentials" in str(exc_info.value)
+        assert set(logged_collections) == {"todos", "composio_toolkits"}
+        assert "composio_toolkits" in str(exc_info.value)
 
     @patch("app.db.mongodb.indexes.log")
     async def test_create_all_indexes_critical_error_propagates(self, mock_log: MagicMock) -> None:
@@ -830,35 +827,6 @@ class TestCreateIndexSafe:
 
 class TestIndividualIndexCreators:
     """Spot-check a few representative index creator functions."""
-
-    async def test_create_user_indexes_calls_gather(self) -> None:
-        """create_user_indexes should call create_index multiple times via gather."""
-        mock_collection = AsyncMock()
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            from app.db.mongodb.indexes import create_user_indexes
-
-            await create_user_indexes()
-
-            # Should have called create_index for email (unique) plus several compound indexes
-            assert mock_collection.create_index.await_count >= 5
-
-    async def test_create_user_indexes_error_propagates(self) -> None:
-        """Exception in create_user_indexes should be re-raised."""
-        mock_collection = AsyncMock()
-        mock_collection.create_index.side_effect = RuntimeError("timeout")
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            from app.db.mongodb.indexes import create_user_indexes
-
-            with pytest.raises(RuntimeError, match="timeout"):
-                await create_user_indexes()
 
     async def test_create_todo_indexes_includes_text_index(self) -> None:
         """create_todo_indexes should include a text search index."""
