@@ -25,9 +25,20 @@ PORT_STEP = 10
 # Ports a linked worktree must never take: the main checkout's own, the shared docker
 # infra's, and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
 MAIN_CHECKOUT_PORTS = (3000, 3200, 3201, 3202, 3203, 3204, 8000, 9100, 9797)
-SHARED_INFRA_PORTS = (5432, 5672, 6379, 8080, 8765, 8888, 15672, 15692, 27017)
 AIRPLAY_PORTS = (5000, 7000)
-RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_PORTS))
+COMPOSE_FILE = Path(__file__).resolve().parents[2] / "infra" / "docker" / "docker-compose.yml"
+_COMPOSE_HOST_PORT = re.compile(r'^\s*-\s*"(?:\$\{\w+:-(\d+)\}|(\d+)):\d+"', re.MULTILINE)
+
+
+def shared_infra_ports() -> frozenset[int]:
+    """Every host port the compose file publishes in any profile, each ${VAR:-default} resolved."""
+    return frozenset(
+        int(default or fixed)
+        for default, fixed in _COMPOSE_HOST_PORT.findall(COMPOSE_FILE.read_text())
+    )
+
+
+RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *shared_infra_ports(), *AIRPLAY_PORTS))
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
 _LEGACY_API_PORT_LINE = re.compile(r"^API_PORT=(\d+)$", re.MULTILINE)
 _BOTS = ("DISCORD", "SLACK", "TELEGRAM", "WHATSAPP", "IMESSAGE")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -214,3 +215,13 @@ def test_a_worktree_never_takes_a_port_a_test_services_lane_binds(
     env = _env(linked)
     taken = {env[name] for name in env if name.endswith("_PORT")}
     assert taken.isdisjoint(lane_ports), sorted(taken & set(lane_ports))
+
+
+def test_every_port_the_compose_file_publishes_is_reserved() -> None:
+    compose = Path(__file__).resolve().parents[3] / "infra" / "docker" / "docker-compose.yml"
+    published = {
+        int(port)
+        for port in re.findall(r'^\s*-\s*"\$\{\w+:-(\d+)\}:\d+"', compose.read_text(), re.MULTILINE)
+    }
+    assert {8083, 6380, 4000, 3100} <= published
+    assert published <= RESERVED_PORTS
