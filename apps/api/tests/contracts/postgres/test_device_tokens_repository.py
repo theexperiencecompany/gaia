@@ -1,19 +1,19 @@
-"""Contract tests for DeviceTokensRepository: one document per Expo push token, on real Mongo.
+"""DeviceTokensRepository on real Postgres: one row per Expo push token.
 
-The fixture builds the production indexes on the throwaway collection, so the
-unique token key is what decides who holds a token.
+The UNIQUE token column is what decides who holds a token.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, tzinfo
-from typing import Self
+from datetime import UTC, datetime
 
-from bson import ObjectId
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
-from app.db.mongodb.indexes import create_device_token_indexes
 from app.db.repositories.device_tokens import DeviceTokensRepository
+from app.db.repositories.users import UserRepository
 from app.models.device_token_models import DeviceTokenUpdate, PlatformType
 from app.utils.errors import EmptyUpdateError
 
@@ -22,28 +22,21 @@ OTHER = "6812f0b3c9a14e2b7d5a91cd"
 TOKEN = "ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]"
 SECOND_TOKEN = "ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]"
 LONG_AGO = datetime(2026, 1, 11, 10, 0, tzinfo=UTC)
-REGISTERED_AT = datetime(2026, 3, 4, 23, 30, 15, 123000, tzinfo=UTC)
-KOLKATA_OFFSET = timedelta(hours=5, minutes=30)
-
-
-class _KolkataClock(datetime):
-    """A datetime whose now() is REGISTERED_AT, and whose naive now() reads on a UTC+5:30 wall clock."""
-
-    @classmethod
-    def now(cls, tz: tzinfo | None = None) -> Self:
-        moment = (
-            REGISTERED_AT.astimezone(tz)
-            if tz
-            else (REGISTERED_AT + KOLKATA_OFFSET).replace(tzinfo=None)
-        )
-        return cls.combine(moment.date(), moment.timetz())
+NOBODY = "6812f0b3c9a14e2b7d5a91ce"
 
 
 @pytest.fixture
-async def repo(raw_collection, monkeypatch: pytest.MonkeyPatch) -> DeviceTokensRepository:
-    monkeypatch.setattr("app.db.mongodb.indexes.get_async_collection", lambda _name: raw_collection)
-    await create_device_token_indexes()
+async def repo(make_user: MakeUser) -> DeviceTokensRepository:
+    for user in (USER, OTHER, NOBODY):
+        await make_user(user)
     return DeviceTokensRepository()
+
+
+async def _rows(engine: AsyncEngine, sql: str, **params: object) -> list[tuple[object, ...]]:
+    async with engine.begin() as connection:
+        await connection.execute(text("SET LOCAL session_replication_role = replica"))
+        result = await connection.execute(text(sql), params)
+        return [tuple(row) for row in result.fetchall()] if result.returns_rows else []
 
 
 async def _register(
@@ -56,55 +49,52 @@ async def _register(
     return await repo.register(user_id=user_id, token=token, platform=platform, device_id=device_id)
 
 
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
 class TestDeviceTokensRepository:
-    async def test_a_new_token_is_stored_with_exactly_the_documented_fields(
-        self, repo, raw_collection, monkeypatch
-    ):
-        for module in ("device_tokens", "base"):
-            monkeypatch.setattr(f"app.db.repositories.{module}.datetime", _KolkataClock)
+    async def test_a_new_token_is_stored_with_exactly_the_documented_fields(self, repo, pg_engine):
+        before = datetime.now(UTC)
 
         is_new = await _register(repo)
 
         assert is_new is True
-        raw = await raw_collection.find_one({"token": TOKEN})
-        assert raw is not None
-        assert isinstance(raw.pop("_id"), ObjectId)
-        created_at, updated_at = raw.pop("created_at"), raw.pop("updated_at")
-        assert raw == {
-            "token": TOKEN,
-            "user_id": USER,
-            "platform": "ios",
-            "device_id": None,
-            "is_active": True,
-        }
-        assert created_at.replace(tzinfo=UTC) == REGISTERED_AT
-        assert updated_at.replace(tzinfo=UTC) == REGISTERED_AT
+        [(user_id, platform, device_id, is_active, created_at, updated_at)] = await _rows(
+            pg_engine,
+            "SELECT user_id, platform, device_id, is_active, created_at, updated_at"
+            " FROM device_tokens WHERE token = :token",
+            token=TOKEN,
+        )
+        assert (user_id, platform, device_id, is_active) == (USER, "ios", None, True)
+        assert before <= created_at == updated_at <= datetime.now(UTC)
 
     async def test_registering_a_known_token_updates_it_in_place_and_keeps_created_at(
-        self, repo, raw_collection
+        self, repo, pg_engine
     ):
         await _register(repo)
-        await raw_collection.update_one(
-            {"token": TOKEN}, {"$set": {"created_at": LONG_AGO, "updated_at": LONG_AGO}}
+        await _rows(
+            pg_engine,
+            "UPDATE device_tokens SET created_at = :at, updated_at = :at",
+            at=LONG_AGO,
         )
 
         is_new = await _register(repo, platform=PlatformType.ANDROID, device_id="pixel-9")
 
         assert is_new is False
-        assert await raw_collection.count_documents({}) == 1
+        assert await _rows(pg_engine, "SELECT count(*) FROM device_tokens") == [(1,)]
         device = await repo.get(TOKEN, user_id=USER)
         assert device is not None
         assert (device.platform, device.device_id) == (PlatformType.ANDROID, "pixel-9")
         assert device.created_at == LONG_AGO
         assert device.updated_at > LONG_AGO
 
-    async def test_a_token_registered_by_another_user_moves_to_them(self, repo, raw_collection):
+    async def test_a_token_registered_by_another_user_moves_to_them(self, repo, pg_engine):
         await _register(repo, user_id=USER)
 
         is_new = await _register(repo, user_id=OTHER)
 
         assert is_new is False
-        assert await raw_collection.count_documents({"token": TOKEN}) == 1
+        assert await _rows(pg_engine, "SELECT count(*) FROM device_tokens") == [(1,)]
         assert await repo.get(TOKEN, user_id=USER) is None
         moved = await repo.get(TOKEN, user_id=OTHER)
         assert moved is not None and moved.user_id == OTHER
@@ -174,7 +164,7 @@ class TestDeviceTokensRepository:
 
         assert await repo.count_for_user(USER) == 2
         assert await repo.count_for_user(OTHER) == 1
-        assert await repo.count_for_user("6812f0b3c9a14e2b7d5a91ce") == 0
+        assert await repo.count_for_user(NOBODY) == 0
 
     async def test_list_active_tokens_returns_only_that_users_active_tokens(self, repo):
         await _register(repo, TOKEN)
@@ -183,7 +173,7 @@ class TestDeviceTokensRepository:
         await repo.deactivate([SECOND_TOKEN])
 
         assert await repo.list_active_tokens(USER) == [TOKEN]
-        assert await repo.list_active_tokens("6812f0b3c9a14e2b7d5a91ce") == []
+        assert await repo.list_active_tokens(NOBODY) == []
 
     async def test_deactivate_marks_the_named_tokens_inactive_across_users(self, repo):
         third = "ExponentPushToken[cccccccccccccccccccccc]"
@@ -206,3 +196,10 @@ class TestDeviceTokensRepository:
         await _register(repo)
 
         assert await repo.list_active_tokens(USER) == [TOKEN]
+
+    async def test_deleting_the_user_takes_their_tokens(self, repo):
+        await _register(repo)
+
+        await UserRepository().delete(USER)
+
+        assert await repo.count_for_user(USER) == 0
