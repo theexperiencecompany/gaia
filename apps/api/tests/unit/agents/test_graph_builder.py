@@ -16,7 +16,6 @@ import pytest
 from app.agents.core.background.executor_channel import drain_inbox_hook
 from app.agents.core.nodes.adapt_media import adapt_media_node
 from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_hook
-from app.agents.core.nodes.filter_messages import filter_messages_node
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
@@ -444,7 +443,7 @@ class TestBuildCommsGraph:
                 "browser_step_done",
                 "stop_browser_task",
                 "tell_browser_task",
-                "find_integration",
+                "find_integrations",
                 "search_public_workflows",
                 web_search_tool.name,
                 fetch_webpages.name,
@@ -506,7 +505,6 @@ class TestBuildCommsGraph:
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
             pre_model_hooks = kwargs["hooks_config"].pre_model_hooks
             assert pre_model_hooks == [
-                filter_messages_node,
                 drain_conversation_log_hook,
                 manage_system_prompts_node,
             ]
@@ -680,6 +678,9 @@ class TestBuildExecutorGraph:
                 "message_subagent",
                 "cancel_subagent",
                 "read_manual",
+                "find_integrations",
+                "connect_integration",
+                "disconnect_integration",
                 "create_tracked_todo",
                 "update_tracked_todo",
                 "complete_tracked_todo",
@@ -751,7 +752,6 @@ class TestBuildExecutorGraph:
             # The drain is what lets work handed over mid-run reach the executor
             # at all; the todo instructions live in its static prompt, not a hook.
             assert pre_model_hooks == [
-                filter_messages_node,
                 adapt_media_node,
                 drain_inbox_hook,
                 manage_system_prompts_node,
@@ -792,7 +792,7 @@ class TestBuildExecutorGraph:
         assert compile_kwargs["checkpointer"] is fake_checkpointer
 
     async def test_subagent_middleware_wired_when_present(self):
-        """When SubagentMiddleware is in the middleware stack, set_llm/set_tools/set_store are called."""
+        """When SubagentMiddleware is in the middleware stack, set_tools/set_store are called."""
 
         mock_sub_mw = MagicMock(spec=SubagentMiddleware)
 
@@ -806,7 +806,6 @@ class TestBuildExecutorGraph:
             async with build_executor_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
-        mock_sub_mw.set_llm.assert_called_once_with(deps["llm"])
         mock_sub_mw.set_tools.assert_called_once()
         mock_sub_mw.set_store.assert_called_once()
 
@@ -1072,14 +1071,12 @@ class TestCommsToolRegistry:
         with ExitStack() as stack:
             deps = _apply_patches(stack)
             from app.agents.core.graph_builder.build_graph import build_comms_graph
-            from app.agents.tools.discovery_tools import (
-                find_integration,
-                search_public_workflows,
-            )
+            from app.agents.tools.discovery_tools import search_public_workflows
+            from app.agents.tools.integration_tool import find_integrations
 
             async with build_comms_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
             registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
-            assert registry["find_integration"] is find_integration
+            assert registry["find_integrations"] is find_integrations
             assert registry["search_public_workflows"] is search_public_workflows

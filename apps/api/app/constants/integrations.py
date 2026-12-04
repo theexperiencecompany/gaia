@@ -6,17 +6,15 @@ from typing import Final
 from composio.core.models.webhook_events import ConnectionStatusEnum
 
 # Limits for LLM context to prevent overwhelming responses
-MAX_CONNECTED_FOR_LLM = 20
-MAX_AVAILABLE_FOR_LLM = 15
 MAX_SUGGESTED_FOR_LLM = 10
 
-# Caps for the workflow assistant's discovery tools (search_integrations /
+# Caps for the integration discovery tools (find_integrations /
 # search_integration_tools) so a single call stays compact.
 MAX_INTEGRATION_SEARCH_RESULTS = 25
 MAX_INTEGRATION_TOOLS_FOR_LLM = 40
 
 # Sized well above the built-in catalog so only an unusual number of custom
-# integrations can truncate get_my_integrations at all.
+# integrations can truncate find_integrations at all.
 MAX_MY_INTEGRATIONS_RESULTS = 100
 
 
@@ -52,6 +50,8 @@ DEAD_CONNECTION_STATUSES: Final = frozenset(
 
 # --- Multi-account (Composio) ------------------------------------------------
 MAX_ACCOUNTS_PER_INTEGRATION: Final = 5
+# Composio toolkits one user may add to their own account from chat.
+MAX_USER_ADDED_TOOLKITS: Final = 20
 # GAIA's own account ids; the provider's (Composio's) id stays a field beside it.
 INTEGRATION_ACCOUNT_ID_PREFIX: Final = "acct_"
 # The trigger payload key GAIA stamps with the account an event arrived on (TriggerEventAccount).
@@ -79,6 +79,9 @@ SET_PRIMARY_INTEGRATION_ACCOUNT_TOOL: Final = "set_primary_integration_account"
 DISCONNECT_INTEGRATION_TOOL: Final = "disconnect_integration"
 # Starts a connect, an added account or a reconnect (ConnectMode).
 CONNECT_INTEGRATION_TOOL: Final = "connect_integration"
+# Publishes a custom MCP integration the user created to the community marketplace.
+PUBLISH_INTEGRATION_TOOL: Final = "publish_integration"
+UNPUBLISH_INTEGRATION_TOOL: Final = "unpublish_integration"
 # A nickname replaces the account's label in the UI and the agent's context.
 MAX_ACCOUNT_NICKNAME_LENGTH: Final = 60
 # Query param the OAuth callback carries an AccountConnectOutcome in.
@@ -256,3 +259,4 @@ class ComposioAuthConfigSource(StrEnum):
     STORED = "stored"
     ENV = "env"
     CATALOG = "catalog"
+    TOOLKIT_RECORD = "toolkit_record"

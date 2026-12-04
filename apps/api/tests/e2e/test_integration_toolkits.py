@@ -263,7 +263,6 @@ class TestGmailFetchMessages:
                         "id": "m1",
                     }
                 ],
-                "resultSize": 1,
             }
         ], "the inbox card the chat renders never reached the stream"
 
@@ -752,13 +751,15 @@ class TestCalendarDaySummary:
 
 
 class TestCalendarGetEvent:
-    def test_a_batch_where_one_event_is_missing_reports_both_halves(self, tools):
+    def test_a_batch_reports_the_fetched_the_missing_and_the_failed_apart(self, tools):
         """Regression noted in the code: dropping errors made a partly-failed batch read as a clean success."""
         tool = tools["GOOGLECALENDAR_CUSTOM_GET_EVENT"]
 
         def proxy(**kwargs: Any) -> FakeProxyResponse:
             if kwargs["endpoint"].endswith("/events/deleted-one"):
                 return FakeProxyResponse({"error": {"message": "Not Found"}}, status=404)
+            if kwargs["endpoint"].endswith("/events/broken-one"):
+                return FakeProxyResponse({"error": {"message": "Backend Error"}}, status=500)
             return FakeProxyResponse({"id": "standup", "summary": "Standup"})
 
         with stub_auth(tool), patch(PROXY_SEAM, return_value=fake_composio(proxy)):
@@ -768,20 +769,39 @@ class TestCalendarGetEvent:
                     "events": [
                         {"event_id": "standup", "calendar_id": "primary"},
                         {"event_id": "deleted-one", "calendar_id": "primary"},
+                        {"event_id": "broken-one", "calendar_id": "primary"},
                     ]
                 },
             )
 
         assert [e["event_id"] for e in result["events"]] == ["standup"]
         assert result["events"][0]["event"] == {"id": "standup", "summary": "Standup"}
-        assert len(result["errors"]) == 1
-        assert result["errors"][0]["event_id"] == "deleted-one"
+        assert result["not_found"] == [{"event_id": "deleted-one", "calendar_id": "primary"}]
+        assert [e["event_id"] for e in result["errors"]] == ["broken-one"]
+
+    def test_a_batch_of_events_that_no_longer_exist_is_a_result_not_a_raise(self, tools):
+        tool = tools["GOOGLECALENDAR_CUSTOM_GET_EVENT"]
+
+        def proxy(**kwargs: Any) -> FakeProxyResponse:
+            return FakeProxyResponse({"error": {"message": "Not Found"}}, status=404)
+
+        with stub_auth(tool), patch(PROXY_SEAM, return_value=fake_composio(proxy)):
+            result = tool.invoke_trusted(
+                user_id=USER,
+                request_kwargs={"events": [{"event_id": "gone", "calendar_id": "primary"}]},
+            )
+
+        assert result == {
+            "events": [],
+            "not_found": [{"event_id": "gone", "calendar_id": "primary"}],
+            "errors": [],
+        }
 
     def test_a_batch_where_every_event_fails_raises(self, tools):
         tool = tools["GOOGLECALENDAR_CUSTOM_GET_EVENT"]
 
         def proxy(**kwargs: Any) -> FakeProxyResponse:
-            return FakeProxyResponse({"error": {"message": "Not Found"}}, status=404)
+            return FakeProxyResponse({"error": {"message": "Backend Error"}}, status=500)
 
         with (
             stub_auth(tool),

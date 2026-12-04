@@ -110,7 +110,10 @@ async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
 
 
 async def create_conversation_service(
-    conversation: ConversationModel, user: AuthenticatedUser
+    conversation: ConversationModel,
+    user: AuthenticatedUser,
+    *,
+    artifacts_unseeded: bool = False,
 ) -> CreateConversationResponse:
     user_id = user.user_id
     if not user_id:
@@ -127,6 +130,7 @@ async def create_conversation_service(
         is_onboarding_demo=conversation.is_onboarding_demo,
         source=conversation.source,
         createdAt=created_at,
+        artifacts_unseeded=artifacts_unseeded,
     )
 
     await conversation_repository.create(document)

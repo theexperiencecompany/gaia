@@ -4,6 +4,9 @@ MCP and Integration Constants.
 Centralized constants for MCP services.
 """
 
+from collections.abc import Mapping
+from typing import Final
+
 # The one backend callback every MCP provider OAuth flow redirects back to.
 # Defined here so the redirect URI, its OAuth client metadata, and the
 # entitlement allowlist all name the same path.
@@ -18,9 +21,13 @@ OAUTH_BROWSER_NONCE_BYTES = 32
 # OAuth/bearer, so requests without that header are rejected with a bare 401.
 COMPOSIO_MCP_HOST = "backend.composio.dev"
 
-# GAIA-owned Composio MCP server; the previous id was another account's
-# playground server that answered 401 with our key.
-YELP_MCP_SERVER_URL = "https://backend.composio.dev/v3/mcp/b4d96e89-0956-47f5-87f8-7b9be7a7e32b/mcp"
+# Production's hosted MCP server id per catalog integration. A server id belongs to one
+# Composio project (any other project's key answers 401), so another project maps its own
+# in COMPOSIO_MCP_SERVER_OVERRIDES. Proven by tests/composio/test_catalog_mcp_servers_live.py.
+COMPOSIO_MCP_SERVER_IDS: Final[Mapping[str, str]] = {
+    "hackernews": "0f5b8d43-4e16-4919-8788-b462f1089b91",
+    "yelp": "8e1efded-6b08-4346-a657-92d0b94399e5",
+}
 
 # Max distinct scopes to drop across re-authorization retries when an auth
 # server rejects scopes with `invalid_scope`. Bounds the retry loop for servers
@@ -54,6 +61,8 @@ MCP_TOOL_NAME_MAX_CHARS = 64
 MCP_TOOL_NAME_SEPARATOR = "_"
 # The <source> part when the integration's name has no ASCII letters or digits.
 MCP_UNNAMED_SOURCE_PREFIX = "mcp"
+# A failed tool call's log line keeps this much of the error: enough to name the fault, not a payload echo.
+MCP_TOOL_FAILURE_LOG_MAX_CHARS = 300
 # Leads a renamed tool's description: the server's docs, results and other tools
 # still use its own name, and the model must map that name to the renamed one.
 MCP_RENAMED_TOOL_NOTE = (
@@ -71,6 +80,13 @@ MCP_PRELOAD_ALL_MAX = 10
 MCP_UNLISTED_CONNECT_MAX = 3
 # The post-OAuth connect (handshake, tools/list, conversion) is given this long before it is failed.
 MCP_TOOLS_SETUP_TIMEOUT_SECONDS = 120
+# One OAuth grant (user + integration) is refreshed or deleted by one holder at a time,
+# across replicas; the lease covers a refresh's 30s token-endpoint timeout.
+MCP_OAUTH_GRANT_LOCK_PREFIX = "mcp:oauth_grant_lock:"
+MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS = 40.0
+MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS = 45.0
+MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS = 10.0
+MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS = 90.0
 # Skills a user saved for a custom MCP are keyed by this agent name plus its id.
 CUSTOM_MCP_AGENT_NAME_PREFIX = "custom_mcp_"
 

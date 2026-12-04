@@ -41,7 +41,7 @@ async def api_generate_image(message: str, user_id: str, improve_prompt: bool = 
 
         if improve_prompt:
             improved_prompt = await do_prompt_no_stream(
-                prompt=IMAGE_PROMPT_REFINER.format(message=message),
+                prompt=IMAGE_PROMPT_REFINER.format(message=message), user_id=user_id
             )
             refined_text = ", ".join(
                 part.strip()
@@ -60,9 +60,9 @@ async def api_generate_image(message: str, user_id: str, improve_prompt: bool = 
 
             message = refined_text
 
-        image_bytes = await generate_image(message)
+        image_bytes = await generate_image(message, user_id=user_id)
 
-        # Both image generators return PNG (gpt-image-1's default output format).
+        # Both image generators return PNG (output_format png, gpt-image-2's default).
         image_url = await blob_store().put(
             user_id,
             generate_public_id(message),

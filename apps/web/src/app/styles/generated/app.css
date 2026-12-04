@@ -45,6 +45,8 @@
 @import "@heroui/styles/components/tabs.css" layer(components);
 @import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 
 @source "../../layout.tsx";
@@ -282,14 +284,10 @@
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
 @source "../../../../../../libs/shared/ts/src/api/conversationsApi.ts";
 @source "../../../../../../libs/shared/ts/src/api/index.ts";
-@source "../../../../../../libs/shared/ts/src/api/integrationsApi.ts";
-@source "../../../../../../libs/shared/ts/src/api/notificationsApi.ts";
 @source "../../../../../../libs/shared/ts/src/api/queryBuilder.ts";
 @source "../../../../../../libs/shared/ts/src/api/responseNormalizer.ts";
-@source "../../../../../../libs/shared/ts/src/api/searchApi.ts";
 @source "../../../../../../libs/shared/ts/src/api/timezone.ts";
 @source "../../../../../../libs/shared/ts/src/api/todosApi.ts";
-@source "../../../../../../libs/shared/ts/src/api/workflowsApi.ts";
 @source "../../../../../../libs/shared/ts/src/artifacts/schema.ts";
 @source "../../../../../../libs/shared/ts/src/chat/approvals.ts";
 @source "../../../../../../libs/shared/ts/src/chat/fixtures.ts";
@@ -330,6 +328,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";
@@ -337,7 +336,6 @@
 @source "../../../../../../libs/shared/ts/src/tool-utils/date-formatting.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/types/index.ts";
-@source "../../../../../../libs/shared/ts/src/types/models.ts";
 @source "../../../../../../libs/shared/ts/src/types/notification.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/types/todo.ts";
@@ -345,6 +343,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
 @source "../../../../../../libs/shared/ts/src/utils/auth.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
+@source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
@@ -440,6 +439,7 @@
 @source "../../../features/artifacts/print/ArtifactPrintView.tsx";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/components/ImpersonationBanner.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -455,7 +455,6 @@
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupCta.ts";
-@source "../../../features/auth/utils/toCurrentUser.ts";
 @source "../../../features/bots/hooks/useBotLinks.ts";
 @source "../../../features/briefing/api/briefingApi.ts";
 @source "../../../features/briefing/api/queryKeys.ts";
@@ -591,11 +590,15 @@
 @source "../../../features/instructions/api/queryKeys.ts";
 @source "../../../features/instructions/components/InstructionsConflictNotice.tsx";
 @source "../../../features/instructions/hooks/useInstructions.ts";
+@source "../../../features/integrations/api/connectLinkApi.ts";
 @source "../../../features/integrations/api/integrationsApi.ts";
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
 @source "../../../features/integrations/components/CategoryFilter.tsx";
+@source "../../../features/integrations/components/ConnectLinkCard.tsx";
+@source "../../../features/integrations/components/ConnectLinkExpired.tsx";
+@source "../../../features/integrations/components/ConnectLinkLogos.tsx";
 @source "../../../features/integrations/components/GlobalIntegrationModal.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
@@ -622,6 +625,7 @@
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
+@source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useInlineIntegrationConnect.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationDeepLink.ts";
@@ -782,6 +786,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";
 @source "../../../features/settings/components/BriefingsSettings.tsx";
@@ -913,6 +918,7 @@
 @source "../../../features/todo/components/InboxTodosView.tsx";
 @source "../../../features/todo/components/OpenTodoChatButton.tsx";
 @source "../../../features/todo/components/SubscriptionGateLine.tsx";
+@source "../../../features/todo/components/SubscriptionLifetimeLine.tsx";
 @source "../../../features/todo/components/SubTodosSection.tsx";
 @source "../../../features/todo/components/TodoChatBackLink.tsx";
 @source "../../../features/todo/components/TodoItem.tsx";
@@ -1162,6 +1168,7 @@
 @source "../../../features/todo/components/fields/RecurrenceFieldChip.tsx";
 @source "../../../features/todo/components/fields/ScheduledFieldChip.tsx";
 @source "../../../features/todo/components/shared/SubtaskManager.tsx";
+@source "../../../features/todo/components/shared/TodoCheckbox.tsx";
 @source "../../../features/todo/components/shared/TodoFieldsRow.tsx";
 @source "../../../features/workflows/components/shared/CatalogWorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/UnifiedWorkflowCard.tsx";

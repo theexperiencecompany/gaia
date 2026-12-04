@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import math
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from google.genai.errors import ServerError as GeminiServerError
 from langchain_core.messages import AIMessage
@@ -41,11 +41,14 @@ from openrouter.errors import (
     UnprocessableEntityResponseError,
 )
 
-from app.config.model_pricing import calculate_token_cost
+from app.agents.llm.exceptions import LLMStreamStallError
+from app.config.model_pricing import calculate_audio_cost, calculate_token_cost
 from app.constants.llm import (
+    OPENROUTER_BYOK_KEY,
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
+    BackgroundCostChannel,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import (
@@ -77,6 +80,7 @@ _TIMEOUT_ERRORS: tuple[type[BaseException], ...] = (
     # asyncio.TimeoutError IS TimeoutError on 3.11+, so the invoke seam's own
     # wall-clock ceiling lands here too.
     TimeoutError,
+    LLMStreamStallError,
 )
 _UNAVAILABLE_ERRORS: tuple[type[BaseException], ...] = (
     InternalServerResponseError,
@@ -186,6 +190,8 @@ class _PricedCall:
     #: dip in traffic.
     status: CallStatus = "ok"
     error_family: ErrorFamily | None = None
+    #: Seconds of audio an audio model billed; 0 for a token-priced call.
+    audio_seconds: float = 0.0
 
 
 def _ambient_worker_context() -> dict[str, str | None]:
@@ -222,6 +228,7 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         cached_tokens=usage["cached_tokens"],
         output_tokens=usage["output_tokens"],
         reasoning_tokens=usage["reasoning_tokens"],
+        audio_seconds=call.audio_seconds,
         cost_usd=call.total_cost,
         cost_source=call.cost_source,
         status=call.status,
@@ -340,6 +347,40 @@ async def record_llm_call(
             root_request_id=root_request_id,
             total_cost=total_cost,
             cost_source="table",
+        ),
+        context,
+    )
+
+
+async def record_audio_call(
+    *,
+    user_id: str | None,
+    model_name: str,
+    seconds: float,
+    context: LLMCallContext,
+) -> float:
+    """Price one audio-model call by the seconds it billed and record it like a model call.
+
+    A reply that billed no seconds is recorded as a no_usage error, never as a free success.
+    """
+    if seconds <= 0:
+        log.error(
+            f"{LogTag.AGENT} audio call reported no billed seconds — "
+            "its spend is unknown and recorded as a no_usage error",
+            agent_name=context.agent_name,
+            model=model_name,
+        )
+        _record_error_row(user_id, model_name, "no_usage", context)
+        return 0.0
+    return await _record(
+        _PricedCall(
+            user_id=user_id,
+            model_name=model_name,
+            usage=TokenUsage(input_tokens=0, output_tokens=0, cached_tokens=0, reasoning_tokens=0),
+            root_request_id=None,
+            total_cost=calculate_audio_cost(model_name, seconds),
+            cost_source="table",
+            audio_seconds=seconds,
         ),
         context,
     )
@@ -503,22 +544,40 @@ def extract_message_usage(message: AIMessage) -> TokenUsage:
 
 
 def extract_message_cost(message: AIMessage) -> float | None:
-    """Return what OpenRouter says this call actually cost, or None if it did not say.
+    """Return what this call actually cost per OpenRouter, or None if it did not say.
 
     Populated only when the request carries usage: {"include": true}; other
     lanes (direct Gemini, sim) never set it and fall back to table pricing.
-    Zero is a real answer (free routes exist); missing, unparseable,
-    negative, or non-finite (inf/nan parse cleanly) returns None.
     """
-    resp_meta = message.response_metadata or {}
-    raw = resp_meta.get("cost")
+    return reported_spend(message.response_metadata or {})
+
+
+def reported_spend(usage: Mapping[str, object]) -> float | None:
+    """Return the spend an OpenRouter usage report states, or None when it states none.
+
+    Zero is a real answer (free routes exist). On BYOK, cost is only OpenRouter's
+    fee and the upstream bills our key cost_details.upstream_inference_cost, so the
+    spend is both, and a BYOK report without that charge states no spend at all.
+    """
+    cost = _usd(usage.get("cost"))
+    if cost is None or usage.get(OPENROUTER_BYOK_KEY) is not True:
+        return cost
+    details = usage.get("cost_details")
+    upstream = (
+        _usd(details.get("upstream_inference_cost")) if isinstance(details, Mapping) else None
+    )
+    return None if upstream is None else cost + upstream
+
+
+def _usd(raw: object) -> float | None:
+    """Parse a reported dollar figure; missing, unparseable, negative or non-finite is None."""
     if raw is None:
         return None
     try:
-        cost = float(raw)
+        value = float(cast(str | float, raw))
     except (TypeError, ValueError):
         return None
-    return cost if math.isfinite(cost) and cost >= 0.0 else None
+    return value if math.isfinite(value) and value >= 0.0 else None
 
 
 def extract_message_model(message: AIMessage) -> str:
@@ -546,10 +605,9 @@ def extract_generation_id(message: AIMessage) -> str | None:
 def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False) -> str | None:
     """Which surface originated this call, from the run's own configurable.
 
-    conversation_source comes from the entry point (client-type header or bot
-    platform), inherited by every child agent. Background runs carry none;
-    workflow_id gives "workflow", else "system" if marked explicitly (keying
-    only on source_category left 11/27 rows null). KNOWN GAP: voice reports "web".
+    conversation_source comes from the entry point, inherited by every child agent. A run
+    with none books to a BackgroundCostChannel: WORKFLOW, TODO (a tracked todo's run), or
+    SYSTEM when marked background. KNOWN GAP: voice reports "web".
     """
     source = configurable.get("conversation_source")
     if source:
@@ -561,9 +619,11 @@ def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False
     if ambient:
         return str(ambient)
     if configurable.get("workflow_id"):
-        return "workflow"
+        return BackgroundCostChannel.WORKFLOW
+    if configurable.get("active_todo_id"):
+        return BackgroundCostChannel.TODO
     if background or configurable.get("source_category") == _BACKGROUND_SOURCE_CATEGORY:
-        return "system"
+        return BackgroundCostChannel.SYSTEM
     return None
 
 
@@ -572,10 +632,17 @@ def extract_finish_reason(message: AIMessage) -> str | None:
 
     finish_reason is present on the streaming path; on non-streaming it
     stays in generation_info (never reaches an AIMessage), so this falls
-    back to the upstream-specific native_finish_reason instead.
+    back to the upstream-specific native_finish_reason instead. The Responses
+    API has neither: an incomplete reply names its reason, any other its status.
     """
     resp_meta = message.response_metadata or {}
-    reason = resp_meta.get("finish_reason") or resp_meta.get("native_finish_reason")
+    incomplete = resp_meta.get("incomplete_details")
+    reason = (
+        resp_meta.get("finish_reason")
+        or resp_meta.get("native_finish_reason")
+        or (incomplete.get("reason") if isinstance(incomplete, Mapping) else None)
+        or resp_meta.get("status")
+    )
     return str(reason) or None if reason else None
 
 

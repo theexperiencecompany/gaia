@@ -717,6 +717,26 @@ def test_a_type_that_shares_too_few_fields_is_not_a_twin(tmp_path: Path) -> None
     assert process.returncode == 0, process.stdout
 
 
+def test_fields_after_a_callback_member_are_still_compared(tmp_path: Path) -> None:
+    # The `>` of `=>` once closed the declaration, so every field after a callback went unread.
+    repo = _shape_repo(tmp_path)
+    _add_text(
+        repo,
+        "apps/web/src/components/TodoCard.tsx",
+        "export interface TodoCardProps {\n"
+        "  onToggle: () => void;\n"
+        "  id: string;\n"
+        "  createdAt: string;\n"
+        "  isDone: boolean;\n"
+        "}\n",
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 1, f"a twin hidden behind a callback passed\n{process.stdout}"
+    assert "apps/web/src/components/TodoCard.tsx:TodoCardProps=TodoResponse" in process.stdout
+
+
 def test_a_hand_written_d_ts_is_scanned(tmp_path: Path) -> None:
     # `.d.ts` is in the size gates' global ignore list. This gate must not
     # inherit it: the generated file is exempt by path, so every other `.d.ts`
@@ -1319,58 +1339,66 @@ def test_v3_usage_and_each_wrapper_in_its_own_file_pass(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# skills-symlink: .claude/skills is a view of .agents/skills, never a copy
+# claude-view-symlink: .claude/skills and .claude/rules are views of .agents/*,
+# never copies
 # ---------------------------------------------------------------------------
 
 
-def _skills_repo(tmp_path: Path) -> Path:
+def _views_repo(tmp_path: Path) -> Path:
     repo = _repo(tmp_path)
     _add_text(repo, ".agents/skills/demo/SKILL.md", "# demo\n")
+    _add_text(repo, ".agents/rules/general.md", "# rules\n")
     (repo / ".claude").mkdir()
+    for view in ("skills", "rules"):
+        (repo / f".claude/{view}").symlink_to(f"../.agents/{view}")
     return repo
 
 
-def test_skills_symlink_passes_on_the_symlink(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
-    (repo / ".claude/skills").symlink_to("../.agents/skills")
+def test_claude_view_symlink_passes_on_the_symlinks(tmp_path: Path) -> None:
+    repo = _views_repo(tmp_path)
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 0, process.stderr
 
 
-def test_skills_symlink_fails_on_a_copied_directory(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
-    shutil.copytree(repo / ".agents/skills", repo / ".claude/skills")
+@pytest.mark.parametrize("view", ["skills", "rules"])
+def test_claude_view_symlink_fails_on_a_copied_directory(tmp_path: Path, view: str) -> None:
+    repo = _views_repo(tmp_path)
+    (repo / f".claude/{view}").unlink()
+    shutil.copytree(repo / f".agents/{view}", repo / f".claude/{view}")
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
     assert "is a real directory, not a symlink" in process.stderr
 
 
-def test_skills_symlink_fails_when_it_points_elsewhere(tmp_path: Path) -> None:
-    repo = _skills_repo(tmp_path)
+def test_claude_view_symlink_fails_when_it_points_elsewhere(tmp_path: Path) -> None:
+    repo = _views_repo(tmp_path)
     (repo / "other").mkdir()
+    (repo / ".claude/skills").unlink()
     (repo / ".claude/skills").symlink_to("../other")
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
     assert "not .agents/skills" in process.stderr
 
 
-@pytest.mark.parametrize("missing", [".claude/skills", ".agents/skills"])
-def test_skills_symlink_fails_when_either_end_is_missing(tmp_path: Path, missing: str) -> None:
-    repo = _skills_repo(tmp_path)
-    (repo / ".claude/skills").symlink_to("../.agents/skills")
+@pytest.mark.parametrize(
+    "missing",
+    [".claude/skills", ".agents/skills", ".claude/rules", ".agents/rules"],
+)
+def test_claude_view_symlink_fails_when_either_end_is_missing(tmp_path: Path, missing: str) -> None:
+    repo = _views_repo(tmp_path)
     target = repo / missing
     if target.is_symlink():
         target.unlink()
     else:
         shutil.rmtree(target)
 
-    process = _run(repo, "skills-symlink")
+    process = _run(repo, "claude-view-symlink")
 
     assert process.returncode == 1
 

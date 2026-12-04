@@ -57,6 +57,17 @@ class StepTurnRef(TypedDict):
     asked: bool
 
 
+#: Who said a line of the conversation: only the user's lines ever authorize.
+Speaker = Literal["user", "assistant"]
+
+
+class ConversationLine(TypedDict):
+    """One line of the chat as the user lived it, in order: who said it, and what."""
+
+    speaker: Speaker
+    text: str
+
+
 class AgentConfigurable(TypedDict, total=False):
     """Every key GAIA puts in a run's ``config["configurable"]`` — the whole agreement.
 
@@ -102,6 +113,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: judge grounds gated calls against these, so they are never an agent's
     #: paraphrase of the request.
     user_messages: list[str] | None
+    #: The chat before and including the live turn, in order, each line tagged with who
+    #: said it: what the user saw and answered. Context for the HIL judge, where only the
+    #: user's lines authorize; inherited like user_messages.
+    recent_conversation: list[ConversationLine] | None
     #: The live turn's request, exactly as typed and NOT clipped (unlike
     #: ``user_messages``, which is capped per turn). Established once by comms
     #: and inherited parent-overrides. Absent for non-chat roots.
@@ -159,8 +174,16 @@ class AgentConfigurable(TypedDict, total=False):
     #: provider holding the warm prompt cache (see build_agent_config).
     session_id: str | None
     stream_id: str | None
+    #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
+    execute_call_id: str | None
     active_todo_id: str | None
     execution_mode: ExecutionMode
+    #: Set by the subagent runner on a run it drives in segments: the step limit
+    #: ends a segment, not the run, so the model is never told it is out of steps.
+    segmented: bool
+    #: Set by the subagent runner on a stalled run's last call, which goes out with
+    #: no tools so the run reports and ends.
+    winding_down: bool
     #: The specific channel (``ConversationSource`` value) and its generalized
     #: category (``SourceCategory`` value).
     conversation_source: str | None
@@ -234,6 +257,7 @@ class AgentConfigurableView(BaseModel):
     user_name: str | None = None
     user_timezone: str | None = None
     user_messages: list[str] | None = None
+    recent_conversation: list[ConversationLine] | None = None
     user_request: str | None = None
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None
@@ -248,6 +272,7 @@ class AgentConfigurableView(BaseModel):
     subagent_id: str | None = None
     vfs_session_id: str | None = None
     stream_id: str | None = None
+    execute_call_id: str | None = None
     active_todo_id: str | None = None
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
@@ -259,7 +284,6 @@ class AgentConfigurableView(BaseModel):
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
-    conversation_step: StepTurnRef | None = None
 
     @model_validator(mode="before")
     @classmethod

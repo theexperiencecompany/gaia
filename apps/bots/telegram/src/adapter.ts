@@ -27,27 +27,29 @@ import {
   type BotCommand,
   type BotFileData,
   buildAuthLinkMessage,
+  CARD_REPLY_PROMPTS,
+  type Card,
+  type CardTarget,
   type ConversationSurface,
   createBotLogger,
+  decodeCardActionData,
+  decodeCardReplyData,
   extractSubcommandArgs,
   fetchBytesCapped,
   friendlyMediaError,
+  handleCardTap,
   hashLogIdentifier,
   htmlToPlainText,
   type IncomingMedia,
-  isLegibleAsPhoto,
   MEDIA_READ_TIMEOUT_MS,
   type MediaKind,
   type OutboundFile,
   type PlatformName,
   REACTION_OUTCOME,
   type ReactionOutcome,
-  type RichMessage,
-  type RichMessageTarget,
   recordBotFailure,
   redeemLinkCode,
   renderForPlatform,
-  richMessageToMarkdown,
   type SentMessage,
   sanitizeErrorForLog,
   setPlatformConnected,
@@ -56,12 +58,44 @@ import {
 import { type RunnerHandle, run, sequentialize } from "@grammyjs/runner";
 import type { Message, ReactionType } from "@grammyjs/types";
 import { Bot, type Context, GrammyError, InputFile } from "grammy";
+import { imageSize } from "image-size";
+import { renderTelegramCard } from "./card";
+import {
+  deliverTelegramCard,
+  handleTelegramWidgetTap,
+  type TelegramCardContext,
+} from "./card-delivery";
+import { widgetQueryOf } from "./widgets/widget-api";
 
-/** Telegram's sendPhoto byte cap; larger images are sent as documents. */
+/** Options every HTML send passes. */
+interface HtmlSendOptions {
+  parse_mode?: "HTML";
+}
+
+/** One Telegram send primitive (`sendMessage` / `reply`) bound to its chat. */
+type HtmlSend = (
+  text: string,
+  opts?: HtmlSendOptions,
+) => Promise<Message.TextMessage>;
+
+// sendPhoto's documented limits; an image past any of them goes as a document.
 const TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+const TELEGRAM_PHOTO_MAX_DIMENSIONS_SUM_PX = 10_000;
+const TELEGRAM_PHOTO_MAX_ASPECT_RATIO = 20;
 // Telegram caps media captions (sendPhoto/sendDocument) at 1024 chars; an
 // over-limit caption rejects the whole upload, so the file would never arrive.
 const TELEGRAM_CAPTION_MAX_CHARS = 1024;
+
+/** Whether sendPhoto accepts the image; Telegram keeps up to a 2560px copy, so a tall brief stays legible. */
+function fitsTelegramPhoto(data: Buffer): boolean {
+  if (data.length > TELEGRAM_PHOTO_MAX_BYTES) return false;
+  const { width, height } = imageSize(data);
+  return (
+    width + height <= TELEGRAM_PHOTO_MAX_DIMENSIONS_SUM_PX &&
+    Math.max(width, height) / Math.min(width, height) <=
+      TELEGRAM_PHOTO_MAX_ASPECT_RATIO
+  );
+}
 
 /** Telegram clears the "typing…" chat action after ~5s; refresh on that cadence. */
 const TELEGRAM_TYPING_REFRESH_INTERVAL_MS = 5000;
@@ -326,6 +360,7 @@ export class TelegramAdapter extends BaseBotAdapter {
    *
    * - Private chat messages → authenticated streaming chat (DMs)
    * - Group messages mentioning `@botUsername` → unauthenticated mention chat
+   * - Card invoke-button taps (`callback_query`) → the shared card-action path
    */
   protected async registerEvents(): Promise<void> {
     this.bot.on("message:text", async (ctx) => {
@@ -382,6 +417,56 @@ export class TelegramAdapter extends BaseBotAdapter {
       ],
       (ctx) => this.handleTelegramMediaMessage(ctx),
     );
+
+    // A card's reply button ("Suggest changes"): ask, and the answer is an
+    // ordinary chat message the agent and the approval resolver already read.
+    this.bot.on("callback_query:data", async (ctx, next) => {
+      const prompt = decodeCardReplyData(ctx.callbackQuery.data);
+      if (!prompt) return next();
+      await withWideEvent(
+        "card_reply_prompt",
+        {
+          platform: this.platform,
+          component: "adapter",
+          user_hash: hashLogIdentifier(ctx.from.id),
+          channel_hash: hashLogIdentifier(ctx.chat?.id),
+        },
+        async () => {
+          await ctx.answerCallbackQuery();
+          await ctx.reply(CARD_REPLY_PROMPTS[prompt], {
+            reply_markup: { force_reply: true },
+          });
+        },
+      );
+    });
+
+    // A card's invoke button: perform it, then re-render the card.
+    this.bot.on("callback_query:data", async (ctx) => {
+      const actionId = decodeCardActionData(ctx.callbackQuery.data);
+      if (!actionId) return;
+      await handleCardTap({
+        gaia: this.gaia,
+        user: {
+          platform: this.platform,
+          platformUserId: ctx.from.id.toString(),
+        },
+        actionId,
+        show: async (result) => {
+          await ctx.answerCallbackQuery({ text: result.message });
+          const message = ctx.callbackQuery.message;
+          // No message: an inline-mode button, not a card this bot sent.
+          if (!result.card || !message) return;
+          await ctx.editMessageText(renderTelegramCard(result.card));
+        },
+      });
+    });
+
+    // A tap inside a card widget (Bot API 10.4 `widget_query`).
+    this.bot.use(async (ctx, next) => {
+      const query = widgetQueryOf(ctx);
+      if (!query) return next();
+      await handleTelegramWidgetTap(this.cardContext(), query);
+    });
   }
 
   /** Starts long polling through the grammY runner, retrying after 35 s on 409 Conflict. */
@@ -401,10 +486,12 @@ export class TelegramAdapter extends BaseBotAdapter {
         });
         await new Promise<void>((r) => setTimeout(r, retryDelayMs));
       }
-      // `silent`: the runner would otherwise print each transient getUpdates failure raw on
-      // stderr, outside the NDJSON log stream. It retries those itself, as bot.start() did;
-      // a 401/409 still ends the task and lands below.
-      this.runner = run(this.bot, { runner: { silent: true } });
+      // `silent` keeps transient getUpdates failures out of raw stderr; the runner
+      // retries them, and a 401/409 still ends the task. An explicit empty
+      // `allowed_updates` is Telegram's default set, which includes widget_query.
+      this.runner = run(this.bot, {
+        runner: { silent: true, fetch: { allowed_updates: [] } },
+      });
       this.adapterLogger.info("long_polling_started");
       setPlatformConnected(this.platform, true);
       try {
@@ -460,10 +547,7 @@ export class TelegramAdapter extends BaseBotAdapter {
    * happen). Returns the sent message so callers can capture its id.
    */
   private async sendHtml(
-    send: (
-      text: string,
-      opts?: { parse_mode: "HTML" },
-    ) => Promise<Message.TextMessage>,
+    send: HtmlSend,
     html: string,
   ): Promise<Message.TextMessage> {
     try {
@@ -483,6 +567,28 @@ export class TelegramAdapter extends BaseBotAdapter {
     }
   }
 
+  private cardContext(): TelegramCardContext {
+    return {
+      bot: this.bot,
+      gaia: this.gaia,
+      platform: this.platform,
+      logger: this.adapterLogger,
+      sendHtmlText: (chatId, html) =>
+        this.sendHtml(
+          (t, opts) => this.bot.api.sendMessage(chatId, t, opts),
+          html,
+        ),
+    };
+  }
+
+  private deliverCardTo(
+    chatId: number | string,
+    card: Card,
+    privateChat: boolean,
+  ): Promise<Pick<Message, "message_id">> {
+    return deliverTelegramCard(this.cardContext(), chatId, card, privateChat);
+  }
+
   protected async deliverOutbound(
     destinationId: string,
     text: string,
@@ -495,6 +601,15 @@ export class TelegramAdapter extends BaseBotAdapter {
       (t, opts) => this.bot.api.sendMessage(destinationId, t, opts),
       text,
     );
+  }
+
+  protected override async deliverOutboundCard(
+    destinationId: string,
+    card: Card,
+    isChannel: boolean,
+  ): Promise<void> {
+    // A Telegram DM's chat id is the user's id, so a non-channel delivery is a private chat.
+    await this.deliverCardTo(destinationId, card, !isChannel);
   }
 
   protected override async reactToMessage(
@@ -540,13 +655,7 @@ export class TelegramAdapter extends BaseBotAdapter {
         ? caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS)
         : undefined,
     };
-    // sendPhoto caps around 10 MB and recompresses to a small long side; deliver
-    // larger or tall images as a document so they arrive full size and legible.
-    if (
-      mime.startsWith("image/") &&
-      data.length <= TELEGRAM_PHOTO_MAX_BYTES &&
-      isLegibleAsPhoto(data)
-    ) {
+    if (mime.startsWith("image/") && fitsTelegramPhoto(data)) {
       await this.bot.api.sendPhoto(destinationId, file, opts);
     } else {
       await this.bot.api.sendDocument(destinationId, file, opts);
@@ -695,6 +804,9 @@ export class TelegramAdapter extends BaseBotAdapter {
           text,
         );
         return bubble(sent.message_id);
+      },
+      sendCard: async (card: Card) => {
+        await this.deliverCardTo(chatId, card, !isGroup);
       },
       reopen: (platformMessageId) => {
         const messageId = Number(platformMessageId);
@@ -900,7 +1012,7 @@ export class TelegramAdapter extends BaseBotAdapter {
   // ---------------------------------------------------------------------------
 
   /**
-   * Creates a {@link RichMessageTarget} from a Telegram context.
+   * Creates a {@link CardTarget} from a Telegram context.
    *
    * Captures the chat ID and API reference as plain values so the target
    * remains valid after the grammY context's lifecycle ends.
@@ -908,7 +1020,7 @@ export class TelegramAdapter extends BaseBotAdapter {
    * @param ctx - The grammY context.
    * @param userId - The Telegram user ID as a string.
    */
-  private createCtxTarget(ctx: Context, userId: string): RichMessageTarget {
+  private createCtxTarget(ctx: Context, userId: string): CardTarget {
     const chatId = ctx.chat?.id;
     const api = ctx.api;
     const isGroup = ctx.chat?.type !== "private";
@@ -921,7 +1033,7 @@ export class TelegramAdapter extends BaseBotAdapter {
         ? { username: ctx.from?.username, displayName }
         : undefined;
 
-    // Builds the SentMessage handle returned by send/sendEphemeral/sendRich:
+    // Builds the SentMessage handle returned by send/sendEphemeral/sendCard:
     // the message id plus an HTML-aware edit closure bound to the chat it
     // landed in. Shared so the three senders don't each repeat it.
     const buildSent = (targetChat: number, messageId: number): SentMessage => ({
@@ -973,20 +1085,12 @@ export class TelegramAdapter extends BaseBotAdapter {
         return buildSent(targetChat, msg.message_id);
       },
 
-      sendRich: async (richMsg: RichMessage): Promise<SentMessage> => {
+      sendCard: async (card: Card): Promise<SentMessage> => {
         if (!chatId) throw new Error("No chat ID");
-        // richMessageToMarkdown renders Telegram-flavoured CommonMark; convert
-        // it to HTML through the same chokepoint as every other outbound send.
-        const html = renderForPlatform(
-          richMessageToMarkdown(richMsg),
-          "telegram",
-        );
-        // In groups, DM rich content for privacy; in private chats, send normally
+        // In groups, DM the card for privacy; in private chats, send normally
         const targetChat = isGroup ? Number(userId) : chatId;
-        const msg = await this.sendHtml(
-          (t, opts) => api.sendMessage(targetChat, t, opts),
-          html,
-        );
+        // A group's card goes to the user's DM, so it is always a private chat.
+        const msg = await this.deliverCardTo(targetChat, card, true);
         if (isGroup) {
           await api.sendMessage(chatId, "I sent you a DM with the details.");
         }

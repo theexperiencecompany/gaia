@@ -44,7 +44,7 @@ from app.agents.llm.lane import ModelLane
 from app.agents.prompts.subagent_prompts import WORKFLOW_AGENT_SYSTEM_PROMPT
 from app.agents.templates.agent_template import EXECUTOR_PROMPT_TEMPLATE
 from app.constants.chat import ConversationSource
-from app.constants.llm import DEFAULT_MAX_TOKENS, LLMProviderName
+from app.constants.llm import LLMProviderName
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentThread,
@@ -161,7 +161,6 @@ def bound_for(provider: LLMProviderName) -> AgentConfigurable:
         model=None,
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
     return {"lane": lane.to_configurable(), **lane.binding_keys()}
 

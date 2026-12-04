@@ -67,6 +67,8 @@ def seen_note(memory: SignalMemoryDocument, clock: UserClock) -> str:
 
 def memory_note(item: RememberedSignal, clock: UserClock) -> str:
     """Say what earlier briefs remember of a signal: first seen, times mentioned, its age, how it moved."""
+    if item.baseline:
+        return f"already open when GAIA first read {item.signal.app}, so not news"
     if item.memory is None:
         return _first_sighting(item.signal, clock)
     seen = seen_note(item.memory, clock)

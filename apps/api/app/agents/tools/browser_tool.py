@@ -2,7 +2,8 @@
 
 The "do you want me to use a browser?" confirmation is handled by the shared HIL
 system (browser_task is registered destructive). This file owns only the turn's
-half of a run: the settings and URL gates, the identity read off the run's
+half of a run: the settings and URL gates (a private host is refused up front, and an
+unattended run on a site still waiting on the user), the identity read off the run's
 config, the enqueue, and how the ending reaches the executor. A run in a live
 conversation runs in the background: the tool acks at once, its cards fold into
 this turn's message, and its ending lands in the executor inbox (job_teller). A
@@ -21,13 +22,16 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.background.session_writer import collect_frame
 from app.agents.core.subagents.delegation import runs_in_background
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_TASK,
+    BROWSER_STARTED_ACK,
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import ExecutionMode
 from app.models.agent_models import agent_configurable
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
@@ -50,27 +54,35 @@ from app.services.browser.jobs import (
     restore_latest_job,
     set_latest_job,
 )
+from app.services.browser.tasks import site_waiting_on_user
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.url_safety import assert_safe_url_shape
+from app.utils.sites import bare_hosts, host_of, task_hosts, written_urls
+from app.utils.url_safety import assert_safe_url_shape, http_origin, private_address_of
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log, spawn_logged_task
 
 # What the tool tells the model, one name per outcome: the reply is how the model
 # learns which branch it landed in and what to do next.
 _UNSAFE_START_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
+_PRIVATE_TARGET = (
+    "Not started: {host} resolves to {address}, a private address (a local network, VPN or "
+    "tailnet) the browser cannot reach. Only public sites are reachable: tell the user the "
+    "browser cannot open {host}, and do not retry it."
+)
+_BLOCKED_RERUN = (
+    "Not started: an earlier browser run with nobody watching stopped on {site} at a step only "
+    "the user can do (a sign-in or a bot check), and nobody did it in time. Nothing has changed "
+    "since: no new login for {site} was saved, so this run would stop the same way. Do not "
+    "retry it, and do not ask the user about it: they were asked when that run stopped. "
+    "Call finish_task with nothing_for_user true, its result noting that this waits on them "
+    "signing in to {site} once in a chat with GAIA, which saves the login."
+)
 _SLOT_HELD = (
     "A browser task is already running in this conversation (job {holder}). Its result "
     "arrives on its own when it ends; do not start another browser task until then."
 )
 _NOT_QUEUED = "I couldn't start the browser task right now. Try again in a moment."
-_STARTED = (
-    "Browser task started in the background (job {job_id}). It has NOT finished, so do "
-    "not report an outcome. Finish any other work this task needs, then end your turn, "
-    "saying only that the browser task started. Nothing you can call reports on it, so "
-    "do not check on it: when it ends, its result starts a new run of yours as a "
-    "<browser_result> message for you to report."
-)
 _NO_ENDING = (
     "The browser task (job {job_id}) stopped reporting before it recorded how it ended. "
     "Tell the user it could not be finished; do not claim any result."
@@ -90,6 +102,8 @@ class _RunParams:
     #: The message this turn renders into, which a background run's cards fold into.
     message_id: str | None
     in_background: bool
+    #: A workflow's or scheduled todo's run: nobody is there to answer a handoff.
+    unattended: bool
 
 
 class _RunConfigurable(BaseModel):
@@ -105,6 +119,7 @@ class _RunConfigurable(BaseModel):
     source_category: str | None = None
     conversation_source: str | None = None
     bot_message_id: str | None = None
+    execution_mode: ExecutionMode | None = None
 
 
 def _run_params(config: RunnableConfig) -> _RunParams:
@@ -122,6 +137,7 @@ def _run_params(config: RunnableConfig) -> _RunParams:
         conversation_source=conv_source,
         message_id=configurable.bot_message_id,
         in_background=runs_in_background(True, agent_configurable(config)),
+        unattended=configurable.execution_mode == "background",
     )
 
 
@@ -183,6 +199,10 @@ async def browser_task(
         }
     )
 
+    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
+    # The task is the executor's own; a secret value it wrote is put back as its placeholder,
+    # before any check reads the task, so a secret is never looked up as a host.
+    task = RunSecrets(given).mask(task)
     if start_url:
         try:
             assert_safe_url_shape(start_url)
@@ -192,6 +212,16 @@ async def browser_task(
                 error=str(exc),
             )
             return _UNSAFE_START_URL.format(url=start_url, error=exc)
+    if (private := await _private_target(task, start_url)) is not None:
+        host, address = private
+        log.set_ns("browser", refused="private_target", private_host=host)
+        return _PRIVATE_TARGET.format(host=host, address=address)
+    blocked_site = (
+        await site_waiting_on_user(params.user_id, task, start_url) if params.unattended else None
+    )
+    if blocked_site is not None:
+        log.set_ns("browser", refused="site_waiting_on_user", blocked_site=blocked_site)
+        return _BLOCKED_RERUN.format(site=blocked_site)
 
     job_id = uuid.uuid4().hex
     holder = await claim_conversation_slot(params.conversation_id, job_id)
@@ -199,9 +229,6 @@ async def browser_task(
         log.set_ns("browser", refused="slot_held", slot_holder=holder)
         return _SLOT_HELD.format(holder=holder)
 
-    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
-    # The task is the executor's own; a secret value it wrote is put back as its placeholder.
-    task = RunSecrets(given).mask(task)
     request = _job_request(params, job_id, tool_call_id, task, start_url, given)
     await put_job_state(BrowserJobState.of(request, BrowserJobStatus.QUEUED))
     # Findable before a worker can take it, so a stop from the moment it is queued reaches it.
@@ -231,8 +258,34 @@ async def browser_task(
     log.set_ns("browser", job_id=job_id)
     if params.in_background:
         spawn_logged_task("browser_job_relay", relay_job_cards(request))
-        return _STARTED.format(job_id=job_id)
+        return BROWSER_STARTED_ACK.format(job_id=job_id)
     return await _await_ending(request)
+
+
+async def _private_target(task: str, start_url: str | None) -> tuple[str, str] | None:
+    """Return the first host the run would open that is off the public internet, with its address.
+
+    A host is exempt only when every URL naming it is on an origin the hosts are let reach
+    (a test stack's fixture site) and the task never names it bare.
+    """
+    urls = [url for url in [start_url, *written_urls(task)] if url]
+    reachable = {host_of(url) for url in urls if _on_allowed_origin(url)}
+    elsewhere = {host_of(url) for url in urls if not _on_allowed_origin(url)}
+    exempt = reachable - elsewhere - set(bare_hosts(task))
+    hosts = [host_of(start_url), *task_hosts(task)]
+    for host in dict.fromkeys(h for h in hosts if h and h not in exempt):
+        if (address := await private_address_of(host)) is not None:
+            return host, str(address)
+    return None
+
+
+def _on_allowed_origin(url: str) -> bool:
+    """Whether url is on an origin the browser hosts are let reach though it is private."""
+    try:
+        return http_origin(url) in settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
+    except ValueError:
+        # A URL httpx cannot parse names no origin, so none it may reach.
+        return False
 
 
 async def _enqueue(request: BrowserJobRequest) -> bool:

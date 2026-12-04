@@ -39,7 +39,7 @@ from app.constants.llm import DEFAULT_LLM_PROVIDER, LLMProviderName
 from app.constants.providers import (
     LLM_MODEL_PROFILES,
     LLM_PROVIDER_PRIORITY,
-    OVERRIDE_PROVIDER,
+    OVERRIDE_PROVIDERS,
     CredentialProviderName,
 )
 from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry
@@ -267,9 +267,10 @@ class TestProviderConstants:
     def test_every_priority_entry_has_a_model_profile(self) -> None:
         assert set(LLM_PROVIDER_PRIORITY) <= set(LLM_MODEL_PROFILES)
 
-    def test_default_priority_matches_the_default_provider(self) -> None:
-        """The override leads, then the provider serving DEFAULT_MODEL_NAME."""
-        assert LLM_PROVIDER_PRIORITY[:2] == (OVERRIDE_PROVIDER, DEFAULT_LLM_PROVIDER)
+    def test_openai_leads_and_the_default_provider_follows(self) -> None:
+        """Any override leads, then direct OpenAI, then the provider serving DEFAULT_MODEL_NAME."""
+        start = len(OVERRIDE_PROVIDERS)
+        assert LLM_PROVIDER_PRIORITY[start : start + 2] == ("openai", DEFAULT_LLM_PROVIDER)
         assert DEFAULT_LLM_PROVIDER == "openrouter"
 
 
@@ -293,9 +294,13 @@ class TestGetAvailableProviders:
         }
         for name, instance in all_slots.items():
             if instance is not None:
+
+                def load(inst: Any = instance) -> Any:
+                    return inst
+
                 registry.register(
                     name,
-                    loader_func=lambda inst=instance: inst,
+                    loader_func=load,
                     required_keys=["fake-key"],
                     strategy=MissingKeyStrategy.WARN,
                 )
@@ -381,11 +386,6 @@ class TestAinvokeFallbackRouting:
     """End-to-end routing of ainvoke_llm from a failing primary to the default fallback."""
 
     @staticmethod
-    def _retrying(primary: MagicMock, retried: MagicMock) -> None:
-        # ainvoke_llm wraps via with_llm_retry(primary) -> primary.with_retry(...).
-        primary.with_retry = MagicMock(return_value=retried)
-
-    @staticmethod
     def _runnable() -> NonCallableMagicMock:
         # NonCallable because real Runnables aren't callable — ainvoke_llm treats
         # a callable fallback as a lazy factory.
@@ -393,17 +393,14 @@ class TestAinvokeFallbackRouting:
 
     async def test_primary_failure_routes_to_default_fallback(self) -> None:
         primary = self._runnable()
-        retried = self._runnable()
         # ChatGoogleGenerativeAIError (langchain-google-genai's wrapper around
         # Gemini 4xx) is a fallback exception but not a retryable one, so the
         # retry wrapper raises immediately into the fallback path.
-        retried.ainvoke = AsyncMock(
+        primary.ainvoke = AsyncMock(
             side_effect=ChatGoogleGenerativeAIError("primary provider down")
         )
-        self._retrying(primary, retried)
 
         fallback = self._runnable()
-        fallback.with_retry = MagicMock(return_value=fallback)
         fallback.ainvoke = AsyncMock(return_value=AIMessage(content="from default model"))
 
         result = await ainvoke_llm(
@@ -418,11 +415,9 @@ class TestAinvokeFallbackRouting:
 
     async def test_primary_failure_without_fallback_propagates(self) -> None:
         primary = self._runnable()
-        retried = self._runnable()
-        retried.ainvoke = AsyncMock(
+        primary.ainvoke = AsyncMock(
             side_effect=ChatGoogleGenerativeAIError("primary provider down")
         )
-        self._retrying(primary, retried)
 
         with pytest.raises(ChatGoogleGenerativeAIError):
             await ainvoke_llm(primary, [HumanMessage(content="hi")], label="test")

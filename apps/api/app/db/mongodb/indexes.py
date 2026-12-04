@@ -6,6 +6,7 @@ from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
+from pydantic import BaseModel
 from pymongo.errors import OperationFailure
 
 from app.constants.auth import InstanceRole
@@ -48,6 +49,7 @@ SECURITY_CRITICAL_COLLECTIONS = frozenset(
     {
         "auth_credentials",
         "auth_invites",
+        "composio_toolkits",
         "conversations",
         "instance_settings",
         "provider_credentials",
@@ -94,16 +96,16 @@ class _DuplicateShapeGroup(TypedDict):
     ids: list[ObjectId]
 
 
-class _McpConfigProjection(TypedDict, total=False):
-    server_url: str | None
+class _McpConfigProjection(BaseModel):
+    server_url: str | None = None
 
 
-class _ServerUrlBackfillDoc(TypedDict):
+class _ServerUrlBackfillDoc(BaseModel):
     """The projection _backfill_custom_server_url_keys reads."""
 
     integration_id: str
-    created_by: NotRequired[str | None]
-    mcp_config: NotRequired[_McpConfigProjection | None]
+    created_by: str | None = None
+    mcp_config: _McpConfigProjection | None = None
 
 
 class _SlugBackfillDoc(TypedDict):
@@ -147,6 +149,7 @@ async def create_all_indexes() -> None:
             create_local_credential_indexes(),
             create_local_invite_indexes(),
             create_instance_settings_indexes(),
+            create_composio_toolkit_indexes(),
             create_provider_credential_indexes(),
             create_workflow_execution_indexes(),
             create_briefing_indexes(),
@@ -197,6 +200,7 @@ async def create_all_indexes() -> None:
             "auth_credentials",
             "auth_invites",
             "instance_settings",
+            "composio_toolkits",
             "provider_credentials",
             "workflow_executions",
             "briefings",
@@ -538,6 +542,12 @@ async def create_todo_indexes() -> None:
             todos_collection.create_index(
                 [("user_id", 1), ("trigger_subscriptions.trigger_name", 1)],
                 name="user_subscription_trigger_name",
+                sparse=True,
+            ),
+            # The expiry safety net's cross-user sweep for subscriptions past their deadline.
+            todos_collection.create_index(
+                "trigger_subscriptions.expires_at",
+                name="subscription_expires_at",
                 sparse=True,
             ),
             todos_collection.create_index(
@@ -999,10 +1009,15 @@ async def create_pending_brief_item_indexes() -> None:
 
 
 async def create_scout_indexes() -> None:
-    """Index scouts on their per-user business key, unique: one scout per user and integration."""
+    """Index scouts on their per-user business key, unique, and on the recipe each replays; recipes on theirs."""
+    scouts = get_async_collection("scouts")
     try:
-        await get_async_collection("scouts").create_index(
-            [("user_id", 1), ("integration_id", 1)], unique=True
+        await asyncio.gather(
+            scouts.create_index([("user_id", 1), ("integration_id", 1)], unique=True),
+            scouts.create_index("recipe_id", sparse=True),
+            get_async_collection("scout_recipes").create_index(
+                [("integration_id", 1), ("tool_fingerprint", 1), ("user_id", 1)], unique=True
+            ),
         )
     except Exception as e:
         log.error(
@@ -1411,6 +1426,21 @@ async def create_instance_settings_indexes() -> None:
         raise
 
 
+async def create_composio_toolkit_indexes() -> None:
+    """Create indexes for composio_toolkits collection."""
+    collection = get_async_collection("composio_toolkits")
+    try:
+        # One definition per slug; the insert race between two adders resolves on this.
+        await _create_index_safe(collection, "slug", unique=True)
+    except Exception as e:
+        log.error(
+            f"{LogTag.MONGO} Error creating composio toolkit indexes",
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        raise
+
+
 async def create_provider_credential_indexes() -> None:
     """Create indexes for provider_credentials collection."""
     collection = get_async_collection("provider_credentials")
@@ -1519,49 +1549,40 @@ async def _backfill_custom_server_url_keys() -> None:
     integrations_collection = get_async_collection("integrations")
     try:
         total_backfilled = 0
-        while True:
-            cursor = (
-                integrations_collection.find(
-                    {
-                        "source": "custom",
-                        "mcp_config.server_url_normalized": {"$exists": False},
-                    },
-                    {
-                        "integration_id": 1,
-                        "created_by": 1,
-                        "mcp_config.server_url": 1,
-                    },
-                )
-                .sort("created_at", 1)
-                .limit(500)
+        # One pass: a row left keyless (a lost contest, no URL) still matches the
+        # filter, so re-running the query would return it forever.
+        docs = integrations_collection.find(
+            {
+                "source": "custom",
+                "mcp_config.server_url_normalized": {"$exists": False},
+            },
+            {
+                "integration_id": 1,
+                "created_by": 1,
+                "mcp_config.server_url": 1,
+            },
+        ).sort("created_at", 1)
+        async for raw_doc in docs:
+            doc = _ServerUrlBackfillDoc.model_validate(raw_doc)
+            raw = (doc.mcp_config.server_url if doc.mcp_config else None) or ""
+            key = dedup_server_url_key(raw)
+            if not key:
+                continue
+            claimed = await integrations_collection.find_one(
+                {
+                    "source": "custom",
+                    "created_by": doc.created_by,
+                    "mcp_config.server_url_normalized": key,
+                },
+                {"_id": 1},
             )
-            docs: list[_ServerUrlBackfillDoc] = cast(
-                list[_ServerUrlBackfillDoc], await cursor.to_list(length=500)
+            if claimed is not None:
+                continue
+            await integrations_collection.update_one(
+                {"integration_id": doc.integration_id},
+                {"$set": {"mcp_config.server_url_normalized": key}},
             )
-            if not docs:
-                break
-
-            for doc in docs:
-                mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
-                raw = mcp_config.get("server_url") or ""
-                key = dedup_server_url_key(raw)
-                if not key:
-                    continue
-                claimed = await integrations_collection.find_one(
-                    {
-                        "source": "custom",
-                        "created_by": doc.get("created_by"),
-                        "mcp_config.server_url_normalized": key,
-                    },
-                    {"_id": 1},
-                )
-                if claimed is not None:
-                    continue
-                await integrations_collection.update_one(
-                    {"integration_id": doc["integration_id"]},
-                    {"$set": {"mcp_config.server_url_normalized": key}},
-                )
-                total_backfilled += 1
+            total_backfilled += 1
 
         if total_backfilled:
             log.info(
@@ -1914,11 +1935,15 @@ async def create_browser_tasks_indexes() -> None:
     """Create indexes for the browser_tasks collection.
 
     The settings history lists a user's tasks newest-first, so index on
-    (user_id, created_at desc) to serve that query without a scan.
+    (user_id, created_at desc) to serve that query without a scan; an unattended
+    run reads the user's newest handoff on a domain, served by the domain-scoped one.
     """
     browser_tasks_collection = get_async_collection("browser_tasks")
     try:
         await browser_tasks_collection.create_index([("user_id", 1), ("created_at", -1)])
+        await browser_tasks_collection.create_index(
+            [("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]
+        )
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating browser_tasks indexes",

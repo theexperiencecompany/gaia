@@ -321,6 +321,7 @@ class GmailMessageView(BaseModel):
     attachments: list[GmailAttachmentMetadata]
     labels: list[str]
     cc: str
+    bcc: str
     body: str | None = Field(default=None, exclude_if=lambda body: body is None)
     content: GmailMessageContent | None = Field(
         default=None, exclude_if=lambda content: content is None

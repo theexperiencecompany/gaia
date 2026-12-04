@@ -10,11 +10,18 @@ from pydantic import BaseModel, ConfigDict
 from app.agents.llm.lane import AgentRole, ModelLane, inherits_lane, resolve_lane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.config.langfuse import build_langfuse_callback
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
+from app.constants.hil import (
+    HIL_JUDGE_MAX_ASSISTANT_CHARS,
+    HIL_JUDGE_MAX_CONVERSATION_LINES,
+    HIL_JUDGE_MAX_EARLIER_USER_CHARS,
+    HIL_JUDGE_MAX_TURN_CHARS,
+    HIL_JUDGE_MAX_USER_TURNS,
+)
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
 )
+from app.models.agent_config import ConversationLine
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
@@ -25,6 +32,7 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.chat_models import ConversationSource, SourceCategory
+from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.presence import read_presence
@@ -82,6 +90,7 @@ class _TurnScope:
     active_todo_id: str | None
     conversation_source: str | None
     user_messages: list[str] | None
+    recent_conversation: list[ConversationLine] | None
     user_request: str | None
     user_preferences: dict[str, object] | None
     writing_style: dict[str, object] | None
@@ -118,6 +127,14 @@ def _inherit_from_parent_configurable(
         # by comms. A child's own "task" is an agent-authored paraphrase, and the HIL
         # intent judge must check the tool call against what the user actually asked.
         user_messages=parent.user_messages or current.user_messages,
+        # Same rule: the chat the user lived before their turn. A child's own run never
+        # said it, and a bare "send it" refers to it. An explicit empty list means there
+        # was none; it still overrides.
+        recent_conversation=(
+            parent.recent_conversation
+            if parent.recent_conversation is not None
+            else current.recent_conversation
+        ),
         user_request=parent.user_request or current.user_request,
         # Same rule, same reason: established once wherever the root call site had the
         # full user document in hand, and a child never has its own copy to prefer.
@@ -135,6 +152,48 @@ def _inherit_from_parent_configurable(
         presence=current.presence or parent.presence,
         stream_id=parent.stream_id,
     )
+
+
+def recent_user_messages(history: list[MessageDict], current: list[str]) -> list[str]:
+    """Return the user's own recent turns, verbatim and oldest first, ending with current.
+
+    Intent routinely spans turns ("draft an email to Bob" … "looks good, send it"), so
+    the live messages alone can't be grounded against. Only the user's turns: the HIL
+    judge must never read assistant text as authorization. Never clipped: the forbid and
+    hold checks scan these, and a restriction ends a long message as easily as it starts one.
+    """
+    earlier = [turn["content"] for turn in history if turn["role"] == "user"]
+    turns = [text.strip() for text in [*earlier, *current] if text.strip()]
+    return turns[-HIL_JUDGE_MAX_USER_TURNS:]
+
+
+def recent_conversation(history: list[MessageDict], current: list[str]) -> list[ConversationLine]:
+    """Return the chat before and including the live turn, in order, each line with its speaker.
+
+    The judge reads it to see what a bare "send" answers; only the user's lines authorize.
+    The last lines of both speakers form the window; ahead of it stay the user's earlier lines
+    (a hold said long ago), newest within a character budget. User lines are never clipped.
+    """
+    lines: list[ConversationLine] = [
+        {"speaker": "user", "text": text}
+        if turn["role"] == "user"
+        else {"speaker": "assistant", "text": clip_text(text, HIL_JUDGE_MAX_ASSISTANT_CHARS)}
+        for turn in history
+        if turn["role"] in ("user", "assistant") and (text := turn["content"].strip())
+    ]
+    lines += [{"speaker": "user", "text": text} for t in current if (text := t.strip())]
+    window = lines[-HIL_JUDGE_MAX_CONVERSATION_LINES:]
+    kept: list[ConversationLine] = []
+    budget = HIL_JUDGE_MAX_EARLIER_USER_CHARS
+    line: ConversationLine
+    for line in reversed(lines[: len(lines) - len(window)]):
+        if line["speaker"] != "user":
+            continue
+        budget -= len(line["text"])
+        if budget < 0:
+            break
+        kept.append(line)
+    return [*reversed(kept), *window]
 
 
 def background_authorization(
@@ -226,7 +285,7 @@ class AgentThread:
 
     recursion_limit: int = AGENT_RECURSION_LIMIT
     """Max LangGraph steps before GraphRecursionError. Defaults to the comms/subagent
-    cap; the executor passes EXECUTOR_RECURSION_LIMIT for its longer tool loops."""
+    cap; the executor passes EXECUTOR_SEGMENT_STEPS for its longer tool loops."""
 
 
 @dataclass(frozen=True)
@@ -258,6 +317,11 @@ class AgentTurn:
     by the executor and every subagent, whose own tasks are agent-authored
     paraphrases. The HIL intent judge checks gated tool calls against these, so they
     must be the user's words — not a restatement."""
+
+    recent_conversation: list[ConversationLine] | None = None
+    """The chat before and including this turn, in order, each line with its speaker (see
+    :func:`recent_conversation`). Same inheritance rule as ``user_messages``; the HIL
+    judge reads it to see what a shorthand answers, and only the user's lines authorize."""
 
     user_request: str | None = None
     """The live turn's request exactly as typed, unclipped; a tracked todo run's is the
@@ -361,6 +425,7 @@ async def build_agent_config(
         execution_mode,
         source,
         user_messages,
+        recent_conversation,
         user_request,
         user_preferences,
         writing_style,
@@ -372,6 +437,7 @@ async def build_agent_config(
         turn.execution_mode,
         turn.source,
         turn.user_messages,
+        turn.recent_conversation,
         turn.user_request,
         turn.user_preferences,
         turn.writing_style,
@@ -416,6 +482,7 @@ async def build_agent_config(
         active_todo_id=active_todo_id,
         conversation_source=source,
         user_messages=user_messages,
+        recent_conversation=recent_conversation,
         user_request=user_request,
         user_preferences=user_preferences,
         writing_style=writing_style,
@@ -474,6 +541,7 @@ async def build_agent_config(
         # The user's own verbatim turns (see build_agent_config). The HIL intent judge
         # reads these; child agents inherit them unchanged.
         "user_messages": resolved.user_messages,
+        "recent_conversation": resolved.recent_conversation,
         "user_request": resolved.user_request,
         "user_preferences": resolved.user_preferences,
         "writing_style": resolved.writing_style,

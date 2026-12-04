@@ -93,6 +93,13 @@ WORK_DONE_NOTE = (
     "[Background work finished. The user has not seen this result yet, so report it in your "
     "reply: {report}]"
 )
+#: Names what the user already answered of what finished work asked; one DECIDED_APPROVAL_LINE each.
+DECIDED_APPROVALS_NOTE = (
+    "[Before this result reached the user, they already answered these requests from the work:\n"
+    "{decisions}\nNever ask them about these again. They have heard only that it was starting, "
+    "so report the result, including how what they approved turned out.]"
+)
+DECIDED_APPROVAL_LINE = "- {summary}: {outcome}"
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
 WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"
@@ -107,10 +114,7 @@ WORK_UNFINISHED_NOTE = (
 )
 # What a workflow turn asks, before its steps and trigger reframe it.
 WORKFLOW_RUN_REQUEST = "Execute workflow: {title}"
-INTEGRATION_CONNECTED_NOTE = (
-    "[The user just connected {integration}. Carry on with the work that was waiting on it; "
-    "the user did not type a message.]"
-)
+WAIT_MET_NOTE = "[{entry}\nThe user did not type a message.]"
 BARGE_IN_NOTE = (
     "[The user spoke over your reply and heard only this much of it: {heard}\n"
     "They did not hear the rest, so do not assume they know it.]"
@@ -152,8 +156,9 @@ class EventsWire(IntEnum):
 WORK_DELTAS_KEY_PREFIX = "conv:work_deltas:"
 # Outlives the longest approval a paused run waits on, so a resumed run still has its cards.
 WORK_DELTAS_TTL_SECONDS = 7 * ONE_DAY_TTL
-# Seqs before a typed approval answer read for the turns the classifier weighs it against.
-CLASSIFIER_LOOKBACK_SEQS = 20
+# Seqs read back for the turns just before a point: what the approval-reply classifier
+# weighs a typed answer against, and what the auto-mode judge reads a turn in.
+RECENT_TURNS_LOOKBACK_SEQS = 20
 # How often a running step polls its preempt hint while the model is silent.
 STEP_TICK_SECONDS = 0.25
 # Heads one sweep reads; the sweep runs every SWEEP_SECONDS, so a backlog drains over a few runs.
@@ -177,8 +182,6 @@ APPROVAL_EXPIRY_GRACE = timedelta(minutes=5)
 APPROVAL_REGISTER_GRACE = timedelta(minutes=1)
 # How long a shutting-down process lets its running conversation steps finish.
 STEP_DRAIN_GRACE_SECONDS = 20.0
-# How far back a connect looks for work waiting on that integration.
-INTEGRATION_NEED_WINDOW = timedelta(days=1)
 
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.

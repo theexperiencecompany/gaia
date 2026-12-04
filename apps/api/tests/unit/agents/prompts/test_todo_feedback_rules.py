@@ -30,3 +30,13 @@ def test_the_task_tracking_skill_points_to_the_rule_instead_of_restating_it() ->
     assert "THE USER'S FEEDBACK ON A TODO" in skill
     assert "| Feedback | Where it goes |" not in skill
     assert "update_user_instructions" not in skill
+
+
+@pytest.mark.regression
+def test_a_standing_rule_is_only_ever_the_users_own_words() -> None:
+    """Regression: a run's own "don't create parallel pending requests" sat in Standing rules as the user's."""
+    rule = " ".join(todo_prompts.TODO_FEEDBACK_RULES.split())
+
+    assert "A Standing rule is only ever what the user said, in their words" in rule
+    assert "never a conclusion, safeguard or policy of your own" in rule
+    assert "A background run cannot change Standing rules at all." in rule

@@ -1,6 +1,6 @@
 """One bounded background agent graph over a fixed tool set, as replays and scout learns run it.
 
-Every tool is bound up front (no retrieval), there is no summarization model, and only
+Every tool is bound up front (no retrieval), nothing is summarized, and only
 metadata is set by hand, since LangGraph does not derive it from configurable.
 """
 
@@ -44,6 +44,7 @@ async def run_tool_graph(
             agent_name=agent_name,
             middleware=create_middleware_stack(
                 agent_name=agent_name,
+                chat_llm=model,
                 accounting=accounting,
                 context=ContextOptions(summarize=False),
             ),

@@ -239,6 +239,10 @@ async def call_executor(
     return dispatched
 
 
+# Naming a message that is not open (NotOpenError) is the model's to correct: a result, not a raise.
+call_executor.handle_tool_error = True
+
+
 async def _dispatch_executor(
     *,
     task: str,

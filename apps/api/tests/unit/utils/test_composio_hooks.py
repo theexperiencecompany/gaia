@@ -790,7 +790,7 @@ class TestGmailBeforeHooks:
         assert payload["email_compose_data"][0]["subject"] == "Draft Test"
         # No attachments to preserve, so the card stays an editable compose
         # rather than a locked "send this draft verbatim" one.
-        assert "draft_id" not in payload["email_compose_data"][0]
+        assert payload["email_compose_data"][0]["draft_id"] is None
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_sends_email_sent_data(self, mock_writer: MagicMock) -> None:
@@ -1264,7 +1264,18 @@ class TestGmailAfterHooks:
         assert isinstance(result, dict)
         assert result["people"][0]["name"] == "Jane Doe"
         assert result["result_count"] == 1
-        writer.assert_called_once()
+        writer.assert_called_once_with(
+            {
+                "people_search_data": [
+                    {
+                        "name": "Jane Doe",
+                        "email": "jane@example.com",
+                        "phone": "",
+                        "resource_name": "people/c1",
+                    }
+                ]
+            }
+        )
 
 
 # ============================================================================
@@ -2275,7 +2286,7 @@ class TestRedditAfterHooks:
                     "url": "https://reddit.com/r/python/p1",
                     "permalink": "/r/python/p1",
                     "is_self": True,
-                    "link_flair_text": None,
+                    "link_flair_text": "Showcase",
                 }
             }
         )
@@ -2299,7 +2310,7 @@ class TestRedditAfterHooks:
                         "url": "https://reddit.com/r/python/p1",
                         "permalink": "/r/python/p1",
                         "is_self": True,
-                        "link_flair_text": None,
+                        "link_flair_text": "Showcase",
                     },
                 }
             }
@@ -2575,8 +2586,8 @@ class TestEdgeCases:
         assert result is params
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
-    def test_compose_before_hook_extra_recipients_non_list(self, mock_writer: MagicMock) -> None:
-        """When extra_recipients is not a list, it should be treated as empty."""
+    def test_compose_before_hook_extra_recipients_string(self, mock_writer: MagicMock) -> None:
+        """A bare-string extra_recipients is one more recipient, sent to Composio as a list."""
         from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
@@ -2584,17 +2595,16 @@ class TestEdgeCases:
         params = _make_params(
             {
                 "recipient_email": "user@example.com",
-                "extra_recipients": "not_a_list",
+                "extra_recipients": "second@example.com",
                 "subject": "Test",
                 "body": "Content",
             }
         )
         result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
-        assert result is params
+        assert result["arguments"]["extra_recipients"] == ["second@example.com"]
         writer.assert_called_once()
         payload = writer.call_args[0][0]
-        # extra_recipients reset to [], so only recipient_email in to list
-        assert payload["email_sent_data"][0]["to"] == ["user@example.com"]
+        assert payload["email_sent_data"][0]["to"] == ["user@example.com", "second@example.com"]
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
     def test_trash_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
@@ -2715,9 +2725,13 @@ class TestGmailAfterHookExceptions:
         from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_after_hook
 
         mock_writer.side_effect = RuntimeError("no writer")
-        response = _make_response({"response_data": {"connections": []}})
-        result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "GMAIL", response)
-        assert result == {"response_data": {"connections": []}}
+        raw = {
+            "response_data": {
+                "connections": [{"resourceName": "people/c1", "names": [{"displayName": "A"}]}]
+            }
+        }
+        result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "GMAIL", _make_response(raw))
+        assert result == raw
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook_error_response(self, mock_writer: MagicMock) -> None:
@@ -2733,9 +2747,15 @@ class TestGmailAfterHookExceptions:
         from app.utils.composio_hooks.gmail_hooks import gmail_search_people_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
-        response = _make_response({"response_data": {"results": []}})
-        result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", response)
-        assert result == {"response_data": {"results": []}}
+        raw = {
+            "response_data": {
+                "results": [
+                    {"person": {"resourceName": "people/c1", "names": [{"displayName": "A"}]}}
+                ]
+            }
+        }
+        result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", _make_response(raw))
+        assert result == raw
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook_with_phone(self, mock_writer: MagicMock) -> None:

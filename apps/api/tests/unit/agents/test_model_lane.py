@@ -25,13 +25,14 @@ from app.agents.llm.lane import (
 )
 from app.config.settings import settings
 from app.constants.llm import (
+    AGENT_REASONING,
     COMMS_MODEL_NAME,
     DEFAULT_LLM_PROVIDER,
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     DEV_MODEL_OPTIONS,
+    LANE_FIELD_ID,
     OPENROUTER_PROVIDER_ROUTING,
-    OPENROUTER_REASONING,
     PAID_COMMS_REASONING,
     PAID_MODEL_NAME,
     PAID_MODEL_PROVIDER,
@@ -55,6 +56,8 @@ def _custom_config(model: str | None) -> ProviderConfig:
 
 #: The user every test resolves for; fakes below are keyed on it and raise on anything else.
 USER = "u1"
+# Every gpt-6-luna id bills a request past this many input tokens at its long-context rate.
+_GPT_6_LUNA_TIER = 272_000
 
 #: A provider-routing pin, in the shape a DEV_MODEL_OPTIONS entry carries one.
 _A_ROUTING_PIN: OpenRouterModelKwargs = {"provider": {"only": ["minimax"]}}
@@ -73,12 +76,12 @@ def _plan(plan: PlanType) -> Any:
 def _distinct_reasoning_knobs() -> Iterator[None]:
     """Give the two reasoning knobs different values so which one a role is routed to is observable.
 
-    PAID_COMMS_REASONING and OPENROUTER_REASONING are both {"effort": "medium"}
+    PAID_COMMS_REASONING and AGENT_REASONING are both {"effort": "medium"}
     right now, so an assertion on their real values would pass either way.
     """
     with (
         patch.object(lane_module, "PAID_COMMS_REASONING", {"effort": "comms-only"}),
-        patch.object(lane_module, "OPENROUTER_REASONING", {"effort": "everyone-else"}),
+        patch.object(lane_module, "AGENT_REASONING", {"effort": "everyone-else"}),
     ):
         yield
 
@@ -99,7 +102,8 @@ class TestPlanRouting:
 
     async def test_paid_gets_the_paid_model_with_no_routing_pin(self) -> None:
         """No pin: an explicit pin fought sticky routing (64% cache hits vs 83-91%); key must be ABSENT, not None."""
-        resolved = await _resolve(PlanType.PRO)
+        with _openai_configured():
+            resolved = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
 
         assert resolved.provider == PAID_MODEL_PROVIDER
         assert resolved.model == PAID_MODEL_NAME
@@ -111,6 +115,12 @@ class TestPlanRouting:
     ) -> None:
         routing: OpenRouterModelKwargs = {"provider": {"only": ["vendor"]}}
         monkeypatch.setitem(OPENROUTER_PROVIDER_ROUTING, PAID_MODEL_NAME, routing)
+        monkeypatch.setattr(lane_module, "PAID_MODEL_PROVIDER", "openrouter")
+        monkeypatch.setattr(
+            lane_module,
+            "provider_configured",
+            lambda provider: provider is LLMProviderName.OPENROUTER,
+        )
 
         resolved = await _resolve(PlanType.PRO)
 
@@ -146,15 +156,6 @@ class TestPlanRouting:
 
         with patch.object(lane_module, "chat_route", lambda: (LLMProviderName.GEMINI, "gemini-x")):
             assert lane_module._default_lane().provider_pin is None
-
-    async def test_a_paid_lane_routes_each_role_to_its_own_reasoning_knob(self) -> None:
-        """Routed to one shared knob, raising comms would silently raise every background turn's spend too."""
-        with _distinct_reasoning_knobs():
-            comms = await _resolve(PlanType.PRO, AgentRole.COMMS)
-            executor = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
-
-        assert comms.reasoning == {"effort": "comms-only"}
-        assert executor.reasoning == {"effort": "everyone-else"}
 
     @pytest.mark.regression
     def test_a_one_shot_lane_is_the_route_its_model_runs_on(self) -> None:
@@ -198,10 +199,10 @@ class TestPlanRouting:
             f"No configured AI provider can serve {ModelUse.HELPER.value} calls."
         )
 
-    async def test_every_lane_carries_the_context_window(self) -> None:
+    async def test_every_lane_carries_its_models_input_budget(self) -> None:
         """A lane with no budget silently uncaps the summarization middleware."""
         for plan in (PlanType.FREE, PlanType.PRO):
-            assert (await _resolve(plan)).max_input_tokens == DEFAULT_MAX_TOKENS
+            assert (await _resolve(plan)).max_input_tokens == _GPT_6_LUNA_TIER
 
     async def test_self_host_serves_its_configured_lane_not_the_hosted_paid_model(
         self, monkeypatch: pytest.MonkeyPatch
@@ -217,7 +218,7 @@ class TestPlanRouting:
         resolved, plan = await resolve_lane(None, AgentRole.COMMS)
 
         assert resolved.model == DEFAULT_MODEL_NAME
-        assert resolved.max_input_tokens == DEFAULT_MAX_TOKENS
+        assert resolved.max_input_tokens == _GPT_6_LUNA_TIER
         assert plan is None
 
     async def test_a_plan_lookup_failure_keeps_the_default_lane(self) -> None:
@@ -274,13 +275,13 @@ class TestReasoningPerRole:
         assert free.reasoning == {"effort": "medium"}
 
     async def test_paid_executor_keeps_the_client_default_effort(self) -> None:
-        assert (await _resolve(PlanType.PRO, AgentRole.EXECUTOR)).reasoning == OPENROUTER_REASONING
+        assert (await _resolve(PlanType.PRO, AgentRole.EXECUTOR)).reasoning == AGENT_REASONING
 
     @pytest.mark.parametrize("role", list(AgentRole))
     async def test_free_keeps_the_client_default_effort_on_every_role(
         self, role: AgentRole
     ) -> None:
-        assert (await _resolve(PlanType.FREE, role)).reasoning == OPENROUTER_REASONING
+        assert (await _resolve(PlanType.FREE, role)).reasoning == AGENT_REASONING
 
 
 class TestDevOverride:
@@ -433,10 +434,26 @@ class TestSerializationRoundTrip:
             model="vendor/model",
             reasoning={"effort": "low"},
             provider_pin={"provider": {"only": ["vendor"]}},
-            max_input_tokens=131_072,
         )
 
         assert ModelLane.from_configurable(original.to_configurable()) == original
+
+    @pytest.mark.regression
+    def test_a_stored_lane_reads_its_budget_from_its_model_not_the_stored_window(self) -> None:
+        """Regression: every lane carried a 1M window, so gpt-6-luna runs summarized past its 272K tier."""
+        stored = {
+            "provider": LLMProviderName.OPENAI,
+            "model": PAID_MODEL_NAME,
+            "reasoning": None,
+            "provider_pin": None,
+            "max_input_tokens": DEFAULT_MAX_TOKENS,
+        }
+
+        lane = ModelLane.from_configurable(stored)
+
+        assert lane is not None
+        assert lane.max_input_tokens == _GPT_6_LUNA_TIER
+        assert lane.to_configurable()["max_input_tokens"] == _GPT_6_LUNA_TIER
 
     def test_a_bag_written_before_lanes_existed_yields_none(self) -> None:
         """In-flight queue items and stored HIL resume_items predate the lane key."""
@@ -449,12 +466,32 @@ class TestSerializationRoundTrip:
             model="m",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         field = "model"
         with pytest.raises((AttributeError, TypeError)):
             setattr(resolved, field, "something-else")
+
+
+class TestRunInputWindow:
+    def _configurable(self, model: str) -> dict[str, object]:
+        lane = ModelLane(
+            provider=LLMProviderName.OPENAI, model=model, reasoning=None, provider_pin=None
+        )
+        return {LANE_FIELD_ID: lane.to_configurable()}
+
+    def test_a_tiered_lane_caps_the_window_at_its_tier(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, configurable) == _GPT_6_LUNA_TIER
+
+    def test_a_lane_never_widens_a_smaller_window(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(100_000, configurable) == 100_000
+
+    def test_a_run_with_no_lane_keeps_the_window(self) -> None:
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, {}) == DEFAULT_MAX_TOKENS
 
 
 class TestFallback:
@@ -465,7 +502,6 @@ class TestFallback:
             model=PAID_MODEL_NAME,
             reasoning=PAID_COMMS_REASONING,
             provider_pin=_A_ROUTING_PIN,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         with patch.object(
@@ -478,6 +514,7 @@ class TestFallback:
         assert fallback is not None
         assert fallback.provider == LLMProviderName.GEMINI
         assert fallback.model == "gemini-x"
+        assert fallback.max_input_tokens == DEFAULT_MAX_TOKENS
         assert fallback.provider_pin is None
         # reasoning is an OpenRouter-wire concept like the pin; it must not ride
         # onto a Gemini lane that never declared the field.
@@ -489,7 +526,6 @@ class TestFallback:
             model="m",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         with patch.object(lane_module, "chat_route", lambda _current: None):
@@ -511,7 +547,6 @@ class TestRebindOntoAFallbackLane:
             model=PAID_MODEL_NAME,
             reasoning=PAID_COMMS_REASONING,
             provider_pin=_A_ROUTING_PIN,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
     @staticmethod
@@ -521,7 +556,6 @@ class TestRebindOntoAFallbackLane:
             model="gemini-probe",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
     def test_the_failed_lanes_keys_are_removed_not_merged_over(self) -> None:
@@ -567,7 +601,6 @@ def _lane(provider: LLMProviderName, model: str) -> ModelLane:
         model=model,
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -614,7 +647,16 @@ class TestCommsLane:
 
     @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
     def test_the_comms_lane_is_never_inherited_by_a_work_tier(self, role: AgentRole) -> None:
-        assert not inherits_lane(_lane(LLMProviderName.OPENAI, COMMS_MODEL_NAME), role)
+        with _openai_configured():
+            assert not inherits_lane(_lane(LLMProviderName.OPENAI, COMMS_MODEL_NAME), role)
+
+    @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
+    async def test_an_openai_work_lane_is_inherited(self, role: AgentRole) -> None:
+        with _openai_configured():
+            parent = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
+
+            assert parent.provider == LLMProviderName.OPENAI
+            assert inherits_lane(parent, role)
 
     def test_an_openrouter_parent_lane_is_still_inherited(self) -> None:
         parent = _lane(LLMProviderName.OPENROUTER, PAID_MODEL_NAME)

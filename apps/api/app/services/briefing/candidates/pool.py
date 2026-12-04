@@ -4,9 +4,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.constants.briefing import BRIEF_POOL_PER_SOURCE, GAIA_SOURCE
+from app.constants.briefing import BRIEF_POOL_PER_APP, BRIEF_POOL_PER_SOURCE, GAIA_SOURCE
 from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
-from app.models.brief_candidate_models import BriefCandidate, HeldResult, OutsideRef
+from app.models.brief_candidate_models import (
+    BriefCandidate,
+    CandidateOrigin,
+    HeldResult,
+    OutsideRef,
+)
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent, UnreadSource
 from app.models.scout_models import SignalImportance
@@ -29,6 +34,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.scouts.service import ScoutSignals
 from app.services.briefing.work import TrackedWork
 from app.services.integrations.user_integrations import get_connected_integration_ids
+from app.utils.timezone import as_utc
 from shared.py.wide_events import log
 
 
@@ -65,6 +71,9 @@ class CandidateSources:
     due_before: datetime
     #: Every open todo of the user's own, from the run's one read of the todos store.
     open_own: list[TodoDocument]
+    #: When the last stored brief, daily or weekly, was made; None before the first. App rows it
+    #: weighed and left out are not offered again until they change.
+    last_brief_at: datetime | None = field(kw_only=True)
     #: The results held for the daily brief; the weekly carries none.
     held: list[PendingBriefItemDocument] = field(default_factory=list)
     user_done: list[TodoDocument] = field(default_factory=list)
@@ -132,8 +141,21 @@ def _rank(candidate: BriefCandidate) -> tuple[bool, bool, bool]:
     )
 
 
+def _worth_weighing(candidate: BriefCandidate, due_before: datetime) -> bool:
+    """Whether an app row belongs in the pool: news, important, due inside the span, or moved."""
+    if candidate.origin is not CandidateOrigin.APP_SIGNAL:
+        return True
+    due = as_utc(candidate.due_at)
+    return (
+        candidate.is_news
+        or candidate.moved
+        or candidate.importance is SignalImportance.HIGH
+        or (due is not None and due <= due_before)
+    )
+
+
 def _capped(candidates: list[BriefCandidate]) -> list[BriefCandidate]:
-    """Keep each source's BRIEF_POOL_PER_SOURCE best-ranked candidates, in the order they were found.
+    """Keep each source's best-ranked candidates, BRIEF_POOL_PER_APP of an app's, in the order found.
 
     The calendar's events are all kept: the brief lists its span's calendar whole. A held
     result left out stays held for a later brief.
@@ -145,7 +167,9 @@ def _capped(candidates: list[BriefCandidate]) -> list[BriefCandidate]:
         source = candidates[i].source
         if candidates[i].is_event:
             kept.add(i)
-        elif taken[source] < BRIEF_POOL_PER_SOURCE:
+        elif taken[source] < (
+            BRIEF_POOL_PER_SOURCE if source == GAIA_SOURCE else BRIEF_POOL_PER_APP
+        ):
             taken[source] += 1
             kept.add(i)
     if dropped := len(candidates) - len(kept):
@@ -178,7 +202,7 @@ def _unavailable(scouts: ScoutSignals) -> list[UnreadSource]:
 async def gather_candidates(
     user_id: str, clock: UserClock, since: datetime, now: datetime, sources: CandidateSources
 ) -> GatheredCandidates:
-    """Run every producer, needs-you sources first, remember each find, cap each source and number them."""
+    """Run every producer, needs-you sources first, remember each find, keep the app rows worth weighing, cap each source and number them."""
     work = sources.work
     day_start = clock.day_start()
     day_end = sources.due_before
@@ -189,7 +213,7 @@ async def gather_candidates(
         *await reminder_candidates(user_id, day_start, day_end),
         *own_todo_candidates(sources.open_own, day_end, work),
         *await failed_run_candidates(user_id, since),
-        *app_signal_candidates(sources.scouts.remembered, clock),
+        *app_signal_candidates(sources.scouts.remembered, clock, sources.last_brief_at),
         *await held_candidates(user_id, sources.held),
         *user_done_candidates(sources.user_done),
         *gaia_work_candidates(work),
@@ -199,5 +223,6 @@ async def gather_candidates(
     candidates = [c.model_copy(update={"gaia_acts": c.source in acting}) for c in candidates]
     remembered = await remember_candidates(user_id, _one_per_thing(candidates), now)
     deduplicated, duplicates = _deduplicated(remembered)
-    pool = dict(enumerate(_capped(deduplicated), start=1))
+    weighed = [c for c in deduplicated if _worth_weighing(c, sources.due_before)]
+    pool = dict(enumerate(_capped(weighed), start=1))
     return GatheredCandidates(pool, duplicates, _unavailable(sources.scouts))

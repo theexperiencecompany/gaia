@@ -14,6 +14,7 @@ from typing import Protocol, assert_never
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
+from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.conversation import REPLY_FAILURE_LINE
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import (
@@ -26,14 +27,13 @@ from app.models.conversation_log_models import (
     BargeIn,
     Entry,
     EntryKind,
-    IntegrationConnected,
-    IntegrationNeeded,
     Notice,
     Reply,
     ReplySettled,
     StopRequested,
     TodoWoke,
     UserMessage,
+    WaitMet,
     WorkFinished,
     WorkflowFired,
     WorkOutcome,
@@ -49,6 +49,8 @@ from app.models.conversation_screen_models import (
     WorkStatus,
 )
 from app.models.stream_events import ApprovalRequestEntry, ApprovalRequestEntryData
+from app.models.tool_card_registry import tool_card_data
+from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_files import reply_files
 from app.services.conversation.reply_text import screen_bubbles
 from app.services.conversation.tool_cards import capped_outputs, coalesced_thinking
@@ -63,8 +65,6 @@ from shared.py.conversation_wire import (
     ToolTimeline,
 )
 
-#: The card a tool call streams; a hand-off is one whose call is call_executor.
-TOOL_CALL_CARD = "tool_calls_data"
 _STOPPED_WORK = frozenset({WorkOutcome.CANCELLED, WorkOutcome.LOST})
 #: A work item whose cards are still being published.
 LIVE_WORK = frozenset({WorkStatus.RUNNING, WorkStatus.AWAITING_APPROVAL})
@@ -108,14 +108,14 @@ def _card_data(card: ToolDataEntry) -> _CardData:
 
 def handoff_call_id(card: ToolDataEntry) -> str | None:
     """Return the tool call id when card is a comms hand-off to the executor, else None."""
-    if card["tool_name"] != TOOL_CALL_CARD:
+    if card["tool_name"] != TOOL_CALLS_CARD:
         return None
     data = _card_data(card)
     return data.tool_call_id if data.tool_name == CALL_EXECUTOR_NAME else None
 
 
 def _is_handoff(card: ToolDataEntry) -> bool:
-    return card["tool_name"] == TOOL_CALL_CARD and _card_data(card).tool_name == CALL_EXECUTOR_NAME
+    return card["tool_name"] == TOOL_CALLS_CARD and _card_data(card).tool_name == CALL_EXECUTOR_NAME
 
 
 def work_root(started: Mapping[str, WorkStarted], task_id: str) -> str:
@@ -250,7 +250,7 @@ class _Log:
 
     def _stopped(self, root: str) -> bool:
         started = self.started.get(root)
-        return started is not None and started.cause_through <= self.stopped_through
+        return started is not None and stop_covers(self.stopped_through, started.cause_through)
 
     def asking(self, root: str) -> tuple[ApprovalRequested, ...]:
         """Return the approvals work under root waits on, oldest first, its run ended or not."""
@@ -371,6 +371,8 @@ def needed_beside(
         f"work:{link}" for work in read.started.values() if (link := work.joins or work.continues)
     }
     wanted |= {message.retry_of for message in read.users.values() if message.retry_of}
+    # A work item's retry target is the newest user message it answers.
+    wanted |= {answered for work in read.started.values() for answered in work.answers}
     present = {logged.entry.id for logged in (*window, *related)}
     return sorted(wanted - present), sorted(replies)
 
@@ -412,8 +414,7 @@ def _item(
             | ApprovalDecided()
             | WorkFinished()
             | ReplySettled()
-            | IntegrationNeeded()
-            | IntegrationConnected()
+            | WaitMet()
         ):
             return None
         case _:
@@ -431,7 +432,7 @@ def work_timeline(
             "tool_name": approval.tool_name,
             # Approval cards are grouped: tool_timeline keeps only their data.
             "tool_category": approval.tool_category,  # pragma: no mutate — never read
-            "data": approval.data.model_dump(mode="json"),
+            "data": tool_card_data(APPROVAL_REQUEST_TOOL_NAME, approval.data),
             "timestamp": approval.timestamp,  # pragma: no mutate — never read
         }
         for approval in approvals

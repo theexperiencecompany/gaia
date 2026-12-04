@@ -89,7 +89,11 @@ from app.agents.prompts.subagent_prompts import (
     YELP_AGENT_SYSTEM_PROMPT,
     ZOOM_AGENT_SYSTEM_PROMPT,
 )
-from app.config.composio_auth_configs import check_auth_config_ids
+from app.config.composio_auth_configs import (
+    check_auth_config_ids,
+    check_mcp_server_ids,
+    composio_mcp_config,
+)
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -163,12 +167,12 @@ from app.constants.hil_destructive_tools import (
     TWITTER_DESTRUCTIVE_TOOLS,
     ZOOM_DESTRUCTIVE_TOOLS,
 )
-from app.constants.mcp import YELP_MCP_SERVER_URL
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
     GMAIL_NEW_MESSAGE_TRIGGER_NAME,
 )
+from app.helpers.integration_helpers import normalize_server_url
 from app.models.mcp_config import (
     ComposioConfig,
     MCPConfig,
@@ -2039,9 +2043,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         available=True,
         short_name="hn",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url="https://backend.composio.dev/v3/mcp/0f5b8d43-4e16-4919-8788-b462f1089b91/mcp",
-        ),
+        mcp_config=composio_mcp_config("hackernews"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="hackernews_agent",
@@ -2067,9 +2069,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         available=True,
         short_name="yelp",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url=YELP_MCP_SERVER_URL,
-        ),
+        mcp_config=composio_mcp_config("yelp"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="yelp_agent",
@@ -2206,9 +2206,11 @@ check_auth_config_ids(
     settings.COMPOSIO_AUTH_CONFIG_OVERRIDES,
     origin="COMPOSIO_AUTH_CONFIG_OVERRIDES",
 )
+check_mcp_server_ids(settings.COMPOSIO_MCP_SERVER_OVERRIDES, origin="COMPOSIO_MCP_SERVER_OVERRIDES")
 
 
 _instance_integrations: tuple[OAuthIntegration, ...] = ()
+_user_toolkit_integrations: tuple[OAuthIntegration, ...] = ()
 _instance_catalog_version = 0
 
 
@@ -2217,8 +2219,13 @@ def all_integrations() -> tuple[OAuthIntegration, ...]:
     return (*OAUTH_INTEGRATIONS, *_instance_integrations)
 
 
+def known_integrations() -> tuple[OAuthIntegration, ...]:
+    """Return the catalog plus every toolkit any user added; for resolving, never for listing."""
+    return (*all_integrations(), *_user_toolkit_integrations)
+
+
 def instance_catalog_version() -> int:
-    """Return a counter bumped on every change to the instance-enabled set, for keying caches."""
+    """Return a counter bumped on every change to the instance or user toolkit layers, for keying caches."""
     return _instance_catalog_version
 
 
@@ -2226,7 +2233,7 @@ _T = TypeVar("_T")
 
 
 class CatalogCached(Generic[_T]):
-    """A zero-argument builder over the integration catalog, rebuilt when the instance set changes."""
+    """A zero-argument builder over the integration catalog, rebuilt when a toolkit layer changes."""
 
     def __init__(self, build: Callable[[], _T]) -> None:
         self._build = build
@@ -2243,28 +2250,76 @@ class CatalogCached(Generic[_T]):
         self._entry = None
 
 
-def set_instance_integrations(integrations: Sequence[OAuthIntegration]) -> None:
-    """Replace this pod's instance-enabled integrations; refuse any that shadow a code one."""
-    code_ids = {i.id for i in OAUTH_INTEGRATIONS}
-    code_toolkits = {
-        i.composio_config.toolkit.upper() for i in OAUTH_INTEGRATIONS if i.composio_config
-    }
-    shadowing = sorted(
+def shadowing_ids(
+    candidates: Sequence[OAuthIntegration], existing: Sequence[OAuthIntegration]
+) -> list[str]:
+    """Return the ids of candidates sharing an id or Composio toolkit with an existing integration."""
+    existing_ids = {i.id for i in existing}
+    existing_toolkits = {i.composio_config.toolkit.upper() for i in existing if i.composio_config}
+    return sorted(
         i.id
-        for i in integrations
-        if i.id in code_ids
-        or (i.composio_config and i.composio_config.toolkit.upper() in code_toolkits)
+        for i in candidates
+        if i.id in existing_ids
+        or (i.composio_config and i.composio_config.toolkit.upper() in existing_toolkits)
     )
+
+
+def set_instance_integrations(integrations: Sequence[OAuthIntegration]) -> None:
+    """Replace this pod's instance-enabled integrations; refuse any that shadow a code one.
+
+    A user-added toolkit the admin now enables is dropped from the user layer: the instance wins.
+    """
+    shadowing = shadowing_ids(integrations, OAUTH_INTEGRATIONS)
     if shadowing:
         raise ValueError(f"Instance integrations shadow code integrations: {shadowing}")
-    global _instance_integrations, _instance_catalog_version
+    global _instance_integrations, _user_toolkit_integrations, _instance_catalog_version
     _instance_integrations = tuple(integrations)
+    superseded = set(shadowing_ids(_user_toolkit_integrations, _instance_integrations))
+    _user_toolkit_integrations = tuple(
+        i for i in _user_toolkit_integrations if i.id not in superseded
+    )
+    _instance_catalog_version += 1
+
+
+def set_user_toolkit_integrations(integrations: Sequence[OAuthIntegration]) -> None:
+    """Replace this pod's user-added toolkits; refuse any that shadow a code or instance one."""
+    shadowing = shadowing_ids(integrations, all_integrations())
+    if shadowing:
+        raise ValueError(f"User toolkits shadow catalog integrations: {shadowing}")
+    global _user_toolkit_integrations, _instance_catalog_version
+    _user_toolkit_integrations = tuple(integrations)
     _instance_catalog_version += 1
 
 
 def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
     """Return the matching integration, or None if no integration has this id."""
-    return next((i for i in all_integrations() if i.id == integration_id), None)
+    return next((i for i in known_integrations() if i.id == integration_id), None)
+
+
+def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
+    """Return the MCP integration served at the given server URL (normalized match), or None."""
+    normalized = normalize_server_url(server_url)
+    return next(
+        (
+            i
+            for i in known_integrations()
+            if i.mcp_config and normalize_server_url(i.mcp_config.server_url) == normalized
+        ),
+        None,
+    )
+
+
+def find_integration_by_name(name: str) -> OAuthIntegration | None:
+    """Return the integration whose id, name or short name equals the given name (case-insensitive)."""
+    search_name = name.lower().strip()
+    return next(
+        (
+            i
+            for i in known_integrations()
+            if search_name in {n.lower() for n in (i.id, i.name, i.short_name) if n}
+        ),
+        None,
+    )
 
 
 def canonical_integration_id(integration_id: str) -> str:
@@ -2283,7 +2338,7 @@ def get_composio_integrations_by_provider() -> dict[str, OAuthIntegration]:
     """Map each Composio-managed integration's provider to the integration."""
     return {
         integration.provider: integration
-        for integration in all_integrations()
+        for integration in known_integrations()
         if integration.managed_by == "composio"
     }
 
@@ -2294,7 +2349,7 @@ def get_integration_by_toolkit(toolkit: str) -> OAuthIntegration | None:
     return next(
         (
             i
-            for i in all_integrations()
+            for i in known_integrations()
             if i.composio_config and i.composio_config.toolkit.upper() == normalized
         ),
         None,
@@ -2309,7 +2364,7 @@ def get_integration_by_tool_slug(tool_name: str) -> OAuthIntegration | None:
     """
     matches = [
         (i.composio_config.toolkit, i)
-        for i in all_integrations()
+        for i in known_integrations()
         if i.composio_config and tool_name.startswith(f"{i.composio_config.toolkit.upper()}_")
     ]
     if not matches:

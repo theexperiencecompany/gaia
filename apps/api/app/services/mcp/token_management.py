@@ -1,29 +1,38 @@
 """
 OAuth Token Management for MCP integrations.
 
-Handles token refresh, revocation, and client credential resolution.
+Handles token refresh and revocation.
 """
 
-import os
 from urllib.parse import urlparse
+
+from pydantic import ValidationError
 
 from app.constants.log_tags import LogTag
 from app.models.mcp_config import (
-    DCRClientRegistration,
     MCPConfig,
     OAuthDiscovery,
     OAuthErrorResponse,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (
     basic_auth_header,
     mcp_http_client,
     oauth_token_expiry,
     parse_oauth_error_response,
 )
+from app.utils.url_safety import assert_may_carry_credentials
 from mcp.shared.auth import OAuthToken
 from shared.py.wide_events import log
+
+
+def _loggable_error(exc: Exception) -> str:
+    """Return an exception's message; a validation error's names its fields, never the input it quotes."""
+    if isinstance(exc, ValidationError):
+        return exc.json(include_input=False, include_url=False)
+    return str(exc)
 
 
 def _endpoint_host(url: str | None) -> str | None:
@@ -34,35 +43,6 @@ def _endpoint_host(url: str | None) -> str | None:
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else None
 
 
-def resolve_client_credentials(
-    mcp_config: MCPConfig,
-) -> tuple[str | None, str | None]:
-    """Resolve OAuth client credentials from config or environment."""
-    client_id = mcp_config.client_id
-    client_secret = mcp_config.client_secret
-
-    if not client_id and mcp_config.client_id_env:
-        client_id = os.getenv(mcp_config.client_id_env)
-
-    if not client_secret and mcp_config.client_secret_env:
-        client_secret = os.getenv(mcp_config.client_secret_env)
-
-    return client_id, client_secret
-
-
-async def _client_credentials(
-    token_store: MCPTokenStore, integration_id: str, mcp_config: MCPConfig
-) -> tuple[str | None, str | None]:
-    """Resolve the OAuth client from config or env, else from the stored DCR registration."""
-    client_id, client_secret = resolve_client_credentials(mcp_config)
-    if not client_id:
-        dcr_data: DCRClientRegistration | None = await token_store.get_dcr_client(integration_id)
-        if dcr_data:
-            client_id = dcr_data.get("client_id")
-            client_secret = dcr_data.get("client_secret")
-    return client_id, client_secret
-
-
 async def try_refresh_token(
     token_store: MCPTokenStore,
     integration_id: str,
@@ -70,13 +50,7 @@ async def try_refresh_token(
     oauth_config: OAuthDiscovery,
 ) -> bool:
     """Attempt to refresh OAuth token using stored refresh_token."""
-    log.set(
-        token_refresh={
-            "integration_id": integration_id,
-            "user_id": token_store.user_id,
-            "phase": "start",
-        }
-    )
+    log.set_ns("oauth", operation="refresh", integration_id=integration_id, success=False)
 
     refresh_token = await token_store.get_refresh_token(integration_id)
     if not refresh_token:
@@ -89,17 +63,20 @@ async def try_refresh_token(
 
     try:
         token_endpoint = str(oauth_config.as_metadata.token_endpoint)
+        await assert_may_carry_credentials(token_endpoint)
 
-        client_id, client_secret = await _client_credentials(
-            token_store, integration_id, mcp_config
-        )
-        if not client_id:
-            log.warning(
-                f"{LogTag.MCP} try_refresh_token: no client_id resolved (no pre-configured creds, no DCR registration); user must re-authorize",
+        configured_client_id, _ = resolve_client_credentials(mcp_config)
+        client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+        if client is None:
+            # A config gap (an unset client_id_env, a localhost HOST) can cause this, so
+            # the grant is kept for when it is fixed; the operator has to see it.
+            log.error(
+                f"{LogTag.MCP} try_refresh_token: no OAuth client resolves for this integration",
                 integration_id=integration_id,
                 user_id=token_store.user_id,
             )
             return False
+        client_id, client_secret = client.client_id, client.client_secret
 
         resource = oauth_config.resource
 
@@ -123,6 +100,7 @@ async def try_refresh_token(
 
             if response.status_code != 200:
                 error_info: OAuthErrorResponse = parse_oauth_error_response(response)
+                log.set_ns("oauth", oauth_error=error_info["error"])
                 log.warning(
                     f"{LogTag.MCP} try_refresh_token: token endpoint returned an error",
                     status_code=response.status_code,
@@ -134,9 +112,16 @@ async def try_refresh_token(
                 )
                 if error_info["error"] == "invalid_grant":
                     # The grant itself is dead (revoked/rotated server-side):
-                    # no later retry can succeed, so drop the token now rather
+                    # no later retry can succeed, so drop it now rather
                     # than letting liveness checks keep reporting recoverable.
-                    await token_store.clear_refresh_token(integration_id)
+                    await token_store.forget_rejected_grant(integration_id, refresh_token)
+                elif error_info["error"] == "invalid_client" and not configured_client_id:
+                    # The server forgot our registered client (Dodo does): every
+                    # authorize URL built from it fails, so drop it and the
+                    # grant bound to it; the next connect re-registers.
+                    await token_store.forget_rejected_grant(
+                        integration_id, refresh_token, client_id=client_id
+                    )
                 return False
 
             token = OAuthToken.model_validate(response.json())
@@ -160,6 +145,13 @@ async def try_refresh_token(
                 expires_at=expires_at,
             )
 
+            log.set_ns(
+                "oauth",
+                success=True,
+                scope_granted=token.scope,
+                has_refresh_token=token.refresh_token is not None,
+                expires_in_s=token.expires_in,
+            )
             log.info(
                 f"{LogTag.MCP} try_refresh_token: refreshed token",
                 integration_id=integration_id,
@@ -171,11 +163,14 @@ async def try_refresh_token(
             return True
 
     except Exception as e:
+        log.set_ns("oauth", error_type=type(e).__name__)
+        # The message, not just the type: MissingGreenlet hid behind its type for a week.
         log.warning(
             f"{LogTag.MCP} try_refresh_token: exception during refresh",
             integration_id=integration_id,
             user_id=token_store.user_id,
             error_type=type(e).__name__,
+            error=_loggable_error(e),
         )
         return False
 
@@ -191,7 +186,7 @@ async def revoke_tokens(
         return
     revocation_endpoint = str(oauth_config.as_metadata.revocation_endpoint)
 
-    client_id, client_secret = await _client_credentials(token_store, integration_id, mcp_config)
+    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
 
     tokens_to_revoke: list[tuple[str, str]] = []
 
@@ -204,15 +199,17 @@ async def revoke_tokens(
         tokens_to_revoke.append(("access_token", access_token))
 
     try:
+        await assert_may_carry_credentials(revocation_endpoint)
         async with mcp_http_client() as http_client:
             for token_type, token in tokens_to_revoke:
                 data = {"token": token, "token_type_hint": token_type}
-                if client_id:
-                    data["client_id"] = client_id
-
                 headers = {"Content-Type": "application/x-www-form-urlencoded"}
-                if client_secret:
-                    headers["Authorization"] = basic_auth_header(client_id, client_secret)
+                if client:
+                    data["client_id"] = client.client_id
+                    if client.client_secret:
+                        headers["Authorization"] = basic_auth_header(
+                            client.client_id, client.client_secret
+                        )
 
                 await http_client.post(revocation_endpoint, data=data, headers=headers, timeout=10)
     except Exception as e:

@@ -20,14 +20,17 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from langgraph.errors import GraphRecursionError
 from langsmith import traceable
 
 from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
-from app.agents.core.background.executor_channel import ExecutorInbox, decide_drain
+from app.agents.core.background.executor_channel import (
+    ExecutorInbox,
+    continues_unread,
+    decide_drain,
+)
 from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
@@ -62,9 +65,10 @@ from app.constants.executor import (
     EXECUTOR_CRASH_MESSAGE,
     EXECUTOR_ERROR_NO_ANSWER,
     EXECUTOR_ERROR_PREP_FAILED,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
 )
 from app.constants.log_tags import LogTag
+from app.db.repositories.conversations import conversation_repository
+from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
@@ -75,7 +79,9 @@ from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.browser.job_stop import stop_browser_job
+from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
+from app.services.conversation.turns_before import turns_before
 from app.services.conversation.work_deltas import WorkDeltas, work_cards
 from app.services.conversation.work_log import (
     Continuing,
@@ -96,7 +102,13 @@ from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
 from shared.py.conversation_wire import ToolDataEntry
-from shared.py.wide_events import WorkflowContext, get_trace_id, log, wide_task
+from shared.py.wide_events import (
+    WorkflowContext,
+    current_workflow_execution_id,
+    get_trace_id,
+    log,
+    wide_task,
+)
 
 #: Task name for a queued executor run. Tests drain by this name to wait out
 #: exactly the runs a turn handed off, not every background task in the process.
@@ -378,20 +390,10 @@ async def _execute_executor(
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
+        if outcome.stalled:
+            # Its report is the turn's ending, so a job it left running must not speak after it.
+            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(outcome.text, "final", ctx=ctx, stopped=outcome.stopped)
-    except GraphRecursionError as e:
-        # The executor exhausted its recursion budget. Log the real cause loudly,
-        # but hand comms a friendly message instead of the raw traceback string so
-        # the user sees actionable guidance rather than an internal error.
-        log.error(
-            f"{LogTag.AGENT} Executor hit recursion limit",
-            stream_id=stream_id,
-            error=str(e),
-        )
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
-        return _ExecutorResult(
-            EXECUTOR_STEP_LIMIT_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
-        )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
         # empty) is not a story, so comms invented one and offered to re-run work
@@ -425,6 +427,8 @@ class TerminalOutcome:
     was_cancelled: bool
     approval_cards: tuple[ToolDataEntry, ...] = ()
     review: OutcomeReview = NOT_REVIEWED
+    # A decision on its approval waits unread in the inbox: the run that carries it reports.
+    decision_waits: bool = False
 
 
 async def _finalize_executor_run(
@@ -466,6 +470,9 @@ async def _settle_executor_run(
     finally:
         await _release_executor_lock(run)
 
+    if outcome is not None and outcome.decision_waits:
+        # Started first, so the log shows this work taken over and only the carry run reports.
+        await _carry_pending_into_new_run(run, ctx)
     await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (
@@ -517,10 +524,10 @@ async def _close_executor_run(
 
     if abandoned:
         return was_cancelled, None
-    review = (
-        await _review_outcome(run.conversation_id, ctx)
+    review, decision_waits = (
+        await _review_outcome(run.conversation_id, run.task_id, ctx)
         if ctx is not None and result_type == "final"
-        else NOT_REVIEWED
+        else (NOT_REVIEWED, False)
     )
     return was_cancelled, TerminalOutcome(
         result_text=result_text,
@@ -528,6 +535,7 @@ async def _close_executor_run(
         was_cancelled=was_cancelled,
         approval_cards=approval_cards,
         review=review,
+        decision_waits=decision_waits,
     )
 
 
@@ -566,16 +574,21 @@ async def _hand_on_pending_work(
     await _carry_pending_into_new_run(run, ctx)
 
 
-async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -> OutcomeReview:
-    """Check the run's declared outcome against its own tool calls; delivery reads the review.
+async def _review_outcome(
+    conversation_id: str, task_id: str | None, ctx: SubagentExecutionContext
+) -> tuple[OutcomeReview, bool]:
+    """Check the run's declared outcome against its own tool calls, and whether a decision it never read waits.
 
     The review is an addition to the result, so one that cannot run is dropped, never the result.
     """
     try:
-        review = review_run(await thread_messages(ctx))
-    except Exception:  # the thread read is a checkpointer call; the result still delivers
+        messages = await thread_messages(ctx)
+        review = review_run(messages)
+        inbox = await ExecutorInbox(conversation_id).read()
+        waits = task_id is not None and continues_unread(inbox, messages, task_id)
+    except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
-        return NOT_REVIEWED
+        return NOT_REVIEWED, False
     if review.verified and review.declared is OutcomeState.ASK:
         await record_confirmation_asked(conversation_id)
     log.set(
@@ -586,7 +599,7 @@ async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review
+    return review, waits
 
 
 def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcome:
@@ -625,8 +638,10 @@ async def _log_work_finished(
                 cards.tool_data,
                 note=outcome_delivery_note(review.declared, review.problem),
                 nothing_for_user=review.nothing_for_user,
+                result_follows=review.result_follows,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
+                blocked=review.declared is OutcomeState.BLOCKED,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
@@ -682,7 +697,7 @@ async def deliver_to_executor(
         continues=continues,
     ):
         return
-    await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag)
+    await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag, continues=continues)
     log.info(
         f"{LogTag.AGENT} Work handed to the live executor run",
         conversation_id=conversation_id,
@@ -726,10 +741,30 @@ async def _prepare_executor_run(
 ) -> PreparedQueuedTask | None:
     """Claim the conversation and materialize a detached run for the task, its work on the log.
 
-    Built from the user alone: a caller's configurable belongs to the run that
-    held it (its thread, subagent id, turn hints), never to the run started here.
+    Built from the user alone, never a caller's configurable; a chat run adds its conversation's
+    surface and the user's recent turns, so auto mode can ground its calls; a workflow's run never.
     None means another run holds the conversation (or Redis is down).
     """
+    configurable: AgentConfigurable = {
+        "user_id": user.user_id,
+        "email": user.email or "",
+        "user_name": user.name or "",
+        "user_timezone": user.timezone,
+        "thread_id": conversation_id,
+        "execution_mode": "interactive",
+    }
+    # The run's owner as build_run_item records it: a wake from inside a workflow carries no
+    # id, yet the run is the workflow's, and a workflow's run never borrows the chat's words.
+    workflow_execution_id = workflow_execution_id or current_workflow_execution_id()
+    if workflow_execution_id is None:
+        # What a live run inherits from comms; metering books a run without it as "system".
+        source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
+        configurable["conversation_source"] = source.value if source is not None else None
+        conversation_log = runtime_ports().log
+        head = (await conversation_log.state(conversation_id, user.user_id)).head
+        before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)
+        configurable["user_messages"] = recent_user_messages(before, [])
+        configurable["recent_conversation"] = recent_conversation(before, [])
     # Equivalent under mutation: prepare_run_from_item claims the conversation it is
     # handed, never this item's copy, and the item is never stored.
     identity = RunIdentity(  # pragma: no mutate
@@ -741,14 +776,7 @@ async def _prepare_executor_run(
         conversation_id,
         build_run_item(
             task=task,
-            configurable={
-                "user_id": user.user_id,
-                "email": user.email or "",
-                "user_name": user.name or "",
-                "user_timezone": user.timezone,
-                "thread_id": conversation_id,
-                "execution_mode": "interactive",
-            },
+            configurable=configurable,
             identity=identity,
             workflow_execution_id=workflow_execution_id,
         ),

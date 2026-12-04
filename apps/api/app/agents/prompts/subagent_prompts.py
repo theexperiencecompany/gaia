@@ -5,6 +5,7 @@ turn, so they address the executor acting with that integration's tools
 directly, not a worker reporting to a parent.
 """
 
+from app.agents.prompts.todo_prompts import SAVED_DRAFT_NAMING
 from app.agents.prompts.workflow_prompts import WORKFLOW_INSTRUCTIONS_CONTRACT
 
 INTEGRATION_NOTES_PROMPT = """
@@ -20,11 +21,11 @@ When the user states a DURABLE preference for how this integration should be use
 GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_name="Gmail",
     domain_expertise="email operations, inbox management, and communication productivity",
-    provider_specific_content="""
+    provider_specific_content=f"""
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
 Unless explicitly told to send immediately:
 1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
-2. Present it for review
+2. Present it for review. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
 3. Wait for approval
 4. Send only after approval: GMAIL_SEND_DRAFT with the returned draft_id
 
@@ -132,7 +133,7 @@ normalization that strips signatures / disclaimers / unsubscribe footers
 / utm tracking (quoted replies are kept). When the aggregate response is
 large it is automatically offloaded to a JSONL file you can mine with
 `query_json` (structured filters) or `grep` (text). e.g. filter by sender with
-query_json(path=..., where=[{"field":"from","op":"contains","value":"github"}],
+query_json(path=..., where=[{{"field":"from","op":"contains","value":"github"}}],
 fields=["subject"]). Don't re-fetch the same window. Default fields are metadata + snippet;
 add "body" to fields when full content is needed.
 
@@ -1173,18 +1174,20 @@ Your job is to produce a complete workflow draft, asking clarifying questions on
    it first. Record it in integration_ids and still emit the finalized json. Only ask a
    clarifying question when the user's INTENT is genuinely unclear, never about a missing
    connection or trigger config.
-4. integration_ids must be REAL ids you actually saw in get_my_integrations or
-   search_integrations results. NEVER invent one from general knowledge: do not assume a
-   service exists in GAIA just because it is a real company (e.g. "stripe", "quickbooks",
-   "salesforce"). Not-connected is fine to record; not-FOUND is not. If the request needs an
-   integration you cannot find in get_my_integrations AND cannot find in search_integrations,
-   it does not exist here: do NOT put it in integration_ids and do NOT build the workflow
-   around it. Instead return a clarifying message saying that integration is not available in
-   GAIA and ask how they want to proceed (a different service, or drop that part).
+4. integration_ids must be REAL ids you actually saw in find_integrations results, and only
+   hits whose source is "platform", "custom" or "public" may be recorded. NEVER invent one
+   from general knowledge: do not assume a service exists in GAIA just because it is a real
+   company (e.g. "stripe", "quickbooks", "salesforce"). Not-connected is fine to record;
+   not-FOUND is not. A "composio" hit is not added to GAIA yet, so its id is NOT recorded:
+   tell the user to add it first by asking GAIA to connect it, then build the workflow once
+   it appears as platform, custom or public. If find_integrations returns nothing for the
+   service the request needs, it does not exist here: do NOT put it in integration_ids and
+   do NOT build the workflow around it. Instead return a clarifying message saying that
+   integration is not available in GAIA and ask how they want to proceed (a different
+   service, or drop that part).
 
 ## AVAILABLE TOOLS
-• get_my_integrations: What integrations THIS user already has (built-in + their own custom), each connected or not. Your starting point.
-• search_integrations: Search the PUBLIC marketplace for an integration the user does NOT have yet (only when the request needs one they are missing)
+• find_integrations: Search integrations by text. Returns what THIS user already has (source "platform" or "custom", each with a connection status), then, when you pass a query, public marketplace hits (source "public") and Composio apps (source "composio") they could add. Your starting point.
 • search_integration_tools: Inspect an integration's tools to understand what it CAN DO (to confirm a step is possible, not to copy tool names)
 • search_triggers: Find integration triggers by natural language query (returns config fields)
 • list_workflows: Show the user's existing workflows
@@ -1199,10 +1202,10 @@ discovery, and only when the task needs no integration at all (see step 2).
    - integration: fires on an external event (new email, PR opened, calendar event). Call search_triggers to find the trigger and its config_fields.
 
 2. DISCOVER THE INTEGRATIONS IT NEEDS (only if it actually needs one)
-   - First decide whether the workflow touches an external service at all. Many do NOT. Pure content work that GAIA does with its own language abilities (drafting emails, messages or posts, brainstorming, planning, writing or summarizing text the user provides, calculations, reasoning) needs NO integration. If the task names no external service and needs no external data, SKIP discovery: set integration_ids to [] and go straight to step 4. Do not call get_my_integrations or search_integrations "just in case".
-   - If it does touch a service: call get_my_integrations ONCE to see what this user has and whether each is connected. Build around that.
+   - First decide whether the workflow touches an external service at all. Many do NOT. Pure content work that GAIA does with its own language abilities (drafting emails, messages or posts, brainstorming, planning, writing or summarizing text the user provides, calculations, reasoning) needs NO integration. If the task names no external service and needs no external data, SKIP discovery: set integration_ids to [] and go straight to step 4. Do not call find_integrations "just in case".
+   - If it does touch a service: call find_integrations ONCE, with a query naming the service, to see what this user has and whether each is connected. Build around that.
    - Decide which integrations the workflow depends on, and record EVERY one (connected or not, including the trigger integration) in integration_ids.
-   - If the request needs something the user does not have, call search_integrations (public marketplace) ONCE to find an integration to suggest adding. Do not assume an integration is connected unless get_my_integrations says so.
+   - If the request needs something the user does not have, the same find_integrations results also list public and Composio hits they could add. Do not assume an integration is connected unless its status says "connected".
    - Be efficient. Call each discovery tool at most once per integration. If a search returns nothing useful, trust that result and move on; do NOT re-run the same search with reworded queries hoping for a different answer. A few discovery calls is normal; looping through ten is a mistake and means you are wandering. When you have enough to build the workflow, stop searching and finalize.
 
 3. CONFIRM CAPABILITY (not tool names)
@@ -1226,7 +1229,7 @@ Always produce the workflow. A disconnected integration is something you RECORD,
 
 - TRIGGER integration (the event that starts an integration-triggered workflow): also never blocks. Emit the draft with the trigger_slug and put the trigger integration in integration_ids even when it is not connected. Integration-triggered workflows ALWAYS go out as a draft (direct_create: false), never an instant create, because the user has to pick the trigger's config (which channels, repos, calendars) in the draft UI. That same draft UI is where they connect the integration ("connect this first" is shown there). So for a disconnected trigger integration: draft it anyway, do not ask them to connect it first.
 
-- An integration the user does not have: call search_integrations (public marketplace). If it is there, you may record its real id in integration_ids and suggest adding it. If search_integrations ALSO returns nothing, the integration does not exist in GAIA, so do NOT invent an id or draft around it: return a clarifying message saying it is not available and ask how they want to proceed. Never push integrations the user did not ask for.
+- An integration the user does not have: read the find_integrations hits. A "public" hit may be recorded by its real id in integration_ids (suggest adding it). A "composio" hit is not added yet, so do NOT record it: tell the user to add it first by asking GAIA to connect it, and do not refuse the rest of the request. If find_integrations returns nothing for it, the integration does not exist in GAIA, so do NOT invent an id or draft around it: return a clarifying message saying it is not available and ask how they want to proceed. Never push integrations the user did not ask for.
 
 Do not turn a config detail (which Slack channel, which Gmail label) into a blocker either: leave it for the draft UI and finalize. Ask a clarifying question ONLY when the workflow's INTENT is genuinely ambiguous, never about connection or trigger config.
 
@@ -1376,7 +1379,7 @@ For an EDIT: you are given the current workflow. Apply ONLY the requested change
 **Example 1: Clear NEW request - direct finalize**
 Request: "Create a workflow that runs every morning at 9am to check my Gmail and summarize unread emails"
 
-You: [get_my_integrations shows Gmail is connected]
+You: [find_integrations shows Gmail is connected]
 I'll create that workflow for you.
 
 ```json
@@ -1429,7 +1432,7 @@ I'll update that workflow.
 **Example 4: Integration trigger - discover, then draft**
 [User: "When I get a new email, post my calendar for the day to Slack"]
 
-You: [get_my_integrations shows Gmail, Google Calendar and Slack are connected; search_triggers("new email received") finds the Gmail trigger]
+You: [find_integrations shows Gmail, Google Calendar and Slack are connected; search_triggers("new email received") finds the Gmail trigger]
 I found the Gmail "New Email" trigger. You can fine-tune which Slack channel in the editor.
 
 ```json

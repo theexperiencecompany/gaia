@@ -16,6 +16,7 @@ import type {
   SelectedCalendarEventData,
   SelectedWorkflowDataOutput,
   TodoRunWake,
+  TodoWakeKind,
   TodoWokeItem,
   ToolTimeline,
   UserItem,
@@ -23,7 +24,7 @@ import type {
   WorkflowFiredItem,
   WorkItem,
 } from "../api/generated";
-import { ToolDataEntrySchema } from "../chat/schema";
+import { TimelineToolCardSchema, ToolDataEntrySchema } from "../chat/schema";
 
 /** Zod mirror of the screen's items and the log entries they carry, each tied to its generated API type. */
 
@@ -62,8 +63,16 @@ const ConversationSourceSchema = z.enum([
   "background",
 ]) satisfies z.ZodType<ConversationSource>;
 
+/** Keyed by every TodoWakeKind, so a kind the API adds fails to compile until this parser takes it. */
+const TODO_WAKE_KINDS = {
+  schedule: "schedule",
+  trigger: "trigger",
+  approval: "approval",
+  watch_expired: "watch_expired",
+} as const satisfies { [Kind in TodoWakeKind]: Kind };
+
 const TodoRunWakeSchema = z.object({
-  kind: z.enum(["schedule", "trigger", "approval"]),
+  kind: z.enum(TODO_WAKE_KINDS),
   trigger_names: z.array(z.string()),
   approval_summary: z.string().nullable(),
 }) satisfies z.ZodType<TodoRunWake>;
@@ -272,7 +281,7 @@ export const ToolTimelineSchema = z.object({
       data: z.unknown(),
     }),
   ),
-  cards: z.array(z.object({ key: z.string(), card: ToolDataEntrySchema })),
+  cards: z.array(z.object({ key: z.string(), card: TimelineToolCardSchema })),
   progress: z
     .object({
       message: z.string().min(1),

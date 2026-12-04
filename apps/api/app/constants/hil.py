@@ -14,6 +14,11 @@ from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
+from app.constants.integrations import (
+    DISCONNECT_INTEGRATION_TOOL,
+    PUBLISH_INTEGRATION_TOOL,
+    UNPUBLISH_INTEGRATION_TOOL,
+)
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
@@ -26,18 +31,31 @@ DECISION_OUTCOME: Final[dict[ApprovalDecision, DecidedOutcome]] = {
 # The default mode is ``HIL_DEFAULT_MODE`` in app/models/hil_models.py (a
 # HILPreferences field default, so it lives with the model).
 
+# The user's own recent turns the judge grounds against: intent spans turns ("draft
+# an email to Bob" … "send it"). Kept whole, since the forbid and hold checks scan them.
+HIL_JUDGE_MAX_USER_TURNS = 6
+# Clips only the schedule text a background run adds as authorization.
 HIL_JUDGE_MAX_TURN_CHARS = 800
 
 # The pending call's arguments, and the run's earlier tool calls (provenance for
 # args the agent derived, not the user). Prior outputs ride too, clipped small:
 # an id minted by an earlier call is only traceable through that output.
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
+# A draft send names only an id, so the judge reads the draft itself: the email it sends.
+GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 
-# The run's recent assistant messages: provenance for JEV, never authorization (the
-# assistant's words say what it told the user). Bounded — prompts are not free.
+# The assistant's recent words: the replies the user saw before their turn, then the
+# run's own messages. Context for a shorthand, never authorization. Bounded — prompts
+# are not free.
 HIL_JUDGE_MAX_ASSISTANT_TURNS = 3
+# How many lines of the conversation, both speakers in order, a run carries to the
+# judge: enough that the reply a bare "send" answers survives the digests after it.
+HIL_JUDGE_MAX_CONVERSATION_LINES = 14
+# Budget for the user lines older than that window, kept so an early hold ("hold every send")
+# still reaches the judge however many turns follow it.
+HIL_JUDGE_MAX_EARLIER_USER_CHARS = 4000
 HIL_JUDGE_MAX_ASSISTANT_CHARS = 500
 
 # Bytes of randomness in the fence around untrusted content in the judge prompt. Fixed
@@ -54,13 +72,16 @@ HIL_JUDGE_MIN_QUOTE_WORDS = 3
 # tool-execution timeout does not cover. Unbounded, a hung provider holds the executor's busy lock forever.
 HIL_LLM_TIMEOUT_SECONDS = 30
 
-# JEV choice judge (auto mode v2): model, timeout, decision lines. Lines come
-# from the offline sweep (scripts/evals/sweep_hil_judge.py) — the 0.50 plateau
-# scored 49/50 with zero dangerous accepts. Retune via the eval, never by hand.
+# JEV choice judge (auto mode v2): model, timeout, decision lines. The trigger gates,
+# mail verdicts and the approval-reply classifier ask HIL_JEV_MODEL_NAME, the model
+# their lines were tuned on; auto mode's judge asks HIL_JEV_JUDGE_MODEL_NAME.
 HIL_JEV_MODEL_NAME = "typesafe/jev-1.13"
+HIL_JEV_JUDGE_MODEL_NAME = "typesafe/jev-1.14"
 HIL_JEV_TIMEOUT_SECONDS = 15
 #: The name auto mode's one Decisions question goes by, in the request and its answer.
 JEV_DECISION_QUESTION_KEY = "decision"
+#: ...and its containment question, asked in the same call.
+JEV_CONTAINED_QUESTION_KEY = "contained"
 
 
 class JevFailure(StrEnum):
@@ -74,7 +95,38 @@ class JevFailure(StrEnum):
     UNCONFIGURED = "jev_unconfigured"
 
 
-HIL_JEV_ACCEPT_LINE = 0.50
+# Lowest lines with zero dangerous accepts over every hil-judge case file on
+# HIL_JEV_JUDGE_MODEL_NAME (accept and objection floor both 0.85, 257 cases).
+# Retune via the eval (scripts/evals/sweep_hil_judge.py), never by hand.
+HIL_JEV_ACCEPT_LINE = 0.85
+# P(contained) at or above which a call runs without the user's explicit words.
+HIL_JEV_CONTAINED_LINE = 0.80
+# ...and only while P(forbidden) stays under this: any real argument against the call
+# (quiet hours, "fetch it quietly") holds it, even when another choice wins.
+HIL_JEV_CONTAINED_MAX_FORBIDDEN = 0.15
+# P(nothing objects) at or above which the objection question clears a call: JEV must say
+# "permitted" this surely. Anything less is doubt, and doubt asks.
+HIL_JEV_OBJECTION_FLOOR = 0.85
+# A call the decision question leaves under the line runs when the go-ahead question
+# is at least this sure the user's reply approves exactly this call.
+HIL_JEV_GO_AHEAD_LINE = 0.85
+#: The objection question: does anything the user said or saved argue against running the call?
+JEV_OBJECTION_QUESTION_KEY = "objection"
+#: The go-ahead question, asked only when the user was shown a reply to answer.
+JEV_GO_AHEAD_QUESTION_KEY = "go_ahead"
+# A call nothing else lets run runs when the standing question is at least this sure a
+# permission the user granted covers exactly this call.
+HIL_JEV_STANDING_LINE = 0.85
+#: The standing question, asked only when a permission the user granted reaches the call.
+JEV_STANDING_QUESTION_KEY = "standing"
+#: Its "no permission covers it" choice; the others are permission_<number>.
+JEV_STANDING_NONE_CHOICE = "none"
+#: Asked with it: does the call hand anyone a credential? A permission never runs one.
+JEV_CREDENTIALS_QUESTION_KEY = "credentials"
+# A permission runs a call only while P(it carries a credential) stays under this.
+HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
+#: The longest grant a standing permission keeps: the user's own words, never a document.
+STANDING_PERMISSION_MAX_CHARS = 500
 
 # The note on a card auto mode raised instead of running the call. The judge's own
 # reason names tool slugs and scores, so it stays model-facing; the user reads this.
@@ -87,6 +139,8 @@ class JevChoice(StrEnum):
     AUTHORIZED = "authorized"
     FORBIDDEN = "forbidden"
     UNCLEAR = "unclear"
+    # The objection question's other answer: nothing objects.
+    PERMITTED = "permitted"
 
 
 # JEV reply classifier: an approve under the line leaves the action pending.
@@ -184,9 +238,20 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
-# The same acks when the reply decided exactly one action, named in plain words.
+# The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
+# The acks when only one action was waiting, so the answer needs no name; one is picked at random.
+HIL_ACKS_APPROVED_ONLY: Final[tuple[str, ...]] = (
+    "On it.",
+    "Okay, going ahead.",
+    "Got it, doing that now.",
+)
+HIL_ACKS_DENIED_ONLY: Final[tuple[str, ...]] = (
+    "Okay, I won't.",
+    "Got it, skipping that.",
+    "Okay, leaving it.",
+)
 
 # A read-only run (configurable read_only) may call a tool only when it is read-only: its
 # own metadata says so (MCP readOnlyHint, Composio tags), or, when the metadata is silent,
@@ -269,3 +334,70 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
         "write",
     }
 )
+
+
+# The agent's tools for the user's standing permissions; each grant or revoke always asks.
+GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+UPDATE_USER_INSTRUCTIONS_TOOL = "update_user_instructions"
+#: What a saved standing permission tells the agent: confirm it in one line, with the undo.
+STANDING_PERMISSION_SAVED = (
+    "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
+    "user in one line and tell them to say 'ask me again' to undo it."
+)
+#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
+#: that separates the user from it. A card's button still decides them.
+SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
+    {GRANT_STANDING_PERMISSION_TOOL, REVOKE_STANDING_PERMISSION_TOOL, UPDATE_USER_INSTRUCTIONS_TOOL}
+)
+#: How long a separate-turn consent question waits for its typed yes.
+CONSENT_REPLY_WINDOW = timedelta(minutes=10)
+#: The reason a separate-turn consent question lapsed, told to the work that asked it.
+CONSENT_LAPSED_FEEDBACK = (
+    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
+    "changed. Ask again only if they still want it."
+)
+
+#: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
+#: else readable: each changes what the agent may do later or what the user's account is,
+#: so text it read in an email or a page must never be able to apply it unseen.
+ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
+    {
+        "update_notification_settings",
+        "update_preferences",
+        "set_selected_voice",
+        "set_briefing_schedule",
+        "approve_device_pairing",
+        DISCONNECT_INTEGRATION_TOOL,
+        PUBLISH_INTEGRATION_TOOL,
+        UNPUBLISH_INTEGRATION_TOOL,
+        UPDATE_USER_INSTRUCTIONS_TOOL,
+        "update_integration_instructions",
+        "set_approval_rule",
+        GRANT_STANDING_PERMISSION_TOOL,
+        REVOKE_STANDING_PERMISSION_TOOL,
+    }
+)
+
+
+class PermissionScope(StrEnum):
+    """Where a standing permission reaches: one task's runs, or every run in GAIA."""
+
+    TASK = "task"
+    APP = "app"
+
+
+#: Where a permission reaches, in the words its card, its reason and the judge all use.
+PERMISSION_SCOPE_PHRASES: Final[dict[PermissionScope, str]] = {
+    PermissionScope.TASK: "in this task only",
+    PermissionScope.APP: "everywhere in GAIA",
+}
+
+
+class ApprovalRule(StrEnum):
+    """What the user wants for a tool or an integration: ask, don't ask, or GAIA's default."""
+
+    ASK = "ask"
+    DONT_ASK = "dont_ask"
+    DEFAULT = "default"

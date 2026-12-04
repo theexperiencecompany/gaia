@@ -280,20 +280,37 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
                     }
                 )
 
+    async def artifacts_state(
+        self, conversation_id: str, *, user_id: str
+    ) -> tuple[list[ArtifactRegistryEntry], bool]:
+        """Return the artifact registry and whether a recreation still owes it a seed from disk."""
+        document = await self._find_one({"conversation_id": conversation_id, "user_id": user_id})
+        if document is None:
+            return [], False
+        return list(document.artifacts), document.artifacts_unseeded
+
     async def list_artifacts(
         self, conversation_id: str, *, user_id: str
     ) -> list[ArtifactRegistryEntry]:
         """Return the conversation's artifact registry, or an empty list when it has none."""
-        document = await self._find_one({"conversation_id": conversation_id, "user_id": user_id})
-        return list(document.artifacts) if document else []
+        entries, _ = await self.artifacts_state(conversation_id, user_id=user_id)
+        return entries
 
     async def set_artifacts(
         self, conversation_id: str, *, user_id: str, entries: Sequence[ArtifactRegistryEntry]
     ) -> None:
-        """Replace the conversation's artifact registry; its list row and updatedAt are untouched."""
+        """Replace the conversation's artifact registry and clear its unseeded mark; the list row and updatedAt are untouched."""
         owned = {"conversation_id": conversation_id, "user_id": user_id}
-        update = {"$set": {"artifacts": list(entries)}}
+        update: dict[str, dict[str, object]] = {
+            "$set": {"artifacts": list(entries)},
+            "$unset": {"artifacts_unseeded": ""},
+        }
         await self._apply_raw_update_unfetched(owned, update)
+
+    async def mark_artifacts_unseeded(self, conversation_id: str, *, user_id: str) -> None:
+        """Record that the registry could not be read from disk, so the next finished work seeds it instead of carding."""
+        owned = {"conversation_id": conversation_id, "user_id": user_id}
+        await self._apply_raw_update_unfetched(owned, {"$set": {"artifacts_unseeded": True}})
 
     # ---- targeted / projected reads ----
 
@@ -480,6 +497,11 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         """
         head = doc.model_dump(exclude={"id"}, exclude_none=True)
         head[LOG_HEAD_FIELD] = 0
+        if doc.artifacts_unseeded:
+            # Excluded from the model dump so it never reaches a client, but the owed
+            # seed must be durable in this same insert: a crash before adoption would
+            # otherwise leave the empty registry looking seeded.
+            head["artifacts_unseeded"] = True
         key = {"user_id": doc.user_id, "conversation_id": doc.conversation_id}
         with store_errors("create"):  # pragma: no mutate — error label only
             if not await self._raw_collection().count_documents(key):
@@ -620,6 +642,11 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         """Delete the user's chats, keeping each tracked todo's, which goes only with its todo."""
         return await self._delete_conversations({"todo_id": None}, user_id)
 
+    async def delete_if_never_written(self, conversation_id: str, *, user_id: str) -> bool:
+        """Delete the conversation only while no entry was ever committed to it, outbox included."""
+        never_written = {"conversation_id": conversation_id, "log_head": {"$in": [0, None]}}
+        return bool(await self._delete_conversations(never_written, user_id))
+
     async def delete_onboarding_demos(self, user_id: str) -> int:
         """Delete the user's onboarding-demo conversations."""
         return len(await self._delete_conversations({"is_onboarding_demo": True}, user_id))
@@ -746,10 +773,16 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
             cursor=page[0].seq if older else None,
         )
 
-    async def _with_openers(self, head: Head, page: list[LoggedEntry]) -> list[LoggedEntry]:
-        """Extend page back until it holds the opener of everything it completes that the log has."""
+    async def _with_openers(
+        self,
+        head: Head,
+        page: list[LoggedEntry],
+        running: Sequence[str] = (),
+        replying: str | None = None,
+    ) -> list[LoggedEntry]:
+        """Extend page back until it holds the opener of everything it completes, of running and of replying, that the log has."""
         while page:
-            missing = openers_outside(page)
+            missing = openers_outside(page, running, replying)
             if not missing:
                 return page
             # Both only narrow the read: an opener is the earliest entry naming it, before the page.
@@ -776,7 +809,7 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         async def lookup(ids: Sequence[str], reply_ids: Sequence[str]) -> list[StoredRow]:
             return await self._related_rows(user_id, ids, reply_ids)
 
-        beside = await _read_beside(rows, lookup)
+        beside = await read_beside(rows, lookup)
         related: dict[str, list[LoggedEntry]] = {}
         for row in [*rows, *beside]:
             related.setdefault(row.conversation_id, []).append(row.logged)
@@ -982,7 +1015,7 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
 conversation_repository = ConversationRepository()
 
 
-async def _read_beside(
+async def read_beside(
     window: Sequence[StoredRow],
     lookup: Callable[[Sequence[str], Sequence[str]], Awaitable[list[StoredRow]]],
 ) -> list[StoredRow]:

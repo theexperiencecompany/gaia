@@ -122,7 +122,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "web-e2e-screen"
+          "job": "web-e2e-screen",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

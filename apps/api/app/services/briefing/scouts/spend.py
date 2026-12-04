@@ -1,13 +1,11 @@
 """Hold one user's scouts under their own daily cost ceiling, apart from the user's allowance.
 
-A learn reserves its slice of the day's ceiling before it starts, in one atomic increment,
-so learns that start together can never overrun it: the ones past the ceiling hand their
-slice straight back and wait for tomorrow. The run's accounting books each model call into
-its reservation (ScoutSpend is the run's ledger), never into the user's budget windows, so
-the brief writer that runs after the scouts is never starved by them. A call that costs
-more than the slice books the difference; the learn's unspent slice is handed back when it
-ends, failed or not. Once the slice is booked the accounting wall stops the run's next call,
-so one learn overruns it by at most one call. The tally is whole micro-dollars per user per UTC day.
+A learn starts only while the day's tally is under the ceiling, and books every model call's
+real cost into it as the call is priced (ScoutSpend is the run's ledger), never into the
+user's budget windows, so the brief writer that runs after the scouts is never starved by
+them. A learn winds down once its next call, costing what its last did, would take the tally
+past the ceiling, so it overruns it by at most one call. A brief starts at most one learn, so
+no fixed slice is reserved up front. The tally is whole micro-dollars per user per UTC day.
 """
 
 from dataclasses import dataclass
@@ -15,7 +13,6 @@ from datetime import UTC, datetime
 
 from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
-    SCOUT_LEARN_RESERVATION_USD,
     SCOUT_SPEND_KEY,
     SCOUT_SPEND_MICROS_PER_USD,
     SCOUT_SPEND_TTL_SECONDS,
@@ -28,7 +25,6 @@ def _micros(usd: float) -> int:
 
 
 _CEILING = _micros(SCOUT_DAILY_COST_CEILING_USD)
-_RESERVATION = _micros(SCOUT_LEARN_RESERVATION_USD)
 
 
 def _key(user_id: str) -> str:
@@ -49,35 +45,28 @@ async def _add(key: str, micros: int) -> int:
 
 @dataclass(slots=True)
 class ScoutSpend:
-    """One learn's reserved slice of today's scout tally, as the ledger its accounting books into."""
+    """One learn's ledger: it books each call's real cost into today's scout tally."""
 
     key: str
-    booked: int = 0
+    #: The day's tally as of this learn's latest booking.
+    tally: int = 0
     #: What the latest call cost: a learn's context only grows, so the next one costs about as much.
     last_call: int = 0
 
     async def book(self, cost_usd: float) -> None:
-        """Add a call's cost; only what runs past the reservation reaches the tally."""
-        over_before = max(self.booked - _RESERVATION, 0)
+        """Add a call's whole cost to today's tally."""
         self.last_call = _micros(cost_usd)
-        self.booked += self.last_call
-        extra = max(self.booked - _RESERVATION, 0) - over_before
-        if extra:
-            await _add(self.key, extra)
+        self.tally = await _add(self.key, self.last_call)
 
     def winding_down(self) -> bool:
-        """Whether a next call costing what the last one did would spend out the reservation."""
-        return self.booked + self.last_call >= _RESERVATION
-
-    async def release(self) -> None:
-        """Hand back the part of the reservation the learn did not spend."""
-        await _add(self.key, -max(_RESERVATION - self.booked, 0))
+        """Whether a next call costing what the last one did would take the tally past the ceiling."""
+        return self.tally + self.last_call >= _CEILING
 
 
-async def reserve_learn(user_id: str) -> ScoutSpend | None:
-    """Reserve one learn's slice of today's ceiling; None when it would take the tally past it."""
+async def start_learn(user_id: str) -> ScoutSpend | None:
+    """Return a learn's ledger while today's tally is under the ceiling; None once it is spent."""
     key = _key(user_id)
-    if await _add(key, _RESERVATION) > _CEILING:
-        await _add(key, -_RESERVATION)
+    tally = await _add(key, 0)
+    if tally >= _CEILING:
         return None
     return ScoutSpend(key)

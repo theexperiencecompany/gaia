@@ -28,13 +28,18 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_THREAD_PREFIX
-from app.constants.hil import DECISION_HANDOFF_LEASE, DECISION_OUTCOME, ApprovalDecision
+from app.constants.hil import (
+    DECISION_HANDOFF_LEASE,
+    DECISION_OUTCOME,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_models import AuthenticatedUser
 from app.schemas.hil_schemas import (
     ApprovalDecisionRequest,
@@ -51,6 +56,7 @@ from app.services.conversation.work_log import (
     record_approval_decided,
     record_approved_action_ended,
 )
+from app.services.hil.draft_send import draft_digest
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -62,6 +68,7 @@ from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
 from app.services.hil.ticket import amend_instruction, approval_ticket
+from app.services.mail.draft_reader import read_gmail_draft
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -128,7 +135,7 @@ async def decide_ledger_card(
 ) -> LedgerDecision:
     """Commit a card tap; an approved "always" tap also stops asking for the tool."""
     row = await _owned_row(approval_id, user_id)
-    if tap.scope == "always_tool" and await asks_every_time(row.tool_name, row.args):
+    if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
@@ -347,6 +354,35 @@ async def _deliver_verdict_task(
     )
 
 
+# How an approved action ended, in the words a redeem of its spent ticket reports.
+_ENDED_ACTION: dict[ActionResult, str] = {
+    ActionResult.EXECUTED: "its call ran",
+    ActionResult.FAILED: "its call failed",
+    ActionResult.UNKNOWN: "its call may or may not have run",
+}
+
+
+def _finished_detail(action: ActionResult) -> str:
+    """Say an ended action's approval is finished, so a retry proposes a fresh call instead of waiting on it."""
+    caution = (
+        " It may already have run: check whether it landed before making it again."
+        if action is ActionResult.UNKNOWN
+        else ""
+    )
+    return (
+        f"This approval is finished: {_ENDED_ACTION[action]}, and this id never runs again. "
+        "Nothing is pending on it. When the work still needs the action, make the call again: "
+        f"that is a new request, gated like any other call.{caution}"
+    )
+
+
+def _spent_detail(action: ActionResult | None, standing: str) -> str:
+    """Tell the model where a ticket it cannot redeem stands; an ended action reads finished."""
+    if action is not None and action in _ENDED_ACTION:
+        return _finished_detail(action)
+    return f"Already {standing}; report that instead of retrying."
+
+
 def _redeem_refusal(
     row: ApprovalLedgerDocument, decided: ApprovalDecided | None, caller: str
 ) -> RedeemResult | None:
@@ -356,7 +392,7 @@ def _redeem_refusal(
             ok=False,
             approval_id=row.approval_id,
             action=None if decided is None else decided.action,
-            detail=f"Already {_standing(decided)}; report that instead of retrying.",
+            detail=_spent_detail(None if decided is None else decided.action, _standing(decided)),
         )
     if decided_status(decided) is ApprovalStatus.APPROVED_WITH_CHANGE:
         return RedeemResult(
@@ -413,8 +449,21 @@ async def redeem_approved(
             ok=False,
             approval_id=approval_id,
             action=now.action,
-            detail=f"Already {now.standing}; report that instead of retrying.",
+            detail=_spent_detail(now.action, now.standing),
         )
+    if isinstance(row.approved_draft_digest, str):
+        mismatch = await _verify_approved_draft(approval_id, row)
+        if mismatch is not None:
+            return mismatch
+    return await _dispatch_and_finish(approval_id, row, run_config)
+
+
+async def _dispatch_and_finish(
+    approval_id: str,
+    row: ApprovalLedgerDocument,
+    run_config: RunnableConfig,
+) -> RedeemResult:
+    """Execute the stored envelope and record its terminal ledger transition."""
     try:
         result = await dispatch_tool(
             user_id=row.user_id or None,
@@ -435,7 +484,10 @@ async def redeem_approved(
         )
         await _settle_terminal(row, ActionResult.UNKNOWN)
         return RedeemResult(
-            ok=False, approval_id=approval_id, action=ActionResult.UNKNOWN, detail=cause
+            ok=False,
+            approval_id=approval_id,
+            action=ActionResult.UNKNOWN,
+            detail=f"{cause}. {_finished_detail(ActionResult.UNKNOWN)}",
         )
     if (
         not result.ok
@@ -444,7 +496,7 @@ async def redeem_approved(
     ):
         action, detail = (
             ActionResult.UNKNOWN,
-            "provider timed out; may or may not have run — never auto-retried",
+            "provider timed out; never auto-retried. " + _finished_detail(ActionResult.UNKNOWN),
         )
     elif result.ok:
         action, detail = ActionResult.EXECUTED, str(result.output)
@@ -453,6 +505,18 @@ async def redeem_approved(
             ActionResult.FAILED,
             result.error.detail if result.error is not None else "unknown error",
         )
+    return await _finish_and_settle(approval_id, row, action, ok=result.ok, detail=detail)
+
+
+async def _finish_and_settle(
+    approval_id: str,
+    row: ApprovalLedgerDocument,
+    action: ActionResult,
+    *,
+    ok: bool,
+    detail: str,
+) -> RedeemResult:
+    """Commit a terminal action via CAS and settle the approval only when this caller wins."""
     committed = await approval_ledger_repository.finish_action(approval_id, action)
     if not committed:
         # A reconciler moved the row under us (stalled cutoff fired
@@ -471,10 +535,32 @@ async def redeem_approved(
             ok=False,
             approval_id=approval_id,
             action=live.action,
-            detail=f"Already {actual}; report that instead of retrying.",
+            detail=_spent_detail(live.action, actual),
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
+    return RedeemResult(ok=ok, approval_id=approval_id, action=action, detail=detail)
+
+
+async def _verify_approved_draft(
+    approval_id: str, row: ApprovalLedgerDocument
+) -> RedeemResult | None:
+    """Refuse to send a draft whose content changed or became unreadable after approval."""
+    draft_id = ""
+    try:
+        draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
+        current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
+    except Exception as e:
+        reason = f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
+    else:
+        if draft_digest(current) == row.approved_draft_digest:
+            return None
+        reason = "The draft changed after it was approved; ask for approval again before sending."
+    log.warning(
+        f"{LogTag.HIL} Refused draft send after post-approval change",
+        approval_id=approval_id,
+        draft_id=draft_id,
+    )
+    return await _finish_and_settle(approval_id, row, ActionResult.FAILED, ok=False, detail=reason)
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:
@@ -712,8 +798,8 @@ async def reconcile_conversation_ledger(conversation_id: str) -> None:
             await _wake_agent(
                 stalled,
                 "UNKNOWN",
-                "stalled execution reconciled; never retried. The action may or may not "
-                "have run — verify before re-proposing, never blind-retry.",
+                "stalled execution reconciled; never retried. "
+                + _finished_detail(ActionResult.UNKNOWN),
             )
 
 

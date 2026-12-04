@@ -45,6 +45,7 @@ from app.agents.skills.discovery import get_available_skills_text
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import render_preload_block, split_startup_tools
 from app.agents.workspace.system_docs import integration_skills_block
+from app.config.oauth_config import get_integration_by_id
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.integrations import ConnectMode
 from app.constants.log_tags import LogTag
@@ -378,6 +379,13 @@ def _registry_backed(target: Subagent | CustomMcpSubagent) -> Subagent | None:
     return target
 
 
+async def _not_added_by(target: Subagent, user_id: str) -> bool:
+    integration = get_integration_by_id(target.id)
+    if integration is None or integration.origin != "user":
+        return False
+    return not await check_user_has_integration(user_id, target.id)
+
+
 async def _connect_and_activate(
     target: Subagent | CustomMcpSubagent, user_id: str | None
 ) -> ActivatedTools | str:
@@ -400,6 +408,14 @@ async def _connect_and_activate(
             return await _activate_mcp_tools(user_id, target)
         except _MCP_ACTIVATION_ERRORS as e:
             return await _mcp_failure_text(target, user_id, e)
+    # A toolkit another user added is instance-wide, but only an add (connect_integration)
+    # puts it on this user's account, with the cap and the row that go with it.
+    if user_id and await _not_added_by(registry_target, user_id):
+        return (
+            f"{registry_target.name} is not in this user's integrations yet. Add it with "
+            f"connect_integration(integration_ids=['{registry_target.id}']), which also shows "
+            "its connect card."
+        )
     # Registering an unconnected integration's tools would bind tools that fail at
     # call time with an auth error, and the check is what renders the connect card.
     if registry_target.managed_by not in ("mcp", "internal") and user_id:

@@ -9,11 +9,13 @@ import { cn } from "@/lib/utils";
 interface PanelRowContentProps {
   icon: ComponentType<{ className?: string }>;
   label: string;
-  /** One muted line under the label; a row without it lets the label wrap to two lines. */
+  /** One muted line under the label, which still wraps to two lines. */
   summary?: string;
   /** Quiet detail just before the chevron, such as a count or a spinner. */
   end?: ReactNode;
   isMuted?: boolean;
+  /** The chevron saying the row opens something; off for a row that only informs. */
+  hasDisclosure?: boolean;
 }
 
 /** What a panel row shows: icon, label, an optional one-line summary, and a disclosure chevron. */
@@ -23,6 +25,7 @@ export function PanelRowContent({
   summary,
   end,
   isMuted = false,
+  hasDisclosure = true,
 }: PanelRowContentProps) {
   return (
     <>
@@ -31,8 +34,8 @@ export function PanelRowContent({
         <span
           className={cn(
             "text-xs",
+            "line-clamp-2 whitespace-normal text-pretty",
             isMuted ? "text-zinc-500" : "font-medium text-zinc-300",
-            summary ? "truncate" : "line-clamp-2 whitespace-normal text-pretty",
           )}
           title={label}
         >
@@ -49,7 +52,9 @@ export function PanelRowContent({
           {end}
         </span>
       )}
-      <ChevronRight className="size-4 shrink-0 text-zinc-500" />
+      {hasDisclosure && (
+        <ChevronRight className="size-4 shrink-0 text-zinc-500" />
+      )}
     </>
   );
 }

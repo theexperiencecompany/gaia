@@ -37,6 +37,11 @@ const isEmailHref = (href: string) => {
 const displayHref = (href: string) =>
   href.replace(/^(https?:\/\/|mailto:)/, "");
 
+/** A bare URL would stretch its bubble, so its link ends in an ellipsis. */
+const isUnbreakableLabel = (children: ReactNode) =>
+  typeof children === "string" &&
+  /^(https?:\/\/|mailto:|www\.)\S+$/i.test(children);
+
 /** `undefined` keeps the link in this tab; `_blank` opens it beside the app. */
 type LinkTarget = "_blank" | undefined;
 
@@ -232,7 +237,7 @@ function WebsitePreview({
 
       {/* URL Link */}
       <a
-        className="truncate text-xs text-accent hover:underline"
+        className="text-xs wrap-anywhere text-accent hover:underline"
         href={href}
         rel="noopener noreferrer"
         target={target}
@@ -376,14 +381,26 @@ const CustomAnchor = memo(
       target,
     );
 
+    const truncatesLabel = isUnbreakableLabel(children);
+
     return (
       <Tooltip closeDelay={0}>
-        <Tooltip.Trigger render={(props) => <span {...props} />}>
+        <Tooltip.Trigger
+          render={(props) => (
+            <span
+              {...props}
+              className={cn(props.className, "max-w-full align-bottom")}
+            />
+          )}
+        >
           <a
             ref={elementRef}
             href={href}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 text-sm font-medium transition-all",
+              "max-w-full cursor-pointer rounded-sm px-1 align-bottom text-sm font-medium transition-all",
+              truncatesLabel
+                ? "inline-block truncate"
+                : "inline-flex items-center gap-1 wrap-anywhere",
               lightBackground ? LIGHT_BUBBLE_LINK : DARK_BUBBLE_LINK,
             )}
             rel="noopener noreferrer"
@@ -397,7 +414,11 @@ const CustomAnchor = memo(
                   width={14}
                   height={14}
                   alt="Favicon"
-                  className={`h-3.5 w-3.5 shrink-0 ${isEmailHref(href) ? "rounded-full" : "rounded-sm"}`}
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isEmailHref(href) ? "rounded-full" : "rounded-sm",
+                    truncatesLabel && "mr-1 inline-block align-[-2px]",
+                  )}
                   src={metadata.favicon}
                   onError={() => handleImageError(metadata.favicon!)}
                 />

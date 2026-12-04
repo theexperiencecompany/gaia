@@ -174,6 +174,8 @@ IN_TEST_DIR = "mutants-killed-in-test"
 IN_TEST_DIR_ENV = "MUTMUT_IN_TEST_DIR"
 _RESULT_LINE = re.compile(r"^\s+(?P<name>\S+__mutmut_\d+): (?P<status>.+)$")
 _TIMED_OUT_TEST = re.compile(r"^(FAILED|ERROR) .*Failed: Timeout \(>", re.MULTILINE)
+# A test pytest -vv reports red before any mutant ran: the stats run's tests fail on clean code.
+_FAILED_TEST = re.compile(r"^(\S+::\S+) (?:FAILED|ERROR)\b", re.MULTILINE)
 CLASSIFIER_KINDS = ("EQUIV", "CHANGED", "UNCHANGED", "LOGGING", "LINTED")
 
 # Holds the host CPU tokens for as long as its stdin stays open, through the
@@ -441,15 +443,17 @@ def changed_matrix() -> str:
             "(diff-based check; already gated on the originating PR)"
         )
         return "[]"
-    # Entry points and __init__ files are not mutation targets.
-    candidates = [
-        path
-        for path in changed.splitlines()
-        if path.startswith("apps/api/app/")
+    candidates = [path for path in changed.splitlines() if is_mutation_target(path)]
+    return _detector_output(candidates).strip()
+
+
+def is_mutation_target(path: str) -> bool:
+    """Whether CI mutates this repo path: an app module, not an entry point or __init__."""
+    return (
+        path.startswith("apps/api/app/")
         and path.endswith(".py")
         and not path.endswith(("app/main.py", "app/worker.py", "__init__.py"))
-    ]
-    return _detector_output(candidates).strip()
+    )
 
 
 def cmd_matrix(_args: list[str]) -> int:
@@ -897,8 +901,22 @@ def _local_status(work: ModuleWork, rc: int, log_dir: Path) -> str:
     return "error"
 
 
+def _repo_paths(args: list[str]) -> list[str]:
+    """Spell each module the way the diff does, whether given as app/... or apps/api/app/..."""
+    return [f"apps/api/{a.removeprefix('apps/api/')}" for a in args]
+
+
 def cmd_local(args: list[str]) -> int:
     os.chdir(REPO_ROOT)
+    refused = [p for p in _repo_paths(args) if not is_mutation_target(p)]
+    if refused:
+        print(
+            f"ERROR: not a mutation target: {' '.join(refused)}. CI only mutates modules under "
+            "apps/api/app/ (not app/main.py, app/worker.py or __init__.py), so there is "
+            "nothing to run for these; cover them with a test instead.",
+            file=sys.stderr,
+        )
+        return 2
     LOCAL_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with LOCAL_LOCK.open("a") as lock:
         try:
@@ -921,9 +939,7 @@ def _run_local(args: list[str]) -> int:
     shutil.rmtree(verdict_root() / "mutation", ignore_errors=True)
 
     if args:
-        modules = _parse_matrix(
-            _detector_output([f"apps/api/{a.removeprefix('apps/api/')}" for a in args])
-        )
+        modules = _parse_matrix(_detector_output(_repo_paths(args)))
     else:
         modules = _parse_matrix(changed_matrix())
     if not modules:
@@ -1310,6 +1326,12 @@ def no_state_outcome(module: str, workdir: Path, log: str) -> Outcome | None:
             Status.ERROR,
             f"{module} reached no verdict: {timed_out} test(s) hit the {MUTANT_TEST_TIMEOUT}s "
             "per-test timeout before mutmut graded a mutant, so no survivors were measured",
+        )
+    if failed := _FAILED_TEST.findall(log):
+        return Outcome(
+            Status.ERROR,
+            f"{module} reached no verdict: {len(failed)} test(s) fail on the unmutated code, "
+            f"so mutmut graded no mutant (first: {failed[0]}); fix that test, not a survivor",
         )
     return Outcome(
         Status.ERROR,

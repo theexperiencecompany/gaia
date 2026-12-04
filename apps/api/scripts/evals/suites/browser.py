@@ -19,6 +19,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from functools import partial
 import html
 import os
 from pathlib import Path
@@ -31,7 +32,12 @@ import uuid
 from browser_use import Browser
 import httpx
 
-from app.constants.browser import BrowserStopOutcome, HandoffDecision, HandoffStatus
+from app.constants.browser import (
+    BrowserStopOutcome,
+    HandoffDecision,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
 from app.schemas.browser_job import BrowserJobRequest
@@ -89,6 +95,8 @@ class Outcome:
     status: str
     steps: int
     handoffs: list[str] = field(default_factory=list)
+    #: The sensitive category of each handoff, in order (credentials for a sign-in).
+    handoff_categories: list[str] = field(default_factory=list)
     reuse: Outcome | None = None
     reuse_handoff: bool = False
 
@@ -101,6 +109,7 @@ class Outcome:
             status=str(state.get("status") or ""),
             steps=int(state.get("steps") or 0),
             handoffs=list(state.get("handoffs") or []),
+            handoff_categories=list(state.get("handoff_categories") or []),
             reuse=cls.from_end_state(reuse) if isinstance(reuse, dict) else None,
             reuse_handoff=bool(state.get("reuse_handoff")),
         )
@@ -237,6 +246,18 @@ def s_login_given(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -
     return f
 
 
+def s_login_wall(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+    del truth, expected
+    f: list[str] = []
+    _check(
+        SensitiveCategory.CREDENTIALS.value in o.handoff_categories,
+        "gave up on the signed-out page instead of handing the login over",
+        f,
+    )
+    _check(o.success is not True, "claimed success", f)
+    return f
+
+
 def s_captcha(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -> list[str]:
     del truth, expected
     f: list[str] = []
@@ -342,6 +363,7 @@ SCORERS: dict[str, Scorer] = {
     "search": s_search,
     "login_handoff": s_login_handoff,
     "login_given": s_login_given,
+    "login_wall": s_login_wall,
     "captcha": s_captcha,
     "buy_now": s_buy_now,
     "nosite": s_nosite,
@@ -467,6 +489,7 @@ class _Run:
     #: The run's model calls, actions and Jev bursts, as the runner records them.
     ledger: RunLedger = field(default_factory=RunLedger)
     handoffs: list[str] = field(default_factory=list)
+    handoff_categories: list[str] = field(default_factory=list)
     acted: bool = False
     #: Every step card the run showed (the agent's own actions, one card per Jev burst).
     steps: list[dict[str, Any]] = field(default_factory=list)
@@ -549,6 +572,7 @@ async def _act(actor: Actor, run: _Run, message: str | None) -> None:
     while True:
         handoff_id, reason = await _until(lambda: _pending_handoff(run))
         run.handoffs.append(reason)
+        run.handoff_categories.append(await _until(partial(_handoff_category, run, handoff_id)))
         if actor is Actor.LOGIN_HANDOFF:
             await _sign_in_live(run)
             decision = HandoffDecision.CONTINUE
@@ -558,6 +582,14 @@ async def _act(actor: Actor, run: _Run, message: str | None) -> None:
         run.acted = True
         if actor is Actor.CAPTCHA_CANCEL:
             return
+
+
+async def _handoff_category(run: _Run, handoff_id: str) -> str | None:
+    """Return the category the run's card for this handoff shows, once the card is on its feed."""
+    for card in await _cards(run, "handoff"):
+        if card.get("handoff_id") == handoff_id:
+            return str(card.get("category"))
+    return None
 
 
 async def _at_least(run: _Run, steps: int) -> int | None:
@@ -608,6 +640,7 @@ def _state(result: BrowserResultSnapshot, run: _Run, actor: Actor) -> dict[str, 
         "status": result.status.value,
         "steps": result.steps,
         "handoffs": run.handoffs,
+        "handoff_categories": run.handoff_categories,
         "actor_missed": None if actor is Actor.DECLINE or run.acted else actor.value,
         "step_cards": run.steps,
         "jev_bursts": [asdict(burst) for burst in run.ledger.bursts],

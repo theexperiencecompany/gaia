@@ -13,6 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from app.constants.scheduling import SCHEDULE_REJECTION_SUGGESTION
 from app.constants.todos import (
     CANVAS_STANDING_RULES_SECTION,
+    FUTURE_TIME_FORMAT_HINT,
     GAIA_TRACKED_LABEL,
     NEXT_CHECK_DURATION,
     NEXT_CHECK_DURATION_UNITS,
@@ -99,10 +100,7 @@ def parse_next_check(value: str, field_name: str) -> tuple[datetime | None, str 
         return datetime.now(UTC) + NEXT_CHECK_DURATION_UNITS[duration[2]] * amount, None
     parsed, error = parse_iso_datetime(value, field_name)
     if parsed is None:
-        return (
-            None,
-            f"{error} Pass an ISO datetime with offset, or a duration like '4h', '3d', '1w'.",
-        )
+        return None, f"{error} {FUTURE_TIME_FORMAT_HINT}"
     if parsed <= datetime.now(UTC):
         return None, f"Error: {field_name} must be in the future."
     return parsed, None

@@ -37,6 +37,11 @@ from app.workers.brief_slots import slot_minute
 MODULE = "app.services.system_workflows.provisioner"
 
 
+def _created(workflow_id: str, *, activated: bool) -> MagicMock:
+    """Return a workflow as create_workflow does: switched on unless an integration was missing."""
+    return MagicMock(id=workflow_id, activated=activated)
+
+
 def _make_workflow_request(
     title: str = "Test Workflow",
     description: str = "A test workflow",
@@ -1118,7 +1123,6 @@ class TestReregisterIntegrationTriggers:
             owner_id="wf-1",
             trigger_name="gmail_new_email",
             trigger_config=cfg,
-            raise_on_failure=False,
         )
 
     @pytest.mark.asyncio
@@ -1312,7 +1316,7 @@ class TestActivationForPayingUsers:
         mock_service.activate_workflow = AsyncMock()
 
         with patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock):
-            await _switch_on_or_wait_for_pro("wf-9", "user-1")
+            await _switch_on_or_wait_for_pro(_created("wf-9", activated=False), "user-1")
 
         mock_service.activate_workflow.assert_awaited_once_with("wf-9", "user-1")
 
@@ -1326,10 +1330,23 @@ class TestActivationForPayingUsers:
         is_active.return_value = True
         mock_service.activate_workflow = AsyncMock()
 
-        await _switch_on_or_wait_for_pro("wf-9", "user-1")
+        await _switch_on_or_wait_for_pro(_created("wf-9", activated=False), "user-1")
 
         is_active.assert_awaited_once_with("user-1")
         mock_service.activate_workflow.assert_awaited_once_with("wf-9", "user-1")
+
+    @pytest.mark.regression
+    @patch(f"{MODULE}.WorkflowService")
+    @patch(f"{MODULE}.is_paid", new_callable=AsyncMock, return_value=True)
+    async def test_a_pro_users_workflow_created_switched_on_is_not_activated_again(
+        self, _is_paid: AsyncMock, mock_service: MagicMock
+    ) -> None:
+        """Sentry GAIA-BACKEND-48X: the second activation re-armed the same occurrence and re-registered its triggers."""
+        mock_service.activate_workflow = AsyncMock()
+
+        await _switch_on_or_wait_for_pro(_created("wf-9", activated=True), "user-1")
+
+        mock_service.activate_workflow.assert_not_awaited()
 
     @patch(f"{MODULE}.WorkflowService")
     @patch(f"{MODULE}.is_paid", new_callable=AsyncMock)
@@ -1343,7 +1360,7 @@ class TestActivationForPayingUsers:
         mock_service.activate_workflow = AsyncMock()
         mock_service.deactivate_workflow = AsyncMock()
 
-        await _switch_on_or_wait_for_pro("wf-9", "user-1")
+        await _switch_on_or_wait_for_pro(_created("wf-9", activated=True), "user-1")
 
         mock_service.activate_workflow.assert_not_awaited()
         mock_service.deactivate_workflow.assert_awaited_once_with(
@@ -1361,7 +1378,7 @@ class TestActivationForPayingUsers:
         mock_service.activate_workflow = AsyncMock(side_effect=RuntimeError("composio down"))
 
         with pytest.raises(RuntimeError, match="composio down"):
-            await _switch_on_or_wait_for_pro("wf-9", "user-1")
+            await _switch_on_or_wait_for_pro(_created("wf-9", activated=False), "user-1")
 
     @patch(f"{MODULE}.WorkflowService")
     @patch(f"{MODULE}.is_paid", new_callable=AsyncMock, return_value=True)
@@ -1371,7 +1388,7 @@ class TestActivationForPayingUsers:
         mock_service.activate_workflow = AsyncMock(return_value=None)
 
         with pytest.raises(LookupError) as raised:
-            await _switch_on_or_wait_for_pro("wf-9", "user-1")
+            await _switch_on_or_wait_for_pro(_created("wf-9", activated=False), "user-1")
 
         assert str(raised.value) == "System workflow wf-9 vanished right after it was created"
 
@@ -1404,7 +1421,7 @@ class TestActivationForPayingUsers:
                 "user-1", "googlecalendar", "Google Calendar", notify=False
             )
 
-        activate.assert_awaited_once_with("wf-created", "user-1")
+        activate.assert_awaited_once_with(created, "user-1")
         install.assert_awaited_once_with(
             "calendar:meeting_prep", "wf-created", "user-1", created.prompt, created.steps
         )

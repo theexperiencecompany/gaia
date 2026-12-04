@@ -18,6 +18,21 @@ from typing import Literal
 # Tool identity
 # ---------------------------------------------------------------------------
 BROWSER_TOOL_CATEGORY = "browser"
+#: Browser-Use's file-writing actions: no task needs them, and each costs a step shown to the
+#: user. read_file stays: a long extract is saved to a file the agent reads back with it.
+BROWSER_EXCLUDED_ACTIONS = ("write_file", "replace_file", "save_as_pdf")
+
+#: Opens browser_task's answer when its run started in the background; the outcome review
+#: reads it to know the run's result will wake GAIA, so the two cannot drift apart.
+BROWSER_STARTED_LEAD = "Browser task started in the background"
+BROWSER_STARTED_ACK = (
+    BROWSER_STARTED_LEAD
+    + " (job {job_id}). It has NOT finished, so do not report an outcome. Finish any other "
+    "work this task needs, then call finish_task with outcome schedule, reporting only that "
+    "other work: the start itself is never told to the user. Nothing you can call reports on it, so "
+    "do not check on it: when it ends, its result starts a new run of yours as a "
+    "<browser_result> message for you to report."
+)
 
 
 class BrowserEngine(StrEnum):
@@ -111,12 +126,11 @@ class TakeoverKind(StrEnum):
     MISSING_VALUE = "missing_value"
 
 
-#: The sensitive category each takeover kind's handoff carries.
+#: The sensitive category each takeover kind's handoff carries; missing_value is looked up first.
 TAKEOVER_KIND_CATEGORY: dict[TakeoverKind, SensitiveCategory] = {
     TakeoverKind.PAYMENT: SensitiveCategory.PAYMENT,
     TakeoverKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
     TakeoverKind.IRREVERSIBLE: SensitiveCategory.IRREVERSIBLE,
-    TakeoverKind.MISSING_VALUE: SensitiveCategory.NONE,
 }
 
 
@@ -314,6 +328,16 @@ BROWSER_HUMAN_CHECKS = (
     "credentials the task gives is done by the run itself, never handed over. Before you hand "
     "off a login, fill every non-secret field yourself (username, email, the account "
     "identifier), so the user is left only the secret step.\n"
+    # GitHub answers a signed-out visitor to a private repo with a 404: six prod runs
+    # read it as the end and finished unsuccessfully instead of handing the login over.
+    "- A 404, 'page not found', 'access denied' or empty page where the task expects the "
+    "user's own account data (a private repo, an admin dashboard, an order, a workspace), "
+    "while the page shows you are signed out (a 'Sign in' or 'Log in' link or button): many "
+    "sites hide what needs a login behind exactly that page, so it is a login, not a dead end, "
+    "and the login rule above applies: with credentials for the site given as "
+    "<secret>name</secret> placeholders, sign in yourself; otherwise call "
+    f"`{BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER}` with category {TakeoverKind.SIGN_IN}. "
+    "Then retry the page; never finish unsuccessfully on it.\n"
     "- A CAPTCHA, reCAPTCHA, hCaptcha, an 'I'm not a robot' or image-grid challenge, or any "
     f"other bot check: call `{BrowserHandoffAction.SOLVE_CAPTCHA_WITH_HELP}` on the first one "
     "and do what its result says. Never try to solve one yourself or click challenge tiles.\n"
@@ -322,8 +346,14 @@ BROWSER_HUMAN_CHECKS = (
     "- A field you cannot leave empty that the task gives no value for: NEVER invent one (no "
     "made-up phone numbers, addresses, dates, amounts, countries or company details, and no "
     f"plausible-looking placeholder). Call `{BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER}` "
-    "with category missing_value and say which field is missing, unless the task itself says "
-    "the run is a test or that dummy values are fine."
+    "with category missing_value and the field's label, unless the task itself says the run "
+    "is a test or that dummy values are fine. The user's memory is searched first. The same "
+    "goes for a choice (a dropdown option, radio button or checkbox): pick one only when the "
+    "task or a stated fact gives it, never because it looks plausible.\n"
+    # Measured on a two-page application form: the agent took Next for the submit and stopped.
+    "- Moving between the pages or sections of one form (Next, Continue, Save and continue) "
+    "is not a confirmation: do it yourself. Only the final submit, send, pay or sign step is "
+    "the user's."
 )
 #: What the agent reads when a bot check blocks a site the user never named: skip it, no pause.
 BROWSER_CAPTCHA_SKIP_SOURCE = (
@@ -543,6 +573,25 @@ BROWSER_ENGINE_RESUMED_NOTE = (
 )
 #: What a handoff action answers: the wait runs once the step ends, outside its step budget.
 BROWSER_ANSWER_AFTER_STEP = "Asked. The answer arrives before your next step."
+#: What a done claiming success reads while required fields on the page are empty.
+BROWSER_DONE_REQUIRED_EMPTY = (
+    "Not done: these required fields on this page are still empty: {fields}."
+)
+#: The user's ask for the required fields their memory does not answer.
+#: The agent's answer when it asks again for a field the user was already asked for.
+BROWSER_MISSING_VALUE_ALREADY_ASKED = (
+    "The user was already asked for {field}; they are not asked twice. Leave it as they left "
+    "it and carry on toward the goal."
+)
+BROWSER_REQUIRED_FIELDS_ASK = "Fill in {fields} on this page. After that I'll finish the form."
+#: How many of the user's memories a missing field's lookup hands the agent.
+BROWSER_MISSING_VALUE_RECALL_LIMIT = 5
+#: The agent's answer when the user's memory holds a confident match for a missing field.
+BROWSER_MISSING_VALUE_RECALLED = (
+    "The user was not asked: their memory holds this about {field}:\n{memories}\n"
+    "If one of these gives the value, fill it in and carry on toward the goal. If none does, "
+    "ask again for the same field and the user is asked."
+)
 # Said once when a run moves to the fallback engine, so the steps that follow
 # on another browser do not read as the run starting over.
 BROWSER_ENGINE_FALLBACK_NOTE = (
@@ -574,6 +623,15 @@ BROWSER_ENGINE_UNRESPONSIVE_SUMMARY = "The browser stopped responding."
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
+#: The push title of a step a background run's browser waits for the user to finish.
+BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
+#: A chat app's ask to take a step over, one bubble each: the step, the live view, how to answer.
+BROWSER_LOGIN_SAVED_NOTE = (
+    "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
+    "next time. You can remove saved sites anytime in your Browser settings."
+)
+BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
+BROWSER_HANDOFF_REPLY_PROMPT = "Reply here when you're done, or tell me to stop."
 
 # ---------------------------------------------------------------------------
 # Background browser job
@@ -702,6 +760,11 @@ class BrowserRunFailure(StrEnum):
     RUN_CRASHED = "run_crashed"
     #: Its worker died before the run ended; the reaper ended it.
     WORKER_LOST = "worker_lost"
+
+
+#: How a run ends when it stopped at a step only the user can do (a sign-in, a bot check) and
+#: nobody did it: run again unattended, with nothing changed, it stops there again.
+BROWSER_FAILURES_WAITING_ON_USER = frozenset({BrowserRunFailure.HANDOFF_TIMEOUT})
 
 
 class HostRequestFailure(StrEnum):

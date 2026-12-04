@@ -1,40 +1,40 @@
 """Docstrings for integration management tools."""
 
-LIST_INTEGRATIONS = """
-INTEGRATIONS (LIST): This tool lists all available integrations with their connection status.
+FIND_INTEGRATIONS = """
+INTEGRATIONS (FIND): Look up the user's integrations and search for ones they could add,
+without connecting anything.
 
-Use this tool when the user asks:
-- "What integrations do you have?"
-- "What can you connect to?"
-- "What integrations are available?"
-- "Show me all integrations"
-- "What services can you work with?"
-- "What integrations are connected?"
-- "Show me my connected integrations"
+Use this when the user asks what is connected or available ("what integrations do I have?",
+"is Gmail connected?", "do you work with Notion?", "what can you connect to for project
+management?"), when you need an integration's exact name or id before connecting it, or when a
+task needs an app you have not confirmed is connected.
 
 PARAMETERS:
-- `connected_only` (bool): If True, only return connected integrations. If False (default), return all available integrations.
-
-BEHAVIOR:
-- Fetches all available integrations from the system
-- Checks connection status for each integration
-- Returns structured data with id, name, description, category, and connection status
-- Triggers frontend UI to display the integration list
-
-This tool triggers the UI to show the list of integrations, so the RETURN VALUE is primarily for data purposes.
-So no need to list out the integrations in text form.
+- `query` (str, optional): Free text such as "email", "project management" or "Splitwise".
+  Omit it to list every integration the user has. A query also searches the public marketplace
+  and Composio's app catalog for integrations the user has not added yet.
 
 RETURN VALUE:
-Returns a list of integration objects with the following structure:
-- id: Integration identifier (e.g., "gmail", "calendar", "notion")
-- name: Display name (e.g., "Gmail", "Google Calendar")
-- description: Brief description of the integration
-- category: Integration category (e.g., "productivity", "communication")
-- connected: Boolean indicating if the integration is connected
+- `integrations`: hits, the user's own first and connected ones before the rest. Each hit has
+  id, name, description, category, source, status, slug and icon_url.
+  - `source`: "platform" (built into GAIA), "custom" (the user's own), "public" (a marketplace
+    listing), or "composio" (an app Composio offers).
+  - `status`: "connected", "created" (added but never authorized), "expired" (needs
+    reconnecting), "not_connected", "not_added" (public and composio hits only), or
+    "needs_setup" (a composio app an instance admin must set up with its own credentials
+    before anyone can add it; tell the user that, never that the app does not exist).
+- `truncated`: true when more matches exist than were returned; narrow the query.
+- `query`: the query you passed.
 
-Examples:
-- User: "What integrations do you have?" → connected_only: False
-- User: "Show me my connected integrations" → connected_only: True
+NOTES:
+- "public" and "composio" hits are NOT yet added to the user's account. Connecting is the
+  executor's job (connect_integration); if you are the front-door agent, hand it over with
+  call_executor. Marketplace listings are also shown to the user as cards, so do not list
+  them again in your reply.
+- Only "connected" integrations can be used right now.
+- An empty list means GAIA does not have it; say so plainly and never invent an integration.
+
+Routing playbook: read skill gaia-integrations.
 """
 
 LIST_DEVICES = """
@@ -55,69 +55,66 @@ NOTES:
 - A server with tools_synced_at = null was never successfully reached, so its tools are not
   available yet; tell the user to make sure the device is online.
 - Tools of an online, synced device server are used like any other integration (activate it);
-  you do not connect to a device server through add_custom_mcp_server.
+  you do not connect to a device server through connect_integration.
+
+Routing playbook: read skill gaia-integrations.
 """
 
-ADD_CUSTOM_MCP_SERVER = """
-INTEGRATIONS (ADD CUSTOM MCP SERVER): Add a remote MCP server the user asks for by name
-(e.g. "add the Sentry MCP", "connect the Linear MCP server").
+CONNECT_INTEGRATION = """
+INTEGRATIONS (CONNECT): Connect apps to the user's account by name, add another account to one
+they have, reconnect an expired one, or add a custom MCP server.
 
-WORKFLOW (do this in order):
-1. If you only have a product name, FIRST use web_search_tool / fetch_webpages to find the
-   vendor's official MCP server endpoint URL from their docs. NEVER guess the URL.
-2. Call this tool with the resolved `server_url`. The user is shown the name + URL and must
-   approve before anything connects, so you do not need to ask separately; the approval card handles it.
-3. If the result says authorization or a token is needed, a connect button is shown to the user;
-   ask them to click it. Do NOT put any URL in your reply; the card handles it.
+Use this when the user asks to connect, add or set up an app ("connect Gmail", "add Splitwise",
+"hook up the Sentry MCP server"), or when a task needs an app that is not connected. When the
+user names an app, call this tool directly: it does the lookup itself, so calling
+find_integrations first is unnecessary.
 
 PARAMETERS:
-- `server_url` (str): The exact MCP endpoint URL you resolved (e.g. "https://mcp.sentry.dev/mcp").
-- `name` (str): A human-facing name for the server (e.g. "Sentry").
+- `integration_ids` (List[str]): The apps' own names or ids ("Gmail", "gmail", "Splitwise",
+  "DeepWiki"), never a description such as "DeepWiki MCP server". Several apps can be connected
+  in one call. With `server_url` it must hold exactly one entry: the server's display name.
+- `mode`: "connect" (default), "add_account" for another account on an app the user already
+  has (GAIA supports several accounts per app; if you are not sure they want another, tell
+  them which accounts are connected and ask), or "reconnect" when they ask to reconnect or
+  refresh access.
+- `account`: with "reconnect", the expired account to sign back in, by its listed name. It
+  keeps its name and stays primary if it was.
+- `server_url` (str, optional): The exact MCP endpoint URL of a custom server, e.g.
+  "https://mcp.sentry.dev/mcp". Pass it whenever the user gives you a server link, in the
+  same call. An explicit URL wins over every name lookup, so a Composio app that shares the
+  name can never take the add over. Never guess the URL. The user sees the name and URL on an
+  approval card and must approve before anything connects, so you do not need to ask separately.
+
+HOW EACH NAME IS RESOLVED (in order):
+1. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
+2. A built-in GAIA integration or one the user already added, connected or not.
+3. A custom MCP server the user already added.
+4. An app in Composio's catalog that GAIA can add on this deployment; it is added to the
+   account for the user to authorize. An app GAIA can't add returns "a server URL is needed"
+   on cloud, and the admin copy on a self-hosted instance.
+
+RETURN VALUE (plain text, one line per app):
+- already connected: nothing more to do. For another account, call again with
+  mode="add_account".
+- needs connection: a connect card is now shown to the user. Ask them to click it. Do NOT put
+  any URL in your reply on a UI client; the card handles it. On text-only clients (bots,
+  background runs) the result contains a link; relay it as written.
+- a server URL is needed: no app matched, or the app is only reachable through its MCP
+  server. Use web_search_tool / fetch_webpages to find the vendor's official MCP endpoint,
+  then call this tool again with the name and `server_url`. If you cannot find one, ask the
+  user for the link. NEVER guess the URL.
+- rejected: the app is unavailable, or the URL is unsafe or unreachable; the message says why.
+- custom server added: connected with its tool count and integration id, or saved but could
+  not connect.
 
 SECURITY (non-negotiable):
 - NEVER ask the user to paste an API key or token to you, and never accept one as an argument.
   Servers that need a token are handed to a secure UI form instead.
 
-WHEN NOT TO USE:
-- Do NOT use this for integrations already in the catalog (Gmail, Notion, GitHub, Slack, ...).
-  Use connect_integration with the integration's id for those.
+To remove an account, use disconnect_integration.
+
+Routing playbook: read skill gaia-integrations.
 """
-
-CONNECT_INTEGRATION = """
-INTEGRATIONS (CONNECT): Connect an integration, or another account to one the user already has.
-
-GAIA supports several accounts per integration (two Gmails, a work and a personal
-Notion). When the user wants another account, connect it with mode="add_account".
-If you're not sure that's what they want (they ask to connect Gmail and Gmail is
-already connected), tell them which accounts are already connected and ask whether
-they want to add another. check_integrations_status lists them.
-
-PARAMETERS:
-- `integration_ids` (List[str]): Exact integration IDs (e.g., "gmail", "notion");
-  call list_integrations first if unsure.
-- `mode`: "connect" (default), "add_account" for another account, or "reconnect"
-  when they ask to reconnect or refresh access.
-- `account`: with "reconnect", the expired account to sign back in, by its listed
-  name. It keeps its name and stays primary if it was.
-
-The user signs in through a card (or a single-use link on text-only platforms); this
-tool never connects anything by itself. To remove an account, use disconnect_integration.
-"""
-
-CHECK_INTEGRATIONS_STATUS = """
-INTEGRATIONS (CHECK STATUS): Check whether integrations are connected, and which accounts.
-
-Use it for "Is Gmail connected?", "Which Gmail accounts do I have?", or before adding
-another account, to see what is already there.
-
-PARAMETERS:
-- `integration_names` (List[str]): Integration IDs or names (e.g., "gmail", "Notion").
-
-RETURN VALUE: one line per integration: connected or not, and for an integration with
-accounts, each account's name with primary or expired marked. "Not found" for an
-unknown name. For the status of every integration at once, use list_integrations.
-"""
-
 
 ADD_DEVICE = """
 Start connecting the user's own computer (a "device") to GAIA.

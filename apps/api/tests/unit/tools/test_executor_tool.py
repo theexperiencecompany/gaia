@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import fakeredis.aioredis
+from langchain_core.messages import ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 import pytest
@@ -219,8 +220,8 @@ class _CancellingEffects(RecordingEffects):
 
 
 @pytest.fixture(autouse=True)
-def conversation_runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
-    """Install the conversation runtime over an in-memory log; a cancel's Stop is logged on it."""
+def _cancelling_conversation_runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
+    """Install a runtime whose effects cancel named work; the shared conversation_runtime cannot."""
     rt = Runtime(effects=_CancellingEffects())
     monkeypatch.setattr(runtime._Installed, "ports", rt.ports)
     _turn_steps.clear()
@@ -524,6 +525,37 @@ class TestCallExecutorDispatch:
             step = spawned_runs[0]["configurable"]["conversation_step"]
             assert step["answers"] == ["m-handed"]
             assert drain("run-1") == [Closure(how=Closing.HANDED, seqs=(1,))]
+        finally:
+            close_ledger("run-1")
+
+    @pytest.mark.regression
+    async def test_handing_a_message_not_open_answers_the_model_instead_of_raising(
+        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    ) -> None:
+        """Sentry GAIA-BACKEND-48D: the refusal left the tool as an exception, and every one became a Sentry error."""
+        open_ledger("run-1", {1: "m-handed"})
+        call = ToolCall(
+            name=call_executor.name,
+            id="call_1",
+            type="tool_call",
+            args={
+                "task": "x",
+                "for_messages": [9],
+                "acceptance_criteria": [],
+                "desired_outcome": DEFAULT_TEST_INTENT.desired_outcome,
+                "time_horizon": DEFAULT_TEST_INTENT.time_horizon,
+            },
+        )
+        try:
+            result = await call_executor.ainvoke(call, config=await turn_config(comms_run="run-1"))
+
+            assert isinstance(result, ToolMessage)
+            assert result.status == "error"
+            assert result.content == (
+                "name messages still open in this conversation (open now: #1); not open: #9"
+            )
+            assert spawned_runs == []
+            assert drain("run-1") == []
         finally:
             close_ledger("run-1")
 

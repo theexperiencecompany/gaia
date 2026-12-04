@@ -82,8 +82,10 @@ class WorkReport:
     tool_data: Sequence[ToolDataEntry] = ()
     note: str = ""
     nothing_for_user: bool = False
+    result_follows: bool = False
     image: ImageData | None = None
     awaits_decision: bool = False
+    blocked: bool = False
 
 
 async def record_work_finished(
@@ -109,9 +111,11 @@ async def record_work_finished(
         ),
         note=report.note,
         nothing_for_user=report.nothing_for_user,
+        result_follows=report.result_follows,
         image=report.image,
         continued_by_decision=continued_by_decision,
         awaits_decision=report.awaits_decision,
+        blocked=report.blocked,
     )
     await accept(runtime_ports(), conversation_id, user_id, entry)
 

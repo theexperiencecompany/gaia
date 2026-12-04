@@ -34,6 +34,16 @@ describe("describeTodoRunWake", () => {
     ).toBe("Woke up on acme_widget_moved");
   });
 
+  it("says which watch ended without ever firing", () => {
+    expect(
+      describeTodoRunWake({
+        ...wake,
+        kind: "watch_expired",
+        trigger_names: ["gmail_new_message"],
+      }),
+    ).toBe("Watch on new emails ended without firing");
+  });
+
   it("quotes what the user approved", () => {
     expect(
       describeTodoRunWake({

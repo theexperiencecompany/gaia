@@ -15,13 +15,15 @@ two is how a reply-watching todo silently never fires.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
-from app.constants.todos import TodoActivityEvent
+from app.constants.todos import FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, TodoDocument
 from app.models.trigger_gate_models import TriggerGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -34,12 +36,14 @@ from app.models.trigger_subscription_models import (
 from app.models.workflow_models import TriggerConfig, TriggerType
 from app.services.analytics_service import capture
 from app.services.todo_activity import record_todo_activity
+from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers import get_handler_by_name
+from app.services.triggers.subscription_lifetime import schedule_expiry
 from app.services.triggers.subscription_validation import (
     ValidationOutcome,
     validate_conditions,
 )
-from app.services.workflow.trigger_service import TriggerService
+from app.services.workflow.trigger_service import ResyncOutcome, TriggerService
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
@@ -48,8 +52,6 @@ from shared.py.analytics.catalog.todos import (
     TodosSubscriptionRegistered,
 )
 from shared.py.wide_events import log
-
-DEFAULT_COOLDOWN_SECONDS = 900
 
 
 class SubscriptionError(Exception):
@@ -86,6 +88,8 @@ async def register_subscription(
     trigger_data: Mapping[str, object] | None = None,
     account_id: str | None = None,
     gate: TriggerGate | None = None,
+    max_fires: int | None = None,
+    expires_at: datetime | None = None,
 ) -> tuple[TriggerSubscription, ValidationOutcome, bool]:
     """Validate, register with Composio, and store one subscription on todo_id.
 
@@ -148,15 +152,17 @@ async def register_subscription(
             ),
             trigger_data=dict(trigger_data or {}),
             gate=gate,
+            max_fires=max_fires,
+            expires_at=expires_at,
         )
     except ValidationError as e:
         refusal: ErrorDetails = e.errors()[0]
         raise _fail("invalid_subscription", f"Invalid subscription: {refusal['msg']}") from e
+    if (refused := _storing_refusal(todo, subscription)) is not None:
+        raise _fail(*refused)
 
     try:
-        trigger_ids = await TriggerService.register_triggers(
-            user_id, todo_id, trigger_name, config, raise_on_failure=True
-        )
+        trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
     except TriggerRegistrationError as e:
         raise _fail("registration_failed", f"Could not register '{trigger_name}': {e}") from e
 
@@ -193,9 +199,39 @@ async def register_subscription(
     return row, outcome, created
 
 
+def _storing_refusal(
+    todo: TodoDocument, subscription: TriggerSubscription
+) -> tuple[SubscriptionFailureReason, str] | None:
+    """Return why a built subscription may not go on todo: its lifetime is over, or it watches twice."""
+    if subscription.expired(datetime.now(UTC)):
+        return (
+            "expired_lifetime",
+            f"expires_at {subscription.expires_at:%Y-%m-%dT%H:%M:%SZ} has already passed. "
+            f"{FUTURE_TIME_FORMAT_HINT}",
+        )
+    if (owned := _ref_watched_twice(todo, subscription)) is not None:
+        return (
+            "invalid_subscription",
+            f"Todo {todo.id} owns {owned.source.value} {owned.id} "
+            "and GAIA already watches it for this todo, waking it on every message there; "
+            "nothing new was stored.",
+        )
+    return None
+
+
+def _ref_watched_twice(todo: TodoDocument, subscription: TriggerSubscription) -> ExternalRef | None:
+    """Return the outside object the todo owns when subscription would be a second watch on it."""
+    ref = todo.external_ref
+    watch = ref_watch(ref) if ref is not None else None
+    if watch is None or not watch.claims(subscription) or watch.is_this_watch(subscription):
+        return None
+    return ref
+
+
 def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
     """Whether two watches would fire on exactly the same events, with the same settings.
 
+    How a watch ends is not part of it: a retried "4h" deadline lands on another second.
     Mirrored in Mongo by the todo repository's _same_active_watch, which dedupes the append.
     """
     return (
@@ -253,6 +289,8 @@ async def store_subscription(
         return None
     if all(sub.id != subscription.id for sub in written.trigger_subscriptions):
         duplicate, *_ = [s for s in written.trigger_subscriptions if _same_watch(s, subscription)]
+        # A retry after a failed arm lands here, so it re-arms; the job id makes it a no-op otherwise.
+        await schedule_expiry(todo.id, duplicate)
         return duplicate, False
     capture(
         UserId(todo.user_id),
@@ -263,9 +301,16 @@ async def store_subscription(
             condition_count=len(subscription.conditions),
             repaired=repaired,
             cooldown_seconds=subscription.cooldown_seconds,
+            max_fires=subscription.max_fires,
+            lifetime_seconds=(
+                int((subscription.expires_at - subscription.created_at).total_seconds())
+                if subscription.expires_at is not None
+                else None
+            ),
         ),
     )
     await record_todo_activity(todo.id, todo.user_id, TodoActivityEvent.WATCH_ADDED, activity)
+    await schedule_expiry(todo.id, subscription)
     log.info(
         "todo_subscription.registered",
         todo_id=todo.id,
@@ -280,7 +325,7 @@ async def store_subscription(
 
 
 async def unregister_subscription(
-    todo_id: str, user_id: str, subscription_id: str
+    todo_id: str, user_id: str, subscription_id: str, *, reason: str | None = None
 ) -> TriggerSubscription | None:
     """Drop one subscription from a todo. Returns it, or None if it was not there.
 
@@ -311,8 +356,12 @@ async def unregister_subscription(
                 error_type=type(e).__name__,
             )
 
+    why = f" ({reason})" if reason else ""
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.WATCH_REMOVED, f"stopped watching {target.trigger_name}"
+        todo_id,
+        user_id,
+        TodoActivityEvent.WATCH_REMOVED,
+        f"stopped watching {target.trigger_name}{why}",
     )
     log.info(
         "todo_subscription.unregistered",
@@ -449,7 +498,7 @@ async def resync_subscriptions_for_trigger_names(
             if not due:
                 continue
             try:
-                trigger_ids = await _reregister(
+                await _reregister(
                     user_id, todo.id, [s for s in todo.trigger_subscriptions if s.id in due]
                 )
             except Exception as e:
@@ -461,9 +510,6 @@ async def resync_subscriptions_for_trigger_names(
                     error_type=type(e).__name__,
                 )
                 continue
-            await todo_repository.resume_trigger_subscriptions(
-                todo.id, user_id=user_id, trigger_ids=trigger_ids
-            )
             await record_todo_activity(
                 todo.id,
                 user_id,
@@ -476,24 +522,59 @@ async def resync_subscriptions_for_trigger_names(
     return resynced
 
 
-async def _reregister(
-    user_id: str, todo_id: str, subscriptions: list[TriggerSubscription]
-) -> dict[str, list[str]]:
-    """Re-register each subscription and map its id to the Composio ids it now fires on."""
+async def reregister_active_subscriptions(user_id: str, trigger_name: str) -> ResyncOutcome:
+    """Rebuild a user's active watches on trigger_name from their stored trigger_data.
+
+    For when the Composio config the handler sends has changed, so the instances
+    registered under the old config fire on the wrong terms. A failed todo is logged
+    and reported, and the rest still run.
+    """
+    outcome = ResyncOutcome()
+    for todo in await todo_repository.find_active_by_user_and_trigger(user_id, trigger_name):
+        active = [
+            s
+            for s in todo.trigger_subscriptions
+            if s.trigger_name == trigger_name and s.status is TriggerSubscriptionStatus.ACTIVE
+        ]
+        try:
+            moved = await _reregister(user_id, todo.id, active)
+        except Exception as e:
+            log.error(
+                "todo_subscription.reregister_failed",
+                todo_id=todo.id,
+                trigger_name=trigger_name,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
+            outcome.failed.append(todo.id)
+            continue
+        (outcome.moved if moved else outcome.unchanged).append(todo.id)
+    return outcome
+
+
+async def _reregister(user_id: str, todo_id: str, subscriptions: list[TriggerSubscription]) -> bool:
+    """Re-register each subscription, store the ids it now fires on as active, then release the stale ones.
+
+    The new ids are stored before any old instance is deleted, so a failed write never
+    leaves a watch pointing at triggers that no longer exist. Returns whether any id changed.
+    """
     trigger_ids: dict[str, list[str]] = {}
+    stale: dict[str, list[str]] = {}
     for subscription in subscriptions:
         new_ids = await TriggerService.register_triggers(
             user_id,
             todo_id,
             subscription.trigger_name,
             build_trigger_config(subscription.trigger_name, subscription.trigger_data),
-            raise_on_failure=True,
         )
-        stale = [i for i in subscription.composio_trigger_ids if i not in new_ids]
         # Account-level triggers return no ids — keep the empty list.
         trigger_ids[subscription.id] = new_ids or subscription.composio_trigger_ids
-        if stale:
-            await TriggerService.unregister_triggers(
-                user_id, subscription.trigger_name, stale, todo_id=todo_id
-            )
-    return trigger_ids
+        released = [i for i in subscription.composio_trigger_ids if i not in new_ids]
+        if released:
+            stale.setdefault(subscription.trigger_name, []).extend(released)
+    await todo_repository.resume_trigger_subscriptions(
+        todo_id, user_id=user_id, trigger_ids=trigger_ids
+    )
+    for trigger_name, ids in stale.items():
+        await TriggerService.unregister_triggers(user_id, trigger_name, ids, todo_id=todo_id)
+    return any(trigger_ids[s.id] != s.composio_trigger_ids for s in subscriptions)

@@ -1,6 +1,6 @@
 """A scout's learn run: a cheap read-only agent finds what needs the user, then its calls freeze.
 
-The run is bounded by steps and wall clock, books its spend to its reserved slice of the
+The run is bounded by steps and wall clock, books its real spend into the day's
 scout tally, and runs read-only: the HIL gate refuses any tool not classified read-only, and
 any call that needs the user's approval, since nobody watches the run to give it. Its
 report names the calls that answered, where their results hold items, and the criteria
@@ -9,7 +9,8 @@ the run's own record, then replayed once with no model so a freeze is known to w
 """
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -31,14 +32,16 @@ from app.constants.scouts import (
 )
 from app.models.agent_config import AgentConfigurable
 from app.models.playbook_models import PlaybookBody, ask_slots
-from app.models.scout_models import ScoutDocument, ScoutReport, ScoutStatus, Signal
+from app.models.scout_models import ScoutRecipeDocument, ScoutReport, ScoutWatch, Signal
 from app.services.briefing.scouts.extract import is_the_user, page_url
 from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
+from app.services.briefing.scouts.sample import sampled_tools
+from app.services.briefing.scouts.shared import is_shared
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, bound_tools
 from app.services.briefing.scouts.watch import FrozenWatch, read_only_space, watch
 from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.parser import validate_playbook
+from app.services.workflow.playbook.parser import typed_args, validate_playbook
 from app.services.workflow.playbook.tool_graph import run_tool_graph
 from app.utils.errors import AppError
 from app.utils.markdown_utils import model_from_reply
@@ -48,11 +51,12 @@ from shared.py.wide_events import log
 
 @dataclass(frozen=True, slots=True)
 class Learned:
-    """What a learn run found today, and the scout it froze (None when nothing would freeze)."""
+    """What a learn run found today, and the recipe it froze (None when nothing would freeze)."""
 
-    #: A frozen scout's replayed rows, the shape every later replay reads; else what the model reported.
+    #: A frozen recipe's replayed rows, the shape every later replay reads; else what the model reported.
     signals: list[Signal]
-    scout: ScoutDocument | None
+    #: Shared (no user_id) when its calls carry nothing of the learner's own data.
+    recipe: ScoutRecipeDocument | None
     freeze_problem: str | None = None
 
 
@@ -129,9 +133,19 @@ def _report_problem(freeze: _Freeze) -> str | None:
     unread = [s.step_id for s in freeze.report.sources if s.step_id not in step_ids]
     if unread:
         return f"sources read steps that were not frozen: {', '.join(unread)}"
-    if freeze.report.criteria is None:
-        return "the report froze calls but gave no criteria to judge their items by"
     return None
+
+
+def _typed(freeze: _Freeze) -> _Freeze:
+    """Read every call's and step's text args the way their tool reads them."""
+
+    def typed(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
+        tool = freeze.tools.get(tool_name)
+        return typed_args(args, tool) if tool is not None else dict(args)
+
+    steps = [s.model_copy(update={"args": typed(s.tool, s.args)}) for s in freeze.body.steps]
+    calls = [replace(c, args=typed(c.tool_name, c.args)) for c in freeze.calls]
+    return replace(freeze, body=freeze.body.model_copy(update={"steps": steps}), calls=calls)
 
 
 async def _frozen_replay(
@@ -168,7 +182,7 @@ def _not_frozen(integration: ScoutIntegration, signals: list[Signal], problem: s
     log.warning(
         "briefing.scout_not_frozen", integration_id=integration.integration_id, problem=problem
     )
-    return Learned(signals=signals, scout=None, freeze_problem=problem)
+    return Learned(signals=signals, recipe=None, freeze_problem=problem)
 
 
 async def learn_scout(
@@ -178,7 +192,7 @@ async def learn_scout(
     tools: ScoutTools,
     spend: ScoutSpend,
 ) -> Learned:
-    """Run the learn agent for one integration on its reserved spend; raise when it could not report."""
+    """Run the learn agent for one integration on the day's scout spend; raise when it could not report."""
     bound = await bound_tools(tools)
     now = datetime.now(UTC)
     prompt = SCOUT_LEARN_PROMPT.format(
@@ -187,7 +201,7 @@ async def learn_scout(
         timezone=user.timezone,
         criterion_chars=SCOUT_CRITERION_MAX_CHARS,
     )
-    text, calls = await _run_agent(user_id, integration, bound, prompt, spend)
+    text, calls = await _run_agent(user_id, integration, sampled_tools(bound), prompt, spend)
     report = _parse_report(text, integration)
     signals = [
         Signal(
@@ -200,28 +214,28 @@ async def learn_scout(
         for s in report.signals[:SCOUT_SIGNAL_CEILING]
     ]
     if report.nothing_to_watch:
-        scout = ScoutDocument(
-            user_id=user_id,
+        nothing = ScoutRecipeDocument(
             integration_id=integration.integration_id,
-            status=ScoutStatus.NOTHING_TO_WATCH,
             tool_fingerprint=tools.fingerprint,
             learned_at=now,
         )
-        return Learned(signals=[], scout=scout)
+        return Learned(signals=[], recipe=nothing)
     body = _body(report)
     if body is None:
         return _not_frozen(integration, signals, "the report froze no calls")
-    replayed = await _frozen_replay(user, user_id, integration, _Freeze(report, body, bound, calls))
+    if report.criteria is None:
+        problem = "the report froze calls but gave no criteria to judge their items by"
+        return _not_frozen(integration, signals, problem)
+    freeze = _typed(_Freeze(report, body, bound, calls))
+    replayed = await _frozen_replay(user, user_id, integration, freeze)
     if isinstance(replayed, str):
         return _not_frozen(integration, signals, replayed)
-    scout = ScoutDocument(
-        user_id=user_id,
+    shared = is_shared(freeze.body.steps, freeze.calls, user)
+    recipe = ScoutRecipeDocument(
         integration_id=integration.integration_id,
-        status=ScoutStatus.WATCHING,
         tool_fingerprint=tools.fingerprint,
-        playbook=body,
-        sources=report.sources,
-        criteria=report.criteria,
+        user_id=None if shared else user_id,
+        watch=ScoutWatch(playbook=freeze.body, sources=report.sources, criteria=report.criteria),
         learned_at=now,
     )
-    return Learned(signals=replayed, scout=scout)
+    return Learned(signals=replayed, recipe=recipe)

@@ -20,9 +20,10 @@ from app.constants.notifications import (
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.payments import PAID_PERSON_SYNC_TASK, SUBSCRIPTION_WORKFLOW_SYNC_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
-from app.constants.scouts import LEARN_SCOUT_TASK
+from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
+    EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
@@ -79,7 +80,7 @@ from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
-from app.workers.tasks.scout_tasks import learn_scout_task
+from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
 from app.workers.tasks.tracked_todo_tasks import (
     execute_tracked_todo,
@@ -88,6 +89,10 @@ from app.workers.tasks.tracked_todo_tasks import (
     safety_net_check_orphaned_todos,
 )
 from app.workers.tasks.trigger_dispatch_tasks import dispatch_todo_subscriptions
+from app.workers.tasks.trigger_expiry_tasks import (
+    expire_trigger_subscription,
+    safety_net_expire_trigger_subscriptions,
+)
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
 
@@ -136,11 +141,17 @@ _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKE
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
+_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
 _resume_tracked_todo = arq_task(resume_tracked_todo)
 _dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
+# keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
+_expire_trigger_subscription = func(
+    arq_task(expire_trigger_subscription), name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK, keep_result=0
+)
+_safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
 _safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
 _maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
 _rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
@@ -217,6 +228,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _finish_tracked_todo_run,
     _deliver_deferred_chat_message,
     _dispatch_todo_subscriptions,
+    _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
     _send_day_zero_hello,
@@ -232,6 +244,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sync_paid_person_properties,
     _provision_inbox_desk,
     _learn_scout,
+    _forget_scout,
     _resume_waiter,
     _record_delivery_failure,
     _refresh_delivery_incident,
@@ -301,6 +314,12 @@ WorkerSettings.cron_jobs = [
         second=0,
     ),
     cron(cast(WorkerCoroutine, _safety_net_check_orphaned_todos), minute={0, 30}, second=0),
+    # Recovery safety net: end subscriptions whose expiry job was lost or failed.
+    cron(
+        cast(WorkerCoroutine, _safety_net_expire_trigger_subscriptions),
+        minute={10, 40},
+        second=0,
+    ),
     cron(
         cast(WorkerCoroutine, _maintenance_sweep_tracked_todos),
         hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},

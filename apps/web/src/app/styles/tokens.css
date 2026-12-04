@@ -162,6 +162,7 @@ html {
   --gaia-soft-tint-light: 15%;
   --gaia-separator-raised: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
   --gaia-button-weight: 400;
+  --gaia-chip-weight: 400;
   --gaia-button-sm-height: 2rem;
   --gaia-button-sm-min-width: 4rem;
   --gaia-button-sm-padding: 0.75rem;
@@ -201,6 +202,11 @@ html {
   --gaia-input-sm-padding-x: 0.5rem;
   --gaia-input-sm-font-size: 0.875rem;
   --gaia-card-section-padding: 0.75rem;
+  /* v2's checkbox sizes: md 20px with a 12px check, lg 24px with a 14px check. */
+  --gaia-checkbox-md-size: 1.25rem;
+  --gaia-checkbox-md-indicator: 0.75rem;
+  --gaia-checkbox-lg-size: 1.5rem;
+  --gaia-checkbox-lg-indicator: 0.875rem;
   --gaia-popover-padding-y: 0.25rem;
   --gaia-popover-padding-x: 0.625rem;
   --gaia-menu-min-width: 12.5rem;

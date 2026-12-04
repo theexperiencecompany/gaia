@@ -42,6 +42,7 @@ from app.constants.onboarding import (
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy
 from app.db.repositories.cached_base import CachedMongoRepository, cached_query
+from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.onboarding_models import (
     PersistedTriageSummary,
     SocialProfile,
@@ -62,9 +63,11 @@ from app.models.user_models import (
     UserUpdate,
 )
 from app.utils.email_utils import canonical_email
+from app.utils.errors import AppError
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 
 _SOCIAL_PROFILES_FIELD = "onboarding.social_profiles"
+_STANDING_PERMISSIONS_FIELD = "hil_preferences.standing_permissions"
 # $unset reads only the field names; the value is ignored.
 _UNSET = ""
 
@@ -415,6 +418,54 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
             {"$set": set_fields},
             return_document=False,
         )
+
+    async def add_standing_permission(
+        self, user_id: str, permission: StandingPermission
+    ) -> StandingPermission:
+        """Append one standing permission, or give the one with the same reach these newest words; return it.
+
+        Two identical grants in one turn run at once: the check and the append are one write.
+        """
+        appended = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$push": {_STANDING_PERMISSIONS_FIELD: permission.model_dump(mode="json")}},
+            extra_filter={
+                _STANDING_PERMISSIONS_FIELD: {"$not": {"$elemMatch": permission.reach()}}
+            },
+            return_document=False,
+        )
+        if appended is not None:
+            return permission
+        # The judge matches calls on the grant's words, so the user's newest wording is the one kept.
+        user = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$set": {f"{_STANDING_PERMISSIONS_FIELD}.$[same].grant": permission.grant}},
+            array_filters=[{f"same.{key}": value for key, value in permission.reach().items()}],
+        )
+        if user is None:
+            raise LookupError(f"no user {user_id} to hold a standing permission")
+        held = HILPreferences(**(user.hil_preferences or {}))
+        same = next((p for p in held.standing_permissions if p.reach() == permission.reach()), None)
+        if same is None:
+            raise AppError(
+                message="That permission was removed while it was being saved",
+                fix="Ask the user to confirm it again if they still want it",
+                status_code=409,
+            )
+        return same
+
+    async def remove_standing_permission(
+        self, user_id: str, permission_id: str
+    ) -> StandingPermission | None:
+        """Remove the standing permission with this id; return it, or None when the user has none."""
+        before = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$pull": {_STANDING_PERMISSIONS_FIELD: {"id": permission_id}}},
+            extra_filter={f"{_STANDING_PERMISSIONS_FIELD}.id": permission_id},
+            return_document=False,
+        )
+        held = HILPreferences(**((before.hil_preferences if before else None) or {}))
+        return next((p for p in held.standing_permissions if p.id == permission_id), None)
 
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override.

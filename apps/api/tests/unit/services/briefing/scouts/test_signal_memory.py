@@ -11,13 +11,17 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.scout_models import (
     PeopleRole,
     RememberedSignal,
+    ScoutOutcome,
+    ScoutResult,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
 )
+from app.models.user_models import UserDocument
 from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import item_line
+from app.services.briefing.scouts import service as scout_service
 from app.services.briefing.scouts.facts import memory_note
 from app.services.briefing.scouts.memory import remember
 
@@ -89,7 +93,7 @@ class TestRemember:
 
 def _line(remembered: RememberedSignal, clock: UserClock = CLOCK) -> str:
     """Say one signal as both the composition and the voice read it."""
-    [candidate] = app_signal_candidates([remembered], clock)
+    [candidate] = app_signal_candidates([remembered], clock, clock.day_start())
     return item_line(1, candidate, clock)
 
 
@@ -105,8 +109,22 @@ class TestASignalsLine:
         )
 
         assert _line(remembered) == (
-            "1. [Linear] waiting on you, important: Issue 9 | issue | state: Todo"
+            "1. [Linear] found by its scout, important: Issue 9 | issue | Linear shows it as Todo"
             " | first seen yesterday, never mentioned, moved from Backlog to Todo | " + _READ_ONLY
+        )
+
+    @pytest.mark.regression
+    def test_a_date_says_what_it_means_beside_due(self) -> None:
+        """Regression: "due Tue Nov 24" on a lead was its next follow-up, and read as a reply's age."""
+        signal = _signal("6").model_copy(
+            update={
+                "due_at": datetime(2026, 10, 24, 17, 0, tzinfo=UTC),
+                "due_label": "next follow-up scheduled",
+            }
+        )
+
+        assert "| due Sat Oct 24 (next follow-up scheduled) |" in _line(
+            RememberedSignal(signal=signal)
         )
 
     def test_every_detail_a_signal_carries_is_on_its_line(self) -> None:
@@ -123,7 +141,8 @@ class TestASignalsLine:
         )
 
         assert _line(remembered) == (
-            "1. [Linear] waiting on you: Issue 5 | issue | state: Todo | why: blocks the release"
+            "1. [Linear] found by its scout: Issue 5 | issue | Linear shows it as Todo"
+            " | why: blocks the release"
             " | first seen today, never mentioned | due Sat Oct 24"
             " | names Priya, Sam (the app does not say their part in it) | linkable | " + _READ_ONLY
         )
@@ -233,3 +252,38 @@ class TestWhatIsNew:
         assert memory_note(remembered, CLOCK) == (
             "first seen yesterday, never mentioned, created 2026-10-14 (8 days ago)"
         )
+
+
+@pytest.mark.regression
+@pytest.mark.usefixtures("fake_redis")
+async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a first learn's 33h-old Slack alert led the brief as news."""
+    results = [
+        ScoutResult(
+            integration_id="slack",
+            app="Slack",
+            outcome=ScoutOutcome.LEARNED,
+            signals=[_signal("old", app="Slack")],
+        ),
+        ScoutResult(
+            integration_id="linear",
+            app="Linear",
+            outcome=ScoutOutcome.REPLAYED,
+            signals=[_signal("ENG-1")],
+        ),
+    ]
+    monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
+    monkeypatch.setattr(
+        scout_service,
+        "remember",
+        AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+    )
+
+    signals = await scout_service.scout_signals(UserDocument(id=USER_ID), NOW)
+
+    assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
+        ("old", True),
+        ("ENG-1", False),
+    ]

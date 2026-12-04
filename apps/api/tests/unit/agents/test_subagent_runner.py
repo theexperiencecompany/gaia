@@ -11,6 +11,7 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+from langgraph.errors import GraphRecursionError
 from prometheus_client import REGISTRY
 import pytest
 
@@ -27,6 +28,7 @@ from app.agents.core.subagents.subagent_runner import (
     ThreadSeed,
     _consume_stream_event,
     _finalize_run,
+    _process_messages_payload,
     _process_updates_payload,
     _StreamRun,
     build_initial_messages,
@@ -35,10 +37,20 @@ from app.agents.core.subagents.subagent_runner import (
 )
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
-from app.constants.agents import NO_ANSWER_NOTICE, AgentTag, wrap_agent_payload
+from app.constants.agents import (
+    NO_ANSWER_NOTICE,
+    RUN_STALLED_NOTICE,
+    AgentTag,
+    wrap_agent_payload,
+)
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
-from app.constants.llm import BUDGET_STOP_METADATA_KEY, DEV_MODEL_OPTIONS, EXECUTOR_RECURSION_LIMIT
+from app.constants.llm import (
+    BUDGET_STOP_METADATA_KEY,
+    DEV_MODEL_OPTIONS,
+    EXECUTOR_SEGMENT_STEPS,
+    LOOP_GUARD_PROGRESS_KWARG,
+)
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
 from app.models.agent_config import AgentConfigurable
@@ -484,7 +496,7 @@ class TestExecuteSubagentStream:
         )
 
         async def _fake_astream(*args, **kwargs):
-            yield ("updates", {"filter_messages_node": {"messages": [stale]}})
+            yield ("updates", {"manage_system_prompts_node": {"messages": [stale]}})
 
         mock_graph = _graph_with_an_empty_thread()
         mock_graph.astream = _fake_astream
@@ -530,7 +542,7 @@ class TestExecuteSubagentStream:
 
         async def _fake_astream(*args, **kwargs):
             # Simulate pre-model hook nodes replaying historical messages
-            yield ("updates", {"filter_messages_node": {"messages": []}})
+            yield ("updates", {"adapt_media_node": {"messages": []}})
             yield ("updates", {"manage_system_prompts_node": {"messages": []}})
             # Only the "agent" node should produce tool_data
             yield ("updates", {"agent": {"messages": []}})
@@ -656,20 +668,12 @@ class TestExecuteSubagentStream:
                 "app.agents.core.subagents.subagent_runner.SubagentCancel",
                 return_value=fake_cancel,
             ),
-            patch(
-                "app.agents.core.subagents.subagent_runner.close_open_tool_calls",
-                new_callable=AsyncMock,
-            ) as close_calls,
         ):
             result = await execute_subagent_stream(ctx)
 
         assert "<subagent_cancelled>" in result.text
         assert "should not reach" not in result.text
         fake_cancel.clear.assert_awaited_once()
-        assert close_calls.await_args_list == [
-            call(mock_graph, ctx.config),
-            call(mock_graph, ctx.config),
-        ]
 
     @pytest.mark.regression
     async def test_a_run_whose_stream_the_user_stopped_reports_it_stopped(self):
@@ -694,7 +698,9 @@ class TestExecuteSubagentStream:
             result = await execute_subagent_stream(ctx)
 
         assert result.stopped is True
-        record.assert_awaited_once_with(mock_graph, ctx.config)
+        record.assert_awaited_once_with(
+            mock_graph, {**ctx.config, "configurable": {**ctx.configurable, "segmented": True}}
+        )
 
     async def test_a_run_that_finishes_is_not_stopped(self):
         async def _fake_astream(*args, **kwargs):
@@ -709,16 +715,11 @@ class TestExecuteSubagentStream:
                 new_callable=AsyncMock,
                 return_value=False,
             ),
-            patch(
-                "app.agents.core.subagents.subagent_runner.close_open_tool_calls",
-                new_callable=AsyncMock,
-            ) as close_calls,
         ):
             ctx = _make_ctx(subagent_graph=mock_graph, stream_id="s-1")
             result = await execute_subagent_stream(ctx)
 
         assert result.stopped is False
-        close_calls.assert_awaited_once_with(mock_graph, ctx.config)
 
     @pytest.mark.asyncio
     async def test_non_tuple_events_skipped(self):
@@ -804,7 +805,7 @@ class TestProcessUpdatesPayload:
         writer = MagicMock()
         run = _make_run(stream_writer=writer)
         payload = {
-            "filter_messages_node": {"messages": []},
+            "manage_system_prompts_node": {"messages": []},
             "agent": {"messages": [ai]},
         }
 
@@ -1188,7 +1189,7 @@ class TestPrepareExecutorExecution:
                 base_configurable=configurable,
                 subagent_id="executor_agent",
                 vfs_session_id="t1",
-                recursion_limit=EXECUTOR_RECURSION_LIMIT,
+                recursion_limit=EXECUTOR_SEGMENT_STEPS,
             ),
         }
 
@@ -1812,8 +1813,8 @@ class TestSubagentRunLatency:
         assert _subagent_count("test", "error") == before + 1
 
     @pytest.mark.asyncio
-    async def test_stream_is_driven_with_seed_state_config_and_exit_durability(self):
-        """Pins the seed state, the three stream modes, the run config and durability="exit"."""
+    async def test_stream_is_driven_with_seed_state_segmented_config_and_async_durability(self):
+        """Pins the seed state, the three stream modes, the segmented run config and per-step checkpoints."""
         captured: dict[str, Any] = {}
 
         async def _fake_astream(*args, **kwargs):
@@ -1830,8 +1831,11 @@ class TestSubagentRunLatency:
 
         assert captured["args"] == (ctx.initial_state,)
         assert captured["kwargs"]["stream_mode"] == ["messages", "custom", "updates"]
-        assert captured["kwargs"]["config"] is ctx.config
-        assert captured["kwargs"]["durability"] == "exit"
+        assert captured["kwargs"]["config"] == {
+            **ctx.config,
+            "configurable": {**ctx.configurable, "segmented": True},
+        }
+        assert captured["kwargs"]["durability"] == "async"
 
     @pytest.mark.asyncio
     async def test_custom_mcp_label_collapses_to_one_series(self):
@@ -2166,3 +2170,139 @@ async def test_an_executor_runs_custom_mcp_tool_card_names_the_integration_it_ca
     assert card["tool_category"] == "int_weather"
     assert card["integration_name"] == "Bundle Weather"
     assert card["icon_url"] == "https://weather.example/icon.png"
+
+
+# ---------------------------------------------------------------------------
+# Segments: a run continues past its step limit while it makes progress
+# ---------------------------------------------------------------------------
+
+_StreamEvent = tuple[str, object]
+
+
+def _tool_result(*, progress: bool, thread: str = "t1") -> _StreamEvent:
+    kwargs = {LOOP_GUARD_PROGRESS_KWARG: True} if progress else {}
+    message = ToolMessage(content="r", tool_call_id="c", name="look", additional_kwargs=kwargs)
+    return ("messages", (message, {"agent_thread_id": thread}))
+
+
+def _reply(text: str) -> _StreamEvent:
+    return ("messages", (AIMessageChunk(content=text, id=f"m-{text}"), {}))
+
+
+class _SegmentedGraph:
+    """Plays one scripted segment per astream call; a segment marked limited ends in the step limit."""
+
+    def __init__(self, *segments: tuple[list[_StreamEvent], bool]) -> None:
+        self.segments = list(segments)
+        self.calls: list[tuple[object, dict[str, Any], str]] = []
+        self.aget_state = AsyncMock(return_value=MagicMock(values={}))
+
+    async def astream(self, graph_input: object, **kwargs: Any):
+        self.calls.append((graph_input, kwargs["config"], kwargs["durability"]))
+        events, limited = self.segments[len(self.calls) - 1]
+        for event in events:
+            yield event
+        if limited:
+            raise GraphRecursionError("segment used its steps")
+
+
+async def _run_segments(graph: _SegmentedGraph, **ctx_overrides: Any) -> SubagentOutcome:
+    with patch("app.agents.core.subagents.subagent_runner.log"):
+        return await execute_subagent_stream(
+            _make_ctx(subagent_graph=graph, **ctx_overrides), subagent_id="sub-1"
+        )
+
+
+_RUN_CONFIGURABLE = {"thread_id": "t1", "segmented": True, "subagent_id": "sub-1"}
+
+
+@pytest.mark.unit
+class TestSegments:
+    async def test_a_progressing_run_resumes_its_thread_past_each_step_limit(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=True)], True),
+            ([_reply("done")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert [graph_input for graph_input, _, _ in graph.calls] == [
+            {"messages": [], "todos": []},
+            None,
+            None,
+            None,
+        ]
+        assert [config["configurable"] for _, config, _ in graph.calls] == [_RUN_CONFIGURABLE] * 4
+        assert {durability for _, _, durability in graph.calls} == {"async"}
+        assert (outcome.text, outcome.stalled) == ("done", False)
+
+    async def test_two_segments_without_progress_wind_down_to_one_report(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("report")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        configs = [config["configurable"] for _, config, _ in graph.calls]
+        assert configs == [_RUN_CONFIGURABLE] * 3 + [{**_RUN_CONFIGURABLE, "winding_down": True}]
+        assert graph.calls[-1][0] is None
+        assert outcome.stalled is True
+        assert outcome.text == wrap_agent_payload(
+            AgentTag.RUN_STALLED,
+            RUN_STALLED_NOTICE.format(name="The test_agent run", segments=2, report="report"),
+        )
+
+    async def test_progress_between_stuck_segments_restarts_the_count(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("done")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert len(graph.calls) == 4
+        assert "winding_down" not in graph.calls[-1][1]["configurable"]
+        assert (outcome.text, outcome.stalled) == ("done", False)
+
+    async def test_a_spawned_run_s_progress_is_not_its_parent_s(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=True, thread="spawn-thread")], True),
+            ([_tool_result(progress=True, thread="spawn-thread")], True),
+            ([_reply("report")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert outcome.stalled is True
+
+    async def test_a_report_call_that_keeps_going_fails_loudly(self) -> None:
+        graph = _SegmentedGraph(([], True), ([], True), ([], True))
+
+        with pytest.raises(RuntimeError) as raised:
+            await _run_segments(graph)
+
+        assert str(raised.value) == "test_agent kept going after its tool-less report call"
+
+
+@pytest.mark.unit
+def test_each_stamped_result_of_the_run_itself_counts_once() -> None:
+    run = _make_run()
+    stamped = ToolMessage(
+        content="r",
+        tool_call_id="c",
+        name="look",
+        additional_kwargs={LOOP_GUARD_PROGRESS_KWARG: True},
+    )
+    plain = ToolMessage(content="r", tool_call_id="d", name="look")
+
+    for message in (stamped, plain, stamped):
+        _process_messages_payload(run, (message, {}))
+
+    assert run.progress == 2

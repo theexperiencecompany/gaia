@@ -46,7 +46,7 @@ Both graphs are built in `app/agents/core/graph_builder/build_graph.py` and regi
 A conversation is an append-only log run by one step (`app/services/conversation/`, design in the plan `conversation-runtime.md`):
 
 1. `POST /api/v1/conversations/{id}/messages` appends the user's message and returns 202 with its `seq`; the step answers it in the background.
-2. `GET /api/v1/conversations/{id}/events?wire=<1|2>&after=<seq>` streams the conversation's screen as SSE: the items the server projects from the log, then their patches, the deltas of the reply being written, and the state. `wire` names the frame shapes the client reads (`EventsWire`): 1 sends whole items carrying their cards twice (`tool_data` and `timeline`) and is what a client built before wire 2 gets; 2 sends cards once, as `timeline`, a change to an item the connection already sent as a `screen_patch` naming the copy it was written against (`base`), and a reply's cards as a `timeline` delta (`patched_wire.py`). `after` is the log head the client's copy reached on this stream (an item frame's `head`; of the frames one entry produces only the last names that entry, so a client cut off between them resumes from before it): the opening `screen` frame then holds only what is new or changed since, running work's cards included, plus the newest user message (a chat platform shows typing on it), when the Redis stream still vouches for that head (`event_stream._held_at`); otherwise it holds the whole newest page.
+2. `GET /api/v1/conversations/{id}/events?wire=<1|2>&after=<seq>` streams the conversation's screen as SSE: the items the server projects from the log, then their patches, the deltas of the reply being written, and the state. `wire` names the frame shapes the client reads (`EventsWire`): 1 sends whole items carrying their cards twice (`tool_data` and `timeline`) and is what a client built before wire 2 gets; 2 sends cards once, as `timeline`, a change to an item the connection already sent as a `screen_patch` naming the copy it was written against (`base`), and a reply's cards as a `timeline` delta (`patched_wire.py`). `after` is the log head the client's copy reached on this stream (an item frame's `head`; of the frames one entry produces only the last names that entry, so a client cut off between them resumes from before it): the opening `screen` frame then holds only what is new or changed since, the items of entries amended since at or below it (a reaction, a settled reply), running work's cards included, plus the newest user message (a chat platform shows typing on it), when the Redis stream still vouches for that head (`event_stream._amended_since`); otherwise it holds the whole newest page. Either way the open reads only the log window it sends from (`ConversationLog.read_screen`): from the client's head, or the newest page, back to the newest user message, the openers of what it completes, running work and the reply being written, plus the entries its items read beside them.
 3. `POST /api/v1/conversations/{id}/stop` logs a Stop; the step cancels the reply and the work it covers.
 
 ### Lazy Provider System
@@ -63,9 +63,10 @@ Providers are registered (not initialized) during `unified_startup()` in `app/co
 
 Pre-model hooks in `app/agents/core/nodes/`:
 
-- `filter_messages_node` — strips unanswered tool calls from AI messages (does NOT trim by length; context-window trimming is the summarization middleware's job)
 - `manage_system_prompts_node` — keeps only the latest of each system-message slot (static prompt / dynamic-context / todo-context / time) and drops stale copies, to hold the prompt-cache prefix stable; it does not inject prompts (that's `construct_langchain_messages`)
 - `follow_up_actions_node` — end-of-graph hook on `comms_agent` only
+
+Tool-use validity is not a hook: `ainvoke_llm`/`invoke_llm` pass every message list through `app/agents/llm/transcript.py`, after every hook and middleware, so each tool call reaches every provider followed by exactly its results. Never write synthetic tool results into a thread to satisfy a provider.
 
 ### Tools
 

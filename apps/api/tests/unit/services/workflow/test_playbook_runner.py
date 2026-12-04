@@ -1107,6 +1107,9 @@ class TestReplayGraphContract:
         assert stack_calls == [
             {
                 "agent_name": "playbook_replay",
+                "chat_llm": ScriptedModel(
+                    script=[ScriptedCall(name="list_events", args={"calendar_id": "primary"})]
+                ),
                 "accounting": AccountingOptions(enabled=False, recursion_limit=8),
                 "context": ContextOptions(summarize=False),
             }

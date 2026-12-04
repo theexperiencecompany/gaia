@@ -1461,12 +1461,12 @@ class TestRunResultRoutesByDelivery:
         link = ShortLink(slug="run123", user_id=USER_ID, target=target)
         attach, live, notify = (
             AsyncMock(return_value=link),
-            AsyncMock(return_value=link),
+            AsyncMock(return_value=[link]),
             AsyncMock(),
         )
         with (
             patch("app.workers.tasks.workflow_tasks.attach_link", attach),
-            patch.object(short_link_repository, "get_live_for_target", live),
+            patch.object(short_link_repository, "live_for_owner", live),
             patch("app.workers.tasks.workflow_tasks.notify_workflow_result", notify),
         ):
             await _notify_run_finished(

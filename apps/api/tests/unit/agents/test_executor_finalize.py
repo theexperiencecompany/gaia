@@ -21,7 +21,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
-from langgraph.errors import GraphRecursionError
 from prometheus_client import REGISTRY
 import pytest
 
@@ -59,7 +58,6 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
     INBOX_ENTRY_ID,
     INTERRUPTION_NOTICE,
 )
@@ -75,6 +73,7 @@ from app.services.conversation.work_log import Continuing, WorkReport
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log, log_context
 from tests.helpers import WideEventRecorder
+from tests.unit.services.conversation.runtime_doubles import Runtime
 
 # The task text the finalize step now receives; forwarded to comms on a cancel.
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -127,8 +126,11 @@ class _Boundaries:
         )
 
 
+pytestmark = pytest.mark.usefixtures("stored_conversation_source")
+
+
 @pytest.fixture(autouse=True)
-def _carried_work_is_logged() -> Iterator[None]:
+def _carried_work_is_logged(conversation_runtime: Runtime) -> Iterator[None]:
     """Accept every carry run's WorkStarted on the conversation log."""
     with patch.object(er, "record_work_carried", AsyncMock(return_value=True)):
         yield
@@ -214,6 +216,75 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         assert review == OutcomeReview(OutcomeState.DONE, None)
         assert "warnings" not in event
         assert await spend_confirmation("conv-1") is False
+
+    async def test_a_decision_waiting_unread_starts_its_carry_run_before_the_finish_is_logged(
+        self, boundaries: _Boundaries
+    ) -> None:
+        """A tap that lands while the run winds down: the carry run is logged first, so it alone reports."""
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
+        order: list[str] = []
+        boundaries.logged.side_effect = lambda *_, **__: order.append("finished")
+        carry = AsyncMock(side_effect=lambda *_: order.append("carried"))
+        with patch.object(er, "_carry_pending_into_new_run", carry):
+            await self._finalize(boundaries, _delegation(outcome="ask"))
+
+        assert boundaries.logged.await_args.args[1].decision_waits is True
+        assert order == ["carried", "finished", "carried"]
+        run, ctx = carry.await_args_list[0].args
+        assert (run.task_id, ctx is not None) == ("task-1", True)
+        assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
+
+    @pytest.mark.parametrize(
+        "pending",
+        [
+            InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-old"),
+            InboxEntry(id="t1", text="also check spam"),
+        ],
+    )
+    async def test_work_not_continuing_this_run_leaves_its_finish_to_be_reported(
+        self, boundaries: _Boundaries, pending: InboxEntry
+    ) -> None:
+        boundaries.pending = [pending]
+
+        await self._finalize(boundaries, _delegation(outcome="ask"))
+
+        assert boundaries.logged.await_args.args[1].decision_waits is False
+
+    async def test_a_run_whose_thread_cannot_be_read_does_not_wait_on_a_decision(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
+        create_session("s1", RunKind.QUEUED)
+        unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
+        with patch.object(er, "thread_messages", unreadable):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "result", "final", _executor_ctx()
+            )
+
+        assert boundaries.logged.await_args.args[1].decision_waits is False
+
+    async def test_an_unreadable_inbox_still_delivers_the_result(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.read_inbox.side_effect = ConnectionError("redis down")
+        create_session("s1", RunKind.QUEUED)
+        with patch.object(
+            er, "thread_messages", AsyncMock(return_value=_delegation(outcome="done"))
+        ):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "result", "final", _executor_ctx()
+            )
+
+        logged = boundaries.logged.await_args.args[1]
+        assert (logged.result_text, logged.decision_waits) == ("result", False)
+
+    async def test_a_failed_run_does_not_wait_on_a_decision(self, boundaries: _Boundaries) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
+        create_session("s1", RunKind.QUEUED)
+
+        await er._finalize_executor_run(_run(RunKind.QUEUED), "boom", "error", _executor_ctx())
+
+        assert boundaries.logged.await_args.args[1].decision_waits is False
 
     async def test_a_review_that_cannot_read_the_thread_still_delivers_the_result(
         self, boundaries: _Boundaries
@@ -946,27 +1017,13 @@ class TestARunHandsFinalizeWhatItProduced:
         )
         assert (warning["conversation_id"], warning["task_id"]) == ("conv-1", "task-1")
 
-    @pytest.mark.parametrize(
-        ("execute", "delivered"),
-        [
-            (
-                AsyncMock(side_effect=RuntimeError("graph exploded")),
-                (EXECUTOR_CRASH_MESSAGE, "error"),
-            ),
-            (
-                AsyncMock(side_effect=GraphRecursionError("too deep")),
-                (EXECUTOR_STEP_LIMIT_MESSAGE, "error"),
-            ),
-        ],
-        ids=["crash", "recursion-limit"],
-    )
     async def test_a_run_that_failed_after_setup_carries_the_work_handed_to_it(
-        self, fake_redis: Any, execute: AsyncMock, delivered: tuple[str, str]
+        self, fake_redis: Any
     ) -> None:
-        with self._lifecycle(execute=execute) as h:
+        with self._lifecycle(execute=AsyncMock(side_effect=RuntimeError("graph exploded"))) as h:
             await self._drive(inbox_ids=("e1",))
 
-        assert self._delivered(h.deliver) == delivered
+        assert self._delivered(h.deliver) == (EXECUTOR_CRASH_MESSAGE, "error")
         h.spawn.assert_called_once()
         assert h.spawn.call_args.args[0].task == EXECUTOR_CARRY_TASK
 
@@ -1271,3 +1328,25 @@ class TestStartingACarryRun:
         task_id = prepare.await_args.args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, Continuing("t-asked"))
         spawn.assert_called_once_with(prepared, "conv-1")
+
+
+@pytest.mark.parametrize(
+    ("declared", "blocked"),
+    [(OutcomeState.BLOCKED, True), (OutcomeState.ASK, False), (OutcomeState.SCHEDULE, False)],
+)
+async def test_only_a_run_that_declared_itself_blocked_is_logged_blocked(
+    declared: OutcomeState, blocked: bool
+) -> None:
+    """A recurring todo stops repeating on this word, so no other outcome may carry it."""
+    finished = er.TerminalOutcome(
+        result_text="report",
+        result_type="final",
+        was_cancelled=False,
+        review=OutcomeReview(declared, None),
+    )
+    with (
+        patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+        patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+    ):
+        await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
+    assert record.await_args.args[4].blocked is blocked

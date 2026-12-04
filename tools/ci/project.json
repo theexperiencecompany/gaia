@@ -450,6 +450,7 @@
       "cache": false,
       "inputs": [
         "{workspaceRoot}/pyproject.toml",
+        "{workspaceRoot}/tools/lints/docstring_coverage.py",
         "ciHarness",
         "{workspaceRoot}/apps/api/**/*.py",
         "{workspaceRoot}/apps/voice-agent/**/*.py",
@@ -469,7 +470,7 @@
     "interrogate": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/changes.sh scoped --task ci:interrogate --py-source --full \"apps/api apps/voice-agent libs/shared/py\" -- uv run --frozen --no-build --isolated --only-group lint interrogate -c pyproject.toml"
+        "command": "bash scripts/ci/changes.sh scoped --task ci:interrogate --py-source --full \"apps/api apps/voice-agent libs/shared/py\" -- uv run --frozen --no-build --isolated --only-group lint python tools/lints/docstring_coverage.py -c pyproject.toml"
       },
       "cache": false,
       "inputs": [
@@ -1082,6 +1083,35 @@
         }
       }
     },
+    "guidance-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "ratchet lint"
+      },
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/**/CLAUDE.md",
+        "{workspaceRoot}/**/AGENTS.md",
+        "{workspaceRoot}/**/AGENT.md",
+        "{workspaceRoot}/**/SKILL.md",
+        "{workspaceRoot}/.claude/rules/**/*",
+        "{workspaceRoot}/.agents/rules/**/*",
+        "{workspaceRoot}/.github/instructions/**/*",
+        "{workspaceRoot}/.github/copilot-instructions.md",
+        "{workspaceRoot}/.ratchet/checks.yaml",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "guidance-lint",
+          "area": "contracts"
+        }
+      }
+    },
     "import-cost": {
       "executor": "nx:run-commands",
       "options": {
@@ -1136,7 +1166,11 @@
       }
     },
     "semgrep": {
-      "executor": "nx:noop",
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/audit.sh semgrep --lane scan/semgrep"
+      },
+      "cache": false,
       "inputs": [
         "{workspaceRoot}/tools/semgrep/**/*",
         "ciHarness",
@@ -1150,7 +1184,6 @@
           "job": "scan",
           "check": "semgrep",
           "area": "security",
-          "runner": "action",
           "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
@@ -1310,7 +1343,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "test-mutation"
+          "job": "test-mutation",
+          "events": ["pull_request"]
         }
       }
     },
@@ -1357,16 +1391,17 @@
         }
       }
     },
-    "skills-symlink": {
+    "claude-view-symlink": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node scripts/ci/checks.mjs skills-symlink"
+        "command": "node scripts/ci/checks.mjs claude-view-symlink"
       },
       "cache": false,
       "inputs": [
         "ciHarness",
         "{workspaceRoot}/.claude/**/*",
         "{workspaceRoot}/.agents/skills/**/*",
+        "{workspaceRoot}/.agents/rules/**/*",
         {
           "externalDependencies": []
         }
@@ -1374,7 +1409,7 @@
       "metadata": {
         "ci": {
           "job": "lint-node",
-          "check": "skills-symlink",
+          "check": "claude-view-symlink",
           "area": "contracts"
         }
       }

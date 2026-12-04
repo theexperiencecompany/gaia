@@ -118,7 +118,7 @@ def aggregate_true_cost(
     for call in calls:
         acc = accums[(call.user_id, call.day)]
         record = generations.get(call.generation_id) if call.generation_id else None
-        actual = record.total_cost if record is not None else call.logged_cost
+        actual = record.spend if record is not None else call.logged_cost
         provider = record.provider_name if record is not None else UNVERIFIED
 
         acc.logged_total += call.logged_cost

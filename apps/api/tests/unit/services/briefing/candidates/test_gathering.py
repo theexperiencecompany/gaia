@@ -3,7 +3,7 @@
 Faked seams: the repository reads the reading producers make.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -11,6 +11,7 @@ import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
+from app.constants import briefing as briefing_constants
 from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -58,6 +59,8 @@ from app.services.todos.inbox_desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
+#: When the last stored brief was made, before which the passed-over rows were first read.
+LAST_BRIEF = NOW - timedelta(hours=20)
 TZ = ZoneInfo("Asia/Kolkata")
 CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ), date_str="2026-11-11", day_of_year=315)
 
@@ -126,7 +129,9 @@ def _scouts(*remembered: RememberedSignal) -> ScoutSignals:
 async def _gathered(
     work: TrackedWork, scouts: ScoutSignals, open_own: list[TodoDocument] | None = None
 ) -> GatheredCandidates:
-    sources = CandidateSources(work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [])
+    sources = CandidateSources(
+        work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [], last_brief_at=LAST_BRIEF
+    )
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
 
@@ -200,7 +205,12 @@ class TestTheCalendarJoinsThePool:
     async def test_todays_events_are_timed_in_the_users_own_clock(self) -> None:
         events = [BriefingEvent(date="2026-11-11", start="15:00", title="Board call")]
         sources = CandidateSources(
-            TrackedWork(), _scouts(), events, CLOCK.day_start(days_ago=-1), []
+            TrackedWork(),
+            _scouts(),
+            events,
+            CLOCK.day_start(days_ago=-1),
+            [],
+            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -331,6 +341,28 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         assert candidate.moved and not candidate.is_repeat
         assert gathered.has_news
 
+    async def test_a_scout_row_the_last_brief_passed_over_stays_out_of_the_pool(self) -> None:
+        """The run's look-back start decides passed over: rows first read before it, left out, drop."""
+        memory = SignalMemoryDocument(
+            user_id=USER_ID,
+            integration_id="gmail",
+            external_id="old",
+            first_seen=NOW - timedelta(days=2),
+            last_seen=NOW - timedelta(days=1),
+        )
+        passed = _gmail_signal("old", "Old thread").model_copy(update={"memory": memory})
+        passed = passed.model_copy(
+            update={
+                "signal": passed.signal.model_copy(update={"importance": SignalImportance.NORMAL})
+            }
+        )
+
+        gathered = await _gathered(
+            TrackedWork(), _scouts(passed, _gmail_signal("new", "New thread"))
+        )
+
+        assert [c.title for c in gathered.pool.values()] == ["New thread"]
+
     async def test_an_undated_own_todo_alone_is_no_news(self) -> None:
         undated = TodoDocument(id="u1", user_id=USER_ID, title="Plan Q1")
 
@@ -379,7 +411,9 @@ class TestWhereGaiaCanAct:
             CLOCK,
             NOW,
             NOW,
-            CandidateSources(work, scouts, events, CLOCK.day_start(days_ago=-1), []),
+            CandidateSources(
+                work, scouts, events, CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
+            ),
         )
 
         assert [(c.source, c.gaia_acts) for c in gathered.pool.values()] == [
@@ -473,7 +507,12 @@ def _app_signal(
 async def _gathered_signals(*remembered: RememberedSignal) -> GatheredCandidates:
     events = [BriefingEvent(date="2026-11-11", start="15:00", title="Board call")]
     sources = CandidateSources(
-        TrackedWork(), _scouts(*remembered), events, CLOCK.day_start(days_ago=-1), []
+        TrackedWork(),
+        _scouts(*remembered),
+        events,
+        CLOCK.day_start(days_ago=-1),
+        [],
+        last_brief_at=LAST_BRIEF,
     )
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
@@ -486,18 +525,18 @@ class TestEachSourceIsCappedByRank:
     async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
         self,
     ) -> None:
-        normal = [_app_signal(n) for n in range(BRIEF_POOL_PER_SOURCE)]
+        normal = [_app_signal(n) for n in range(briefing_constants.BRIEF_POOL_PER_APP)]
         high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
         linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
 
         async with captured_wide_event() as event:
             gathered = await _gathered_signals(*normal, *high, *linear)
 
-        assert list(gathered.pool) == list(range(1, BRIEF_POOL_PER_SOURCE + 4))
+        assert list(gathered.pool) == list(range(1, briefing_constants.BRIEF_POOL_PER_APP + 4))
         assert _titles(gathered, "gmail") == [
             "Gmail 100",
             "Gmail 101",
-            *(f"Gmail {n}" for n in range(BRIEF_POOL_PER_SOURCE - 2)),
+            *(f"Gmail {n}" for n in range(briefing_constants.BRIEF_POOL_PER_APP - 2)),
         ]
         assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
         assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
@@ -520,17 +559,27 @@ class TestEachSourceIsCappedByRank:
             f"Done {BRIEF_POOL_PER_SOURCE - 2}",
         )
 
-    async def test_news_outranks_what_an_earlier_brief_already_showed(self) -> None:
-        shown = [_app_signal(n, shown=True) for n in range(BRIEF_POOL_PER_SOURCE)]
+    @pytest.mark.regression
+    async def test_a_row_an_earlier_brief_already_showed_unchanged_is_not_weighed_again(
+        self,
+    ) -> None:
+        shown = [_app_signal(n, shown=True) for n in range(3)]
         news = [_app_signal(n) for n in range(100, 102)]
 
         gathered = await _gathered_signals(*shown, *news)
 
-        assert _titles(gathered, "gmail")[-3:] == [
-            f"Gmail {BRIEF_POOL_PER_SOURCE - 3}",
-            "Gmail 100",
-            "Gmail 101",
-        ]
+        assert _titles(gathered, "gmail") == ["Gmail 100", "Gmail 101"]
+
+    @pytest.mark.regression
+    async def test_one_busy_app_brings_a_handful_of_rows_not_its_whole_backlog(self) -> None:
+        """Regression: Linear brought 28 rows and Docs 40, crowding every other app out."""
+        linear = [_app_signal(n, app="Linear") for n in range(28)]
+        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
+
+        gathered = await _gathered_signals(*linear, *slack)
+
+        assert len(_titles(gathered, "linear")) == briefing_constants.BRIEF_POOL_PER_APP <= 8
+        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
 
     async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:
         async with captured_wide_event() as event:
@@ -547,12 +596,56 @@ class TestEachSourceIsCappedByRank:
             for n in range(BRIEF_POOL_PER_SOURCE + 3)
         ]
         sources = CandidateSources(
-            TrackedWork(), _scouts(), events, CLOCK.day_start(days_ago=-1), []
+            TrackedWork(),
+            _scouts(),
+            events,
+            CLOCK.day_start(days_ago=-1),
+            [],
+            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
         assert [c.title for c in gathered.pool.values()] == [e.title for e in events]
+
+
+def _shown_row(**changes: object) -> RememberedSignal:
+    """Return a row an earlier brief showed unchanged, with the signal changes applied."""
+    row = _app_signal(1, shown=True)
+    return row.model_copy(update={"signal": row.signal.model_copy(update=changes)})
+
+
+#: Where the brief's span ends for _gathered_signals: the end of the user's day.
+_DUE_BEFORE = CLOCK.day_start(days_ago=-1)
+
+
+class TestAnAppRowAlreadyShown:
+    @pytest.mark.parametrize(
+        ("row", "weighed"),
+        [
+            (_shown_row(), False),
+            (_shown_row(importance=SignalImportance.HIGH), True),
+            (_shown_row(due_at=_DUE_BEFORE - timedelta(hours=1)), True),
+            (_shown_row(due_at=_DUE_BEFORE), True),
+            (_shown_row(due_at=_DUE_BEFORE + timedelta(minutes=1)), False),
+        ],
+        ids=["unchanged", "important", "due_inside", "due_at_the_end", "due_after"],
+    )
+    async def test_it_is_weighed_again_only_when_important_or_due_inside_the_span(
+        self, row: RememberedSignal, weighed: bool
+    ) -> None:
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == (["Gmail 1"] if weighed else [])
+
+    async def test_one_whose_state_moved_since_is_weighed_even_on_its_apps_first_read(
+        self,
+    ) -> None:
+        row = _shown_row().model_copy(update={"previous_state": "Open", "baseline": True})
+
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == ["Gmail 1"]
 
 
 class TestAHeldResultSayingWhatAnotherSaysIsFolded:
@@ -586,6 +679,7 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             CLOCK.day_start(days_ago=-1),
             [],
             held=held,
+            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -607,7 +701,11 @@ async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
     due_before = CLOCK.day_start(days_ago=-1)
 
     await gather_candidates(
-        USER_ID, CLOCK, NOW, NOW, CandidateSources(TrackedWork(), _scouts(), [], due_before, [])
+        USER_ID,
+        CLOCK,
+        NOW,
+        NOW,
+        CandidateSources(TrackedWork(), _scouts(), [], due_before, [], last_brief_at=LAST_BRIEF),
     )
 
     find.assert_awaited_once_with(USER_ID, CLOCK.day_start(), due_before)
@@ -646,7 +744,9 @@ async def test_failed_runs_are_read_for_the_user_since_the_last_brief(
     runs = AsyncMock(return_value=[])
     monkeypatch.setattr(workflow_repository, "find_system_workflows", system)
     monkeypatch.setattr(workflow_executions_repository, "list_since", runs)
-    sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
+    sources = CandidateSources(
+        TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
+    )
 
     await gather_candidates(USER_ID, CLOCK, since, NOW, sources)
 
@@ -669,7 +769,13 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
         text="Revenue up 4%",
     )
     sources = CandidateSources(
-        TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [], held=[held]
+        TrackedWork(),
+        _scouts(),
+        [],
+        CLOCK.day_start(days_ago=-1),
+        [],
+        held=[held],
+        last_brief_at=LAST_BRIEF,
     )
 
     await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)

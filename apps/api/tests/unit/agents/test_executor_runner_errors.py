@@ -12,17 +12,13 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
-from langgraph.errors import GraphRecursionError
 import pytest
 
 from app.agents.core.background import executor_runner as er
 from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentOutcome
 from app.constants import executor as executor_constants
-from app.constants.executor import (
-    EXECUTOR_ERROR_PREP_FAILED,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
-)
+from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser_job import BrowserJobStatus
 from app.services.browser import job_stop, jobs as jobs_mod
@@ -118,17 +114,10 @@ class TestExecutorCrashText:
         with pytest.raises(asyncio.CancelledError):
             await _run_with(asyncio.CancelledError())
 
-    async def test_the_recursion_limit_keeps_its_own_actionable_message(self) -> None:
-        result = await _run_with(GraphRecursionError("limit"))
-
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
-
     async def test_a_crash_reports_its_exception_type_as_the_failure_reason(self) -> None:
         crash = await _run_with(TimeoutError())
-        step_limit = await _run_with(GraphRecursionError("limit"))
 
         assert crash.error_type == "TimeoutError"
-        assert step_limit.error_type == "GraphRecursionError"
 
 
 @pytest.mark.unit
@@ -261,16 +250,6 @@ class TestOrphanedBrowserJob:
     orphaned job ran three more minutes and delivered its own conclusion.
     """
 
-    async def test_a_step_limit_cancels_the_job_left_in_flight(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await _running_job("conv-1", "job-1")
-
-        result = await _run_with(GraphRecursionError("limit"))
-
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
-        assert await jobs_mod.job_cancel_requested("job-1") is True
-
     async def test_a_crash_cancels_the_job_left_in_flight(
         self, fake_cache: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -292,12 +271,31 @@ class TestOrphanedBrowserJob:
         assert result.error_type == executor_constants.EXECUTOR_ERROR_NO_ANSWER
         assert await jobs_mod.job_cancel_requested("job-1") is True
 
+    async def test_a_stalled_run_hands_on_its_report_and_cancels_the_job_left_in_flight(
+        self, fake_cache: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await _running_job("conv-1", "job-1")
+
+        result = await _run_with(SubagentOutcome(text="<run_stalled>report", stalled=True))
+
+        assert (result.text, result.type) == ("<run_stalled>report", "final")
+        assert await jobs_mod.job_cancel_requested("job-1") is True
+
+    async def test_a_finished_run_leaves_its_job_running(
+        self, fake_cache: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await _running_job("conv-1", "job-1")
+
+        await _run_with(SubagentOutcome(text="done"))
+
+        assert await jobs_mod.job_cancel_requested("job-1") is False
+
     async def test_another_conversations_job_is_left_alone(
         self, fake_cache: fakeredis.aioredis.FakeRedis
     ) -> None:
         await _running_job("conv-2", "job-2")
 
-        await _run_with(GraphRecursionError("limit"))
+        await _run_with(RuntimeError("boom"))
 
         assert await jobs_mod.job_cancel_requested("job-2") is False
 
@@ -306,10 +304,10 @@ class TestOrphanedBrowserJob:
     ) -> None:
         monkeypatch.setattr(er, "stop_browser_job", AsyncMock(side_effect=ConnectionError("down")))
 
-        result = await _run_with(GraphRecursionError("limit"))
+        result = await _run_with(RuntimeError("boom"))
 
         assert result.type == "error"
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
+        assert result.text == executor_constants.EXECUTOR_CRASH_MESSAGE
 
 
 @pytest.mark.unit
@@ -322,8 +320,12 @@ class TestTheOrphanCancelIsOnTheRunsRecord:
 
     @pytest.mark.parametrize(
         "ending",
-        [GraphRecursionError("limit"), SubagentOutcome(text="", answered=False)],
-        ids=["step-limit", "no-answer"],
+        [
+            RuntimeError("boom"),
+            SubagentOutcome(text="", answered=False),
+            SubagentOutcome(text="<run_stalled>report", stalled=True),
+        ],
+        ids=["crash", "no-answer", "stalled"],
     )
     async def test_a_cancelled_job_is_named_with_its_conversation_and_stream(
         self, fake_cache: fakeredis.aioredis.FakeRedis, ending: BaseException | SubagentOutcome

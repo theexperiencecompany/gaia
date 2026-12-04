@@ -49,7 +49,7 @@ from app.models.notification.notification_models import (
 from app.models.todo_models import TodoDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
-from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
+from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
 from app.services.canvas_markdown import section_body
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.links.placeholders import resolve_link_placeholders
@@ -112,6 +112,8 @@ class FinishedTodoRun(BaseModel):
     reply: ReplyOutcome
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
+    #: The run declared itself blocked on what only the user or the GAIA team can fix.
+    blocked: bool = False
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     #: Defaulted for a job queued before the class was carried.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -270,7 +272,7 @@ async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
     """Hold the result for the next brief, or send it now through the one notify pipeline.
 
     It is the write-up, or the report itself when the todo's guidance forms it. A brief
-    todo's result goes now when no daily brief will run to carry it. Keyed by the run,
+    todo's result goes now when no daily brief still runs today to carry it. Keyed by the run,
     so the durable job that retries a finish sends nothing twice.
     """
     # A retelling drops the headings an as-written todo's guidance requires.
@@ -278,7 +280,7 @@ async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
     message = await resolve_link_placeholders(
         todo.user_id, finished.result_text if as_written else finished.write_up
     )
-    if todo.delivery is WorkflowDelivery.BRIEF and await brief_will_carry(todo.user_id):
+    if todo.delivery is WorkflowDelivery.BRIEF and await brief_carries_today(todo.user_id):
         await hold_for_brief(
             todo.user_id,
             HeldSource(BriefItemSource.TODO, todo.id, todo.title, finished.conversation_id),

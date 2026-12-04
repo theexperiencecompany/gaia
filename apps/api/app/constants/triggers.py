@@ -12,6 +12,9 @@ GMAIL_NEW_MESSAGE_TRIGGER_NAME: Final = "gmail_new_message"
 # The interval-polled trigger on the same Composio event and payload.
 GMAIL_POLL_INBOX_TRIGGER_NAME: Final = "gmail_poll_inbox"
 
+# Minimum gap between two fires of one todo's trigger subscription.
+DEFAULT_COOLDOWN_SECONDS: Final = 900
+
 # Account-level Gmail triggers that fire once per message, inbound or sent.
 PER_EMAIL_TRIGGER_NAMES: Final = frozenset(
     {GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME}

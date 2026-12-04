@@ -36,6 +36,7 @@ from app.constants.llm import (
     FELL_BACK_METADATA_KEY,
     LANE_FIELD_ID,
     LEDGER_WRAPUP_NOTICE,
+    NO_PROGRESS_WRAPUP_NOTICE,
     RECURSION_HWM_FRACTION,
     UNKNOWN_MODEL_NAME,
 )
@@ -48,6 +49,7 @@ from app.models.agent_models import (
     current_stream_writer,
 )
 from app.models.payment_models import PlanType
+from app.models.rate_limit_card_models import RateLimitCardData
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
@@ -172,11 +174,13 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # The task-size ceiling is per run: nothing resets, the next request starts fresh.
         current_stream_writer()(
             build_rate_limit_card(
-                feature=wall.value,
-                plan_required="pro" if plan_type == PlanType.FREE else None,
-                reset_time=reset_at.isoformat() if reset_at is not None else None,
-                current_plan=plan_type.value,
-                message=stop_reason,
+                RateLimitCardData(
+                    feature=wall.value,
+                    plan_required="pro" if plan_type == PlanType.FREE else None,
+                    reset_time=reset_at.isoformat() if reset_at is not None else None,
+                    current_plan=plan_type.value,
+                    message=stop_reason,
+                )
             )
         )
 
@@ -205,21 +209,29 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
-        """Run the call behind the user's budget wall, or a ledger run behind its own ledger's."""
+        """Run the call behind the user's budget wall, or a ledger run behind its own ledger's.
+
+        A winding-down call goes out with no tools, so its reply is the run's last.
+        """
+        winding_notice: str | None = None
         if self.ledger is not None:
             if self.ledger.winding_down():
-                # No tools to call, so this reply is the run's last: it answers from what it read.
                 log.info("ledger_final_call", agent_name=self.agent_name)
-                # ModelRequest stores tools=None as [], so mutating the empty list is equivalent.
-                request = request.override(  # pragma: no mutate
-                    tools=[],
-                    messages=[*request.messages, HumanMessage(content=LEDGER_WRAPUP_NOTICE)],
-                )
+                winding_notice = LEDGER_WRAPUP_NOTICE
         else:
             walled = await self._budget_wall(request)
             if isinstance(walled, ModelResponse):
                 return walled
             request = walled
+        if agent_configurable(current_run_config()).get("winding_down"):
+            log.info("stalled_run_final_call", agent_name=self.agent_name)
+            winding_notice = NO_PROGRESS_WRAPUP_NOTICE
+        if winding_notice is not None:
+            # ModelRequest stores tools=None as [], so mutating the empty list is equivalent.
+            request = request.override(  # pragma: no mutate
+                tools=[],
+                messages=[*request.messages, HumanMessage(content=winding_notice)],
+            )
         # The one seam that sees the provider call start and finish, across
         # the retry/fallback chain — stashed for the ``aafter_model`` that meters it.
         thread_id = self._thread_id(current_run_config())
@@ -475,6 +487,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             cached_tokens=cached_tokens,
             output_tokens=output_tokens,
             reasoning_tokens=reasoning_tokens,
+            duration_ms=invoke_ms,
             cost_usd=total_cost,
             # Whether this figure is what the provider charged or what our price
             # table guessed — the two disagree by more than 10x per upstream, so

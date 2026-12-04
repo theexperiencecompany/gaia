@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { WORKFLOW_DELIVERY_COPY } from "@gaia/shared";
-import type { BriefingScheduleState } from "@gaia/shared/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { WorkflowDelivery } from "@shared/api/generated";
+import type {
+  BriefingScheduleState,
+  WorkflowDelivery,
+} from "@shared/api/generated";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,17 +22,20 @@ vi.mock("@/lib/api/typed", () => ({
   api: { get: () => getSchedule() },
 }));
 
-function schedule(
-  frequency: BriefingScheduleState["frequency"],
-): BriefingScheduleState {
-  const daily = frequency === "daily" || frequency === "weekdays";
+/** The schedule with the daily brief and the weekly digest each on or off. */
+function schedule(dailyOn: boolean, weeklyOn = true): BriefingScheduleState {
   return {
-    frequency,
-    hour: 8,
+    daily: {
+      enabled: dailyOn,
+      days: "weekdays",
+      hour: 8,
+      channels: ["email", "chat"],
+    },
+    weekly: { enabled: weeklyOn, channels: ["email"] },
     paused_for_plan: false,
     next_daily_brief_at: null,
-    has_daily_brief: daily,
-    daily_brief_lands_at: daily ? "08:17:00" : null,
+    has_daily_brief: dailyOn,
+    daily_brief_lands_at: dailyOn ? "08:17:00" : null,
   };
 }
 
@@ -76,7 +81,7 @@ const NO_DAILY_BRIEF =
 describe("WorkflowDeliveryField", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getSchedule.mockResolvedValue(schedule("daily"));
+    getSchedule.mockResolvedValue(schedule(true));
   });
 
   it("names the missing choice and focuses it when the form is submitted without one", async () => {
@@ -133,7 +138,7 @@ describe("WorkflowDeliveryField", () => {
 
   describe("adding a workflow's results to the brief", () => {
     it("is offered against the next daily brief while daily briefs are on", async () => {
-      getSchedule.mockResolvedValue(schedule("weekdays"));
+      getSchedule.mockResolvedValue(schedule(true));
       renderForm("brief");
 
       expect(
@@ -142,10 +147,13 @@ describe("WorkflowDeliveryField", () => {
       expect(briefButton().hasAttribute("disabled")).toBe(false);
     });
 
-    it.each(["off", "weekly_only"] as const)(
-      "is unavailable, with the reason and the way back, when the schedule (%s) has no daily brief",
-      async (frequency) => {
-        getSchedule.mockResolvedValue(schedule(frequency));
+    it.each([
+      ["both briefs off", false],
+      ["only the weekly digest", true],
+    ] as const)(
+      "is unavailable, with the reason and the way back, with %s",
+      async (_case, weeklyOn) => {
+        getSchedule.mockResolvedValue(schedule(false, weeklyOn));
         renderForm("now");
 
         expect(await screen.findByText(NO_DAILY_BRIEF)).toBeTruthy();
@@ -159,7 +167,7 @@ describe("WorkflowDeliveryField", () => {
     );
 
     it("says once why a workflow already set to the brief has nowhere to go", async () => {
-      getSchedule.mockResolvedValue(schedule("off"));
+      getSchedule.mockResolvedValue(schedule(false, false));
       renderForm("brief");
 
       expect(await screen.findAllByText(NO_DAILY_BRIEF)).toHaveLength(1);

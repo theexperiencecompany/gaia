@@ -1,5 +1,5 @@
-# "Yes, but change this" to a pending approval on Telegram, where there are no
-# buttons. The reply classifier (JEV, scripted by [[jev:amend]]) reads it as an
+# "Yes, but change this" typed to a pending approval on Telegram, instead of a
+# button. The reply classifier (JEV, scripted by [[jev:amend]]) reads it as an
 # approval with a change: the call as it stood never runs, nobody says "Got it"
 # before the change is made, and GAIA asks again with the change; a plain yes
 # then runs the changed call and reports once (bugs 13 and 20).
@@ -29,6 +29,7 @@ turns:
   - send: "yes"
     settleMs: 15000
     expect:
-      - bubbles: ["Got it", "Added am-changed."]
+      # The first bubble is the ack, one of a few short phrasings, so any text matches it.
+      - bubbles: ["", "Added am-changed."]
       - excludes: ["am-plain"]
       - noTakeBacks: true

@@ -21,6 +21,7 @@ from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
     AuthenticatedUserResponse,
+    Impersonator,
     OnboardingPreferences,
     OnboardingStatusResponse,
     OnboardingSubdocument,
@@ -288,6 +289,18 @@ class TestGetMe:
         assert response.impersonated is True
         assert response.bot_authenticated is True
         assert response.dev_bypass is True
+
+    @patch(
+        "app.api.v1.endpoints.user.get_user_onboarding_status",
+        new_callable=AsyncMock,
+        return_value=ONBOARDING_STATUS,
+    )
+    async def test_an_impersonated_session_names_its_impersonator(self, mock_onboarding: AsyncMock):
+        staff = Impersonator(email="staff@heygaia.io", reason="Support ticket 42")
+        user = AuthenticatedUser(user_id=FAKE_USER_ID, auth_provider="workos", impersonator=staff)
+        with patch("app.api.v1.endpoints.user.log"):
+            response = await get_me(user=user, home_timezone="UTC")
+        assert response.impersonator == staff
 
     @patch(
         "app.api.v1.endpoints.user.get_user_onboarding_status",

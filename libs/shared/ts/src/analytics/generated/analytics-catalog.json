@@ -3,9 +3,10 @@
     "Attribution": {
       "$defs": {
         "Actor": {
-          "description": "Who performed the action: a human request in this turn, or the agent acting on its own.",
+          "description": "Who performed the action: the user, staff signed in as them, or the agent acting on its own.",
           "enum": [
             "user",
+            "staff",
             "agent"
           ],
           "title": "Actor",
@@ -122,14 +123,14 @@
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
           "task_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -142,7 +143,7 @@
           "trigger_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -155,7 +156,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -254,14 +255,14 @@
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
           "task_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -274,7 +275,7 @@
           "trigger_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -287,7 +288,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -346,7 +347,7 @@
             "title": "Executor Active Ms"
           },
           "reason": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Reason",
             "type": "string"
           }
@@ -392,14 +393,14 @@
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
           "task_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -412,7 +413,7 @@
           "trigger_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -425,7 +426,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -460,12 +461,12 @@
         "description": "Something GAIA asked the user to do got done, and the chat, todo or workflow waiting on it was picked back up.",
         "properties": {
           "condition": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Condition",
             "type": "string"
           },
           "waiter": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Waiter",
             "type": "string"
           },
@@ -498,12 +499,12 @@
         "description": "One llm_calls ledger row: every priced model call, graph or one-shot, success or error.",
         "properties": {
           "feature": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Feature",
             "type": "string"
           },
           "agent_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Agent Name",
             "type": "string"
           },
@@ -516,14 +517,14 @@
             "type": "boolean"
           },
           "model": {
-            "pattern": "^@?[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^@?[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Model",
             "type": "string"
           },
           "model_served": {
             "anyOf": [
               {
-                "pattern": "^@?[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^@?[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -536,7 +537,7 @@
           "provider": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -589,7 +590,7 @@
           "error_family": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -602,7 +603,7 @@
           "finish_reason": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -627,7 +628,7 @@
           "channel": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -640,7 +641,7 @@
           "generation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -653,7 +654,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -666,7 +667,7 @@
           "workflow_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -677,7 +678,7 @@
             "title": "Workflow Id"
           },
           "llm_call_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Llm Call Id",
             "type": "string"
           }
@@ -772,7 +773,7 @@
           "error_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1033,7 +1034,7 @@
         "description": "The user opened a blog post.",
         "properties": {
           "slug": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Slug",
             "type": "string"
           }
@@ -1109,7 +1110,7 @@
         "description": "A user opened a linked bot's DM chat from the web settings page.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           }
@@ -1136,7 +1137,7 @@
         "description": "A bot slash command finished, successfully or not.",
         "properties": {
           "command": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Command",
             "type": "string"
           },
@@ -1151,7 +1152,7 @@
           "error_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1186,14 +1187,14 @@
         "description": "A bot command or chat stream failed.",
         "properties": {
           "context": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Context",
             "type": "string"
           },
           "error_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1310,7 +1311,7 @@
         "description": "A platform user sent the bot an attachment; outcome says whether it was ingested.",
         "properties": {
           "media_kind": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Media Kind",
             "type": "string"
           },
@@ -1361,7 +1362,7 @@
           "command": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1452,7 +1453,7 @@
           "reason": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1487,7 +1488,7 @@
         "description": "A bot user started a new conversation, archiving the current one.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           }
@@ -1514,7 +1515,7 @@
         "description": "GAIA's first text reached a freshly linked chat platform.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           },
@@ -1643,7 +1644,7 @@
           "family": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1653,7 +1654,7 @@
             "title": "Family"
           },
           "mood": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Mood",
             "type": "string"
           },
@@ -1749,12 +1750,12 @@
         "description": "The agent moved an Obscura run to Chrome: the sites where the fast engine falls short.",
         "properties": {
           "reason": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Reason",
             "type": "string"
           },
           "engine": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Engine",
             "type": "string"
           },
@@ -1795,7 +1796,7 @@
         "description": "A human resolved a browser handoff: continued it or cancelled the run.",
         "properties": {
           "decision": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Decision",
             "type": "string"
           },
@@ -1855,7 +1856,7 @@
           "source_browser": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -1889,7 +1890,7 @@
         "description": "A browser run finished; captured at the end, never on start, so attempts never count as successes.",
         "properties": {
           "status": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Status",
             "type": "string"
           },
@@ -1910,7 +1911,7 @@
             "type": "integer"
           },
           "source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Source",
             "type": "string"
           },
@@ -1985,7 +1986,7 @@
           "recurrence_frequency": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2259,7 +2260,7 @@
           "system_purpose": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2294,7 +2295,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2336,7 +2337,7 @@
         "description": "A conversation's description changed, by the user or the auto-title task.",
         "properties": {
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           }
@@ -2367,7 +2368,7 @@
             "type": "boolean"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           }
@@ -2435,12 +2436,12 @@
             "type": "integer"
           },
           "resource_type": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Resource Type",
             "type": "string"
           },
           "content_type": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Content Type",
             "type": "string"
           }
@@ -2469,7 +2470,7 @@
         "description": "A connect button on the new-chat integration grid was clicked.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -2502,12 +2503,12 @@
         "description": "A chat turn the user stopped before it finished.",
         "properties": {
           "stream_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Stream Id",
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
@@ -2562,7 +2563,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2599,12 +2600,12 @@
         "description": "A chat turn reached its terminal state; executor-leg timings ride on agent:run_completed.",
         "properties": {
           "stream_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Stream Id",
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
@@ -2659,7 +2660,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2714,7 +2715,7 @@
         "description": "A bot turn stopped at a gate; without it a refusal is indistinguishable from silence.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           },
@@ -2752,7 +2753,7 @@
         "description": "A chat turn passed every gate and was accepted, from any surface.",
         "properties": {
           "source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Source",
             "type": "string"
           },
@@ -2761,7 +2762,7 @@
             "type": "boolean"
           },
           "stream_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Stream Id",
             "type": "string"
           },
@@ -2820,7 +2821,7 @@
           "tool_name": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2833,7 +2834,7 @@
           "tool_category": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2858,7 +2859,7 @@
           "workflow_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -2936,12 +2937,12 @@
         "description": "A category tab was switched in the slash-command dropdown.",
         "properties": {
           "category": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Category",
             "type": "string"
           },
           "previous_category": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Previous Category",
             "type": "string"
           }
@@ -2969,12 +2970,12 @@
         "description": "A tool was picked from the slash-command dropdown; the typed query is never sent.",
         "properties": {
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           },
           "tool_category": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Category",
             "type": "string"
           },
@@ -3073,7 +3074,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3289,12 +3290,12 @@
         "description": "An authenticated host paired itself as a device.",
         "properties": {
           "client": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Client",
             "type": "string"
           },
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           }
@@ -3407,7 +3408,7 @@
           "digest": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3460,7 +3461,7 @@
           "error_digest": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3473,7 +3474,7 @@
           "error_name": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3548,7 +3549,7 @@
         "description": "A user switched a user-facing flag in Settings.",
         "properties": {
           "flag": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Flag",
             "type": "string"
           },
@@ -3580,7 +3581,7 @@
         "description": "A flag resolved on a path PostHog never saw; the complement of $feature_flag_called.",
         "properties": {
           "flag": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Flag",
             "type": "string"
           },
@@ -3686,7 +3687,7 @@
         "description": "A checklist row was clicked; completion is server-derived, but the click never reaches it.",
         "properties": {
           "step": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Step",
             "type": "string"
           },
@@ -3729,7 +3730,7 @@
           "discount_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3759,7 +3760,7 @@
         "description": "The user clicked the founder letter's discount offer.",
         "properties": {
           "discount_code": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Discount Code",
             "type": "string"
           },
@@ -3793,7 +3794,7 @@
           "discount_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3847,7 +3848,7 @@
           "discount_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3887,7 +3888,7 @@
           "discount_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -3917,12 +3918,12 @@
         "description": "A ledger approval card was registered, held for the run's drain or streamed.",
         "properties": {
           "approval_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Approval Id",
             "type": "string"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           },
@@ -3968,7 +3969,7 @@
             "type": "string"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           },
@@ -3982,10 +3983,26 @@
             "title": "Via",
             "type": "string"
           },
+          "standing_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "task",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Standing Scope"
+          },
           "approval_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4044,7 +4061,7 @@
         "description": "A parked todo or workflow run was re-queued after its approval was granted.",
         "properties": {
           "approval_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Approval Id",
             "type": "string"
           },
@@ -4080,7 +4097,7 @@
         "description": "A pending ledger approval was closed undecided: withdrawn, cancelled by a Stop, or expired.",
         "properties": {
           "approval_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Approval Id",
             "type": "string"
           },
@@ -4089,7 +4106,7 @@
             "type": "integer"
           },
           "revoker": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Revoker",
             "type": "string"
           },
@@ -4252,7 +4269,7 @@
             "type": "string"
           },
           "updated_by": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Updated By",
             "type": "string"
           },
@@ -4285,7 +4302,7 @@
         "description": "An account was authorized on a multi-account integration, or replaced one with its identity.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -4327,7 +4344,7 @@
         "description": "One account of an integration was disconnected; 0 left means the integration went too.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -4359,7 +4376,7 @@
         "description": "An account of an integration was given a name, or had it cleared.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -4391,14 +4408,14 @@
         "description": "A connect flow was started and the user sent off to authorize it.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
           "auth_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4411,7 +4428,7 @@
           "managed_by": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4457,7 +4474,7 @@
         "description": "An integration or platform account finished connecting.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -4496,7 +4513,7 @@
           "managed_by": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4522,7 +4539,7 @@
           "provider": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4579,7 +4596,7 @@
         "description": "A user deleted a custom integration.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           }
@@ -4606,7 +4623,7 @@
         "description": "A user published a custom integration to the marketplace.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           }
@@ -4633,7 +4650,7 @@
         "description": "A user unpublished a custom integration.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           }
@@ -4660,7 +4677,7 @@
         "description": "A user edited a custom integration.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           }
@@ -4687,7 +4704,7 @@
         "description": "An integration or platform account was disconnected.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           }
@@ -4714,7 +4731,7 @@
         "description": "A connect or disconnect request failed in the browser.",
         "properties": {
           "integration": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration",
             "type": "string"
           },
@@ -4733,7 +4750,7 @@
           "error_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -4802,7 +4819,7 @@
         "description": "Another account became an integration's primary, the one triggers and defaults use.",
         "properties": {
           "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Integration Id",
             "type": "string"
           },
@@ -4816,6 +4833,43 @@
           "account_count"
         ],
         "title": "IntegrationPrimaryChanged",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:toolkit_added",
+      "class": "IntegrationToolkitAdded",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A user added a Composio toolkit to their own account from chat.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user added a Composio toolkit to their own account from chat.",
+        "properties": {
+          "toolkit": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Toolkit",
+            "type": "string"
+          },
+          "composio_managed": {
+            "title": "Composio Managed",
+            "type": "boolean"
+          },
+          "created_definition": {
+            "title": "Created Definition",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "toolkit",
+          "composio_managed",
+          "created_definition"
+        ],
+        "title": "IntegrationToolkitAdded",
         "type": "object"
       }
     },
@@ -4834,7 +4888,7 @@
         "description": "A self-host admin removed a Composio toolkit they had enabled.",
         "properties": {
           "toolkit": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Toolkit",
             "type": "string"
           }
@@ -4861,7 +4915,7 @@
         "description": "A self-host admin enabled a Composio toolkit; GAIA created its auth config.",
         "properties": {
           "toolkit": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Toolkit",
             "type": "string"
           },
@@ -5007,7 +5061,7 @@
         "description": "A user deleted one memory.",
         "properties": {
           "memory_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Memory Id",
             "type": "string"
           }
@@ -5410,7 +5464,7 @@
         "description": "A user applied one action to several notifications at once.",
         "properties": {
           "action": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Action",
             "type": "string"
           },
@@ -5493,7 +5547,7 @@
         "description": "A user clicked a notification in the notification center popover.",
         "properties": {
           "notification_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Notification Id",
             "type": "string"
           },
@@ -5526,7 +5580,7 @@
         "description": "A lifecycle nurture email went out.",
         "properties": {
           "step": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Step",
             "type": "string"
           },
@@ -5589,7 +5643,7 @@
         "properties": {
           "needs": {
             "items": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "type": "string"
             },
             "title": "Needs",
@@ -5602,7 +5656,7 @@
           "linked_platform": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -5679,7 +5733,7 @@
             "anyOf": [
               {
                 "items": {
-                  "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                  "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                   "type": "string"
                 },
                 "type": "array"
@@ -5755,7 +5809,7 @@
         "description": "A user wiped the wizard from the restart modal; only the browser knows the reset came from there.",
         "properties": {
           "from_stage": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "From Stage",
             "type": "string"
           }
@@ -5814,7 +5868,7 @@
           },
           "platforms": {
             "items": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "type": "string"
             },
             "title": "Platforms",
@@ -5982,7 +6036,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -5995,7 +6049,7 @@
           "billing_cycle": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6008,7 +6062,7 @@
           "plan_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6041,7 +6095,7 @@
         "description": "Dodo reported a failed payment for a GAIA user.",
         "properties": {
           "payment_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Payment Id",
             "type": "string"
           },
@@ -6123,7 +6177,7 @@
         "description": "Dodo reported a successful payment for a GAIA user.",
         "properties": {
           "payment_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Payment Id",
             "type": "string"
           },
@@ -6211,7 +6265,7 @@
                 "type": "string"
               },
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               }
             ],
@@ -6302,14 +6356,14 @@
         "description": "The user opened a pinned message from the pins page.",
         "properties": {
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
           "message_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6342,7 +6396,7 @@
         "description": "A user copied their public profile card link.",
         "properties": {
           "holo_card_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Holo Card Id",
             "type": "string"
           }
@@ -6463,14 +6517,14 @@
         "description": "A request was refused by a usage limit: a feature count, a cost budget or a burst limit.",
         "properties": {
           "feature": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Feature",
             "type": "string"
           },
           "plan": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6482,7 +6536,7 @@
           "origin": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6534,7 +6588,7 @@
         "description": "The user opened a Reddit post from a chat tool card.",
         "properties": {
           "subreddit": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subreddit",
             "type": "string"
           },
@@ -6586,7 +6640,7 @@
             "type": "string"
           },
           "agent": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Agent",
             "type": "string"
           },
@@ -6809,14 +6863,14 @@
             "type": "string"
           },
           "conversation_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Conversation Id",
             "type": "string"
           },
           "message_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6894,28 +6948,56 @@
       "class": "SettingsBriefingScheduleUpdated",
       "owner": "server",
       "domain": "settings",
-      "description": "A user changed how often briefs come and the daily brief's hour, in settings or by asking GAIA.",
+      "description": "A user changed their daily brief or weekly digest settings, in settings or by asking GAIA.",
       "previous_names": [],
       "budget_per_user_day": 20,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user changed how often briefs come and the daily brief's hour, in settings or by asking GAIA.",
+        "description": "A user changed their daily brief or weekly digest settings, in settings or by asking GAIA.",
         "properties": {
-          "frequency": {
+          "daily_enabled": {
+            "title": "Daily Enabled",
+            "type": "boolean"
+          },
+          "daily_days": {
             "enum": [
-              "daily",
-              "weekdays",
-              "weekly_only",
-              "off"
+              "every_day",
+              "weekdays"
             ],
-            "title": "Frequency",
+            "title": "Daily Days",
             "type": "string"
           },
           "hour": {
             "title": "Hour",
             "type": "integer"
+          },
+          "daily_channels": {
+            "items": {
+              "enum": [
+                "email",
+                "chat"
+              ],
+              "type": "string"
+            },
+            "title": "Daily Channels",
+            "type": "array"
+          },
+          "weekly_enabled": {
+            "title": "Weekly Enabled",
+            "type": "boolean"
+          },
+          "weekly_channels": {
+            "items": {
+              "enum": [
+                "email",
+                "chat"
+              ],
+              "type": "string"
+            },
+            "title": "Weekly Channels",
+            "type": "array"
           },
           "via": {
             "enum": [
@@ -6927,8 +7009,12 @@
           }
         },
         "required": [
-          "frequency",
+          "daily_enabled",
+          "daily_days",
           "hour",
+          "daily_channels",
+          "weekly_enabled",
+          "weekly_channels",
           "via"
         ],
         "title": "SettingsBriefingScheduleUpdated",
@@ -7025,7 +7111,7 @@
         "description": "A user reordered which platform GAIA texts first; platform names and count only.",
         "properties": {
           "first": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "First",
             "type": "string"
           },
@@ -7067,7 +7153,7 @@
           "app_icon_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -7105,7 +7191,7 @@
           },
           "channels_enabled": {
             "items": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "type": "string"
             },
             "title": "Channels Enabled",
@@ -7113,7 +7199,7 @@
           },
           "channels_disabled": {
             "items": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "type": "string"
             },
             "title": "Channels Disabled",
@@ -7158,7 +7244,7 @@
             "anyOf": [
               {
                 "items": {
-                  "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                  "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                   "type": "string"
                 },
                 "type": "array"
@@ -7173,7 +7259,7 @@
           "voice_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -7198,7 +7284,7 @@
           "mode": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -7211,7 +7297,7 @@
           "tool_name": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -7866,7 +7952,7 @@
         "description": "A skill was installed from GitHub, written inline, or learned by GAIA's agent.",
         "properties": {
           "target": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Target",
             "type": "string"
           },
@@ -7880,14 +7966,14 @@
             "type": "string"
           },
           "author": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Author",
             "type": "string"
           },
           "skill_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -7940,12 +8026,12 @@
         "description": "A user uninstalled a skill.",
         "properties": {
           "skill_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Skill Id",
             "type": "string"
           },
           "target": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Target",
             "type": "string"
           }
@@ -7973,12 +8059,12 @@
         "description": "A skill's instructions were edited, by the user or by GAIA's agent.",
         "properties": {
           "target": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Target",
             "type": "string"
           },
           "author": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Author",
             "type": "string"
           }
@@ -8006,7 +8092,7 @@
         "description": "A subscription became active.",
         "properties": {
           "subscription_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
             "type": "string"
           },
@@ -8023,7 +8109,7 @@
           "product_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8036,7 +8122,7 @@
           "billing_interval": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8138,17 +8224,17 @@
         "description": "A subscription was cancelled, now or at the next billing date.",
         "properties": {
           "subscription_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
             "type": "string"
           },
           "product_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
           "billing_interval": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Billing Interval",
             "type": "string"
           }
@@ -8177,17 +8263,17 @@
         "description": "A subscription expired and the user fell back to the free plan.",
         "properties": {
           "subscription_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
             "type": "string"
           },
           "product_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
           "billing_interval": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Billing Interval",
             "type": "string"
           }
@@ -8256,7 +8342,7 @@
         "description": "A subscription's renewal failed or Dodo put it on hold, so the user lost Pro.",
         "properties": {
           "subscription_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
             "type": "string"
           },
@@ -8269,12 +8355,12 @@
             "type": "string"
           },
           "product_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
           "billing_interval": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Billing Interval",
             "type": "string"
           }
@@ -8341,7 +8427,7 @@
           "plan_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8354,7 +8440,7 @@
           "source": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8388,17 +8474,17 @@
         "description": "A subscription renewed for another billing period.",
         "properties": {
           "subscription_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
             "type": "string"
           },
           "product_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
           "billing_interval": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Billing Interval",
             "type": "string"
           },
@@ -8458,7 +8544,7 @@
         "description": "A user submitted a support request; lengths and counts only, never the text.",
         "properties": {
           "request_type": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Request Type",
             "type": "string"
           },
@@ -8545,7 +8631,7 @@
         "description": "A user created a todo.",
         "properties": {
           "priority": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Priority",
             "type": "string"
           },
@@ -8671,7 +8757,7 @@
           "waiting_on": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8709,7 +8795,7 @@
             "type": "string"
           },
           "ref_source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Ref Source",
             "type": "string"
           }
@@ -8737,7 +8823,7 @@
         "description": "A tracked todo's run result reached, or failed to reach, the user; destination is where it was routed.",
         "properties": {
           "outcome": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Outcome",
             "type": "string"
           },
@@ -8746,7 +8832,7 @@
             "type": "boolean"
           },
           "trigger_type": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Type",
             "type": "string"
           },
@@ -8757,7 +8843,7 @@
           "platform": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -8827,7 +8913,7 @@
         "description": "A trigger subscription could not be registered on a tracked todo.",
         "properties": {
           "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Name",
             "type": "string"
           },
@@ -8838,6 +8924,7 @@
               "invalid_conditions",
               "invalid_config",
               "invalid_subscription",
+              "expired_lifetime",
               "registration_failed",
               "no_trigger_instance"
             ],
@@ -8868,17 +8955,17 @@
         "description": "A trigger subscription was stored on a tracked todo.",
         "properties": {
           "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Name",
             "type": "string"
           },
           "action": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Action",
             "type": "string"
           },
           "resolution": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Resolution",
             "type": "string"
           },
@@ -8893,6 +8980,28 @@
           "cooldown_seconds": {
             "title": "Cooldown Seconds",
             "type": "integer"
+          },
+          "max_fires": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Fires"
+          },
+          "lifetime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifetime Seconds"
           }
         },
         "required": [
@@ -8901,7 +9010,9 @@
           "resolution",
           "condition_count",
           "repaired",
-          "cooldown_seconds"
+          "cooldown_seconds",
+          "max_fires",
+          "lifetime_seconds"
         ],
         "title": "TodosSubscriptionRegistered",
         "type": "object"
@@ -8949,7 +9060,7 @@
           "priority": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9001,6 +9112,49 @@
       }
     },
     {
+      "event": "todos:trigger_expired",
+      "class": "TodosTriggerExpired",
+      "owner": "server",
+      "domain": "todos",
+      "description": "A trigger subscription reached its expires_at and was deleted; never-fired ones wake their todo.",
+      "previous_names": [],
+      "budget_per_user_day": 20,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A trigger subscription reached its expires_at and was deleted; never-fired ones wake their todo.",
+        "properties": {
+          "fired": {
+            "title": "Fired",
+            "type": "boolean"
+          },
+          "fire_count": {
+            "title": "Fire Count",
+            "type": "integer"
+          },
+          "max_fires": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Fires"
+          }
+        },
+        "required": [
+          "fired",
+          "fire_count",
+          "max_fires"
+        ],
+        "title": "TodosTriggerExpired",
+        "type": "object"
+      }
+    },
+    {
       "event": "todos:trigger_fired",
       "class": "TodosTriggerFired",
       "owner": "server",
@@ -9015,17 +9169,17 @@
         "description": "A subscribed trigger passed its conditions and cooldown and ran its action.",
         "properties": {
           "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Name",
             "type": "string"
           },
           "action": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Action",
             "type": "string"
           },
           "resolution": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Resolution",
             "type": "string"
           },
@@ -9036,6 +9190,10 @@
           "coalesced": {
             "title": "Coalesced",
             "type": "boolean"
+          },
+          "final_fire": {
+            "title": "Final Fire",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9043,7 +9201,8 @@
           "action",
           "resolution",
           "condition_count",
-          "coalesced"
+          "coalesced",
+          "final_fire"
         ],
         "title": "TodosTriggerFired",
         "type": "object"
@@ -9092,7 +9251,7 @@
             "anyOf": [
               {
                 "items": {
-                  "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                  "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                   "type": "string"
                 },
                 "type": "array"
@@ -9107,7 +9266,7 @@
           "priority": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9222,12 +9381,12 @@
         "description": "A proxied dispatch failed before the tool ran; against tool:used{via=execute} it is retries per success.",
         "properties": {
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           },
           "reason": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Reason",
             "type": "string"
           }
@@ -9255,7 +9414,7 @@
         "description": "A tool ran; via splits bound calls from proxied execute calls, source marks MCP-app calls.",
         "properties": {
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           },
@@ -9343,7 +9502,7 @@
             "type": "string"
           },
           "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Name",
             "type": "string"
           },
@@ -9545,7 +9704,7 @@
         "description": "A user fetched their usage summary.",
         "properties": {
           "plan_type": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Plan Type",
             "type": "string"
           }
@@ -9572,7 +9731,7 @@
         "description": "The user clicked Add to your GAIA on a use-case page.",
         "properties": {
           "use_case_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Use Case Id",
             "type": "string"
           }
@@ -9637,7 +9796,7 @@
           "login_method": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9719,7 +9878,7 @@
           "signup_method": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9763,7 +9922,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9795,7 +9954,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9871,7 +10030,7 @@
         "description": "The voice worker joined a room minted for a known GAIA user.",
         "properties": {
           "room": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Room",
             "type": "string"
           }
@@ -9900,7 +10059,7 @@
           "conversation_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -9959,7 +10118,7 @@
           "releaseId": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10004,7 +10163,7 @@
         "description": "The user dismissed the what's-new card until the next release.",
         "properties": {
           "releaseId": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Releaseid",
             "type": "string"
           }
@@ -10057,7 +10216,7 @@
         "description": "The user clicked through to the full release notes.",
         "properties": {
           "releaseId": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Releaseid",
             "type": "string"
           }
@@ -10111,7 +10270,7 @@
         "description": "The user viewed one release in the what's-new modal.",
         "properties": {
           "releaseId": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Releaseid",
             "type": "string"
           },
@@ -10175,7 +10334,7 @@
           "workflow_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10188,7 +10347,7 @@
           "trigger_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10309,7 +10468,7 @@
           "workflow_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10322,7 +10481,7 @@
           "trigger_type": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10374,7 +10533,7 @@
           "workflow_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10430,7 +10589,7 @@
           "platform": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -10552,12 +10711,12 @@
         "description": "A user opened a workflow card's use-case page; client-side routing the server never sees.",
         "properties": {
           "slug": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Slug",
             "type": "string"
           },
           "variant": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Variant",
             "type": "string"
           }

@@ -10,7 +10,7 @@ from typing import Literal
 
 from app.constants.log_tags import LogTag
 
-# Per-message fields the Gmail summary tool can project to.
+# Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[
     "id",
     "threadId",
@@ -26,7 +26,11 @@ MessageFieldLiteral = Literal[
     "isRead",
     "attachments",
     "labels",
+    "bucket",
 ]
+
+# The Inbox desk's verdict on a message its own run fetched; carried whatever fields were asked for.
+DESK_BUCKET_FIELD: MessageFieldLiteral = "bucket"
 
 # Gmail API / Composio / snake_case spellings models send for a projected field (prod: "date"
 # alone was 61 refused GMAIL_FETCH_MESSAGES calls), read as the field they name.
@@ -109,8 +113,18 @@ GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
 FOUNDER_SENDER = f"Aryan from GAIA <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
+BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
-BRIEF_SENDER = f"{BRIEF_SENDER_MAILBOX}@heygaia.io"
+#: GAIA Cloud's own mail domain: mail from it is GAIA's, never the user's work.
+GAIA_MAIL_DOMAIN = "heygaia.io"
+
+
+def brief_sender(domain: str) -> str:
+    """Return the brief sender at domain, named so an inbox lists it as GAIA, not "brief"."""
+    return f"{BRIEF_SENDER_NAME} <{BRIEF_SENDER_MAILBOX}@{domain}>"
+
+
+BRIEF_SENDER = brief_sender(GAIA_MAIL_DOMAIN)
 DISCORD_URL = "https://discord.heygaia.io"
 WHATSAPP_URL = "https://whatsapp.heygaia.io"
 TWITTER_URL = "https://twitter.com/trygaia"

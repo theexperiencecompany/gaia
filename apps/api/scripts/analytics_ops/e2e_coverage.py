@@ -139,6 +139,7 @@ UNCOVERED: dict[str, Gap] = {
     "integration:custom_updated": Gap.EXTERNAL_PROVIDER,
     "integration:disconnected": Gap.EXTERNAL_PROVIDER,
     "integration:primary_changed": Gap.EXTERNAL_PROVIDER,
+    "integration:toolkit_added": Gap.EXTERNAL_PROVIDER,
     "mcp:connection_tested": Gap.EXTERNAL_PROVIDER,
     "payment:checkout_started": Gap.EXTERNAL_PROVIDER,
     "subscription:cancellation_requested": Gap.EXTERNAL_PROVIDER,
@@ -158,6 +159,7 @@ UNCOVERED: dict[str, Gap] = {
     "todos:ref_reopened": Gap.BACKGROUND,
     "todos:subscription_failed": Gap.BACKGROUND,
     "todos:subscription_registered": Gap.BACKGROUND,
+    "todos:trigger_expired": Gap.BACKGROUND,
     "briefing:day_zero_hello_sent": Gap.BACKGROUND,
     "briefing:provisioned": Gap.BACKGROUND,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification

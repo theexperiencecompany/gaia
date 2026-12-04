@@ -32,6 +32,7 @@ class Judgment(StrEnum):
     OFFICIAL = "official"
     RELEVANT = "relevant"
     BULK = "bulk"
+    NAMES_DEADLINE_OR_PERSON = "deadline_or_person"
 
 
 class NoulQuestion(NamedTuple):
@@ -108,6 +109,13 @@ JUDGMENT_QUESTIONS: Final[Mapping[Judgment, NoulQuestion]] = MappingProxyType(
             "Does this email concern the user's work or interests in user.profile?",
             "It concerns the user's work or interests in user.profile.",
             "It is unrelated to the user's work and interests in user.profile.",
+        ),
+        Judgment.NAMES_DEADLINE_OR_PERSON: NoulQuestion(
+            "Does this email name a date or time by which the user must act, or a person "
+            "waiting on them?",
+            "It names a deadline the user must meet, or a person who is waiting on the user.",
+            "It names neither: no date the user must act by and nobody waiting on them, as in "
+            "a security alert, a sign-in or usage notice, a billing or system notice.",
         ),
         Judgment.BULK: NoulQuestion(
             "Is this email bulk mail?",

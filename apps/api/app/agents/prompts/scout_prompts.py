@@ -43,9 +43,11 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
         "text": "<path to the item's own words (a message body, a comment), or null>",
         "author": "<path to who wrote those words, inside the same item, or null>",
         "created_at": "<path to when the item was created, or null>",
-        "updated_at": "<path to when the item last changed, or null>"
+        "updated_at": "<path to when the item last changed, or null>",
+        "thread": "<path to the channel, conversation or thread id the item belongs to, or null>"
       }},
-      "amount_unit": "<what that figure counts, exactly as the values read: USD, USD cents, points; or null>"
+      "amount_unit": "<what that figure counts, exactly as the values read: USD, USD cents, points; or null>",
+      "due_label": "<what the due date is to the user, in plain words, when it is not a deadline; null when it is one>"
     }}
   ],
   "signals": [
@@ -62,6 +64,7 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
       "state": "<status or null>",
       "amount": <the figure at the amount path, as a number, or null>,
       "amount_unit": "<its unit, or null>",
+      "due_label": "<as in its source, or null>",
       "text": "<the words at the text path, verbatim, or null>",
       "author": "<who wrote them, as at the author path, or null>",
       "created_at": "<ISO 8601 or null>",
@@ -73,7 +76,10 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
 
 "steps" are the calls that answered the question, so tomorrow's look repeats them exactly, with no
 model: copy each call's tool name and the args you sent, leaving out calls that found nothing
-useful or only discovered ids. Write a date that should move with the calendar as
+useful or only discovered ids. Other GAIA users of {app} reuse these steps and criteria, so
+prefer calls that read "whoever is signed in" (the viewer, me, my items) over ones that name this
+user's own team, channel or project ids, and write "criteria" about {app} itself (what needs the
+signed-in user), never about this user's people, projects or names. Write a date that should move with the calendar as
 {{"$time": "$today", "format": "<the strftime layout you sent, e.g. %Y-%m-%d>"}} (or "$today + 7d").
 "sources" say where each step's result holds the items and how to read one item; every path is
 dotted keys and list indexes into the JSON that tool returned. Tomorrow's look reads EVERY item

@@ -86,8 +86,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Note", ("additional_text",), DetailRole.CONTENT),
         ),
     ),
+    # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
     "GMAIL_SEND_DRAFT": ToolDescription(
-        "Send a saved email draft", ("send your saved draft",), "send it"
+        "Send a saved email draft",
+        ("send your saved draft", " to {recipients}", " about {title}"),
+        "send it",
+        (
+            DetailField("To", ("to",), DetailRole.RECIPIENTS),
+            _EMAIL_CC,
+            DetailField("Bcc", ("bcc",)),
+            _EMAIL_SUBJECT,
+            _EMAIL_BODY,
+        ),
     ),
     "GMAIL_DELETE_MESSAGE": ToolDescription(
         "Permanently delete an email", ("permanently delete an email",), "delete it"
@@ -97,6 +107,60 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "GMAIL_BATCH_DELETE_MESSAGES": ToolDescription(
         "Permanently delete several emails", ("permanently delete several emails",), "delete them"
+    ),
+    "GMAIL_DELETE_DRAFT": ToolDescription(
+        "Delete an email draft", ("delete an email draft",), "delete it"
+    ),
+    "SLACK_SEND_MESSAGE": ToolDescription(
+        "Send a Slack message",
+        ("send a Slack message",),
+        "send it",
+        (
+            DetailField("Channel", ("channel",)),
+            DetailField(
+                "Message", ("markdown_text", "text", "blocks[].text.text"), DetailRole.CONTENT
+            ),
+        ),
+    ),
+    "NOTION_INSERT_MARKDOWN": ToolDescription(
+        "Add text to a Notion page",
+        ("add text to a Notion page",),
+        "add it",
+        (DetailField("Text", ("markdown",), DetailRole.CONTENT),),
+    ),
+    "connect_integration": ToolDescription(
+        "Connect an integration",
+        ("connect", " {title}"),
+        "connect it",
+        (
+            DetailField("Name", ("integration_ids",), DetailRole.TITLE),
+            DetailField("Server URL", ("server_url",)),
+        ),
+    ),
+    "disconnect_integration": ToolDescription(
+        "Disconnect an integration", ("disconnect an integration",), "disconnect it"
+    ),
+    "publish_integration": ToolDescription(
+        "Publish an integration",
+        ("publish", " {title}"),
+        "publish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
+    "unpublish_integration": ToolDescription(
+        "Unpublish an integration",
+        ("unpublish", " {title}"),
+        "unpublish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
+    "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
+    "send_notification": ToolDescription(
+        "Send a notification",
+        ("send a notification", " titled {title}"),
+        "send it",
+        (
+            DetailField("Title", ("title",), DetailRole.TITLE),
+            DetailField("Message", ("message",), DetailRole.CONTENT),
+        ),
     ),
     "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": ToolDescription(
         "Add a calendar event",
@@ -152,6 +216,22 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "save them",
         (DetailField("Applies to", ("scope",)), _INSTRUCTIONS),
     ),
+    "grant_standing_permission": ToolDescription(
+        "Stop asking before an action",
+        ("stop asking before", " {place}"),
+        "save it",
+        (
+            DetailField("For", ("integration", "tool"), DetailRole.PLACE),
+            DetailField("Reaches", ("scope",)),
+            DetailField("Your words", ("grant",), DetailRole.CONTENT),
+        ),
+    ),
+    "revoke_standing_permission": ToolDescription(
+        "Ask again before an action",
+        ("ask again before the actions of permission", " {title}"),
+        "remove it",
+        (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
+    ),
     "update_integration_instructions": ToolDescription(
         "Change GAIA's instructions for an integration",
         ("change my instructions", " for {place}"),
@@ -166,8 +246,6 @@ HIL_FALLBACK_TITLE_KEYS = ("title", "name", "summary", "subject")
 HIL_DEFAULT_CONFIRM = "go ahead"
 # Detail lines a card or prompt shows at most.
 HIL_DESCRIPTION_MAX_DETAILS = 3
-# A content preview is cut here, with an ellipsis.
-HIL_DESCRIPTION_PREVIEW_CHARS = 100
 # A plain value (an address, a title) is cut here.
 HIL_DESCRIPTION_VALUE_CHARS = 80
 # A list value shows this many items, then "and N more".

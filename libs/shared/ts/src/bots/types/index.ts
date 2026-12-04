@@ -9,29 +9,16 @@
  * - ChatRequest / ChatResponse: chat API payloads
  * - CommandContext: user identity passed to all shared command handlers
  * - BotConfig: environment config loaded by config/index.ts
- * - BotConversation: the conversation list row bots display
  *
  * Workflow and todo payloads are the generated API models
  * (`@gaia/shared/api/generated`), never a hand-written copy.
  */
 
-/**
- * Metadata for a file previously uploaded via {@link GaiaClient.uploadFile}.
- *
- * Mirrors the backend `FileData` schema in
- * `apps/api/app/models/message_models.py`. Sent alongside chat requests so
- * the agent can ground its response in the file's stored metadata (URL,
- * filename, type) without re-fetching from the database.
- */
-export interface BotFileData {
-  fileId: string;
-  url: string;
-  filename: string;
-  /** MIME type or coarse classification (e.g. `"image"`, `"file"`). */
-  type?: string;
-  /** Optional human-readable status. Defaults to the upload service's value. */
-  message?: string;
-}
+import type { BotAuthStatusResponse, FileData } from "../../api/generated";
+import type { Card } from "../cards/types";
+
+/** A file previously uploaded via {@link GaiaClient.uploadFile}, sent alongside chat requests. */
+export type BotFileData = FileData;
 
 /**
  * Represents a chat request sent to the GAIA bot API.
@@ -102,63 +89,8 @@ export interface BotConfig {
   rabbitmqUrl?: string;
 }
 
-/**
- * Represents the authentication status of a user on a platform.
- */
-export interface AuthStatus {
-  /** Whether the user is authenticated/linked. */
-  authenticated: boolean;
-  platform: string;
-  /**
-   * The user ID on the platform.
-   *
-   * snake_case because these fields are the API's wire shape verbatim —
-   * `BotAuthStatusResponse` declares no alias generator and `checkAuthStatus`
-   * returns the parsed body untouched. This field was previously typed
-   * `platformUserId`, which is `undefined` at runtime; nothing read it, so the
-   * lie went unnoticed.
-   */
-  platform_user_id: string;
-  /**
-   * Stable GAIA user id when linked, absent otherwise. Bots use it as their
-   * PostHog distinct_id so bot events land on the same profile as the user's
-   * web and API events.
-   */
-  user_id?: string;
-}
-
-/**
- * What `POST /bot/redeem-link-code` answers (`RedeemLinkCodeResponse` in
- * `apps/api/app/models/bot_models.py`, which must change with this).
- */
-export interface RedeemedLinkCode {
-  /** Whether the platform account is now linked. */
-  linked: boolean;
-  /**
-   * Whether GAIA's first contact is on its way on the outbound queue. When
-   * false the bot owes the user `firstContact` — nothing retries that publish.
-   */
-  delivered: boolean;
-  /** Ordered bubbles to send when `delivered` is false; empty otherwise. */
-  firstContact: string[];
-}
-
-export interface BotConversation {
-  conversation_id: string;
-  /** The conversation's web app page, built by the server. */
-  url: string;
-  title?: string;
-  description?: string;
-  created_at: string;
-  updated_at: string;
-  message_count?: number;
-}
-
-export interface BotConversationListResponse {
-  conversations: BotConversation[];
-  total: number;
-  page: number;
-}
+/** Whether a platform user is linked to a GAIA account. */
+export type AuthStatus = BotAuthStatusResponse;
 
 export interface BotUserContext {
   platform: PlatformName;
@@ -171,40 +103,6 @@ export type CommandContext = BotUserContext & {
   /** Optional platform profile info, populated by the bot adapter when available. */
   profile?: { username?: string; displayName?: string };
 };
-
-/**
- * Integration information for settings.
- */
-export interface BotIntegrationInfo {
-  name: string;
-  logoUrl: string | null;
-  status: "created" | "connected";
-}
-
-/**
- * User settings response when not authenticated.
- */
-export interface UnauthenticatedSettingsResponse {
-  authenticated: false;
-}
-
-/**
- * User settings response when authenticated.
- */
-export interface AuthenticatedSettingsResponse {
-  authenticated: true;
-  userName: string | null;
-  accountCreatedAt: string | null;
-  profileImageUrl: string | null;
-  connectedIntegrations: BotIntegrationInfo[];
-}
-
-/**
- * User settings response (discriminated union).
- */
-export type SettingsResponse =
-  | UnauthenticatedSettingsResponse
-  | AuthenticatedSettingsResponse;
 
 // ---------------------------------------------------------------------------
 // Adapter pattern types - used by BaseBotAdapter and unified commands
@@ -235,7 +133,7 @@ export interface SentMessage {
 /**
  * Platform-agnostic message target that unified commands write to.
  *
- * Each bot adapter creates a `MessageTarget` (or {@link RichMessageTarget})
+ * Each bot adapter creates a `MessageTarget` (or {@link CardTarget})
  * from its native context object (Discord `Interaction`, Slack `respond`, Telegram `ctx`)
  * so that command handlers never touch platform APIs directly.
  */
@@ -267,50 +165,12 @@ export interface MessageTarget {
 }
 
 /**
- * Extended {@link MessageTarget} that can send rich / structured content.
- *
- * Adapters for platforms with native rich content (e.g. Discord embeds) implement
- * `sendRich` to convert {@link RichMessage} into the platform's native format.
- * For platforms without native support (Slack, Telegram), `sendRich` falls back
- * to rendering the rich message as formatted markdown via `richMessageToMarkdown`.
+ * A {@link MessageTarget} that can also send a {@link Card}, rendered in the
+ * platform's native format (Discord embed, Slack Block Kit, Telegram inline
+ * keyboard) or as text where the platform has none.
  */
-export interface RichMessageTarget extends MessageTarget {
-  /** Sends a structured rich message, rendered using the platform's native format. */
-  sendRich: (message: RichMessage) => Promise<SentMessage>;
-}
-
-/**
- * Platform-agnostic rich content payload.
- *
- * Adapters convert this into their platform's native format:
- * - Discord → `EmbedBuilder`
- * - Slack / Telegram → Markdown string (via `richMessageToMarkdown`)
- *
- * Used by commands like `/help` and `/settings` that need structured layouts.
- */
-export interface RichMessage {
-  /** The content type. Currently only `"embed"` is supported. */
-  type: "embed";
-  /** Bold title displayed at the top. */
-  title: string;
-  /** Optional description paragraph below the title. */
-  description?: string;
-  /** Sidebar color as a 24-bit integer (e.g. `0x7c3aed`). */
-  color?: number;
-  /** Structured key-value fields displayed in the body. */
-  fields: Array<{ name: string; value: string; inline?: boolean }>;
-  /** Small text displayed at the bottom. */
-  footer?: string;
-  /** URL for a thumbnail image displayed alongside the content. */
-  thumbnailUrl?: string;
-  /** Display name shown in the author line. */
-  authorName?: string;
-  /** Small icon URL displayed next to the author name. */
-  authorIconUrl?: string;
-  /** Whether to display a timestamp (current time) at the footer. */
-  timestamp?: boolean;
-  /** Clickable links displayed at the bottom of the message. */
-  links?: Array<{ label: string; url: string }>;
+export interface CardTarget extends MessageTarget {
+  sendCard: (card: Card) => Promise<SentMessage>;
 }
 
 /**
@@ -355,7 +215,7 @@ export interface CommandExecuteParams {
   /** The GAIA API client instance. */
   gaia: GaiaClient;
   /** The message target to send replies to. */
-  target: RichMessageTarget;
+  target: CardTarget;
   /** User identity and channel context. */
   ctx: CommandContext;
   /** Parsed command arguments keyed by option name. */
@@ -388,7 +248,7 @@ export interface BotCommand {
    *
    * Receives platform-agnostic params so the same function works on
    * Discord, Slack, and Telegram. Replies are sent via `target.send` /
-   * `target.sendRich`.
+   * `target.sendCard`.
    */
   execute: (params: CommandExecuteParams) => Promise<void>;
 }

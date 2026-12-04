@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import ToolException
 
 from app.models.agent_config import AgentConfigurable, agent_configurable
 
@@ -37,8 +38,8 @@ class Closure:
     reacted: tuple[int, ...] = ()
 
 
-class NotOpenError(ValueError):
-    """A tool named a message this run was not given, or one already closed."""
+class NotOpenError(ToolException):
+    """A tool named a message this run was not given, or one already closed; the model names again."""
 
 
 @dataclass
@@ -68,6 +69,7 @@ def owe(run_id: str, messages: Mapping[int, str]) -> None:
 
 
 def close_ledger(run_id: str) -> None:
+    """Drop the attempt's ledger once its run ends; a no-op when it is already gone."""
     _LEDGERS.pop(run_id, None)
 
 
@@ -80,6 +82,7 @@ def drain(run_id: str) -> list[Closure]:
 
 
 def still_open(run_id: str) -> dict[int, str]:
+    """Return the messages the attempt still owes, log seq -> message id, in seq order."""
     ledger = _LEDGERS[run_id]
     return {seq: ledger.given[seq] for seq in sorted(ledger.open)}
 

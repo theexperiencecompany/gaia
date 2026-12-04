@@ -53,6 +53,14 @@ _ONLY_THE_SUMMARY = (
 )
 
 
+# The run asked the user whether the URL they had sent was the form they meant, and for a
+# profile URL their memory held (conv 5a9dac9f).
+_NO_NEEDLESS_QUESTIONS = (
+    "A page, link or URL the user gave is the one they meant: never ask them to confirm it. "
+    "Before asking them for a value the run could not fill, search their memory for it."
+)
+
+
 def agent_result_message(result: BrowserResultSnapshot) -> str:
     """Tell the assistant how to reply: confirm a real result, own a stop, or report a failure."""
     summary = result.summary.strip()
@@ -69,7 +77,7 @@ def agent_result_message(result: BrowserResultSnapshot) -> str:
         return (
             f"{lead}{summary or 'The task finished.'}\n\n"
             f"{_FINISHED_LINE} Reply with a short, natural confirmation of what you found "
-            f"or did. {_ONLY_THE_SUMMARY} {_NO_META}"
+            f"or did. {_ONLY_THE_SUMMARY} {_NO_NEEDLESS_QUESTIONS} {_NO_META}"
         )
     if result.status == BrowserSessionStatus.CANCELLED:
         return (
@@ -86,7 +94,8 @@ def agent_result_message(result: BrowserResultSnapshot) -> str:
         f"BROWSER TASK DID NOT COMPLETE. Last state: {summary or 'the task could not be finished'}.\n\n"
         f"{_NO_RETRY} Tell the user honestly and briefly that it couldn't be finished, and why "
         f"if it's clear. Do not fabricate a result, and offer no figure or answer from memory or from "
-        f"an earlier run: a run that confirmed nothing gives nothing. {_ONLY_THE_SUMMARY} {_NO_META}"
+        f"an earlier run: a run that confirmed nothing gives nothing. {_ONLY_THE_SUMMARY} "
+        f"{_NO_NEEDLESS_QUESTIONS} {_NO_META}"
     )
 
 

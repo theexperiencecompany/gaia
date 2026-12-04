@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 from hypothesis import given, settings, strategies as st
 import pytest
 
+from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.conversation import REPLY_FAILURE_LINE
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
@@ -45,12 +46,17 @@ from app.models.conversation_send_models import ConversationEvent
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.conversation import screen_patches as screen_patches_module
 from app.services.conversation.screen import (
-    TOOL_CALL_CARD,
+    needed_beside,
     project_screen,
     work_root,
     work_timeline,
 )
-from app.services.conversation.screen_patches import ScreenItemMoved, ScreenTracker, screen_patches
+from app.services.conversation.screen_patches import (
+    EntryNotHeld,
+    ScreenItemMoved,
+    ScreenTracker,
+    screen_patches,
+)
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.message_breaks import split_message_bubbles
 from shared.py.approvals import ApprovalStatus
@@ -73,6 +79,7 @@ from tests.unit.services.conversation.log_helpers import (
     finished,
     logged,
     notice,
+    stop,
     todo_woke,
     user,
 )
@@ -80,7 +87,7 @@ from tests.unit.services.conversation.log_helpers import (
 
 def _handoff(call_id: str) -> ToolDataEntry:
     return {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": CALL_EXECUTOR_NAME,
             "tool_call_id": call_id,
@@ -90,7 +97,7 @@ def _handoff(call_id: str) -> ToolDataEntry:
 
 
 def _card(name: str) -> ToolDataEntry:
-    return {"tool_name": TOOL_CALL_CARD, "data": {"tool_name": name, "tool_call_id": name}}
+    return {"tool_name": TOOL_CALLS_CARD, "data": {"tool_name": name, "tool_call_id": name}}
 
 
 def _ids(screen: list[ScreenItem]) -> list[str]:
@@ -529,7 +536,7 @@ async def test_a_handed_over_tasks_cards_show_on_the_work_item_it_joined() -> No
 
 def _long_call(call_id: str) -> ToolDataEntry:
     data = {"tool_name": "read", "tool_call_id": call_id, "output": "o" * (MAX_OUTPUT_CHARS + 3)}
-    return {"tool_name": TOOL_CALL_CARD, "data": data}
+    return {"tool_name": TOOL_CALLS_CARD, "data": data}
 
 
 @pytest.mark.regression
@@ -638,6 +645,20 @@ def test_a_todo_or_workflow_run_done_while_its_approval_waits_still_asks_for_it(
     assert work.kind is ScreenItemKind.WORK
     assert [request.approval_id for request in work.asking] == ["a1"]
     assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+
+@pytest.mark.regression
+def test_work_started_in_an_empty_conversation_is_stopped_only_by_a_stop() -> None:
+    started = WorkStarted(id="work:t1", task_id="t1", cause_through=0, cause_from=0)
+    log = [logged(1, started), logged(2, asked("ask:a1", "t1", "a1"))]
+
+    [work] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert isinstance(work, WorkItem)
+    assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+    [stopped] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
+    assert isinstance(stopped, WorkItem)
+    assert [card.data.status for card in stopped.approvals] == [ApprovalStatus.CANCELLED]
 
 
 def test_an_approval_reads_expired_once_the_log_moves_past_its_time() -> None:
@@ -839,7 +860,7 @@ def test_the_progress_line_skips_other_cards_and_silent_calls_down_to_the_newest
     None
 ):
     speaks: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": "gmail_send",
             "message": "Sending the email",
@@ -847,7 +868,7 @@ def test_the_progress_line_skips_other_cards_and_silent_calls_down_to_the_newest
             "show_category": False,
         },
     }
-    silent: ToolDataEntry = {"tool_name": TOOL_CALL_CARD, "data": {"tool_name": "think"}}
+    silent: ToolDataEntry = {"tool_name": TOOL_CALLS_CARD, "data": {"tool_name": "think"}}
     other: ToolDataEntry = {"tool_name": "search", "data": {"message": "not a tool call"}}
     reply = Reply(
         id="r:reply", reply_id="r", attempt_id="1", text="hi", tool_data=(speaks, silent, other)
@@ -877,11 +898,11 @@ def test_work_answering_no_user_message_has_no_retry_target() -> None:
 
 def test_an_items_timeline_states_the_newest_tool_calls_progress_line() -> None:
     first: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {"tool_name": "search", "message": "Searching the web", "show_category": False},
     }
     newest: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": "gmail_send",
             "tool_category": "gmail",
@@ -1308,3 +1329,20 @@ def test_only_the_last_patch_of_one_entry_names_its_head() -> None:
         (ScreenUpdateFrame, "work:t1", 3),
         (ScreenInsertFrame, "u4", 4),
     ]
+
+
+def test_an_amendment_to_an_entry_outside_the_window_fails_naming_the_head_reached() -> None:
+    tracker = ScreenTracker("c1", [logged(5, user("u5"))], {})
+
+    with pytest.raises(EntryNotHeld) as unheld:
+        tracker.take(EntryUpdatedFrame(seq=2, entry=user("u2")))
+    assert (unheld.value.head, str(unheld.value)) == (
+        5,
+        "entry 2 amended outside the window projected through 5",
+    )
+
+
+def test_a_work_item_reads_the_messages_it_answers_beside_it_for_its_retry_target() -> None:
+    work = WorkStarted(id="work:t2", task_id="t2", cause_through=1, answers=("u1",), joins="t1")
+
+    assert needed_beside([logged(2, work)]) == (["u1", "work:t1"], [])

@@ -36,6 +36,7 @@ from app.constants.llm import (
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
     LEDGER_WRAPUP_NOTICE,
+    NO_PROGRESS_WRAPUP_NOTICE,
     PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION,
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
@@ -58,6 +59,7 @@ from app.services.limit_upsell import LimitHitOrigin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log
+from tests.helpers import emitted_log_records
 
 #: A stored lane, whole: to_configurable writes every key, so a fixture must too.
 _LANE: dict[str, object] = {
@@ -316,6 +318,17 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
         await mw.aafter_model(_state(_ai()), None)
 
     assert record.await_args.kwargs["context"].duration_ms == 50.12
+
+
+async def test_the_llm_call_log_line_carries_the_provider_calls_wall_time() -> None:
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+
+    with _metered_env([100.0, 100.0501234]), emitted_log_records() as records:
+        await mw.awrap_model_call(_model_request(), _answering_handler)
+        await mw.aafter_model(_state(_ai()), None)
+
+    (line,) = [record for record in records if record["message"] == "llm_call"]
+    assert line["extra"]["duration_ms"] == 50.12
 
 
 async def test_the_dev_unlimited_flag_lets_the_model_call_through(
@@ -928,6 +941,21 @@ async def test_a_ledger_run_with_headroom_is_sent_as_asked() -> None:
     assert [m.content for m in sent.messages] == ["hi"]
 
 
+async def test_a_winding_down_run_is_sent_with_no_tools_and_told_why() -> None:
+    ledger = _RecordingLedger(winds_down_at=0.08)
+    mw = LLMAccountingMiddleware(agent_name="spawned_subagent", ledger=ledger)
+    captured, handler = _recording_handler()
+    request = ModelRequest(
+        model=cast(Any, None), messages=[HumanMessage(content="hi")], tools=[{"name": "look_up"}]
+    )
+    winding = {"configurable": {**CONFIG["configurable"], "winding_down": True}}
+    with patch.object(accounting, "current_run_config", lambda: winding):
+        await mw.awrap_model_call(request, handler)
+
+    [sent] = captured
+    assert (sent.tools, sent.messages[-1].content) == ([], NO_PROGRESS_WRAPUP_NOTICE)
+
+
 async def test_a_ledger_run_books_its_spend_there_and_never_into_the_users_allowance() -> None:
     """Scouts charged the user's day window and starved the free brief writer that ran after them."""
     ledger = _RecordingLedger()
@@ -1237,6 +1265,8 @@ async def test_the_llm_call_event_carries_the_per_step_attribution() -> None:
         "cached_tokens": 40,
         "output_tokens": 20,
         "reasoning_tokens": 0,
+        # No awrap_model_call ran, so no provider call was timed.
+        "duration_ms": None,
         "cost_usd": pytest.approx(0.14),
         "cost_source": "table",
         "step_index": 1,
@@ -1347,7 +1377,6 @@ _SERVING_LANE = ModelLane(
     model="deepseek/deepseek-v4-flash-0731",
     reasoning=None,
     provider_pin=None,
-    max_input_tokens=DEFAULT_MAX_TOKENS,
 )
 
 

@@ -20,6 +20,7 @@ from app.config.settings import MIN_LINK_CONTENT_SIGNING_KEY_LENGTH, Settings, g
 from app.config.settings_validator import settings_validator
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.llm import (
+    AGENT_REASONING,
     DEFAULT_LLM_TEMPERATURE,
     DEFAULT_MAX_TOKENS,
     DEV_LLM_MAX_OUTPUT_TOKENS,
@@ -27,7 +28,6 @@ from app.constants.llm import (
     OPENROUTER_DEV_APP_TITLE,
     OPENROUTER_DEV_APP_URL,
     OPENROUTER_MAX_OUTPUT_TOKENS,
-    OPENROUTER_REASONING,
     DevLLMApi,
     LLMProviderName,
 )
@@ -53,6 +53,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
+    "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
     "OBSCURA_ALLOW_PRIVATE_NETWORK",
     "BROWSER_HOST_TEST_CA_FILE",
@@ -104,17 +105,24 @@ def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
     )
 
 
-def test_composio_overrides_refuse_production_and_say_why(monkeypatch):
+@pytest.mark.parametrize(
+    ("env_var", "value"),
+    [
+        ("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}'),
+        ("COMPOSIO_MCP_SERVER_OVERRIDES", '{"yelp": "srv_dev"}'),
+    ],
+)
+def test_composio_overrides_refuse_production_and_say_why(monkeypatch, env_var, value):
     monkeypatch.setenv("ENV", "production")
     for var in DEV_OVERRIDE_VARS:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}')
+    monkeypatch.setenv(env_var, value)
 
     with pytest.raises(RuntimeError) as exc:
         get_settings()
 
     assert str(exc.value) == (
-        "COMPOSIO_AUTH_CONFIG_OVERRIDES is set but ENV=production — "
+        f"{env_var} is set but ENV=production — "
         "it points integrations at a non-production Composio project."
     )
 
@@ -336,10 +344,12 @@ def test_an_explicit_selfhost_short_link_base_wins(monkeypatch) -> None:
     assert settings_obj.SHORTLINK_BASE_URL == "https://go.example.org"
 
 
-def test_production_sends_brief_email_from_the_heygaia_domain(monkeypatch) -> None:
+@pytest.mark.regression
+def test_production_sends_brief_email_as_gaia_from_the_heygaia_domain(monkeypatch) -> None:
+    """Regression: a bare address made Gmail list the sender as "brief"."""
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 
-    assert _prod_settings().EMAIL_FROM == "brief@heygaia.io"
+    assert _prod_settings().EMAIL_FROM == "GAIA <brief@heygaia.io>"
 
 
 def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -> None:
@@ -348,7 +358,16 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
 
     settings_obj = _selfhost_settings("local", FRONTEND_URL="https://gaia.example.org:8443/")
 
-    assert settings_obj.EMAIL_FROM == "brief@gaia.example.org"
+    assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
+
+
+def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+
+    with pytest.raises(ValidationError) as refused:
+        _selfhost_settings("local", FRONTEND_URL="gaia.example.org")
+
+    assert "FRONTEND_URL 'gaia.example.org' names no host to send email from" in str(refused.value)
 
 
 def test_an_explicit_selfhost_sender_wins(monkeypatch) -> None:
@@ -404,7 +423,7 @@ def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     assert captured["app_url"] == OPENROUTER_DEV_APP_URL
     assert captured["app_title"] == OPENROUTER_DEV_APP_TITLE
     assert captured["app_categories"] == OPENROUTER_APP_CATEGORIES
-    assert captured["reasoning"] == OPENROUTER_REASONING
+    assert captured["reasoning"] == AGENT_REASONING
     assert captured["streaming"] is True
     assert captured["stream_usage"] is True
     assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}

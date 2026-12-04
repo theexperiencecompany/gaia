@@ -98,10 +98,11 @@ class TodoRunRequest:
     on_started: Callable[[], Awaitable[object]] | None = None
 
 
-async def run_todo_on_executor(request: TodoRunRequest) -> None:
-    """Run the brief on the executor through to its write-up and delivery; raises TodoRunFailedError on failure.
+async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
+    """Run the brief on the executor through to its write-up and delivery, and return what it finished as.
 
-    A run parked on an approval returns with nothing delivered: the run its approval resumes reports it.
+    Raises TodoRunFailedError on failure. A run parked on an approval returns None with nothing
+    delivered: the run its approval resumes reports it.
     """
     stream_id = str(uuid4())
     task_id = str(uuid4())
@@ -166,16 +167,17 @@ async def run_todo_on_executor(request: TodoRunRequest) -> None:
     except ConversationNotFoundError:
         # The todo was deleted with its chat while the run went: nothing is left to deliver.
         log.set_ns("tracked_todo", chat_deleted=True)
-        return
+        return None
     if any(work.task_id == task_id for work in state.work):
         log.set_ns("tracked_todo", parked_on_approval=True)
-        return
+        return None
     outcome = await await_outcome(
         log_port, conversation_id, user_id, woke, BACKGROUND_EXECUTOR_WAIT_TIMEOUT
     )
     finished = _finished_run(request, task_id, outcome)
     if (undone := await finish_todo_run(finished)) is not None:
         await hand_unfinished_run_to_job(undone)
+    return finished
 
 
 async def _stop_with_the_job(
@@ -241,6 +243,7 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         write_up=outcome.text,
         reply=outcome.settled.outcome,
         nothing_for_user=work.nothing_for_user,
+        blocked=work.blocked,
         message_class=run.message_class,
     )
 

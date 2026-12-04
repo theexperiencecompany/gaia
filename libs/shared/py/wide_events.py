@@ -144,6 +144,8 @@ class UserContext(TypedDict, total=False):
     id: str
     email: str
     plan: str
+    # The WorkOS dashboard member signed in as this user, on every request of their session.
+    impersonated_by: str
 
 
 class ChatContext(TypedDict, total=False):
@@ -226,8 +228,8 @@ class EventsResume(StrEnum):
     RESUMED = "resumed"
     # The whole screen: the stream no longer holds the head's frame.
     FULL_NOT_HELD = "full_not_held"
-    # The whole screen: an entry at or below the head changed since.
-    FULL_AMENDED = "full_amended"
+    # The head was honoured, and entries at or below it amended since were sent again.
+    AMENDED = "amended"
     # The whole screen: a frame another deploy wrote stands where the head's would.
     FULL_UNREADABLE = "full_unreadable"
 
@@ -522,6 +524,11 @@ class OAuthContext(TypedDict, total=False):
     integration_id: str
     success: bool
     error_type: str
+    oauth_error: str  # the token endpoint's RFC 6749 error code, e.g. "invalid_grant"
+    scope_requested: str
+    scope_granted: str | None
+    has_refresh_token: bool
+    expires_in_s: int | None
 
 
 class NotificationContext(TypedDict, total=False):

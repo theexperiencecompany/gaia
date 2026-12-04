@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
@@ -41,8 +42,7 @@ class EntryKind(StrEnum):
     WORK_FINISHED = "work_finished"
     REPLY = "reply"
     REPLY_SETTLED = "reply_settled"
-    INTEGRATION_NEEDED = "integration_needed"
-    INTEGRATION_CONNECTED = "integration_connected"
+    WAIT_MET = "wait_met"
 
 
 #: The kinds whose append advances a conversation's sync clock: each adds or ends a row a client shows.
@@ -164,6 +164,8 @@ class WorkflowFired(_Entry):
 
     kind: Literal[EntryKind.WORKFLOW_FIRED] = EntryKind.WORKFLOW_FIRED
     run: WorkflowRun
+    # Answered by its playbook replay, whose work it causes: it wakes no step.
+    replayed: bool = False
 
 
 class TodoReportForm(StrEnum):
@@ -217,9 +219,10 @@ class WorkStarted(_Entry):
 
     kind: Literal[EntryKind.WORK_STARTED] = EntryKind.WORK_STARTED
     task_id: str
-    cause_through: int = Field(ge=1)
+    # 0: carried work started in an empty conversation, caused by nothing logged before it.
+    cause_through: int = Field(ge=0)
     # The oldest seq of the inputs it answers, where its reply's quote looks from; 1 on older work.
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...] = ()
     # The live task this one was handed to while it ran; the two finish, and stop, as one.
     joins: str | None = None
@@ -287,13 +290,17 @@ class WorkFinished(_Entry):
     note: str = ""
     # The run's own word that its report holds nothing for the user.
     nothing_for_user: bool = False
+    # Its only work started a background browser job, whose own result is told later.
+    result_follows: bool = False
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide; an approval it asked that is already decided answers it.
+    # The run ended asking the user to decide.
     awaits_decision: bool = False
+    # The run ended blocked on what only the user or the GAIA team can fix.
+    blocked: bool = False
 
     @property
     def left_to_decision(self) -> bool:
@@ -301,22 +308,13 @@ class WorkFinished(_Entry):
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
 
 
-class IntegrationNeeded(_Entry):
-    """Work in this conversation is waiting on the user to connect an integration."""
+class WaitMet(_Entry):
+    """The user did what this conversation's work was waiting on; it wakes the step like a message."""
 
-    kind: Literal[EntryKind.INTEGRATION_NEEDED] = EntryKind.INTEGRATION_NEEDED
-    integration_id: str
-    integration_name: str
-
-
-class IntegrationConnected(_Entry):
-    """The user connected an integration this conversation's work was waiting on."""
-
-    kind: Literal[EntryKind.INTEGRATION_CONNECTED] = EntryKind.INTEGRATION_CONNECTED
-    integration_id: str
-    integration_name: str
-    # The IntegrationNeeded entry this connect answers.
-    needed_id: str
+    kind: Literal[EntryKind.WAIT_MET] = EntryKind.WAIT_MET
+    condition: WaitCondition
+    subject_name: str
+    asked_at: AwareDatetime
 
 
 class Reply(_Entry):
@@ -391,12 +389,11 @@ Entry = Annotated[
     | WorkFinished
     | Reply
     | ReplySettled
-    | IntegrationNeeded
-    | IntegrationConnected,
+    | WaitMet,
     Field(discriminator="kind"),
 ]
 
-WakingEntry = UserMessage | WorkflowFired | WorkFinished | IntegrationConnected
+WakingEntry = UserMessage | WorkflowFired | WorkFinished | WaitMet
 
 
 class LoggedEntry(BaseModel):
@@ -407,6 +404,17 @@ class LoggedEntry(BaseModel):
     seq: int = Field(ge=1)
     at: AwareDatetime
     entry: Entry
+
+
+class ScreenWindow(BaseModel):
+    """The entries a screen at the log's head projects from, in seq order, and where its own run of them starts.
+
+    Entries below start are only what the run's items read beside them: none of their items is
+    the window's to show.
+    """
+
+    entries: list[LoggedEntry]
+    start: int = Field(ge=1)
 
 
 class CommsPhase(StrEnum):
@@ -433,7 +441,7 @@ class LiveWork(BaseModel):
 
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # In the order they were asked: with work in start order, the order a reply numbers them.
     pending_approvals: tuple[str, ...]
@@ -445,6 +453,8 @@ class LiveWork(BaseModel):
     ended: bool = False
     # Approvals it asked that a decision the decision path carries on has already answered.
     decided_approvals: tuple[str, ...] = ()
+    # A later work continues it (WorkStarted.continues) while it still runs: that work reports.
+    taken_over: bool = False
 
 
 class FinishedWork(BaseModel):
@@ -455,8 +465,10 @@ class FinishedWork(BaseModel):
     seq: int = Field(ge=1)
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
+    # Approvals the work asked that the user answered before its result reached them.
+    decided_approvals: tuple[str, ...] = ()
 
 
 class ConversationState(BaseModel):

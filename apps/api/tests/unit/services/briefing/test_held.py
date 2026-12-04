@@ -165,6 +165,37 @@ class TestBriefWillCarry:
             await held.brief_will_carry(seams.user.id)
 
 
+class TestBriefCarriesToday:
+    async def test_a_brief_still_to_run_today_carries(self, seams: _Seams) -> None:
+        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=3)
+
+        assert await held.brief_carries_today(seams.user.id)
+
+    async def test_once_todays_brief_went_the_next_one_does_not(self, seams: _Seams) -> None:
+        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=23)
+
+        assert not await held.brief_carries_today(seams.user.id)
+
+    async def test_today_is_the_users_own_day(self, seams: _Seams) -> None:
+        seams.user.timezone = "Asia/Kolkata"
+        # 08:00 UTC is 13:30 in Kolkata, so 20:00 UTC lands after the user's midnight.
+        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=12)
+
+        assert not await held.brief_carries_today(seams.user.id)
+
+    async def test_a_brief_that_will_not_run_does_not(self, seams: _Seams) -> None:
+        seams.workflow.activated = False
+        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=3)
+
+        assert not await held.brief_carries_today(seams.user.id)
+
+    async def test_a_live_brief_with_no_next_run_fails_loud(self, seams: _Seams) -> None:
+        seams.workflow.trigger_config.next_run = None
+
+        with pytest.raises(LookupError, match="^Daily brief workflow wf_daily has no next run$"):
+            await held.brief_carries_today(seams.user.id)
+
+
 class TestReleaseAfterDailyRun:
     @pytest.mark.parametrize(
         "outcome", [BriefingRunOutcome.DORMANT, BriefingRunOutcome.WINBACK_BACKOFF]

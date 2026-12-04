@@ -23,8 +23,8 @@ from pydantic import ValidationError
 import pytest
 
 from app.agents.tools.integrations.calendar_tool import (
+    _calendar_card,
     _extract_datetime,
-    _format_calendar_for_stream,
     _get_user_timezone,
     _run_sync,
     register_calendar_custom_tools,
@@ -53,6 +53,7 @@ from app.models.calendar_models import (
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.user_models import UserDocument
+from app.services.calendar_service import format_event_for_frontend
 from app.services.composio.account_scope import account_scope, current_selection
 from app.services.composio.proxy_client import ProxyRequest
 from app.utils.calendar_utils import CALENDAR_API_BASE
@@ -91,6 +92,11 @@ def _tools() -> dict[str, Any]:
 @pytest.fixture
 def tools() -> dict[str, Any]:
     return _tools()
+
+
+def _display_rows(events: list[GoogleCalendarEventResource]) -> list[dict[str, object]]:
+    """Return the rows a card shows when calendar names and colours could not be loaded."""
+    return [format_event_for_frontend(event, {}, {}).model_dump() for event in events]
 
 
 def _assert_metadata_failure_logged(logged: MagicMock, error_type: str, error: str) -> None:
@@ -197,25 +203,20 @@ class TestExtractDatetime:
 
 
 # ---------------------------------------------------------------------------
-# _format_calendar_for_stream
+# _calendar_card
 # ---------------------------------------------------------------------------
 
 
-# ---------------------------------------------------------------------------
-# _format_calendar_for_stream
-# ---------------------------------------------------------------------------
-
-
-class TestFormatCalendarForStream:
+class TestCalendarCard:
     def test_google_shape(self) -> None:
-        assert _format_calendar_for_stream(
+        assert _calendar_card(
             CalendarSummary(
                 summary="Work",
                 id="work@group.calendar.google.com",
                 description="team",
                 backgroundColor="#ff0000",
             )
-        ) == {
+        ).model_dump() == {
             "name": "Work",
             "id": "work@group.calendar.google.com",
             "description": "team",
@@ -223,10 +224,10 @@ class TestFormatCalendarForStream:
         }
 
     def test_missing_fields_do_not_raise(self) -> None:
-        out = _format_calendar_for_stream(CalendarSummary())
-        assert out["name"] is None
-        assert out["id"] is None
-        assert out["backgroundColor"] is None
+        out = _calendar_card(CalendarSummary())
+        assert out.name is None
+        assert out.id is None
+        assert out.backgroundColor is None
 
 
 # ---------------------------------------------------------------------------
@@ -442,7 +443,10 @@ class TestGetDaySummary:
         metadata_mock = (
             AsyncMock(side_effect=RuntimeError("calendar list down"))
             if raises_metadata
-            else AsyncMock(return_value=metadata or ({}, {}))
+            # Only the caller's calendars are named; anyone else's lookup fails.
+            else AsyncMock(
+                side_effect=lambda user_id: {AUTH["user_id"]: metadata or ({}, {})}[user_id]
+            )
         )
         user_doc = UserDocument.model_validate(user) if user is not None else None
         with (
@@ -634,7 +638,7 @@ class TestGetDaySummary:
             out, _ = self._run(
                 tools, GetDaySummaryInput(date="2026-03-15"), events=events, raises_metadata=True
             )
-        assert out["events"] == [event.model_dump() for event in events]
+        assert out["events"] == _display_rows(events)
         _assert_metadata_failure_logged(logged, "RuntimeError", "calendar list down")
 
     def test_a_failed_user_lookup_falls_back_to_utc_and_says_so(self, tools, writer) -> None:
@@ -749,11 +753,13 @@ class TestFetchEvents:
         out, _ = self._run(tools, FetchEventsInput(), events=[])
         assert out["has_more"] is False
 
-    def test_metadata_failure_falls_back_to_raw_events(self, tools, writer) -> None:
+    def test_metadata_failure_still_streams_display_rows(self, tools, writer) -> None:
+        """A raw Google event in the card would throw in the web chat and take the view down."""
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z")]
         with patch(f"{MODULE}.log") as logged:
             out, _ = self._run(tools, FetchEventsInput(), events=events, raises_metadata=True)
-        assert out["calendar_fetch_data"] == [event.model_dump() for event in events]
+        assert out["calendar_fetch_data"] == _display_rows(events)
+        writer.assert_called_once_with({"calendar_fetch_data": _display_rows(events)})
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
     def test_nothing_is_streamed_when_there_are_no_events(self, tools, writer) -> None:
@@ -831,7 +837,7 @@ class TestFindEvent:
                 matching_events=events,
                 raises_metadata=True,
             )
-        assert out["calendar_search_data"] == [event.model_dump() for event in events]
+        assert out["calendar_search_data"] == _display_rows(events)
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
 
@@ -868,20 +874,62 @@ class TestGetEvent:
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_GET_EVENT"](
                 GetEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="missing")]
+                    events=[EventReference(event_id="missing"), EventReference(event_id="ok")]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
-        assert len(out["events"]) == 1
+        assert out["events"] == [
+            {"event_id": "ok", "calendar_id": "primary", "event": {"id": "ok"}}
+        ]
+        assert out["not_found"] == [{"event_id": "missing", "calendar_id": "primary"}]
+        assert out["errors"] == []
+
+    @pytest.mark.regression
+    def test_a_failure_other_than_not_found_is_reported_as_one(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> dict[str, Any]:
+            if request.endpoint.endswith("broken"):
+                raise AppError(message="GOOGLECALENDAR API error (500)", status_code=500)
+            return {"id": "ok"}
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_GET_EVENT"](
+                GetEventInput(
+                    events=[EventReference(event_id="ok"), EventReference(event_id="broken")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out["not_found"] == []
         assert out["errors"] == [
             {
-                "event_id": "missing",
+                "event_id": "broken",
                 "calendar_id": "primary",
-                "error": "Event not found: Not Found",
+                "error": "Failed to get: GOOGLECALENDAR API error (500)",
             }
         ]
+
+    @pytest.mark.regression
+    def test_an_event_that_no_longer_exists_is_a_not_found_result_not_a_raise(self, tools) -> None:
+        """Sentry GAIA-BACKEND-442: a deleted recurring instance raised RuntimeError out of a workflow run."""
+        ref = EventReference(event_id="3nm5422n897t4kb7hkesmde7gu_20261130T143000Z")
+        with (
+            patch(
+                f"{MODULE}.proxy_request_sync",
+                side_effect=AppError(message="GOOGLECALENDAR API error (404)", status_code=404),
+            ),
+            patch(f"{MODULE}.log") as logged,
+        ):
+            out = tools["CUSTOM_GET_EVENT"](GetEventInput(events=[ref]), EXECUTE_REQUEST, AUTH)
+
+        assert out == {
+            "events": [],
+            "not_found": [{"event_id": ref.event_id, "calendar_id": "primary"}],
+            "errors": [],
+        }
+        logged.error.assert_not_called()
 
     def test_no_errors_key_noise_on_full_success(self, tools) -> None:
         with patch(f"{MODULE}.proxy_request_sync", return_value={"id": "e1"}):
@@ -889,11 +937,12 @@ class TestGetEvent:
                 GetEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
             )
         assert out["errors"] == []
+        assert out["not_found"] == []
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(
             f"{MODULE}.proxy_request_sync",
-            side_effect=AppError(message="Not Found", why="gone", status_code=404),
+            side_effect=AppError(message="Forbidden", why="no access", status_code=403),
         ):
             with pytest.raises(RuntimeError, match="Failed to get events"):
                 tools["CUSTOM_GET_EVENT"](
@@ -1002,17 +1051,24 @@ class TestDeleteEvent:
         def side_effect(request: ProxyRequest) -> None:
             if request.endpoint.endswith("locked"):
                 raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            if request.endpoint.endswith("gone"):
+                raise AppError(message="Gone", why="deleted", status_code=410)
 
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_DELETE_EVENT"](
                 DeleteEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="locked")]
+                    events=[
+                        EventReference(event_id="gone"),
+                        EventReference(event_id="ok"),
+                        EventReference(event_id="locked"),
+                    ]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
         assert out["deleted"] == [{"event_id": "ok", "calendar_id": "primary"}]
+        assert out["not_found"] == [{"event_id": "gone", "calendar_id": "primary"}]
         assert out["errors"] == [
             {
                 "event_id": "locked",
@@ -1020,6 +1076,52 @@ class TestDeleteEvent:
                 "error": "Failed to delete: Forbidden",
             }
         ]
+
+    def test_a_gone_event_beside_a_failed_delete_is_a_partial_result(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> None:
+            if request.endpoint.endswith("locked"):
+                raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            raise AppError(message="Gone", why="deleted", status_code=404)
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(
+                    events=[EventReference(event_id="gone"), EventReference(event_id="locked")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "gone", "calendar_id": "primary"}],
+            "errors": [
+                {
+                    "event_id": "locked",
+                    "calendar_id": "primary",
+                    "error": "Failed to delete: Forbidden",
+                }
+            ],
+        }
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_an_event_already_gone_is_reported_not_found_not_raised(
+        self, tools, status: int
+    ) -> None:
+        with patch(
+            f"{MODULE}.proxy_request_sync",
+            side_effect=AppError(message="Gone", why="deleted", status_code=status),
+        ):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "e1", "calendar_id": "primary"}],
+            "errors": [],
+        }
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(
