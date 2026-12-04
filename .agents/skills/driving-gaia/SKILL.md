@@ -48,7 +48,7 @@ cd apps/api && uv run uvicorn app.main:app --port 8000
 ```
 
 Then mint the bypass user — **without it every request 401s** with
-`Dev bypass target has no Mongo user`:
+`Dev bypass target has no user`:
 
 ```bash
 curl -X POST localhost:8000/api/v1/dev/users \
@@ -75,7 +75,7 @@ The bypass is enabled by the `--agent` / `--sim` flag, not by editing `.env`. `m
 
 `apps/api/.env` keeps `DEV_AUTH_BYPASS_EMAIL` **commented out** on purpose so plain `mise dev` is a real login flow — enable the bypass through the `--agent`/`--sim` flag (pass `DEV_USER=<email>` to change the identity), don't hardcode it back into `.env`.
 
-The user must already exist in Mongo. The dev router (`/api/v1/dev/*`) mints and seeds them — it is mounted **only** when `ENV=development` **and** `DEV_AUTH_BYPASS_EMAIL` is set (`app/core/app_factory.py:139`), and 404s otherwise. Because the bypass is on under `--agent`/`--sim`, the router is mounted there; it is itself exempt from the bypass, so you can mint the first user before any user exists. (Under a bare `mise dev` the bypass is off, so `/dev/*` 404s — add `--agent` or `--sim` to reach it.)
+The user must already exist. The dev router (`/api/v1/dev/*`) mints and seeds them — it is mounted **only** when `ENV=development` **and** `DEV_AUTH_BYPASS_EMAIL` is set (`app/core/app_factory.py:139`), and 404s otherwise. Because the bypass is on under `--agent`/`--sim`, the router is mounted there; it is itself exempt from the bypass, so you can mint the first user before any user exists. (Under a bare `mise dev` the bypass is off, so `/dev/*` 404s — add `--agent` or `--sim` to reach it.)
 
 ### One command: `mise seed`
 
@@ -112,7 +112,7 @@ curl -sfS -X POST "$API/dev/seed" -H 'content-type: application/json' \
 curl -sfS -X DELETE "$API/dev/users/delivered+alice@resend.dev"
 ```
 
-**Impersonation.** With the bypass active, send `X-Dev-User: <email>` on any request to authenticate as that user instead of `DEV_AUTH_BYPASS_EMAIL` — one running server acts as many users, no restart. An email that resolves to no Mongo user **fails loud with 401**: `No GAIA user exists for '<email>' — mint it via POST /api/v1/dev/users`. Mint it (or drop the header) — never work around the 401.
+**Impersonation.** With the bypass active, send `X-Dev-User: <email>` on any request to authenticate as that user instead of `DEV_AUTH_BYPASS_EMAIL` — one running server acts as many users, no restart. An email that resolves to no user **fails loud with 401**: `No GAIA user exists for '<email>' — mint it via POST /api/v1/dev/users`. Mint it (or drop the header) — never work around the 401.
 
 ---
 
@@ -263,7 +263,7 @@ Read logs with the **`reading-gaia-logs`** skill (wide events, where logs land p
 
 | Symptom | Meaning | Fix |
 |---|---|---|
-| `401 … mint it via POST /api/v1/dev/users` | The bypass/`X-Dev-User` email has no Mongo user (fail-loud, by design). | Mint it (§2) or drop the `X-Dev-User` header. |
+| `401 … mint it via POST /api/v1/dev/users` | The bypass/`X-Dev-User` email has no user (fail-loud, by design). | Mint it (§2) or drop the `X-Dev-User` header. |
 | Dev routes 404 (or the web app shows a login screen) | Bypass off — you booted a bare `mise dev` (real login), or `ENV != development`. | Add the flag: `mise dev --agent` / `--sim` (or `mise dev:vm --agent`). |
 | Boot aborts: "refusing to enable the dev auth bypass / sim mode with ENV=production" | You passed `--agent`/`--sim` with `ENV=production` (`scripts/dev/assert-not-prod.sh`, by design). | Set `ENV=development` for local driving, or drop the flag. |
 | `JuiceFSUnavailable` on a native boot (`mise dev --agent` / `--sim` / bare `dev`) | Native host has no FUSE mount — expected for workspace v2 / file / artifact / sandbox paths. | Switch to `mise dev:vm` (add `--agent` for zero login). Never stub/silence the mount check. |

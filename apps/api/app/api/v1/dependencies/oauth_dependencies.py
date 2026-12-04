@@ -220,11 +220,11 @@ async def get_current_user_ws(websocket: WebSocket) -> AuthenticatedUser:
                 build_user_context(user_data, auth_provider="workos", dev_bypass=True)
             )
         log.error(
-            f"{LogTag.OAUTH} Dev bypass target has no Mongo user",
+            f"{LogTag.OAUTH} Dev bypass target has no user",
             target_email=target_email,
             fix=DEV_USER_MISSING_HINT,
         )
-        raise _ws_unauthenticated("dev bypass target has no Mongo user")
+        raise _ws_unauthenticated("dev bypass target has no user")
 
     if settings.deployment.local_auth:
         return await _local_ws_user(websocket)

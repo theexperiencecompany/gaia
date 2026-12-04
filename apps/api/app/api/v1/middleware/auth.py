@@ -401,7 +401,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
 
         Only reachable when DEV_AUTH_BYPASS_EMAIL is set (dev only). Target
         user resolved in order: X-Dev-User header, dev_bypass_user cookie,
-        then DEV_AUTH_BYPASS_EMAIL. An email with no Mongo user 401s loud,
+        then DEV_AUTH_BYPASS_EMAIL. An email with no user 401s loud,
         naming the fix (mint via the dev router) rather than a generic error.
         """
         request.state.user = None
@@ -411,7 +411,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         target_email, user_data = await resolve_dev_bypass_user(request)
         if user_data is None:
             log.error(
-                f"{LogTag.API} Dev bypass target has no Mongo user",
+                f"{LogTag.API} Dev bypass target has no user",
                 target_email=target_email,
                 dev_impersonated=bool(request.headers.get(DEV_USER_HEADER)),
             )

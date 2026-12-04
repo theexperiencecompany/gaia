@@ -70,7 +70,7 @@ async def _run_signup_side_effects(
     user_id: str, email: str, signup_name: str | None, auth_method: AuthenticationMethod | None
 ) -> None:
     """Outbound effects of a signup — none of them may fail the signup itself."""
-    # Track signup with the stable Mongo user id as the PostHog distinct id.
+    # Track signup with the stable user id as the PostHog distinct id.
     try:
         track_signup(
             user_id=UserId(user_id),

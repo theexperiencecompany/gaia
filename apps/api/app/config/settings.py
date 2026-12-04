@@ -76,7 +76,7 @@ class Settings(BrowserHostSettings):
     # Where the scripted stub lives when sim mode is on; consumed only by
     # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
-    # Every request authenticates as this Mongo user with no WorkOS session.
+    # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
     # of requests/day against a free-plan dev user, which 429s at 200/day

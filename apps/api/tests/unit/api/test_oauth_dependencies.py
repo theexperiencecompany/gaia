@@ -293,7 +293,7 @@ class TestGetCurrentUserWs:
             with pytest.raises(WebSocketException) as exc:
                 await get_current_user_ws(_websocket())
 
-        assert exc.value.reason == "dev bypass target has no Mongo user"
+        assert exc.value.reason == "dev bypass target has no user"
 
 
 class TestTimezoneBackfill:

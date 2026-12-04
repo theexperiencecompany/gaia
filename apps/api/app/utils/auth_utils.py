@@ -131,7 +131,7 @@ class OwnerNotFoundError(AppError):
 
 
 async def resolve_dev_bypass_user(connection: HTTPConnection) -> tuple[str, UserDocument | None]:
-    """Resolve the dev-bypass target to its Mongo user; the single definition of bypass semantics for both HTTP and WS.
+    """Resolve the dev-bypass target to its user; the single definition of bypass semantics for both HTTP and WS.
 
     Precedence: X-Dev-User header (per-request impersonation) > dev_bypass_user cookie (per-browser-profile override) > DEV_AUTH_BYPASS_EMAIL default. Callers own their own failure handling (401 vs WS close).
     """
