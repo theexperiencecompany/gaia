@@ -237,8 +237,9 @@ export interface paths {
          *
          *     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
          *     partial unique index on slot=admin), not check-then-create: two concurrent
-         *     first signups both read no admin, Mongo lets precisely one insert land, and
-         *     the loser gets 403 registration_closed with its half-created user row removed.
+         *     first signups both read no admin, Postgres lets precisely one insert land, and
+         *     the loser gets 403 registration_closed. The account's rows and the invite it
+         *     spends are one transaction, so a refused or failed signup leaves nothing behind.
          *
          *     Every later account is a member, admitted by a valid invite or, when the
          *     administrator has opened signup, by anyone; otherwise 403 registration_closed.

@@ -91,11 +91,13 @@ class LocalInviteDocument(MongoDocument):
 
 
 class LocalInviteUpdate(BaseModel):
-    """Typed update payload for an invite; only the redeemer is set after redemption."""
+    """Typed update payload for an invite: its redemption, or its revocation."""
 
     model_config = ConfigDict(extra="forbid")
 
+    used_at: datetime | None = None
     used_by: str | None = None
+    revoked_at: datetime | None = None
 
 
 class SignupRequest(BaseModel):

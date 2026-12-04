@@ -1,55 +1,59 @@
-"""Repository for the auth_credentials collection: local-mode passwords.
+"""Repository for the auth_credentials table: local-mode passwords.
 
-Global, not user-scoped: the bootstrap gate (does the administrator exist) is a
-whole-collection question. Identity fields are write-once; only the bcrypt hash
-rotates, in place, never by delete-and-recreate. The first account is an
-atomic claim, never check-then-create: its row carries slot=admin and a partial
-unique index on slot admits at most one such row, even when concurrent
-requests both read an empty collection. Member rows carry no slot.
+Global, not user-scoped: the bootstrap gate (does the administrator exist) is a whole-table
+question. Identity columns are write-once; only the bcrypt hash rotates, in place, never by
+delete-and-recreate. The first account is an atomic claim, never check-then-create: its row
+carries slot=admin and a partial unique index on slot admits at most one such row, even when
+concurrent requests both read an empty table. Member rows carry no slot.
 """
 
-from pymongo.errors import DuplicateKeyError
-
-from app.db.repositories.base import MongoRepository
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.identity import LocalCredentialRow
 from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
     LocalCredentialDocument,
     LocalCredentialUpdate,
 )
 
+_ADMIN = LocalCredentialRow.slot == ADMIN_CREDENTIAL_SLOT
 
-class LocalCredentialsRepository(MongoRepository[LocalCredentialDocument, LocalCredentialUpdate]):
-    collection_name = "auth_credentials"
+
+class LocalCredentialsRepository(
+    PostgresRepository[LocalCredentialDocument, LocalCredentialUpdate]
+):
+    table = LocalCredentialRow
     document_model = LocalCredentialDocument
     update_model = LocalCredentialUpdate
     uses_object_id = True
 
     async def get_by_user_id(self, user_id: str) -> LocalCredentialDocument | None:
         """Return the credential for one user, or None when they authenticate some other way."""
-        return await self._find_one({"user_id": user_id})
+        return await self._find_one(LocalCredentialRow.user_id == user_id)
 
     async def get_admin(self) -> LocalCredentialDocument | None:
         """Return the bootstrap administrator's credential, or None before first signup."""
-        return await self._find_one({"slot": ADMIN_CREDENTIAL_SLOT})
+        return await self._find_one(_ADMIN)
 
     async def list_all(self) -> list[LocalCredentialDocument]:
         """Every local account, oldest first."""
-        return await self._find({}, sort=[("created_at", 1)])
+        return await self._find(sort=[("created_at", 1)])
 
     async def try_create(self, doc: LocalCredentialDocument) -> LocalCredentialDocument | None:
-        """Atomically insert the slot=admin doc, or return None if the admin slot is taken.
+        """Insert the credential, or return None when a unique key (the admin slot) is already held.
 
-        The unique index on slot admits exactly one of concurrent inserts; the
-        loser's DuplicateKeyError becomes None.
+        INSERT ... ON CONFLICT DO NOTHING: of concurrent admin claims exactly one lands; the
+        others wait on its transaction, then see its row and get None.
         """
-        try:
-            return await self.create(doc)
-        except DuplicateKeyError:
-            return None
+        statement = (
+            self._insert_statement(doc)
+            .on_conflict_do_nothing()
+            .returning(*self._document_columns())
+        )
+        return await self._one(statement)
 
     async def admin_exists(self) -> bool:
         """Fast-path pre-check for the bootstrap gate; try_create is the authoritative one."""
-        return await self._count({"slot": ADMIN_CREDENTIAL_SLOT}) > 0
+        return await self._exists(_ADMIN)
 
 
 local_credentials_repository = LocalCredentialsRepository()

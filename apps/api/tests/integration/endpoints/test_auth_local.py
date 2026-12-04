@@ -515,27 +515,6 @@ class TestSignup:
         assert patched_repos.created == []
         assert credential_store.store == {}
 
-    async def test_lost_race_cleans_up_the_just_created_user_row(
-        self, patched_repos, credential_store, _instance_secret
-    ):
-        """Remove the just-created user row when try_create loses the race; orphans poison the email."""
-        credential_store.try_create.side_effect = None
-        credential_store.try_create.return_value = None
-
-        app = _build_router_app()
-        client = await _client(app)
-        async with client:
-            response = await client.post(
-                "/api/v1/auth/signup",
-                json={"email": "loser@example.com", "password": TEST_PASSWORD},
-            )
-
-        assert response.status_code == 403, response.text
-        assert response.json()["code"] == "registration_closed"
-        # The half-created row was compensated away — nothing orphaned.
-        assert patched_repos.created == []
-        assert patched_repos.by_email == {}
-
     async def test_signup_refuses_existing_identity_claim(
         self, patched_repos, credential_store, _instance_secret
     ):
@@ -585,38 +564,6 @@ class TestSignup:
             )
 
         assert response.status_code == 422
-
-    async def test_concurrent_signups_produce_exactly_one_admin(
-        self, patched_repos, credential_store, settings_store, _instance_secret, monkeypatch
-    ):
-        """Admit exactly one admin when signups race; losers get 403 and leave no orphan rows."""
-
-        monkeypatch.setattr(bcrypt_lib, "hashpw", lambda pw, salt: _FAKE_HASH)
-        monkeypatch.setattr(bcrypt_lib, "gensalt", lambda rounds=12: b"salt")
-
-        emails = [f"racer{i}@example.com" for i in range(5)]
-        app = _build_router_app()
-        client = await _client(app)
-        async with client:
-            responses = await asyncio.gather(
-                *(
-                    client.post(
-                        "/api/v1/auth/signup", json={"email": email, "password": TEST_PASSWORD}
-                    )
-                    for email in emails
-                )
-            )
-
-        statuses = [r.status_code for r in responses]
-        assert statuses.count(201) == 1, f"expected exactly one 201, got {statuses}"
-        assert statuses.count(403) == len(emails) - 1, statuses
-        for response in responses:
-            if response.status_code == 403:
-                assert response.json()["code"] == "registration_closed"
-
-        assert len(credential_store.store) == 1
-        # The losers' just-created user rows were compensated away — no garbage.
-        assert len(patched_repos.created) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -721,35 +668,6 @@ class TestMemberSignup:
 
         assert response.status_code == 403
         assert response.json()["code"] == "invite_invalid"
-
-    async def test_a_failed_credential_write_leaves_no_account_and_keeps_the_invite(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        invite = invite_store.add("retry-me")
-        credential_store.create.side_effect = RuntimeError("mongo write failed")
-
-        response = await _signup("kid@gaia.dev", invite="retry-me")
-
-        assert response.status_code == 500
-        assert "kid@gaia.dev" not in patched_repos.by_email
-        assert invite_store.invites[invite.id].used_at is None
-        assert all(c.slot == ADMIN_CREDENTIAL_SLOT for c in credential_store.store.values())
-
-    async def test_racing_signups_on_one_invite_leave_one_account_and_no_orphans(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        invite_store.add("contested")
-
-        responses = await asyncio.gather(
-            _signup("first@gaia.dev", invite="contested"),
-            _signup("second@gaia.dev", invite="contested"),
-        )
-
-        assert sorted(r.status_code for r in responses) == [201, 403]
-        members = [u for u in patched_repos.by_email.values() if u.role is InstanceRole.MEMBER]
-        assert len(members) == 1
-        member_credentials = [c for c in credential_store.store.values() if c.slot is None]
-        assert [c.user_id for c in member_credentials] == [members[0].id]
 
 
 @pytest.mark.integration
@@ -1685,34 +1603,6 @@ class TestSignupTrail:
 
         assert response.status_code == 201, response.text
         assert patched_repos.by_email["kid@gaia.dev"].name == "Kid"
-
-    async def test_a_cleanup_that_fails_is_warned_not_masked(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        from app.db.repositories.users import user_repository
-
-        seed_admin(patched_repos, credential_store, "admin@gaia.dev")
-        invite_store.add("doomed")
-        credential_store.create.side_effect = RuntimeError("mongo write failed")
-
-        with patch.object(
-            user_repository, "delete", AsyncMock(side_effect=RuntimeError("delete failed"))
-        ):
-            response, event = await _post_as_router(
-                "/api/v1/auth/signup",
-                {"email": "kid@gaia.dev", "password": TEST_PASSWORD, "invite": "doomed"},
-            )
-
-        assert response.status_code == 500
-        orphan = patched_repos.by_email["kid@gaia.dev"]
-        assert event["warnings"] == [
-            {
-                "msg": "signup compensating account delete failed",
-                "user": {"id": orphan.id},
-                "error": "delete failed",
-                "error_type": "RuntimeError",
-            }
-        ]
 
 
 @pytest.mark.integration

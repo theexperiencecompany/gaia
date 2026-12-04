@@ -19,6 +19,7 @@ from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, InstanceRole
 from app.constants.error_codes import INVALID_CREDENTIALS, REGISTRATION_CLOSED
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
     ChangePasswordRequest,
@@ -136,26 +137,6 @@ def _login_failed(email: str) -> Never:
     )
 
 
-async def _discard_partial_account(user_id: str, credential_id: str | None) -> None:
-    """Remove the rows a failed signup created so its email stays free to sign up with.
-
-    Best-effort deliberately: the signup's own failure is the response, so a
-    cleanup failure logs loudly instead of masking it. The rows are unreachable
-    either way: no session was issued for them.
-    """
-    try:
-        if credential_id is not None:
-            await local_credentials_repository.delete(credential_id)
-        await user_repository.delete(user_id)
-    except Exception as exc:
-        log.warning(
-            "signup compensating account delete failed",
-            user={"id": user_id},
-            error=str(exc),
-            error_type=type(exc).__name__,
-        )
-
-
 @router.post("/signup", status_code=201, responses=PASSWORD_TOO_LONG_RESPONSES)
 @limiter.limit("10/minute")
 async def signup(request: Request, body: SignupRequest) -> JSONResponse:
@@ -163,8 +144,9 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
 
     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
     partial unique index on slot=admin), not check-then-create: two concurrent
-    first signups both read no admin, Mongo lets precisely one insert land, and
-    the loser gets 403 registration_closed with its half-created user row removed.
+    first signups both read no admin, Postgres lets precisely one insert land, and
+    the loser gets 403 registration_closed. The account's rows and the invite it
+    spends are one transaction, so a refused or failed signup leaves nothing behind.
 
     Every later account is a member, admitted by a valid invite or, when the
     administrator has opened signup, by anyone; otherwise 403 registration_closed.
@@ -197,41 +179,30 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     # local-part so the display name never has to handle null.
     name = body.name or email.split("@")[0]
 
-    if not admin_exists:
-        # Fast-path pre-check only — the authoritative gate is the claim below.
-        user = await user_repository.create(
-            UserDocument(email=email, name=name, role=InstanceRole.ADMIN)
-        )
-        credential = await local_credentials_repository.try_create(
-            LocalCredentialDocument(
-                user_id=user.id, password_hash=password_hash, slot=ADMIN_CREDENTIAL_SLOT
+    async with unit_of_work():
+        if not admin_exists:
+            # Fast-path pre-check only — the authoritative gate is the claim below.
+            user = await user_repository.create(
+                UserDocument(email=email, name=name, role=InstanceRole.ADMIN)
             )
-        )
-        if credential is None:
-            # Lost the race — another concurrent signup holds the admin slot now.
-            # Remove the user row this request just created so no orphan remains.
-            await _discard_partial_account(user.id, None)
-            _registration_closed(email)
-    else:
-        if admission is None:
-            _registration_closed(email)
-        user = await user_repository.create(
-            UserDocument(email=email, name=name, role=InstanceRole.MEMBER)
-        )
-        # The invite is spent last, so any failure before it leaves the invite live
-        # and, with these rows removed, the email free for a retry.
-        try:
+            credential = await local_credentials_repository.try_create(
+                LocalCredentialDocument(
+                    user_id=user.id, password_hash=password_hash, slot=ADMIN_CREDENTIAL_SLOT
+                )
+            )
+            if credential is None:
+                # Lost the race: another signup holds the admin slot. Raising rolls back the user.
+                _registration_closed(email)
+        else:
+            if admission is None:
+                _registration_closed(email)
+            user = await user_repository.create(
+                UserDocument(email=email, name=name, role=InstanceRole.MEMBER)
+            )
             credential = await local_credentials_repository.create(
                 LocalCredentialDocument(user_id=user.id, password_hash=password_hash)
             )
-        except Exception:
-            await _discard_partial_account(user.id, None)
-            raise
-        try:
             await redeem_admission(admission, user.id)
-        except Exception:
-            await _discard_partial_account(user.id, credential.id)
-            raise
 
     token = await issue_session_token(user.id, credential.token_version)
     log.audit("account created", actor=user.id, mode="local", role=user.role)
