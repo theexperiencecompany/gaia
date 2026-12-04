@@ -3,7 +3,8 @@
 A step's fields are its inputs; action and guessed are the executor's own. The
 driver maps a step onto the browser engine's action (driver/vocabulary.py). A
 step's caption is what the user reads on its card: it names the fields and
-controls a step touched, never what was typed into them.
+controls a step touched and the page it was on, as the page names itself
+(PageContext), never what was typed into them.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserAction
+from app.utils.sites import PLACEHOLDER, site_of
 from app.utils.url_safety import assert_safe_url_shape
 
 _GUESSED = Field(
@@ -26,6 +29,10 @@ _OWN_FIELDS = frozenset({"action", "guessed"})
 #: The most fields or options a caption names before it counts the rest.
 _MAX_NAMED = 3
 _NEXT_PAGE_LABELS = frozenset({"next", "next page"})
+_SIGN_IN_LABELS = frozenset({"sign in", "log in", "login", "signin", "sign on"})
+#: The most characters of a page's title, section or site a caption shows.
+_MAX_PAGE_NAME_CHARS = 48
+_CUT = "…"
 
 
 class StepKind(StrEnum):
@@ -69,12 +76,21 @@ class _Verb:
         return f"{verb} {rest}" if rest else verb
 
 
-_MOVING_ON = _Verb(present="Moving to the next page", past="Moved to the next page")
+_MOVING_ON = _Verb(present="Moving to", past="Moved to")
+_SIGNING_IN = _Verb(present="Signing in", past="Signed in")
 
 
 def _one_line(text: str) -> str:
     """Collapse whitespace so multi-line element text reads as one line. Never clips."""
     return " ".join(text.split())
+
+
+def _cut(text: str) -> str:
+    """Return text on one line, cut at a word to _MAX_PAGE_NAME_CHARS."""
+    line = _one_line(text)
+    if len(line) <= _MAX_PAGE_NAME_CHARS:
+        return line
+    return line[: _MAX_PAGE_NAME_CHARS - len(_CUT)].rsplit(" ", 1)[0].rstrip(" ,:;-") + _CUT
 
 
 def _names(names: list[str], *, quoted: bool = False) -> str:
@@ -97,6 +113,46 @@ def _inputs(group: list[BrowserAction], key: str) -> list[str]:
     return [value.strip() for value in values if isinstance(value, str) and value.strip()]
 
 
+class PageContext(BaseModel):
+    """What a page says of itself (PAGE_CONTEXT_SCRIPT), for a caption to name; never what a field holds."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = ""
+    #: The visible headings and legends, in page order.
+    headings: tuple[str, ...] = ()
+    #: The site's own name (og:site_name), "" when it gives none.
+    site_name: str = ""
+    url: str = ""
+    #: The "step N of M" the page states; 0 when it states none.
+    step: int = 0
+    steps: int = 0
+
+    def name(self) -> str:
+        """Return what the page calls itself: its title, else its first heading; "" for neither."""
+        named = _one_line(self.title) or next(
+            (line for line in map(_one_line, self.headings) if line), ""
+        )
+        return _cut(named) if named else ""
+
+    def section(self) -> str:
+        """Return the first heading that is not the page's own title: the part of a form it shows."""
+        title = _one_line(self.title).casefold()
+        for heading in map(_one_line, self.headings):
+            if heading and heading.casefold() not in title:
+                return _cut(heading)
+        return ""
+
+    def position(self) -> str:
+        """Return "page N of M" when the page states a position that holds; "" otherwise."""
+        return f"page {self.step} of {self.steps}" if 0 < self.step <= self.steps else ""
+
+    def site(self) -> str:
+        """Return the site's own name, else its host without www; "" for neither."""
+        named = _one_line(self.site_name) or site_of(self.url) or ""
+        return _cut(named) if named else ""
+
+
 class _Step(BaseModel):
     # Validated once from the model's tool call and never changed after.
     model_config = ConfigDict(frozen=True, revalidate_instances="always")
@@ -106,15 +162,17 @@ class _Step(BaseModel):
     #: Whether the step is meant to change what the page holds. A wait gives a slow page
     #: time and a scroll moves the view: repeating either on an unchanged page is no circle.
     changes_the_page: ClassVar[bool] = True
+    #: Whether its caption ends "on <page>": a step on the page's fields, not one that left it.
+    on_its_page: ClassVar[bool] = False
 
     def inputs(self) -> dict[str, object]:
         """Return the step's inputs: every field but the executor's own."""
         return self.model_dump(exclude=set(_OWN_FIELDS))
 
     @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
         """Say what a run of these steps did, as one or more caption phrases."""
-        del group
+        del group, page
         return [cls.verb(tense)]
 
 
@@ -127,28 +185,42 @@ class Click(_OnElement):
     action: Literal[StepKind.CLICK]
 
     @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
-        """Name what was clicked; a click on Next reads as moving on."""
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
+        """Name what was clicked; a click on Next reads as moving on, one on Sign in as signing in."""
         targets = [action.target for action in group if action.target]
-        onward = [t for t in targets if _one_line(t).lower() in _NEXT_PAGE_LABELS]
-        named = [t for t in targets if t not in onward]
-        phrases = [_MOVING_ON(tense)] if onward else []
+        said = {target: _one_line(target).lower() for target in targets}
+        onward = [t for t in targets if said[t] in _NEXT_PAGE_LABELS]
+        signing_in = [t for t in targets if said[t] in _SIGN_IN_LABELS]
+        named = [t for t in targets if t not in onward and t not in signing_in]
+        phrases = [_moved_on(tense, page)] if onward else []
+        if signing_in:
+            site = page.site()
+            phrases.append(_SIGNING_IN(tense, f"to {site}" if site else ""))
         if named:
             phrases.append(cls.verb(tense, _names(named, quoted=True)))
-        elif not onward:
+        elif not phrases:
             phrases.append(cls.verb(tense))
         return phrases
 
 
+def _moved_on(tense: Tense, page: PageContext) -> str:
+    """Say the move to the next page: "Moved to page 2 of 3: Your company" as far as the page says."""
+    moved = _MOVING_ON(tense, page.position() or "the next page")
+    section = page.section()
+    return f"{moved}: {section}" if section else moved
+
+
 class Type(_OnElement):
     verb: ClassVar[_Verb] = _Verb(present="Filling", past="Filled")
+    on_its_page: ClassVar[bool] = True
     action: Literal[StepKind.TYPE]
     text: str
     guessed: bool = _GUESSED
 
     @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
         """Name the fields filled, never what went into them: a caption must not show a typed phone number."""
+        del page
         named = [action.target for action in group if action.target]
         return [
             cls.verb(tense, _names(named) if named else _counted(len(group), "a field", "fields"))
@@ -157,16 +229,23 @@ class Type(_OnElement):
 
 class Select(_OnElement):
     verb: ClassVar[_Verb] = _Verb(present="Choosing", past="Chose")
+    on_its_page: ClassVar[bool] = True
     action: Literal[StepKind.SELECT]
     option: str = Field(description="The visible text of the option to pick.")
     guessed: bool = _GUESSED
 
     @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
-        """Name the options chosen: an option is a choice on the page, not something typed."""
-        options = _inputs(group, "option")
-        if options:
-            return [cls.verb(tense, _names(options, quoted=True))]
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
+        """Name each option chosen with its field: an option is a choice on the page, but one from a secret is masked."""
+        del page
+        chosen = [
+            f'"{PLACEHOLDER.sub(SECRET_MASK, _one_line(option))}"'
+            + (f" for {_one_line(action.target)}" if action.target else "")
+            for action in group
+            if isinstance(option := action.inputs.get("option"), str) and option.strip()
+        ]
+        if chosen:
+            return [cls.verb(tense, _names(chosen))]
         return [cls.verb(tense, _counted(len(group), "an option", "options"))]
 
 
@@ -181,8 +260,9 @@ class Press(_Step):
     keys: str = Field(description='Keys to press, e.g. "Enter", "Tab", "Escape", "Control+a".')
 
     @classmethod
-    def phrases(cls, group: list[BrowserAction], tense: Tense) -> list[str]:
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
         """Name the keys pressed."""
+        del page
         keys = _inputs(group, "keys")
         return [cls.verb(tense, _names(keys) if keys else _counted(len(group), "a key", "keys"))]
 
@@ -202,11 +282,16 @@ class GoBack(_Step):
 
 
 class Navigate(_Step):
-    #: Never the host: the user gave the URL, and the card already shows the page.
-    verb: ClassVar[_Verb] = _Verb(present="Opening the page", past="Opened the page")
+    verb: ClassVar[_Verb] = _Verb(present="Opening", past="Opened")
     action: Literal[StepKind.NAVIGATE]
     url: str
     new_tab: bool = False
+
+    @classmethod
+    def phrases(cls, group: list[BrowserAction], tense: Tense, page: PageContext) -> list[str]:
+        """Name the page opened as it names itself; never its host, which a local page reads as "localhost"."""
+        del group
+        return [cls.verb(tense, page.name() or "the page")]
 
     @field_validator("url")
     @classmethod
@@ -265,20 +350,26 @@ STEP_BY_KIND: dict[StepKind, type[_Step]] = {
 }
 
 
-def caption(actions: list[BrowserAction], tense: Tense) -> str:
-    """Return one card's caption: each kind of step once, in the order it first ran, joined as one sentence."""
-    by_kind: dict[str, list[BrowserAction]] = {}
+def caption(actions: list[BrowserAction], tense: Tense, page: PageContext | None = None) -> str:
+    """Return one card's caption: each kind of step once, in the order it first ran, joined as one sentence.
+
+    A card on a page's fields ends with the page's name when the page gives one.
+    """
+    page = page or PageContext()
+    by_kind: dict[StepKind, list[BrowserAction]] = {}
     for action in actions:
-        by_kind.setdefault(action.name, []).append(action)
+        by_kind.setdefault(StepKind(action.name), []).append(action)
     phrases = [
         phrase
-        for name, group in by_kind.items()
-        for phrase in STEP_BY_KIND[StepKind(name)].phrases(group, tense)
+        for kind, group in by_kind.items()
+        for phrase in STEP_BY_KIND[kind].phrases(group, tense, page)
     ]
     unique = list(dict.fromkeys(phrases))
     if not unique:
         return ""
-    return ", ".join([unique[0], *(phrase[0].lower() + phrase[1:] for phrase in unique[1:])])
+    said = ", ".join([unique[0], *(phrase[0].lower() + phrase[1:] for phrase in unique[1:])])
+    on_its_page = any(STEP_BY_KIND[kind].on_its_page for kind in by_kind)
+    return f"{said} on {name}" if on_its_page and (name := page.name()) else said
 
 
 def step_index(step: BrowserStep) -> int | None:

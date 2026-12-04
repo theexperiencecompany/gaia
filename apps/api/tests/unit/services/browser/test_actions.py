@@ -34,6 +34,7 @@ from app.services.browser.steps import (
     BrowserStep,
     Click,
     Navigate,
+    PageContext,
     Press,
     Scroll,
     Select,
@@ -223,13 +224,9 @@ async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]
     driver.moves["input"] = "https://shop.test/cart?typed"
     browser = live_browser(driver)
     await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text="Ada")])
-    described = caption(
-        [BrowserAction(name="type", inputs={"index": 1, "text": "Ada"}, target="Name")],
-        Tense.PAST,
-    )
     assert shown == [
         _Shown(
-            caption=described,
+            caption="Filled Name on Cart",
             actions=[
                 BrowserAction(
                     name="type",
@@ -420,7 +417,24 @@ async def test_an_open_that_loads_on_its_retry_shows_one_card(shown: list[_Shown
     await open_page(
         live_browser(driver), Navigate(action=StepKind.NAVIGATE, url="https://shop.test/checkout")
     )
-    assert [card.caption for card in shown] == ["Opened the page"]
+    assert [card.caption for card in shown] == ["Opened Cart"]
+
+
+async def test_a_card_names_where_the_step_left_the_page_as_the_page_states_it(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: element("Next", tag="button", input_type="submit")})
+    driver.moves["click"] = "https://apply.test/founders/2"
+    driver.context = PageContext(
+        title="Founder Program Application",
+        headings=("Founder Program Application", "Your company"),
+        step=2,
+        steps=3,
+    )
+    lines = await run_steps(live_browser(driver), [Click(action=StepKind.CLICK, index=1)])
+    assert [card.caption for card in shown] == ["Moved to page 2 of 3: Your company"]
+    assert [card.title for card in shown] == ["Founder Program Application"]
+    assert lines == ["1. Moved to the next page"]
 
 
 async def test_a_step_that_failed_shows_no_card(shown: list[_Shown]) -> None:
