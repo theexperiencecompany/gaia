@@ -87,6 +87,8 @@ class BrowserHandoffSnapshot(BaseModel):
     saves_login: bool = False
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
+    #: The bubbles a background run's ask is sent to the user's chat app as; empty for a followed chat.
+    chat_ask: list[str] = Field(default_factory=list)
 
 
 class BrowserResultSnapshot(BaseModel):

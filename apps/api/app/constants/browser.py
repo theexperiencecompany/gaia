@@ -296,6 +296,17 @@ BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
+#: The push title of a step a background run's browser waits for the user to take.
+BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
+#: A background run's ask in the user's chat app, one bubble each: the step, where to take it, how to settle it.
+BROWSER_LOGIN_SAVED_NOTE = (
+    "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
+    "next time. You can remove saved sites anytime in your Browser settings."
+)
+BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
+#: A reply in the chat app reaches no background run: its live page's Done answers it.
+BROWSER_HANDOFF_DONE_ON_PAGE_PROMPT = "Press Done on the live page when you're done, or Stop there."
+BROWSER_HANDOFF_ANSWER_IN_CHAT_LINE = "Answer it in GAIA: {link}"
 
 # ---------------------------------------------------------------------------
 # Observability: the reason codes a run's and a host request's wide event carry.

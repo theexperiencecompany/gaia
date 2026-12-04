@@ -4527,6 +4527,13 @@
           "category": {
             "$ref": "#/components/schemas/SensitiveCategory"
           },
+          "chat_ask": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chat Ask",
+            "type": "array"
+          },
           "handoff_id": {
             "title": "Handoff Id",
             "type": "string"

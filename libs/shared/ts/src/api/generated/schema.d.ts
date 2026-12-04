@@ -8253,6 +8253,8 @@ export interface components {
          */
         BrowserHandoffSnapshot: {
             category: components["schemas"]["SensitiveCategory"];
+            /** Chat Ask */
+            chat_ask?: string[];
             /** Handoff Id */
             handoff_id: string;
             /**

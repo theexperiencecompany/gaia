@@ -1,4 +1,5 @@
 from dataclasses import replace
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
@@ -13,23 +14,35 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
+from app.constants.notifications import ProactiveMessageClass
 from app.models.conversation_log_models import WorkOutcome
+from app.models.notification.notification_models import NotificationRequest, notification_id
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser import handoff, live
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import LiveBrowser, settle_handoff
 from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
+from app.services.delivery import unwatched
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.notification_service import notification_service
 from tests.unit.services.browser.conftest import FakeDriver, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
+_WHATSAPP = ChatChannel(
+    source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+)
 
 
 class _Shown:
-    """The handoff cards shown."""
+    """The handoff cards shown, and what was sent to the user's phone and chat app."""
 
     def __init__(self) -> None:
         self.cards: list[BrowserHandoffSnapshot] = []
+        self.sent: list[NotificationRequest] = []
+
+    async def notify(self, request: NotificationRequest) -> None:
+        self.sent.append(request)
 
     async def show(self, browser: LiveBrowser, card: BrowserHandoffSnapshot) -> None:
         assert isinstance(browser, LiveBrowser)
@@ -40,6 +53,14 @@ class _Shown:
 def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis) -> _Shown:
     fake = _Shown()
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
+    monkeypatch.setattr(notification_service, "notify", fake.notify)
+    # A conversation a client or bot follows unless a test makes it a background run's.
+    monkeypatch.setattr(
+        unwatched.conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.WEB),
+    )
+    monkeypatch.setattr(unwatched, "resolve_proactive_target", AsyncMock(return_value=_WHATSAPP))
     monkeypatch.setattr(live, "_LIVE", {})
 
     async def live_view_link(session_id: str, user_id: str, handoff_id: str) -> str:
@@ -174,3 +195,55 @@ async def test_a_hand_off_is_not_answered_by_the_run_that_asked_it(shown: _Shown
     saved = await load_record("c1")
     assert saved is not None and saved.handoff is not None
     assert saved.host.login_domains == {"shop.test"}
+
+
+@pytest.mark.regression
+async def test_a_background_runs_handoff_reaches_the_users_chat_app(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2092 lost in the executor path: a todo run's handoff showed only in its unwatched chat."""
+    monkeypatch.setattr(
+        unwatched.conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.BACKGROUND),
+    )
+    browser = await _browser(ConversationSource.BACKGROUND)
+    await hand_over(browser, "Solve the CAPTCHA", HandoffKind.CAPTCHA, HandoffMode.TAKE_OVER)
+
+    [card] = shown.cards
+    assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
+    [sent] = shown.sent
+    assert sent.id == notification_id(_USER, "browser_handoff", card.handoff_id)
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    # The ask the card carries is the one text the chat app gets, link included.
+    assert sent.message == "\n\n".join(card.chat_ask)
+    assert card.chat_ask[0] == "Solve the CAPTCHA"
+    assert card.live_view_url in sent.message
+    # Held past quiet hours it would lapse unanswered: it is delivered now.
+    assert sent.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        unwatched.conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.BACKGROUND),
+    )
+    browser = await _browser(ConversationSource.BACKGROUND)
+    await hand_over(browser, "Which size?", HandoffKind.SIGN_IN, HandoffMode.REPLY)
+
+    [card] = shown.cards
+    assert card.live_view_url is None
+    [sent] = shown.sent
+    assert "/c/c1" in sent.message
+
+
+async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
+    shown: _Shown,
+) -> None:
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    assert shown.sent == []
+    assert shown.cards[0].chat_ask == []

@@ -6,7 +6,8 @@ user as long as an ask may (store.py). Their Done on the card settles it here,
 a reply in chat when the run it starts reaches the browser (live.py); either
 way a normal executor run carries on on the same browser (live.settle_handoff).
 A Stop on the card is a Stop of the conversation, which releases it. A sign-in
-the user finishes is saved for that site as the handoff settles.
+the user finishes is saved for that site as the handoff settles. A background
+run's chat has no follower, so its ask is also sent to the user (handoff_notify.py).
 """
 
 from __future__ import annotations
@@ -24,9 +25,11 @@ from app.constants.browser import (
 from app.models.chat_models import SourceCategory
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.cards import show_handoff
+from app.services.browser.handoff_notify import chat_ask_bubbles, notify_handoff_pending
 from app.services.browser.live import LiveBrowser
 from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff
+from app.services.delivery.unwatched import unwatched_chat
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
     HandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
@@ -46,29 +49,33 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     if category is SensitiveCategory.CREDENTIALS:
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)
-    on_bot = (
+    reach = await unwatched_chat(owner.user_id, owner.conversation_id)
+    # Only the web chat has the live view on its card: a chat app's user takes over through a link.
+    in_chat_app = reach is not None or (
         owner.source is not None and SourceCategory.from_source(owner.source) is SourceCategory.BOT
     )
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
     await browser.touch()
-    await show_handoff(
-        browser,
-        BrowserHandoffSnapshot(
-            handoff_id=handoff_id,
-            category=category,
-            mode=mode,
-            reason=reason,
-            session_id=session_id,
-            status=HandoffStatus.PENDING,
-            saves_login=category is SensitiveCategory.CREDENTIALS
-            and settings.BROWSER_PERSIST_LOGINS,
-            live_view_url=(
-                await create_live_view_link(session_id, owner.user_id, handoff_id)
-                if on_bot and mode is HandoffMode.TAKE_OVER
-                else None
-            ),
+    card = BrowserHandoffSnapshot(
+        handoff_id=handoff_id,
+        category=category,
+        mode=mode,
+        reason=browser.secrets.redact(reason),
+        session_id=session_id,
+        status=HandoffStatus.PENDING,
+        saves_login=category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS,
+        live_view_url=(
+            await create_live_view_link(session_id, owner.user_id, handoff_id)
+            if in_chat_app and mode is HandoffMode.TAKE_OVER
+            else None
         ),
     )
+    if reach is not None:
+        card = card.model_copy(update={"chat_ask": chat_ask_bubbles(card, owner.conversation_id)})
+    await show_handoff(browser, card)
+    if reach is not None:
+        # After the card: the card is the hand-off of record, the chat app only a copy of it.
+        await notify_handoff_pending(owner.user_id, card, reach)
     return HANDOFF_ASKED
