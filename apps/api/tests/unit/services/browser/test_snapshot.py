@@ -184,3 +184,10 @@ def test_a_field_value_cut_inside_a_secret_keeps_no_prefix_of_it() -> None:
     page = replace(PAGE, field_values=(FieldValue(label="Key", value="p" + secret),))
     snapshot = render_snapshot(page, secrets)
     assert "p" + "s" * 10 not in snapshot
+
+
+def test_a_field_value_of_exactly_the_cap_is_shown_whole() -> None:
+    value = "v" * (BROWSER_FIELD_VALUE_CHARS - 3) + "hun"
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
+    page = replace(PAGE, field_values=(FieldValue(label="Note", value=value),))
+    assert f"Note = {value}" in render_snapshot(page, secrets)

@@ -83,8 +83,10 @@ def _masked_steps(raw: object, secrets: RunSecrets) -> object:
 
 
 def _masked_step(step: BrowserStep, secrets: RunSecrets) -> BrowserStep:
+    if isinstance(step, Type):
+        return step.model_copy(update={_TYPED_TEXT: SECRET_MASK})
     texts = {
-        name: SECRET_MASK if isinstance(step, Type) and name == _TYPED_TEXT else secrets.mask(value)
+        name: secrets.mask(value)
         for name, value in step
         if isinstance(value, str) and name != _STEP_ACTION
     }

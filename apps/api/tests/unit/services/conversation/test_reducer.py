@@ -1160,3 +1160,19 @@ def test_a_card_approved_with_a_change_owes_a_re_ask_until_the_next_settle() -> 
     opened_reply = _accept(asked_again, 8, opened("r2-open", "r2")).state
     answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
     assert not answered.owes_re_ask
+
+
+def test_a_settle_through_the_amending_decision_owes_no_re_ask() -> None:
+    amended = ApprovalDecided(
+        id="d",
+        approval_id="ap1",
+        outcome=ApprovalOutcome.APPROVED,
+        decider=ApprovalDecider.USER,
+        feedback="use my other email",
+    )
+    asked_on = _accept(_before_park(), 6, user("u2")).state
+    owed = _accept(asked_on, 7, amended).state
+    opened_reply = _accept(owed, 8, opened("r2-open", "r2")).state
+    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
+    assert answered.settled_through == 7
+    assert not answered.owes_re_ask

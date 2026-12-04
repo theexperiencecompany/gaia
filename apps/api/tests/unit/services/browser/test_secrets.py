@@ -152,3 +152,15 @@ def test_a_password_the_run_typed_is_masked_in_what_a_model_reads() -> None:
     read = secrets.mask("https://example.test/next?password=hunter2-typed")
 
     assert "hunter2-typed" not in read
+
+
+def test_a_process_holding_every_named_secret_withholds_no_other_value() -> None:
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
+    secrets.hold_unmaskable(["pw"], ["Ada"])
+    assert secrets.mask("Ada hunter22") == "Ada <secret>pw</secret>"
+
+
+def test_a_process_missing_a_named_secret_withholds_every_value() -> None:
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
+    secrets.hold_unmaskable(["pw", "key"], ["Ada", ""])
+    assert "Ada" not in secrets.mask("Ada")

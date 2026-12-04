@@ -511,12 +511,14 @@ async def test_a_page_whose_host_resolves_private_is_refused_before_the_browser_
     """R1: a start page resolving to a tailnet address reached the host; #2099 refused it by DNS."""
     driver, _ = _driver()
     registry = _registry(monkeypatch, driver)
-    monkeypatch.setattr("app.utils.url_safety._resolve", lambda host, port: ["100.126.190.120"])
+    tailnet = {"docs.lab.example": ["100.126.190.120"]}
+    monkeypatch.setattr("app.utils.url_safety._resolve", lambda host, port: tailnet[host])
     outcome = await driver.run_step(
         Navigate(action=StepKind.NAVIGATE, url="https://docs.lab.example/"), None
     )
     assert registry.calls == []
-    assert outcome.error is not None and "100.126.190.120" in outcome.error
+    assert outcome.error is not None
+    assert "docs.lab.example resolves to 100.126.190.120" in outcome.error
     await driver.disconnect()
 
 
