@@ -19,13 +19,14 @@ from __future__ import annotations
 from typing import Final, Literal, NamedTuple, get_args
 
 from app.agents.prompts.todo_prompts import TODO_FEEDBACK_RULES
+from app.agents.prompts.user_instructions_prompts import SAVE_INSTRUCTION_RULE
 from app.config.settings import settings
 from app.constants.todos import PING_WITH_FOLLOW_THROUGH_RULE
 
 # Topic docs: one self-contained file per concern, faithfully merged from
 # the prior GUIDE.md + gaia-* skill content.
 
-INTEGRATIONS_DOC: Final[str] = """# Integrations: connecting and configuring services
+INTEGRATIONS_DOC: Final[str] = f"""# Integrations: connecting and configuring services
 
 Each external service the user connects (gmail, googlecalendar, slack, …)
 becomes an integration you load with activate_integration, with its own
@@ -89,8 +90,7 @@ Reading & updating:
 - `update_user_instructions(scope=integration_id, content, based_on_revision)`:
   saves the FULL new body (replaces, does not append). Read first, merge, write
   the whole thing back with the revision you read; a save built on an older
-  revision is refused. The user confirms the exact text on an approval card
-  before it saves.
+  revision is refused. {SAVE_INSTRUCTION_RULE}
 
 When to persist, DURABLE preferences only:
 - "Always post to #eng and #design, never #general."
@@ -921,7 +921,7 @@ class ManualDoc(NamedTuple):
     body: str
 
 
-ACCOUNT_DOC: Final[str] = """# Account - managing the user's account
+ACCOUNT_DOC: Final[str] = f"""# Account - managing the user's account
 
 You can manage this user's GAIA account on their behalf. Everything you need
 is under `/workspace/account/` - read-only JSON projections of their real
@@ -939,9 +939,8 @@ settings - plus a set of mutation tools that change the real thing.
 
 Every account tool asks the user to confirm before it runs - ALWAYS, regardless
 of their approval settings. Tell them what you're about to change first.
-`update_user_instructions` is not an account tool, but it asks the same way:
-the user confirms the exact text before it saves, and can edit it later in
-settings.
+`update_user_instructions` is not an account tool and does not ask that way:
+{SAVE_INSTRUCTION_RULE} The user can edit it later in settings.
 
 `generate_link` returns a URL or instructions the user follows to connect a
 platform; `disconnect` removes an existing link (and confirms first).

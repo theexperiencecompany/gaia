@@ -248,7 +248,8 @@ class JevIntentJudge:
             )
         except Exception as e:
             log.warning(
-                f"{LogTag.HIL} JEV judge failed; falling back to the LLM judge",
+                f"{LogTag.HIL} JEV judge failed; falling back to the LLM judge: "
+                f"{type(e).__name__}: {e}",
                 tool_name=call.tool_name,
                 error=str(e),
                 error_type=type(e).__name__,

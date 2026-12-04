@@ -14,6 +14,7 @@ told in-context.
 
 from __future__ import annotations
 
+from app.agents.prompts.user_instructions_prompts import SAVE_INSTRUCTION_RULE
 from app.agents.workspace.operational_docs import (
     INTEGRATIONS_DOC,
     MEMORY_DOC,
@@ -138,7 +139,7 @@ user to confirm before applying. Timezone must be an IANA identifier such as
 onboarding; there is no tool for them.
 """
 
-ACCOUNT_CUSTOM_INSTRUCTIONS_GUIDE_MD = """# custom-instructions
+ACCOUNT_CUSTOM_INSTRUCTIONS_GUIDE_MD = f"""# custom-instructions
 
 `account/custom-instructions.json` holds the user's standing instructions for
 every conversation (the "global" scope, max 8000 chars).
@@ -146,8 +147,8 @@ every conversation (the "global" scope, max 8000 chars).
 TO CHANGE: `get_user_instructions(scope="global")`, then
 `update_user_instructions(scope="global", content=..., based_on_revision=...)`
 with the FULL new text and the revision you read. An empty string clears them.
-The user confirms the text before it saves. Per-integration instructions use the
-integration's id as the scope.
+{SAVE_INSTRUCTION_RULE} Per-integration instructions use the integration's id as the
+scope.
 """
 
 ACCOUNT_VOICES_GUIDE_MD = """# voices

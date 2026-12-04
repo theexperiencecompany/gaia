@@ -320,7 +320,7 @@ class _LLMIntentJudge:
                 }
             )
         log.info(
-            f"{LogTag.HIL} intent judge ruled",
+            f"{LogTag.HIL} intent judge ruled {outcome} on {call.tool_name}: {verdict.reason}",
             outcome=outcome,
             tool_name=call.tool_name,
             aligned=outcome == "accept",
