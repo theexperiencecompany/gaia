@@ -31,6 +31,7 @@ from app.constants.agents import (
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.hil import HIL_EXEMPT_TOOLS
 from app.constants.llm import COMPLETION_NON_WORK_TOOLS
+from app.constants.task_report import FINDING_KINDS
 from app.core.lazy_loader import providers
 from app.models.task_report_models import FinishTaskArgs
 from app.override.langgraph_bigtool.utils import State
@@ -181,6 +182,11 @@ def _schema_problem(error: ValidationError) -> str:
     return f"the finish_task report does not match its schema ({where}: {first['msg']})"
 
 
+def _relays_findings_only(report: FinishTaskArgs) -> bool:
+    """Return whether the report claims no change by GAIA, only what was read or the user said."""
+    return bool(report.facts) and all(f.kind in FINDING_KINDS for f in report.facts)
+
+
 def review_outcome(delegation: Sequence[AnyMessage], is_write: WriteClassifier) -> OutcomeReview:
     """Check the finish_task report against this delegation's tool calls."""
     asleep = todo_left_asleep(delegation)
@@ -197,7 +203,7 @@ def review_outcome(delegation: Sequence[AnyMessage], is_write: WriteClassifier) 
     if asleep:
         return OutcomeReview(declared, asleep, report)
     calls = _successful_calls(delegation)
-    if declared is OutcomeState.DONE and not calls:
+    if declared is OutcomeState.DONE and not calls and not _relays_findings_only(report):
         return OutcomeReview(declared, "done was declared but no work call succeeded", report)
     if (
         declared is OutcomeState.SCHEDULE

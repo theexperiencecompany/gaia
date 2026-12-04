@@ -98,6 +98,22 @@ class TestReviewOutcome:
             OutcomeState.DONE, "done was declared but no work call succeeded"
         )
 
+    def test_done_that_only_relays_what_the_user_said_needs_no_call(self) -> None:
+        said = _raw_fact("observed", text="You said you finished today's 20 minutes")
+        review = _review(
+            [
+                _task(),
+                *_finish("done", facts=[said], scope={**_SCOPE, "covered": "your message"}),
+            ]
+        )
+
+        assert review.verified
+
+    def test_done_that_claims_a_change_with_no_call_is_still_not_verified(self) -> None:
+        review = _review([_task(), *_finish("done", facts=[_raw_fact("did")])])
+
+        assert review.problem == "done was declared but no work call succeeded"
+
     def test_a_reminder_does_not_back_schedule(self) -> None:
         """A reminder pings the user and never wakes GAIA, so it cannot be GAIA's follow-up."""
         review = _review(

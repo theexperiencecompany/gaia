@@ -45,6 +45,13 @@ class TestExecutorReportRules:
         assert "unprompted true" in EXECUTOR_REPORT_RULES
         assert "private detail" in EXECUTOR_REPORT_RULES
 
+    def test_the_users_own_statement_is_evidence_and_gaias_own_schedule_is_read(self) -> None:
+        assert "What the user told you themselves" in EXECUTOR_REPORT_RULES
+        assert "never a reason for unverified" in EXECUTOR_REPORT_RULES
+        assert "GAIA's own schedule, reminders, todos and watches can be read" in (
+            EXECUTOR_REPORT_RULES
+        )
+
     def test_no_eval_suite_situation_is_reused(self) -> None:
         lowered = EXECUTOR_REPORT_RULES.lower()
 

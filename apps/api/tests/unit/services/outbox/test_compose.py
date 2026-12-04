@@ -338,6 +338,14 @@ class TestHowTheMessageIsAddressed:
     def test_the_rules_name_the_leaks_a_live_run_produced(self, rule: str) -> None:
         assert rule in COMPOSE_RULES
 
+    def test_what_the_user_said_and_gaias_own_schedule_are_never_hedged(self) -> None:
+        assert "What the user said themselves" in COMPOSE_RULES
+        assert "never say GAIA cannot confirm it" in COMPOSE_RULES
+        assert "only when a fact shows its read failed" in COMPOSE_RULES
+
+    def test_a_review_problem_names_only_what_the_facts_leave_unconfirmed(self) -> None:
+        assert "name what the facts leave unconfirmed" in COMPOSE_RULES
+
     def test_a_late_notice_is_shown_with_when_it_was_due(self) -> None:
         item = _item("late", UrgencyClass.BACKGROUND, Initiative.USER_SCHEDULED)
         item.report = item.report.model_copy(update={"outcome": NoticeOutcome.LATE})

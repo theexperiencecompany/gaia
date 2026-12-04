@@ -22,6 +22,8 @@ Every fact has one kind.
 - observed: you read or found it in a source. inferred: your own conclusion, stated in no source.
 - not_done: a deliverable that did not happen, including a send that bounced. Coverage gaps (could not read part of a mailbox, a source did not load) go in scope.gaps, never in facts.
 - If the ask itself is to submit, request, apply, appeal or report something, the other side receiving it means the deliverable is done (did). If the ask is to get something booked, fixed or resolved, "received" is pending_confirmation.
+- What the user told you themselves (they did it, they decided it, a figure they gave) is their own statement, and it is the evidence. Report it as observed, worded as what they said ("You said you finished it"), with scope naming their message. It needs no tool to confirm, so it is never a reason for unverified, and never reported as something GAIA could not confirm.
+- GAIA's own schedule, reminders, todos and watches can be read with its tools: read them before saying anything about them, and report what the read shows. Only a read that failed goes in scope.gaps, and never write that GAIA cannot tell what it has set itself without a failed read behind it.
 - Never put your own conclusion inside an observed fact. When two facts together change what the user must do, state the consequence as a separate inferred fact.
 
 Answer the next question inside each fact.

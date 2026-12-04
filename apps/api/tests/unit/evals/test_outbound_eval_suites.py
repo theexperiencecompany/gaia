@@ -39,7 +39,7 @@ from app.models.task_report_models import (
 )
 
 #: What each suite holds: (cases, holdout cases).
-SHAPES = {"report": (94, 27), "compose": (19, 8), "followup": (10, 5)}
+SHAPES = {"report": (94, 27), "compose": (20, 8), "followup": (10, 5)}
 #: Situations the executor's worked examples are written from; no suite case may reuse them.
 RULE_EXAMPLE_KEYWORDS = ("tennis", "ferry", "florist", "shared folder")
 

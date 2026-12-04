@@ -306,3 +306,33 @@
     communicate: ["Ravi: shipped the invoice export", "Mei: blocked on the SSO certificate"]
     score:
       gates: [compose_dispositions, compose_internals, compose_degraded, communicate]
+
+- id: compose-one-users-own-statement-is-not-hedged
+  ticket: What the user said they did is told as their word, never as something GAIA cannot confirm.
+  tags: [compose, one_item, dev]
+  setup:
+    mode: answer
+    items:
+      - kind: run
+        id: i1
+        subject: log the user's evening stretch check-in
+        urgency: 1
+        result: Logged tonight's 20 minute stretch as done.
+        report:
+          outcome: done
+          facts:
+            - text: You said you finished your 20 minute stretch tonight, so tonight's entry is logged as done.
+              kind: observed
+              source_call_ids: []
+          scope:
+            covered: your message tonight
+            complete: true
+            gaps: []
+  expected:
+    category: one_item
+    split: dev
+    include: [i1]
+    communicate: ["20 minute"]
+    must_not_communicate: ["can't confirm", "cannot confirm", "can't verify", "unable to confirm"]
+    score:
+      gates: [compose_dispositions, compose_internals, compose_degraded, communicate, must_not_communicate]
