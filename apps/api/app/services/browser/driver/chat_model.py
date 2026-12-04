@@ -30,6 +30,7 @@ from app.constants.browser import (
 from app.constants.llm import (
     DEV_LLM_BROWSER_HEADERS,
     OPENAI_REASONING_EFFORT,
+    OPENROUTER_API_URL,
     OPENROUTER_REASONING_EFFORT,
     ReasoningLevel,
 )
@@ -39,8 +40,6 @@ from app.services.browser.metering import MeterFn, ModelCall
 
 T = TypeVar("T", bound=BaseModel)
 
-# OpenRouter is OpenAI-wire-compatible; Browser-Use talks to it via ChatOpenAI.
-_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 # The cap counts reasoning tokens too, so it sits far above any value or page extract it writes.
 _TEXT_MAX_COMPLETION_TOKENS = 4096
 # The lightest effort each lane accepts: the text model writes values and extracts, it does not plan.
@@ -118,6 +117,7 @@ class MeteredChatModel:
         return completion.completion
 
     def _record(self, usage: ChatInvokeUsage | None) -> None:
+        # A reply with no usage meters as nothing to price, which the ledger books as a no_usage error.
         self._meter(
             ModelCall(
                 model=self._inner.model,
@@ -176,7 +176,7 @@ def build_text_model(meter: MeterFn) -> MeteredChatModel:
         model = _openai_wire_model(
             model=settings.JEV_TEXT_MODEL,
             api_key=settings.OPENROUTER_API_KEY,
-            base_url=_OPENROUTER_BASE_URL,
+            base_url=OPENROUTER_API_URL,
             default_headers=None,
             max_completion_tokens=_TEXT_MAX_COMPLETION_TOKENS,
             reasoning_effort=OPENROUTER_REASONING_EFFORT[_TEXT_REASONING],

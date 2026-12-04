@@ -219,7 +219,7 @@ async def test_every_call_is_metered_with_its_model_and_tokens() -> None:
     ]
 
 
-async def test_a_reply_without_usage_is_recorded_as_zero_tokens() -> None:
+async def test_a_reply_without_usage_reaches_the_meter_with_nothing_to_price() -> None:
     inner = _Inner(usage=None)
     metered: list[ModelCall] = []
 
