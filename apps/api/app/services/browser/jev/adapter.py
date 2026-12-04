@@ -74,6 +74,7 @@ def _withhold(browser: LiveBrowser) -> WithholdFn:
             else None
         )
         if target is not None and (why := user_only_step(target, typed)) is not None:
+            await browser.met_user_step(why)
             raise FinalStepWithheld(f'"{action["label"]}" is the user\'s own step ({why.value})')
         kind = final_kind(target, *gestures) if target is not None else None
         if kind is not None:

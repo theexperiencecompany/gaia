@@ -57,6 +57,8 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
+    if mode is HandoffMode.TAKE_OVER:
+        browser.record.user_step_url = url
     await browser.touch()
     card = BrowserHandoffSnapshot(
         handoff_id=handoff_id,

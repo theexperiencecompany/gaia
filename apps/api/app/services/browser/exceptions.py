@@ -28,6 +28,10 @@ class BrowserNotOpen(BrowserAutomationError):
     """A browser tool ran in a conversation with no browser open: browser_open comes first."""
 
 
+class BrowserWaitsOnUser(BrowserAutomationError):
+    """An unattended run would reach a site where a step only the user can take still waits on them."""
+
+
 class BrowserConcurrencyLimit(BrowserAutomationError):
     """Too many browser sessions are already running for this deployment."""
 

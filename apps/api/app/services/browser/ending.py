@@ -63,7 +63,7 @@ async def finish(
         ),
     )
     await show(card_entry(result), ending.summary)
-    await record_browser_task(conversation_id, record, result)
+    await record_browser_task(conversation_id, record, result, ending.end)
     log.info(
         f"{LogTag.BROWSER} Live browser released",
         browser={"session_id": record.host.session_id, "end": ending.end.value},

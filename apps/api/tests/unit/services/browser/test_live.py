@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 import time
 from typing import cast
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
@@ -35,6 +36,7 @@ from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserRecordStale,
     BrowserUnavailableError,
+    BrowserWaitsOnUser,
 )
 from app.services.browser.live import (
     LiveBrowser,
@@ -101,6 +103,8 @@ class _Host:
     metered: list[tuple[ModelCall, dict[str, object]]] = field(default_factory=list)
     shown: list[_Shown] = field(default_factory=list)
     history: list[tuple[str, BrowserRecord, BrowserResultSnapshot]] = field(default_factory=list)
+    #: Why each recorded browser was released, in history's order.
+    ends: list[BrowserEnd] = field(default_factory=list)
     events: list[ServerEvent] = field(default_factory=list)
     revoked: list[str] = field(default_factory=list)
     #: The numbered elements every connected page shows.
@@ -150,9 +154,14 @@ class _Host:
         return f"https://replay.test/{session_id}/{len(shots)}"
 
     async def record_task(
-        self, conversation_id: str, saved: BrowserRecord, result: BrowserResultSnapshot
+        self,
+        conversation_id: str,
+        saved: BrowserRecord,
+        result: BrowserResultSnapshot,
+        end: BrowserEnd,
     ) -> None:
         self.history.append((conversation_id, saved, result))
+        self.ends.append(end)
 
     def capture(self, user: object, event: ServerEvent) -> None:
         self.events.append(event)
@@ -695,6 +704,7 @@ async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
 
 def _waiting(saved: BrowserRecord) -> None:
     saved.awaiting_user = True
+    saved.user_step_url = "https://accounts.shop.test/login"
     saved.guesses["City"] = "Pune"
     saved.secret_names = ["pw"]
 
@@ -726,6 +736,7 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
     [event] = host.events
     assert isinstance(event, BrowserTaskFinished)
     assert (event.outcome, event.reason) == ("paused", "paused")
+    assert host.ends == [BrowserEnd.PAUSED]
     paused = await take_paused("c1")
     assert paused == PausedBrowser(
         user_id=_USER,
@@ -738,6 +749,7 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
         ],
         guesses={"City": "Pune"},
         secret_names=["pw"],
+        user_step_url="https://accounts.shop.test/login",
     )
 
 
@@ -765,10 +777,13 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
             ],
             guesses={"City": "Pune"},
             secret_names=["pw"],
+            user_step_url="https://accounts.shop.test/login",
         ),
     )
     browser = await attached_browser(_OWNER)
     assert browser is not None
+    # Reopened, it still names the step it waited on, so its release frees that site.
+    assert browser.record.user_step_url == "https://accounts.shop.test/login"
     assert host.opened[0]["start_url"] == "https://shop.test/apply"
     driver = host.drivers[0]
     assert driver.acted[0][:2] == ("navigate", {"url": "https://shop.test/apply", "new_tab": False})
@@ -781,6 +796,30 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
     assert browser.said("snapshot") == "snapshot"
     assert await take_paused("c1") is None
     assert await load_record("c1") is not None
+
+
+async def test_an_unattended_run_leaves_a_browser_paused_on_a_sign_in_paused(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2099: a scheduled rerun reopened the browser paused on the sign-in the user never did."""
+    blocked = AsyncMock(return_value="shopify.com")
+    monkeypatch.setattr(live, "site_waiting_on_user", blocked)
+    paused = PausedBrowser(
+        user_id=_USER,
+        task=_TASK,
+        source=None,
+        url="https://accounts.shopify.com/login",
+        user_step_url="https://accounts.shopify.com/login",
+    )
+    await save_paused("c1", paused)
+    rerun = replace(_OWNER, stream_id="run-2", unattended=True)
+
+    with pytest.raises(BrowserWaitsOnUser, match=r"shopify\.com"):
+        await attached_browser(rerun)
+
+    blocked.assert_awaited_once_with(_USER, "https://accounts.shopify.com/login", "run-2")
+    assert host.opened == []
+    assert await take_paused("c1") == paused
 
 
 async def test_another_users_paused_browser_is_refused(host: _Host) -> None:

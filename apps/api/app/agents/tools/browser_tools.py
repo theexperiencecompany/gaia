@@ -84,6 +84,7 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
             *(configurable.get("user_messages") or []),
             *filter(None, [configurable.get("user_request")]),
         ),
+        unattended=configurable.get("execution_mode") == "background",
     )
 
 

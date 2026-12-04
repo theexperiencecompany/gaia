@@ -1935,11 +1935,15 @@ async def create_browser_tasks_indexes() -> None:
     """Create indexes for the browser_tasks collection.
 
     The settings history lists a user's tasks newest-first, so index on
-    (user_id, created_at desc) to serve that query without a scan.
+    (user_id, created_at desc) to serve that query without a scan; an unattended
+    run reads the user's newest handoff on a domain, served by the domain-scoped one.
     """
     browser_tasks_collection = get_async_collection("browser_tasks")
     try:
         await browser_tasks_collection.create_index([("user_id", 1), ("created_at", -1)])
+        await browser_tasks_collection.create_index(
+            [("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]
+        )
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating browser_tasks indexes",

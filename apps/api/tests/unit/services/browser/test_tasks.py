@@ -10,14 +10,16 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.constants.browser import BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.constants.chat import ConversationSource
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame
+from app.services.browser import tasks
 from app.services.browser.tasks import (
     delete_browser_task,
     list_browser_tasks,
     record_browser_task,
+    site_waiting_on_user,
 )
 from tests.unit.services.browser.conftest import record
 
@@ -60,6 +62,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
             "task": "find a keyboard",
             "source": ConversationSource.TELEGRAM,
             "actions": 17,
+            "user_step_url": "https://accounts.shopify.com/login",
             "frames": [
                 BrowserTaskFrame(url="https://cdn/1.png", caption="Opening"),
                 BrowserTaskFrame(url="https://cdn/2.png"),
@@ -76,6 +79,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
             steps=4,
             replay_url="https://cdn/r.mp4",
         ),
+        BrowserEnd.PAUSED,
     )
 
     saved = mock_create.await_args.args[0]
@@ -94,6 +98,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
     assert saved.step_goals == ["Opening", ""]
     assert saved.step_screenshots == ["https://cdn/1.png", "https://cdn/2.png"]
     assert (saved.source, saved.replay_url) == ("telegram", "https://cdn/r.mp4")
+    assert (saved.end, saved.handoff_domain) == (BrowserEnd.PAUSED, "shopify.com")
 
 
 @pytest.mark.unit
@@ -103,10 +108,11 @@ async def test_a_browser_with_no_photos_and_no_surface_records_empty_lists_and_s
     mock_create = AsyncMock(return_value=_doc())
     monkeypatch.setattr("app.services.browser.tasks.browser_task_repository.create", mock_create)
 
-    await record_browser_task("c1", record("sess1"), _result())
+    await record_browser_task("c1", record("sess1"), _result(), BrowserEnd.CLOSED)
 
     saved = mock_create.await_args.args[0]
     assert (saved.step_goals, saved.step_screenshots, saved.source) == ([], [], "")
+    assert saved.handoff_domain is None
 
 
 @pytest.mark.unit
@@ -192,3 +198,73 @@ async def test_list_browser_tasks_uses_the_caller_supplied_limit_and_default(
     await list_browser_tasks("u1")
 
     mock_list.assert_awaited_once_with("u1", limit=20)
+
+
+_EARLIER = datetime(2026, 12, 1, 9, tzinfo=UTC)
+_LATER = datetime(2026, 12, 1, 10, tzinfo=UTC)
+
+
+@pytest.fixture
+def no_live_browsers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tasks, "user_records", AsyncMock(return_value={}))
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("no_live_browsers")
+@pytest.mark.parametrize(
+    ("end", "login_saved_at", "held"),
+    [
+        # Paused waiting on the user, nothing saved since: a rerun would stop there again.
+        (BrowserEnd.PAUSED, None, True),
+        (BrowserEnd.PAUSED, _EARLIER, True),
+        # The user signed in there since: it may run.
+        (BrowserEnd.PAUSED, _LATER, False),
+        # The user acted on it (it went on and closed, or they stopped it).
+        (BrowserEnd.CLOSED, None, False),
+        (BrowserEnd.STOPPED, None, False),
+    ],
+)
+async def test_a_site_whose_newest_user_step_was_left_waiting_holds_unattended_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    end: BrowserEnd,
+    login_saved_at: datetime | None,
+    held: bool,
+) -> None:
+    latest = AsyncMock(
+        return_value=_doc(end=end, handoff_domain="shopify.com", created_at=_EARLIER)
+    )
+    monkeypatch.setattr(tasks.browser_task_repository, "latest_handoff_on", latest)
+    monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=login_saved_at))
+
+    site = await site_waiting_on_user("u1", "https://admin.shopify.com/orders", "run-2")
+
+    assert site == ("shopify.com" if held else None)
+    latest.assert_awaited_once_with("u1", "shopify.com")
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("no_live_browsers")
+async def test_a_site_no_run_ever_stopped_on_holds_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None)
+    )
+    assert await site_waiting_on_user("u1", "https://shopify.com", "run-2") is None
+    assert await site_waiting_on_user("u1", None, "run-2") is None
+
+
+@pytest.mark.unit
+async def test_a_live_browser_waiting_on_a_user_step_holds_other_runs_not_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waiting = record().model_copy(
+        update={"user_step_url": "https://accounts.shopify.com/login", "awaiting_user": True}
+    )
+    waiting.run.stream_id = "run-1"
+    monkeypatch.setattr(tasks, "user_records", AsyncMock(return_value={"c1": waiting}))
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None)
+    )
+
+    assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-2") == "shopify.com"
+    assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-1") is None
+    assert await site_waiting_on_user("u1", "https://etsy.com", "run-2") is None

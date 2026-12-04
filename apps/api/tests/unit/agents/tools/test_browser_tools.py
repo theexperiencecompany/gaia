@@ -202,6 +202,20 @@ class TestOwner:
             )
         ]
 
+    async def test_a_background_run_is_an_unattended_owner(self, service: _BrowserService) -> None:
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": _USER,
+                "conversation_id": "c1",
+                "execution_mode": "background",
+            }
+        }
+
+        with pytest.raises(BrowserNotOpen):
+            await _call(tools.browser_snapshot, {}, config)
+
+        assert [owner.unattended for owner in service.owners] == [True]
+
     @pytest.mark.parametrize(
         "configurable",
         [

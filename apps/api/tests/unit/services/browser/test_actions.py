@@ -137,13 +137,13 @@ _PROCEED_UNSAFE = element("Proceed to shop.test (unsafe)", tag="a", input_type="
 
 
 @pytest.mark.parametrize(
-    ("approved", "said"),
-    [(_ROBOT_BOX, "human check"), (_PROCEED_UNSAFE, "security warning")],
+    ("approved", "said", "holds_the_site"),
+    [(_ROBOT_BOX, "human check", True), (_PROCEED_UNSAFE, "security warning", False)],
 )
 async def test_an_approved_click_on_the_users_own_step_is_never_clicked(
-    approved: PageElement, said: str, shown: list[_Shown]
+    approved: PageElement, said: str, holds_the_site: bool, shown: list[_Shown]
 ) -> None:
-    driver = FakeDriver({3: approved})
+    driver = FakeDriver({3: approved}, url="https://shop.test/checkout")
     browser = live_browser(driver)
     browser.snapshotted = True
     approval = SubmitApproval(index=3, label=approved.label, site="shop.test")
@@ -152,6 +152,10 @@ async def test_an_approved_click_on_the_users_own_step_is_never_clicked(
 
     assert driver.acted == []
     assert said in lines[0]
+    # A bot check waits on the user, so unattended runs are held from its site; a warning does not.
+    assert browser.record.user_step_url == (
+        "https://shop.test/checkout" if holds_the_site else None
+    )
 
 
 async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circles() -> None:

@@ -97,6 +97,9 @@ class BrowserRecord(BaseModel):
     handoff: PendingHandoff | None = None
     #: The executor's run ended waiting on the user (an ask or an approval).
     awaiting_user: bool = False
+    #: The page of the last step only the user could take here (a take-over handoff, or a sign-in,
+    #: bot check or one-time code refused). Kept once they act, so its history row frees the site.
+    user_step_url: str | None = None
 
     def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
         """Clear the waiting hand-off as the user decided; a sign-in they carried on from is marked held for its site.

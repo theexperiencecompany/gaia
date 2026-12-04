@@ -284,6 +284,7 @@ async def _users_own(
     )
     if why is None:
         return None
+    await browser.met_user_step(why)
     return USER_ONLY_REFUSED[why].format(
         index=step_index(step),
         label=reached.label,

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.browser import BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.models.document_models import UserScopedDocument
 
 
@@ -19,6 +19,10 @@ class BrowserTaskDocument(UserScopedDocument):
     task: str
     status: BrowserSessionStatus
     success: bool
+    #: Why the browser was released; None for records written before this was kept.
+    end: BrowserEnd | None = None
+    #: The registrable domain of the last step only the user could take there; None when it met none.
+    handoff_domain: str | None = None
     session_id: str
     steps: int = 0
     #: Browser actions executed, Jev's and the agent's: the work the run did. A step

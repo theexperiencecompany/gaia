@@ -18,7 +18,8 @@ from app.constants.notifications import ProactiveMessageClass
 from app.models.conversation_log_models import WorkOutcome
 from app.models.notification.notification_models import NotificationRequest, notification_id
 from app.schemas.browser import BrowserHandoffSnapshot
-from app.services.browser import handoff, live
+from app.services.browser import handoff, live, tasks
+from app.services.browser.exceptions import BrowserWaitsOnUser
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import LiveBrowser, settle_handoff
 from app.services.browser.registry import get_handoff_entry
@@ -70,9 +71,11 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
     return fake
 
 
-async def _browser(source: ConversationSource | None = None) -> LiveBrowser:
+async def _browser(
+    source: ConversationSource | None = None, url: str = "https://accounts.test/login"
+) -> LiveBrowser:
     owner = browser_owner(user_id=_USER, conversation_id="c1", source=source)
-    browser = live_browser(FakeDriver(url="https://accounts.test/login"), owner=owner)
+    browser = live_browser(FakeDriver(url=url), owner=owner)
     browser.host.login_domains = {"shop.test", "accounts.test"}
     await save_record("c1", browser.record)
     live._LIVE["c1"] = browser
@@ -247,3 +250,37 @@ async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     assert shown.sent == []
     assert shown.cards[0].chat_ask == []
+
+
+@pytest.mark.regression
+async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the_user_acts(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2099 lost in the executor path: a scheduled rerun took the sign-in it was blocked on as answered."""
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None)
+    )
+    browser = await _browser(url="https://accounts.shopify.com/login")
+    browser.owner = replace(browser.owner, stream_id="run-1", unattended=True)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+    rerun = replace(browser.owner, stream_id="run-2")
+
+    with pytest.raises(BrowserWaitsOnUser, match=r"shopify\.com"):
+        await live.attached_browser(rerun)
+    # Another unattended run on the same site, in its own chat, is held before any browser opens.
+    charge = AsyncMock()
+    with pytest.raises(BrowserWaitsOnUser):
+        await live.open_browser(
+            replace(rerun, conversation_id="c2"), "https://shopify.com/cart", "t", {}, charge
+        )
+    charge.assert_not_awaited()
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is not None
+
+    # The user acts: Done on the live page, whose message starts an attended run on the browser.
+    await settle_handoff("c1", shown.cards[0].handoff_id, HandoffDecision.CONTINUE)
+    answered = await live.attached_browser(replace(rerun, stream_id="run-3", unattended=False))
+    assert answered is not None
+    await answered.touch()
+    assert await live.attached_browser(replace(rerun, stream_id="run-4")) is not None

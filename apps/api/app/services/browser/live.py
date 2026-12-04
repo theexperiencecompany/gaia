@@ -10,7 +10,9 @@ the user, else closed. A user holds at most BROWSER_MAX_LIVE_PER_USER
 browsers; opening another closes their oldest idle one. Every release, whoever asks for it (browser_close,
 a run's end, a Stop, the idle window, the host losing it), goes through
 end_browser, which takes the record so exactly one release runs. A process
-that dies leaves the context to the host's own lease.
+that dies leaves the context to the host's own lease. An unattended run is
+refused a site where a step only the user can take still waits on them
+(tasks.site_waiting_on_user).
 """
 
 from __future__ import annotations
@@ -41,10 +43,13 @@ from app.constants.browser import (
     OPENING_BUSY,
     SECRETS_NOT_HELD,
     SECRETS_UNKNOWN,
+    SITE_WAITS_ON_USER,
     TOO_MANY_BROWSERS,
+    USER_ONLY_WAITS,
     BrowserEnd,
     HandoffDecision,
     HandoffStatus,
+    UserOnlyStep,
 )
 from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
@@ -58,10 +63,11 @@ from app.services.browser.exceptions import (
     BrowserRecordStale,
     BrowserSessionGone,
     BrowserUnavailableError,
+    BrowserWaitsOnUser,
 )
 from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.metering import ModelCall, meter_call
-from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import (
     BrowserHostSession,
@@ -81,6 +87,7 @@ from app.services.browser.store import (
     take_record,
     user_records,
 )
+from app.services.browser.tasks import site_waiting_on_user
 from app.utils.background_tasks import spawn_background_task
 from app.utils.redis_lock import DistributedLock
 from app.utils.sites import PLACEHOLDER
@@ -104,6 +111,8 @@ class BrowserOwner:
     stream_id: str | None
     #: The user's own recent words, verbatim: a value found in them is theirs, not a guess.
     said_by_user: tuple[str, ...] = ()
+    #: A workflow's, trigger's or scheduled todo's run: nobody is there to take a user-only step.
+    unattended: bool = False
 
 
 @dataclass
@@ -166,6 +175,11 @@ class LiveBrowser:
             return SECRETS_NOT_HELD.format(names=", ".join(lost))
         return None
 
+    async def met_user_step(self, step: UserOnlyStep) -> None:
+        """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
+        if step in USER_ONLY_WAITS:
+            self.record.user_step_url = await self.driver.url()
+
     async def touch(self) -> None:
         """Save what the browser has shown and restart its idle window: the executor is using it again."""
         self.record.awaiting_user = False
@@ -216,6 +230,9 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
     if record is not None and record.user_id != owner.user_id:
         # A conversation belongs to one user: another's call reaching its browser is a bug, not a miss.
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    if owner.unattended:
+        waited_on = record or await load_paused(owner.conversation_id)
+        await _hold_back_unattended(owner, waited_on.user_step_url if waited_on else None)
     if live is not None and record is not None and _in_sync(live, record):
         live.owner = owner
         return await _answered(live)
@@ -301,6 +318,7 @@ async def open_browser(
 
     charge runs only before a new browser opens (the plan quota), and raises to refuse it.
     """
+    await _hold_back_unattended(owner, start_url)
     # Two opens in one model turn would otherwise both find none and open two contexts.
     async with _OPENING[owner.conversation_id]:
         browser = await attached_browser(owner)
@@ -309,6 +327,15 @@ async def open_browser(
             return browser, False
         await charge()
         return await _open(owner, start_url, task, RunSecrets(secrets)), True
+
+
+async def _hold_back_unattended(owner: BrowserOwner, url: str | None) -> None:
+    """Refuse an unattended run a site where a step only the user can take still waits on them."""
+    if not owner.unattended:
+        return
+    if (site := await site_waiting_on_user(owner.user_id, url, owner.stream_id)) is not None:
+        log.set(browser={"refused": "site_waiting_on_user", "blocked_site": site})
+        raise BrowserWaitsOnUser(SITE_WAITS_ON_USER.format(site=site))
 
 
 @asynccontextmanager
@@ -399,6 +426,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     opening = Navigate(action=StepKind.NAVIGATE, url=paused.url)
     browser.record.guesses = dict(paused.guesses)
     browser.record.secret_names = list(paused.secret_names)
+    browser.record.user_step_url = paused.user_step_url
     navigated = await browser.driver.run_step(opening, None)
     if navigated.error:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
@@ -564,6 +592,7 @@ async def _pause(
         fields=[_kept(field, secrets) for field in page.field_values],
         guesses=record.guesses,
         secret_names=record.secret_names,
+        user_step_url=record.user_step_url,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.
     await save_paused(conversation_id, paused)

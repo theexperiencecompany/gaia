@@ -4,16 +4,26 @@ A row records the step screenshots the run actually uploaded, rather than derivi
 them from the session id on read: services/browser/screenshots.py returns None
 when an upload fails, so a derived URL is a guess that renders as a permanently
 broken thumbnail. Store what happened; do not recompute what might not exist.
+A row also keeps why the browser was released and the site of its last user-only
+step, which an unattended run reads back (site_waiting_on_user).
 """
 
+from app.constants.browser import BROWSER_ENDS_WAITING_ON_USER, BrowserEnd
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskResponse
-from app.services.browser.store import BrowserRecord
+from app.services.browser.storage_persistence import last_login_saved_on
+from app.services.browser.store import BrowserRecord, user_records
+from app.utils.sites import host_of, registrable_domain
+
+
+def _domain(url: str | None) -> str | None:
+    host = host_of(url)
+    return registrable_domain(host) if host else None
 
 
 async def record_browser_task(
-    conversation_id: str, record: BrowserRecord, result: BrowserResultSnapshot
+    conversation_id: str, record: BrowserRecord, result: BrowserResultSnapshot, end: BrowserEnd
 ) -> None:
     """Persist a released browser (any outcome) so it appears in the user's history."""
     await browser_task_repository.create(
@@ -23,6 +33,8 @@ async def record_browser_task(
             task=record.task,
             status=result.status,
             success=result.success,
+            end=end,
+            handoff_domain=_domain(record.user_step_url),
             session_id=record.host.session_id,
             steps=result.steps,
             actions=record.actions,
@@ -32,6 +44,33 @@ async def record_browser_task(
             replay_url=result.replay_url,
         )
     )
+
+
+async def site_waiting_on_user(user_id: str, url: str | None, run: str | None) -> str | None:
+    """Return url's domain when a step only the user can take there still waits on them; None when a run may go.
+
+    It waits while a live browser another run left waits on the user with its last
+    user-only step on the domain, and after the user's newest such browser there was
+    released still waiting (paused), until a login they save on the domain frees it.
+    Every unattended run (any todo, workflow or trigger) is held on it, so the user is asked once.
+    """
+    domain = _domain(url)
+    if domain is None:
+        return None
+    for record in (await user_records(user_id)).values():
+        if (
+            record.waiting_on_user()
+            and record.run.stream_id != run
+            and _domain(record.user_step_url) == domain
+        ):
+            return domain
+    last = await browser_task_repository.latest_handoff_on(user_id, domain)
+    if last is None or last.end not in BROWSER_ENDS_WAITING_ON_USER:
+        return None
+    saved_at = await last_login_saved_on(user_id, domain)
+    if saved_at is None or (last.created_at is not None and saved_at <= last.created_at):
+        return domain
+    return None
 
 
 async def delete_browser_task(user_id: str, task_id: str) -> bool:

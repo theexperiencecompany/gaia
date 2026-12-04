@@ -27,6 +27,8 @@ class PausedBrowser(BaseModel):
     fields: list[FieldValue] = Field(default_factory=list)
     guesses: dict[str, str] = Field(default_factory=dict)
     secret_names: list[str] = Field(default_factory=list)
+    #: The record's user_step_url, kept so a reopened browser still names the site it waited on.
+    user_step_url: str | None = None
 
 
 def _key(conversation_id: str) -> str:
@@ -37,6 +39,12 @@ async def save_paused(conversation_id: str, paused: PausedBrowser) -> None:
     await redis_cache.client.set(
         _key(conversation_id), paused.model_dump_json(), ex=BROWSER_PAUSED_SECONDS
     )
+
+
+async def load_paused(conversation_id: str) -> PausedBrowser | None:
+    """Return the conversation's paused browser, leaving it paused."""
+    raw = await redis_cache.client.get(_key(conversation_id))
+    return None if raw is None else PausedBrowser.model_validate_json(raw)
 
 
 async def take_paused(conversation_id: str) -> PausedBrowser | None:

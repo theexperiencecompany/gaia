@@ -573,6 +573,24 @@ USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
         "call browser_handoff(kind='sign_in', mode='take_over') so they sign in themselves."
     ),
 }
+#: The user-only steps a run cannot go past until the user acts: run again unattended, it stops there again.
+USER_ONLY_WAITS: frozenset[UserOnlyStep] = frozenset(
+    {
+        UserOnlyStep.HUMAN_CHECK,
+        UserOnlyStep.GUESSED_SIGN_IN,
+        UserOnlyStep.REFUSED_SECRET,
+        UserOnlyStep.ONE_TIME_CODE,
+    }
+)
+#: What an unattended run is told of a site a user-only step there still waits on; nothing was opened.
+SITE_WAITS_ON_USER = (
+    "Not started: an earlier browser run with nobody watching stopped on {site} at a step only "
+    "the user can do (a sign-in, a bot check or a one-time code), and they have not done it "
+    "yet. Nothing has changed since: no new login for {site} was saved, so this run would stop "
+    "the same way. Nothing was opened. Do not retry it, and do not ask the user about it: they "
+    "were asked when that run stopped. Call finish_task with nothing_for_user true, its result "
+    "noting that this waits on them finishing that step on {site}."
+)
 #: The goal browser_act hands Jev for a form's fields: the opening, then each field, joined.
 FORM_GOAL_OPENING = "Fill only these fields, then stop: "
 FORM_GOAL_TYPE = 'type "{value}" into "{label}"'
@@ -649,6 +667,8 @@ class BrowserOutcome(StrEnum):
     PAUSED = "paused"
 
 
+#: How a browser was released while a step only the user can take still waited on them.
+BROWSER_ENDS_WAITING_ON_USER: frozenset[BrowserEnd] = frozenset({BrowserEnd.PAUSED})
 BROWSER_END_OUTCOME: dict[BrowserEnd, BrowserOutcome] = {
     BrowserEnd.CLOSED: BrowserOutcome.COMPLETED,
     BrowserEnd.RUN_FAILED: BrowserOutcome.FAILED,
