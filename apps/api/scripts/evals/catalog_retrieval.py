@@ -25,6 +25,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from importlib import import_module
 from pathlib import Path
 import pickle  # nosec B403 - reads documents this repo's own store wrote to a service-private collection
 import sys
@@ -57,6 +58,12 @@ CHROMA_COLLECTIONS: Final = {
 EMBEDDED_FIELD: Final = {"tool": "description", "trigger": "rich_description"}
 DEFAULT_K: Final = 5
 CORPUS_NAMESPACE_KEY: Final = "namespace"
+# The schema bootstrap alters tables of these models, so each must be registered before it runs.
+POSTGRES_MODEL_MODULES: Final = (
+    "app.models.device",
+    "app.models.db_oauth",
+    "app.models.memory_db_models",
+)
 
 
 class Kind(StrEnum):
@@ -230,6 +237,8 @@ async def run(k: int, max_regression: float) -> int:
     cases = load_cases()
     init_chroma()
     init_embeddings()
+    for module in POSTGRES_MODEL_MODULES:
+        import_module(module)
     init_postgresql_engine()
     chroma = await ChromaClient.get_client()
     embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))

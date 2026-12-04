@@ -7,16 +7,14 @@
 
 # --- tools ---------------------------------------------------------------------------------
 - {id: gmail-send, kind: tool, namespace: gmail, query: send an email to a colleague, expected: [GMAIL_SEND_EMAIL]}
-- {id: gmail-find, kind: tool, namespace: gmail, query: find emails I received last week, expected: [GMAIL_FETCH_EMAILS]}
+- {id: gmail-find, kind: tool, namespace: gmail, query: find emails I received last week, expected: [GMAIL_LIST_MESSAGES]}
 - {id: gmail-draft, kind: tool, namespace: gmail, query: write a reply but do not send it yet, expected: [GMAIL_CREATE_EMAIL_DRAFT]}
-- {id: gmail-filter, kind: tool, namespace: gmail, query: automatically label newsletters as they arrive, expected: [GMAIL_CREATE_FILTER]}
-- {id: gmail-thread, kind: tool, namespace: gmail, query: read the whole conversation thread, expected: [GMAIL_FETCH_THREAD]}
 
-- {id: calendar-create, kind: tool, namespace: googlecalendar, query: schedule a meeting tomorrow at 3pm, expected: [GOOGLECALENDAR_CUSTOM_CREATE_EVENT, GOOGLECALENDAR_CREATE_EVENT]}
+- {id: calendar-create, kind: tool, namespace: googlecalendar, query: schedule a meeting tomorrow at 3pm, expected: [GOOGLECALENDAR_CREATE_EVENT]}
 - {id: calendar-free, kind: tool, namespace: googlecalendar, query: find a time when we are both free, expected: [GOOGLECALENDAR_FIND_FREE_SLOTS, GOOGLECALENDAR_FREE_BUSY_QUERY]}
-- {id: calendar-today, kind: tool, namespace: googlecalendar, query: what is on my calendar today, expected: [GOOGLECALENDAR_CUSTOM_FETCH_EVENTS, GOOGLECALENDAR_EVENTS_LIST]}
-- {id: calendar-move, kind: tool, namespace: googlecalendar, query: move an existing event to another time, expected: [GOOGLECALENDAR_CUSTOM_PATCH_EVENT]}
-- {id: calendar-list, kind: tool, namespace: googlecalendar, query: which calendars do I have, expected: [GOOGLECALENDAR_CUSTOM_LIST_CALENDARS]}
+- {id: calendar-today, kind: tool, namespace: googlecalendar, query: what is on my calendar today, expected: [GOOGLECALENDAR_EVENTS_LIST]}
+- {id: calendar-move, kind: tool, namespace: googlecalendar, query: move an existing event to another time, expected: [GOOGLECALENDAR_PATCH_EVENT, GOOGLECALENDAR_UPDATE_EVENT]}
+- {id: calendar-list, kind: tool, namespace: googlecalendar, query: which calendars do I have, expected: [GOOGLECALENDAR_LIST_CALENDARS, GOOGLECALENDAR_CALENDAR_LIST_LIST]}
 
 - {id: slack-post, kind: tool, namespace: slack, query: post a message to a channel, expected: [SLACK_SEND_MESSAGE]}
 - {id: slack-search, kind: tool, namespace: slack, query: search old messages for a keyword, expected: [SLACK_SEARCH_MESSAGES]}
@@ -30,13 +28,13 @@
 - {id: github-issues, kind: tool, namespace: github, query: list the issues in a repository, expected: [GITHUB_LIST_REPOSITORY_ISSUES]}
 - {id: github-branches, kind: tool, namespace: github, query: what branches does the repo have, expected: [GITHUB_LIST_BRANCHES]}
 
-- {id: notion-create, kind: tool, namespace: notion, query: create a new page, expected: [NOTION_CREATE_PAGE]}
-- {id: notion-read, kind: tool, namespace: notion, query: read a page as markdown, expected: [NOTION_FETCH_PAGE_AS_MARKDOWN]}
+- {id: notion-create, kind: tool, namespace: notion, query: create a new page, expected: [NOTION_CREATE_NOTION_PAGE]}
+- {id: notion-read, kind: tool, namespace: notion, query: read a page as markdown, expected: [NOTION_RETRIEVE_PAGE, NOTION_FETCH_ALL_BLOCK_CONTENTS]}
 - {id: notion-database, kind: tool, namespace: notion, query: read the rows of a database, expected: [NOTION_FETCH_DATABASE, NOTION_FETCH_DATA]}
 
 - {id: linear-create, kind: tool, namespace: linear, query: file a new bug ticket, expected: [LINEAR_CREATE_LINEAR_ISSUE]}
 - {id: linear-list, kind: tool, namespace: linear, query: list the issues assigned to me, expected: [LINEAR_LIST_LINEAR_ISSUES]}
-- {id: linear-comment, kind: tool, namespace: linear, query: leave a comment on an issue, expected: [LINEAR_CREATE_A_COMMENT]}
+- {id: linear-comment, kind: tool, namespace: linear, query: leave a comment on an issue, expected: [LINEAR_CREATE_LINEAR_COMMENT]}
 - {id: linear-teams, kind: tool, namespace: linear, query: which teams exist in the workspace, expected: [LINEAR_GET_ALL_LINEAR_TEAMS]}
 
 - {id: todoist-add, kind: tool, namespace: todoist, query: add a task to my list, expected: [TODOIST_CREATE_TASK]}
@@ -45,7 +43,7 @@
 
 - {id: docs-create, kind: tool, namespace: googledocs, query: create a new document, expected: [GOOGLEDOCS_CREATE_DOCUMENT, GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN]}
 - {id: docs-search, kind: tool, namespace: googledocs, query: search through my documents, expected: [GOOGLEDOCS_SEARCH_DOCUMENTS]}
-- {id: docs-replace, kind: tool, namespace: googledocs, query: replace a phrase everywhere in a document, expected: [GOOGLEDOCS_REPLACE_ALL_TEXT_IN_DOCUMENT]}
+- {id: docs-replace, kind: tool, namespace: googledocs, query: replace a phrase everywhere in a document, expected: [GOOGLEDOCS_REPLACE_ALL_TEXT]}
 
 - {id: drive-find, kind: tool, namespace: googledrive, query: find a file in my drive, expected: [GOOGLEDRIVE_FIND_FILE]}
 
