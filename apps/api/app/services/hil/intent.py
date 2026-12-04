@@ -225,7 +225,7 @@ class AssistantTurns:
 
 @dataclass(frozen=True)
 class GrantedPermission:
-    """A standing permission the user granted on a card, as the judge reads it."""
+    """A standing permission the user granted, as the judge reads it."""
 
     scope: PermissionScope
     grant: str

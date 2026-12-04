@@ -2586,8 +2586,8 @@ class TestEdgeCases:
         assert result is params
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
-    def test_compose_before_hook_extra_recipients_non_list(self, mock_writer: MagicMock) -> None:
-        """When extra_recipients is not a list, it should be treated as empty."""
+    def test_compose_before_hook_extra_recipients_string(self, mock_writer: MagicMock) -> None:
+        """A bare-string extra_recipients is one more recipient, sent to Composio as a list."""
         from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
@@ -2595,17 +2595,16 @@ class TestEdgeCases:
         params = _make_params(
             {
                 "recipient_email": "user@example.com",
-                "extra_recipients": "not_a_list",
+                "extra_recipients": "second@example.com",
                 "subject": "Test",
                 "body": "Content",
             }
         )
         result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
-        assert result is params
+        assert result["arguments"]["extra_recipients"] == ["second@example.com"]
         writer.assert_called_once()
         payload = writer.call_args[0][0]
-        # extra_recipients reset to [], so only recipient_email in to list
-        assert payload["email_sent_data"][0]["to"] == ["user@example.com"]
+        assert payload["email_sent_data"][0]["to"] == ["user@example.com", "second@example.com"]
 
     @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
     def test_trash_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:

@@ -109,7 +109,7 @@ class DevAgentRunResponse(BaseModel):
     agent: str
     message: str
     converged: bool = True
-    """False when the agent ran out of steps instead of reaching an answer.
+    """False when the agent stopped making progress instead of reaching an answer.
 
     Not reaching a conclusion is an agent outcome, not a server fault, so it is
     reported in the response rather than raised as a 500. A caller that treats

@@ -39,6 +39,7 @@ _SHELL = "/ms-playwright/chromium_headless_shell-1187/chrome-linux/headless_shel
 _SHELL_BIN = ChromiumBinary(path=_SHELL, fortress=False)
 _FORTRESS_BIN = ChromiumBinary(path="/opt/fortress/tilion", fortress=True)
 _WS = "ws://127.0.0.1:9333/devtools/browser/abc"
+_RELAY = "http://127.0.0.1:41234"
 
 
 class _Proc:
@@ -155,7 +156,7 @@ def test_the_command_debugs_on_an_ephemeral_port_from_its_profile(
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_HEADED", False)
 
-    args = engine_mod.chromium_argv(_SHELL_BIN, "/tmp/p", None)
+    args = engine_mod.chromium_argv(_SHELL_BIN, "/tmp/p", None, None)
 
     assert args[:3] == [_SHELL, "--remote-debugging-port=0", "--user-data-dir=/tmp/p"]
     assert "--no-sandbox" in args
@@ -167,18 +168,46 @@ def test_the_command_debugs_on_an_ephemeral_port_from_its_profile(
     assert "--headless=new" not in args
 
 
+@pytest.mark.parametrize("binary", [_SHELL_BIN, _FORTRESS_BIN])
+def test_a_proxied_launch_sends_every_request_and_webrtc_through_the_relay(
+    binary: ChromiumBinary,
+) -> None:
+    args = engine_mod.chromium_argv(binary, "/p", None, _RELAY)
+
+    assert f"--proxy-server={_RELAY}" in args
+    # Chromium's implicit loopback bypass removed: no page reaches the host's own ports direct.
+    assert "--proxy-bypass-list=<-loopback>" in args
+    assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in args
+
+
+def test_a_direct_launch_names_no_proxy() -> None:
+    args = engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
+
+    assert not any(a.startswith(("--proxy-", "--force-webrtc-ip-handling-policy")) for a in args)
+
+
+def test_no_engine_inherits_the_proxy_url_with_its_credential(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BROWSER_HOST_EGRESS_PROXY", "http://user:pw@10.0.0.1:3128")
+
+    assert "BROWSER_HOST_EGRESS_PROXY" not in engine_mod.chromium_env()
+
+
 def test_the_full_browser_runs_the_new_headless_mode_and_a_headed_host_none(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_HEADED", False)
-    full = engine_mod.chromium_argv(ChromiumBinary("/opt/chrome", fortress=False), "/tmp/p", "UA/1")
+    full = engine_mod.chromium_argv(
+        ChromiumBinary("/opt/chrome", fortress=False), "/tmp/p", "UA/1", None
+    )
     assert "--headless=new" in full
     assert "--headless" not in full
     assert "--user-agent=UA/1" in full
 
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_HEADED", True)
     assert not any(
-        a.startswith("--headless") for a in engine_mod.chromium_argv(_SHELL_BIN, "/p", None)
+        a.startswith("--headless") for a in engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
     )
 
 
@@ -207,13 +236,13 @@ def test_chrome_accepts_a_test_stacks_ca_only_while_one_is_set(
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_TEST_CA_FILE", None)
     assert not any(
         a.startswith("--ignore-certificate-errors")
-        for a in engine_mod.chromium_argv(_SHELL_BIN, "/p", None)
+        for a in engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
     )
 
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_TEST_CA_FILE", str(ca_file))
 
     assert f"--ignore-certificate-errors-spki-list={_TEST_CA_PIN}" in engine_mod.chromium_argv(
-        _SHELL_BIN, "/p", None
+        _SHELL_BIN, "/p", None, None
     )
 
 
@@ -250,7 +279,7 @@ def test_a_chromium_host_launches_no_persona_unless_fortress_is_switched_on(
     monkeypatch.delenv("BROWSER_HOST_FORTRESS", raising=False)
     assert BrowserHostSettings().BROWSER_HOST_FORTRESS is False
 
-    args = engine_mod.chromium_argv(_SHELL_BIN, "/p", None)
+    args = engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
 
     assert _persona_flags(args) == {}
     assert {"--disable-speech-synthesis-api", "--disable-speech-api"} <= set(args)
@@ -262,7 +291,7 @@ def test_fortress_launches_with_every_surface_pinned_and_its_timezone_and_langua
     monkeypatch.setattr(browser_host_settings, "FORTRESS_TIMEZONE", "Europe/Berlin")
     monkeypatch.setattr(browser_host_settings, "FORTRESS_LANGUAGES", ("en-US", "de"))
 
-    args = engine_mod.chromium_argv(_FORTRESS_BIN, "/p", None)
+    args = engine_mod.chromium_argv(_FORTRESS_BIN, "/p", None, None)
     flags = _persona_flags(args)
 
     assert set(flags) == _FORTRESS_SURFACES
@@ -330,7 +359,7 @@ async def test_an_obscura_launch_dials_the_endpoint_it_published(
         AsyncMock(return_value=LaunchedEngine(proc=cast(Any, proc), port=9333, ws_url=_WS)),
     )
 
-    engine = await Engine.launch(BrowserEngine.OBSCURA, None, None)
+    engine = await Engine.launch(BrowserEngine.OBSCURA, None, None, None)
 
     assert root.urls == [_WS]
     assert root.started == 1
@@ -354,7 +383,7 @@ async def test_a_chromium_launch_gets_a_fresh_profile_and_dials_its_port(
 
     monkeypatch.setattr(engine_mod, "spawn_engine", _spawn)
 
-    engine = await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, "UA/1")
+    engine = await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, "UA/1", None)
 
     assert engine.profile_dir is not None
     assert Path(engine.profile_dir).parent == tmp_path
@@ -420,7 +449,7 @@ async def test_chromium_is_spawned_without_the_desktop_session_bus(
 
     monkeypatch.setattr(engine_mod, "spawn_engine", _spawn)
 
-    await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None)
+    await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None, None)
 
     assert envs[0] is not None
     assert "DBUS_SESSION_BUS_ADDRESS" not in envs[0]
@@ -464,7 +493,7 @@ async def test_an_engine_that_never_finishes_the_handshake_fails_naming_it(
     with pytest.raises(
         EngineLaunchError, match=f"published {_WS} but did not finish the CDP handshake"
     ):
-        await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None)
+        await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None, None)
 
     stop.assert_awaited_once_with(proc)
     assert list(tmp_path.iterdir()) == []
@@ -483,7 +512,7 @@ async def test_a_launch_that_fails_leaves_no_process_and_no_profile(
     monkeypatch.setattr(engine_mod, "stop_process", stop)
 
     with pytest.raises(EngineLaunchError):
-        await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None)
+        await Engine.launch(BrowserEngine.CHROMIUM, _SHELL_BIN, None, None)
 
     stop.assert_awaited_once_with(proc)
     assert list(tmp_path.iterdir()) == []
@@ -492,7 +521,7 @@ async def test_a_launch_that_fails_leaves_no_process_and_no_profile(
 
 async def test_a_chromium_launch_needs_its_binary_resolved() -> None:
     with pytest.raises(RuntimeError, match="chromium binary not resolved"):
-        await Engine.launch(BrowserEngine.CHROMIUM, None, None)
+        await Engine.launch(BrowserEngine.CHROMIUM, None, None, None)
 
 
 def _engine(
@@ -520,13 +549,14 @@ async def test_a_headless_chromium_is_relaunched_announcing_plain_chrome(
     shutdown = AsyncMock()
     monkeypatch.setattr(Engine, "shutdown", shutdown)
 
-    engine, agent = await launch_engine(BrowserEngine.CHROMIUM, _SHELL_BIN, None)
+    engine, agent = await launch_engine(BrowserEngine.CHROMIUM, _SHELL_BIN, None, _RELAY)
 
     assert engine is second
     assert agent == "M Chrome/153"
+    # The relaunch keeps the egress proxy: it never browses direct.
     assert [c.args for c in launch.await_args_list] == [
-        (BrowserEngine.CHROMIUM, _SHELL_BIN, None),
-        (BrowserEngine.CHROMIUM, _SHELL_BIN, "M Chrome/153"),
+        (BrowserEngine.CHROMIUM, _SHELL_BIN, None, _RELAY),
+        (BrowserEngine.CHROMIUM, _SHELL_BIN, "M Chrome/153", _RELAY),
     ]
     shutdown.assert_awaited_once()
 
@@ -552,10 +582,10 @@ async def test_an_engine_that_already_announces_a_plain_browser_is_launched_once
     launch = AsyncMock(return_value=only)
     monkeypatch.setattr(Engine, "launch", launch)
 
-    engine, learned = await launch_engine(kind, _SHELL_BIN, agent)
+    engine, learned = await launch_engine(kind, _SHELL_BIN, agent, None)
 
     assert engine is only
-    assert [c.args for c in launch.await_args_list] == [(kind, _SHELL_BIN, agent)]
+    assert [c.args for c in launch.await_args_list] == [(kind, _SHELL_BIN, agent, None)]
     assert learned == (
         announced if kind is BrowserEngine.CHROMIUM and not (agent or fortress) else agent
     )

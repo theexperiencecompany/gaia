@@ -99,6 +99,8 @@ class ProactiveMessageClass(StrEnum):
     USER_TRIGGERED = "user_triggered"
     #: The result of a run the trigger gate let through quiet hours as urgent.
     URGENT = "urgent"
+    #: An ask that lapses within minutes (a browser step waiting on the user): held, it expires unanswered.
+    EXPIRING = "expiring"
 
 
 #: Classes delivered even inside the user's quiet hours.
@@ -107,6 +109,7 @@ QUIET_HOURS_EXEMPT: frozenset[ProactiveMessageClass] = frozenset(
         ProactiveMessageClass.USER_TIMED,
         ProactiveMessageClass.USER_TRIGGERED,
         ProactiveMessageClass.URGENT,
+        ProactiveMessageClass.EXPIRING,
     }
 )
 

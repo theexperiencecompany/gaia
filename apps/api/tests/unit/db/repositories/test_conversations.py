@@ -219,7 +219,17 @@ async def test_an_artifact_registry_write_touches_only_its_users_conversation(
 
     filter_, update, _ = _update_call(collection)
     assert filter_ == {"conversation_id": CONVERSATION_ID, "user_id": USER_ID}
-    assert update == {"$set": {"artifacts": []}}
+    assert update == {"$set": {"artifacts": []}, "$unset": {"artifacts_unseeded": ""}}
+
+
+async def test_marking_a_registry_unseeded_writes_only_that_flag(
+    repo: ConversationRepository, collection: MagicMock
+) -> None:
+    await repo.mark_artifacts_unseeded(CONVERSATION_ID, user_id=USER_ID)
+
+    filter_, update, _ = _update_call(collection)
+    assert filter_ == {"conversation_id": CONVERSATION_ID, "user_id": USER_ID}
+    assert update == {"$set": {"artifacts_unseeded": True}}
 
 
 async def test_a_pinned_message_links_its_files_to_its_own_conversation(

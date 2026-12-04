@@ -207,62 +207,6 @@ class TestConnectAskIsRemembered:
         remember.assert_not_awaited()
 
 
-STEP = {"epoch": 2, "batch_start": 4, "cause_through": 5, "answers": ["u4"], "asked": True}
-
-
-class TestTheNeedIsLoggedOnTheStepsConversation:
-    """A first ask on a step run logs the need, so connecting continues the conversation."""
-
-    async def test_a_first_ask_logs_the_need_with_its_step(self) -> None:
-        with (
-            _graph_run(
-                "ui",
-                run_ids={**CHAT_RUN, "conversation_step": STEP, "thread_id": "conv-1"},
-            ),
-            patch("app.utils.integration_checker.block_integration", AsyncMock(return_value=True)),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_awaited_once_with(STEP, "conv-1", _USER, "gmail", "Gmail")
-
-    @pytest.mark.parametrize(
-        ("run_ids", "first_ask"),
-        [
-            ({"thread_id": "conv-1"}, True),
-            ({"conversation_step": STEP, "thread_id": ""}, True),
-            ({"conversation_step": STEP}, True),
-            ({"conversation_step": STEP, "thread_id": "conv-1"}, False),
-        ],
-        ids=["no-step", "empty-thread", "no-thread", "asked-before"],
-    )
-    async def test_nothing_is_logged_without_a_step_a_thread_or_a_first_ask(
-        self, run_ids: Mapping[str, object], first_ask: bool
-    ) -> None:
-        with (
-            _graph_run("ui", run_ids={**CHAT_RUN, **run_ids}),
-            patch(
-                "app.utils.integration_checker.block_integration",
-                AsyncMock(return_value=first_ask),
-            ),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_not_awaited()
-
-    async def test_nothing_is_logged_outside_a_run(self) -> None:
-        with (
-            _graph_run(None),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_not_awaited()
-
-
 class TestExpiredConnectionPrompt:
     """The prompt reads the stored status itself to tell a dead grant from one never set up."""
 

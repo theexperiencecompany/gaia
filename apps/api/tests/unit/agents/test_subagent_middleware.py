@@ -200,12 +200,6 @@ class TestSubagentMiddlewareInit:
 
 
 class TestSetters:
-    def test_set_llm(self):
-        mw = _make_middleware()
-        mock_llm = MagicMock()
-        mw.set_llm(mock_llm)
-        assert mw._llm is mock_llm
-
     def test_set_store(self):
         mw = _make_middleware()
         mock_store = MagicMock()

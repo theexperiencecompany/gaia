@@ -334,14 +334,18 @@ def test_a_pr_packages_desktop_only_when_the_desktop_app_changed(
     assert ("desktop-build" in nx_affected.job_tasks(selection, event, None)) is packages
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/introduction.mdx", "apps/api/CLAUDE.md"])
-def test_detect_selects_only_repo_wide_checks_for_prose(path: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "guidance"),
+    [("README.md", False), ("docs/introduction.mdx", False), ("apps/api/CLAUDE.md", True)],
+)
+def test_detect_selects_only_repo_wide_checks_for_prose(path: str, guidance: bool) -> None:
     # Prose is where the bot handle copies live, and a secret can land in any
-    # file, so both scans read everything; nothing else wakes up for a doc edit.
-    assert set(nx_affected.select([f"--files={path}"]).tasks) == {
-        "ci:gitleaks",
-        "ci:bot-handles",
-    }
+    # file, so both scans read everything. A guidance file is also what
+    # `ratchet lint` reads, so guidance-lint wakes up for those and nothing else.
+    expected = {"ci:gitleaks", "ci:bot-handles"}
+    if guidance:
+        expected.add("ci:guidance-lint")
+    assert set(nx_affected.select([f"--files={path}"]).tasks) == expected
 
 
 @pytest.mark.parametrize(

@@ -26,11 +26,24 @@ def test_a_blank_host_key_reads_as_unset_and_a_real_one_as_itself(
 def test_a_blank_fortress_license_reads_as_unset_and_a_real_one_as_itself(
     monkeypatch: pytest.MonkeyPatch, given: str, read: str | None
 ) -> None:
-    """Compose spells it ${TILION_LICENSE_KEY:-}: a blank one must leave Fortress on ~/.tilion or v1."""
+    """Compose spells it ${TILION_LICENSE_KEY:-}: a blank one must leave Fortress on ~/.tilion or no license."""
     monkeypatch.setenv("TILION_LICENSE_KEY", given)
 
     key = BrowserHostSettings().TILION_LICENSE_KEY
     assert (key.get_secret_value() if key is not None else None) == read
+
+
+@pytest.mark.parametrize(
+    ("given", "read"), [("", None), ("http://10.0.0.1:3128", "http://10.0.0.1:3128")]
+)
+def test_a_blank_egress_proxy_reads_as_direct_egress_and_a_real_one_as_itself(
+    monkeypatch: pytest.MonkeyPatch, given: str, read: str | None
+) -> None:
+    """Compose spells it ${BROWSER_HOST_EGRESS_PROXY:-}: blank must mean no proxy, not a malformed one."""
+    monkeypatch.setenv("BROWSER_HOST_EGRESS_PROXY", given)
+
+    proxy = BrowserHostSettings().BROWSER_HOST_EGRESS_PROXY
+    assert (proxy.get_secret_value() if proxy is not None else None) == read
 
 
 @pytest.mark.parametrize(

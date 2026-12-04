@@ -1,7 +1,8 @@
-# Summarization kicks in earlier (0.60) so large multi-step runs never
-# balloon to tens-of-thousands of tokens. Keeps steady-state context narrower.
-SUMMARIZATION_TRIGGER_FRACTION = 0.60
-SUMMARIZATION_KEEP_TOKENS = 8000  # Keep ~8K tokens after summarization
+# A worker run (executor, provider and spawned subagents) folds its oldest turns once a
+# request passes this, so no call exceeds it by more than one tool output.
+WORKER_CONTEXT_BUDGET_TOKENS = 64_000
+# Recent turns a worker keeps word for word after a fold.
+WORKER_SUMMARIZATION_KEEP_TOKENS = 12_000
 # Share of the summary model's input window the summary prompt may fill, measured
 # on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80

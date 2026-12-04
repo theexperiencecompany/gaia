@@ -627,6 +627,15 @@ class NamedEmailRow(BaseModel):
     email: str
 
 
+class Impersonator(BaseModel):
+    """The WorkOS dashboard member signed in as this user, and the reason they gave."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    email: str
+    reason: str
+
+
 class AuthenticatedUser(BaseModel):
     """``request.state.user`` — what every ``Depends(get_current_user)`` yields.
 
@@ -653,6 +662,9 @@ class AuthenticatedUser(BaseModel):
     impersonated: bool = False
     bot_authenticated: bool = False
     dev_bypass: bool = False
+    #: Set when a WorkOS admin started this session from the dashboard; distinct
+    #: from ``impersonated``, which marks the voice worker's agent token.
+    impersonator: Impersonator | None = None
 
     email: str | None = None
     name: str | None = None
@@ -761,6 +773,7 @@ class AuthenticatedUserResponse(BaseModel):
     impersonated: bool | None = None
     bot_authenticated: bool | None = None
     dev_bypass: bool | None = None
+    impersonator: Impersonator | None = None
     onboarding: OnboardingStatusResponse
 
     email: str | None = None
