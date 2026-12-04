@@ -11,6 +11,7 @@ from app.constants.hil import (
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.intent import AutoContext, IntentDecision
 from app.services.hil.jev_judge import JevIntentJudge
+from app.services.hil.prompts import RULE_NOT_ASKED_REFUSAL
 
 from .conftest import (
     CONVERSATION_ID,
@@ -40,7 +41,20 @@ async def test_a_bare_yes_never_asks_for_a_standing_rule(
 
     assert refused is not None
     assert refused.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+    assert refused.content == RULE_NOT_ASKED_REFUSAL
     gate_seams.ledger.register.assert_not_awaited()
+
+
+async def test_a_numbered_yes_is_put_to_the_judge_not_read_as_a_card_answer(
+    gate_seams: GateSeams,
+) -> None:
+    """A number names an approval: with none open, "yes 1" is no bare card answer, so the judge reads it."""
+    gate_seams.judge.return_value = IntentDecision("ask", "")
+    request = gated_request(name="set_approval_rule", args=_RULE, user_messages=["yes 1"])
+
+    await decide_tool_call(request)
+
+    gate_seams.judge.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

@@ -106,3 +106,9 @@ async def test_a_resolver_failure_propagates_instead_of_reading_as_no_decision()
         pytest.raises(RuntimeError, match="classifier down"),
     ):
         await HilApprovalReplies().resolve("c1", "u1", "yes", [])
+
+
+async def test_a_numbered_yes_with_nothing_waiting_is_no_answer() -> None:
+    """A number names an approval: with none open it answers nothing, so the message runs as a request."""
+    with patch(_RESOLVE, AsyncMock(return_value=None)):
+        assert await HilApprovalReplies().resolve("c1", "u1", "yes 2", _HISTORY) is None

@@ -26,6 +26,7 @@ from app.services.browser.live import LiveBrowser
 from app.services.browser.metering import MeterFn
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.steps import BrowserStep, Click, Select, StepKind, Type
+from app.services.browser.user_only import Typed
 from tests.integration.real.browser._stack.fake_models import JevMove, form_moves
 from tests.unit.services.browser.conftest import (
     FakeDriver,
@@ -225,6 +226,26 @@ class TestWithhold:
             await _withhold(
                 seams, {"id": "a7", "kind": JevActionKind.CLICK, "label": "Pay $20", "node": 7}
             )
+
+    async def test_what_jev_types_is_never_read_as_a_guess(
+        self, seams: _Seams, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Jev writes values the executor gave: a guessed sign-in value is the executor's own call."""
+        seen: list[Typed | None] = []
+
+        def user_only_step(target: object, typed: Typed | None) -> None:
+            seen.append(typed)
+
+        monkeypatch.setattr(jev, "user_only_step", user_only_step)
+        driver = FakeDriver()
+        driver.jev_targets[7] = element("Name")
+        await _fill(live_browser(driver))
+
+        await _withhold(
+            seams, {"id": "a7", "kind": JevActionKind.FILL, "label": "Name", "node": 7}, "Ada"
+        )
+
+        assert seen == [Typed(guessed=False, from_user=False, refused_secret=False)]
 
     async def test_a_click_on_a_button_that_moves_on_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()

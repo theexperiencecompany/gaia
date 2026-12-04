@@ -279,7 +279,8 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
         return _classify_click(form.default_button)
     if _is_safe(element.label, form):
         return None
-    return _label_kind(element.label, form) or IrreversibleKind.SUBMIT
+    # Not safe even on its form, so the form can make it no safer: the label alone weighs it.
+    return _label_kind(element.label) or IrreversibleKind.SUBMIT
 
 
 def _gesture_kind(element: PageElement, gesture: Gesture) -> IrreversibleKind | None:

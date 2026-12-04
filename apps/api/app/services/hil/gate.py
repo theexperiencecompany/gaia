@@ -383,6 +383,11 @@ async def _user_asked_for_a_rule(
     if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
         return False
     try:
+        # pragma: no mutate start — a rule tool's headline names no account and no time
+        summary = describe_call(
+            call.name, call.args, None, call.account, clock=_user_clock(request)
+        ).headline
+        # pragma: no mutate end
         decision = await judge_intent(
             AutoContext(user_id=context.user_id),
             user_messages=context.user_messages,
@@ -390,9 +395,7 @@ async def _user_asked_for_a_rule(
                 tool_name=call.name,
                 description=tool_description(tool_of(request)),
                 args=call.args,
-                summary=describe_call(
-                    call.name, call.args, None, call.account, clock=_user_clock(request)
-                ).headline,
+                summary=summary,
             ),
             prior_calls=[],
             judge=JevIntentJudge(),

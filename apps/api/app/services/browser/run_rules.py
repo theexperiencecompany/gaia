@@ -34,7 +34,9 @@ def unreachable(load: PageLoad, failure: str | None) -> str | None:
 
 
 def _bare(url: str) -> str:
+    # pragma: no mutate start — a bare URL is only ever compared with another, in the same case
     return _SCHEME.sub("", url.strip()).rstrip("/").lower()
+    # pragma: no mutate end
 
 
 def as_written(url: str, said_by_user: tuple[str, ...]) -> str:

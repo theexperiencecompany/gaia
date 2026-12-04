@@ -1368,10 +1368,15 @@ async def test_the_cap_pausing_a_browser_this_process_holds_keeps_its_secrets_ou
     host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
     owner = browser_owner(user_id=_USER, conversation_id="c-a")
-    await open_browser(owner, "https://shop.test/", _TASK, {"key": _API_KEY}, _free)
+    secrets = {"key": _API_KEY, "pw": _SECRET}
+    await open_browser(owner, "https://shop.test/", _TASK, secrets, _free)
     await update_record("c-a", _waiting)
     host.drivers[0].page = replace(
-        PAGE, field_values=(FieldValue(label="API key", value="sk-live-9f3a"),)
+        PAGE,
+        field_values=(
+            FieldValue(label="API key", value="sk-live-9f3a"),
+            FieldValue(label="Full name", value="Ada"),
+        ),
     )
     await _elsewhere("c-b", "s-b")
     await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c-b", "stream:task")
@@ -1380,7 +1385,11 @@ async def test_the_cap_pausing_a_browser_this_process_holds_keeps_its_secrets_ou
 
     paused = await take_paused("c-a")
     assert paused is not None
-    assert paused.fields == [FieldValue(label="API key", value=PASSWORD_SET)]
+    # Holding every secret it was given, it withholds only the one typed: the name stays.
+    assert paused.fields == [
+        FieldValue(label="API key", value=PASSWORD_SET),
+        FieldValue(label="Full name", value="Ada"),
+    ]
 
 
 async def test_the_cap_pausing_another_processs_browser_trusts_no_secrets_it_cannot_vouch_for(

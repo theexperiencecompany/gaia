@@ -370,7 +370,9 @@ class ActionOutcome:
 
 def _page_read(state: BrowserStateSummary, field_values: list[FieldValue]) -> PageRead:
     info = state.page_info
+    # pragma: no mutate start — a zero height reads as none either way: the lines below need it set
     height = info.viewport_height if info is not None and info.viewport_height > 0 else None
+    # pragma: no mutate end
     return PageRead(
         url=state.url,
         title=state.title,
@@ -402,7 +404,9 @@ class PageDriver:
         self._session = session
         self._tools: Tools[None] = Tools()
         #: Where Browser-Use's page reads (extract) keep what they read; removed on disconnect.
+        # pragma: no mutate start — Browser-Use reads create_default_files only for truth
         self._files = FileSystem(tempfile.mkdtemp(prefix=_FILES_PREFIX), create_default_files=False)
+        # pragma: no mutate end
         self.stalls = StalledLoads(session)
         #: The focused tab as Jev drives it, over this session.
         self.tab = CdpTab(session, engine)

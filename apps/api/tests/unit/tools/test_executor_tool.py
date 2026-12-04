@@ -67,6 +67,7 @@ from app.models.conversation_log_models import (
 from app.models.ownership_models import ExecutorIntent
 from app.models.playbook_models import PlaybookDocument, PlaybookRunStatus, ToolStep
 from app.models.work_cancel_models import WorkCancelled
+from app.services.browser.store import save_record
 from app.services.conversation import runtime
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -76,6 +77,7 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.utils import background_tasks
+from tests.unit.services.browser.conftest import record as browser_record
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL, user
 from tests.unit.services.conversation.runtime_doubles import RecordingEffects, Runtime
 from tests.work_cancel_fakes import (
@@ -1001,6 +1003,24 @@ class TestCancelExecutor:
 
         assert response == "Cancelled: running-task."
         assert await fake_redis.get(LOCK_KEY) is None
+
+    async def test_cancelling_the_running_task_leaves_the_browser_another_task_left_waiting(
+        self,
+        fake_redis: AsyncRedisCommands,
+        broadcast: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """B1: the tool names one task, so it is no full Stop: a browser another task drove stays."""
+        ended = AsyncMock(return_value=True)
+        monkeypatch.setattr(work_cancel, "end_browser", ended)
+        waiting = browser_record(user_id="u1")
+        waiting.task_id = "waiting-task"
+        await save_record(CONVERSATION_ID, waiting)
+        await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
+
+        await run_cancel_executor(config=config_for(), task_ids=["running-task"])
+
+        ended.assert_not_awaited()
 
     async def test_cancelling_a_pending_entry_leaves_the_running_one_alone(
         self,
