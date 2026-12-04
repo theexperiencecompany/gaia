@@ -1,4 +1,3 @@
-import { usePathname } from "next/navigation";
 import type React from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
 
@@ -25,7 +24,6 @@ import type { ComposerMode } from "@/types/shared/searchTypes";
 import ComposerInput from "./ComposerInput";
 import ComposerToolbar from "./ComposerToolbar";
 import IntegrationsBanner from "./IntegrationsBanner";
-import IntentSuggestions from "./IntentSuggestions";
 import SelectedCalendarEventIndicator from "./SelectedCalendarEventIndicator";
 import SelectedReplyIndicator from "./SelectedReplyIndicator";
 import SelectedToolIndicator from "./SelectedToolIndicator";
@@ -70,16 +68,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
 
   const { handleFormSubmit, handleRemoveSelectedTool, handleKeyDown } =
     useComposerSubmit({ inputRef, scrollToBottom });
-  const pathname = usePathname();
-  // Conversation pages get the richer suggestions card above the composer;
-  // a fresh chat keeps one suggestion inside the composer, under the input.
-  const intentPlacement: "inline" | "above" =
-    /\/c\/[^/]+/.test(pathname) || hasMessages ? "above" : "inline";
-  const handleIntentPick = (text: string) => {
-    const base = inputText.trimEnd();
-    setInputText(base ? `${base} ${text}` : text);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  };
   const { attachFiles, removeAttachment } = useFileAttachments();
   useComposerPaste({ inputRef, attachFiles });
   const { integrations, isLoading: integrationsLoading } = useIntegrations();
@@ -182,14 +170,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
 
   return (
     <div className="searchbar_container relative flex w-full flex-col justify-center pb-1">
-      {intentPlacement === "above" ? (
-        <IntentSuggestions
-          inputText={inputText}
-          onPick={handleIntentPick}
-          placement="above"
-          visible={!isSlashCommandDropdownOpen}
-        />
-      ) : null}
       <div
         ref={searchbarRef}
         className="searchbar relative transition-[height] z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2"
@@ -248,14 +228,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
           slashCommand={slashCommand}
           onIntegrationClick={handleIntegrationClick}
         />
-        {intentPlacement === "inline" ? (
-          <IntentSuggestions
-            inputText={inputText}
-            onPick={handleIntentPick}
-            placement="inline"
-            visible={!isSlashCommandDropdownOpen}
-          />
-        ) : null}
         <ComposerToolbar
           selectedMode={selectedMode}
           openFilePicker={openFilePicker}

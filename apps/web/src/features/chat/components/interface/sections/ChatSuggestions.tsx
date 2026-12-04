@@ -7,11 +7,12 @@ import {
   pickStarterPrompts,
   type StarterPrompt,
 } from "@/features/chat/components/interface/sections/starterPrompts";
-import { useAppendToInput } from "@/stores/composerStore";
+import { useAppendToInput, useInputText } from "@/stores/composerStore";
 
 export const ChatSuggestions: React.FC = () => {
   const profession = useCurrentUser()?.onboarding?.preferences?.profession;
   const appendToInput = useAppendToInput();
+  const inputText = useInputText();
   // Picked post-mount: Math.random during render made server and client
   // disagree on every load (hydration mismatch → discarded server tree).
   const [prompts, setPrompts] = useState<StarterPrompt[]>([]);
@@ -21,6 +22,7 @@ export const ChatSuggestions: React.FC = () => {
   }, [profession]);
 
   if (prompts.length === 0) return null;
+  if (inputText.trim()) return null;
 
   return (
     <section className="mt-8 w-full max-w-lg" aria-label="Suggested tasks">

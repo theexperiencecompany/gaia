@@ -1,9 +1,18 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { applyFrame, EMPTY_CONVERSATION_VIEW } from "@shared/conversation";
+import { replyItem, screenFrame, userItem } from "@shared/conversation/testing";
+import type React from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-import FollowUpActions from "@/features/chat/components/bubbles/bot/FollowUpActions";
+import { MessageScrollerProvider } from "@/components/ui/message-scroller";
 import Composer from "@/features/chat/components/composer/Composer";
+import IntentSuggestions from "@/features/chat/components/composer/IntentSuggestions";
+import { PaywallNotice } from "@/features/chat/components/composer/PaywallNotice";
+import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
+import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
+import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import { useChatStore } from "@/stores/chatStore";
 
 const USER_TEXT =
   "need flights to Bangalore for the pitch tomorrow, cheapest one before 10";
@@ -11,61 +20,98 @@ const USER_TEXT =
 const BOT_TEXT =
   "Found one. The 5am Akasa flight lands at 7:10, and it's the cheapest at ₹5,312. I've filled in both your details — you just need to pay 👇";
 
+const DEV_CONVERSATION_ID = "dev-intent";
+
 export default function IntentComposerFixture({
   conversation,
 }: {
   conversation: boolean;
 }) {
+  const chatRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileUploadRef = useRef<{
+    attachFiles: (files: File[]) => Promise<void>;
+  } | null>(null);
   const noop = useCallback(() => undefined, []);
+  const noopDrag = useCallback((_event: React.DragEvent<HTMLElement>) => {
+    return undefined;
+  }, []);
+
+  useEffect(() => {
+    if (!conversation) return;
+
+    const reply = {
+      ...replyItem("r1", 2, [BOT_TEXT], "answered"),
+      follow_up_actions: [
+        "Book a hotel",
+        "Find a rental car",
+        "Add to calendar",
+      ],
+    };
+    const outcome = applyFrame(
+      EMPTY_CONVERSATION_VIEW,
+      screenFrame([userItem("u1", 1, USER_TEXT), reply]),
+    );
+    if (outcome.status !== "applied") return;
+
+    useLiveConversationStore.setState({
+      conversations: {
+        [DEV_CONVERSATION_ID]: {
+          view: outcome.view,
+          sends: {},
+          olderBefore: null,
+        },
+      },
+    });
+    useChatStore.getState().setActiveConversationId(DEV_CONVERSATION_ID);
+
+    return () => {
+      useLiveConversationStore.getState().discard(DEV_CONVERSATION_ID);
+      useChatStore.getState().setActiveConversationId(null);
+    };
+  }, [conversation]);
+
+  const dragHandlers = {
+    onDragEnter: noopDrag,
+    onDragOver: noopDrag,
+    onDragLeave: noopDrag,
+    onDrop: noopDrag,
+  };
+
+  const composerProps = {
+    inputRef,
+    scrollToBottom: noop,
+    fileUploadRef,
+    hasMessages: conversation,
+    voiceModeActive: noop,
+  };
 
   return (
     <div
-      className="flex h-screen w-full justify-center bg-[#0f1014] text-zinc-100"
+      className="h-screen w-full bg-[#0f1014] text-zinc-100"
       data-testid="intent-composer-fixture"
     >
-      <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-6 pt-8 pb-10">
-        <div
-          className={`flex flex-1 flex-col gap-4 ${
-            conversation ? "justify-end pb-6" : "justify-center"
-          }`}
-        >
-          {conversation ? (
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-              <div className="flex justify-end">
-                <div className="max-w-lg rounded-3xl rounded-br-lg bg-zinc-800 px-4 py-3 text-sm font-light text-zinc-100">
-                  {USER_TEXT}
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 size-8 shrink-0 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-900" />
-                <div className="max-w-xl rounded-3xl rounded-bl-lg border border-white/10 bg-zinc-900 px-4 py-3 text-sm font-light text-zinc-200">
-                  {BOT_TEXT}
-                </div>
-              </div>
-              <div className="pl-11">
-                <FollowUpActions
-                  actions={[
-                    "Book a hotel",
-                    "Find a rental car",
-                    "Add to calendar",
-                  ]}
-                  loading={false}
-                />
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="mt-6 shrink-0">
-          <Composer
-            hasMessages={conversation}
-            inputRef={inputRef}
-            scrollToBottom={noop}
-            voiceModeActive={noop}
+      {conversation ? (
+        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+          <ChatWithMessages
+            bottomBar={
+              <>
+                <PaywallNotice className="mb-10" />
+                <IntentSuggestions placement="above" />
+                <Composer {...composerProps} />
+              </>
+            }
+            chatRef={chatRef}
+            dragHandlers={dragHandlers}
           />
-        </div>
-      </div>
+        </MessageScrollerProvider>
+      ) : (
+        <NewChatLayout
+          composerProps={composerProps}
+          dragHandlers={dragHandlers}
+          dummySectionRef={chatRef}
+        />
+      )}
     </div>
   );
 }
