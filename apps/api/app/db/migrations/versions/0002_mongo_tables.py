@@ -1,8 +1,8 @@
 """Create the tables for every collection moving from Mongo, and their rollback triggers.
 
-Design: .agents/plans/postgres-schema.md. Each table moved from a Mongo collection gets
-the two temporary rollback triggers (app/db/tables/rollback_log.py), keyed on the column
-that names the Mongo document a row belongs to.
+Each table moved from a Mongo collection gets the two temporary rollback triggers
+(app/db/tables/rollback_log.py), keyed on the column that names the Mongo document a row
+belongs to.
 
 Revision ID: 0002_mongo_tables
 Revises: 0001_baseline
