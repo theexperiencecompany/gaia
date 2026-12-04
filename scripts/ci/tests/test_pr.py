@@ -198,7 +198,7 @@ def _local_check(
     tmp_path: Path, args: list[str], pull: dict[str, object] | None
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
     payload = tmp_path / "pull.json"
     payload.write_text(json.dumps(pull))
