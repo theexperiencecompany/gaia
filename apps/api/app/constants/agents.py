@@ -40,8 +40,6 @@ class AgentTag(StrEnum):
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
     SUBAGENT_CANCELLED = "subagent_cancelled"
-    #: Something the user was asked to do is done, told to the chat that asked.
-    WAIT_MET = "wait_met"
     #: A worker run that stopped making progress, told in its returned result.
     RUN_STALLED = "run_stalled"
 
