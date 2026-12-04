@@ -1,7 +1,7 @@
 """Intake with the Judge: what it asks, what the item keeps, and what is recorded and not told."""
 
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -51,7 +51,7 @@ class _Intake:
             )
         )
         self.repo.apply_replace = AsyncMock(return_value=True)
-        self.repo.list_due_held = AsyncMock(return_value=[])
+        self.repo.list_held_for_message = AsyncMock(return_value=[])
         self.repo.count_raised_interrupts_since = AsyncMock(return_value=raised_today)
         self.repo.has_sent_covering = AsyncMock(return_value=False)
         self.repo.drop = AsyncMock(return_value=SimpleNamespace())
@@ -76,6 +76,7 @@ def _intake(judged: JudgeVerdict | None = NEUTRAL, raised_today: int = 0) -> Ite
         enter(patch(f"{MODULE}.judge_report", world.judge))
         enter(patch(f"{MODULE}.outbox_items_repository", world.repo))
         enter(patch(f"{MODULE}.flush_subject", world.flush))
+        enter(patch(f"{MODULE}.user_outbox_turn", MagicMock(return_value=nullcontext())))
         enter(patch(f"{MODULE}.place_item", AsyncMock(return_value=Tell())))
         enter(patch(f"{MODULE}.enqueue_worker_job", world.enqueue))
         enter(patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock()))

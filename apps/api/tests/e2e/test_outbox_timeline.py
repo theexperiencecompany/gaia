@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -48,6 +48,7 @@ from app.constants.outbox_attention import (
     DIGEST_MAX_ATTEMPTS,
     DIGEST_RETRY_DELAY_SECONDS,
     FLUSH_MAX_ITEMS_PER_RUN,
+    RUN_REPORT_GRACE_SECONDS,
     HoldReason,
 )
 from app.constants.task_report import FactKind, NeedsYouKind
@@ -73,10 +74,12 @@ from app.models.workflow_models import TriggerType
 from app.schemas.outbound import OutboundAttachment
 from app.services.attention_settings_service import set_attention_settings
 from app.services.email.models import EmailRejectedError
+from app.services.outbox import attention
 from app.services.outbox.approvals import ApprovalAsk, ApprovalNoticeState, approval_notice
 from app.services.outbox.deliver import flush_subject
 from app.services.outbox.flush import release_on_return, sweep_lost_flushes
 from app.services.outbox.judge_context import user_clock
+from app.services.outbox.judge_context_models import RunView
 from app.services.outbox.judge_models import (
     Deadline,
     JudgePass,
@@ -1949,6 +1952,88 @@ async def test_a_message_going_out_carries_the_held_items_whose_hold_has_ended(
     assert message.report_ids == ["run-1", "run-2", "brief"]
     assert len(tl.sinks.bot) + len(tl.sinks.ws) == 1
     assert await _states(tl) == dict.fromkeys(("run-1", "run-2", "brief"), ItemState.SENT)
+
+
+def _scheduled_run_at(mp: pytest.MonkeyPatch, starts_at: datetime) -> None:
+    """Have the user's scheduled run, a brief that told 9 times in 10, start at an instant; the run source reads are doubled."""
+
+    async def runs(user_id: str, now: datetime, todos: list[object], *, within: float):
+        if not now < starts_at <= now + timedelta(seconds=within):
+            return []
+        return [
+            RunView(
+                run_id="todo:brief",
+                kind="todo_run",
+                label="Brief",
+                starts_at=starts_at,
+                hit_rate=0.9,
+            )
+        ]
+
+    mp.setattr(attention, "upcoming_runs", runs)
+
+
+async def _held_overnight_until(tl: OutboxTimeline) -> datetime:
+    """Hold two findings overnight; return the instant quiet hours end for them."""
+    _judged_routine(tl, "run-1", "run-2")
+    for n, report_id in enumerate(("run-1", "run-2")):
+        await _told_at(tl, _routine(report_id, f"todo-{n}", 840 + 30 * n), 840 + 30 * n)
+    items = await tl.items()
+    assert {item.hold.reason for item in items} == {HoldReason.QUIET_HOURS}
+    return max(item.hold.until for item in items)
+
+
+async def test_items_whose_hold_ends_as_the_users_brief_starts_ride_in_the_briefs_message(
+    tl: OutboxTimeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ends = await _held_overnight_until(tl)
+    _scheduled_run_at(monkeypatch, ends + timedelta(seconds=10))
+
+    tl.clock.current = ends
+    await tl.drain()
+    assert await tl.ledger() == []
+    assert {item.hold.reason for item in await tl.items()} == {HoldReason.WAIT_FOR_RUN}
+
+    tl.clock.current = ends + timedelta(seconds=15)
+    await tl.submit(
+        _run(
+            "brief",
+            OutcomeState.DONE,
+            subject_id="todo-brief",
+            minutes=(ends - T0).total_seconds() / 60,
+            initiative=Initiative.USER_SCHEDULED,
+        )
+    )
+    await tl.drain()
+    tl.clock.current = ends + timedelta(minutes=1)
+    await tl.drain()
+
+    [message] = await tl.ledger()
+    assert message.report_ids == ["run-1", "run-2", "brief"]
+    assert len(tl.sinks.bot) + len(tl.sinks.ws) == 1
+    tl.clock.current = ends + timedelta(minutes=10)
+    await tl.drain()
+    assert len(await tl.ledger()) == 1
+
+
+async def test_items_waiting_for_a_brief_that_never_runs_are_told_together_once_the_wait_is_over(
+    tl: OutboxTimeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ends = await _held_overnight_until(tl)
+    _scheduled_run_at(monkeypatch, ends + timedelta(seconds=10))
+
+    tl.clock.current = ends
+    await tl.drain()
+    tl.clock.current = ends + timedelta(seconds=10 + RUN_REPORT_GRACE_SECONDS - 1)
+    await tl.drain()
+    assert await tl.ledger() == []
+
+    tl.clock.current = ends + timedelta(seconds=10 + RUN_REPORT_GRACE_SECONDS + 1)
+    await tl.drain()
+
+    [message] = await tl.ledger()
+    assert sorted(message.report_ids) == ["run-1", "run-2"]
+    assert await _states(tl) == dict.fromkeys(("run-1", "run-2"), ItemState.SENT)
 
 
 async def test_a_message_going_out_leaves_held_items_still_held_for_a_later_instant(

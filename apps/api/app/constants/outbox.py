@@ -28,12 +28,12 @@ OUTBOX_TASK_RETRY_DELAY_SECONDS: Final = 15
 OUTBOX_TRANSPORT_MAX_RETRIES: Final = 3
 OUTBOX_TRANSPORT_RETRY_DELAY_SECONDS: Final = 30
 
-#: The per-user lock that spares a second flusher a compose the first is already doing.
-#: Only an optimisation: the compare-and-set on the items keeps a message single.
+#: The per-user lock that serializes settling a user's held items and telling them, so two flushers never split one moment's items.
+#: The compare-and-set on the items, not the lock, keeps a message single.
 OUTBOX_USER_LOCK_PREFIX: Final = "outbox:user:"
 OUTBOX_USER_LOCK_LEASE_SECONDS: Final = 60.0
 OUTBOX_USER_LOCK_RENEW_SECONDS: Final = 20.0
-OUTBOX_USER_LOCK_ACQUIRE_TIMEOUT_SECONDS: Final = 2.0
+OUTBOX_USER_LOCK_ACQUIRE_TIMEOUT_SECONDS: Final = 30.0
 OUTBOX_USER_LOCK_MAX_HOLD_SECONDS: Final = 300.0
 
 #: An unsent item untouched for this long was dropped by a job that died; the recovery sweep drives it again.

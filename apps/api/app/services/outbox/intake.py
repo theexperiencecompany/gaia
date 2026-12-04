@@ -9,6 +9,7 @@ be told. The verdict is kept on the item either way. A report that waits for its
 other reports is handed back to the queue deferred by the batch window, so no worker sleeps.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -32,7 +33,7 @@ from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.outbox_models import OutboxItemDocument
 from app.services.analytics_service import capture
 from app.services.outbox.attention import place_item
-from app.services.outbox.deliver import flush_subject
+from app.services.outbox.deliver import flush_subject, user_outbox_turn
 from app.services.outbox.flush_queue import schedule_flush
 from app.services.outbox.holds import Hold, Placement, Record, Tell
 from app.services.outbox.judge import judge_report
@@ -263,8 +264,11 @@ async def process_report(report: OutboxReport, *, batched: bool = False) -> None
     series = report.subject.series
     if series is not None:
         await _take_in_the_rest_of_its_series(report, series)
-    absorbed = await _absorb_due_holds(report)
-    await flush_subject(report.recipient, report.subject.id, series=series, also=absorbed.released)
+    async with user_outbox_turn(report.recipient):
+        absorbed = await _absorb_due_holds(report)
+        await flush_subject(
+            report.recipient, report.subject.id, series=series, also=absorbed.released
+        )
     if absorbed.failures:
         raise ExceptionGroup("outbox intake could not settle every held item", absorbed.failures)
 
@@ -300,12 +304,8 @@ def _held_for_call(item: OutboxItemDocument) -> bool:
     return item.hold is not None and item.hold.reason is HoldReason.IN_CALL
 
 
-async def _settle_due(item: OutboxItemDocument) -> ItemState | None:
-    """Settle a held item whose hold ended: a time the user chose ends by telling it, any other hold by placing it again."""
-    if item.hold is None or item.hold.reason is not HoldReason.USER_SET:
-        return await settle_report(
-            item.report, prior_hold=item.hold, released=not _held_for_call(item)
-        )
+async def _queue_as_placed(item: OutboxItemDocument) -> ItemState | None:
+    """Queue a held item to be told as it was placed, without judging it again."""
     if item.urgency is None or item.mode is None:
         raise ValueError(f"held outbox item {item.report_id} was stored without urgency or mode")
     queued = await outbox_items_repository.queue(
@@ -314,13 +314,26 @@ async def _settle_due(item: OutboxItemDocument) -> ItemState | None:
     return ItemState.QUEUED if queued is not None else None
 
 
-async def settle_due_held(items: list[OutboxItemDocument], now: datetime) -> DueHoldsSettled:
+async def _settle_due(item: OutboxItemDocument) -> ItemState | None:
+    """Settle a held item whose hold ended: a time the user chose ends by telling it, any other hold by placing it again."""
+    if item.hold is None or item.hold.reason is not HoldReason.USER_SET:
+        return await settle_report(
+            item.report, prior_hold=item.hold, released=not _held_for_call(item)
+        )
+    return await _queue_as_placed(item)
+
+
+async def settle_due_held(
+    items: list[OutboxItemDocument],
+    now: datetime,
+    settle: Callable[[OutboxItemDocument], Awaitable[ItemState | None]] = _settle_due,
+) -> DueHoldsSettled:
     """Settle held items whose hold ended; an item that cannot be settled stays held, is counted toward giving up, and its error is returned."""
     released: list[str] = []
     failures: list[Exception] = []
     for item in items:
         try:
-            state = await _settle_due(item)
+            state = await settle(item)
         except Exception as error:
             log.error(
                 f"{LogTag.NOTIFICATION} Outbox could not settle a held item",
@@ -371,17 +384,26 @@ def _joins_message_of(item: OutboxItemDocument, carrier: OutboxReport) -> bool:
     )
 
 
+def _waits_for_run(item: OutboxItemDocument, now: datetime) -> bool:
+    """Whether the item still waits for a run to report, which the message about to go out is."""
+    return (
+        item.hold is not None
+        and item.hold.reason is HoldReason.WAIT_FOR_RUN
+        and item.hold.until > now
+    )
+
+
 async def _absorb_due_holds(carrier: OutboxReport) -> DueHoldsSettled:
-    """Settle the user's held items whose hold has ended so the message about to go out carries them: one ping, not two."""
+    """Settle the user's held items whose hold has ended, or that wait for a run, so the message about to go out carries them: one ping, not two."""
     now = clock.now()
-    due = await outbox_items_repository.list_due_held(
-        carrier.recipient, now, limit=FLUSH_MAX_ITEMS_PER_RUN
-    )
-    return await settle_due_held(
-        [
-            item
-            for item in due
-            if item.report_id != carrier.report_id and _joins_message_of(item, carrier)
-        ],
-        now,
-    )
+    held = [
+        item
+        for item in await outbox_items_repository.list_held_for_message(
+            carrier.recipient, now, limit=FLUSH_MAX_ITEMS_PER_RUN
+        )
+        if item.report_id != carrier.report_id and _joins_message_of(item, carrier)
+    ]
+    waiting = [item for item in held if _waits_for_run(item, now)]
+    settled = await settle_due_held([item for item in held if item not in waiting], now)
+    carried = await settle_due_held(waiting, now, _queue_as_placed)
+    return DueHoldsSettled(settled.released + carried.released, settled.failures + carried.failures)

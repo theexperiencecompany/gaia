@@ -34,7 +34,7 @@ from app.constants.outbox_attention import (
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.outbox_models import OutboxItemDocument
 from app.services.delivery.presence import read_last_active
-from app.services.outbox.deliver import OutboxUserNotFoundError, flush_items
+from app.services.outbox.deliver import OutboxUserNotFoundError, flush_items, user_outbox_turn
 from app.services.outbox.digest import settle_dormant
 from app.services.outbox.dormancy import is_dormant
 from app.services.outbox.flush_queue import release_and_flush, schedule_flush
@@ -89,6 +89,11 @@ async def flush_due(user_id: str) -> int:
     An item whose re-judging fails stays held for the sweep, and never keeps the others from
     being told; the failures are raised once the rest has been told.
     """
+    async with user_outbox_turn(user_id):
+        return await _flush_due_held(user_id)
+
+
+async def _flush_due_held(user_id: str) -> int:
     now = clock.now()
     due = await outbox_items_repository.list_due_held(
         user_id, now, limit=FLUSH_MAX_ITEMS_PER_RUN + 1

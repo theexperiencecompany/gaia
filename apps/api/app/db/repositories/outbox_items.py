@@ -277,6 +277,23 @@ class OutboxItemsRepository(UserScopedRepository[OutboxItemDocument, OutboxItemU
             limit=limit,
         )
 
+    async def list_held_for_message(
+        self, user_id: str, now: datetime, *, limit: int
+    ) -> list[OutboxItemDocument]:
+        """Return the user's held items a message going out may carry: those whose hold has ended, and those waiting for a run. Oldest hold first."""
+        return await self._find(
+            {
+                "user_id": user_id,
+                "state": ItemState.HELD.value,
+                "$or": [
+                    {"hold.until": {"$lte": now}},
+                    {"hold.reason": HoldReason.WAIT_FOR_RUN.value},
+                ],
+            },
+            sort=[("hold.until", 1)],
+            limit=limit,
+        )
+
     async def list_stranded_queued(self, user_id: str) -> list[OutboxItemDocument]:
         """Return the user's queued items that went back to the queue unsent: found stranded by the sweep, or refused by the chat apps' broker. Oldest first."""
         return await self._find(

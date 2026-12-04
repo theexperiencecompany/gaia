@@ -26,6 +26,7 @@ from app.constants.outbox_attention import (
     MIN_UNSOLICITED_GAP_SECONDS,
     REPEAT_BACKOFF_SECONDS,
     REPEAT_MUTE_SECONDS,
+    RUN_REPORT_GRACE_SECONDS,
     STALL_ESCALATE_AFTER_SECONDS,
     TIMELY_LEAD_SECONDS,
     WAIT_MAX_SECONDS,
@@ -74,6 +75,8 @@ class AttentionState:
     fact_history: FactHistory | None
     #: The hold the item was under before, when this is a flush of it.
     prior_hold: ItemHold | None = None
+    #: When a scheduled run worth waiting for starts, within RUN_IMMINENT_WINDOW of now; None when none does.
+    imminent_run_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +314,22 @@ def _while_dormant(
     return Hold(until, HoldReason.DORMANT)
 
 
+def _awaiting_imminent_run(
+    report: OutboxReport, urgency: UrgencyClass, state: AttentionState, latest: datetime | None
+) -> Placement | None:
+    """Hold a routine or background item whose hold ended as the user's scheduled run is about to start, so it rides in that run's message.
+
+    urgency is what the Rails authorized, before age promoted it. The wait ends a grace after the run starts, never past the item's deadline.
+    """
+    if state.imminent_run_at is None or urgency > UrgencyClass.ROUTINE or is_answer(report):
+        return None
+    return _hold_or_tell(
+        state,
+        _bounded(state.imminent_run_at + _seconds(RUN_REPORT_GRACE_SECONDS), latest),
+        HoldReason.WAIT_FOR_RUN,
+    )
+
+
 def _unsolicited(
     urgency: UrgencyClass,
     verdict: JudgeVerdict | None,
@@ -370,6 +389,7 @@ def place(
         and not _dnd_active(state)
     ):
         return Tell()
+    authorized = urgency
     urgency = escalated(urgency, state)
     not_before = report.delivery_policy.not_before
     if not_before is not None and not_before > state.now:
@@ -382,6 +402,9 @@ def place(
         return silent
     if not released and _at_bad_moment(report, urgency, verdict):
         return _checkin_hold(state, latest, HoldReason.BAD_MOMENT)
+    awaiting = _awaiting_imminent_run(report, authorized, state, latest)
+    if awaiting is not None:
+        return awaiting
     if urgency is UrgencyClass.INTERRUPT or urgency is UrgencyClass.TIMELY or is_answer(report):
         return Tell()
     return _unsolicited(urgency, verdict, state, latest, released=released)

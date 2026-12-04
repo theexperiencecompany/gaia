@@ -239,9 +239,15 @@ async def _hit_rate(user_id: str, conversation_id: str | None) -> float | None:
     return sum(item.state is ItemState.SENT for item in settled) / len(settled)
 
 
-async def _upcoming_runs(user_id: str, now: datetime, todos: list[TodoDocument]) -> list[RunView]:
+async def upcoming_runs(
+    user_id: str,
+    now: datetime,
+    todos: list[TodoDocument],
+    *,
+    within: float = UPCOMING_RUNS_WINDOW_SECONDS,
+) -> list[RunView]:
     """Return the user's scheduled runs due within the window, soonest first, each with its hit rate."""
-    horizon = now + timedelta(seconds=UPCOMING_RUNS_WINDOW_SECONDS)
+    horizon = now + timedelta(seconds=within)
     workflows = await workflow_repository.find_activated_for_user(user_id)
     due: list[tuple[datetime, str, str, str, str | None]] = []
     for workflow in workflows:
@@ -417,7 +423,7 @@ async def build_judge_context(
         todo_repository.find_running_tracked_for_user(user_id),
     )
     (runs, presence, sent, told_facts, waits, settings) = await asyncio.gather(
-        _upcoming_runs(user_id, now, todos),
+        upcoming_runs(user_id, now, todos),
         read_presence(user_id),
         outbox_messages_repository.sent_since(
             user_id, now - timedelta(seconds=JUDGE_LEDGER_WINDOW_SECONDS), limit=JUDGE_LEDGER_MAX

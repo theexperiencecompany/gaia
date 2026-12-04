@@ -4,10 +4,11 @@ The state machine lives in Mongo, not in locks. An item moves queued -> composin
 sending -> sent|failed, each step a conditional write, so of two flushers only one
 claims an item. Before any speech transport the message's ledger row is inserted
 under a unique (user, compose attempt); the transport runs only for the insert that
-won. A per-user Redis lock only saves the second flusher a compose.
+won. A per-user Redis lock serializes a user's settling and telling; it is not what keeps a message single.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -580,12 +581,12 @@ async def _flush(
         raise
 
 
-async def _flush_claimed(
-    user_id: str, claim: Callable[[str], Awaitable[list[OutboxItemDocument]]]
-) -> None:
-    user = await load_user_context(user_id)
-    if user is None:
-        raise OutboxUserNotFoundError(user_id)
+@asynccontextmanager
+async def user_outbox_turn(user_id: str) -> AsyncIterator[None]:
+    """Serialize the user's outbox work: what settles held items and tells them runs one at a time, so two flushers never each take half of one moment's items.
+
+    Not holding it is fine, the compare-and-set on the items still decides who sends.
+    """
     lock = DistributedLock(
         f"{OUTBOX_USER_LOCK_PREFIX}{user_id}",
         lease_seconds=OUTBOX_USER_LOCK_LEASE_SECONDS,
@@ -593,9 +594,17 @@ async def _flush_claimed(
         renew_seconds=OUTBOX_USER_LOCK_RENEW_SECONDS,
         max_hold_seconds=OUTBOX_USER_LOCK_MAX_HOLD_SECONDS,
     )
-    # Not holding it is fine: the compare-and-set on the items decides who sends.
     async with lock.hold():
-        await _flush(user, claim)
+        yield
+
+
+async def _flush_claimed(
+    user_id: str, claim: Callable[[str], Awaitable[list[OutboxItemDocument]]]
+) -> None:
+    user = await load_user_context(user_id)
+    if user is None:
+        raise OutboxUserNotFoundError(user_id)
+    await _flush(user, claim)
 
 
 async def flush_subject(
@@ -605,8 +614,8 @@ async def flush_subject(
 
     also names further queued reports that ride in the same message.
 
-    Raises OutboxUserNotFoundError when user_id is no user. Items a failed step left
-    composing go back to the queue for the job's retry; items already sending stay,
+    The caller holds user_outbox_turn. Raises OutboxUserNotFoundError when user_id is no user.
+    Items a failed step left composing go back to the queue for the job's retry; items already sending stay,
     since a text that may have gone out is never resent.
     """
     await _flush_claimed(
@@ -620,8 +629,8 @@ async def flush_subject(
 async def flush_items(user_id: str, report_ids: list[str]) -> None:
     """Tell the queued ones among the named reports as one message, whatever their subjects.
 
-    Raises OutboxUserNotFoundError when user_id is no user. Items another flusher claimed
-    are not in it.
+    The caller holds user_outbox_turn. Raises OutboxUserNotFoundError when user_id is no user.
+    Items another flusher claimed are not in it.
     """
     await _flush_claimed(
         user_id,

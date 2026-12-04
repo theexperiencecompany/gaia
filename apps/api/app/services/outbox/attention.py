@@ -8,16 +8,23 @@ hands it over.
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from app.constants.outbox_attention import REPEAT_BACKOFF_SECONDS, REPEAT_MUTE_SECONDS
+from app.constants.outbox_attention import (
+    REPEAT_BACKOFF_SECONDS,
+    REPEAT_MUTE_SECONDS,
+    RUN_IMMINENT_WINDOW_SECONDS,
+    WAIT_MIN_HIT_RATE,
+    HoldReason,
+)
 from app.db.repositories.attention_settings import attention_settings_repository
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.db.repositories.outbox_messages import outbox_messages_repository
+from app.db.repositories.todos import todo_repository
 from app.models.user_models import AuthenticatedUser
 from app.services.delivery.presence import read_call_room, read_last_active
 from app.services.outbox.deliver import OutboxUserNotFoundError
 from app.services.outbox.dormancy import is_dormant
 from app.services.outbox.holds import AttentionState, FactHistory, Placement, place
-from app.services.outbox.judge_context import user_clock
+from app.services.outbox.judge_context import upcoming_runs, user_clock
 from app.services.outbox.judge_models import JudgeVerdict
 from app.services.outbox.models import ComposeMode, ItemHold, OutboxReport, UrgencyClass
 from app.utils import clock
@@ -38,6 +45,27 @@ async def _fact_history(
     )
     last_told_at = as_utc(told[0].updated_at) if told else None
     return FactHistory(len(told), last_told_at) if last_told_at is not None else None
+
+
+async def _imminent_run_at(
+    user_id: str, now: datetime, prior_hold: ItemHold | None
+) -> datetime | None:
+    """Return when a scheduled run worth waiting for starts within moments, for an item whose hold has just ended.
+
+    An item that already waited for a run is not made to wait for another.
+    """
+    if prior_hold is None or prior_hold.reason is HoldReason.WAIT_FOR_RUN:
+        return None
+    todos = await todo_repository.find_running_tracked_for_user(user_id)
+    runs = await upcoming_runs(user_id, now, todos, within=RUN_IMMINENT_WINDOW_SECONDS)
+    return next(
+        (
+            run.starts_at
+            for run in runs
+            if run.hit_rate is not None and run.hit_rate >= WAIT_MIN_HIT_RATE
+        ),
+        None,
+    )
 
 
 async def attention_state(
@@ -81,6 +109,7 @@ async def attention_state(
         last_unsolicited_at=as_utc(last_unsolicited_at),
         fact_history=history,
         prior_hold=prior_hold,
+        imminent_run_at=await _imminent_run_at(user_id, now, prior_hold),
     )
 
 

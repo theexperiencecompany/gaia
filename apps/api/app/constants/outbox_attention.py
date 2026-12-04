@@ -50,6 +50,10 @@ TIMELY_LEAD_SECONDS: Final = 15 * 60
 WAIT_MIN_HIT_RATE: Final = 0.5
 WAIT_MAX_SECONDS: Final = 45 * 60
 MAX_DEFERRALS: Final = 3
+#: A hold that ends when the user's scheduled run is this close to starting waits for that run, so what it held rides in the run's message.
+RUN_IMMINENT_WINDOW_SECONDS: Final = 2 * 60
+#: How long after a run's start its held items wait for its report before they are told on their own.
+RUN_REPORT_GRACE_SECONDS: Final = 3 * 60
 #: The oldest held item reaching this age releases everything held, whatever is still upcoming.
 MAX_DAYTIME_HOLD_SECONDS: Final = 90 * 60
 #: A held item this old is promoted one urgency class.
