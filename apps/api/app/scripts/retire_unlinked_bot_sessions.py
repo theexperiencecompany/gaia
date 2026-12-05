@@ -50,10 +50,15 @@ class Retirement(NamedTuple):
     verdict: Verdict
 
 
-def judge(linked_user_id: str | None, owner_ids: set[str]) -> Verdict | None:
-    """Return why a session must go, or None when it belongs to the user its account links to."""
+def judge(linked_user_id: str | None, owner_ids: set[str] | None) -> Verdict | None:
+    """Return why a session must go, or None when it belongs to the user its account links to.
+
+    owner_ids is None for a session whose chat was deleted: its next message starts a fresh one.
+    """
     if linked_user_id is None:
         return Verdict.UNLINKED
+    if owner_ids is None:
+        return None
     if not owner_ids:
         return Verdict.OWNERLESS
     if owner_ids == {linked_user_id}:
@@ -67,7 +72,11 @@ async def _plan(platform: str | None) -> list[Retirement]:
         linked = await user_repository.get_by_platform_id(
             session.platform, session.platform_user_id
         )
-        owners = await conversation_repository.owner_ids(session.conversation_id)
+        owners = (
+            None
+            if session.conversation_id is None
+            else await conversation_repository.owner_ids(session.conversation_id)
+        )
         verdict = judge(linked.id if linked else None, owners)
         if verdict is not None:
             retirements.append(Retirement(session, verdict))
