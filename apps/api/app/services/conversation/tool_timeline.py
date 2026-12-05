@@ -46,6 +46,8 @@ class _Buckets:
     calls: list[_Json] = field(default_factory=list)
     groups: list[_Json] = field(default_factory=list)
     grouped: dict[str, list[JsonValue]] = field(default_factory=dict)
+    #: When each grouped card was first shown: a client orders two cards by it.
+    grouped_at: dict[str, str] = field(default_factory=dict)
     single: list[ToolDataEntry] = field(default_factory=list)
 
 
@@ -58,7 +60,12 @@ def tool_timeline(cards: Sequence[ToolDataEntry]) -> ToolTimeline:
         steps = _synthetic_steps(buckets.calls)
     steps = _coalesced_steps(steps)
     shown: list[ToolDataEntry] = [
-        {"tool_name": name, "tool_category": "", "data": data, "timestamp": None}
+        {
+            "tool_name": name,
+            "tool_category": "",
+            "data": data,
+            "timestamp": buckets.grouped_at.get(name),
+        }
         for name, data in buckets.grouped.items()
     ]
     shown.extend(buckets.single)
@@ -106,6 +113,8 @@ def _bucket(cards: Sequence[ToolDataEntry]) -> _Buckets:
             buckets.groups.append(copy.deepcopy(data))
         elif name in GROUPED_TOOL_CARDS:
             buckets.grouped.setdefault(name, []).append(data)
+            if stamp := card.get("timestamp"):
+                buckets.grouped_at.setdefault(name, stamp)
         else:
             buckets.single.append(card)
     return buckets
