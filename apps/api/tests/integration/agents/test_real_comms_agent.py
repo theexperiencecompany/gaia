@@ -101,7 +101,7 @@ def _make_chroma_store_mock() -> MagicMock:
     store = MagicMock()
     store.aget = AsyncMock(return_value=None)
     store.aput = AsyncMock(return_value=None)
-    store.asearch = AsyncMock(return_value=[])
+    store.abatch = AsyncMock(return_value=[])
     store.alist_namespaces = AsyncMock(return_value=[])
     return store
 
@@ -179,7 +179,7 @@ def _apply_all_patches(
     with contextlib.ExitStack() as stack:
         stack.enter_context(
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             )
@@ -263,7 +263,7 @@ class TestRealCommsAgent:
 
         with (
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             ),

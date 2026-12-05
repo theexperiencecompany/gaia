@@ -13,9 +13,6 @@ nx run api:sync                        # uv sync --frozen --group backend --grou
 # Dev server (hot reload, port 8000)
 nx dev api
 
-# ARQ background worker
-nx worker api
-
 # Lint / format / type-check
 nx lint api                            # ruff check
 nx run api:lint:fix                    # ruff check --fix
@@ -704,7 +701,7 @@ nx run-many -t lint --projects=web,desktop
 - **LangGraph checkpointer**: Uses PostgreSQL (`langgraph-checkpoint-postgres`) in production, falls back to in-memory `InMemorySaver` if the checkpointer manager is unavailable.
 - **Background memory storage**: memory ingestion (`memory_node.py`) is fire-and-forget on the end-of-graph hook. Spawn it — and all fire-and-forget work — via `spawn_background_task()` (`app/utils/background_tasks.py`) so the task isn't garbage-collected mid-flight (see Anti-Patterns).
 - **`UJSONResponse`** is the default response class (faster JSON serialization), and `error_response` (`app/schemas/errors.py`) uses it too — success and failure bodies go through one serializer so they cannot drift. The dump is in JSON mode, so an error may carry a datetime or a UUID.
-- **The exception handlers live in `app/core/exception_handlers.py`**, registered by `register_exception_handlers` on both FastAPI apps (the API and the embedding sidecar). A crash is converted to the envelope by `UnhandledExceptionMiddleware` *inside* CORS; the handler Starlette runs in `ServerErrorMiddleware` is a last resort, and its body is unreadable cross-origin by construction.
+- **The exception handlers live in `app/core/exception_handlers.py`**, registered by `register_exception_handlers` on the FastAPI app. A crash is converted to the envelope by `UnhandledExceptionMiddleware` *inside* CORS; the handler Starlette runs in `ServerErrorMiddleware` is a last resort, and its body is unreadable cross-origin by construction.
 - **`ENABLE_LAZY_LOADING=true`** (default) means startup blocks until services initialize. Setting it to `false` makes the server start immediately and warm up in the background — safe for requests because `LazyLoader` uses per-provider locks.
 - **Context-assembly sections are the one deliberate exception to "fail loud" (root `CLAUDE.md`).** Every fetcher in `app/agents/context/fetchers.py` catches broadly and returns `""` instead of raising — a context section is enrichment, and failing a user's whole turn because a memory recall or a knowledge-base lookup timed out trades a degraded answer for no answer. The exception is narrow and enforced: only these fetchers and `assemble_context`'s outer catch swallow; every swallow still calls `log.warning`/`log.error` so the failure is visible in the wide event, and a persistent failure degrades to a byte-stable empty block rather than a different one every call (which would itself invalidate the prompt cache). Do not generalize this pattern to other services — see `app/agents/context/fetchers.py`'s module docstring for the full reasoning.
 - **Sandbox user has no `sudo`.** The `gaia-coder` template strips the sandbox user from the `sudo` and `wheel` groups (see `apps/api/scripts/build_e2b_template.py`). Drive root-needing operations (mount.sh, accesslog tail) through e2b's `sbx.commands.run(..., user="root")` parameter — never prefix shell commands with `sudo` in API code, the call will fail. JuiceFS itself runs under `/etc/gaia/jfs_launcher.py` which marks the daemon non-dumpable (`PR_SET_DUMPABLE=0`) so its `/proc/<pid>/{environ,cmdline}` are unreadable to the unprivileged user. `/proc` is mounted `hidepid=invisible` so even PID enumeration is denied. Verify after template rebuilds with `apps/api/scripts/verify_sandbox_hardening.sh`.

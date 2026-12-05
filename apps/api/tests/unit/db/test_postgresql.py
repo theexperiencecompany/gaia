@@ -382,6 +382,30 @@ class TestInitPostgresqlEngine:
         assert str(statement) == "SELECT pg_advisory_xact_lock(:lock_id)"
         assert params == {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
 
+    async def test_schema_bootstrap_creates_the_vector_extension_after_the_lock(self) -> None:
+        """Embedding columns are pgvector types, so the extension must exist before create_all."""
+        mock_engine = MagicMock()
+        mock_conn = AsyncMock()
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
+        mock_ctx.__aexit__ = AsyncMock(return_value=None)
+        mock_engine.begin.return_value = mock_ctx
+
+        with (
+            patch("app.db.postgresql.settings") as mock_settings,
+            patch("app.db.postgresql.create_async_engine", return_value=mock_engine),
+            patch("app.db.postgresql.log"),
+        ):
+            mock_settings.POSTGRES_URL = "postgresql://localhost/test"
+
+            await _get_original_init_fn()()
+
+        second = mock_conn.mock_calls[1]
+        assert second[0] == "execute"
+        (statement,) = second.args
+        assert str(statement) == "CREATE EXTENSION IF NOT EXISTS vector"
+        assert mock_conn.mock_calls[2][0] == "run_sync"
+
     async def test_engine_pool_configuration(self) -> None:
         """Engine should be created with expected pool settings."""
         mock_engine = MagicMock()

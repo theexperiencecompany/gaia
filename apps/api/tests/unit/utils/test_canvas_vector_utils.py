@@ -1,452 +1,269 @@
-"""Unit tests for canvas embedding storage (app.utils.canvas_vector_utils).
+"""Unit tests for app.utils.canvas_vector_utils: the failure contracts around the Postgres store.
 
-ChromaDB is the seam: get_langchain_client / get_client are mocked, and the
-tests pin the metadata shape, the id scheme, the completion filter, and the
-fail-loud error path (returns False, never raises).
+The SQL itself (revision guard, completed flag, scoping) is proved on a real database in
+tests/integration/real/test_user_vectors_real.py.
 """
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.documents import Document
 import pytest
+import time_machine
 
+from app.constants.memory import HOSTED_EMBEDDING_MODEL
+from app.utils import canvas_vector_utils
 from app.utils.canvas_vector_utils import (
-    COLLECTION_NAME,
+    CanvasRow,
     delete_canvas_embedding,
     search_canvas_context,
     set_canvas_completed,
-    store_canvas_embedding,
     update_canvas_embedding,
 )
+from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows
+
+MODULE = "app.utils.canvas_vector_utils"
+MODEL = HOSTED_EMBEDDING_MODEL.name
+_SESSION = f"{MODULE}.get_db_session"
+ROW = CanvasRow(todo_id="todo-1", user_id="user-1", title="Plan", text="canvas body")
 
 
-async def test_store_canvas_embedding_indexes_content() -> None:
-    collection = AsyncMock()
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        return_value=collection,
-    ) as get_client:
-        ok = await store_canvas_embedding(
-            "todo-1",
-            "canvas text",
-            "user-1",
-            title="T",
-            labels=["a", "b"],
-            revision="2026-09-12T13:00:00+00:00",
+@pytest.mark.unit
+class TestUpdateCanvasEmbedding:
+    async def test_embeds_the_text_and_upserts_the_row(self) -> None:
+        with (
+            patch(f"{MODULE}.embed_batch", AsyncMock(return_value=[[0.1, 0.2]])) as embed,
+            patch(f"{MODULE}.upsert_canvas_embeddings", AsyncMock()) as upsert,
+        ):
+            assert await update_canvas_embedding(ROW) is True
+
+        embed.assert_awaited_once_with(["canvas body"])
+        upsert.assert_awaited_once_with([ROW], [[0.1, 0.2]])
+
+    async def test_an_embed_failure_returns_false_and_writes_nothing(self) -> None:
+        with (
+            patch(f"{MODULE}.embed_batch", AsyncMock(side_effect=RuntimeError("embed down"))),
+            patch(f"{MODULE}.upsert_canvas_embeddings", AsyncMock()) as upsert,
+        ):
+            assert await update_canvas_embedding(ROW) is False
+
+        upsert.assert_not_awaited()
+
+
+@pytest.mark.unit
+class TestFailureContracts:
+    async def test_a_failed_delete_returns_false(self) -> None:
+        with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
+            assert await delete_canvas_embedding("todo-1") is False
+
+    async def test_a_failed_completion_stamp_does_not_raise(self) -> None:
+        with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
+            await set_canvas_completed("todo-1", completed=True)
+
+    async def test_a_search_failure_raises_instead_of_returning_nothing(self) -> None:
+        with (
+            patch(f"{MODULE}.embed_query", AsyncMock(side_effect=RuntimeError("embed down"))),
+            pytest.raises(RuntimeError, match="embed down"),
+        ):
+            await search_canvas_context("anything", "user-1")
+
+
+@pytest.fixture(autouse=True)
+def _hosted_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(canvas_vector_utils, "active_model", lambda: HOSTED_EMBEDDING_MODEL)
+
+
+@pytest.mark.unit
+class TestUpsertCanvasEmbeddings:
+    async def test_nothing_to_store_opens_no_session(self) -> None:
+        session = new_session()
+        with patched_session(_SESSION, session) as factory:
+            await canvas_vector_utils.upsert_canvas_embeddings([], [])
+
+        factory.assert_not_called()
+
+    async def test_a_row_is_stored_with_its_snippet_and_only_replaces_an_older_revision(
+        self,
+    ) -> None:
+        done_at = datetime(2026, 12, 1, tzinfo=UTC)
+        row = CanvasRow(
+            todo_id="todo-1",
+            user_id="user-1",
+            title="Plan",
+            text="x" * (canvas_vector_utils.SNIPPET_CHARS + 5),
+            revision="2026-12-01T00:00:00+00:00",
+            completed=True,
+            completed_at=done_at,
         )
+        session = new_session(MagicMock())
 
-    assert ok is True
-    get_client.assert_awaited_once_with(collection_name=COLLECTION_NAME, create_if_not_exists=True)
-    args, kwargs = collection.aadd_texts.await_args
-    assert kwargs["texts"] == ["canvas text"]
-    assert kwargs["ids"] == ["canvas_todo-1"]
-    meta = kwargs["metadatas"][0]
-    assert meta["user_id"] == "user-1"
-    assert meta["todo_id"] == "todo-1"
-    assert meta["title"] == "T"
-    assert meta["labels"] == "a, b"
-    assert meta["revision"] == "2026-09-12T13:00:00+00:00"
-    assert meta["completed"] is False
-    # A fresh timestamp is stamped on every write; assert it is present so a
-    # dropped `updated_at` key is caught (the value is now()).
-    assert meta["updated_at"]
-    assert datetime.fromisoformat(meta["updated_at"]).tzinfo == UTC
+        with patched_session(_SESSION, session):
+            await canvas_vector_utils.upsert_canvas_embeddings([row], [(0.5, 0.25)])
 
-
-async def test_store_canvas_embedding_omits_optional_metadata_when_absent() -> None:
-    """Absent labels/revision means the keys are omitted, not blank — both guards matter."""
-    collection = AsyncMock()
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        return_value=collection,
-    ):
-        await store_canvas_embedding("todo-1", "x", "user-1")
-
-    meta = collection.aadd_texts.await_args.kwargs["metadatas"][0]
-    assert "labels" not in meta
-    assert "revision" not in meta
-    assert meta["title"] == ""
-
-
-async def test_store_canvas_embedding_failure_returns_false() -> None:
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        side_effect=RuntimeError("chroma down"),
-    ):
-        ok = await store_canvas_embedding("todo-1", "x", "user-1")
-
-    assert ok is False
-
-
-async def test_update_canvas_embedding_reindexes() -> None:
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as delete,
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as store,
-    ):
-        ok = await update_canvas_embedding("todo-1", "new text", "user-1")
-
-    assert ok is True
-    delete.assert_awaited_once_with("todo-1")
-    store.assert_awaited_once_with("todo-1", "new text", "user-1", "", None, revision=None)
-
-
-def _revision_collection(revision: str | None) -> MagicMock:
-    collection = MagicMock()
-    collection.get = AsyncMock(
-        return_value={
-            "ids": ["canvas_todo-1"],
-            "metadatas": [{"completed": False, "revision": revision}],
+        (statement,) = executed(session)
+        sql, params = compiled(statement)
+        assert sql == (
+            "INSERT INTO canvas_embeddings (todo_id, model, user_id, title, completed, "
+            "completed_at, revision, snippet, embedding, updated_at) VALUES "
+            "(%(todo_id_m0)s, %(model_m0)s, %(user_id_m0)s, %(title_m0)s, "
+            "%(completed_m0)s, %(completed_at_m0)s, %(revision_m0)s, %(snippet_m0)s, "
+            "%(embedding_m0)s, now()) "
+            "ON CONFLICT (todo_id, model) DO UPDATE SET title = excluded.title, "
+            "revision = excluded.revision, snippet = excluded.snippet, "
+            "embedding = excluded.embedding, updated_at = now() "
+            "WHERE canvas_embeddings.revision IS NULL OR excluded.revision IS NULL "
+            "OR canvas_embeddings.revision < excluded.revision"
+        )
+        assert params == {
+            "todo_id_m0": "todo-1",
+            "model_m0": MODEL,
+            "user_id_m0": "user-1",
+            "title_m0": "Plan",
+            "revision_m0": "2026-12-01T00:00:00+00:00",
+            "completed_m0": True,
+            "completed_at_m0": done_at,
+            "snippet_m0": "x" * canvas_vector_utils.SNIPPET_CHARS,
+            "embedding_m0": [0.5, 0.25],
         }
-    )
-    return collection
+        session.commit.assert_awaited_once()
+
+    async def test_a_vector_short_refuses_before_any_write(self) -> None:
+        session = new_session()
+
+        with patched_session(_SESSION, session), pytest.raises(ValueError, match="zip"):
+            await canvas_vector_utils.upsert_canvas_embeddings([ROW, ROW], [[0.1]])
+
+        session.commit.assert_not_awaited()
 
 
-@pytest.mark.regression
-async def test_update_skips_write_when_newer_revision_stored() -> None:
-    """An older reindex finishing last must not clobber a newer embedding."""
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(
-        return_value=_revision_collection("2026-09-12T12:00:00+00:00")
-    )
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-        ) as delete,
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-        ) as store,
-    ):
-        ok = await update_canvas_embedding(
-            "todo-1", "stale text", "user-1", revision="2026-09-12T11:00:00+00:00"
+@pytest.mark.unit
+class TestCanvasRowWrites:
+    async def test_a_deleted_todos_canvas_rows_go_under_every_model(self) -> None:
+        session = new_session(MagicMock())
+
+        with patched_session(_SESSION, session):
+            assert await delete_canvas_embedding("todo-1") is True
+
+        sql, params = compiled(executed(session)[0])
+        assert (
+            sql == "DELETE FROM canvas_embeddings WHERE canvas_embeddings.todo_id = %(todo_id_1)s"
         )
+        assert params == {"todo_id_1": "todo-1"}
+        session.commit.assert_awaited_once()
 
-    assert ok is True
-    delete.assert_not_awaited()
-    store.assert_not_awaited()
+    @time_machine.travel(datetime(2026, 12, 4, 9, 30, tzinfo=UTC), tick=False)
+    async def test_completing_stamps_the_completion_time(self) -> None:
+        session = new_session(MagicMock())
 
+        with patched_session(_SESSION, session):
+            await set_canvas_completed("todo-1", completed=True)
 
-@pytest.mark.regression
-async def test_update_skips_write_when_equal_revision_stored() -> None:
-    """A retried reindex for the same write is already satisfied — skip it."""
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(
-        return_value=_revision_collection("2026-09-12T12:00:00+00:00")
-    )
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-        ) as delete,
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-        ) as store,
-    ):
-        ok = await update_canvas_embedding(
-            "todo-1", "same text", "user-1", revision="2026-09-12T12:00:00+00:00"
+        sql, params = compiled(executed(session)[0])
+        assert sql == (
+            "UPDATE canvas_embeddings SET completed=%(completed)s, "
+            "completed_at=%(completed_at)s, updated_at=now() "
+            "WHERE canvas_embeddings.todo_id = %(todo_id_1)s"
         )
-
-    assert ok is True
-    delete.assert_not_awaited()
-    store.assert_not_awaited()
-
-
-@pytest.mark.regression
-async def test_update_writes_when_revision_newer_and_stores_it() -> None:
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(
-        return_value=_revision_collection("2026-09-12T12:00:00+00:00")
-    )
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as delete,
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as store,
-    ):
-        ok = await update_canvas_embedding(
-            "todo-1", "new text", "user-1", revision="2026-09-12T13:00:00+00:00"
-        )
-
-    assert ok is True
-    delete.assert_awaited_once_with("todo-1")
-    store.assert_awaited_once_with(
-        "todo-1", "new text", "user-1", "", None, revision="2026-09-12T13:00:00+00:00"
-    )
-
-
-async def test_update_canvas_embedding_stores_new_content_when_metadata_lookup_fails() -> None:
-    """A Chroma metadata-read failure must not skip the rebuild — it proceeds and carries the new revision."""
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(side_effect=RuntimeError("collection missing"))
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as delete,
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as store,
-    ):
-        ok = await update_canvas_embedding(
-            "todo-1", "new text", "user-1", revision="2026-09-12T13:00:00+00:00"
-        )
-
-    assert ok is True
-    delete.assert_awaited_once_with("todo-1")
-    store.assert_awaited_once_with(
-        "todo-1", "new text", "user-1", "", None, revision="2026-09-12T13:00:00+00:00"
-    )
-
-
-async def test_update_canvas_embedding_forwards_title_and_labels() -> None:
-    """Title and labels reach the store unchanged — dropping either was previously invisible."""
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(side_effect=RuntimeError("collection missing"))
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as store,
-    ):
-        await update_canvas_embedding(
-            "todo-1", "new text", "user-1", "Ship it", ["a", "b"], revision="r1"
-        )
-
-    store.assert_awaited_once_with(
-        "todo-1", "new text", "user-1", "Ship it", ["a", "b"], revision="r1"
-    )
-
-
-async def test_delete_canvas_embedding() -> None:
-    collection = AsyncMock()
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        return_value=collection,
-    ):
-        deleted = await delete_canvas_embedding("todo-1")
-
-    assert deleted is True
-    collection.adelete.assert_awaited_once_with(ids=["canvas_todo-1"])
-
-
-async def test_set_canvas_completed_stamps_the_completion() -> None:
-    collection = MagicMock()
-    collection.get = AsyncMock(
-        return_value={
-            "ids": ["canvas_todo-1"],
-            "metadatas": [{"completed": False, "custom": "kept"}],
+        assert params == {
+            "completed": True,
+            "completed_at": datetime(2026, 12, 4, 9, 30, tzinfo=UTC),
+            "todo_id_1": "todo-1",
         }
+        session.commit.assert_awaited_once()
+
+    async def test_reopening_keeps_the_last_completion_time(self) -> None:
+        session = new_session(MagicMock())
+
+        with patched_session(_SESSION, session):
+            await set_canvas_completed("todo-1", completed=False)
+
+        sql, params = compiled(executed(session)[0])
+        assert sql == (
+            "UPDATE canvas_embeddings SET completed=%(completed)s, updated_at=now() "
+            "WHERE canvas_embeddings.todo_id = %(todo_id_1)s"
+        )
+        assert params == {"completed": False, "todo_id_1": "todo-1"}
+
+
+@pytest.mark.unit
+class TestSearchCanvasContext:
+    SEARCH = (
+        "SELECT canvas_embeddings.todo_id, canvas_embeddings.title, canvas_embeddings.snippet, "
+        "canvas_embeddings.completed, "
+        "%(param_1)s - (canvas_embeddings.embedding <=> %(embedding_1)s) AS similarity "
+        "FROM canvas_embeddings WHERE canvas_embeddings.user_id = %(user_id_1)s "
+        "AND canvas_embeddings.model = %(model_1)s"
     )
-    collection.update = AsyncMock()
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(return_value=collection)
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_client",
-        new_callable=AsyncMock,
-        return_value=raw_client,
-    ) as get_client:
-        marked = await set_canvas_completed("todo-1", completed=True)
 
-    assert marked is True
-    get_client.assert_awaited_once()
-    args, kwargs = collection.update.await_args
-    assert kwargs["ids"] == ["canvas_todo-1"]
-    assert kwargs["metadatas"][0]["completed"] is True
-    # Written back exactly as stored plus the two stamps — no invented defaults.
-    written = kwargs["metadatas"][0]
-    assert set(written) == {"completed", "custom", "completed_at"}
-    assert written["custom"] == "kept"
-    assert datetime.fromisoformat(written["completed_at"]).tzinfo == UTC
+    @pytest.fixture(autouse=True)
+    def _embed(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        embed = AsyncMock(return_value=[0.5])
+        monkeypatch.setattr(canvas_vector_utils, "embed_query", embed)
+        return embed
 
+    async def test_the_query_is_embedded_and_ranked_among_the_users_rows_under_the_model(
+        self, _embed: AsyncMock
+    ) -> None:
+        session = new_session(rows())
 
-async def test_set_canvas_completed_false_opens_it_and_keeps_the_last_completion() -> None:
-    collection = MagicMock()
-    stamped = "2026-11-01T09:00:00+00:00"
-    collection.get = AsyncMock(
-        return_value={
-            "ids": ["canvas_todo-1"],
-            "metadatas": [{"completed": True, "completed_at": stamped, "custom": "kept"}],
+        with patched_session(_SESSION, session):
+            await search_canvas_context("roadmap", "user-1", top_k=4)
+
+        _embed.assert_awaited_once_with("roadmap")
+        sql, params = compiled(executed(session)[0])
+        assert sql == self.SEARCH + " ORDER BY similarity DESC LIMIT %(param_2)s"
+        assert params == {
+            "param_1": 1,
+            "embedding_1": [0.5],
+            "user_id_1": "user-1",
+            "model_1": MODEL,
+            "param_2": 4,
         }
-    )
-    collection.update = AsyncMock()
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(return_value=collection)
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_client",
-        new_callable=AsyncMock,
-        return_value=raw_client,
-    ):
-        opened = await set_canvas_completed("todo-1", completed=False)
 
-    assert opened is True
-    written = collection.update.await_args.kwargs["metadatas"][0]
-    assert written == {"completed": False, "completed_at": stamped, "custom": "kept"}
+    async def test_the_default_limit_is_ten_and_completed_canvases_are_included(self) -> None:
+        session = new_session(rows())
 
+        with patched_session(_SESSION, session):
+            await search_canvas_context("roadmap", "user-1")
 
-@pytest.mark.parametrize("completed", [True, False])
-async def test_set_canvas_completed_that_cannot_reach_chroma_logs_which_flag_it_lost(
-    completed: bool,
-) -> None:
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            side_effect=RuntimeError("chroma down"),
-        ),
-        patch("app.utils.canvas_vector_utils.log") as log,
-    ):
-        marked = await set_canvas_completed("todo-1", completed=completed)
+        sql, params = compiled(executed(session)[0])
+        assert "completed IS false" not in sql
+        assert params["param_2"] == 10
 
-    assert marked is False
-    log.warning.assert_called_once_with(
-        "canvas.set_completed_failed", todo_id="todo-1", completed=completed, error="chroma down"
-    )
+    async def test_an_active_only_search_filters_out_completed_canvases(self) -> None:
+        session = new_session(rows())
 
+        with patched_session(_SESSION, session):
+            await search_canvas_context("roadmap", "user-1", top_k=4, include_completed=False)
 
-async def test_set_canvas_completed_with_empty_stored_row_is_false() -> None:
-    collection = MagicMock()
-    collection.get = AsyncMock(return_value={"ids": ["canvas_todo-1"], "metadatas": [None]})
-    collection.update = AsyncMock()
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(return_value=collection)
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_client",
-        new_callable=AsyncMock,
-        return_value=raw_client,
-    ):
-        marked = await set_canvas_completed("todo-1", completed=True)
+        sql, _ = compiled(executed(session)[0])
+        assert sql == (
+            self.SEARCH
+            + " AND canvas_embeddings.completed IS false ORDER BY similarity DESC LIMIT %(param_2)s"
+        )
 
-    assert marked is False
-    collection.update.assert_not_awaited()
-
-
-async def test_update_canvas_embedding_restores_completed_status() -> None:
-    raw_client = MagicMock()
-    raw_client.get_collection = AsyncMock(
-        return_value=MagicMock(
-            get=AsyncMock(
-                return_value={"ids": ["canvas_todo-1"], "metadatas": [{"completed": True}]}
+    async def test_rows_become_matches_with_a_score_rounded_to_three_places(self) -> None:
+        session = new_session(
+            rows(
+                ("todo-1", "Plan", "body", True, 0.123456), ("todo-2", "Notes", "more", False, 0.5)
             )
         )
-    )
-    with (
-        patch(
-            "app.utils.canvas_vector_utils.ChromaClient.get_client",
-            new_callable=AsyncMock,
-            return_value=raw_client,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.delete_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.store_canvas_embedding",
-            new_callable=AsyncMock,
-            return_value=True,
-        ),
-        patch(
-            "app.utils.canvas_vector_utils.set_canvas_completed",
-            new_callable=AsyncMock,
-            return_value=True,
-        ) as mark_completed,
-    ):
-        ok = await update_canvas_embedding("todo-1", "new text", "user-1")
 
-    assert ok is True
-    mark_completed.assert_awaited_once_with("todo-1", completed=True)
+        with patched_session(_SESSION, session):
+            matches = await search_canvas_context("roadmap", "user-1")
 
-
-async def test_search_canvas_context_excludes_completed_when_requested() -> None:
-    collection = AsyncMock()
-    doc = MagicMock()
-    doc.metadata = {"todo_id": "todo-1", "title": "T"}
-    doc.page_content = "snippet"
-    collection.asimilarity_search_with_score.return_value = [(doc, 0.95)]
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        return_value=collection,
-    ):
-        matches = await search_canvas_context("query", "user-1", top_k=3, include_completed=False)
-
-    assert matches == [
-        {"todo_id": "todo-1", "title": "T", "score": 0.95, "snippet": "snippet", "completed": False}
-    ]
-    args, kwargs = collection.asimilarity_search_with_score.await_args
-    assert kwargs["k"] == 3
-    assert kwargs["filter"] == {"$and": [{"user_id": "user-1"}, {"completed": False}]}
-
-
-async def test_search_canvas_context_includes_completed_filters_by_user_only() -> None:
-    collection = AsyncMock()
-    doc = Document(page_content="snippet", metadata={"todo_id": "todo-1", "title": "T"})
-    collection.asimilarity_search_with_score.return_value = [(doc, 0.5)]
-    with patch(
-        "app.utils.canvas_vector_utils.ChromaClient.get_langchain_client",
-        new_callable=AsyncMock,
-        return_value=collection,
-    ):
-        matches = await search_canvas_context("query", "user-1")
-
-    assert matches == [
-        {"todo_id": "todo-1", "title": "T", "score": 0.5, "snippet": "snippet", "completed": False}
-    ]
-    assert collection.asimilarity_search_with_score.await_args.kwargs["filter"] == {
-        "user_id": "user-1"
-    }
+        assert matches == [
+            {
+                "todo_id": "todo-1",
+                "title": "Plan",
+                "score": 0.123,
+                "snippet": "body",
+                "completed": True,
+            },
+            {
+                "todo_id": "todo-2",
+                "title": "Notes",
+                "score": 0.5,
+                "snippet": "more",
+                "completed": False,
+            },
+        ]

@@ -8,7 +8,7 @@ A tracked todo is a regular todo with:
 - activity_content field (chronological log: activity.md; agent + run markers)
 - log_content field (system-written audit trail: log.md)
 
-Canvas and activity are indexed together in ChromaDB by the storage layer.
+Canvas and activity are indexed together in Postgres by the storage layer.
 
 Canvas and log content live on the todo document itself — see
 app/services/todo_canvas_storage.py for the storage primitives. No
@@ -67,7 +67,7 @@ from app.services.todo_activity import (
 from app.services.todo_canvas_storage import (
     append_log,
     build_vfs_label,
-    embedding_text,
+    canvas_row,
     repair_notes,
 )
 from app.services.todos.errors import (
@@ -91,8 +91,8 @@ from app.services.todos.todo_service import (
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
 from app.utils.canvas_vector_utils import (
+    CanvasRow,
     set_canvas_completed,
-    store_canvas_embedding,
     update_canvas_embedding,
 )
 from app.utils.occurrence import occurrence_stamp
@@ -421,12 +421,13 @@ class TrackedTodoService:
                 await _discard_unwatched_todo(todo_id, user_id, watch_error)
                 raise
 
-        await store_canvas_embedding(
-            todo_id=todo_id,
-            canvas_content="\n\n".join(p for p in (canvas_content, activity_content) if p),
-            user_id=user_id,
-            title=title,
-            labels=all_labels,
+        await update_canvas_embedding(
+            CanvasRow(
+                todo_id=todo_id,
+                user_id=user_id,
+                title=title,
+                text="\n\n".join(p for p in (canvas_content, activity_content) if p),
+            )
         )
 
         result.vfs_path = vfs_path
@@ -505,13 +506,9 @@ class TrackedTodoService:
         reopened = await todo_repository.get(previous.id, user_id=user_id)
         if reopened is None:
             raise LookupError(f"Todo {previous.id} vanished right after it was reopened")
-        await update_canvas_embedding(
-            todo_id=reopened.id,
-            canvas_content=embedding_text(reopened),
-            user_id=user_id,
-            title=reopened.title,
-            labels=reopened.labels,
-        )
+        row = canvas_row(reopened)
+        if row is not None:
+            await update_canvas_embedding(row)
         log.info(
             "tracked_todo.reopened_for_ref",
             todo_id=reopened.id,

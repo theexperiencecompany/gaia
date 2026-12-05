@@ -10,10 +10,7 @@ services:
       dockerfile: apps/api/Dockerfile
 
   # Same Dockerfile as gaia-backend: each further build is a full cache hit, and
-  # declaring them keeps compose from pulling a registry worker beside a local API.
-  arq_worker:
-    build: *api_build
-
+  # declaring them keeps compose from pulling a registry image beside a local API.
   migrate:
     build: *api_build
 

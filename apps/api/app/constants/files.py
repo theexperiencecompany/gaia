@@ -4,13 +4,6 @@ from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 
-from app.constants.chroma import CHROMA_COLLECTION_SUFFIX
-
-# ChromaDB collection holding uploaded-file/document summaries for semantic search.
-# Suffixed like every other GAIA collection so concurrent CI lanes sharing one
-# Chroma server do not read or delete each other's documents.
-CHROMA_DOCUMENTS_COLLECTION = "documents" + CHROMA_COLLECTION_SUFFIX
-
 # Timeout for downloading a Cloudinary-hosted blob (e.g. seeding an upload into
 # a freshly created conversation's sandbox).
 BLOB_DOWNLOAD_TIMEOUT_SECONDS = 30.0

@@ -515,7 +515,7 @@ class TestGmailFetchThroughTheExecutor:
             patch("app.agents.middleware.compaction.write_session_file", fake_write),
             patch("app.agents.tools.coding.query_json_tool.resolve_user_file", fake_resolve),
             patch(f"{build}.get_tool_registry", AsyncMock(return_value=registry)),
-            patch(f"{build}.get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch(f"{build}.get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
             # The classifier needs Mongo and an LLM; reading the inbox is not destructive.

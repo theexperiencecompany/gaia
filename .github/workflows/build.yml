@@ -391,7 +391,7 @@ jobs:
         if: needs.affected.outputs.api_image != 'true' && needs.affected.outputs.bots_image != 'true'
         run: echo "No affected API/bot Docker projects, skipping build"
 
-  # Self-hosters run the API image (gaia, also the ARQ worker) on arm64 too.
+  # Self-hosters run the API image (gaia) on arm64 too.
   # docker-release publishes the amd64 image through nx release; this builds
   # the arm64 half on a native arm runner (the Dockerfile compiles Rust, far
   # too slow under QEMU) and pushes it by digest, untagged.

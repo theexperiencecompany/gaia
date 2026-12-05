@@ -539,14 +539,14 @@ def wait_for_worker(
     timeout_s: float = WORKER_READY_TIMEOUT_S,
     poll_s: float = WORKER_POLL_INTERVAL_S,
 ) -> None:
-    """Wait for this host's ARQ worker health key; exit naming it, since without a worker the workflow never runs."""
+    """Wait for this host's ARQ worker health key; exit naming it, since without the API's queue workers the workflow never runs."""
     key = WorkerSettings.health_check_key
     deadline = time.monotonic() + timeout_s
     while not client.exists(key):
         if time.monotonic() >= deadline:
             raise SystemExit(
-                f"no ARQ worker: {key} is absent from Redis after {timeout_s:.0f}s. "
-                "Start one (`nx worker api`) with this run's env, or use `mise analytics:e2e`."
+                f"no ARQ queue worker: {key} is absent from Redis after {timeout_s:.0f}s. "
+                "Start the API (`nx dev api`), which runs the jobs, with this run's env, or use `mise analytics:e2e`."
             )
         time.sleep(poll_s)
 

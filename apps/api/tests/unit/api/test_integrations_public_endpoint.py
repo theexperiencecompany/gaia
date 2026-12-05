@@ -10,6 +10,7 @@ from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
     Integration,
     IntegrationWithCreator,
+    PublicIntegrationSearchHit,
     StoredIntegrationTool,
     UserIntegrationDocument,
 )
@@ -547,8 +548,8 @@ class TestSearchIntegrations:
     @pytest.mark.asyncio
     async def test_search_with_results(self, client: AsyncClient) -> None:
         search_results = [
-            {"integration_id": "id1", "relevance_score": 0.95},
-            {"integration_id": "id2", "relevance_score": 0.80},
+            PublicIntegrationSearchHit(integration_id="id1", relevance_score=0.95),
+            PublicIntegrationSearchHit(integration_id="id2", relevance_score=0.80),
         ]
         doc1 = _integration(
             "id1",
@@ -588,7 +589,7 @@ class TestSearchIntegrations:
     async def test_search_skips_missing_docs(self, client: AsyncClient) -> None:
         """When a search result has no matching doc, it's skipped."""
         search_results = [
-            {"integration_id": "id_missing", "relevance_score": 0.9},
+            PublicIntegrationSearchHit(integration_id="id_missing", relevance_score=0.9),
         ]
 
         with (

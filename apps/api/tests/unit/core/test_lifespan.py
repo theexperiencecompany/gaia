@@ -7,17 +7,38 @@ error only where GAIA Cloud's product analytics are expected, never a boot failu
 close it when the lifespan ends.
 """
 
+import asyncio
+import signal
+
 import pytest
 from pytest_mock import MockerFixture
 
 from app.config.deployment import DeploymentKind, baseline_profile
+from app.core import lifespan as lifespan_module
 from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
+from app.worker import build_main_worker
+from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.browser_worker import build_browser_worker
 from tests.helpers import series_labels
 
 
-def _boot_patches(mocker: MockerFixture) -> None:
-    mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
+def _ready() -> asyncio.Event:
+    ready = asyncio.Event()
+    ready.set()
+    return ready
+
+
+def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = None) -> None:
+    mocker.patch(
+        "app.core.lifespan.unified_startup",
+        new=mocker.AsyncMock(return_value=services_ready or _ready()),
+    )
+    # Real ones would consume the live Redis queues.
+    mocker.patch("app.core.lifespan.start_queue_workers")
+    mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
+    mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
     # The runtime's ports build an LLM, and the stubbed startup registered no provider.
     mocker.patch("app.core.lifespan.build_runtime_ports")
     mocker.patch("app.core.lifespan.install_runtime_ports")
@@ -189,3 +210,143 @@ async def test_boot_creates_the_events_stream_series_at_zero(mocker: MockerFixtu
 
     async with lifespan(None):
         assert ("2", "web") in series_labels("gaia_conversation_events_stream_bytes_total")
+
+
+async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_installed(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    services_ready = asyncio.Event()
+    _boot_patches(mocker, services_ready)
+    install = mocker.patch("app.core.lifespan.install_runtime_ports")
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+        start.assert_not_called()
+        install.assert_called_once()
+
+        services_ready.set()
+        await asyncio.sleep(0)
+        start.assert_called_once()
+        assert start.call_args.args[1] == (
+            build_main_worker,
+            build_browser_worker,
+            build_brief_worker,
+            build_scout_worker,
+        )
+
+
+async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    order: list[str] = []
+    mocker.patch(
+        "app.core.lifespan.stop_queue_workers",
+        new=mocker.AsyncMock(side_effect=lambda _: order.append("jobs")),
+    )
+    mocker.patch(
+        "app.core.lifespan.drain_conversation_steps",
+        new=mocker.AsyncMock(side_effect=lambda: order.append("drain")),
+    )
+    mocker.patch(
+        "app.core.lifespan.unified_shutdown",
+        new=mocker.AsyncMock(side_effect=lambda: order.append("services")),
+    )
+
+    async with lifespan(None):
+        pass
+
+    assert order == ["jobs", "drain", "services"]
+
+
+async def test_shutdown_before_the_services_are_ready_starts_no_jobs(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker, asyncio.Event())
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
+
+    async with lifespan(None):
+        pass
+    await asyncio.sleep(0)
+
+    start.assert_not_called()
+
+
+async def test_jobs_that_fail_to_start_stop_the_process(mocker: MockerFixture) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    mocker.patch(
+        "app.core.lifespan.start_queue_workers", side_effect=RuntimeError("redis unreachable")
+    )
+    raised = mocker.patch("app.core.lifespan.signal.raise_signal")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        raised.assert_called_once_with(signal.SIGTERM)
+
+
+async def test_every_job_start_and_stop_shares_the_one_registry_the_lifespan_owns(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
+    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+
+    registry = tap_start.call_args.args[0]
+    assert isinstance(registry, dict)
+    assert workers_start.call_args.args[0] is registry
+    assert workers_stop.call_args.args[0] is registry
+    assert tap_stop.call_args.args[0] is registry
+
+
+async def test_the_jobs_starter_is_a_named_background_task(mocker: MockerFixture) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    spawn = mocker.spy(lifespan_module, "spawn_background_task")
+
+    async with lifespan(None):
+        pass
+
+    assert spawn.call_args.kwargs["name"] == "background_jobs_start"
+
+
+async def test_shutdown_cancels_a_jobs_starter_still_waiting_for_the_services(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker, asyncio.Event())
+    spawn = mocker.spy(lifespan_module, "spawn_background_task")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+
+    assert spawn.spy_return.cancelled()
+
+
+async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: MockerFixture) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    mocker.patch(
+        "app.core.lifespan.unified_startup",
+        new=mocker.AsyncMock(side_effect=RuntimeError("mongo unreachable")),
+    )
+    workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
+    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
+
+    with pytest.raises(RuntimeError, match="Startup failed"):
+        async with lifespan(None):
+            pass
+
+    workers_stop.assert_awaited_once()
+    tap_stop.assert_awaited_once()

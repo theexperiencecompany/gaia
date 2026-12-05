@@ -1,7 +1,7 @@
 # A reminder set in chat fires later on its own: the worker runs it on time and
 # the bot delivers it to the chat it was set from, exactly once.
 #
-#   mise dev --sim   (plus `nx worker api` for the scheduler)
+#   mise dev --sim   (its API runs the scheduler)
 #   nx run bot-harness:sim -- run apps/bots/harness/scenarios/reminder-delivery.yaml
 name: reminder delivery
 emulate: telegram

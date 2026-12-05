@@ -1,0 +1,328 @@
+"""The tool and trigger catalog in Postgres: a LangGraph BaseStore searched with pgvector.
+
+Documents live under one single-segment namespace (an integration's tool space,
+"subagents", "workflow_triggers") and one key, embedded under the catalog embedder's model.
+Search is an exact cosine scan of one namespace. A document's content hash covers
+its value and the fields embedded from it, so reconciling a catalog against what
+is stored embeds only the documents that changed.
+"""
+
+import asyncio
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+import hashlib
+import json
+from typing import Any, cast
+
+from langchain_core.embeddings import Embeddings
+from langgraph.store.base import (
+    BaseStore,
+    GetOp,
+    Item,
+    ListNamespacesOp,
+    Op,
+    PutOp,
+    Result,
+    SearchItem,
+    SearchOp,
+    get_text_at_path,
+    tokenize_path,
+)
+from sqlalchemy import CursorResult, delete, func, select, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app.agents.tools.core.store import RetryingGeminiEmbeddings
+from app.constants.catalog import CATALOG_STORE_PROVIDER, CATALOG_WRITE_CHUNK_DOCS
+from app.constants.chroma import GEMINI_EMBEDDING_MODEL, ChromaProviderKey
+from app.constants.log_tags import LogTag
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.core.lazy_loader import providers
+from app.db.pgvector import cosine_similarity
+from app.db.postgresql import get_db_session
+from app.models.vector_db_models import CatalogEmbedding
+from shared.py.wide_events import VectorContext, log
+
+_COLLECTION = CatalogEmbedding.__tablename__
+
+# A document's (namespace, key).
+DocKey = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    """What reconciling a catalog changed."""
+
+    upserted: int
+    deleted: int
+
+
+def namespace_of(namespace: tuple[str, ...]) -> str:
+    """Return the catalog namespace a store namespace tuple names; the catalog has no deeper levels."""
+    if len(namespace) != 1:
+        raise ValueError(f"catalog namespaces are one segment, got {namespace!r}")
+    return namespace[0]
+
+
+def _embedded_text(op: PutOp) -> str:
+    """Join the index fields of a put into the text its document is embedded from."""
+    if not isinstance(op.index, list) or not op.index:
+        raise ValueError(f"catalog put {op.namespace!r}/{op.key!r} must name the fields to embed")
+    value = cast(Mapping[str, Any], op.value)
+    text = " ".join(
+        part for field in op.index for part in get_text_at_path(value, tokenize_path(field))
+    )
+    if not text.strip():
+        raise ValueError(f"catalog put {op.namespace!r}/{op.key!r} has no text in {op.index!r}")
+    return text
+
+
+def content_hash(op: PutOp) -> str:
+    """Hash a put's value together with the fields embedded from it."""
+    payload = json.dumps({"value": op.value, "index": op.index}, sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _rowcount(result: object) -> int:
+    return cast(CursorResult[Any], result).rowcount
+
+
+@dataclass(frozen=True)
+class CatalogEmbedder:
+    """The embeddings the catalog is written and searched with, and the model name its rows carry."""
+
+    model: str
+    embeddings: Embeddings
+
+
+async def catalog_embedder() -> CatalogEmbedder:
+    """Return the embedder the Chroma catalog used: Gemini with a Google key, else local fastembed."""
+    embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
+    model = (
+        GEMINI_EMBEDDING_MODEL
+        if isinstance(embeddings, RetryingGeminiEmbeddings)
+        else LOCAL_EMBEDDING_MODEL.name
+    )
+    return CatalogEmbedder(model, embeddings)
+
+
+class CatalogStore(BaseStore):
+    """BaseStore over catalog_embeddings, embedding with the catalog embedder."""
+
+    def batch(self, ops: Iterable[Op]) -> list[Result]:
+        """Not supported: the store's engine is bound to the running event loop."""
+        raise NotImplementedError("CatalogStore is async only; use abatch")
+
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]:
+        """Run get and search ops, then apply the puts; list_namespaces is not supported.
+
+        The searches run together and embed each distinct query once.
+        """
+        ops_list = list(ops)
+        results: list[Result] = [None] * len(ops_list)
+        puts: dict[DocKey, PutOp] = {}
+        searches: dict[int, SearchOp] = {}
+        for index, op in enumerate(ops_list):
+            if isinstance(op, GetOp):
+                results[index] = await self._get(op)
+            elif isinstance(op, SearchOp):
+                searches[index] = op
+            elif isinstance(op, PutOp):
+                puts[(namespace_of(op.namespace), op.key)] = op
+            elif isinstance(op, ListNamespacesOp):
+                raise NotImplementedError("the catalog does not list namespaces")
+            else:
+                raise ValueError(f"Unknown operation type: {type(op)}")
+        answers = await self._search_all(list(searches.values()))
+        for index, hits in zip(searches, answers, strict=True):  # pragma: no mutate — lengths match
+            results[index] = hits
+        await self._apply(
+            upserts=[op for op in puts.values() if op.value is not None],
+            deletes=[key for key, op in puts.items() if op.value is None],
+        )
+        return results
+
+    async def _search_all(self, ops: Sequence[SearchOp]) -> list[list[SearchItem]]:
+        """Search concurrently, embedding each distinct query once."""
+        if not ops:
+            return []
+        for op in ops:
+            if not op.query:
+                raise ValueError("a catalog search needs a query")
+            if op.filter:
+                raise NotImplementedError("the catalog does not filter on values")
+        embedder = await catalog_embedder()
+        queries = list(dict.fromkeys(cast(str, op.query) for op in ops))
+        vectors = dict(
+            zip(queries, await asyncio.gather(*map(embedder.embeddings.aembed_query, queries)))
+        )
+        return list(
+            await asyncio.gather(
+                *(self._search(op, embedder.model, vectors[cast(str, op.query)]) for op in ops)
+            )
+        )
+
+    async def _get(self, op: GetOp) -> Item | None:
+        namespace = namespace_of(op.namespace)
+        model = (await catalog_embedder()).model
+        statement = select(
+            CatalogEmbedding.value, CatalogEmbedding.created_at, CatalogEmbedding.updated_at
+        ).where(
+            CatalogEmbedding.model == model,
+            CatalogEmbedding.namespace == namespace,
+            CatalogEmbedding.key == op.key,
+        )
+        async with get_db_session() as session:
+            row = (await session.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        value, created_at, updated_at = row
+        return Item(
+            value=value,
+            key=op.key,
+            namespace=op.namespace,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
+    async def _search(self, op: SearchOp, model: str, vector: list[float]) -> list[SearchItem]:
+        namespace = namespace_of(op.namespace_prefix)
+        log.set(vector=VectorContext(operation="query", collection=_COLLECTION))
+        score = cosine_similarity(CatalogEmbedding.embedding, vector)
+        statement = (
+            select(
+                CatalogEmbedding.key,
+                CatalogEmbedding.value,
+                CatalogEmbedding.created_at,
+                CatalogEmbedding.updated_at,
+                score,
+            )
+            .where(
+                CatalogEmbedding.model == model,
+                CatalogEmbedding.namespace == namespace,
+            )
+            .order_by(score.desc())
+            .limit(op.limit)
+            .offset(op.offset)
+        )
+        async with get_db_session() as session:
+            rows = (await session.execute(statement)).all()
+        log.set_ns("vector", result_count=len(rows))
+        return [
+            SearchItem(
+                namespace=op.namespace_prefix,
+                key=key,
+                value=value,
+                created_at=created_at,
+                updated_at=updated_at,
+                score=float(similarity),
+            )
+            for key, value, created_at, updated_at, similarity in rows
+        ]
+
+    async def stored_hashes(self, namespaces: Collection[str]) -> dict[DocKey, str]:
+        """Return the content hash of every document stored under the catalog model in these namespaces."""
+        if not namespaces:
+            return {}
+        model = (await catalog_embedder()).model
+        statement = select(
+            CatalogEmbedding.namespace, CatalogEmbedding.key, CatalogEmbedding.content_hash
+        ).where(
+            CatalogEmbedding.model == model,
+            CatalogEmbedding.namespace.in_(namespaces),
+        )
+        async with get_db_session() as session:
+            rows = (await session.execute(statement)).all()
+        return {(namespace, key): stored for namespace, key, stored in rows}
+
+    async def sync(
+        self,
+        desired: Sequence[PutOp],
+        *,
+        namespaces: Collection[str],
+        keep: Callable[[DocKey], bool] = lambda _: False,
+    ) -> SyncResult:
+        """Make the namespaces hold exactly desired, embedding only documents whose hash changed.
+
+        A stored document absent from desired is deleted unless keep says it is
+        managed elsewhere.
+        """
+        wanted = {(namespace_of(op.namespace), op.key): op for op in desired}
+        stored = await self.stored_hashes(namespaces)
+        upserts = [op for key, op in wanted.items() if stored.get(key) != content_hash(op)]
+        deletes = [key for key in stored if key not in wanted and not keep(key)]
+        await self._apply(upserts=upserts, deletes=deletes)
+        return SyncResult(upserted=len(upserts), deleted=len(deletes))
+
+    async def delete_namespace(self, namespace: str) -> int:
+        """Delete every document of a namespace under every model; return how many rows went."""
+        log.set(vector=VectorContext(operation="delete", collection=_COLLECTION))
+        async with get_db_session() as session:
+            result = await session.execute(
+                delete(CatalogEmbedding).where(CatalogEmbedding.namespace == namespace)
+            )
+            await session.commit()
+        deleted = _rowcount(result)
+        log.set_ns("vector", result_count=deleted)
+        return deleted
+
+    async def _apply(self, *, upserts: Sequence[PutOp], deletes: Sequence[DocKey]) -> None:
+        """Delete the keys under every model, then embed and upsert the puts one chunk at a time."""
+        if deletes:
+            async with get_db_session() as session:
+                await session.execute(
+                    delete(CatalogEmbedding).where(
+                        tuple_(CatalogEmbedding.namespace, CatalogEmbedding.key).in_(deletes)
+                    )
+                )
+                await session.commit()
+        embedder = await catalog_embedder()
+        for start in range(0, len(upserts), CATALOG_WRITE_CHUNK_DOCS):
+            chunk = upserts[start : start + CATALOG_WRITE_CHUNK_DOCS]
+            vectors = await embedder.embeddings.aembed_documents(
+                [_embedded_text(op) for op in chunk]
+            )
+            log.set(vector=VectorContext(operation="upsert", collection=_COLLECTION))
+            statement = pg_insert(CatalogEmbedding).values(
+                [
+                    {
+                        "namespace": namespace_of(op.namespace),
+                        "key": op.key,
+                        "model": embedder.model,
+                        "value": op.value,
+                        "content_hash": content_hash(op),
+                        "embedding": vector,
+                    }
+                    for op, vector in zip(chunk, vectors, strict=True)
+                ]
+            )
+            async with get_db_session() as session:
+                await session.execute(
+                    statement.on_conflict_do_update(
+                        index_elements=[
+                            CatalogEmbedding.namespace,
+                            CatalogEmbedding.key,
+                            CatalogEmbedding.model,
+                        ],
+                        set_={
+                            "value": statement.excluded.value,
+                            "content_hash": statement.excluded.content_hash,
+                            "embedding": statement.excluded.embedding,
+                            "updated_at": func.now(),
+                        },
+                    )
+                )
+                await session.commit()
+            log.info(
+                f"{LogTag.VECTOR} catalog documents written",
+                written=start + len(chunk),
+                total=len(upserts),
+            )
+
+
+async def get_catalog_store() -> CatalogStore:
+    """Return the catalog store; raises when the provider failed to start."""
+    store = await providers.aget(CATALOG_STORE_PROVIDER)
+    if store is None:
+        raise RuntimeError("Catalog store not available")
+    # providers.aget is typed Any | None; the catalog provider always builds a CatalogStore.
+    return cast(CatalogStore, store)

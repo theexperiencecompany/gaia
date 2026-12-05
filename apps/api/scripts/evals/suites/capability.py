@@ -589,7 +589,7 @@ async def _bootstrap_app() -> None:
         init_workflow_service,
     )
 
-    boot_process("arq_worker")
+    boot_process()
     await asyncio.gather(
         init_mongodb_async(),
         redis_cache.verify_connection(),

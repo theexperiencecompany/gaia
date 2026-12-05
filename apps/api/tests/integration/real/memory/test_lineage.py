@@ -3,33 +3,35 @@
 These are the invariants the rest of the engine leans on: exactly one live
 head per chain, a stable root anchor, soft-forget hiding the whole chain
 from recall, and delete_all leaving zero residue in any of the six
-Postgres tables or either Chroma collection.
+Postgres tables or vector tables.
 """
 
 from datetime import UTC, datetime, timedelta
+import uuid
 
 import pytest
 
 from app.constants.memory import (
-    CHROMA_MEMORY_EPISODES_COLLECTION,
     MemoryDocType,
     MemoryRelationType,
     MemorySourceType,
 )
-from app.memory import pg_store
+from app.embeddings.engine import active_model
+from app.memory import pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact
 from tests.integration.real.memory.store import (
-    chroma_user_vector_ids,
-    chroma_vector_metadata,
     count_entity_links,
+    episode_vector_dates,
     fetch_document_rows,
     fetch_edges,
     fetch_entities,
     fetch_episode_rows,
     fetch_memory_rows,
+    memory_vector_ids,
     seed_memories,
+    stored_memory_vector,
 )
 
 pytestmark = pytest.mark.memory
@@ -95,8 +97,10 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     listing = await memory_engine.list_memories(memory_user)
     assert listing.total_count == 0
 
-    head_metadata = await chroma_vector_metadata(entry.id)
-    assert head_metadata is not None and head_metadata["is_forgotten"] is True
+    hits = await vector_store.nearest_memories(
+        memory_user, active_model().name, await stored_memory_vector(uuid.UUID(entry.id)), 10
+    )
+    assert entry.id not in [memory_id for memory_id, _ in hits], "a forgotten vector still matches"
 
     # Forgetting is soft: the rows must still exist for lineage history.
     rows = await fetch_memory_rows(memory_user)
@@ -142,8 +146,8 @@ async def test_delete_all_leaves_zero_rows_and_zero_vectors(
     assert await fetch_edges(memory_user)
     assert await fetch_episode_rows(memory_user)
     assert await fetch_document_rows(memory_user)
-    assert await chroma_user_vector_ids(memory_user)
-    assert await chroma_user_vector_ids(memory_user, CHROMA_MEMORY_EPISODES_COLLECTION)
+    assert await memory_vector_ids(memory_user)
+    assert await episode_vector_dates(memory_user)
 
     deleted = await memory_engine.delete_all(memory_user)
     assert deleted == 1
@@ -154,5 +158,5 @@ async def test_delete_all_leaves_zero_rows_and_zero_vectors(
     assert await fetch_episode_rows(memory_user) == []
     assert await fetch_document_rows(memory_user) == []
     assert await count_entity_links(memory_user) == 0
-    assert await chroma_user_vector_ids(memory_user) == []
-    assert await chroma_user_vector_ids(memory_user, CHROMA_MEMORY_EPISODES_COLLECTION) == []
+    assert await memory_vector_ids(memory_user) == set()
+    assert await episode_vector_dates(memory_user) == set()

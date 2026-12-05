@@ -58,7 +58,7 @@ async def run_backfill(*, dry_run: bool) -> BackfillResult:
         return result
 
     # No app lifespan here: capture this loop and register the providers is_paid, the todo store and capture() read.
-    boot_process("main_app")
+    boot_process()
     for user_id in paying:
         try:
             # A script is an entry point: each desk's provisioning reports through capture().

@@ -75,7 +75,7 @@ class TestPlaybookDryRun:
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
         assert seen == [script_loop]
-        registered.assert_called_once_with("arq_worker")
+        registered.assert_called_once_with()
 
     def test_the_replay_runs_as_system_work(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Regression: the first replayed tool call raised MissingAnalyticsContextError."""

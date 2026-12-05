@@ -25,7 +25,7 @@ from app.constants.chat import ConversationSource
 from app.constants.memory import MemoryKind
 from app.db.redis import redis_cache
 from app.helpers.agent_helpers import AgentIdentity, AgentTurn, build_agent_config
-from app.memory import chroma_store, pg_store, retrieval
+from app.memory import pg_store, retrieval, vector_store
 from app.models import agent_models
 from app.models.agent_models import AgentConfigurable
 from app.models.memory_db_models import MemoryRecord
@@ -81,8 +81,8 @@ class MemoryStores:
     def patches(self) -> Iterator[AbstractContextManager[object]]:
         yield patch.object(retrieval, "embed_query", new=self.embed)
         yield patch.object(
-            chroma_store,
-            "query_similar",
+            vector_store,
+            "nearest_memories",
             new=AsyncMock(return_value=[(str(self.row.id), WEAK_COSINE)]),
         )
         yield patch.object(pg_store, "fts_search", new=AsyncMock(return_value=[]))

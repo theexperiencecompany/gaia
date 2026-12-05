@@ -38,7 +38,7 @@ gaia init          # Developer setup wizard (clone, configure, start)
 gaia setup         # Configure existing repo
 gaia start         # Start services in self-host mode
 gaia dev           # Developer mode (Nx TUI)
-gaia dev full      # Developer mode + workers (Nx TUI)
+gaia dev full      # Developer mode + voice agent and bots (Nx TUI)
 gaia logs          # Stream running logs
 gaia stop          # Stop all services
 gaia status        # Services and every dependency, with latency
