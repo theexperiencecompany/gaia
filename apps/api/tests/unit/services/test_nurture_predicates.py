@@ -110,7 +110,7 @@ class TestLinkedPlatform:
 
     async def test_false_when_links_empty_or_unlinked(self) -> None:
         assert await linked_platform(_user()) is False
-        user = _user(platform_links={"whatsapp": {}})
+        user = _user(platform_links={})
         assert await linked_platform(user) is False
 
 

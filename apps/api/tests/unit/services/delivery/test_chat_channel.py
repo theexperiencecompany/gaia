@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.constants.log_tags import LogTag
@@ -29,7 +30,6 @@ from app.services.delivery.chat_channel import (
     resolve_channel_priority,
     resolve_proactive_target,
 )
-from app.services.platform_link_service import linked_platforms_of
 from shared.py.wide_events import log
 
 USER_ID = "6acc0dac0cc0a00000000001"
@@ -215,17 +215,11 @@ class TestPickChatChannel:
         assert picked is not None
         assert picked.source is ConversationSource.SLACK
 
-    def test_a_legacy_integer_account_id_is_carried_as_text(self) -> None:
-        user = UserDocument.model_validate(
-            {"id": USER_ID, "platform_links": {"telegram": {"id": 6222050155}}}
-        )
-        linked = linked_platforms_of(user)
-
-        assert pick_chat_channel(
-            [NotificationChannel.TELEGRAM], linked, {}, active=None
-        ) == ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="6222050155", basis="priority"
-        )
+    def test_an_integer_account_id_is_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            UserDocument.model_validate(
+                {"id": USER_ID, "platform_links": {"telegram": {"id": 6222050155}}}
+            )
 
     def test_nothing_usable_is_none_never_every_platform(self) -> None:
         assert pick_chat_channel(list(DEFAULT_CHAT_CHANNEL_PRIORITY), {}, {}, active=None) is None

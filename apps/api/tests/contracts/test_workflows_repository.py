@@ -10,16 +10,16 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 import uuid
 
-from bson import ObjectId
-from motor.motor_asyncio import AsyncIOMotorCollection
 from pydantic import ValidationError
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.briefing import BRIEFING_RHYTHM_WORKFLOW_KEYS
 from app.constants.trigger_gates import SystemGatePreset
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.cache import CachePolicy
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import WorkflowsRepository
 from app.models.scheduler_models import (
     DeactivationReason,
@@ -27,6 +27,7 @@ from app.models.scheduler_models import (
     TaskRearm,
 )
 from app.models.trigger_gate_models import GateSkipRecord, SystemGate
+from app.models.user_models import UserDocument
 from app.models.workflow_models import (
     SystemWorkflowDefinition,
     TriggerConfig,
@@ -58,7 +59,7 @@ def _workflow(**overrides: object) -> WorkflowDocument:
 
 
 @pytest.fixture
-def repo(raw_collection) -> WorkflowsRepository:
+def repo(raw_collection, pg_engine: AsyncEngine) -> WorkflowsRepository:
     return WorkflowsRepository()
 
 
@@ -857,28 +858,24 @@ class TestWorkflowsUniqueIndexSurface:
 
 
 @pytest.fixture
-async def seeded_creator(
-    raw_collection: AsyncIOMotorCollection,
-) -> AsyncIterator[tuple[str, dict[str, object]]]:
-    """Seed a real user document in gaia_test.users, keyed by a unique ObjectId so a concurrent run can't collide.
+async def seeded_creator(pg_engine: AsyncEngine) -> AsyncIterator[tuple[str, UserDocument]]:
+    """Seed a real user in Postgres under a unique id, so a concurrent run can't collide.
 
-    creator_lookup_stage's $lookup resolves against this collection
-    server-side, so the join reads the genuine users collection. Returns
-    the creator's string id (created_by) and the seeded document.
+    The marketplace reads hydrate creators through the user repository, so the
+    join reads the genuine users table. Returns the creator's string id
+    (created_by) and the stored user.
     """
-    users = raw_collection.database["users"]
-    oid = ObjectId()
-    doc: dict[str, object] = {
-        "_id": oid,
-        "name": f"Creator {uuid.uuid4().hex[:6]}",
-        "email": f"{uuid.uuid4().hex[:8]}@example.com",
-        "picture": "https://example.com/avatar.png",
-    }
-    await users.insert_one(doc)
+    creator = await user_repository.create(
+        UserDocument(
+            name=f"Creator {uuid.uuid4().hex[:6]}",
+            email=f"{uuid.uuid4().hex[:8]}@example.com",
+            picture="https://example.com/avatar.png",
+        )
+    )
     try:
-        yield str(oid), doc
+        yield creator.id, creator
     finally:
-        await users.delete_one({"_id": oid})
+        await user_repository.delete(creator.id)
 
 
 class TestWorkflowsPublicMarketplaceReads:
@@ -892,12 +889,9 @@ class TestWorkflowsPublicMarketplaceReads:
         by_id = await repo.get_public_with_creator(wf.id, by_slug=False)
         assert by_id is not None
         assert by_id.id == wf.id and by_id.title == "Public One"
-        # The creator $lookup resolved the real user (assert membership — the shared
-        # users collection may hold unrelated rows, but the unique OID match is ours).
-        names = [c.name for c in by_id.creator_info]
-        assert creator["name"] in names
-        pictures = [c.picture for c in by_id.creator_info]
-        assert creator["picture"] in pictures
+        assert [(c.name, c.email, c.picture) for c in by_id.creator_info] == [
+            (creator.name, creator.email, creator.picture)
+        ]
 
         by_slug = await repo.get_public_with_creator(slug, by_slug=True)
         assert by_slug is not None and by_slug.id == wf.id
@@ -932,8 +926,7 @@ class TestWorkflowsPublicMarketplaceReads:
         self, repo, raw_collection, seeded_creator
     ):
         creator_id, _ = seeded_creator
-        # created_by is a real user id, but explore's plain lookup can't match a
-        # string against an ObjectId — creator_info stays empty by design.
+        # created_by is a real user id, but explore hydrates no creator by design.
         hot = await repo.create(_workflow(total_executions=10, created_by=creator_id))
         cold = await repo.create(_workflow(total_executions=1, created_by=creator_id))
         for wf in (hot, cold):
@@ -1005,7 +998,7 @@ class TestWorkflowsPublicMarketplaceReads:
 
         rows = await repo.find_public_by_step_category("gmail", limit=20, offset=0)
         assert [r.id for r in rows] == [gmail_wf.id]
-        assert creator["name"] in [c.name for r in rows for c in r.creator_info]
+        assert creator.name in [c.name for r in rows for c in r.creator_info]
         assert await repo.count_public_by_step_category("gmail") == 1
 
         # notion_wf is not public — a category search must not surface it.

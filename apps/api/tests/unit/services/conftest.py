@@ -48,7 +48,6 @@ SAMPLE_SUBSCRIPTION = SubscriptionDocument.model_validate(
 SAMPLE_USER_DOC: dict[str, Any] = {
     "_id": ObjectId(FAKE_USER_ID),
     "email": FAKE_EMAIL,
-    "first_name": "Alice",
     "name": "Alice Smith",
 }
 
@@ -172,7 +171,7 @@ def mock_webhook_subscription_repository():
 
 
 @pytest.fixture
-def mock_webhook_users_collection():
+def mock_webhook_user_repository():
     with patch("app.services.payments.subscription_events.user_repository") as mock_repo:
         _set_user(mock_repo, SAMPLE_USER_DOC)
         yield mock_repo

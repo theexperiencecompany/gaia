@@ -26,7 +26,6 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from arq.connections import ArqRedis
-from bson import ObjectId
 from fastapi import FastAPI
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
@@ -47,6 +46,7 @@ from app.constants.todos import (
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.conversation_log_models import (
     Entry,
@@ -58,7 +58,6 @@ from app.models.conversation_log_models import (
     WorkOutcome,
 )
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.hil_models import HILPreferences
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -694,17 +693,10 @@ async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
     await pool.aclose()
 
 
-async def ask_before(mongo_db: AsyncIOMotorDatabase, tool_name: str) -> None:
+async def ask_before(tool_name: str) -> None:
     """Set the owner to be asked before every call of the tool, as their HIL settings would."""
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(FAKE_USER.user_id)},
-        {
-            "$set": {
-                "hil_preferences": HILPreferences(
-                    mode="always_ask", tool_overrides={tool_name: True}
-                ).model_dump()
-            }
-        },
+    await user_repository.set_hil_preference_fields(
+        FAKE_USER.user_id, mode="always_ask", tool_overrides={tool_name: True}
     )
 
 
@@ -749,7 +741,7 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         worker_pool: ArqRedis,
     ) -> None:
         """Regression for 435eb0d18b: one tap starts exactly one continuation, the owner's resume, which carries the ticket."""
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         todo_id = await _new_tracked_todo(owner)
         executor = gated_run([redeem(), DRAWN])
 
@@ -820,7 +812,7 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         client: AsyncClient,
         worker_pool: ArqRedis,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         todo_id = await _new_tracked_todo(owner)
 
         # The completion nudge asks once more; without an answer the script would wrap around

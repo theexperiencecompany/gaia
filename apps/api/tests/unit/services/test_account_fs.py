@@ -412,37 +412,11 @@ class TestProjectionBodies:
                 "needs": ["inbox", "calendar"],
             }
 
-    async def test_preferences_drop_a_need_outside_the_allowed_keys(self, sources) -> None:
-        """The typed onboarding subdocument drops an unknown need at the user read, not at the group."""
-        with patch(
-            f"{MODULE}.user_repository",
-            get=AsyncMock(return_value=_user(preferences={"needs": ["telepathy"]})),
-        ):
-            files, failed = await _build()
-            body = await _body("preferences")
-
-        assert f"{ACCOUNT_DIR}/preferences.json" not in failed
-        assert "preferences" in _ids(files)
-        assert body["needs"] == []
-
     async def test_preferences_without_a_user_has_no_timezone(self, sources) -> None:
         with patch(f"{MODULE}.user_repository", get=AsyncMock(return_value=None)):
             assert await _body("preferences") == {
                 "response_style": None,
                 "timezone": None,
-                "profession": None,
-                "needs": None,
-            }
-
-    async def test_preferences_ignore_a_non_dict_preferences_blob(self, sources) -> None:
-        """Mongo's onboarding.preferences is an untyped blob; a string or list must read as "no preferences"."""
-        with patch(
-            f"{MODULE}.user_repository",
-            get=AsyncMock(return_value=_user(preferences="brief")),
-        ):
-            assert await _body("preferences") == {
-                "response_style": None,
-                "timezone": "UTC",
                 "profession": None,
                 "needs": None,
             }

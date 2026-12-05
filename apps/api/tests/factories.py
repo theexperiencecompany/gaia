@@ -54,7 +54,6 @@ def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
         "email": "test@example.com",
         "name": "Test User",
         "created_at": datetime.now(UTC),
-        "is_active": True,
     }
     defaults.update(overrides)
     return AuthenticatedUser(**defaults)
@@ -87,7 +86,6 @@ def make_user(**overrides) -> dict:
         "email": "test@example.com",
         "name": "Test User",
         "created_at": datetime.now(UTC).isoformat(),
-        "is_active": True,
         "plan": "free",
         "onboarding_completed": True,
     }

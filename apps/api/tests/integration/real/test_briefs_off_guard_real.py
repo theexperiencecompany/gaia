@@ -1,7 +1,7 @@
-"""Turning briefs off while workflows still deliver to the brief, against REAL MongoDB.
+"""Turning briefs off while workflows still deliver to the brief, against REAL Postgres and MongoDB.
 
 The real router, schedule service and repositories run; only the analytics
-capture is replaced, and every assertion reads the documents back from Mongo.
+capture is replaced, and every assertion reads the stored rows and documents back.
 """
 
 from __future__ import annotations
@@ -9,15 +9,13 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator
 from unittest.mock import MagicMock, patch
 
-from bson import ObjectId
 from httpx import AsyncClient
 import pytest
 
-from app.constants.cache import REPO_GLOBAL_SCOPE
 from app.constants.error_codes import BRIEF_DELIVERY_WORKFLOWS_EXIST
 from app.constants.workflows import WorkflowDelivery
-from app.db.redis import delete_cache
 from app.db.repositories.users import user_repository
+from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
@@ -29,7 +27,6 @@ from tests.conftest import FAKE_USER
 pytestmark = pytest.mark.service
 
 SCHEDULE_URL = "/api/v1/briefings/schedule"
-USER_OID = ObjectId(FAKE_USER.user_id)
 OTHER_USER_ID = "507f1f77bcf86cd799439099"
 
 
@@ -48,21 +45,19 @@ WEEKLY_ONLY = _schedule(daily=False)
 
 @pytest.fixture(autouse=True)
 async def _user(mongo_db) -> AsyncIterator[None]:
-    await mongo_db["users"].delete_many({"_id": USER_OID})
+    await user_repository.delete(FAKE_USER.user_id)
     await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
     await mongo_db["workflows"].delete_many(
         {"user_id": {"$in": [FAKE_USER.user_id, OTHER_USER_ID]}}
     )
-    await mongo_db["users"].insert_one(
-        {"_id": USER_OID, "email": FAKE_USER.email, "name": FAKE_USER.name, "timezone": "UTC"}
+    await user_repository.create(
+        UserDocument(
+            id=FAKE_USER.user_id, email=FAKE_USER.email, name=FAKE_USER.name, timezone="UTC"
+        )
     )
     await mongo_db["briefing_state"].insert_one({"user_id": FAKE_USER.user_id, "schedule": DAILY})
-    # The raw insert bypasses the repository, so drop any entity an earlier test cached.
-    await delete_cache(
-        user_repository.cache_policy.entity_key(REPO_GLOBAL_SCOPE, FAKE_USER.user_id)
-    )
     yield
-    await mongo_db["users"].delete_many({"_id": USER_OID})
+    await user_repository.delete(FAKE_USER.user_id)
     await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
     await mongo_db["workflows"].delete_many(
         {"user_id": {"$in": [FAKE_USER.user_id, OTHER_USER_ID]}}

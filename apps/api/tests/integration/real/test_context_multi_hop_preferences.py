@@ -28,30 +28,29 @@ from app.helpers.agent_helpers import (
 )
 from app.models.agent_models import AgentUserContext, agent_configurable
 from app.models.todo_models import TodoDocument
-from app.models.user_models import OnboardingSubdocument, UserDocument
+from app.models.user_models import OnboardingPreferences, UserDocument
 from app.utils.user_preferences_utils import onboarding_preferences
+
+MULTI_HOP_EMAIL = "prefs-multi-hop@gaia.local"
 
 
 @pytest.mark.service
 class TestPreferencesSurviveTheRealMultiHopChain:
     async def test_root_to_executor_to_subagent(self, mongo_db, real_redis) -> None:
-        """Confirm onboarding preferences carry from MongoDB through two real comms -> executor -> subagent inheritance calls, not a hand-built stand-in."""
-        await user_repository.create(
-            UserDocument(
-                email="prefs-multi-hop@gaia.local",
-                name="Multi Hop",
-                onboarding=OnboardingSubdocument.model_validate(
-                    {
-                        "preferences": {"profession": "architect"},
-                        "writing_style": {"summary": "warm and concise"},
-                    }
-                ),
-            )
+        """Confirm onboarding preferences carry from Postgres through two real comms -> executor -> subagent inheritance calls, not a hand-built stand-in."""
+        for stale in await user_repository.find_by_email_ignoring_case(MULTI_HOP_EMAIL):
+            await user_repository.delete(stale.id)
+        seeded = await user_repository.create(UserDocument(email=MULTI_HOP_EMAIL, name="Multi Hop"))
+        await user_repository.update_onboarding_preferences(
+            seeded.id, OnboardingPreferences(profession="architect")
+        )
+        await user_repository.set_writing_style_and_triage(
+            seeded.id, writing_style_summary="warm and concise"
         )
 
         # Hop 1 — root. Mirrors _core_agent_logic: read the real document back,
         # extract onboarding data from it, seed build_agent_config with no parent.
-        real_user = await user_repository.get_by_email("prefs-multi-hop@gaia.local")
+        real_user = await user_repository.get_by_email(MULTI_HOP_EMAIL)
         assert real_user is not None
         preferences, writing_style = onboarding_preferences(real_user.onboarding)
         agent_user: AgentUserContext = {
@@ -119,3 +118,4 @@ class TestPreferencesSurviveTheRealMultiHopChain:
         assert "User Profession: Architect" in assembled.stable.content
         assert assembled.volatile is not None
         assert "Draft the quarterly update" in assembled.volatile.content
+        await user_repository.delete(seeded.id)

@@ -162,19 +162,15 @@ class TestOnboardingRequest:
                     OnboardingNeed.REMINDERS,
                 ],
             )
-        # The stored shape is read back for users who picked up to seven under
-        # the old Q2; it keeps their first picks rather than refusing to load.
-        assert [
-            n.value
-            for n in OnboardingPreferences(
+        with pytest.raises(ValidationError):
+            OnboardingPreferences(
                 needs=[
                     OnboardingNeed.INBOX,
                     OnboardingNeed.CALENDAR,
                     OnboardingNeed.MORNINGS,
                     OnboardingNeed.REMINDERS,
                 ]
-            ).needs
-        ] == ["inbox", "calendar", "mornings"]
+            )
 
     def test_a_role_need_is_accepted_for_its_role(self) -> None:
         r = OnboardingRequest(
@@ -359,11 +355,9 @@ class TestOnboardingPreferences:
             assert p.needs == [need]
             assert p.model_dump()["needs"] == [need.value]
 
-    def test_needs_drop_a_key_the_enum_no_longer_has(self):
-        """Stored documents from before the Q2 rewrite carry retired values that the stored model must still load."""
-        assert [n.value for n in OnboardingPreferences(needs=["inbox", "telepathy"]).needs] == [
-            "inbox"
-        ]
+    def test_a_need_the_enum_does_not_have_is_refused(self):
+        with pytest.raises(ValidationError):
+            OnboardingPreferences(needs=["inbox", "telepathy"])
 
 
 class TestUserUpdateResponse:

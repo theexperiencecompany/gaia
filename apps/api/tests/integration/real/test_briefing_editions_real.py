@@ -9,15 +9,13 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator
 from unittest.mock import MagicMock, patch
 
-from bson import ObjectId
 from httpx import AsyncClient
 import pytest
 
-from app.constants.cache import REPO_GLOBAL_SCOPE
-from app.db.redis import delete_cache
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
 from app.models.brief_composition_models import SectionBlock
+from app.models.user_models import UserDocument
 from app.services.briefing.edition_draws import draw_edition
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
 from shared.py.analytics import UserId
@@ -27,22 +25,19 @@ from tests.conftest import FAKE_USER
 pytestmark = pytest.mark.service
 
 EDITIONS_URL = "/api/v1/briefings/editions"
-USER_OID = ObjectId(FAKE_USER.user_id)
 
 
 @pytest.fixture(autouse=True)
 async def _user(mongo_db) -> AsyncIterator[None]:
-    await mongo_db["users"].delete_many({"_id": USER_OID})
+    await user_repository.delete(FAKE_USER.user_id)
     await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
-    await mongo_db["users"].insert_one(
-        {"_id": USER_OID, "email": FAKE_USER.email, "name": FAKE_USER.name, "timezone": "UTC"}
-    )
-    # The raw insert bypasses the repository, so drop any entity an earlier test cached.
-    await delete_cache(
-        user_repository.cache_policy.entity_key(REPO_GLOBAL_SCOPE, FAKE_USER.user_id)
+    await user_repository.create(
+        UserDocument(
+            id=FAKE_USER.user_id, email=FAKE_USER.email, name=FAKE_USER.name, timezone="UTC"
+        )
     )
     yield
-    await mongo_db["users"].delete_many({"_id": USER_OID})
+    await user_repository.delete(FAKE_USER.user_id)
     await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
 
 

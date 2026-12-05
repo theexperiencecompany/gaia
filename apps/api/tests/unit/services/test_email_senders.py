@@ -285,7 +285,7 @@ class TestSendWorkflowsPausedEmail:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                return_value=None,  # the window is already held
+                return_value=False,  # the window is already held
             ),
         ):
             get.return_value = _limit_email_user(datetime.now(UTC) - timedelta(days=2))
@@ -302,7 +302,7 @@ class TestSendWorkflowsPausedEmail:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                return_value=None,  # the window is already held
+                return_value=False,  # the window is already held
             ),
         ):
             get.return_value = _limit_email_user(datetime.now(UTC) - timedelta(days=2))
@@ -369,7 +369,7 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                side_effect=[_limit_email_user(), None],
+                side_effect=[True, False],
             ),
         ):
             get.return_value = _limit_email_user()
@@ -390,7 +390,7 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                return_value=_limit_email_user(),
+                return_value=True,
             ) as claim,
         ):
             get.return_value = _limit_email_user()
@@ -412,7 +412,7 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                return_value=_limit_email_user(previously),
+                return_value=True,
             ),
             patch(
                 f"{SENDERS}.user_repository.release_limit_email_slot", new_callable=AsyncMock
@@ -434,7 +434,7 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
             patch(
                 f"{SENDERS}.user_repository.claim_limit_email_slot",
                 new_callable=AsyncMock,
-                return_value=_limit_email_user(previously),
+                return_value=True,
             ),
             patch(
                 f"{SENDERS}.user_repository.release_limit_email_slot", new_callable=AsyncMock
