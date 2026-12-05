@@ -12,13 +12,12 @@ tests.
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 import fcntl
 import os
 from pathlib import Path
 import tempfile
 import time
-import uuid
 
 import chromadb
 from chromadb.api import AsyncClientAPI
@@ -45,10 +44,15 @@ from app.memory import chroma_store, consolidation, management
 import app.memory.embeddings as embeddings_module
 from app.memory.embeddings import _embed_sync, _rerank_sync
 import app.memory.extraction as extraction_module
+from shared.py.ids import new_object_id
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 from tests.integration.real.memory.llm import FakeMemoryLLM
 
 _schema_ready = False
 _chroma_collections_ready = False
+
+#: Seeds a users row for a fresh memory user (every memory table keys on it) and returns its id.
+MakeMemoryUser = Callable[[], Awaitable[str]]
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -195,12 +199,13 @@ async def make_memory_user(
     pg_engine: AsyncEngine,
     chroma: AsyncClientAPI,
     real_redis: Redis,
-) -> AsyncGenerator[Callable[[], str], None]:
+) -> AsyncGenerator[MakeMemoryUser, None]:
     """Return a factory for isolated test users, each hard-wiped from every store on teardown."""
     created: list[str] = []
 
-    def _make() -> str:
-        user_id = f"test-mem-{uuid.uuid4().hex[:12]}"
+    async def _make() -> str:
+        user_id = new_object_id()
+        await ensure_postgres_user(pg_engine, user_id)
         created.append(user_id)
         return user_id
 
@@ -210,9 +215,10 @@ async def make_memory_user(
         for user_id in created:
             await management.delete_all(user_id)
             await real_redis.delete(CONSOLIDATION_PENDING_KEY.format(user_id=user_id))
+            await drop_postgres_user(pg_engine, user_id)
 
 
 @pytest.fixture
-def memory_user(make_memory_user: Callable[[], str]) -> str:
+async def memory_user(make_memory_user: MakeMemoryUser) -> str:
     """Return a dedicated, auto-cleaned user id for the test."""
-    return make_memory_user()
+    return await make_memory_user()

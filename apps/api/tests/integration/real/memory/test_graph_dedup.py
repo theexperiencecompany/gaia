@@ -9,7 +9,6 @@ Two layers are tested:
    dropped, leaving only one edge in the graph.
 """
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 import uuid
 
@@ -18,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.memory.pg_store.graph import _dedupe_edges, get_graph, insert_edges, upsert_entities
 from app.models.memory_db_models import MemoryGraphEdge
+from tests.integration.real.memory.conftest import MakeMemoryUser
 
 pytestmark = pytest.mark.memory
 
@@ -131,11 +131,11 @@ async def _seed_two_entities(user_id: str) -> tuple[uuid.UUID, uuid.UUID]:
 
 
 async def test_insert_edges_skips_same_pair_different_wording(
-    make_memory_user: Callable[[], str],
+    make_memory_user: MakeMemoryUser,
     pg_engine: AsyncEngine,
 ) -> None:
     """A second edge with the same entity pair but different wording is dropped."""
-    user_id = make_memory_user()
+    user_id = await make_memory_user()
     alice_id, bob_id = await _seed_two_entities(user_id)
 
     # memory_id is None here: the edge dedup is independent of provenance, and a
@@ -149,11 +149,11 @@ async def test_insert_edges_skips_same_pair_different_wording(
 
 
 async def test_insert_edges_skips_reverse_direction(
-    make_memory_user: Callable[[], str],
+    make_memory_user: MakeMemoryUser,
     pg_engine: AsyncEngine,
 ) -> None:
     """A reverse-direction edge for an existing pair is dropped."""
-    user_id = make_memory_user()
+    user_id = await make_memory_user()
     alice_id, bob_id = await _seed_two_entities(user_id)
 
     await insert_edges(user_id, [(alice_id, "is dating", bob_id)], None)
@@ -164,7 +164,7 @@ async def test_insert_edges_skips_reverse_direction(
 
 
 async def test_get_graph_deduplicates_preexisting_duplicate_edges(
-    make_memory_user: Callable[[], str],
+    make_memory_user: MakeMemoryUser,
     pg_engine: AsyncEngine,
 ) -> None:
     """Simulates edges from before the write guard existed, to prove _dedupe_edges also runs on read."""
@@ -172,7 +172,7 @@ async def test_get_graph_deduplicates_preexisting_duplicate_edges(
 
     from app.memory.pg_store._session import memory_session
 
-    user_id = make_memory_user()
+    user_id = await make_memory_user()
     alice_id, bob_id = await _seed_two_entities(user_id)
 
     # Insert two edges for the same pair directly (bypassing insert_edges guard)
