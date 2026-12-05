@@ -161,7 +161,6 @@ COOLIFY_HEADER = """# documentation: https://docs.heygaia.io/self-hosting/one-cl
 COOLIFY_SERVICES = {
     "proxy": "proxy",
     "gaia-web": "gaia-web",
-    "gaia-migrate": "gaia-migrate",
     "gaia-backend": "gaia-backend",
     "arq_worker": "arq-worker",
     "migrate": "migrate",
@@ -171,7 +170,7 @@ COOLIFY_SERVICES = {
     "mongo": "mongo",
     "rabbitmq": "rabbitmq",
 }
-COOLIFY_APP_SERVICES = {"migrate", "gaia-migrate", "gaia-backend", "arq_worker"}
+COOLIFY_APP_SERVICES = {"migrate", "gaia-backend", "arq_worker"}
 COOLIFY_VOLUMES = {
     "models_cache": "models-cache",
     "workspace": "workspace",
@@ -406,8 +405,8 @@ RENDER_DATASTORES = ("mongo", "rabbitmq", "chromadb")
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
 #: Render has no one-shot service: these run, in order, as the backend's and the worker's
-#: pre-deploy command, the release step first, as on GAIA Cloud.
-RENDER_PRE_DEPLOY_SERVICES = ("migrate", "gaia-migrate")
+#: pre-deploy command, as on GAIA Cloud.
+RENDER_PRE_DEPLOY_SERVICES = ("migrate",)
 #: Every compose service, as a Render service or Render's own managed one.
 RENDER_SERVICES = {
     "proxy",

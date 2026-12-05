@@ -310,16 +310,16 @@ describe("describeComposeProgress while building and starting", () => {
       text,
     });
     const { phases } = run([
-      container("gaia-migrate", "Started"),
-      container("gaia-migrate", "Waiting"),
-      container("gaia-migrate", "Exited"),
+      container("migrate", "Started"),
+      container("migrate", "Waiting"),
+      container("migrate", "Exited"),
       container("gaia-backend", "Started"),
     ]);
 
     expect(phases.at(-1)?.label).toBe("Starting GAIA: 2 of 2 services up");
     expect(phases.at(-1)?.parts?.[0]).toEqual({
-      id: "gaia-migrate",
-      label: "data migration",
+      id: "migrate",
+      label: "data update",
       state: "done",
     });
   });

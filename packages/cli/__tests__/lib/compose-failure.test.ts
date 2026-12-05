@@ -110,10 +110,7 @@ describe("explainComposeFailure", () => {
   });
 
   // Verbatim from a real `up` (Compose v5) whose one-shot dependency exited 1.
-  it.each([
-    ["migrate", "data update"],
-    ["gaia-migrate", "data migration"],
-  ])(
+  it.each([["migrate", "data update"]])(
     "names the one-shot %s that failed, so its log tail is shown",
     (service, name) => {
       const failure = explainComposeFailure(

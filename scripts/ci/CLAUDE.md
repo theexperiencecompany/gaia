@@ -47,9 +47,8 @@ Release and deploy are two concepts, not one: `release.sh` publishes artifacts
 A backend deploy runs in this order, and each step must succeed before the next:
 `deploy.sh migrate` runs the release's data migrations (`apps/api/scripts/post_deploy.py`)
 as a one-off Swarm job of the image about to roll, with the backend's environment,
-secrets, networks and working directory copied from its live task template, then the
-conversation check (and, only when it finds work, the catch-up with the old writers
-stopped); then `deploy.sh stack` rolls the services; then convergence, `verify-commit`, the
+secrets, networks and working directory copied from its live task template; then
+`deploy.sh stack` rolls the services; then convergence, `verify-commit`, the
 `:latest` retag, and `deploy.sh smoke`, which reads prod as an anonymous visitor
 (`lib/prod_smoke.py` over `lib/prod-smoke-targets.toml`) and alerts on a failure without
 changing production: rolling back stays a person's call. No API or

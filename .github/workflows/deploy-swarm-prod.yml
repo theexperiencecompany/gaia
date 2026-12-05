@@ -157,13 +157,8 @@ jobs:
         id: before
         run: bash scripts/ci/deploy.sh served-commit
 
-      # Everything the release needs before any new API or worker serves, as
-      # one-shot jobs of the image about to roll. First the release's data
-      # migrations, with the old build still serving; a failure stops the deploy
-      # here. Then the new API refuses to boot while a conversation holds data
-      # the conversation log does not match, so a check job looks for that work;
-      # only when it finds some are the old writers stopped for the catch-up,
-      # and the rollout below starts them on the new image.
+      # The release's data migrations, as a one-shot job of the image about to
+      # roll, with the old build still serving; a failure stops the deploy here.
       - name: Migrate before the rollout
         if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: migrate
@@ -333,30 +328,14 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           STATE: deploy_failed
           SUBJECT: the release was not migrated
-          IMPACT: on the previous build; the migrate step log says whether writers it stopped came back.
-          CAUSE: the release's migrations, the conversation check or the catch-up job failed, so the new image was not rolled out
+          IMPACT: on the previous build; nothing was stopped or rolled out.
+          CAUSE: the release's migrations failed, so the new image was not rolled out
           ACTION: read the job logs in the migrate step of this run.
           CLEARS_WHEN: a deploy whose migrate step exits 0
         run: bash scripts/ci/deploy.sh notify
 
-      # After a catch-up the old writers stay at 0 until the rollout starts them,
-      # and a Swarm rollback returns them to that 0-replica spec.
-      - name: Notify — writers left stopped
-        if: failure() && steps.migrate.outputs.writers_down == 'true' && steps.converge.outcome != 'success'
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
-          STATE: deploy_failed
-          SUBJECT: the API may be down after the conversation catch-up
-          IMPACT: DOWN or partial — gaia-backend and arq_worker were stopped for the catch-up and the rollout after it failed.
-          CAUSE: the catch-up succeeded; the rollout of the new image did not converge
-          ACTION: redeploy, or run `docker service scale gaia-prod_gaia-backend=1 gaia-prod_arq_worker=1` on the VM.
-          CLEARS_WHEN: gaia-backend and arq_worker are Running again
-        run: bash scripts/ci/deploy.sh notify
-
       - name: Notify — Swarm auto-rollback
-        if: failure() && steps.converge.outputs.rolled_back == 'true' && steps.migrate.outputs.writers_down != 'true'
+        if: failure() && steps.converge.outputs.rolled_back == 'true'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
@@ -372,7 +351,7 @@ jobs:
             bash scripts/ci/deploy.sh notify
 
       - name: Notify — convergence timeout
-        if: failure() && steps.converge.outputs.timed_out == 'true' && steps.migrate.outputs.writers_down != 'true'
+        if: failure() && steps.converge.outputs.timed_out == 'true'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
@@ -386,8 +365,7 @@ jobs:
         run: bash scripts/ci/deploy.sh notify
 
       # Nothing rolls a failed smoke back: the release keeps serving and :latest
-      # names it (the retag ran before the smoke). Rolling back is a person's call,
-      # and after a conversation catch-up it is not a safe one.
+      # names it (the retag ran before the smoke). Rolling back is a person's call.
       - name: Notify — live release fails public reads
         if: failure() && steps.smoke.outputs.verdict == 'fail'
         continue-on-error: true
@@ -398,7 +376,7 @@ jobs:
           SUBJECT: deploy ${{ inputs.apps_image_tag || steps.verify.outputs.commit }} is live but fails public reads
           IMPACT: degraded for anonymous visitors and web builds; production was NOT rolled back.
           CAUSE: ${{ steps.smoke.outputs.summary }}
-          ACTION: ${{ steps.migrate.outputs.writers_down == 'true' && 'fix forward — this deploy ran the conversation catch-up, so a rollback would restore 0-replica writers on an image that may refuse the migrated conversations.' || 'roll back by hand with `gh workflow run deploy-swarm-prod.yml -f action=rollback -f rollback_mode=last`, or fix forward.' }}
+          ACTION: roll back by hand with `gh workflow run deploy-swarm-prod.yml -f action=rollback -f rollback_mode=last`, or fix forward.
           CLEARS_WHEN: a deploy whose anonymous smoke passes
         run: bash scripts/ci/deploy.sh notify
 
@@ -417,7 +395,7 @@ jobs:
         run: bash scripts/ci/deploy.sh notify
 
       - name: Notify — deploy failed
-        if: failure() && inputs.action == 'deploy' && steps.converge.outputs.rolled_back != 'true' && steps.converge.outputs.timed_out != 'true' && steps.verify.outcome != 'failure' && steps.migrate.outcome != 'failure' && steps.migrate.outputs.writers_down != 'true' && steps.smoke.outcome != 'failure'
+        if: failure() && inputs.action == 'deploy' && steps.converge.outputs.rolled_back != 'true' && steps.converge.outputs.timed_out != 'true' && steps.verify.outcome != 'failure' && steps.migrate.outcome != 'failure' && steps.smoke.outcome != 'failure'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
