@@ -6,10 +6,10 @@ description: Use when running several GAIA branches at once with worktrunk (`wt`
 # Parallel Worktrees (worktrunk + mise)
 
 Run multiple GAIA branches side by side. Each worktree gets its own copy of the
-repo, its own gitignored env files, its own dev ports, Mongo database, Redis and
+repo, its own gitignored env files, its own dev ports, Postgres database, Redis and
 RabbitMQ vhost, so `mise dev` (or `mise dev --sim`) in one worktree never collides
-with another. The shared Docker containers (Mongo, Postgres, RabbitMQ, Chroma) are
-used by all worktrees at once; Postgres and Chroma are shared, the rest is split.
+with another. The shared Docker containers (Postgres, RabbitMQ, Chroma) are used by
+all worktrees at once, each split per worktree by database, vhost or collection suffix.
 
 `wt` is pinned in `mise.toml [tools]` (`ubi:max-sixty/worktrunk`), so every clone
 has it. Run it via the mise shim (`wt ...`) or `mise exec -- wt ...`.
@@ -65,7 +65,7 @@ the same slot. A worktree keeps its slot on rerun. The offset is `slot * 10`.
 mise auto-loads the file for every task via `[env]._.file`. A linked worktree
 without it, or a process started outside mise (bare `pnpm dev`, `uv run`), refuses
 to start (`scripts/dev/require-worktree-env.sh`) instead of using 8000/3000 and
-the `GAIA` database. The main checkout keeps today's defaults.
+the shared `postgres` database. The main checkout keeps today's defaults.
 
 | Service | Var | Value | Main (offset 0) |
 |---|---|---|---|
@@ -79,7 +79,7 @@ the `GAIA` database. The main checkout keeps today's defaults.
 | ARQ worker metrics | `ARQ_METRICS_PORT` | `8005 + offset` | 9100 |
 | Discord / Slack / Telegram / WhatsApp / iMessage bot | `BOT_<NAME>_PORT` | `3001..3005 + offset` | 3200..3204 |
 | Private Redis | `WT_REDIS_PORT`, `REDIS_URL` | `6383 + offset` | shared :6379 |
-| Mongo database | `MONGO_DB_NAME` | `gaia_wt<offset>` | `GAIA` |
+| Postgres database | `POSTGRES_URL` | `…/gaia_wt<offset>` | `…/postgres` |
 | RabbitMQ vhost | `RABBITMQ_VHOST`, `RABBITMQ_URL` | `gaia_wt<offset>` | `/` |
 | Chroma collections | `GAIA_CHROMA_COLLECTION_SUFFIX` | `_wt<offset>` | none |
 
@@ -112,11 +112,10 @@ bot's `dev` target serves its health/webhook server on this worktree's
 
 ## Own database, Redis and vhost per worktree
 
-Each linked worktree writes to its own Mongo database, Redis and RabbitMQ vhost,
+Each linked worktree writes to its own Postgres database, Redis and RabbitMQ vhost,
 so two worktrees can run `mise e2e:web` or two sim stacks at once without wiping
-each other's seeded user or taking each other's ARQ jobs. Still shared: Postgres
-(LangGraph checkpoints, keyed by thread) and the Chroma server (split by
-collection suffix). Drop a worktree's database with `mise run sim:down --purge`.
+each other's seeded user or taking each other's ARQ jobs. Still shared: the Postgres
+server (one database per worktree) and the Chroma server (split by collection suffix). Drop a worktree's database with `mise run sim:down --purge`.
 
 ## Merge back
 

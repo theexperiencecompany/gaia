@@ -171,7 +171,7 @@ Quick map:
 
 ### Backend (API)
 
-**Database Setup**: The API depends on PostgreSQL, MongoDB, Redis, ChromaDB, and RabbitMQ. Use Docker Compose for local development.
+**Database Setup**: The API depends on PostgreSQL, Redis, ChromaDB, and RabbitMQ. Use Docker Compose for local development.
 
 **Background Tasks**: Uses ARQ (Redis-based task queue) for async job processing. Run with `nx worker api`.
 
@@ -204,9 +204,9 @@ Similar structure to web app with React Native components. Uses React Navigation
 
 ### Identity — one person, one profile
 
-`distinct_id` is **always GAIA's stable user id** (the Mongo user id). Never an email, never a platform handle, never a WorkOS id. Any other key creates a second profile for the same human, and cross-surface funnels silently stop joining — the failure is invisible in code review and only shows up as wrong numbers.
+`distinct_id` is **always GAIA's stable user id** (the `users` row id, 24-hex ObjectId format). Never an email, never a platform handle, never a WorkOS id. Any other key creates a second profile for the same human, and cross-surface funnels silently stop joining — the failure is invisible in code review and only shows up as wrong numbers.
 
-- Every capture takes an `AnalyticsId`: a `UserId` (constructible only from a valid Mongo ObjectId) or a `PlatformIdentity` (`<platform>:<id>`, unlinked bot users only). A raw string, an email or `"system"` fails at type-check and at runtime. There is no context-inherited capture: OAuth callbacks, bot routes, webhooks and ARQ jobs once landed on anonymous profiles that way.
+- Every capture takes an `AnalyticsId`: a `UserId` (constructible only from a valid 24-hex ObjectId-format id) or a `PlatformIdentity` (`<platform>:<id>`, unlinked bot users only). A raw string, an email or `"system"` fails at type-check and at runtime. There is no context-inherited capture: OAuth callbacks, bot routes, webhooks and ARQ jobs once landed on anonymous profiles that way.
 - Bots resolve the linked GAIA id via `BaseBotAdapter.resolveDistinctId` and fall back to `"<platform>:<platformUserId>"` only while the account is unlinked; linking emits an `alias` so the pre-link history merges rather than stranding a ghost profile.
 
 ### Attribution, dedupe and active users
@@ -234,8 +234,8 @@ The client only emits what the server genuinely cannot see: UI interactions that
 | Command | Answers | Needs |
 |---|---|---|
 | `mise analytics:check` | Do the live dashboards, project filters and actions still match the catalog and `config/posthog/`? (CI lane) | `POSTHOG_PERSONAL_API_KEY` |
-| `mise analytics:e2e` | Does each journey (onboarding, paywall, signed Dodo webhook, web chat, workflow, briefing schedule, artifact, link share, gaia-sim bot message) emit exactly its events, once, on the Mongo id, with valid properties, attribution and `$session_id`? Boots a sim stack against the **gaia-test** project (`config/posthog/e2e.json`), never prod. Every journey runs on the scripted `tools/llm-stub`, `create_artifact`'s Responses API call included, so none needs a real model | `POSTHOG_E2E_PROJECT_TOKEN`, `POSTHOG_E2E_PERSONAL_API_KEY` |
-| `mise analytics:reconcile` | Do prod numbers match Mongo (signups, messages per source, billing transitions, support requests, LLM cost, active subscribers)? | `POSTHOG_PERSONAL_API_KEY`, read-only `ANALYTICS_MONGO_URI` |
+| `mise analytics:e2e` | Does each journey (onboarding, paywall, signed Dodo webhook, web chat, workflow, briefing schedule, artifact, link share, gaia-sim bot message) emit exactly its events, once, on the GAIA user id, with valid properties, attribution and `$session_id`? Boots a sim stack against the **gaia-test** project (`config/posthog/e2e.json`), never prod. Every journey runs on the scripted `tools/llm-stub`, `create_artifact`'s Responses API call included, so none needs a real model | `POSTHOG_E2E_PROJECT_TOKEN`, `POSTHOG_E2E_PERSONAL_API_KEY` |
+| `mise analytics:reconcile` | Do prod numbers match Postgres (signups, messages per source, billing transitions, support requests, LLM cost, active subscribers)? | `POSTHOG_PERSONAL_API_KEY`, read-only `ANALYTICS_POSTGRES_URL` |
 
 A new user-facing event gets an `Expect` in its journey in `apps/api/scripts/analytics_ops/e2e.py`. Backfills (`mise analytics:backfill <command>`) are dry runs unless `--apply`; `merge-email-persons` is irreversible, so it runs `--pilot 5` before `--apply`.
 
@@ -450,7 +450,7 @@ Refer to `.env.example` files in each directory for required variables.
 
 ## Agent-Driven E2E Testing
 
-To verify a change in the real running app (not just lint/type-check), operate the live stack instead of trusting stdout — use the `driving-gaia` skill (boot the stack, dev-bypass auth, drive API/browser/bots, verify in Mongo), `reading-gaia-logs` to debug a failing run, and `parallel-worktrees` to run branches in parallel.
+To verify a change in the real running app (not just lint/type-check), operate the live stack instead of trusting stdout — use the `driving-gaia` skill (boot the stack, dev-bypass auth, drive API/browser/bots, verify in Postgres), `reading-gaia-logs` to debug a failing run, and `parallel-worktrees` to run branches in parallel.
 
 **On a machine with no Docker daemon** (cloud sandbox, CI runner, dev container), `mise dev` cannot start infra. Use `scripts/dev/sandbox-services.sh` + `scripts/dev/sandbox-env.sh` to run the same backing services natively — see the "No Docker daemon?" section of `driving-gaia`. Never conclude a change works because the test suite passed; boot it and drive it.
 
