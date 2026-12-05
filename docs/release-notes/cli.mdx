@@ -16,7 +16,7 @@ icon: "terminal"
 
 ### Upgrading a self-hosted GAIA
 
-Run `gaia update`. This release moves your memory vectors from ChromaDB to Postgres automatically while it updates, and GAIA's API now runs its background jobs itself, so the separate worker and the embedding service are gone. Your data stays in place, and you don't need to do anything else.
+Run `gaia update`. Its data-migration step copies your memory vectors from ChromaDB into Postgres, and embeds anything missing, before the new API starts. Also, GAIA's API now runs its background jobs itself, so the separate worker and the embedding service are gone. Your data stays in place, and you don't need to do anything else.
 
 <Warning>
 The next release removes ChromaDB. Install this release first so your memory is migrated before ChromaDB goes away.

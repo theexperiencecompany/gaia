@@ -39,7 +39,7 @@ GAIA now writes you a daily and weekly brief, holds back anything that can wait 
 - **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not at the default of ten.
 - **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed.
 - **Rate Limiting**: Requests keep being rate limited during a Redis outage instead of every request failing.
-- **Stalled Replies**: A model that stops streaming is replaced after 45 seconds instead of hanging.
+- **Stalled Replies**: A model that stalls mid-reply is replaced by another instead of hanging the chat.
 - **Payments**: Dodo checkout stays inside the app, and a payer can no longer end up stranded after paying.
 - **Calendar and Notion**: A deleted event reads as not found, the primary calendar is read correctly, and Notion databases and meeting notes load.
 
@@ -93,7 +93,7 @@ GAIA now writes you a daily and weekly brief, holds back anything that can wait 
 
 ### Upgrading a self-hosted GAIA
 
-Run `gaia update`. This release moves your memory vectors from ChromaDB to Postgres automatically while it updates, and GAIA's API now runs its background jobs itself, so the separate worker and the embedding service are gone. Your data stays in place, and you don't need to do anything else.
+Run `gaia update`. Its data-migration step copies your memory vectors from ChromaDB into Postgres, and embeds anything missing, before the new API starts. Also, GAIA's API now runs its background jobs itself, so the separate worker and the embedding service are gone. Your data stays in place, and you don't need to do anything else.
 
 <Warning>
 The next release removes ChromaDB. Install this release first so your memory is migrated before ChromaDB goes away.

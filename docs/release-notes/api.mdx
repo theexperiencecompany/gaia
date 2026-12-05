@@ -31,7 +31,7 @@ icon: "server"
 - **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not at the default of ten.
 - **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed.
 - **Rate Limiting**: Requests keep being rate limited during a Redis outage instead of every request failing.
-- **Stalled Replies**: A model that stops streaming is replaced after 45 seconds instead of hanging.
+- **Stalled Replies**: A model that stalls mid-reply is replaced by another instead of hanging the chat.
 - **Payments**: Dodo checkout stays inside the app, and a payer can no longer end up stranded after paying.
 - **Calendar and Notion**: A deleted event reads as not found, the primary calendar is read correctly, and Notion databases and meeting notes load.
 
