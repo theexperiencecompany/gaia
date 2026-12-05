@@ -23,7 +23,7 @@ DOCKER_STUB = """\
 case "$*" in
   *"stack config"*) cat "$STATE/rendered.yml" ;;
   "manifest inspect "*) grep -qxF "$3" "$STATE/registry" ;;
-  *"stack deploy"*) echo deployed >> "$STATE/deploys" ;;
+  *"stack deploy"*) echo "$*" >> "$STATE/deploys" ;;
   *) echo "unexpected docker call: $*" >&2; exit 1 ;;
 esac
 """
@@ -114,4 +114,14 @@ def test_a_stack_whose_images_all_exist_is_deployed(tmp_path: Path) -> None:
         tmp_path, [f"{NS}/gaia:2612.02.abc", f"{NS}/gaia-fortress:2612.02.abc"]
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert deploys.read_text() == "deployed\n"
+    assert len(deploys.read_text().splitlines()) == 1
+
+
+@pytest.mark.regression
+def test_a_service_dropped_from_the_stack_file_is_pruned(tmp_path: Path) -> None:
+    """Regression: arq_worker and embedding-sidecar kept running after the stack file dropped them."""
+    result, deploys = _deploy(
+        tmp_path, [f"{NS}/gaia:2612.02.abc", f"{NS}/gaia-fortress:2612.02.abc"]
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--prune" in deploys.read_text().split()
