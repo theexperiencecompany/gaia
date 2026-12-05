@@ -101,7 +101,8 @@ def canonical(value: object) -> object:
         return str(value)
     if isinstance(value, datetime):
         aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-        return aware.astimezone(UTC)
+        # Mongo keeps milliseconds: a Postgres instant written back to it loses the rest.
+        return aware.astimezone(UTC).replace(microsecond=value.microsecond // 1000 * 1000)
     if isinstance(value, int | float) and not isinstance(value, bool):
         return float(value)
     if isinstance(value, Mapping):

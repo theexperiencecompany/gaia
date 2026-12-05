@@ -1,7 +1,9 @@
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
-from gaia_db_migration.load import records, row_problems
+from gaia_db_migration.export_back import _child_link
+from gaia_db_migration.fidelity import canonical
+from gaia_db_migration.load import records, row_problems, table
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.plan import check_decided, decisions, load_order
 from gaia_db_migration.spec import CollectionSpec, KeySet, Moved, OnMissing, Reference
@@ -111,3 +113,21 @@ def test_records_refuse_a_defaulted_column_only_some_rows_set() -> None:
                 {"id": "b" * 24, "user_id": "u"},
             ],
         )
+
+
+def test_a_child_names_its_parent_document_directly_through_another_child_or_by_name() -> None:
+    assert _child_link(table("notification_channels"), table("notifications")) == (
+        "notification_id",
+        "notification_id",
+    )
+    assert _child_link(table("user_onboarding_steps"), table("users")) == ("user_id", "id")
+    assert _child_link(table("integration_tools"), table("integrations")) == (
+        "integration_id",
+        "integration_id",
+    )
+
+
+def test_instants_compare_at_the_millisecond_mongo_keeps() -> None:
+    precise = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=UTC)
+    assert canonical(precise) == canonical(precise.replace(microsecond=123000))
+    assert canonical(precise) != canonical(precise.replace(microsecond=124000))

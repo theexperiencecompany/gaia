@@ -19,6 +19,10 @@ gaia = { workspace = true }
 db-inventory = "gaia_db_migration.inventory:main"
 db-snapshot = "gaia_db_migration.snapshot:main"
 db-shape = "gaia_db_migration.shape:main"
+db-transfer = "gaia_db_migration.transfer:main"
+db-verify = "gaia_db_migration.verify:main"
+db-export-back = "gaia_db_migration.export_back:main"
+db-archive = "gaia_db_migration.archive:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
