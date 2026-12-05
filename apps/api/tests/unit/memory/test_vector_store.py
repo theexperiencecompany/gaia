@@ -88,13 +88,25 @@ class TestUpsertMemories:
 
 class TestNearestMemories:
     async def test_the_scan_is_tuned_then_scoped_to_the_users_live_memories(self) -> None:
-        session = new_session(MagicMock(), MagicMock(), rows())
+        session = new_session(MagicMock(), rows())
         with patched_session(_SESSION, session):
             await vector_store.nearest_memories(USER, MODEL, QUERY, 3)
 
-        tune_ef, tune_scan, search = executed(session)
-        assert str(tune_ef) == "SET LOCAL hnsw.ef_search = " + str(HNSW_EF_SEARCH)
-        assert str(tune_scan) == "SET LOCAL hnsw.iterative_scan = " + str(HNSW_ITERATIVE_SCAN)
+        tune, search = executed(session)
+        tune_sql, tune_params = _sql(tune)
+        assert tune_sql == (
+            "SELECT set_config(%(set_config_2)s, %(set_config_3)s, %(set_config_4)s) "
+            "AS set_config_1, set_config(%(set_config_6)s, %(set_config_7)s, %(set_config_8)s) "
+            "AS set_config_5"
+        )
+        assert tune_params == {
+            "set_config_2": "hnsw.ef_search",
+            "set_config_3": str(HNSW_EF_SEARCH),
+            "set_config_4": True,
+            "set_config_6": "hnsw.iterative_scan",
+            "set_config_7": HNSW_ITERATIVE_SCAN,
+            "set_config_8": True,
+        }
         sql, params = _sql(search)
         assert sql == _expanded(
             "SELECT memory_embeddings.memory_id, %(param_1)s - (<vec> <=> %(param_2)s) "
@@ -114,11 +126,11 @@ class TestNearestMemories:
         }
 
     async def test_a_similarity_floor_becomes_a_distance_ceiling(self) -> None:
-        session = new_session(MagicMock(), MagicMock(), rows())
+        session = new_session(MagicMock(), rows())
         with patched_session(_SESSION, session):
             await vector_store.nearest_memories(USER, MODEL, QUERY, 3, min_similarity=0.75)
 
-        sql, params = _sql(executed(session)[2])
+        sql, params = _sql(executed(session)[1])
         assert sql.endswith(
             _expanded(
                 "AND (<vec> <=> %(param_2)s) <= %(param_3)s "
@@ -130,7 +142,7 @@ class TestNearestMemories:
 
     async def test_hits_come_back_as_string_ids_best_first(self) -> None:
         low, high = uuid.UUID(int=2), uuid.UUID(int=1)
-        session = new_session(MagicMock(), MagicMock(), rows((low, 0.4), (high, 0.9)))
+        session = new_session(MagicMock(), rows((low, 0.4), (high, 0.9)))
         with patched_session(_SESSION, session):
             hits = await vector_store.nearest_memories(USER, MODEL, QUERY, 2)
 
