@@ -29,7 +29,7 @@ Most style is enforced by tools, so you rarely need to remember it: the commit h
 - Every function has full type annotations. Don't add `Any` or bare `dict`/`list` to a file that has none.
 - Imports go at the top of the file, never inside a function.
 - A docstring is one imperative summary line, plus only what the signature doesn't already say. No `Args:` entry that repeats a parameter's name or type.
-- **Routes are thin**: record what the request is about with `log.set(...)`, call a service, return a Pydantic model. **Services** are plain async functions, not classes, and reach MongoDB only through a repository in `app/db/repositories/`.
+- **Routes are thin**: record what the request is about with `log.set(...)`, call a service, return a Pydantic model. **Services** are plain async functions, not classes, and reach the database only through a repository in `app/db/repositories/`.
 
 ```python
 async def get_todo(todo_id: str, user_id: str) -> TodoDocument | None:
