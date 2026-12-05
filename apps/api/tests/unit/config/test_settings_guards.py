@@ -6,9 +6,11 @@ URL flows through the resolved provider config into init_openrouter_llm;
 production is protected by the boot guard, not by a silent client-side drop.
 """
 
+from pathlib import Path
 import re
 from types import SimpleNamespace
 
+from dotenv import dotenv_values
 from pydantic import SecretStr, ValidationError
 import pytest
 
@@ -403,6 +405,13 @@ def test_unset_sandbox_execute_secret_stays_valid():
 def test_a_blank_sandbox_execute_secret_reads_as_unset():
     """KEY= with nothing after it is how a templated compose/Infisical/k8s env renders an unfilled optional secret — the same shape .env.example uses for every other one."""
     assert _prod_settings(SANDBOX_EXECUTE_TOKEN_SECRET="").SANDBOX_EXECUTE_TOKEN_SECRET is None
+
+
+def test_copying_the_env_example_sets_no_comment_as_a_value():
+    """Dotenv reads KEY=  # note as the value "# note": a copied template once set a public takeover secret."""
+    example = dotenv_values(Path(__file__).parents[3] / ".env.example")
+
+    assert {key: value for key, value in example.items() if (value or "").startswith("#")} == {}
 
 
 @pytest.mark.regression
