@@ -55,6 +55,7 @@
     "@heroui/styles": "3.2.7",
     "@hookform/resolvers": "^5.4.0",
     "@livekit/components-react": "^2.9.23",
+    "@magicx-eng/ai-autocomplete-react": "^0.66.2",
     "@marsidev/react-turnstile": "^1.6.3",
     "@mcp-ui/client": "^7.1.1",
     "@mdx-js/loader": "^3.1.1",
