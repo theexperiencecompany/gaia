@@ -21,6 +21,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
+from arq.connections import ArqRedis
 from bson import ObjectId
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -51,6 +52,7 @@ from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from app.utils.redis_utils import RedisPoolManager
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -62,7 +64,7 @@ from tests.e2e._harness.step_stack import (
     OpenStack,
     Stack,
 )
-from tests.helpers import BindableToolsFakeModel, pg_advisory_lock
+from tests.helpers import BindableToolsFakeModel, pg_advisory_lock, worker_redis_url
 from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
     mongo_db,
@@ -306,11 +308,10 @@ def offline_todo_seams() -> Iterator[None]:
     """Double the todo's ChromaDB embeddings and VFS projection: off this path, never asserted on."""
     with (
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
+        patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
     ):
         yield
@@ -358,7 +359,7 @@ def open_stack(
         async with AsyncExitStack() as stack:
             for patcher in (
                 patch.object(
-                    build_graph_module, "get_tools_store", AsyncMock(return_value=InMemoryStore())
+                    build_graph_module, "get_catalog_store", AsyncMock(return_value=InMemoryStore())
                 ),
                 patch.object(build_graph_module, "get_checkpointer_manager", the_checkpointer),
                 patch(f"{RESET_MODULE}.get_checkpointer_manager", the_checkpointer),
@@ -406,3 +407,12 @@ def open_stack(
                 await drain_background_runs()
 
     return opened
+
+
+@pytest.fixture
+async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
+    """Install a real ArqRedis on the test's Redis as the worker pool, as enqueue and the run lock reach it."""
+    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
+        yield pool
+    await pool.aclose()

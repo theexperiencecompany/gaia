@@ -68,6 +68,7 @@ from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
     mongo_db,
     mongodb_url,
+    pg_engine,
     postgres_url,
     real_redis,
     redis_url,
@@ -80,6 +81,7 @@ __all__ = [
     "hil_approvals_collection",
     "mongo_db",
     "mongodb_url",
+    "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
@@ -143,7 +145,7 @@ async def _device_bridge_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.services.device.revoke_listener import start_revoke_listener, stop_revoke_listener
     from app.services.device.up_listener import start_up_listener, stop_up_listener
 
-    register_lazy_providers("main_app")
+    register_lazy_providers()
     start_revoke_listener()
     start_up_listener()
     try:

@@ -35,7 +35,6 @@ from app.agents.core.background import (
     executor_runner as er,
     running_registry,
 )
-from app.agents.core.background.confirmation_gate import spend_confirmation
 from app.agents.core.background.executor_channel import as_interjection
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
@@ -64,7 +63,7 @@ from app.constants.executor import (
     INBOX_ENTRY_ID,
     INTERRUPTION_NOTICE,
 )
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
 from app.models.chat_models import SourceCategory
@@ -188,14 +187,18 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 event = dict(log.get())
         return boundaries.logged.await_args.args[1].review, event
 
-    async def test_a_verified_ask_is_voiced_as_an_ask_and_awaits_the_users_answer(
+    async def test_a_run_that_asked_declares_nothing_and_waits_on_its_question(
         self, boundaries: _Boundaries
     ) -> None:
-        review, event = await self._finalize(boundaries, _delegation(outcome="ask"))
+        asked = _tool_turn(ASK_USER_TOOL_NAME, {"question": "Which database?"}, "ask")
+        asked[-1] = ToolMessage(
+            content="Which database?", tool_call_id="ask", name=ASK_USER_TOOL_NAME
+        )
 
-        assert review == OutcomeReview(OutcomeState.ASK, None)
-        assert event["executor"] == {"outcome": "ask", "outcome_verified": True}
-        assert await spend_confirmation("conv-1") is True
+        review, event = await self._finalize(boundaries, [HumanMessage(content=TASK), *asked])
+
+        assert review == OutcomeReview(None, None, asked="Which database?")
+        assert event["executor"] == {"outcome": None, "outcome_verified": False, "asked": True}
 
     async def test_an_unbacked_done_is_voiced_as_not_verified_and_named_in_the_wide_event(
         self, boundaries: _Boundaries
@@ -205,11 +208,10 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         review, event = await self._finalize(boundaries, _delegation(outcome="done"))
 
         assert review == OutcomeReview(OutcomeState.DONE, problem)
-        assert event["executor"] == {"outcome": "done", "outcome_verified": False}
+        assert event["executor"] == {"outcome": "done", "outcome_verified": False, "asked": False}
         assert [(w["msg"], w["problem"]) for w in event["warnings"]] == [
             (f"{LogTag.AGENT} Executor outcome not verified", problem)
         ]
-        assert await spend_confirmation("conv-1") is False
 
     async def test_a_verified_done_is_not_taken_for_a_question_to_the_user(
         self, boundaries: _Boundaries
@@ -219,8 +221,8 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         review, event = await self._finalize(boundaries, thread)
 
         assert review == OutcomeReview(OutcomeState.DONE, None)
+        assert review.asked is None
         assert "warnings" not in event
-        assert await spend_confirmation("conv-1") is False
 
     async def test_a_decision_waiting_unread_starts_its_carry_run_before_the_finish_is_logged(
         self, boundaries: _Boundaries
@@ -333,12 +335,17 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     async def test_a_run_that_says_it_found_nothing_for_the_user_is_delivered_as_such(
         self, boundaries: _Boundaries
     ) -> None:
-        finish = {"result": "report", "outcome": "ask", "nothing_for_user": True}
-        thread = [HumanMessage(content=TASK), *_tool_turn(FINISH_TASK_NAME, finish, "finish")]
+        finish = {"result": "report", "outcome": "done", "nothing_for_user": True}
+        work = _tool_turn("create_todo", {"title": "visa"}, "c1")
+        thread = [
+            HumanMessage(content=TASK),
+            *work,
+            *_tool_turn(FINISH_TASK_NAME, finish, "finish"),
+        ]
 
         review, _ = await self._finalize(boundaries, thread)
 
-        assert review == OutcomeReview(OutcomeState.ASK, None, nothing_for_user=True)
+        assert review == OutcomeReview(OutcomeState.DONE, None, nothing_for_user=True)
 
     async def test_a_run_with_no_thread_to_read_is_delivered_unreviewed(
         self, boundaries: _Boundaries
@@ -1090,17 +1097,21 @@ async def test_a_stopped_run_reports_who_stopped_it(
 
 
 @pytest.mark.parametrize(
-    ("declared", "awaits"),
-    [(OutcomeState.ASK, True), (OutcomeState.DONE, False), (OutcomeState.BLOCKED, False)],
+    ("review", "awaits"),
+    [
+        (OutcomeReview(None, None, asked="Which database?"), True),
+        (OutcomeReview(OutcomeState.DONE, None), False),
+        (OutcomeReview(OutcomeState.SCHEDULE, None), False),
+    ],
 )
-async def test_only_a_run_that_ended_asking_leaves_its_work_awaiting_the_users_decision(
-    declared: OutcomeState, awaits: bool
+async def test_only_a_run_that_ended_asking_leaves_its_work_awaiting_the_users_answer(
+    review: OutcomeReview, awaits: bool
 ) -> None:
     finished = er.TerminalOutcome(
         result_text="report",
         result_type="final",
         was_cancelled=False,
-        review=OutcomeReview(declared, None),
+        review=review,
     )
     with (
         patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
@@ -1208,14 +1219,29 @@ class TestARunsEndIsLoggedAsItEnded:
             result_text="r",
             result_type="final",
             was_cancelled=False,
-            review=OutcomeReview(OutcomeState.ASK, None),
+            review=OutcomeReview(OutcomeState.SCHEDULE, None),
         )
 
         logged = await self._log(_run(RunKind.LIVE), outcome)
 
         note = logged.record.await_args.args[4].note
-        assert note == outcome_delivery_note(OutcomeState.ASK, None)
+        assert note == outcome_delivery_note(OutcomeState.SCHEDULE, None)
         assert note != outcome_delivery_note(None, None)
+
+    async def test_a_run_that_asked_is_narrated_as_its_question(self) -> None:
+        outcome = er.TerminalOutcome(
+            result_text="Which database?",
+            result_type="final",
+            was_cancelled=False,
+            review=OutcomeReview(None, None, asked="Which database?"),
+        )
+
+        logged = await self._log(_run(RunKind.LIVE), outcome)
+
+        report = logged.record.await_args.args[4]
+        assert report.note == outcome_delivery_note(None, None, asked=True)
+        assert "waits on their answer" in report.note
+        assert report.awaits_decision is True
 
     @pytest.mark.parametrize(
         ("todo", "execution"), [("todo-1", None), (None, "ex-1"), ("todo-1", "ex-1")]
@@ -1350,28 +1376,6 @@ class TestStartingACarryRun:
         task_id = prepare.await_args.args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, Continuing("t-asked"))
         spawn.assert_called_once_with(prepared, "conv-1")
-
-
-@pytest.mark.parametrize(
-    ("declared", "blocked"),
-    [(OutcomeState.BLOCKED, True), (OutcomeState.ASK, False), (OutcomeState.SCHEDULE, False)],
-)
-async def test_only_a_run_that_declared_itself_blocked_is_logged_blocked(
-    declared: OutcomeState, blocked: bool
-) -> None:
-    """A recurring todo stops repeating on this word, so no other outcome may carry it."""
-    finished = er.TerminalOutcome(
-        result_text="report",
-        result_type="final",
-        was_cancelled=False,
-        review=OutcomeReview(declared, None),
-    )
-    with (
-        patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
-        patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
-    ):
-        await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
-    assert record.await_args.args[4].blocked is blocked
 
 
 class TestARunPausedAtItsTimeSlot:

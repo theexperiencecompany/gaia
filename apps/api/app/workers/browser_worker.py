@@ -1,9 +1,9 @@
-"""The ARQ worker that runs browser jobs, on their own queue, inside the worker process.
+"""The ARQ worker that runs browser jobs, on their own queue, inside the API process.
 
 ARQ gives every job a worker starts an in-progress key that lives for the longest
 function timeout on that worker, and a job whose worker died is not picked up
 again until the key expires. A browser job's deadline is hours, so registered on
-the main worker it would hold every crashed 30-minute job for hours. This second
+the shared queue it would hold every crashed 30-minute job for hours. This second
 arq Worker keeps that TTL to browser jobs, which cannot resume after a crash
 anyway: their browser session died with the process.
 """
@@ -28,7 +28,7 @@ from app.workers.tasks.browser_tasks import reap_browser_jobs, run_browser_job
 
 
 def browser_reaper_cron() -> CronJob:
-    """Return the sweep that makes good a browser worker that died, for the main worker to run.
+    """Return the sweep that makes good a browser worker that died, for the shared queue to run.
 
     Not on the browser queue: a job slot there is held for hours by a run, so
     a reaper queued behind them would wait out the very runs it watches.
@@ -40,7 +40,7 @@ def browser_reaper_cron() -> CronJob:
 
 
 def build_browser_worker() -> Worker:
-    """Build the arq Worker for the browser queue; signals stay with the main worker."""
+    """Build the arq Worker for the browser queue; signals stay with uvicorn."""
     # One run per conversation is enforced by the browser slot lease, not by ARQ,
     # and a run is not idempotent (it may already have submitted a form): no retries.
     browser_job = arq_function(

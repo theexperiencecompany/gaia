@@ -11,7 +11,7 @@ Assertions go through :class:GraphRun, never through raw event tuples.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, TypedDict
@@ -29,10 +29,13 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.tools import BaseTool
+from langgraph.store.base import Op, Result, SearchOp
 from langgraph.store.memory import InMemoryStore
 from pydantic import PrivateAttr
 
 from app.agents.core.graph_builder import build_graph as _build_graph
+from app.agents.tools import ask_user_tool as _ask_user_tool
+from app.constants.general import ASK_USER_TOOL_NAME
 from app.models import integration_models
 from tests.helpers import BindableToolsFakeModel
 
@@ -75,9 +78,14 @@ class RecordingStore(InMemoryStore):
         super().__init__()
         self.searches: list[tuple[Any, dict[str, Any]]] = []
 
-    async def asearch(self, namespace_prefix: Any, **kwargs: Any) -> Any:
-        self.searches.append((namespace_prefix, kwargs))
-        return await super().asearch(namespace_prefix, **kwargs)
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]:
+        ops = list(ops)
+        self.searches.extend(
+            (op.namespace_prefix, {"query": op.query, "limit": op.limit})
+            for op in ops
+            if isinstance(op, SearchOp)
+        )
+        return await super().abatch(ops)
 
 
 @dataclass(frozen=True)
@@ -278,10 +286,17 @@ def call(name: str, args: dict[str, Any] | None = None, call_id: str = "c1") -> 
     return {"name": name, "args": call_args, "id": call_id}
 
 
-def finished(result: str = "done") -> ToolCall:
-    """Return a finish_task ending the run blocked, which the finish gate passes with no work done."""
+def asked(question: str = "Anything else?", call_id: str | None = None) -> ToolCall:
+    """Return an ask_user call: the ending that needs no work, as the run waits on the user."""
     return call(
-        FINISH_NODE, {"result": result, "outcome": "blocked"}, call_id=f"finish-{uuid4().hex[:8]}"
+        ASK_USER_TOOL_NAME, {"question": question}, call_id=call_id or f"ask-{uuid4().hex[:8]}"
+    )
+
+
+def finished(result: str = "done") -> ToolCall:
+    """Return a finish_task ending the run done, which the finish gate passes once a work call succeeded."""
+    return call(
+        FINISH_NODE, {"result": result, "outcome": "done"}, call_id=f"finish-{uuid4().hex[:8]}"
     )
 
 
@@ -353,12 +368,12 @@ async def executor_graph(
     store: InMemoryStore | None = None,
     model: RecordingFakeModel | None = None,
 ) -> AsyncIterator[Any]:
-    """Build the REAL executor graph, with only the model and two I/O seams replaced.
+    """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
-    Patches only get_tools_store (retrieve_tools declares it InjectedStore, so pydantic
-    rejects a MagicMock; exact_tool_names never searches it) and get_checkpointer_manager.
-    Deliberately NOT patched: get_tool_registry, and create_executor_middleware, whose stub
-    would silently drop spawn_subagent. model overrides script when given.
+    Patched: get_catalog_store (InjectedStore rejects a MagicMock; exact_tool_names never
+    searches it), get_checkpointer_manager, and ask_user's Mongo and notification writes.
+    Not patched: get_tool_registry and create_executor_middleware, whose stub would drop
+    spawn_subagent. model overrides script when given.
     """
     # Registered rather than mocked: format_tool_call_entry and the retrieval
     # validator both resolve real categories through this provider singleton.
@@ -371,9 +386,11 @@ async def executor_graph(
     llm = model if model is not None else scripted_model(script)
     with (
         patch.object(
-            _build_graph, "get_tools_store", AsyncMock(return_value=store or InMemoryStore())
+            _build_graph, "get_catalog_store", AsyncMock(return_value=store or InMemoryStore())
         ),
         patch.object(_build_graph, "get_checkpointer_manager", AsyncMock(return_value=None)),
+        patch.object(_ask_user_tool, "ask_question", AsyncMock(return_value="t-1")),
+        patch.object(_ask_user_tool, "notify_question_pending", AsyncMock()),
     ):
         async with _build_graph.build_executor_graph(
             chat_llm=llm, in_memory_checkpointer=True
@@ -433,7 +450,7 @@ async def comms_graph(
     with (
         patch.object(redis_cache, "redis", redis_client),
         patch.object(
-            _build_graph, "get_tools_store", AsyncMock(return_value=store or InMemoryStore())
+            _build_graph, "get_catalog_store", AsyncMock(return_value=store or InMemoryStore())
         ),
         patch.object(
             _build_graph,

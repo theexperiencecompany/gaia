@@ -1,6 +1,6 @@
 [project]
 name = "gaia"
-version = "0.25.0"
+version = "0.26.0"
 description = "Backend of GAIA - The personal AI assistant"
 readme = "../README.md"
 requires-python = ">=3.12"
@@ -40,13 +40,12 @@ dependencies = [
   "langchain-text-splitters>=1.1.2",
   "genson>=1.4.0",
   "filetype>=1.2.0",
+  "pgvector>=0.5.1",
 ]
 
 [tool.taskipy.tasks]
 dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --log-level warning"
 start = "uv run --group backend --group voice_agent fastapi run"
-arq = "uv run --group backend --group voice_agent arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG"
-worker = "task arq"
 lint = "uv run --group dev ruff check ."
 "lint.fix" = "uv run --group dev ruff check . --fix"
 format = "uv run --group dev ruff format ."
@@ -160,6 +159,7 @@ backend = [
   "langchain-google-genai>=2.1.2",
   "langchain-cerebras>=0.5.0",
   "openai>=1.69.0",
+  "tiktoken>=0.12.0",
   "llama-cloud-services>=0.6.15",
   "pymupdf>=1.25.5",
   "markdown2>=2.5.3",
@@ -341,14 +341,11 @@ ignore_imports = [
   "app.utils.file_utils -> langchain_core",
   "app.utils.mcp_utils -> langchain_core",
   "app.utils.multimodal -> langchain_core",
-  "app.utils.notes_utils -> langchain_core",
   "app.utils.research_utils -> langchain_core",
   "app.utils.workflow_utils -> langchain_core",
-  # Their whole job is a langchain value: stream_utils reshapes AIMessage,
-  # todo_vector_utils builds Document. The type IS the input, so there is no
-  # shared piece to move down into a leaf.
+  # Its whole job is a langchain value: stream_utils reshapes AIMessage. The
+  # type IS the input, so there is no shared piece to move down into a leaf.
   "app.utils.stream_utils -> langchain_core",
-  "app.utils.todo_vector_utils -> langchain_core",
   "app.utils.workflow_utils -> langgraph",
   # The chat-platform notification adapter posts into the user's DM conversation
   # and records the message in that conversation's LangGraph thread, so the
@@ -373,8 +370,5 @@ ignore_imports = [
   "app.utils.image_utils -> app.agents.llm.vision",
   "app.utils.profile_card -> app.agents.llm.client",
   "app.utils.research_utils -> app.agents.llm.client",
-  "app.utils.notes_utils -> app.db.chroma.chromadb",
-  "app.utils.todo_vector_utils -> app.db.chroma.chromadb",
   "app.utils.agent_utils -> app.models.stream_events",
-  "app.utils.canvas_vector_utils -> app.db.chroma.chromadb",
 ]

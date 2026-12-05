@@ -165,7 +165,7 @@ async def test_apply_moves_each_trigger_onto_its_stored_lead_and_releases_the_ol
 
     assert await _run(apply=True) == 0
 
-    boot.assert_called_once_with("main_app")
+    boot.assert_called_once_with()
     assert sorted(_fire_threshold(c) for c in composio.created) == [15, 30, 60]
     assert {frozenset(c) for c in composio.created} == {
         frozenset(

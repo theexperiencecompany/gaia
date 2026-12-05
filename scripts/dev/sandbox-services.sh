@@ -22,6 +22,8 @@ MONGO_DATA="${MONGO_DATA:-/var/lib/gaia-mongo}"
 CHROMA_DATA="${CHROMA_DATA:-/var/lib/gaia-chroma}"
 REDIS_DATA="${REDIS_DATA:-/var/lib/gaia-redis}"
 RUN_DIR="${RUN_DIR:-/var/log/gaia-sandbox}"
+PG_CONF_ROOT="${PG_CONF_ROOT:-/etc/postgresql}"
+PG_SHARE_ROOT="${PG_SHARE_ROOT:-/usr/share/postgresql}"
 API_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../apps/api" && pwd)"
 
 log() { printf '\033[36m[sandbox]\033[0m %s\n' "$*"; }
@@ -58,11 +60,24 @@ install_apt_services() {
   local missing=()
   command -v redis-server   >/dev/null || missing+=(redis-server)
   command -v rabbitmq-server >/dev/null || missing+=(rabbitmq-server)
-  command -v psql           >/dev/null || missing+=(postgresql)
-  [ ${#missing[@]} -eq 0 ] && return 0
-  log "apt-get install: ${missing[*]}"
+  compgen -G "$PG_CONF_ROOT/*/main" >/dev/null || missing+=(postgresql)
+  if [ ${#missing[@]} -gt 0 ]; then
+    log "apt-get install: ${missing[*]}"
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}"
+  fi
+  install_pgvector
+}
+
+# GAIA's Postgres image ships pgvector; the distro cluster needs the package that
+# matches its major version.
+install_pgvector() {
+  compgen -G "$PG_SHARE_ROOT/*/extension/vector.control" >/dev/null && return 0
+  local pg_major
+  pg_major="$(ls "$PG_CONF_ROOT" | head -1)"
+  log "apt-get install: postgresql-${pg_major}-pgvector"
   apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "postgresql-${pg_major}-pgvector"
 }
 
 start_all() {
@@ -98,7 +113,7 @@ start_all() {
 
   port_open 5432 || {
     log "starting postgres"
-    pg_ctlcluster "$(ls /etc/postgresql | head -1)" main start || true
+    pg_ctlcluster "$(ls "$PG_CONF_ROOT" | head -1)" main start || true
   }
   port_open 5432 && log "postgres ready on 5432" || log "postgres NOT running (optional: only langgraph checkpointing needs it)"
 
@@ -148,6 +163,9 @@ status_all() {
     port_open "$1" && printf '  %-10s %-8s UP\n' "$2" "$1" || printf '  %-10s %-8s DOWN\n' "$2" "$1"
   done
 }
+
+# Sourced (by the tests), only the functions are wanted.
+[[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
 
 case "${1:-up}" in
   up)

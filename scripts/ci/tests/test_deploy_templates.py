@@ -130,7 +130,7 @@ def test_a_compose_change_reaches_both_templates(
     assert {"key": "MONGO_NEW_FLAG", "value": "1"} in render_mongo["envVars"]
 
 
-def test_both_templates_run_the_migrations_before_the_api_and_worker(
+def test_both_templates_run_the_migrations_before_the_api(
     compose: dict[str, Any], secrets: list[str]
 ) -> None:
     coolify = _coolify(compose, secrets)["services"]
@@ -139,14 +139,12 @@ def test_both_templates_run_the_migrations_before_the_api_and_worker(
         " ".join(compose["services"][name]["command"]) for name in ("migrate", "gaia-migrate")
     )
 
-    for app in ("gaia-backend", "arq-worker"):
-        assert coolify[app]["depends_on"]["migrate"] == {
-            "condition": "service_completed_successfully"
-        }
+    assert coolify["gaia-backend"]["depends_on"]["migrate"] == {
+        "condition": "service_completed_successfully"
+    }
     assert coolify["migrate"]["exclude_from_hc"] is True
     assert coolify["migrate"]["restart"] == "no"
     assert render["gaia-backend"]["preDeployCommand"] == migrate
-    assert render["gaia-worker"]["preDeployCommand"] == migrate
 
 
 def test_the_inline_caddyfile_holds_no_compose_interpolation(
@@ -191,7 +189,7 @@ def test_render_images_name_their_registry(image: str, full: str) -> None:
     assert dt._docker_hub(image) == full
 
 
-def test_coolify_runs_the_migration_once_before_the_api_and_the_worker(
+def test_coolify_runs_the_migration_once_before_the_api(
     compose: dict[str, Any], secrets: list[str]
 ) -> None:
     services = _coolify(compose, secrets)["services"]
@@ -200,10 +198,9 @@ def test_coolify_runs_the_migration_once_before_the_api_and_the_worker(
     assert migrate["command"] == ["python", "-m", "scripts.migrate_conversations"]
     assert migrate["restart"] == "no" and migrate["exclude_from_hc"] is True
     assert "AGENT_SECRET" in migrate["environment"]
-    for app in ("gaia-backend", "arq-worker"):
-        assert services[app]["depends_on"]["gaia-migrate"] == {
-            "condition": "service_completed_successfully"
-        }
+    assert services["gaia-backend"]["depends_on"]["gaia-migrate"] == {
+        "condition": "service_completed_successfully"
+    }
 
 
 def test_render_runs_the_migration_before_each_backend_deploy(

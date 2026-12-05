@@ -23,9 +23,10 @@ from arq.utils import timestamp_ms
 from app.constants.browser import BROWSER_JOB_STREAM_ID_PREFIX, BrowserStopOutcome, JobEnding
 from app.constants.chat import ConversationSource, SourceCategory
 from app.schemas.browser_job import BrowserJobState, BrowserJobStopped
-from app.services.browser.handoff import bot_chat_address, cancel_handoff
+from app.services.browser.handoff import cancel_handoff
 from app.services.browser.job_teller import end_job
 from app.services.browser.jobs import done_state, get_job_state, get_job_wait, get_latest_job
+from app.services.delivery.chat_channel import bot_chat_address
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import log
 

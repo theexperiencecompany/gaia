@@ -5,15 +5,9 @@ from chromadb.api import AsyncClientAPI, ClientAPI
 from chromadb.config import Settings
 from fastapi import Request
 from langchain_chroma import Chroma
-from langchain_core.embeddings import Embeddings
 
 from app.config.settings import settings
-from app.constants.chroma import (
-    CHROMA_CANVAS_COLLECTION,
-    CHROMA_NOTES_COLLECTION,
-    ChromaProviderKey,
-)
-from app.constants.files import CHROMA_DOCUMENTS_COLLECTION
+from app.constants.chroma import ChromaProviderKey
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.chroma.noop_telemetry import NOOP_PRODUCT_TELEMETRY_IMPL
@@ -43,84 +37,6 @@ class ChromaClient:
                 error_type=type(e).__name__,
             )
             raise RuntimeError("ChromaDB client not initialized") from e
-
-    @classmethod
-    async def get_langchain_client(
-        cls,
-        collection_name: str | None = None,
-        embedding_function: Embeddings | None = None,
-        create_if_not_exists: bool = True,
-    ) -> Chroma:
-        """Get a langchain Chroma client, or the default client when collection_name is None."""
-        if embedding_function is None:
-            embedding_function = await providers.aget(ChromaProviderKey.EMBEDDINGS)
-
-        # If no collection name provided, return the default client
-        if not collection_name:
-            default_client = await providers.aget(ChromaProviderKey.LANGCHAIN)
-            if default_client is None:
-                raise RuntimeError("Default Langchain Chroma client not initialized")
-            # aget() is typed Any | None; "langchain_chroma" is always registered
-            # as a Chroma instance.
-            return cast(Chroma, default_client)
-
-        # Build a unique provider name for this collection
-        provider_name = f"langchain_chroma_{collection_name}"
-
-        # If provider already exists, return it
-        existing = providers.is_initialized(provider_name)
-
-        if existing:
-            instance = await providers.aget(provider_name)
-            if instance is None:
-                raise RuntimeError(
-                    f"Failed to retrieve existing Langchain client for collection '{collection_name}'"
-                )
-            return cast(Chroma, instance)
-
-        # Dynamically register a provider for this collection and auto-initialize it
-        async def _loader() -> Chroma:
-            log.debug(
-                f"{LogTag.CHROMA} Creating Langchain client for collection via provider",
-                collection_name=collection_name,
-                provider_name=provider_name,
-            )
-            constructor_client = await providers.aget(ChromaProviderKey.CONSTRUCTOR)
-            if not constructor_client:
-                raise RuntimeError("ChromaDB constructor client not initialized")
-
-            # get_or_create, not list-then-create: concurrent xdist workers can both
-            # see "missing" and the second create fails with "already exists".
-            if create_if_not_exists:
-                constructor_client.get_or_create_collection(
-                    name=collection_name,
-                    metadata={"hnsw:space": "cosine"},
-                )
-            else:
-                existing_names = [c.name for c in constructor_client.list_collections()]
-                if collection_name not in existing_names:
-                    raise RuntimeError(f"Collection '{collection_name}' not found")
-
-            return Chroma(
-                client=constructor_client,
-                collection_name=collection_name,
-                embedding_function=embedding_function,
-            )
-
-        providers.register(
-            name=provider_name,
-            loader_func=_loader,
-            required_keys=[settings.CHROMADB_HOST, settings.CHROMADB_PORT],
-            strategy=MissingKeyStrategy.ERROR,
-            auto_initialize=True,
-        )
-
-        instance = await providers.aget(provider_name)
-        if instance is None:
-            raise RuntimeError(
-                f"Failed to create Langchain client for collection '{collection_name}'"
-            )
-        return instance
 
 
 @lazy_provider(
@@ -160,19 +76,6 @@ async def init_chromadb_client() -> AsyncClientAPI:
         }
     )
     log.info(f"{LogTag.CHROMA} Connected to ChromaDB at", host=host, port=port)
-
-    # Named via the constants so GAIA_CHROMA_COLLECTION_SUFFIX applies here too.
-    # get_or_create, not list-then-create: concurrent xdist workers can both
-    # bootstrap the same Chroma and the second create would fail as "exists".
-    for collection_name in (
-        CHROMA_NOTES_COLLECTION,
-        CHROMA_DOCUMENTS_COLLECTION,
-        CHROMA_CANVAS_COLLECTION,
-    ):
-        await client.get_or_create_collection(
-            name=collection_name, metadata={"hnsw:space": "cosine"}
-        )
-        log.debug(f"{LogTag.CHROMA} Collection ready", collection_name=collection_name)
 
     return client
 

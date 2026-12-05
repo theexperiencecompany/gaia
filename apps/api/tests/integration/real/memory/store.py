@@ -1,18 +1,18 @@
 """Direct-store seed/inspect helpers for the memory engine suite.
 
-Seeding goes through the production storage layer (pg_store + chroma_store
-+ real fastembed embeddings) so retrieval tests exercise the same persisted
-shape ingestion produces. Inspection helpers read Postgres/Chroma directly
+Seeding goes through the production storage layer (pg_store + vector_store
++ the real local embedding model) so retrieval tests exercise the same persisted
+shape ingestion produces. Inspection helpers read Postgres directly
 so tests assert on persisted state, not on return values.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 import hashlib
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, TypedDict
+from typing import TypedDict
 import uuid
 import warnings
 import zipfile
@@ -21,23 +21,22 @@ import numpy as np
 from sqlalchemy import func, select
 
 from app.constants.memory import (
-    CHROMA_MEMORIES_COLLECTION,
-    EMBEDDING_DIM,
-    EMBEDDING_MODEL_NAME,
+    LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
     MemoryKind,
     MemoryShelfLife,
     MemorySourceType,
 )
-from app.memory import chroma_store, pg_store
-from app.memory.chroma_store import MemoryVectorItem
-from app.memory.embeddings import embed_batch
+from app.embeddings.engine import active_model, embed_batch
+from app.memory import pg_store, vector_store
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import (
     MemoryDocument,
+    MemoryEmbedding,
     MemoryEntity,
     MemoryEntityLink,
     MemoryEpisode,
+    MemoryEpisodeEmbedding,
     MemoryGraphEdge,
     MemoryRecord,
 )
@@ -57,7 +56,7 @@ class MemorySpec(TypedDict, total=False):
 
 # Passage embedding is a pure function of (model, text); the same 60-memory
 # corpus is cached (in-process dict + on-disk per-model archive) so only the
-# first run pays the sidecar round-trip — real vectors, never synthesized.
+# first run pays the model — real vectors, never synthesized.
 _seed_embedding_cache: dict[str, list[float]] = {}
 
 # Override for the on-disk archive's directory; defaults to a subdirectory of
@@ -75,7 +74,7 @@ def _seed_cache_path() -> Path | None:
         root = Path(MODEL_CACHE_DIR) / _SEED_EMBED_CACHE_SUBDIR
     else:
         return None
-    return root / f"{EMBEDDING_MODEL_NAME.replace('/', '__')}.npz"
+    return root / f"{LOCAL_EMBEDDING_MODEL.name.replace('/', '__')}.npz"
 
 
 def _seed_cache_key(text: str) -> str:
@@ -91,7 +90,11 @@ def _load_seed_cache(path: Path) -> dict[str, np.ndarray]:
         # A half-written or truncated archive must cost a re-embed, never a
         # test failure — the cache is an optimisation, not a fixture.
         return {}
-    if vectors.ndim != 2 or vectors.shape[1] != EMBEDDING_DIM or len(keys) != len(vectors):
+    if (
+        vectors.ndim != 2
+        or vectors.shape[1] != LOCAL_EMBEDDING_MODEL.dims
+        or len(keys) != len(vectors)
+    ):
         return {}
     return dict(zip(keys.tolist(), vectors))
 
@@ -140,7 +143,7 @@ async def _embed_seed_contents(contents: list[str]) -> list[list[float]]:
 
 
 async def seed_memories(user_id: str, specs: list[MemorySpec]) -> list[MemoryRecord]:
-    """Insert memories into Postgres + Chroma exactly as ingestion would."""
+    """Insert memories and their vectors exactly as ingestion would."""
     embeddings = await _embed_seed_contents([spec["content"] for spec in specs])
     records = [
         MemoryRecord(
@@ -156,22 +159,11 @@ async def seed_memories(user_id: str, specs: list[MemorySpec]) -> list[MemoryRec
         for spec in specs
     ]
     await pg_store.insert_memories(records)
-    items: list[MemoryVectorItem] = [
-        {
-            "id": str(record.id),
-            "embedding": embedding,
-            "document": record.content,
-            "metadata": {
-                "user_id": user_id,
-                "kind": record.kind,
-                "category_path": record.category_path,
-                "is_latest": True,
-                "is_forgotten": False,
-            },
-        }
-        for record, embedding in zip(records, embeddings)
-    ]
-    await chroma_store.upsert_memories(items)
+    await vector_store.upsert_memories(
+        user_id,
+        active_model().name,
+        [(record.id, embedding) for record, embedding in zip(records, embeddings, strict=True)],
+    )
 
     for spec, record in zip(specs, records):
         entities = spec.get("entities")
@@ -244,22 +236,41 @@ async def linked_entity_ids(memory_id: uuid.UUID) -> set[uuid.UUID]:
         return {entity_id for (entity_id,) in result.all()}
 
 
-async def chroma_user_vector_ids(
-    user_id: str, collection_name: str = CHROMA_MEMORIES_COLLECTION
-) -> list[str]:
-    """All vector ids stored for a user in one Chroma collection."""
-    collection = await chroma_store._get_collection(collection_name)
-    result = await collection.get(where={"user_id": user_id})
-    return list(result["ids"])
+async def memory_vector_ids(user_id: str) -> set[uuid.UUID]:
+    """Ids of the user's memories that have a stored vector under any model."""
+    async with memory_session() as session:
+        result = await session.execute(
+            select(MemoryEmbedding.memory_id).where(MemoryEmbedding.user_id == user_id)
+        )
+        return set(result.scalars())
 
 
-async def chroma_vector_metadata(
-    vector_id: str, collection_name: str = CHROMA_MEMORIES_COLLECTION
-) -> dict[str, Any] | None:
-    """Metadata for one vector, or None when the vector does not exist."""
-    collection = await chroma_store._get_collection(collection_name)
-    result = await collection.get(ids=[vector_id], include=["metadatas"])
-    metadatas = result.get("metadatas") or []
-    if not result["ids"] or not metadatas:
-        return None
-    return dict(metadatas[0])
+async def episode_vector_dates(user_id: str) -> set[date]:
+    """Days whose summary has a stored vector under any model."""
+    async with memory_session() as session:
+        result = await session.execute(
+            select(MemoryEpisode.date)
+            .join(MemoryEpisodeEmbedding, MemoryEpisodeEmbedding.episode_id == MemoryEpisode.id)
+            .where(MemoryEpisodeEmbedding.user_id == user_id)
+        )
+        return set(result.scalars())
+
+
+async def stored_memory_vector(memory_id: uuid.UUID) -> list[float]:
+    """Return the vector stored for a memory under the active model."""
+    async with memory_session() as session:
+        result = await session.execute(
+            select(MemoryEmbedding.embedding).where(
+                MemoryEmbedding.memory_id == memory_id,
+                MemoryEmbedding.model == active_model().name,
+            )
+        )
+        return [float(x) for x in result.scalar_one()]
+
+
+async def vector_matches(user_id: str, memory_id: uuid.UUID) -> bool:
+    """Whether vector search over live memories can return this memory, queried with its own vector."""
+    hits = await vector_store.nearest_memories(
+        user_id, active_model().name, await stored_memory_vector(memory_id), 50
+    )
+    return str(memory_id) in [hit_id for hit_id, _ in hits]

@@ -1,4 +1,4 @@
-"""Unified startup/shutdown for FastAPI and the ARQ worker.
+"""Unified startup/shutdown for the API process and the background jobs it runs.
 
 Registers lazy providers (fast, every process start), then initializes
 services: blocking during startup when hot reloading is enabled, or
@@ -11,8 +11,8 @@ providers; providers.get(...) is sync-only.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from typing import Literal
+from collections.abc import Callable
+import signal
 import warnings
 
 from pydantic import PydanticDeprecatedSince20
@@ -33,13 +33,12 @@ from app.constants.startup import (
     PROD_PROVIDER_WARMUP_CONCURRENCY,
 )
 from app.core.lazy_loader import providers
-from app.db.chroma.chroma_tools_store import initialize_chroma_tools_store
-from app.db.chroma.chroma_triggers_store import initialize_chroma_triggers_store
 from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.rabbitmq import declare_outbound_topology_on_startup, init_rabbitmq_publisher
 from app.db.redis import redis_cache
 from app.db.repositories.conversation_migration_guard import refuse_unmigrated_conversations
+from app.db.vector.catalog_provider import initialize_catalog_store
 from app.helpers.lifespan_helpers import (
     StartupService,
     _process_results,
@@ -89,70 +88,36 @@ setup_warnings()
 _background_tasks: list[asyncio.Task] = []
 
 
-def _spawn_background_services(
-    services: list[StartupService],
-    *,
-    name: str = "startup_warmup",
-    after: Callable[[], Awaitable[object]] | None = None,
-    after_name: str | None = None,
+def _initialize_in_background(
+    services: list[StartupService], services_ready: asyncio.Event
 ) -> None:
-    """Schedule multiple service coroutines in a single background task.
+    """Initialize services in one background task, set services_ready, then warm every provider.
 
-    We intentionally run these as one task (instead of one task per service) so:
-    - logs are easier to follow
-    - shutdown only needs to cancel one warmup task
-    - we get a single place to aggregate failures
+    A required service that fails stops the process (SIGTERM) so the orchestrator restarts it:
+    background jobs never start, and the API never keeps serving, on a half-initialized process.
     """
 
     async def _run_all() -> None:
-        startup_tasks = [service.func() for service in services]
-        service_names = [service.name for service in services]
-
-        results = await asyncio.gather(*startup_tasks, return_exceptions=True)
-
-        failed = 0
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                failed += 1
-                log.error(
-                    f"{LogTag.STARTUP} Background init failed",
-                    service_name=service_names[i],
-                    error_type=type(result).__name__,
-                )
-
-        if failed:
-            log.warning(
-                f"{LogTag.STARTUP} Background init completed with / failures",
-                failed=failed,
-                services_count=len(services),
+        results = await asyncio.gather(
+            *(service.func() for service in services), return_exceptions=True
+        )
+        try:
+            _process_results(results, services)
+        except RuntimeError:
+            log.error(
+                f"{LogTag.STARTUP} Background init failed a required service; stopping the process"
             )
-        else:
-            log.info(
-                f"{LogTag.STARTUP} Background init completed: services",
-                services_count=len(services),
-            )
+            signal.raise_signal(signal.SIGTERM)
+            return
+        log.info(f"{LogTag.STARTUP} Background init completed", services_count=len(services))
+        services_ready.set()
+        await providers.warmup_all(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
+        log.info(f"{LogTag.STARTUP} Background provider warmup finished")
 
-        if after is not None:
-            followup_name = after_name or "followup"
-            log.info(f"{LogTag.STARTUP} Background init started", followup_name=followup_name)
-            try:
-                await after()
-                log.info(f"{LogTag.STARTUP} Background init finished", followup_name=followup_name)
-            except asyncio.CancelledError:
-                log.info(f"{LogTag.STARTUP} Background init cancelled", followup_name=followup_name)
-                raise
-            except Exception as e:
-                log.error(
-                    f"{LogTag.STARTUP} Background init failed",
-                    followup_name=followup_name,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-    _background_tasks.append(spawn_logged_task(name, _run_all()))
+    _background_tasks.append(spawn_logged_task("startup_warmup", _run_all()))
 
 
-def register_lazy_providers(context: Literal["main_app", "arq_worker"]) -> None:
+def register_lazy_providers() -> None:
     """Register all lazy providers (dormant until first access).
 
     Fast, no I/O — safe on every process start. Split out from unified_startup
@@ -160,7 +125,7 @@ def register_lazy_providers(context: Literal["main_app", "arq_worker"]) -> None:
     startup. Many providers are async def, but @lazy_provider wraps them in a
     sync registration function, so these calls aren't awaited.
     """
-    log.info(f"{LogTag.STARTUP} Registering lazy providers for ...", context=context)
+    log.info(f"{LogTag.STARTUP} Registering lazy providers...")
 
     registrations: tuple[Callable[[], object], ...] = (
         init_postgresql_engine,
@@ -174,8 +139,7 @@ def register_lazy_providers(context: Literal["main_app", "arq_worker"]) -> None:
         init_composio_service,
         init_mcp_client_pool,
         init_embeddings,
-        initialize_chroma_tools_store,
-        initialize_chroma_triggers_store,
+        initialize_catalog_store,
         init_cloudinary,
         validate_startup_requirements,
         init_juicefs_mount,
@@ -187,10 +151,10 @@ def register_lazy_providers(context: Literal["main_app", "arq_worker"]) -> None:
 
     for register in registrations:
         register()
-    log.info(f"{LogTag.STARTUP} All lazy providers registered successfully for", context=context)
+    log.info(f"{LogTag.STARTUP} All lazy providers registered successfully")
 
 
-def boot_process(context: Literal["main_app", "arq_worker"]) -> None:
+def boot_process() -> None:
     """Capture the running loop, install the desk mail bucketer, register the lazy providers: any process's boot.
 
     The loop is captured first, on the loop the async clients are built on, so a
@@ -199,23 +163,18 @@ def boot_process(context: Literal["main_app", "arq_worker"]) -> None:
     """
     capture_running_loop()
     install_fetched_mail_bucketer(desk_bucketed_views)
-    register_lazy_providers(context)
+    register_lazy_providers()
 
 
-async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
-    """Run the unified startup flow for FastAPI and the ARQ worker.
+async def unified_startup() -> asyncio.Event:
+    """Register lazy providers and initialize services; the event returned is set once the required ones are up.
 
-    Registers lazy providers, then initializes context-specific services in
-    parallel; raises RuntimeError if a required service fails.
+    Raises RuntimeError if a required service fails during a blocking startup.
     """
-    # Record the process role (main_app vs arq_worker) as observable config,
-    # derived from the declared startup context so it can't drift from reality:
-    # docker sets it via env, but native dev does not — leaving it "unknown".
-    settings.WORKER_TYPE = context
+    services_ready = asyncio.Event()
+    log.info(f"{LogTag.STARTUP} Starting with unified provider system...")
 
-    log.info(f"{LogTag.STARTUP} Starting with unified provider system...", context=context)
-
-    boot_process(context)
+    boot_process()
 
     # Before anything serves: a blob volume or bucket that cannot take writes stops the boot.
     await ensure_blob_store_ready()
@@ -243,24 +202,21 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
     ]
 
     # Outbound bot-message queues must exist before any executor reply or
-    # reminder is published — declared in both the API and the ARQ worker.
+    # reminder is published.
     eager_services.append(
         StartupService(declare_outbound_topology_on_startup, "outbound_topology", required=True)
     )
 
-    # Context-specific services: only the web app holds user WebSockets, so only
-    # it subscribes to the broadcast fan-out. Workers publish without subscribing.
-    if context == "main_app":
-        eager_services.append(
-            StartupService(
-                init_websocket_broadcast_listener, "websocket_broadcast_listener", required=True
-            )
+    eager_services.append(
+        StartupService(
+            init_websocket_broadcast_listener, "websocket_broadcast_listener", required=True
         )
-        # Re-sync active users whose skill catalog is stale (deploy shipped new
-        # skills). Detached so it never blocks boot; runs only in the web app.
-        _background_tasks.append(
-            spawn_logged_task("workspace_stale_resync", resync_stale_user_workspaces())
-        )
+    )
+    # Re-sync active users whose skill catalog is stale (deploy shipped new
+    # skills). Detached so it never blocks boot.
+    _background_tasks.append(
+        spawn_logged_task("workspace_stale_resync", resync_stale_user_workspaces())
+    )
 
     startup_services: list[StartupService] = list(eager_services)
     startup_services.append(
@@ -280,22 +236,11 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
         StartupService(warmup_tools_cache, "tools_cache_warmup", required=False)
     )
 
-    # FastAPI with hot reloading disabled: start serving quickly,
-    # warm up in background.
-    if context == "main_app" and not settings.ENABLE_LAZY_LOADING:
-        log.info(
-            f"{LogTag.STARTUP} Hot reloading disabled: scheduling warmup tasks in background (non-blocking startup)"
-        )
-
-        _spawn_background_services(
-            startup_services,
-            after=lambda: providers.warmup_all(
-                concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY,
-                strict=False,
-            ),
-            after_name="lazy_providers_warmup_all",
-        )
-        return
+    # Hot reloading disabled: start serving quickly, initialize in the background.
+    if not settings.ENABLE_LAZY_LOADING:
+        log.info(f"{LogTag.STARTUP} Initializing services in the background (non-blocking startup)")
+        _initialize_in_background(startup_services, services_ready)
+        return services_ready
 
     # Build parallel execution tasks (faster startup via concurrency)
     startup_tasks = [service.func() for service in startup_services]
@@ -307,26 +252,23 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
             results, startup_services
         )  # raise on required failures; degrade best-effort
 
-        log.info(f"{LogTag.STARTUP} All services initialized successfully", context=context)
-        log.info(f"{LogTag.STARTUP} Startup complete", context=context)
+        log.info(f"{LogTag.STARTUP} All services initialized successfully")
+        log.info(f"{LogTag.STARTUP} Startup complete")
 
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error during startup",
-            context=context,
             error=str(e),
             error_type=type(e).__name__,
         )
-        raise RuntimeError(f"{context} startup failed") from e
+        raise RuntimeError("startup failed") from e
+    services_ready.set()
+    return services_ready
 
 
-async def unified_shutdown(context: Literal["main_app", "arq_worker"]) -> None:
-    """Run the unified shutdown flow for FastAPI and the ARQ worker.
-
-    Cleans up context-specific services in parallel; one failure doesn't stop
-    the others.
-    """
-    log.info(f"{LogTag.STARTUP} Shutting down ...", context=context)
+async def unified_shutdown() -> None:
+    """Close every service in parallel; one failure doesn't stop the others."""
+    log.info(f"{LogTag.STARTUP} Shutting down ...")
 
     # Cancel any background warmup tasks first.
     if _background_tasks:
@@ -340,8 +282,6 @@ async def unified_shutdown(context: Literal["main_app", "arq_worker"]) -> None:
         await asyncio.gather(*_background_tasks, return_exceptions=True)
         _background_tasks.clear()
 
-    # Define cleanup services (context-aware resource management)
-    # Base cleanup needed by both contexts
     shutdown_services = [
         (close_postgresql_async, "postgresql"),
         (close_reminder_scheduler, "reminder_scheduler"),
@@ -349,18 +289,9 @@ async def unified_shutdown(context: Literal["main_app", "arq_worker"]) -> None:
         (close_checkpointer_manager, "checkpointer_manager"),
         (close_mcp_client_pool, "mcp_client_pool"),
         (close_langfuse, "langfuse"),
-        # Both contexts open a RabbitMQ connection at startup (outbound topology
-        # declaration + publishing), so close the publisher unconditionally.
         (close_publisher_async, "publisher"),
+        (close_websocket_async, "websocket"),
     ]
-
-    # Context-specific cleanup: the WebSocket event consumer only runs in FastAPI.
-    if context == "main_app":
-        shutdown_services.append((close_websocket_async, "websocket"))
-
-    if not shutdown_services:
-        log.info(f"{LogTag.STARTUP} No shutdown tasks for", context=context)
-        return
 
     # Build parallel cleanup tasks (faster shutdown via concurrency)
     shutdown_tasks = [shutdown_func() for shutdown_func, _ in shutdown_services]
@@ -376,19 +307,17 @@ async def unified_shutdown(context: Literal["main_app", "arq_worker"]) -> None:
             if isinstance(result, Exception):
                 log.error(
                     f"{LogTag.STARTUP} Error during service shutdown",
-                    context=context,
                     service_name=shutdown_service_names[i],
                     error_type=type(result).__name__,
                 )
 
-        log.info(f"{LogTag.STARTUP} services shutdown completed", context=context)
+        log.info(f"{LogTag.STARTUP} services shutdown completed")
 
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error during shutdown",
-            context=context,
             error=str(e),
             error_type=type(e).__name__,
         )
 
-    log.info(f"{LogTag.STARTUP} shutdown complete", context=context)
+    log.info(f"{LogTag.STARTUP} shutdown complete")

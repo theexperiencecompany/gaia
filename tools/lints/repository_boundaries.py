@@ -94,7 +94,6 @@ GET_COLLECTION_CALL_ALLOWLIST: frozenset[str] = frozenset(
     {
         # chromadb AsyncClientAPI.get_collection — a vector collection, not Mongo.
         "memory/chroma_store.py",
-        "utils/canvas_vector_utils.py",
     }
 )
 

@@ -11,12 +11,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.constants.memory import CHROMA_MEMORY_EPISODES_COLLECTION, MemorySourceType
+from app.constants.memory import MemorySourceType
 from app.memory import pg_store
 from app.memory.engine import memory_engine
+from app.memory.pg_store import EpisodeEntry
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch
-from tests.integration.real.memory.store import chroma_user_vector_ids, fetch_episode_rows
+from tests.integration.real.memory.store import episode_vector_dates, fetch_episode_rows
 
 pytestmark = pytest.mark.memory
 
@@ -73,8 +74,7 @@ async def test_day_rollover_summarizes_prior_day_exactly_once(
     assert episode is not None
     assert episode.summary == "Booked the Lisbon trip and prepared packing."
     # The summary is embedded for semantic episode search.
-    episode_vectors = await chroma_user_vector_ids(memory_user, CHROMA_MEMORY_EPISODES_COLLECTION)
-    assert f"{memory_user}:{yesterday.isoformat()}" in episode_vectors
+    assert yesterday in await episode_vector_dates(memory_user)
 
     # A second retain the same day must NOT re-summarize the rolled-over day.
     await _retain_entries(memory_user, fake_llm, ["Landed in Lisbon"])
@@ -142,7 +142,7 @@ async def test_recall_episodes_finds_verbatim_entry_and_summarized_day(
 
 async def test_concurrent_same_day_appends_lose_nothing(memory_user: str) -> None:
     today = datetime.now(UTC).date()
-    entries = [
+    entries: list[list[EpisodeEntry]] = [
         [{"time": "10:00", "text": f"concurrent entry {index}", "source": "conversation"}]
         for index in range(4)
     ]

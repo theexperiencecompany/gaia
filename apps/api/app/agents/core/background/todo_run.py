@@ -337,7 +337,7 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         write_up=outcome.text,
         reply=outcome.settled.outcome,
         nothing_for_user=work.nothing_for_user,
-        blocked=work.blocked,
+        asked=work.awaits_decision,
         message_class=run.message_class,
     )
 
