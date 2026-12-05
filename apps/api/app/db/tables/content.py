@@ -26,7 +26,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.tables.conversations import CONVERSATION_ID
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.short_link_models import (
     ContentRestriction,
@@ -85,9 +84,8 @@ class FileRow(Base):
         )
     )
     sandbox_path: Mapped[str | None] = mapped_column(Text)
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE")
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -106,9 +104,8 @@ class ArtifactRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE")
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     program: Mapped[str] = mapped_column(Text, nullable=False)
