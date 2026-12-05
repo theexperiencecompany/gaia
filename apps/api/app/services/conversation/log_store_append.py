@@ -1,14 +1,12 @@
-"""Appending to the conversation log: seq order and the fold, committed by one conditional write on the head."""
+"""Appending to the conversation log: seq order and the fold, committed by one guarded write of the head."""
 
 import asyncio
 import random
 
 from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS, CONVERSATION_APPEND_MAX_ATTEMPTS
-from app.db.repositories.conversation_entries import stored_at
 from app.db.repositories.conversation_log_append import LogHead
 from app.models.conversation_log_models import (
     Entry,
-    KickStep,
     LoggedEntry,
     Notice,
     Rejected,
@@ -17,8 +15,8 @@ from app.models.conversation_log_models import (
     TodoWoke,
     UserMessage,
 )
-from app.services.conversation.mongo_log_base import MongoLogBase
-from app.services.conversation.mongo_log_hint import publish_hint
+from app.services.conversation.log_store_base import LogStoreBase
+from app.services.conversation.log_store_hint import publish_hint
 from app.services.conversation.ports import Appended, ClaimLost, EntryRejected
 from app.services.conversation.reducer import reduce, stamped
 from app.utils.errors import ConversationStoreError
@@ -27,7 +25,7 @@ from shared.py.conversation_wire import ReplyOutcome
 _JITTER = random.SystemRandom()
 
 
-class LogAppends(MongoLogBase):
+class LogAppends(LogStoreBase):
     """Store each entry at the next seq, once per id, stamped with the clock."""
 
     async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
@@ -50,22 +48,13 @@ class LogAppends(MongoLogBase):
             if seq is not None:
                 return await self._duplicate(head, seq)
             logged = LoggedEntry(
-                seq=head.log_head + 1,
-                at=stored_at(self._clock()),
-                entry=stamped(head.state, entry),
+                seq=head.log_head + 1, at=self._clock(), entry=stamped(head.state, entry)
             )
             result = reduce(head.state, logged)
             if isinstance(result, Rejected):
                 raise EntryRejected(result.reason)
             if await self._repository.commit_log_entry(
-                head,
-                logged,
-                result.state,
-                epoch=epoch,
-                unread=unread,
-                # The step an unfenced entry kicks carries it on its own commits, off the reply's path.
-                flush=epoch is not None
-                or not any(isinstance(effect, KickStep) for effect in result.effects),
+                head, logged, result.state, epoch=epoch, unread=unread
             ):
                 await publish_hint(conversation_id, user_id, logged, result.state)
                 return Appended(
@@ -106,7 +95,7 @@ class LogAppends(MongoLogBase):
         )
         if not entries or entries[-1].seq != seq:
             raise ConversationStoreError(
-                message=f"seq {seq} of conversation {head.conversation_id} holds a message, not a log entry",
+                message=f"seq {seq} of conversation {head.conversation_id} holds no log entry",
                 meta={"conversation_id": head.conversation_id, "seq": seq},
             )
         return Appended(

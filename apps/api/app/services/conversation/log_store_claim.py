@@ -8,12 +8,12 @@ from app.constants.conversation import (
 )
 from app.db.redis import redis_cache
 from app.models.conversation_log_models import CommsPhase, ConversationState, StepClaim
-from app.services.conversation.mongo_log_base import MongoLogBase
-from app.services.conversation.mongo_log_hint import hint_key, raise_hint
+from app.services.conversation.log_store_base import LogStoreBase
+from app.services.conversation.log_store_hint import hint_key, raise_hint
 from app.services.conversation.ports import ClaimLost
 
 
-class StepClaims(MongoLogBase):
+class StepClaims(LogStoreBase):
     """Take, renew, fence and release the conversation's step."""
 
     async def claim(self, conversation_id: str, user_id: str) -> StepClaim | None:

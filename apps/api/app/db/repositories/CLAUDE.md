@@ -190,10 +190,27 @@ is taken on the first statement.
 | claim by unique insert (catch `DuplicateKeyError`) | `INSERT ... ON CONFLICT DO NOTHING RETURNING`; no row back means already claimed | `ProcessedWebhooksRepository.claim` |
 | conditional write (a guard in the `find_one_and_update` filter) | `UPDATE ... WHERE <guard> RETURNING` via `_update_one(update, *where)`; None means refused | `SubscriptionsRepository.apply_update_by_dodo_id` |
 | `$inc` upsert | `insert(...).on_conflict_do_update(index_elements=[key], set_={"n": X.n + insert.excluded.n})` | usage port |
-| lease (`find_one_and_update` taking a free item) | `UPDATE ... WHERE id = (SELECT id ... FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING` | conversation port |
+| lease (`find_one_and_update` taking a free item) | `UPDATE ... WHERE id = (SELECT id ... FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING` | |
 | `upsert(doc_id, update)` | `INSERT ... ON CONFLICT (identity) DO UPDATE` (in the base) | |
 
 A pattern moves into the base only when a second repository needs it.
+
+**The conversation runtime's concurrency, Mongo to Postgres.** The log (`conversations.py`,
+`conversation_log_*.py`, `conversation_step_claim.py`) was built on single-document atomicity;
+on Postgres each guarantee is a row lock or a guarded statement inside one transaction. Every
+statement that locks a head locks it before any of its entries, so no two writers wait on each
+other in a cycle. Proved with concurrent writers in
+`tests/contracts/postgres/test_conversation_log_store.py`.
+
+| Mongo | Postgres |
+|---|---|
+| head compare-and-set: `update_one` filtered on the `log_head` and comms phase read | `UPDATE conversations ... WHERE coalesce(log_head, 0) = :read AND <comms as read> [AND runner_held_epoch = :epoch] RETURNING id`; no row back means the head moved, so the append re-reads and retries. The UPDATE's row lock makes a racing loser wait for the winner's commit, then match nothing |
+| entry staged in the head's outbox, flushed to `conversation_entries` later | the entry's `INSERT` in the same transaction as the head UPDATE: an entry at or below `log_head` is always committed, so no outbox, flush or read-time union exists |
+| step claim: `find_one_and_update` on `runner_epoch`, epoch fence on every write | `take_runner` locks the head (`SELECT ... FOR UPDATE`), checks the last epoch handed out, then hands out the next; fenced writes are `UPDATE ... WHERE runner_held_epoch = :epoch`, and a fenced amend holds the head `FOR SHARE` while it writes, so a takeover waits for it |
+| amend: a revision staged in the outbox, conditional on revision | read the entry `FOR UPDATE` in the transaction that rewrites it (head locked first), so a fill, a reaction and a pin build on each other |
+| post-write side effects (list push) spawned after the write | `uow.after_commit`, so a rolled-back write announces nothing |
+| approval ledger's partial unique dedup | a partial unique index on the live rows plus `INSERT ... ON CONFLICT DO NOTHING RETURNING`; no row back means read the live winner |
+| a replace of one key's child rows (integration tools) racing another process | `pg_advisory_xact_lock(class, hashtext(key))` before the delete and insert; a batch takes its keys in sorted order |
 
 **Caching.** The cached Postgres bases keep the key families above but refresh after commit: a
 write marks its scope written in the unit, the unit's own later reads of that scope (entity and

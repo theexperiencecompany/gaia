@@ -1,7 +1,10 @@
 """The conversation log's append: read the head an entry is reduced against, then commit it conditionally.
 
-The head stores the log's fold (state), its step holder (runner) and the last epoch (runner_epoch);
-a commit lands only while the head is still as read, so concurrent appends serialize on seq.
+The head stores the log's fold (state), its step holder (runner_held_epoch) and the last epoch
+handed out (runner_epoch). A commit is one transaction: an UPDATE of the head guarded on the
+log_head and comms phase it was read at (and the holder, when fenced), then the entry's INSERT.
+The guarded UPDATE takes the head's row lock, so concurrent appends serialize on seq: a loser's
+UPDATE waits for the winner's commit, re-reads the moved head, matches nothing, and retries.
 """
 
 from __future__ import annotations
@@ -9,26 +12,20 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from app.db.repositories.conversation_entries import (
-    ADVANCE_SYNC_CLOCK,
-    LOG_HEAD_FIELD,
-    OUTBOX_FIELD,
-    RUNNER_FIELD,
-    STATE_FIELD,
-    Head,
-    at_log_head,
-    current_state,
-    log_document,
-    store_errors,
-)
-from app.db.repositories.conversations import ConversationRepository
+from sqlalchemy import ColumnElement, Text, func, insert, select, type_coerce, update as sql_update
+
+from app.db.repositories.conversation_entries import ENTRIES, current_state, entry_values
+from app.db.repositories.conversations import ConversationRepository, entries_of, head_is
+from app.db.tables.conversations import ConversationEntryRow, ConversationRow
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import (
     SYNCED_KINDS,
     CommsPhase,
     ConversationState,
     LoggedEntry,
 )
-from app.models.conversation_models import StoredEntry
+
+_Head = ConversationRow
 
 
 @dataclass(frozen=True)
@@ -43,9 +40,8 @@ class LogHead:
     stored_comms: CommsPhase | None
     holder: int | None
     runner_epoch: int
+    # The seq of the entry the append asked about, when it is already committed.
     known: Mapping[str, int]
-    # What the outbox held when read: the next commit's flush carries it with its own entry.
-    unflushed: tuple[StoredEntry, ...]
 
 
 class LogAppendRepository(ConversationRepository):
@@ -55,10 +51,34 @@ class LogAppendRepository(ConversationRepository):
         self, conversation_id: str, *, user_id: str, entry_id: str | None = None
     ) -> LogHead | None:
         """Read the head, and entry_id's seq when it is already committed; None for a missing conversation."""
-        head = await self._read_head_for_append(
-            conversation_id, user_id, [] if entry_id is None else [entry_id]
+        rows = await self._rows(
+            select(_Head.log_head, _Head.state, _Head.runner_held_epoch, _Head.runner_epoch).where(
+                *head_is(conversation_id, user_id)
+            )
         )
-        return None if head is None else _log_head(head)
+        if not rows:
+            return None
+        known: dict[str, int] = {}
+        if entry_id is not None:
+            seqs = await self._scalars(
+                select(ENTRIES.seq).where(
+                    *entries_of(conversation_id, user_id), ENTRIES.entry_id == entry_id
+                )
+            )
+            known = {entry_id: int(str(seqs[0]))} if seqs else {}
+        row = rows[0]
+        log_head = int(row["log_head"] or 0)
+        stored = None if row["state"] is None else ConversationState.model_validate(row["state"])
+        return LogHead(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            log_head=log_head,
+            state=current_state(stored, log_head),
+            stored_comms=None if stored is None else stored.comms,
+            holder=row["runner_held_epoch"],
+            runner_epoch=int(row["runner_epoch"]),
+            known=known,
+        )
 
     async def commit_log_entry(
         self,
@@ -68,68 +88,46 @@ class LogAppendRepository(ConversationRepository):
         *,
         epoch: int | None,
         unread: bool = False,
-        flush: bool = True,
     ) -> bool:
         """Commit logged and the state after it, only while the head is as read (and held by epoch when given).
 
         unread also marks the conversation unread. An entry that changes what history shows (a
-        message, its settle) advances the sync clock, so batch sync and the activity signal see it.
-        flush=False leaves the copy to conversation_entries to a later commit or the sweeper.
+        message, its settle) advances the activity time, so batch sync and the activity signal see it.
         """
-        expected: dict[str, object] = {
-            "conversation_id": head.conversation_id,
-            "user_id": head.user_id,
-            **at_log_head(head.log_head),
-            **_comms_as_read(head.stored_comms),
-        }
+        guard: list[ColumnElement[bool]] = [
+            *head_is(head.conversation_id, head.user_id),
+            func.coalesce(_Head.log_head, 0) == head.log_head,
+            _comms_as_read(head.stored_comms),
+        ]
         if epoch is not None:
-            expected[f"{RUNNER_FIELD}.epoch"] = epoch
-        document = log_document(head.conversation_id, head.user_id, logged)
+            guard.append(_Head.runner_held_epoch == epoch)
         advances_sync = unread or logged.entry.kind in SYNCED_KINDS
-        with store_errors("log append", entry=document):  # pragma: no mutate — error label
-            result = await self._raw_collection().update_one(
-                expected,
-                {
-                    "$set": {
-                        LOG_HEAD_FIELD: logged.seq,
-                        f"{OUTBOX_FIELD}.{logged.seq}": document,
-                        # Equivalent under mutation: the state's ints, strs and tuples store alike in BSON.
-                        STATE_FIELD: state.model_dump(mode="json"),  # pragma: no mutate
-                        **({"is_unread": True} if unread else {}),
-                    },
-                    **(ADVANCE_SYNC_CLOCK if advances_sync else {}),
-                },
-            )
-        if not result.matched_count:
-            return False
+        values: dict[str, object] = {
+            "log_head": logged.seq,
+            "state": state.model_dump(mode="json"),
+        }
+        if unread:
+            values["is_unread"] = True
         if advances_sync:
-            self._announce_row_changed(head.conversation_id, head.user_id)
-        if flush:
-            self._spawn_flush(
-                head.conversation_id,
-                head.user_id,
-                [*head.unflushed, StoredEntry.model_validate(document)],
+            values["activity_at"] = func.now()
+        async with unit_of_work() as uow:
+            moved = await self._scalars(
+                sql_update(_Head).where(*guard).values(values).returning(_Head.id)
             )
+            if not moved:
+                return False
+            await self._rowcount(
+                insert(ConversationEntryRow).values(
+                    entry_values(head.conversation_id, head.user_id, logged)
+                )
+            )
+            if advances_sync:
+                uow.after_commit(self._row_changed(head.conversation_id, head.user_id))
         return True
 
 
-def _comms_as_read(comms: CommsPhase | None) -> dict[str, object]:
+def _comms_as_read(comms: CommsPhase | None) -> ColumnElement[bool]:
     # set_comms writes state.comms outside an append: an append computed against an older phase must not undo it.
     if comms is None:
-        return {STATE_FIELD: {"$exists": False}}
-    return {f"{STATE_FIELD}.comms": comms.value}
-
-
-def _log_head(head: Head) -> LogHead:
-    document = head.document
-    return LogHead(
-        conversation_id=head.conversation_id,
-        user_id=head.user_id,
-        log_head=head.log_head,
-        state=current_state(document),
-        stored_comms=None if document.state is None else document.state.comms,
-        holder=None if document.runner is None else document.runner.epoch,
-        runner_epoch=document.runner_epoch,
-        known=head.known_seqs(),
-        unflushed=tuple(document.outbox.values()),
-    )
+        return _Head.state.is_(None)
+    return type_coerce(_Head.state["comms"].astext, Text) == comms.value

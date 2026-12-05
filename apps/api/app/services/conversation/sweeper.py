@@ -1,8 +1,7 @@
 """The conversation runtime's liveness sweep: whatever a dead process left, the next sweep finishes.
 
-It carries out approval decisions whose hand-off to their work failed, flushes entries a
-crashed append left in a head's outbox, logs live work whose executor
-died as lost (which wakes the step to tell the user), settles work paused on an approval
+It carries out approval decisions whose hand-off to their work failed, logs live work whose
+executor died as lost (which wakes the step to tell the user), settles work paused on an approval
 that can no longer be decided, and starts a step for any conversation with unsettled
 inputs; the step's claim refuses while a live holder still runs it. One pass pages through
 every due head, and one conversation that fails is logged and passed over.
@@ -50,7 +49,6 @@ from shared.py.wide_events import log
 class SweepReport:
     """What one sweep did."""
 
-    flushed: int = 0
     lost_work: int = 0
     undecidable_approvals: int = 0
     kicked: int = 0
@@ -59,7 +57,7 @@ class SweepReport:
 
 
 async def sweep_conversations() -> SweepReport:
-    """Finish what dead processes left on step-run conversations: unflushed entries, lost work, unanswered inputs."""
+    """Finish what dead processes left on step-run conversations: lost work and unanswered inputs."""
     ports = runtime_ports()
     report = SweepReport()
     after: str | None = None
@@ -81,7 +79,6 @@ async def sweep_conversations() -> SweepReport:
         after = page[-1].cursor
     log.set(
         conversation_sweep={
-            "flushed": report.flushed,
             "lost_work": report.lost_work,
             "undecidable_approvals": report.undecidable_approvals,
             "kicked": report.kicked,
@@ -111,9 +108,6 @@ async def _hand_off_stale_decisions(now: datetime, report: SweepReport) -> None:
 
 async def _sweep_one(ports: RuntimePorts, head: SweepHead, report: SweepReport) -> None:
     conversation_id, user_id = head.conversation_id, head.user_id
-    if head.has_outbox:
-        await conversation_sweep_repository.flush_outbox(conversation_id, user_id=user_id)
-        report.flushed += 1
     for work in head.state.work:
         if work.pending_approvals:
             await _settle_undecidable(head, work, ports.clock, report)

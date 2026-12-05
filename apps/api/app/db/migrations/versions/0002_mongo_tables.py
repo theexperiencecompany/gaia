@@ -42,7 +42,6 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "instance_settings": "id",
     "conversations": "id",
     "conversation_entries": "id",
-    "conversation_outbox": "conversation_id",
     "bot_sessions": "id",
     "bot_session_owed_reactions": "session_id",
     "approval_ledger": "id",
@@ -1142,14 +1141,6 @@ def upgrade() -> None:
     op.create_index('ix_conversation_entries_user_id_entry_id', 'conversation_entries', ['user_id', 'entry_id'], unique=False)
     op.create_index('ix_conversation_entries_user_id_kind_at', 'conversation_entries', ['user_id', 'kind', 'at'], unique=False)
     op.create_index('ix_conversation_entries_user_id_reply_id', 'conversation_entries', ['user_id', 'reply_id'], unique=False, postgresql_where=sa.text('reply_id IS NOT NULL'))
-    op.create_table('conversation_outbox',
-    sa.Column('conversation_id', sa.Text(), nullable=False),
-    sa.Column('seq', sa.Integer(), nullable=False),
-    sa.Column('entry', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='The staged StoredEntry exactly as it will be committed, written and drained whole'),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('conversation_outbox_conversation_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('conversation_id', 'seq', name=op.f('conversation_outbox_pkey'))
-    )
     op.create_table('files',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1665,7 +1656,6 @@ def downgrade() -> None:
     op.drop_index('ix_files_user_id_conversation_id', table_name='files')
     op.drop_index('ix_files_conversation_id', table_name='files')
     op.drop_table('files')
-    op.drop_table('conversation_outbox')
     op.drop_index('ix_conversation_entries_user_id_reply_id', table_name='conversation_entries', postgresql_where=sa.text('reply_id IS NOT NULL'))
     op.drop_index('ix_conversation_entries_user_id_kind_at', table_name='conversation_entries')
     op.drop_index('ix_conversation_entries_user_id_entry_id', table_name='conversation_entries')

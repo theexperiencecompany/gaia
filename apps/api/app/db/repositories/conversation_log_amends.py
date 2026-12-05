@@ -1,114 +1,103 @@
-"""The conversation log's amendments: an entry rewritten in place, staged in the head's outbox.
+"""The conversation log's amendments: a committed entry rewritten in place, under row locks.
 
-A fenced amend lands only while its epoch holds the step; an unfenced one (a reaction, a pin)
-lands only while the stored entry is still at the revision it was read at.
+Every amend locks the head before the entry (the order an append takes them in), so an amend and
+an append never wait on each other in a cycle. A fenced amend holds the head FOR SHARE only while
+its epoch holds the step: taking the step over is an UPDATE of the head, so it waits for the amend
+to commit, and the fence and the write are one transaction.
 """
 
 from __future__ import annotations
 
-from app.constants.chat import CONVERSATION_APPEND_MAX_ATTEMPTS
+from sqlalchemy import ColumnElement, func, or_, select, update as sql_update
+
 from app.db.repositories.conversation_entries import (
-    ADVANCE_SYNC_CLOCK,
-    OUTBOX_FIELD,
-    RUNNER_FIELD,
-    log_document,
-    store_errors,
+    ENTRIES,
+    ENTRY_COLUMNS,
+    content_values,
+    logged_from_row,
 )
 from app.db.repositories.conversation_log_reads import LogReadRepository
-from app.models.conversation_log_models import LoggedEntry, Reply, UserMessage
-from app.models.conversation_models import StoredEntry
-from app.utils.errors import ConversationStoreError
+from app.db.repositories.conversations import entries_of, head_is
+from app.db.tables.conversations import ConversationEntryRow, ConversationRow
+from app.db.unit_of_work import unit_of_work
+from app.models.conversation_log_models import PINNABLE_KINDS, LoggedEntry, Reply, UserMessage
+
+_Head = ConversationRow
 
 
 class LogAmendRepository(LogReadRepository):
-    """Conditional rewrites of one stored log entry, flushed to its document like an append."""
+    """Locked reads and in-place rewrites of one committed log entry."""
 
-    async def stage_log_amend(
-        self, conversation_id: str, *, user_id: str, epoch: int, amended: LoggedEntry
-    ) -> bool:
-        """Stage amended in the head's outbox, only while epoch holds the step; the flush carries it to its document.
+    async def hold_step(self, conversation_id: str, *, user_id: str, epoch: int) -> bool:
+        """Lock the head FOR SHARE while epoch holds the step, for the rest of the unit; False when it does not."""
+        held = await self._scalars(
+            select(_Head.id)
+            .where(*head_is(conversation_id, user_id), _Head.runner_held_epoch == epoch)
+            .with_for_update(read=True)
+        )
+        return bool(held)
 
-        The one write of an amendment is this head update, so the epoch fence and the write are atomic.
-        """
-        document = log_document(conversation_id, user_id, amended)
-        with store_errors("log amend"):  # pragma: no mutate — error label
-            result = await self._raw_collection().update_one(
-                {
-                    "conversation_id": conversation_id,
-                    "user_id": user_id,
-                    f"{RUNNER_FIELD}.epoch": epoch,
-                },
-                {"$set": {f"{OUTBOX_FIELD}.{amended.seq}": document}},
-            )
-        if not result.matched_count:
-            return False
-        self._spawn_flush(conversation_id, user_id, [StoredEntry.model_validate(document)])
-        return True
+    async def entry_for_update(
+        self, conversation_id: str, *, user_id: str, entry_id: str
+    ) -> LoggedEntry | None:
+        """Read the committed entry with this id and lock it for the rest of the unit; None when there is none."""
+        return await self._locked_entry(conversation_id, user_id, ENTRIES.entry_id == entry_id)
 
-    async def stage_unfenced_amend(
-        self,
-        conversation_id: str,
-        *,
-        user_id: str,
-        amended: LoggedEntry,
-        after_revision: int,
-        advances_sync: bool = False,
-    ) -> bool:
-        """Stage amended unfenced, only while the stored entry is still at after_revision; the flush carries it.
-
-        A staged amendment newer than after_revision (a fill, a reaction, a pin) makes this a no-op.
-        advances_sync bumps updatedAt, so batch sync carries the edit to the user's other devices.
-        """
-        staged = f"{OUTBOX_FIELD}.{amended.seq}"
-        document = log_document(conversation_id, user_id, amended)
-        with store_errors("log reaction"):  # pragma: no mutate — error label
-            result = await self._raw_collection().update_one(
-                {
-                    "conversation_id": conversation_id,
-                    "user_id": user_id,
-                    "$or": [
-                        {staged: {"$exists": False}},
-                        {f"{staged}.revision": after_revision},
-                    ],
-                },
-                {
-                    "$set": {staged: document},
-                    **(ADVANCE_SYNC_CLOCK if advances_sync else {}),
-                },
-            )
-        if not result.matched_count:
-            return False
-        if advances_sync:
-            self._announce_row_changed(conversation_id, user_id)
-        self._spawn_flush(conversation_id, user_id, [StoredEntry.model_validate(document)])
-        return True
+    async def write_content(
+        self, conversation_id: str, *, user_id: str, amended: LoggedEntry
+    ) -> None:
+        """Rewrite the content of the entry at amended's seq; its keys and commit time stay."""
+        await self._rowcount(
+            sql_update(ConversationEntryRow)
+            .where(*entries_of(conversation_id, user_id), ENTRIES.seq == amended.seq)
+            .values(content_values(amended))
+        )
 
     async def set_pinned(
         self, conversation_id: str, *, user_id: str, message_id: str, pinned: bool
     ) -> bool:
-        """Pin or unpin the user message with this id or the reply with this reply id; False when there is none."""
-        for _ in range(CONVERSATION_APPEND_MAX_ATTEMPTS):
-            found = await self.read_log(
-                conversation_id, user_id=user_id, ids=[message_id], reply_ids=[message_id]
+        """Pin or unpin the user message with this id or the reply with this reply id; False when there is none.
+
+        A pin changes what history shows, so it advances the activity time and announces the row.
+        """
+        async with unit_of_work() as uow:
+            locked = await self._scalars(
+                select(_Head.id).where(*head_is(conversation_id, user_id)).with_for_update()
             )
-            target = next(
-                (logged for logged in found or [] if isinstance(logged.entry, UserMessage | Reply)),
-                None,
+            if not locked:
+                return False
+            target = await self._locked_entry(
+                conversation_id,
+                user_id,
+                ENTRIES.kind.in_(sorted(PINNABLE_KINDS)),
+                or_(ENTRIES.entry_id == message_id, ENTRIES.reply_id == message_id),
             )
             if target is None or not isinstance(entry := target.entry, UserMessage | Reply):
                 return False
             if entry.pinned is pinned:
                 return True
             revised = entry.model_copy(update={"pinned": pinned, "revision": entry.revision + 1})
-            if await self.stage_unfenced_amend(
+            await self.write_content(
                 conversation_id,
                 user_id=user_id,
                 amended=target.model_copy(update={"entry": revised}),
-                after_revision=entry.revision,
-                advances_sync=True,
-            ):
-                return True
-        raise ConversationStoreError(
-            message=f"pinning in conversation {conversation_id} lost every conditional write",
-            meta={"conversation_id": conversation_id, "entry_id": message_id},
+            )
+            await self._rowcount(
+                sql_update(_Head)
+                .where(*head_is(conversation_id, user_id))
+                .values(activity_at=func.now())
+            )
+            uow.after_commit(self._row_changed(conversation_id, user_id))
+        return True
+
+    async def _locked_entry(
+        self, conversation_id: str, user_id: str, *where: ColumnElement[bool]
+    ) -> LoggedEntry | None:
+        rows = await self._rows(
+            select(*ENTRY_COLUMNS)
+            .where(*entries_of(conversation_id, user_id), *where)
+            .order_by(ENTRIES.seq)
+            .limit(1)
+            .with_for_update()
         )
+        return logged_from_row(rows[0]) if rows else None

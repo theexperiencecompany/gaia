@@ -3,11 +3,11 @@
 from collections.abc import Sequence
 
 from app.models.conversation_log_models import ConversationState, LoggedEntry, ScreenWindow
-from app.services.conversation.mongo_log_base import MongoLogBase, not_found
+from app.services.conversation.log_store_base import LogStoreBase, not_found
 from app.services.conversation.ports import Unsettled
 
 
-class LogReads(MongoLogBase):
+class LogReads(LogStoreBase):
     """The log's reads, each one read of the head and its entries."""
 
     async def read_after(

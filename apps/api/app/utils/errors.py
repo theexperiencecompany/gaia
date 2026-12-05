@@ -149,11 +149,6 @@ class ConversationEntryNotFoundError(AppError):
 
 
 @dataclass
-class UnmigratedConversationError(AppError):
-    """A conversation still keeps its messages only in the embedded array the entries migration replaces."""
-
-
-@dataclass
 class ConversationStoreError(AppError):
     """The conversation store failed or kept losing a conditional write; the operation did not happen."""
 
@@ -180,6 +175,5 @@ __all__ = [
     "RepositoryMisconfiguredError",
     "ShownReplyRetriedError",
     "ShownTextTakenBackError",
-    "UnmigratedConversationError",
     "create_error",
 ]

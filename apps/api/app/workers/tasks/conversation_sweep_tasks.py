@@ -11,9 +11,9 @@ from app.workers.task_envelope import arq_task
 
 
 async def sweep_step_conversations(ctx: Mapping[str, object]) -> str:  # noqa: ARG001 -- contract
-    """Flush stranded entries, log lost work and start steps for unanswered inputs."""
+    """Log lost work and start steps for unanswered inputs."""
     report = await sweep_conversations()
-    return f"flushed={report.flushed} lost={report.lost_work} kicked={report.kicked}"
+    return f"lost={report.lost_work} kicked={report.kicked}"
 
 
 def conversation_sweep_cron() -> CronJob:
