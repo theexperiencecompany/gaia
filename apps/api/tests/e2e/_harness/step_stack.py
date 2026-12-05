@@ -26,7 +26,6 @@ OWNED_COLLECTIONS = (
     "conversations",
     CONVERSATION_ENTRIES_COLLECTION,
     "notifications",
-    "approval_ledger",
 )
 
 

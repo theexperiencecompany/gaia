@@ -16,7 +16,6 @@ import pytest
 
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.db.mongodb import indexes
-from app.db.repositories.approval_ledger import ApprovalLedgerRepository
 from app.db.repositories.conversations import ConversationRepository
 from app.models.conversation_log_models import EntryKind
 from tests.contracts.conftest import QueryPlans, fixture_sibling
@@ -38,29 +37,6 @@ def _indexes_on_the_fixture(raw_collection, monkeypatch: pytest.MonkeyPatch) -> 
 
 def _served_by(plans: list[str], *keys: str) -> bool:
     return bool(plans) and all(keys and all(key in plan for key in keys) for plan in plans)
-
-
-async def test_pending_ledger_approvals_are_read_by_user_outcome_and_age(
-    raw_collection, query_plans: QueryPlans
-) -> None:
-    await indexes.create_approval_ledger_indexes()
-    await raw_collection.insert_many(
-        [
-            {
-                "approval_id": f"a{i}",
-                "conversation_id": f"c{i}",
-                "fingerprint": f"f{i}",
-                "user_id": f"other-{i}",
-                "outcome": None,
-                "created_at": _NOW,
-            }
-            for i in range(_NOISE)
-        ]
-    )
-
-    plans = await query_plans(ApprovalLedgerRepository().list_pending_for_user(USER_ID))
-
-    assert _served_by(plans, "IXSCAN { user_id: 1, outcome: 1, created_at: 1 }"), plans
 
 
 async def test_bot_replies_read_only_the_users_messages_since_the_cutoff(
