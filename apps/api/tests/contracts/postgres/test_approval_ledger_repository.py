@@ -388,6 +388,15 @@ class TestReads:
         found = await ledger.find_live("fp", conversation_id)
         assert found is not None and found.approval_id == live
 
+    async def test_find_live_never_returns_another_calls_approved_row(
+        self, make_conversation: MakeConversation, user_id: str
+    ) -> None:
+        here, there = await make_conversation(), await make_conversation()
+        await _approved(there, user_id, "fp")
+        await _approved(here, user_id, "other")
+
+        assert await ledger.find_live("fp", here) is None
+
     async def test_pending_for_user_is_that_users_undecided_rows_oldest_first(
         self,
         make_user: MakeUser,
