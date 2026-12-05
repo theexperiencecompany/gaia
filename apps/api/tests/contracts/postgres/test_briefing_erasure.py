@@ -44,7 +44,6 @@ _BRIEF_TABLES = {
 
 def _footprint(uid: str) -> _Footprint:
     return _Footprint(
-        db=MagicMock(),
         pg=MagicMock(),
         chroma=MagicMock(),
         redis_client=MagicMock(),
