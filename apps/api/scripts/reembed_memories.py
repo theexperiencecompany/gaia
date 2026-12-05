@@ -1,115 +1,311 @@
-"""Re-embed every stored memory and episode summary with the current model.
+"""Move memory vectors into pgvector under the active embedding model; resumable, never touches a source.
 
-Run after changing EMBEDDING_MODEL_NAME / EMBEDDING_DIM: vector dimensions are
-fixed per Chroma collection, so both memory collections are dropped, recreated,
-and refilled from the canonical Postgres rows (live facts and summarized
-episodes; superseded/forgotten rows are not re-indexed — recall never returns
-them).
+Sources, in order, each written under (id, model) and skipped where already present:
 
-    uv run python -m scripts.reembed_memories            # all users
-    uv run python -m scripts.reembed_memories --user-id <id>
+1. memory_vectors (the fast lane's packed float32 rows): copied as they are, for their own model.
+2. Live memories: the legacy Chroma vector when it was made by the target model, else embedded.
+3. Episode summaries (Postgres): embedded (legacy episode ids are not episode rows).
+4. Conversation chunks: only in legacy Chroma; copied when made by the target model, else embedded.
+
+    uv run python -m scripts.reembed_memories --dry-run      # counts, tokens, cost; writes nothing
+    uv run python -m scripts.reembed_memories                # fill
+    uv run python -m scripts.reembed_memories --drop-legacy  # once nothing is missing: drop the legacy stores
 """
 
 import argparse
 import asyncio
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import date
+from functools import partial
 from pathlib import Path
 import sys
+from typing import Final
+import uuid
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from sqlalchemy import select
+from chromadb.api.models.AsyncCollection import AsyncCollection
+from chromadb.errors import NotFoundError
+import numpy as np
+from sqlalchemy import select, text
+from sqlalchemy.sql import Select
 
+from app.constants.chroma import CHROMA_COLLECTION_SUFFIX
 from app.constants.memory import (
-    CHROMA_MEMORIES_COLLECTION,
-    CHROMA_MEMORY_EPISODES_COLLECTION,
+    LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION,
+    LEGACY_CHROMA_MEMORIES_COLLECTION,
+    LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION,
+    LOCAL_EMBEDDING_MODEL,
 )
-from app.db.chroma.chromadb import ChromaClient, init_chroma
-from app.db.postgresql import init_postgresql_engine
-from app.memory import chroma_store
-from app.memory.chroma_store import EpisodeVectorItem, MemoryVectorItem
-from app.memory.embeddings import embed_batch
+from app.core.provider_registration import boot_process
+from app.db.chroma.chromadb import ChromaClient
+from app.embeddings.engine import active_model
+from app.embeddings.fill import PAGE, Tally
+from app.memory import vector_store
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryEpisode, MemoryRecord
+from app.memory.vector_fill import (
+    Item,
+    Source,
+    Writer,
+    episode_source,
+    fill_source,
+    memories_present,
+    memory_source,
+    present_ids,
+)
+from app.memory.vector_store import ConversationChunk
+from app.models.memory_db_models import MemoryConversationChunk
 
-_BATCH = 64
+#: Every legacy Chroma memory vector was made by the local model.
+LEGACY_CHROMA_MODEL: Final = LOCAL_EMBEDDING_MODEL.name
+LEGACY_TABLE: Final = "memory_vectors"
+LEGACY_CHROMA_COLLECTIONS: Final = (
+    LEGACY_CHROMA_MEMORIES_COLLECTION,
+    LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION,
+    LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION,
+)
 
 
-async def _drop_collections() -> None:
+def _legacy_name(base: str) -> str:
+    return base + CHROMA_COLLECTION_SUFFIX
+
+
+async def _legacy_collection(base: str) -> AsyncCollection | None:
     client = await ChromaClient.get_client()
-    existing = {collection.name for collection in await client.list_collections()}
-    for name in (CHROMA_MEMORIES_COLLECTION, CHROMA_MEMORY_EPISODES_COLLECTION):
-        if name in existing:
-            await client.delete_collection(name)
-            print(f"dropped collection {name}")
+    try:
+        return await client.get_collection(name=_legacy_name(base))
+    except NotFoundError:
+        return None
 
 
-async def _reembed_memories(user_id: str | None) -> int:
+async def _legacy_vectors(
+    collection: AsyncCollection | None, ids: list[str]
+) -> dict[str, list[float]]:
+    if collection is None or not ids:
+        return {}
+    found = await collection.get(ids=ids, include=["embeddings"])
+    embeddings = found["embeddings"] if found["embeddings"] is not None else []
+    return {
+        vector_id: [float(x) for x in vector]
+        for vector_id, vector in zip(found["ids"], embeddings, strict=True)
+    }
+
+
+async def _legacy_table_exists() -> bool:
     async with memory_session() as session:
-        query = select(MemoryRecord).where(
-            MemoryRecord.is_latest.is_(True), MemoryRecord.is_forgotten.is_(False)
+        result = await session.execute(
+            text("SELECT to_regclass(:t) IS NOT NULL"), {"t": LEGACY_TABLE}
         )
-        if user_id:
-            query = query.where(MemoryRecord.user_id == user_id)
-        rows = list((await session.execute(query)).scalars().all())
-
-    for start in range(0, len(rows), _BATCH):
-        batch = rows[start : start + _BATCH]
-        embeddings = await embed_batch([row.content for row in batch])
-        items: list[MemoryVectorItem] = [
-            {
-                "id": str(row.id),
-                "embedding": embedding,
-                "document": row.content,
-                "metadata": {
-                    "user_id": row.user_id,
-                    "kind": row.kind,
-                    "category_path": row.category_path,
-                    "is_latest": True,
-                    "is_forgotten": False,
-                },
-            }
-            for row, embedding in zip(batch, embeddings)
-        ]
-        await chroma_store.upsert_memories(items)
-    return len(rows)
+        return bool(result.scalar())
 
 
-async def _reembed_episodes(user_id: str | None) -> int:
+def _chunks_present(model: str, ids: list[str]) -> Select[tuple[str]]:
+    return select(MemoryConversationChunk.id).where(
+        MemoryConversationChunk.model == model, MemoryConversationChunk.id.in_(ids)
+    )
+
+
+async def _packed_present(model: str, ids: list[str]) -> set[str]:
+    """Memory ids step 1 copies (or copied) from memory_vectors under model."""
+    if not await _legacy_table_exists():
+        return set()
     async with memory_session() as session:
-        query = select(MemoryEpisode).where(MemoryEpisode.summary.is_not(None))
-        if user_id:
-            query = query.where(MemoryEpisode.user_id == user_id)
-        episodes = list((await session.execute(query)).scalars().all())
+        rows = await session.execute(
+            text(
+                f"SELECT memory_id::text FROM {LEGACY_TABLE} "  # noqa: S608 -- constant table name
+                "WHERE model = :model AND memory_id::text = ANY(:ids)"
+            ),
+            {"model": model, "ids": ids},
+        )
+        return {row[0] for row in rows}
 
-    for episode in episodes:
-        if not episode.summary:
-            continue
-        embedding = (await embed_batch([episode.summary]))[0]
-        item: EpisodeVectorItem = {
-            "id": f"{episode.user_id}:{episode.date.isoformat()}",
-            "embedding": embedding,
-            "document": episode.summary,
-            "metadata": {"user_id": episode.user_id, "date": episode.date.isoformat()},
-        }
-        await chroma_store.upsert_episode(item)
-    return len(episodes)
+
+async def _packed_pages(
+    user_id: str | None,
+) -> AsyncIterator[list[tuple[str, str, str, list[float]]]]:
+    """memory_vectors rows of live-or-not memories that still exist, as (memory_id, model, user_id, vector)."""
+    if not await _legacy_table_exists():
+        return
+    after_id, after_model = "", ""
+    while True:
+        async with memory_session() as session:
+            rows = (
+                await session.execute(
+                    text(
+                        f"SELECT v.memory_id::text, v.model, v.user_id, v.vector FROM {LEGACY_TABLE} v "  # noqa: S608 -- constant table name
+                        "JOIN memories m ON m.id = v.memory_id "
+                        "WHERE (v.memory_id::text, v.model) > (:id, :model) "
+                        "AND (CAST(:user_id AS text) IS NULL OR v.user_id = :user_id) "
+                        "ORDER BY v.memory_id::text, v.model LIMIT :n"
+                    ),
+                    {"id": after_id, "model": after_model, "n": PAGE, "user_id": user_id},
+                )
+            ).all()
+        if not rows:
+            return
+        after_id, after_model = rows[-1][0], rows[-1][1]
+        yield [
+            (memory_id, model, owner, np.frombuffer(blob, dtype="<f4").astype(float).tolist())
+            for memory_id, model, owner, blob in rows
+        ]
+
+
+async def _copy_packed(user_id: str | None, *, dry_run: bool) -> Tally:
+    """Step 1: memory_vectors rows into memory_embeddings, vectors untouched."""
+    tally = Tally()
+    async for rows in _packed_pages(user_id):
+        tally.seen += len(rows)
+        by_model: dict[str, list[tuple[str, str, list[float]]]] = {}
+        for memory_id, model, owner, vector in rows:
+            by_model.setdefault(model, []).append((memory_id, owner, vector))
+        for model, entries in by_model.items():
+            present = await present_ids(memories_present, model, [entry[0] for entry in entries])
+            missing = [entry for entry in entries if entry[0] not in present]
+            tally.present += len(entries) - len(missing)
+            tally.copy += len(missing)
+            if dry_run or not missing:
+                continue
+            by_user: dict[str, list[tuple[uuid.UUID, list[float]]]] = {}
+            for memory_id, owner, vector in missing:
+                by_user.setdefault(owner, []).append((uuid.UUID(memory_id), vector))
+            for owner, vectors in by_user.items():
+                await vector_store.upsert_memories(owner, model, vectors)
+            tally.written += len(missing)
+    return tally
+
+
+async def _chunk_pages(
+    legacy: AsyncCollection | None, user_id: str | None, *, carry_vectors: bool
+) -> AsyncIterator[list[Item]]:
+    if legacy is None:
+        return
+    offset = 0
+    while True:
+        page = await legacy.get(
+            limit=PAGE,
+            offset=offset,
+            where={"user_id": user_id} if user_id else None,
+            include=["documents", "metadatas", "embeddings"],
+        )
+        if not page["ids"]:
+            return
+        offset += len(page["ids"])
+        documents = page["documents"] or []
+        metadatas = page["metadatas"] or []
+        embeddings = page["embeddings"] if page["embeddings"] is not None else []
+        items: list[Item] = []
+        for chunk_id, document, metadata, vector in zip(
+            page["ids"], documents, metadatas, embeddings, strict=True
+        ):
+            owner = str(metadata["user_id"])
+            # Chunk ids are {user_id}:{source_id}:{index}, ingestion's own format.
+            source_id = chunk_id[len(owner) + 1 :].rsplit(":", 1)[0]
+            items.append(
+                Item(
+                    id=chunk_id,
+                    user_id=owner,
+                    text=document or "",
+                    vector=[float(x) for x in vector] if carry_vectors else None,
+                    day=date.fromisoformat(str(metadata["date"])),
+                    source_id=source_id,
+                )
+            )
+        yield items
+
+
+def _chunk_writer(model: str) -> Writer:
+    async def write(owner: str, items: list[Item], vectors: list[list[float]]) -> None:
+        chunks: list[ConversationChunk] = []
+        for item, vector in zip(items, vectors, strict=True):
+            if item.day is None:
+                raise ValueError(f"conversation chunk {item.id} has no date")
+            chunks.append(
+                ConversationChunk(
+                    id=item.id,
+                    source_id=item.source_id,
+                    date=item.day,
+                    content=item.text,
+                    embedding=vector,
+                )
+            )
+        await vector_store.upsert_conversation_chunks(owner, model, chunks)
+
+    return write
+
+
+async def run(
+    apply: bool, *, drop_legacy: bool = False, user_id: str | None = None
+) -> dict[str, Tally]:
+    """Fill (without apply only measure) every memory vector of the active model; a release step."""
+    model = active_model().name
+    reuse = model == LEGACY_CHROMA_MODEL
+    measure_only = not apply or drop_legacy
+    legacy_memories = await _legacy_collection(LEGACY_CHROMA_MEMORIES_COLLECTION)
+    legacy_chunks = await _legacy_collection(LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION)
+
+    tallies = {
+        LEGACY_TABLE: await _copy_packed(user_id, dry_run=measure_only),
+    }
+    sources = (
+        replace(
+            memory_source(model, user_id),
+            legacy_vectors=partial(_legacy_vectors, legacy_memories) if reuse else None,
+            legacy_present=_packed_present,
+        ),
+        episode_source(model, user_id),
+        Source(
+            "conversation_chunks",
+            _chunk_pages(legacy_chunks, user_id, carry_vectors=reuse),
+            _chunks_present,
+            _chunk_writer(model),
+        ),
+    )
+    for source in sources:
+        tallies[source.name] = await fill_source(source, model=model, dry_run=measure_only)
+
+    print(f"model={model} reuse_legacy_vectors={reuse} legacy_table={await _legacy_table_exists()}")
+    for name, tally in tallies.items():
+        print(
+            f"{name}: seen={tally.seen} present={tally.present} copy={tally.copy} "
+            f"embed={tally.embed} written={tally.written} est_tokens={tally.est_tokens} "
+            f"est_usd={tally.est_usd(model):.4f}"
+        )
+
+    if drop_legacy:
+        missing = sum(
+            tally.copy + tally.embed for name, tally in tallies.items() if name != LEGACY_TABLE
+        )
+        if missing:
+            raise SystemExit(
+                f"refusing --drop-legacy: {missing} vectors still missing; run the fill first"
+            )
+        client = await ChromaClient.get_client()
+        for base in LEGACY_CHROMA_COLLECTIONS:
+            if await _legacy_collection(base) is not None:
+                await client.delete_collection(_legacy_name(base))
+                print(f"dropped chroma {_legacy_name(base)}")
+        async with memory_session() as session:
+            await session.execute(text(f"DROP TABLE IF EXISTS {LEGACY_TABLE}"))
+            await session.commit()
+        print(f"dropped table {LEGACY_TABLE}")
+    return tallies
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description="Re-embed memory vectors with the current model.")
-    parser.add_argument("--user-id", help="Only this user (default: all users)")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--dry-run", action="store_true", help="measure only; write nothing")
+    group.add_argument(
+        "--drop-legacy", action="store_true", help="drop the legacy stores once nothing is missing"
+    )
+    parser.add_argument("--user-id", help="only this user (default: all users)")
     args = parser.parse_args()
+    if args.drop_legacy and args.user_id:
+        parser.error("--drop-legacy drops whole stores; it cannot be scoped to one user")
 
-    init_postgresql_engine()
-    init_chroma()
-
-    # A model change always changes every vector, so collections are rebuilt
-    # wholesale (drop only when re-embedding all users).
-    if not args.user_id:
-        await _drop_collections()
-    memories = await _reembed_memories(args.user_id)
-    episodes = await _reembed_episodes(args.user_id)
-    print(f"Done. Re-embedded {memories} memories and {episodes} episode summaries.")
+    boot_process()
+    await run(not args.dry_run, drop_legacy=args.drop_legacy, user_id=args.user_id)
 
 
 if __name__ == "__main__":

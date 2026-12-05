@@ -1608,11 +1608,11 @@ class TestUpdateCustomIntegration:
         assert result is None
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_cleans_up_old_namespace(self, mock_repo, mock_chroma_cleanup):
+    async def test_update_server_url_cleans_up_old_namespace(self, mock_repo, mock_catalog_cleanup):
         mock_repo.get_custom_for_user = AsyncMock(
             return_value=_make_custom_integration(server_url="https://old-server.com")
         )
@@ -1624,16 +1624,16 @@ class TestUpdateCustomIntegration:
         result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
         assert result is not None
-        mock_chroma_cleanup.assert_awaited_once_with(
+        mock_catalog_cleanup.assert_awaited_once_with(
             CUSTOM_INTEGRATION_ID, "https://old-server.com"
         )
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_same_url_no_cleanup(self, mock_repo, mock_chroma_cleanup):
+    async def test_update_server_url_same_url_no_cleanup(self, mock_repo, mock_catalog_cleanup):
         mock_repo.get_custom_for_user = AsyncMock(
             return_value=_make_custom_integration(server_url=SERVER_URL)
         )
@@ -1642,14 +1642,14 @@ class TestUpdateCustomIntegration:
         request = UpdateCustomIntegrationRequest(server_url=SERVER_URL)
         await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
-        mock_chroma_cleanup.assert_not_awaited()
+        mock_catalog_cleanup.assert_not_awaited()
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_rekeys_dedup_key(self, mock_repo, mock_chroma_cleanup):
+    async def test_update_server_url_rekeys_dedup_key(self, mock_repo, mock_catalog_cleanup):
         # The dedup key tracks the URL: after a path edit the row must match
         # (and collide on) its new address, not the old one.
         mock_repo.get_custom_for_user = AsyncMock(
@@ -1668,12 +1668,12 @@ class TestUpdateCustomIntegration:
         assert update.mcp_config.server_url_normalized == "https://new-server.com/mcp"
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_chroma_cleanup_failure_non_fatal(
-        self, mock_repo, mock_chroma_cleanup
+    async def test_update_server_url_catalog_cleanup_failure_non_fatal(
+        self, mock_repo, mock_catalog_cleanup
     ):
         mock_repo.get_custom_for_user = AsyncMock(
             return_value=_make_custom_integration(server_url="https://old.com")
@@ -1681,7 +1681,7 @@ class TestUpdateCustomIntegration:
         mock_repo.update = AsyncMock(
             return_value=_make_custom_integration(server_url="https://new.com")
         )
-        mock_chroma_cleanup.side_effect = Exception("Chroma error")
+        mock_catalog_cleanup.side_effect = Exception("Catalog error")
 
         request = UpdateCustomIntegrationRequest(server_url="https://new.com")
         # Should not raise — and the failure is still observable, with every
@@ -1689,11 +1689,11 @@ class TestUpdateCustomIntegration:
         async with captured_wide_event() as event:
             result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
         assert result is not None
-        mock_chroma_cleanup.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, "https://old.com")
+        mock_catalog_cleanup.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, "https://old.com")
         (warning,) = event["warnings"]
         assert "Failed to clean old namespace" in warning["msg"]
         assert warning["integration_id"] == CUSTOM_INTEGRATION_ID
-        assert warning["error"] == "Chroma error"
+        assert warning["error"] == "Catalog error"
         assert warning["error_type"] == "Exception"
         assert warning["user_id"] == USER_ID
 
@@ -1770,11 +1770,11 @@ class TestUpdateCustomIntegration:
         assert update_arg.mcp_config.requires_auth is True
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_auth_type_is_carried_verbatim(self, mock_repo, mock_chroma_cleanup):
+    async def test_update_auth_type_is_carried_verbatim(self, mock_repo, mock_catalog_cleanup):
         # The auth_type assignment is exact — a blanked value, a renamed key,
         # or an inverted guard silently keeps the stale auth mode.
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
@@ -1788,13 +1788,13 @@ class TestUpdateCustomIntegration:
         assert update.mcp_config.auth_type == "oauth"
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_omitted_auth_type_leaves_stored_value(
-        self, mock_repo, mock_user_int_repo, mock_chroma_cleanup
+        self, mock_repo, mock_user_int_repo, mock_catalog_cleanup
     ):
         # A rebuild triggered without auth_type must keep the stored mode, not
         # overwrite it with None via an inverted guard.
@@ -1811,11 +1811,11 @@ class TestUpdateCustomIntegration:
         assert update.mcp_config.auth_type == "none"
 
     @patch(
-        "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+        "app.services.integrations.custom_crud.cleanup_integration_catalog",
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_configless_doc_builds_fresh_config(self, mock_repo, mock_chroma_cleanup):
+    async def test_update_configless_doc_builds_fresh_config(self, mock_repo, mock_catalog_cleanup):
         # A legacy doc without mcp_config takes the model_validate branch (not
         # model_copy): the new URL lands on a fresh config, and with no old
         # URL there is no namespace to clean.
@@ -1831,7 +1831,7 @@ class TestUpdateCustomIntegration:
         assert update.mcp_config is not None
         assert update.mcp_config.server_url == "https://new-server.com/mcp"
         assert update.mcp_config.server_url_normalized == "https://new-server.com/mcp"
-        mock_chroma_cleanup.assert_not_awaited()
+        mock_catalog_cleanup.assert_not_awaited()
 
 
 class TestDeleteCustomIntegration:
@@ -1856,9 +1856,9 @@ class TestDeleteCustomIntegration:
             ) as remove_public,
             patch("app.services.integrations.custom_crud.get_db_session") as get_db,
             patch(
-                "app.services.integrations.custom_crud.cleanup_integration_chroma_data",
+                "app.services.integrations.custom_crud.cleanup_integration_catalog",
                 new_callable=AsyncMock,
-            ) as chroma,
+            ) as catalog,
             patch(
                 "app.services.integrations.custom_crud.deregister_device_server_for_integration",
                 new_callable=AsyncMock,
@@ -1882,7 +1882,7 @@ class TestDeleteCustomIntegration:
                 remove_user=remove_user,
                 remove_public=remove_public,
                 get_db=get_db,
-                chroma=chroma,
+                catalog=catalog,
                 deregister=deregister,
                 delete_cache=delete_cache,
                 invalidate_pages=invalidate_pages,
@@ -1934,8 +1934,8 @@ class TestDeleteCustomIntegration:
         seams.remove_public.assert_not_called()
         seams.invalidate_pages.assert_not_called()
         seams.delete_cache.assert_awaited_once_with(MCP_TOOLS_CACHE_KEY)
-        # Chroma namespace cleanup runs against the OLD stored URL.
-        seams.chroma.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
+        # Catalog namespace cleanup runs against the OLD stored URL.
+        seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
         # Not a device server: no daemon teardown.
         seams.deregister.assert_not_called()
         # The Postgres credential purge is scoped to this integration only.
@@ -2075,28 +2075,21 @@ class TestDeleteCustomIntegration:
         assert result is True
         seams.deregister.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, notify_device=True)
 
-    async def test_delete_public_store_failure_still_deletes(self, _delete_seams) -> None:
+    async def test_delete_public_store_failure_leaves_the_integration_in_place(
+        self, _delete_seams
+    ) -> None:
         seams = _delete_seams
-        # The marketplace unpublish is best-effort around the catalog delete —
-        # its failure is observed, not fatal, with every routing field pinned.
         doc = _make_custom_integration(created_by=USER_ID, is_public=True)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
-        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.remove_public.side_effect = Exception("store down")
         self._db_session(seams)
 
-        async with captured_wide_event() as event:
-            result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
+        with pytest.raises(Exception, match="store down"):
+            await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
-        assert result is True
         seams.remove_public.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
-        (warning,) = event["warnings"]
-        assert "Failed to remove from public integrations" in warning["msg"]
-        assert warning["error"] == "store down"
-        assert warning["error_type"] == "Exception"
-        assert warning["user_id"] == USER_ID
-        assert warning["integration_id"] == CUSTOM_INTEGRATION_ID
+        seams.repo.delete_custom.assert_not_awaited()
 
     async def test_delete_unlinks_every_affected_user_despite_one_failure(
         self, _delete_seams
@@ -2157,19 +2150,19 @@ class TestDeleteCustomIntegration:
         assert warning["error"] == "pg down"
         assert warning["error_type"] == "Exception"
 
-    async def test_delete_chroma_cleanup_failure_still_deletes(self, _delete_seams) -> None:
+    async def test_delete_catalog_cleanup_failure_still_deletes(self, _delete_seams) -> None:
         seams = _delete_seams
         doc = _make_custom_integration(created_by=USER_ID, is_public=False)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        seams.chroma.side_effect = Exception("chroma down")
+        seams.catalog.side_effect = Exception("catalog down")
         self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        seams.chroma.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
+        seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
 
     async def test_delete_configless_doc_cleans_with_empty_url(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -2186,7 +2179,7 @@ class TestDeleteCustomIntegration:
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        seams.chroma.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, "")
+        seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, "")
 
     @patch(
         "app.services.integrations.custom_crud.remove_user_integration",

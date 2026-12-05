@@ -91,6 +91,7 @@ import {
   updateStep,
 } from "../../lib/run-steps.js";
 import { placeBundle, stageBundle } from "../../lib/selfhost-bundle.js";
+import { installedReleaseImages } from "../../lib/service-starter.js";
 import { readSetupEndpoint } from "../../lib/setup-endpoints.js";
 import { resolveShareDomains } from "../../lib/share-domains.js";
 import type { ShareDomains } from "../../lib/share-domains.types.js";
@@ -688,7 +689,12 @@ async function checkReleaseImages(
     ? GAIA_RELEASE_IMAGE_TAG
     : readPinnedGaiaVersion(targetPath);
   store.setStatus(`Checking that GAIA ${tag} is available for this computer…`);
-  const gap = await findReleaseImageGap(tag, readConfig()?.bots ?? []);
+  const gap = await findReleaseImageGap(
+    tag,
+    readConfig()?.bots ?? [],
+    undefined,
+    needsClone ? undefined : await installedReleaseImages(targetPath, tag),
+  );
   if (!gap) return true;
   const { cause, next } = explainImageGap(gap, UP_REBUILD_COMMAND);
   fail(store, new Error(`${cause}\n${next}`));

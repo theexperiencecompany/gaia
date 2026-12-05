@@ -66,7 +66,7 @@ async def drop_retired_documents(*, apply: bool) -> list[MemoryDocument]:
 
 async def _run(apply: bool) -> None:
     # A script has no lifespan, so nobody registers the lazy Postgres engine otherwise.
-    boot_process("main_app")
+    boot_process()
     try:
         await drop_retired_documents(apply=apply)
     finally:

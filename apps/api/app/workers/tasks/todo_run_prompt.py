@@ -34,8 +34,6 @@ from app.agents.prompts.todo_prompts import (
 from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON
 from app.constants.todos import (
     ACTIVITY_PROMPT_TAIL_CHARS,
-    MAX_HOLD_CHECK_AHEAD,
-    MAX_HOLD_CHECKS,
     SUBSCRIPTION_EXPIRED_TRIGGER,
     TRIGGER_EVENTS_PROMPT_MAX_CHARS,
 )
@@ -54,7 +52,7 @@ from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas
 from app.services.hil.utils import untrusted_fence
 from app.services.todo_observations import bounded_observations
-from app.services.todos.open_state import no_reply_plan_words, wake_reason
+from app.services.todos.open_state import wake_reason
 from app.workers.tasks.todo_run_context import NO_CONTEXT
 
 # How a run works the outside object its todo owns, by kind; each takes the ref id as ref_id.
@@ -312,11 +310,5 @@ def _wake_brief(
 
 
 def wake_text(doc: TodoDocument) -> str:
-    """Say why this scheduled run woke, with what was decided earlier and the budget left."""
-    return WAKE_REASON_TEXT[wake_reason(doc)].format(
-        question=doc.question,
-        plan=no_reply_plan_words(doc),
-        hold_checks=doc.hold_checks,
-        max_hold_checks=MAX_HOLD_CHECKS,
-        hold_days=MAX_HOLD_CHECK_AHEAD.days,
-    )
+    """Say why this scheduled run woke."""
+    return WAKE_REASON_TEXT[wake_reason(doc)]

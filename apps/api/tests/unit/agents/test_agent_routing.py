@@ -19,6 +19,7 @@ from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
+    TODO_WAKES_AGAIN_TAG,
     AgentTag,
     leading_agent_tag,
 )
@@ -334,6 +335,10 @@ class TestShouldContinueBehavior:
         )
 
 
+#: A run for a todo that wakes GAIA again on its own: it may finish on schedule with no work.
+_WAKES_AGAIN_TASK = f"triage my inbox\n\n{TODO_WAKES_AGAIN_TAG}"
+
+
 class TestFinishGateWiring:
     """The executor's finish gate, from the graph's side.
 
@@ -392,7 +397,7 @@ class TestFinishGateWiring:
         assert result["messages"][-1].content == stop.content
 
     @staticmethod
-    def _finish(outcome: str | None = "blocked") -> AIMessage:
+    def _finish(outcome: str | None = "schedule") -> AIMessage:
         args: dict[str, str] = {"result": "ok"}
         if outcome is not None:
             args["outcome"] = outcome
@@ -416,7 +421,7 @@ class TestFinishGateWiring:
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-1"}},
         )
 
@@ -460,9 +465,10 @@ class TestFinishGateWiring:
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[self._finish(), self._finish()])
         )
+        brief = f"run the workflow\n\n{TODO_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content=f"run the workflow\n\n{PLAYBOOK_CHECK_TAG}\n...")]},
+            {"messages": [HumanMessage(content=brief)]},
             config={"configurable": {"thread_id": "gate-finish-1"}},
         )
 
@@ -486,7 +492,7 @@ class TestFinishGateWiring:
         graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish()]))
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-finish-2"}},
         )
 
@@ -573,11 +579,11 @@ class TestFinishGateWiring:
     async def test_done_declared_with_no_work_is_refused_as_a_tool_error(self):
         """The run grading itself is the failure: done with nothing run goes back to the agent."""
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish("done"), self._finish("blocked")])
+            BindableToolsFakeModel(responses=[self._finish("done"), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-6"}},
         )
 
@@ -588,11 +594,11 @@ class TestFinishGateWiring:
     @pytest.mark.asyncio
     async def test_a_finish_without_an_outcome_is_refused(self):
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish(None), self._finish("blocked")])
+            BindableToolsFakeModel(responses=[self._finish(None), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-7"}},
         )
 
@@ -606,7 +612,7 @@ class TestFinishGateWiring:
         )
 
         result = graph.invoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-sync"}},
         )
 

@@ -98,6 +98,11 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         keys=("OPENROUTER_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"),
     ),
     CapabilityRequirement(
+        capability="hosted_embeddings: memory embeds with OpenAI",
+        applies=lambda profile: profile.hosted_embeddings,
+        keys=("OPENAI_API_KEY",),
+    ),
+    CapabilityRequirement(
         capability="catalog_composio_auth_configs: the catalog's Composio project",
         applies=lambda profile: profile.catalog_composio_auth_configs,
         keys=("COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET"),

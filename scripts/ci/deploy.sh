@@ -62,7 +62,8 @@
 # Env contract:
 #   plan    REF, EVENT_NAME, DOCKER_RELEASE_RESULT (required); API_AFFECTED,
 #           BOTS_AFFECTED, GITHUB_OUTPUT.
-#   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG pin
+#   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG /
+#           GAIA_POSTGRES_TAG pin
 #           the images; empty falls through to the compose file's
 #           ${VAR:-latest} defaults. Needs the `prod` docker context. Dies
 #           before `docker stack deploy` when a rendered image is not in the
@@ -265,9 +266,9 @@ _cmd_swarm_stack() {
 # boot while any conversation holds data the conversation log does not match,
 # and the old build writes that data until it stops, so a catch-up runs only
 # with the old writers down. Bots and the voice agent write conversations
-# through the API, so stopping these two stops every conversation write.
+# through the API, so stopping it stops every conversation write.
 _MIGRATE_TEMPLATE="gaia-prod_gaia-backend"
-_MIGRATE_WRITERS=(gaia-prod_gaia-backend gaia-prod_arq_worker)
+_MIGRATE_WRITERS=(gaia-prod_gaia-backend)
 _MIGRATE_SCRIPT=(python -m scripts.migrate_conversations)
 _MIGRATE_RELEASE_STEP=(python -m scripts.post_deploy --apply)
 # CATCH_UP_NEEDED_EXIT in apps/api/scripts/migrate_conversations.py.
@@ -515,7 +516,7 @@ cmd_retag() {
       : "${DOCKER_CONTEXT:?DOCKER_CONTEXT is required}"
       : "${STACK:?STACK is required}"
       if [[ "$ROLLBACK_MODE" = "digest" ]]; then
-        # Digest rollback only touches gaia-backend/arq_worker, both on the gaia
+        # Digest rollback only touches gaia-backend, on the gaia
         # repo — re-point exactly that repo's :latest at the pinned ref.
         : "${IMAGE_DIGEST:?IMAGE_DIGEST is required for digest mode}"
         retag "$IMAGE_DIGEST"

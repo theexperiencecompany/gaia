@@ -15,8 +15,8 @@ import pytest
 from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
 from app.agents.templates.agent_template import get_executor_prompt
 from app.agents.tools.todo_tools import create_todo_tools
-from app.constants.agents import AgentTag, OutcomeState, leading_agent_tag
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.agents import AgentTag, leading_agent_tag
+from app.constants.general import ASK_USER_TOOL_NAME
 from tests.helpers import create_fake_llm_with_tool_calls
 
 # ---------------------------------------------------------------------------
@@ -82,22 +82,28 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
             new=AsyncMock(return_value=_make_mock_tool_registry()),
         ),
         patch(
-            "app.agents.core.graph_builder.build_graph.get_tools_store",
+            "app.agents.core.graph_builder.build_graph.get_catalog_store",
             new=AsyncMock(return_value=_make_mock_store()),
         ),
         patch(
             "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
             new=AsyncMock(return_value=None),
         ),
+        # Its question is kept in Mongo and told to the user: both off this test's path.
+        patch(
+            "app.agents.tools.ask_user_tool.ask_question",
+            new=AsyncMock(return_value="conversation-1"),
+        ),
+        patch("app.agents.tools.ask_user_tool.notify_question_pending", new=AsyncMock()),
     ):
         async with build_executor_graph(
             chat_llm=create_fake_llm_with_tool_calls(
                 [
                     "I am the executor",
                     {
-                        "name": FINISH_TASK_NAME,
-                        "args": {"result": _CAPABILITIES, "outcome": OutcomeState.ASK.value},
-                        "id": "finish-1",
+                        "name": ASK_USER_TOOL_NAME,
+                        "args": {"question": _CAPABILITIES},
+                        "id": "ask-1",
                     },
                 ]
             ),
@@ -105,10 +111,10 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
         ) as graph:
             result = await graph.ainvoke(
                 {"messages": [HumanMessage(content="what can you do?")]},
-                config={"configurable": {"thread_id": str(uuid4())}},
+                config={"configurable": {"thread_id": str(uuid4()), "user_id": "user-1"}},
             )
 
-    # A plain stop with no work done is sent back by the gate; finish_task with ask ends the turn.
+    # A plain stop with no work done is sent back by the gate; asking the user ends the turn.
     refusals = [
         m
         for m in result["messages"]
@@ -118,7 +124,7 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
     assert len(refusals) == 1
     assert isinstance(finished, ToolMessage)
     assert (finished.name, finished.status, finished.content) == (
-        FINISH_TASK_NAME,
+        ASK_USER_TOOL_NAME,
         "success",
         _CAPABILITIES,
     )

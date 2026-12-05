@@ -2,6 +2,8 @@
 
 export type ServerEventName =
   | "account:setting_changed"
+  | "agent:question_answered"
+  | "agent:question_asked"
   | "agent:run_completed"
   | "agent:run_failed"
   | "agent:run_started"
@@ -265,6 +267,20 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "area": "notifications" | "preferences" | "custom_instructions" | "voice";
+  };
+  "agent:question_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "via": "reply" | "event" | "new_run";
+    "waiter": string;
+    "waited_minutes": number;
+  };
+  "agent:question_asked": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "waiter": string;
   };
   "agent:run_completed": {
     "actor": "user" | "staff" | "agent";

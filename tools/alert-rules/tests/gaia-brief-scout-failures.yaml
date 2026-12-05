@@ -19,7 +19,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 Briefs still send, but say nothing about the apps whose scouts failed. The briefing.scout_failed errors in the worker's wide events carry the integration_id and error_type: one integration dominating is that app's outage; every integration failing is the scout model or the MCP client.

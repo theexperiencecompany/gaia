@@ -30,7 +30,7 @@ from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
-from app.constants.general import EXECUTOR_INTEGRATION_ID
+from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_CYCLE_REPEATS,
@@ -46,6 +46,7 @@ from tests.e2e._harness.graph_run import (
     TOOLS_NODE,
     StreamingScriptedModel,
     ToolCall,
+    asked,
     call,
     executor_graph,
     finished,
@@ -55,14 +56,12 @@ from tests.e2e._harness.graph_run import (
 
 pytestmark = pytest.mark.e2e
 
+#: A brief whose todo wakes GAIA again on its own, so a schedule finish needs no work this run.
+_WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{todo_prompts.TODO_WAKES_AGAIN_BRIEF}"
+
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, plan_id)
-
-
-def _blocked(result: str, call_id: str = "f1") -> ToolCall:
-    """Finish blocked: the one ending that needs no work, so the gate lets an empty run end."""
-    return call("finish_task", {"result": result, "outcome": "blocked"}, call_id=call_id)
 
 
 class TestToolsBoundFromTurnOne:
@@ -155,7 +154,7 @@ class TestTodoState:
     async def test_planning_writes_the_todos_channel(self):
         """plan_tasks is a state-mutating tool: its whole effect is the todos channel."""
         async with executor_graph(
-            [plan("draft the email", "send it"), _blocked("Planned.")]
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
@@ -181,7 +180,7 @@ class TestTodoState:
     async def test_the_model_is_never_shown_a_raw_command_object(self):
         """A leaked Command(update=...) repr would read as a plan summary while the state change was lost."""
         async with executor_graph(
-            [plan("draft the email", "send it"), _blocked("Planned.")]
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
@@ -206,7 +205,7 @@ class TestTodoState:
 
     async def test_planning_reports_the_plan_back_to_the_model(self):
         async with executor_graph(
-            [plan("draft the email", "send it"), _blocked("Planned.")]
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
@@ -233,7 +232,7 @@ class TestPlanInTheThread:
 
     async def test_the_current_plan_is_put_in_front_of_the_model(self):
         async with executor_graph(
-            [plan("draft the email", "send it"), _blocked("Planned.")]
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
@@ -245,7 +244,9 @@ class TestPlanInTheThread:
 
     async def test_the_plan_appears_exactly_once(self):
         """Only the tool result states the plan; no system message carries a second copy."""
-        async with executor_graph([plan("one task", "two task"), _blocked("Planned.")]) as graph:
+        async with executor_graph(
+            [plan("one task", "two task"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "do two things")
 
         holding = [m for m in run.last_prompt() if "two task" in str(m.content)]
@@ -254,7 +255,9 @@ class TestPlanInTheThread:
 
     async def test_the_next_call_extends_the_previous_request(self):
         """Every provider's prompt cache reuses only a shared prefix, so nothing may be rewritten ahead of the new tail."""
-        async with executor_graph([plan("one", "two"), _blocked("Planned.")]) as graph:
+        async with executor_graph(
+            [plan("one", "two"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "do two things")
 
         # Compare each call to the last, however many the run made.
@@ -266,13 +269,24 @@ class TestPlanInTheThread:
 class TestTermination:
     async def test_finish_task_ends_the_run_with_its_own_result(self):
         """finish_task's result becomes the message the parent reads, not the model's trailing prose."""
-        finish = {"result": "Which night works, Tuesday or Wednesday?", "outcome": "ask"}
+        finish = {"result": "Reminded.", "outcome": "schedule"}
         async with executor_graph(
             [call("finish_task", finish, call_id="f1"), "unreachable"]
         ) as graph:
+            run = await run_graph(graph, _WAKES_AGAIN)
+
+        assert run.results_from(FINISH_NODE) == ["Reminded."]
+        assert "unreachable" not in run.final_text()
+
+    async def test_ask_user_ends_the_run_with_its_question_and_nothing_after_it_runs(self):
+        """Asking is the run's other ending: the question is its result, and the run waits on it."""
+        async with executor_graph(
+            [asked("Which night works, Tuesday or Wednesday?"), "unreachable"]
+        ) as graph:
             run = await run_graph(graph, "book me a table")
 
-        assert run.results_from(FINISH_NODE) == ["Which night works, Tuesday or Wednesday?"]
+        assert run.nodes() == [AGENT_NODE, TOOLS_NODE]
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
     async def test_finish_task_wins_over_other_calls_in_the_same_turn(self):
@@ -287,35 +301,45 @@ class TestTermination:
                     },
                     {
                         "name": "finish_task",
-                        "args": {"result": "Done.", "outcome": "blocked"},
+                        "args": {"result": "Done.", "outcome": "schedule"},
                         "id": "f1",
                     },
                 ],
                 "unreachable",
             ]
         ) as graph:
-            run = await run_graph(graph, "wrap up")
+            run = await run_graph(graph, _WAKES_AGAIN)
 
         assert run.results_from(FINISH_NODE) == ["Done."]
         assert TOOLS_NODE not in run.nodes(), "work ran after the task was declared finished"
         assert run.todos == []
 
-    async def test_a_plain_answer_with_no_work_is_sent_back_until_it_declares_an_outcome(self):
+    async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
         # Zero tool calls on a delegated task is the "one lookup then assert a
         # conclusion" shape the finish gate exists to catch.
-        blocked = call("finish_task", {"result": "Cannot tell.", "outcome": "blocked"}, "f1")
-        async with executor_graph(["Here is your answer.", blocked]) as graph:
+        async with executor_graph(["Here is your answer.", asked("Which account?")]) as graph:
             run = await run_graph(graph, "a question")
 
-        assert run.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, FINISH_NODE]
-        assert run.results_from(FINISH_NODE) == ["Cannot tell."]
+        assert run.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE]
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which account?"
+
+    @pytest.mark.parametrize("outcome", ["ask", "blocked"])
+    async def test_ask_and_blocked_no_longer_end_a_run(self, outcome: str):
+        """A run finishes, or waits on a question: these two were ways to stop with neither."""
+        stuck = call("finish_task", {"result": "Cannot tell.", "outcome": outcome}, "f1")
+        async with executor_graph([stuck, asked("Which account?")]) as graph:
+            run = await run_graph(graph, "a question")
+
+        (refused,) = run.results_from(FINISH_NODE)
+        assert "finish_task declared no valid outcome" in refused
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which account?"
 
     async def test_finish_task_without_a_result_terminates_with_no_answer(self):
         """A missing result ends the run with no answer, which is never reported as done."""
         async with executor_graph(
-            [call("finish_task", {"outcome": "blocked"}, call_id="f1")]
+            [call("finish_task", {"outcome": "schedule"}, call_id="f1")]
         ) as graph:
-            run = await run_graph(graph, "wrap up")
+            run = await run_graph(graph, _WAKES_AGAIN)
 
         assert run.results_from(FINISH_NODE) == [""]
 
@@ -335,7 +359,7 @@ class TestRecursionWrapup:
 
     async def test_a_short_run_is_not_warned(self):
         """Control: warning on every turn would waste tokens on work with plenty of budget left."""
-        async with executor_graph([_blocked("done")]) as graph:
+        async with executor_graph([asked("Which account?")]) as graph:
             run = await run_graph(graph, "a quick job", recursion_limit=50)
 
         shown = " ".join(str(m.content) for m in run.last_prompt())
@@ -584,16 +608,16 @@ class TestTheFinishGateIsPerDelegation:
         # Every entry distinct: a cycled reply reuses its message id and replaces the first one.
         script = [
             "An answer.",
-            _blocked("Nothing to do."),
+            asked("Which one did you mean?", "a1"),
             "Another.",
-            _blocked("Still nothing.", "f2"),
+            asked("And this one?", "a2"),
         ]
         async with executor_graph(script) as graph:
             first = await run_graph(graph, "first task", thread_id="one-thread")
             second = await run_graph(graph, "second task", thread_id="one-thread")
 
-        assert first.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, FINISH_NODE]
-        assert second.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, FINISH_NODE], (
+        assert first.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE]
+        assert second.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE], (
             "the gate passed the second delegation on the first one's history"
         )
 
@@ -605,7 +629,7 @@ class TestTheFinishGateIsPerDelegation:
                 call("web_search_tool", {"query": "cats"}, call_id="c1"),
                 "Did the work.",
                 "Flat answer.",
-                _blocked("Nothing more to add."),
+                asked("Which source should I trust?"),
             ]
         ) as graph:
             first = await run_graph(graph, "do the research", thread_id="carry-over")
@@ -648,8 +672,8 @@ class TestThreadContinuity:
         """The executor thread is derived from the conversation so consecutive delegations share context."""
         async with executor_graph(
             [
-                _blocked("First answer.", "f1"),
-                _blocked("Second answer.", "f2"),
+                asked("First answer.", "a1"),
+                asked("Second answer.", "a2"),
             ]
         ) as graph:
             await run_graph(graph, "remember: the code is 1234", thread_id="shared")
@@ -661,12 +685,12 @@ class TestThreadContinuity:
             "remember: the code is 1234",
             "what was the code?",
         ]
-        assert second.results_from(FINISH_NODE) == ["Second answer."]
+        assert second.result_for(ASK_USER_TOOL_NAME) == "Second answer."
 
     async def test_separate_threads_do_not_share_history(self):
         """Two conversations must not leak into each other."""
         async with executor_graph(
-            [_blocked("First answer.", "f1"), _blocked("Second answer.", "f2")]
+            [asked("First answer.", "a1"), asked("Second answer.", "a2")]
         ) as graph:
             await run_graph(graph, "conversation one", thread_id="thread-a")
             await run_graph(graph, "conversation two", thread_id="thread-b")

@@ -394,6 +394,15 @@ class TestCreateWaitIndexes:
             unique=True,
         )
         collection.create_index.assert_any_await("created_at", expireAfterSeconds=7 * 24 * 3600)
+        collection.create_index.assert_any_await(
+            [
+                ("user_id", 1),
+                ("condition", 1),
+                ("waiter", 1),
+                ("waiter_id", 1),
+                ("created_at", -1),
+            ]
+        )
 
 
 class TestCreateBrowserTasksIndexes:

@@ -780,6 +780,14 @@ class ScriptedApprovals:
     ports: RuntimePorts | None = None
     # A yes with a change: the work asks again, so the answer carries no ack.
     amend: bool = False
+    # A question GAIA's background work sent to this bot chat is open.
+    question_waits: bool = False
+    # Each chat asked whether a question waits on it, as (conversation, user).
+    answer_checks: list[tuple[str, str]] = field(default_factory=list)
+
+    async def awaits_answer(self, conversation_id: str, user_id: str) -> bool:
+        self.answer_checks.append((conversation_id, user_id))
+        return self.question_waits
 
     async def resolve(
         self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]

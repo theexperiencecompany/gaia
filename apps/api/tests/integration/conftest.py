@@ -153,13 +153,3 @@ async def broadcast_channel(real_redis: Redis) -> AsyncIterator[PubSub]:
     yield pubsub
     await pubsub.unsubscribe(WEBSOCKET_BROADCAST_CHANNEL)
     await pubsub.aclose()
-
-
-# Pre-created so later default-settings EphemeralClient calls reuse it. Opt-in
-# from the fixtures that build one, never autouse: chroma cannot survive fork(),
-# so an autouse client hangs every mutmut mutant of any module tested here.
-@pytest.fixture(scope="session")
-def _precreate_ephemeral_chroma() -> None:
-    import chromadb
-
-    chromadb.EphemeralClient()

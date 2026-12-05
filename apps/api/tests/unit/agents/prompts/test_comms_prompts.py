@@ -177,9 +177,16 @@ class TestTheOutcomeLineCommsNarratesUnder:
         assert outcome_delivery_note(None, None) == ""
 
     def test_a_verified_outcome_gets_its_reply_shape(self) -> None:
-        assert outcome_delivery_note(OutcomeState.BLOCKED, None) == (
-            "\n\n<delivery_instructions>\nOutcome: blocked. Say plainly what did not happen "
-            "and the smallest thing needed from them.\n</delivery_instructions>\n"
+        assert outcome_delivery_note(OutcomeState.SUBSCRIBE, None) == (
+            "\n\n<delivery_instructions>\nOutcome: a watch is set. One line: what you are "
+            "watching for and what you will do when it fires.\n</delivery_instructions>\n"
+        )
+
+    def test_a_run_waiting_on_its_question_is_asked_as_that_question(self) -> None:
+        assert outcome_delivery_note(None, None, asked=True) == (
+            "\n\n<delivery_instructions>\nOutcome: it waits on their answer. Ask exactly the "
+            "one question the result is, in your own words, and nothing else; their reply "
+            "continues the work where it stopped.\n</delivery_instructions>\n"
         )
 
     @pytest.mark.parametrize("declared", [OutcomeState.DONE, None])

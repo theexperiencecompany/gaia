@@ -256,3 +256,52 @@ def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
             flag,
             replace(FEATURE_FLAGS[flag], default=lambda: False, user_toggle=toggle),
         )
+
+
+@pytest.fixture(autouse=True)
+def _no_open_question() -> Iterator[None]:
+    """Default every run's owner to "its last run asked nothing": the waits live in Mongo. The asking tests patch the same seams."""
+    # create=True: the regression lane runs these suites against a base without the seams.
+    with (
+        patch(
+            "app.workers.tasks.tracked_todo_tasks.open_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.workers.tasks.workflow_tasks.open_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.workers.tasks.workflow_tasks.take_question_of",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.agents.tools.executor_tool.question_answered_in_chat",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.services.tracked_todo_service.open_todo_questions",
+            AsyncMock(return_value={}),
+            create=True,
+        ),
+        patch(
+            "app.services.briefing.work.open_todo_questions",
+            AsyncMock(return_value={}),
+            create=True,
+        ),
+        patch(
+            "app.services.conversation.approval_replies.answer_from_bot_reply",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.services.conversation.approval_replies.awaits_bot_answer",
+            AsyncMock(return_value=False),
+            create=True,
+        ),
+    ):
+        yield

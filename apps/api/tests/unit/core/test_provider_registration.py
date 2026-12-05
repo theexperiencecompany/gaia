@@ -8,21 +8,24 @@ tool_registry — into a boot abort rather than a server that comes up broken an
 500s the first request. These pin that wiring; the strategy semantics themselves
 live in test_lazy_loader.py.
 
-The arq_worker context is used because it always takes the blocking path (the
-main_app fast-start branch schedules warmup in the background instead).
+The blocking path runs under ENABLE_LAZY_LOADING (the test default); the
+non-blocking path is pinned separately by TestServicesReady.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import ExitStack
-from typing import Any, Literal
+import signal
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.constants.startup import PROD_PROVIDER_WARMUP_CONCURRENCY
 from app.core import provider_registration
 from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
@@ -31,6 +34,7 @@ from app.helpers.lifespan_helpers import StartupService
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from app.utils.errors import UnmigratedConversationError
+from shared.py.wide_events import spawn_logged_task
 from tests.helpers import captured_wide_event
 
 _MOD = "app.core.provider_registration"
@@ -47,6 +51,8 @@ _EAGER_ENTRYPOINTS = (
     "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
     "refuse_unmigrated_conversations",
+    "init_websocket_broadcast_listener",
+    "resync_stale_user_workspaces",
 )
 
 
@@ -74,30 +80,29 @@ def auto_init_spy() -> Iterator[AsyncMock]:
         yield spy
 
 
-@pytest.mark.parametrize("context", ["main_app", "arq_worker"])
 async def test_startup_installs_the_desk_bucketer_for_a_todo_runs_own_fetch(
-    auto_init_spy: AsyncMock, context: Literal["main_app", "arq_worker"]
+    auto_init_spy: AsyncMock,
 ) -> None:
     with patch(f"{_MOD}.install_fetched_mail_bucketer") as install:
-        await unified_startup(context)
+        await unified_startup()
 
     install.assert_called_once_with(desk_bucketed_views)
 
 
-class TestBootRegistersTheProvidersForItsContext:
-    async def test_the_startup_context_reaches_the_registration(
+class TestBootRegistersTheProviders:
+    async def test_startup_registers_the_lazy_providers_once(
         self, auto_init_spy: AsyncMock
     ) -> None:
-        await unified_startup("arq_worker")
+        await unified_startup()
 
         registered = provider_registration.register_lazy_providers
         assert isinstance(registered, MagicMock)
-        registered.assert_called_once_with("arq_worker")
+        registered.assert_called_once_with()
 
 
 class TestBlockingStartupHonorsStrategy:
     async def test_the_auto_initializer_runs_strict(self, auto_init_spy: AsyncMock) -> None:
-        await unified_startup("arq_worker")
+        await unified_startup()
 
         auto_init_spy.assert_awaited_once()
         assert auto_init_spy.await_args.kwargs.get("strict") is True, (
@@ -111,8 +116,8 @@ class TestBlockingStartupHonorsStrategy:
         # The service is marked required, so that must abort startup — not be swallowed.
         auto_init_spy.side_effect = RuntimeError("Auto-initialization failed for: tool_registry")
 
-        with pytest.raises(RuntimeError, match="arq_worker startup failed"):
-            await unified_startup("arq_worker")
+        with pytest.raises(RuntimeError, match="^startup failed$"):
+            await unified_startup()
 
     async def test_a_best_effort_service_failing_still_boots(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
@@ -122,7 +127,7 @@ class TestBlockingStartupHonorsStrategy:
         boom: Any = AsyncMock(side_effect=RuntimeError("juicefs down"))
         monkeypatch.setattr(provider_registration, "init_system_subtree", boom)
 
-        await unified_startup("arq_worker")  # must not raise
+        await unified_startup()  # must not raise
 
         auto_init_spy.assert_awaited_once()
 
@@ -137,8 +142,8 @@ class TestBootRequiresTheInstanceToolkits:
             AsyncMock(side_effect=RuntimeError("mongo down")),
         )
 
-        with pytest.raises(RuntimeError, match="arq_worker startup failed") as raised:
-            await unified_startup("arq_worker")
+        with pytest.raises(RuntimeError, match="^startup failed$") as raised:
+            await unified_startup()
 
         assert str(raised.value.__cause__) == (
             "Failed to initialize required services: ['instance_toolkits']"
@@ -155,8 +160,8 @@ class TestBootRequiresTheUserToolkits:
             AsyncMock(side_effect=RuntimeError("mongo down")),
         )
 
-        with pytest.raises(RuntimeError, match="arq_worker startup failed") as raised:
-            await unified_startup("arq_worker")
+        with pytest.raises(RuntimeError, match="^startup failed$") as raised:
+            await unified_startup()
 
         assert str(raised.value.__cause__) == (
             "Failed to initialize required services: ['user_toolkits']"
@@ -175,19 +180,19 @@ class TestBootRefusesAnUnusableBlobStore:
         )
 
         with pytest.raises(RuntimeError) as raised:
-            await unified_startup("arq_worker")
+            await unified_startup()
 
         assert raised.value is refused
         auto_init_spy.assert_not_awaited()
 
 
-class TestMainAppRegistersTheBroadcastListener:
-    async def test_only_the_web_app_subscribes_to_the_broadcast_fanout(
+class TestStartupRegistersTheBroadcastListener:
+    async def test_the_process_subscribes_to_the_broadcast_fanout(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Only the web app holds user WebSockets, so only it registers the Redis
-        # broadcast listener — and it must be func + name + required exactly, or a
-        # replica silently stops delivering pushes.
+        # The process holds user WebSockets, so it registers the Redis broadcast
+        # listener — func + name + required exactly, or a replica silently stops
+        # delivering pushes.
         monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", True)
         listener = AsyncMock()
         monkeypatch.setattr(provider_registration, "init_websocket_broadcast_listener", listener)
@@ -203,7 +208,7 @@ class TestMainAppRegistersTheBroadcastListener:
 
         monkeypatch.setattr(provider_registration, "StartupService", _spy)
 
-        await unified_startup("main_app")
+        await unified_startup()
 
         entries = [(f, n, r) for (f, n, r) in seen if f is listener]
         assert len(entries) == 1
@@ -211,28 +216,9 @@ class TestMainAppRegistersTheBroadcastListener:
         assert name == "websocket_broadcast_listener"
         assert required is True
 
-    async def test_the_worker_does_not_register_the_broadcast_listener(
-        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        listener = AsyncMock()
-        monkeypatch.setattr(provider_registration, "init_websocket_broadcast_listener", listener)
-        real = StartupService
-        seen: list[tuple] = []
 
-        def _spy(func, name, required):
-            seen.append((func, name, required))
-            return real(func, name, required)
-
-        monkeypatch.setattr(provider_registration, "StartupService", _spy)
-
-        await unified_startup("arq_worker")
-
-        assert [entry for entry in seen if entry[0] is listener] == []
-
-
-@pytest.mark.parametrize("context", ["main_app", "arq_worker"])
 async def test_a_conversation_still_in_the_old_shape_stops_the_boot_before_anything_serves(
-    auto_init_spy: AsyncMock, context: Literal["main_app", "arq_worker"]
+    auto_init_spy: AsyncMock,
 ) -> None:
     refusal = UnmigratedConversationError(message="conversation c1 still holds messages")
     with (
@@ -241,12 +227,12 @@ async def test_a_conversation_still_in_the_old_shape_stops_the_boot_before_anyth
         ),
         pytest.raises(UnmigratedConversationError),
     ):
-        await unified_startup(context)
+        await unified_startup()
 
     auto_init_spy.assert_not_awaited()
 
 
-_BASE_CLOSERS = (
+_CLOSERS = (
     "close_postgresql_async",
     "close_reminder_scheduler",
     "close_workflow_scheduler",
@@ -254,8 +240,20 @@ _BASE_CLOSERS = (
     "close_mcp_client_pool",
     "close_langfuse",
     "close_publisher_async",
+    "close_websocket_async",
 )
-_WEBSOCKET_CLOSER = "close_websocket_async"
+
+
+_CLOSER_SERVICE_NAMES = {
+    "close_postgresql_async": "postgresql",
+    "close_reminder_scheduler": "reminder_scheduler",
+    "close_workflow_scheduler": "workflow_scheduler",
+    "close_checkpointer_manager": "checkpointer_manager",
+    "close_mcp_client_pool": "mcp_client_pool",
+    "close_langfuse": "langfuse",
+    "close_publisher_async": "publisher",
+    "close_websocket_async": "websocket",
+}
 
 
 @pytest.fixture
@@ -265,22 +263,16 @@ def closers() -> Iterator[dict[str, AsyncMock]]:
         stack.enter_context(patch(f"{_MOD}._background_tasks", []))
         yield {
             name: stack.enter_context(patch(f"{_MOD}.{name}", new_callable=AsyncMock))
-            for name in (*_BASE_CLOSERS, _WEBSOCKET_CLOSER)
+            for name in _CLOSERS
         }
 
 
-class TestShutdownClosesWhatItsContextOpened:
-    @pytest.mark.parametrize(("context", "websocket_closes"), [("arq_worker", 0), ("main_app", 1)])
-    async def test_every_service_of_the_context_is_closed_once(
-        self,
-        closers: dict[str, AsyncMock],
-        context: Literal["main_app", "arq_worker"],
-        websocket_closes: int,
-    ) -> None:
-        await unified_shutdown(context)
+class TestShutdownClosesWhatStartupOpened:
+    async def test_every_service_is_closed_once(self, closers: dict[str, AsyncMock]) -> None:
+        await unified_shutdown()
 
         closed = {name: closer.await_count for name, closer in closers.items()}
-        assert closed == {**dict.fromkeys(_BASE_CLOSERS, 1), _WEBSOCKET_CLOSER: websocket_closes}
+        assert closed == dict.fromkeys(_CLOSERS, 1)
 
     async def test_a_closer_that_fails_is_named_and_the_rest_still_close(
         self, closers: dict[str, AsyncMock]
@@ -288,14 +280,94 @@ class TestShutdownClosesWhatItsContextOpened:
         closers["close_langfuse"].side_effect = RuntimeError("export failed")
 
         async with captured_wide_event() as event:
-            await unified_shutdown("arq_worker")
+            await unified_shutdown()
 
         assert event["errors"] == [
             {
                 "msg": f"{LogTag.STARTUP} Error during service shutdown",
-                "context": "arq_worker",
                 "service_name": "langfuse",
                 "error_type": "RuntimeError",
             }
         ]
         assert closers["close_publisher_async"].await_count == 1
+
+    @pytest.mark.parametrize(("closer_name", "service_name"), list(_CLOSER_SERVICE_NAMES.items()))
+    async def test_each_failing_closer_is_reported_under_its_service_name(
+        self, closers: dict[str, AsyncMock], closer_name: str, service_name: str
+    ) -> None:
+        closers[closer_name].side_effect = RuntimeError("boom")
+
+        async with captured_wide_event() as event:
+            await unified_shutdown()
+
+        assert [error["service_name"] for error in event["errors"]] == [service_name]
+
+
+class TestServicesReady:
+    """Background jobs wait on this event, so it is set only once the required services are up."""
+
+    async def test_a_blocking_boot_returns_it_already_set(self, auto_init_spy: AsyncMock) -> None:
+        services_ready = await unified_startup()
+
+        assert services_ready.is_set()
+
+    async def test_a_non_blocking_boot_sets_it_after_the_background_init(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        mongo_up = asyncio.Event()
+
+        async def _slow_mongo() -> None:
+            await mongo_up.wait()
+
+        monkeypatch.setattr(provider_registration, "init_mongodb_async", _slow_mongo)
+        monkeypatch.setattr(providers, "warmup_all", AsyncMock())
+
+        services_ready = await unified_startup()
+        await asyncio.sleep(0)
+        assert not services_ready.is_set()
+
+        mongo_up.set()
+        await asyncio.wait_for(services_ready.wait(), timeout=1)
+
+    async def test_the_background_boot_warms_providers_without_failing_the_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        warmup = AsyncMock()
+        monkeypatch.setattr(providers, "warmup_all", warmup)
+        operations: list[str] = []
+
+        def _recording_spawn(operation: str, coro: Any, **context: Any) -> asyncio.Task[Any]:
+            operations.append(operation)
+            return spawn_logged_task(operation, coro, **context)
+
+        monkeypatch.setattr(f"{_MOD}.spawn_logged_task", _recording_spawn)
+
+        services_ready = await unified_startup()
+        await asyncio.gather(*provider_registration._background_tasks)
+
+        assert services_ready.is_set()
+        warmup.assert_awaited_once_with(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
+        assert operations == ["workspace_stale_resync", "startup_warmup"]
+
+    async def test_a_required_service_failing_in_the_background_stops_the_process(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        monkeypatch.setattr(
+            provider_registration, "init_mongodb_async", AsyncMock(side_effect=RuntimeError("down"))
+        )
+        warmup = AsyncMock()
+        monkeypatch.setattr(providers, "warmup_all", warmup)
+
+        with patch(f"{_MOD}.signal.raise_signal") as raised:
+            services_ready = await unified_startup()
+            await asyncio.gather(*provider_registration._background_tasks)
+
+        raised.assert_called_once_with(signal.SIGTERM)
+        assert not services_ready.is_set()
+        warmup.assert_not_awaited()

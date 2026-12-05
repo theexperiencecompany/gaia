@@ -101,9 +101,6 @@
     "dev": {
       "cache": false
     },
-    "worker": {
-      "cache": false
-    },
     "clean": {
       "cache": false
     },
