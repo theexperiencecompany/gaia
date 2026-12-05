@@ -1,0 +1,67 @@
+from datetime import UTC, datetime
+
+from bson import ObjectId
+from gaia_db_migration.anonymise import Anonymiser
+from gaia_db_migration.model_policy import collection_models, policy_for
+from gaia_db_migration.pii import PiiGuard
+from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS, StoredEntryEnvelope
+from pydantic import BaseModel
+import pytest
+from tests.unit.services.conversation import log_helpers
+
+from app.models.conversation_log_models import ConversationSource, WaitCondition, WaitMet
+
+ENVELOPE = {"_id", *StoredEntryEnvelope.model_fields}
+SAMPLES: tuple[BaseModel, ...] = (
+    log_helpers.user("e-user").model_copy(update={"surface": ConversationSource.TELEGRAM}),
+    log_helpers.stop("e-stop", covers_through=3),
+    log_helpers.barge("e-barge", "r1"),
+    log_helpers.fired("e-fired"),
+    log_helpers.todo_woke("e-woke"),
+    log_helpers.notice("e-notice"),
+    log_helpers.started("e-started", "t1", 2),
+    log_helpers.asked("e-asked", "t1", "ap1"),
+    log_helpers.decided("e-decided", "ap1"),
+    log_helpers.finished("e-finished", "t1"),
+    WaitMet(
+        id="e-wait",
+        condition=WaitCondition.INTEGRATION_CONNECTED,
+        subject_name="Gmail",
+        asked_at=datetime(2026, 11, 1, tzinfo=UTC),
+    ),
+    log_helpers.opened("e-reply"),
+    log_helpers.settled("e-settled", ["e-user"], 1),
+)
+
+
+@pytest.fixture(scope="module")
+def anonymiser() -> Anonymiser:
+    return Anonymiser(guard=PiiGuard(), schema=frozenset(), collection="conversation_entries")
+
+
+def test_the_samples_cover_every_entry_variant() -> None:
+    assert {type(sample) for sample in SAMPLES} == set(ENTRY_VARIANTS)
+
+
+@pytest.mark.parametrize("entry", SAMPLES, ids=lambda entry: str(entry.model_dump()["kind"]))
+def test_an_anonymised_entry_keeps_its_kind_and_validates_as_its_variant(
+    entry: BaseModel, anonymiser: Anonymiser
+) -> None:
+    stored = {
+        **entry.model_dump(mode="json"),
+        "_id": ObjectId(),
+        "conversation_id": "c-1",
+        "user_id": "6a857e12040c9ae55b0b805d",
+        "seq": 4,
+        "at": datetime(2026, 11, 2, tzinfo=UTC),
+    }
+    policy = policy_for(collection_models()["conversation_entries"])
+
+    anonymised = anonymiser.document(stored, policy)
+
+    parsed = ENTRY_ADAPTER.validate_python(
+        {key: value for key, value in anonymised.items() if key not in ENVELOPE}
+    )
+    assert type(parsed) is type(entry)
+    assert anonymised["kind"] == stored["kind"]
+    assert anonymised["seq"] == stored["seq"]

@@ -4,6 +4,34 @@
   "projectType": "application",
   "sourceRoot": "tools/db-migration/src",
   "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "uv run --project . --frozen --group backend --group dev --with-editable ../../tools/db-migration pytest -c pytest.ini -p no:xdist -q ../../tools/db-migration/tests",
+        "cwd": "apps/api",
+        "env": {
+          "PYTHONPATH": ".",
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "{workspaceRoot}/uv.lock",
+        "python",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-migration-tests",
+          "area": "tests"
+        }
+      }
+    },
     "type-check": {
       "executor": "nx:run-commands",
       "options": {

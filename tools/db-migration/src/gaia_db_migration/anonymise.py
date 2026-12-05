@@ -58,7 +58,8 @@ class Anonymiser:
 
     def document(self, document: Mapping[str, Any], policy: CollectionPolicy) -> dict[str, Any]:
         return {
-            self._key(key, ""): self._value(value, key, policy) for key, value in document.items()
+            self._key(key, "", policy): self._value(value, key, policy)
+            for key, value in document.items()
         }
 
     def _value(self, value: object, path: str, policy: CollectionPolicy) -> object:
@@ -66,7 +67,7 @@ class Anonymiser:
             return self._string(value, path, policy.rule(path))
         if isinstance(value, Mapping):
             return {
-                self._key(key, path): self._value(child, f"{path}.{key}", policy)
+                self._key(key, path, policy): self._value(child, f"{path}.{key}", policy)
                 for key, child in value.items()
             }
         if isinstance(value, list):
@@ -74,8 +75,12 @@ class Anonymiser:
             return [self._value(element, element_path, policy) for element in value]
         return value
 
-    def _key(self, key: str, path: str) -> str:
-        if (self.collection, path, key) in self.schema or not self.guard.is_personal(key):
+    def _key(self, key: str, path: str, policy: CollectionPolicy) -> str:
+        if (
+            policy.declares(f"{path}.{key}" if path else key)
+            or (self.collection, path, key) in self.schema
+            or not self.guard.is_personal(key)
+        ):
             return key
         self.replaced[f"{path}.{KEYS_PATH}"] += 1
         return fake_token(self._seed(key), len(key))
