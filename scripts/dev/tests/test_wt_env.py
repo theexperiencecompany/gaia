@@ -179,3 +179,28 @@ def test_default_ports_gives_a_linked_worktree_the_main_slot(
 
     assert _env(linked)["API_PORT"] == "8000"
     assert _env(linked)["GAIA_WT_SLOT"] == "0"
+
+
+def _env_of(allocation: Allocation) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in allocation.env_lines() if not line.startswith("#"))
+
+
+def test_each_linked_slot_gets_its_own_postgres_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    assert _env_of(Allocation(5))["POSTGRES_URL"] == (
+        "postgresql://postgres:postgres@localhost:5432/gaia_wt50"  # pragma: allowlist secret
+    )
+    assert _env_of(Allocation(6))["POSTGRES_URL"].endswith("/gaia_wt60")
+
+
+def test_the_postgres_url_keeps_the_callers_credentials_host_and_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://u:p@db.internal:6543/shared?sslmode=require")
+    assert _env_of(Allocation(5))["POSTGRES_URL"] == (
+        "postgresql://u:p@db.internal:6543/gaia_wt50?sslmode=require"  # pragma: allowlist secret
+    )
+
+
+def test_the_main_checkout_sets_no_postgres_url() -> None:
+    assert "POSTGRES_URL" not in _env_of(Allocation(0))

@@ -469,7 +469,7 @@ run = "node scripts/ci/checks.mjs analytics-catalog --write"
 
 [tasks."analytics:check"]
 description = "Check the live PostHog project against the event catalog and config/posthog/ (needs POSTHOG_PERSONAL_API_KEY; CI's analytics-check lane)"
-run = "python3 scripts/ci/analytics.py check"
+run = "uv run --no-project python scripts/ci/analytics.py check"
 
 [tasks."test:python:hermetic"]
 description = "Run the hermetic API suite (no Docker, no network) — must finish within the fast-suite budget"
@@ -736,11 +736,11 @@ run = "cd apps/api && uv run --group backend python -m scripts.evals report $@"
 
 [tasks."observability:map"]
 description = "Observability score for the API + voice-agent (evlog map port)"
-run = "python3 tools/evlog_map"
+run = "uv run --no-project python tools/evlog_map"
 
 [tasks."observability:map:all"]
 description = "Observability score with the per-entry check matrix"
-run = "python3 tools/evlog_map --all"
+run = "uv run --no-project python tools/evlog_map --all"
 
 # ── Agent-legible gates ──────────────────────────────────────────────────────
 [tasks."ci:local"]
@@ -754,7 +754,7 @@ env = { NEXT_PUBLIC_API_BASE_URL = "https://api.heygaia.io/api/v1/", NEXT_PUBLIC
 
 [tasks."ratchets"]
 description = "Run the touch-to-fix ratchets CI gates on (plr-complexity, mypy-tests) at CI's exact commands, without the rest of ci:local. plr also runs at commit; mypy-tests is ~7s warm, ~3.5min on the first run in a fresh worktree"
-run = "python3 tools/lints/check_plr_complexity.py && python3 tools/lints/check_mypy_tests.py"
+run = "uv run --no-project python tools/lints/check_plr_complexity.py && uv run --no-project python tools/lints/check_mypy_tests.py"
 
 [tasks."pr:comments"]
 description = "Fetch PR review threads read-only: resolution state, IDs for resolve/reply, next-step syntax"

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from unittest.mock import AsyncMock, patch
 import uuid
 
@@ -48,10 +47,8 @@ CORE_DOC = (
 )
 
 
-def _ctx(**overrides: Any) -> SectionContext:
-    data: dict[str, Any] = {"tier": AgentTier.COMMS, "user_id": USER_ID, "query": "standup time"}
-    data.update(overrides)
-    return SectionContext(**data)
+def _ctx() -> SectionContext:
+    return SectionContext(tier=AgentTier.COMMS, user_id=USER_ID, query="standup time")
 
 
 def _engine_double(core: str = CORE_DOC, memories: list[MemoryEntry] | None = None):

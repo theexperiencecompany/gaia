@@ -399,6 +399,22 @@ def _delivery_alert_fence() -> Iterator[None]:
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _catalog_seed_fence() -> Iterator[None]:
+    """Keep the catalog store provider from embedding the whole production catalog on first access.
+
+    The seed embeds ~230 documents on the local model: minutes under xdist, where every worker
+    starts it at once, and cancelled with the test's loop before it finishes, so the next test
+    starts it again. A test that needs catalog content seeds the namespace it reads.
+    """
+    with (
+        patch("app.db.vector.catalog_provider.seed_tool_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_trigger_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_knowledge_catalog", AsyncMock()),
+    ):
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _rate_limiting_fence() -> Iterator[None]:
     """Mock the tiered limiter and the subscription lookup for the whole session."""
     for p in _rate_limiting_patches:

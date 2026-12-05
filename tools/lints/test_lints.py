@@ -13,6 +13,7 @@ and asserts on the returned violations.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 import json
 from pathlib import Path
@@ -926,6 +927,55 @@ def test_indirect_pydantic_subclass_docstring_is_never_checked(tmp_path: Path) -
         f'class M(CamelModel):\n    """Summary.\n\n{body}\n    """\n',
     )
     assert docstring_slop.check([base, model]) == []
+
+
+def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Path) -> None:
+    # A repo layout, so the rule indexes (and caches) this tree's app rather than the real one.
+    _write(tmp_path, "pyproject.toml", "[tool.ruff]\n")
+    base = _write(
+        tmp_path, "apps/api/app/models/base.py", "class CamelModel(BaseModel):\n    pass\n"
+    )
+    body = "\n".join(f"    line {i} with ``markup``." for i in range(14))
+    model = _write(
+        tmp_path,
+        "apps/api/app/models/x.py",
+        "from app.models.base import CamelModel\n\n\n"
+        f'class M(CamelModel):\n    """Summary.\n\n{body}\n    """\n',
+    )
+    assert docstring_slop.check([model]) == []
+    assert (tmp_path / "apps/api/.lint_cache/docstring_slop.json").is_file()
+
+    base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
+    docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
+    docstring_slop._parse.cache_clear()
+
+    assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        pytest.param(lambda version: [], id="top-level-array"),
+        pytest.param(lambda version: {"version": version, "files": None}, id="files-null"),
+        pytest.param(
+            lambda version: {"version": version, "files": {"models/x.py": {"classes": {}}}},
+            id="entry-missing-keys",
+        ),
+        pytest.param(
+            lambda version: {"version": version, "files": {"models/x.py": []}}, id="entry-not-dict"
+        ),
+    ],
+)
+def test_a_malformed_index_cache_is_rebuilt_not_a_crash(
+    tmp_path: Path, malformed: Callable[[str], object]
+) -> None:
+    _write(tmp_path, "pyproject.toml", "[tool.ruff]\n")
+    model = _write(tmp_path, "apps/api/app/models/x.py", "class M:\n    pass\n")
+    cache = tmp_path / "apps/api/.lint_cache/docstring_slop.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps(malformed(docstring_slop._CACHE_VERSION)), encoding="utf-8")
+
+    assert docstring_slop.check([model]) == []
 
 
 def test_pydantic_model_docstring_is_never_checked(tmp_path: Path) -> None:

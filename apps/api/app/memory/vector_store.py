@@ -18,7 +18,6 @@ from sqlalchemy import (
     exists,
     func,
     select,
-    text,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -118,8 +117,12 @@ async def nearest_memories(
     if min_similarity is not None:
         statement = statement.where(distance <= 1 - min_similarity)
     async with memory_session() as session:
-        await session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
-        await session.execute(text(f"SET LOCAL hnsw.iterative_scan = {HNSW_ITERATIVE_SCAN}"))
+        await session.execute(
+            select(
+                func.set_config("hnsw.ef_search", str(HNSW_EF_SEARCH), True),
+                func.set_config("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN, True),
+            )
+        )
         rows = (await session.execute(statement)).all()
     # relaxed_order may return near-ties out of order; the caller gets best first.
     hits = [(str(memory_id), float(score)) for memory_id, score in rows]

@@ -22,7 +22,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PRE_COMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 # The hooks that regenerate a check's artifact or run the check early, and that check's task.
 HOOK_TASKS = {
-    "api-types": "ci:api-schema",
     "analytics-types": "ci:analytics-catalog",
     "openui-prompts": "ci:openui-prompts",
     "plr-complexity": "ci:plr-complexity",

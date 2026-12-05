@@ -24,6 +24,7 @@ venv/
 
 .ruff_cache
 .mypy_cache
+.lint_cache
 *.egg-info/
 
 */logs/
