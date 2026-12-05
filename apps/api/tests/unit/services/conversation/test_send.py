@@ -120,9 +120,6 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
     async def create(model: ConversationModel, _user: AuthenticatedUser, **_: object) -> None:
         log.opened.add(model.conversation_id)
 
-    async def exists(conversation_id: str, *, user_id: str) -> bool:
-        return conversation_id in log.opened
-
     files = MagicMock()
     # An upload is attached only to a conversation that exists, so record whether it did.
     files.attach_uploads = AsyncMock(
@@ -162,7 +159,6 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         patch(f"{SEND}.charge_bot_turn", world.charge),
         patch(f"{SEND}.create_bot_session_token", world.token),
         patch(f"{SEND}.start_turn_prep", world.prep),
-        patch(f"{SEND}.conversation_repository.exists", AsyncMock(side_effect=exists)),
         patch(
             "app.services.conversation.bot_followers.bot_session_repository.get_by_conversation_id",
             AsyncMock(return_value=None),
@@ -235,10 +231,11 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         artifacts_unseeded=True,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
-    # Only once the conversation is open: an upload names a conversation that must exist.
-    uploads = [call(["f1"], USER, CONVERSATION)]
-    assert world.files.attach_uploads.await_args_list == uploads
-    assert world.files.get_uploads.await_args_list == uploads
+    # Read on the send that found no conversation and on the retry after opening it; attached
+    # only by the append that landed, since an upload names a conversation that must exist.
+    upload = call(["f1"], USER, CONVERSATION)
+    assert world.files.get_uploads.await_args_list == [upload] * 2
+    assert world.files.attach_uploads.await_args_list == [upload]
     world.title.assert_called_once_with(CONVERSATION, world.user, message)
     world.spawn.assert_called_once_with("title-coroutine", name="conversation-title")
     world.capture.assert_called_once_with(
