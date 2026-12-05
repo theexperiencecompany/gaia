@@ -764,8 +764,7 @@ class TestProcessWorkflowGenerationTask:
         return {}
 
     async def test_successful_generation_returns_success_message(self, ctx, _no_real_analytics):
-        # Must be a valid 24-char hex ObjectId string because production code
-        # calls ObjectId(todo_id) before the mocked update_one is invoked.
+        # A well-formed id: the todos repository refuses a malformed one before any write.
         todo_id = "507f1f77bcf86cd799439011"
         user_id = USER_ID
         workflow = _make_workflow(user_id=user_id)
@@ -833,8 +832,7 @@ class TestProcessWorkflowGenerationTask:
                 await process_workflow_generation_task(ctx, todo_id, user_id, "Todo title")
 
     async def test_todo_not_updated_raises(self, ctx):
-        # Must be a valid 24-char hex ObjectId string because production code
-        # calls ObjectId(todo_id) before the mocked update_one is invoked.
+        # A well-formed id: the todos repository refuses a malformed one before any write.
         todo_id = "507f1f77bcf86cd799439012"
         user_id = USER_ID
         workflow = _make_workflow(user_id=user_id)
@@ -893,8 +891,7 @@ class TestProcessWorkflowGenerationTask:
 
     async def test_empty_description_uses_no_details_section(self, ctx):
         """When description is empty the prompt template omits the details section."""
-        # Must be a valid 24-char hex ObjectId string because production code
-        # calls ObjectId(todo_id) before the mocked update_one is invoked.
+        # A well-formed id: the todos repository refuses a malformed one before any write.
         todo_id = "507f1f77bcf86cd799439013"
         user_id = USER_ID
         workflow = _make_workflow(user_id=user_id)
