@@ -25,7 +25,6 @@ from bson import ObjectId
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -34,11 +33,9 @@ from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManag
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.memory import ReconcileOutcome
 from app.core.lazy_loader import providers
 from app.core.websocket_manager import websocket_manager
-from app.db.mongodb import indexes
 from app.db.repositories.users import user_repository
 from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
@@ -59,7 +56,6 @@ from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
 from tests.e2e._harness.step_stack import (
     CONVERSATIONS_MODULE,
     FOLLOW_UP_NODE,
-    OWNED_COLLECTIONS,
     RESET_MODULE,
     OpenStack,
     Stack,
@@ -263,13 +259,12 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(
-    mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine
-) -> AsyncIterator[AuthenticatedUser]:
-    """Yield the HTTP client's user as a just-signed-up user with nothing left from a previous run."""
+async def owner(pg_engine: AsyncEngine) -> AsyncIterator[AuthenticatedUser]:
+    """Yield the HTTP client's user as a just-signed-up user with nothing left from a previous run.
+
+    Deleting the users row takes every row it owns: its conversations, their entries, its notifications.
+    """
     user_id = FAKE_USER.user_id
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
     await user_repository.delete(user_id)
     await user_repository.create(
         UserDocument(
@@ -282,27 +277,7 @@ async def owner(
         )
     )
     yield FAKE_USER
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
     await user_repository.delete(user_id)
-
-
-@pytest.fixture
-async def conversation_indexes(mongo_db: AsyncIOMotorDatabase) -> None:
-    """Create the one-chat-per-todo index startup ships, from its shipped spec, on this test database.
-
-    Dropped first: the test database outlives a run, and an index left by an older
-    spec would otherwise stand in for the one under test.
-    """
-    collection = mongo_db["conversations"]
-    for spec in await collection.list_indexes().to_list(None):
-        if list(spec["key"].items()) == indexes.CONVERSATION_TODO_BINDING_KEYS:
-            await collection.drop_index(spec["name"])
-    await collection.create_index(
-        indexes.CONVERSATION_TODO_BINDING_KEYS, **indexes.CONVERSATION_TODO_BINDING_OPTIONS
-    )
-    for keys, options in indexes.CONVERSATION_ENTRY_INDEXES:
-        await mongo_db[CONVERSATION_ENTRIES_COLLECTION].create_index(keys, **options)
 
 
 @pytest.fixture
@@ -326,7 +301,6 @@ def open_stack(
     real_redis: Any,
     real_tool_registry: Any,
     owner: AuthenticatedUser,
-    conversation_indexes: None,
     offline_todo_seams: None,
 ) -> OpenStack:
     """Open both real graphs on the real checkpointer, each tier's model scripted by the test."""
