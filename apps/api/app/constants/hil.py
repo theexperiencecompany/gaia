@@ -154,6 +154,11 @@ HIL_JEV_REPLY_DECIDE_FLOOR = 0.50
 # Decisions question name per pending action: "action_1", "action_2", ...
 HIL_JEV_REPLY_QUESTION_PREFIX = "action_"
 
+# Decisions question name for "does this message answer GAIA's open question".
+HIL_JEV_ANSWER_QUESTION_KEY = "answers_question"
+# A message answers the open question only at or above this P(true); below, it stays open.
+HIL_JEV_ANSWER_LINE = 0.5
+
 # The bot approval prompt's own answer words (approval-prompt.ts): a reply that is
 # one of them, optionally followed by item numbers, decides without the classifier.
 HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
