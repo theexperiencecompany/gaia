@@ -16,7 +16,8 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.db.repositories import conversations as conversations_repository
-from app.db.repositories.conversation_entries import OPENER_KINDS, StoredRow, openers_outside
+from app.db.repositories.conversation_entries import OPENER_KINDS, openers_outside
+from app.db.repositories.conversations import StoredRow
 from app.models import conversation_log_models
 from app.models.conversation_frame_models import OutputFrame
 from app.models.conversation_log_models import (

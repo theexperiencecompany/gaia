@@ -40,12 +40,11 @@ async def get_or_create_workflow_conversation(
         system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
     )
 
-    # Tag the new conversation with its workflow binding (source + metadata).
+    # Bind the new conversation to its workflow: its source and its workflow_id.
     await conversation_repository.set_workflow_binding(
         conversation.conversation_id,
         user_id=user_id,
         workflow_id=workflow_id,
-        workflow_title=workflow_title,
     )
 
     return conversation.conversation_id

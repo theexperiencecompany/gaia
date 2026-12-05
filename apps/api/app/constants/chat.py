@@ -138,10 +138,6 @@ UPLOADED_FILE_INLINE_SUMMARY_MAX_CHARS = 4000
 # chars into .txt attachments, so normal traffic never gets near this.
 MAX_MESSAGE_LENGTH = 50_000
 
-# A conversation's messages, one document per entry ordered by seq; its head
-# (the conversations document) holds log_head and the not-yet-flushed outbox.
-CONVERSATION_ENTRIES_COLLECTION = "conversation_entries"
-
 # Conditional head writes lost to a concurrent append before one gives up loudly.
 CONVERSATION_APPEND_MAX_ATTEMPTS = 64
 CONVERSATION_APPEND_JITTER_SECONDS = 0.004
@@ -149,15 +145,6 @@ CONVERSATION_APPEND_JITTER_SECONDS = 0.004
 # The newest entries a whole-conversation read (get, sync, recent) returns: the
 # window clients saw when the old build capped every thread at 600 messages.
 CONVERSATION_READ_LIMIT = 600
-
-# Named in every refusal of a conversation the entries migration has not reached.
-CONVERSATION_ENTRIES_MIGRATION_SCRIPT = "scripts.migrate_conversation_entries"
-# One row per conversation the entries migration's last pass failed on, cleared when a pass succeeds.
-CONVERSATION_MIGRATION_FAILURES_COLLECTION = "conversation_migration_failures"
-# One row per element of an embedded array the entries migration moved off a head too full to take the log pointer.
-CONVERSATION_ARCHIVED_MESSAGES_COLLECTION = "conversation_archived_messages"
-# Named in every refusal of a log entry still holding a field this stack renamed.
-ENTRY_RENAMES_MIGRATION_SCRIPT = "scripts.migrate_approval_vocabulary"
 
 # The tool_data card a session artifact rides on: written by the coding tools, read off the reply.
 ARTIFACT_CARD = "artifact_data"

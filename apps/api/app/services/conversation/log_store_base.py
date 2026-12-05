@@ -1,4 +1,4 @@
-"""What every part of the Mongo conversation log shares: its repository, its clock, and the head read."""
+"""What every part of the stored conversation log shares: its repository, its clock, and the head read."""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -8,7 +8,7 @@ from app.db.repositories.conversation_log_append import LogHead
 from app.utils.errors import ConversationNotFoundError
 
 
-class MongoLogBase:
+class LogStoreBase:
     """The repository and clock the log's parts run on, and the one read of the head they all start from."""
 
     def __init__(

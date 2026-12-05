@@ -22,7 +22,7 @@ from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.handoff import cancel_handoff, get_handoff, resolve_handoff
 from app.services.browser.job_stop import stop_job
-from app.services.conversation.mongo_log_base import not_found
+from app.services.conversation.log_store_base import not_found
 from app.services.conversation.send import send_message
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved

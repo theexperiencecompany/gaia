@@ -1,4 +1,4 @@
-"""Conversations: heads, their entry log and outbox, chat-platform sessions, and approvals."""
+"""Conversations: heads, their entry log, chat-platform sessions, and approvals."""
 
 from datetime import datetime
 
@@ -26,6 +26,13 @@ from shared.py.approvals import ActionResult, ApprovalOutcome
 
 #: The conversation key every other table references.
 CONVERSATION_ID = "conversations.conversation_id"
+#: A head the sweep must visit: inputs no reply answered, or live work. The sweep index's predicate,
+#: so the sweep's query states it word for word.
+SWEEP_DUE = (
+    "jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"
+)
+#: An entry still holding tool cards the retention sweep has not cut: its index's predicate.
+OUTPUTS_TO_DROP = "NOT outputs_dropped AND jsonb_array_length(tool_data) > 0"
 
 
 class ConversationRow(Base):
@@ -104,14 +111,7 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
-        Index(
-            "ix_conversations_sweep_due",
-            "id",
-            postgresql_where=sql_text(
-                "jsonb_array_length(state -> 'unsettled_waking') > 0"
-                " OR jsonb_array_length(state -> 'work') > 0"
-            ),
-        ),
+        Index("ix_conversations_sweep_due", "id", postgresql_where=sql_text(SWEEP_DUE)),
     )
 
 
@@ -176,28 +176,9 @@ class ConversationEntryRow(Base):
         Index(
             "ix_conversation_entries_at_outputs_to_drop",
             "at",
-            postgresql_where=sql_text("NOT outputs_dropped AND jsonb_array_length(tool_data) > 0"),
+            postgresql_where=sql_text(OUTPUTS_TO_DROP),
         ),
     )
-
-
-class ConversationOutboxRow(Base):
-    """An entry staged in the same write as the head, waiting to be committed to the log."""
-
-    __tablename__ = "conversation_outbox"
-
-    conversation_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
-    )
-    seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    entry: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
-        nullable=False,
-        comment="The staged StoredEntry exactly as it will be committed, written and drained whole",
-    )
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (PrimaryKeyConstraint("conversation_id", "seq"),)
 
 
 class BotSessionRow(Base):

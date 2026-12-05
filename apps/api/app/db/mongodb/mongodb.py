@@ -73,20 +73,6 @@ class MongoDB:
         except Exception as e:
             log.error(f"{LogTag.MONGO} Ping failed", error=str(e), error_type=type(e).__name__)
 
-    async def _initialize_indexes(self) -> None:
-        """Create all indexes. Errors propagate so boot aborts.
-
-        No try/except on purpose: lifespan logs and re-raises into startup.
-        Swallowing here would let a failed security-critical index build come
-        up as a healthy stack with the constraint silently absent.
-        """
-        log.info(f"{LogTag.MONGO} Initializing all indexes in MongoDB...")
-        # Import here to avoid circular import
-        # Deferred import: breaks circular dependency: indexes imports collections, which imports this module
-        from app.db.mongodb.indexes import create_all_indexes  # noqa: PLC0415 -- deferred
-
-        await create_all_indexes()
-
     def get_collection(self, collection_name: str) -> AsyncIOMotorCollection[RawDocument]:
         """Return a Motor handle for one collection of the app's database."""
         return self.database.get_collection(collection_name)

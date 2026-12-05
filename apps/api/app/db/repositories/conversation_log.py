@@ -8,7 +8,7 @@ from app.db.repositories.conversation_step_claim import StepClaimRepository
 
 
 class ConversationLogRepository(LogAppendRepository, LogAmendRepository, StepClaimRepository):
-    """Every head and entry operation MongoConversationLog makes, one class per responsibility."""
+    """Every head and entry operation ConversationLogStore makes, one class per responsibility."""
 
 
 conversation_log_repository = ConversationLogRepository()

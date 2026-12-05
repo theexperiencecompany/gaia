@@ -13,7 +13,7 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     PreemptHint,
 )
-from app.services.conversation.mongo_log_base import MongoLogBase
+from app.services.conversation.log_store_base import LogStoreBase
 from shared.py.wide_events import log
 
 # Raises the hint only past what it already holds, so a slower write of an older value never lands over a newer one.
@@ -27,7 +27,7 @@ return 1
 _HINT_REQUIRED = (HintField.HEAD, HintField.STOP, HintField.EPOCH)
 
 
-class LogHint(MongoLogBase):
+class LogHint(LogStoreBase):
     """The log's preempt view, read from the hint and from the head when the hint lapsed."""
 
     async def hint(self, conversation_id: str, user_id: str) -> PreemptHint:

@@ -45,7 +45,6 @@ from langchain_core.language_models.fake_chat_models import (
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
 from loguru import logger as loguru_logger
-from motor.motor_asyncio import AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
@@ -76,7 +75,7 @@ from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -435,20 +434,16 @@ def local_timezone(tz_name: str) -> Iterator[None]:
             time.tzset()
 
 
-async def stored_conversation(
-    conversations: AsyncIOMotorCollection, conversation_id: str
-) -> dict[str, Any] | None:
-    """Read a stored conversation's head with its screen items, as a load projects them from its entries."""
-    head = await conversations.find_one({"conversation_id": conversation_id})
-    if head is None:
-        return None
-    doc = await conversation_repository.get(conversation_id, user_id=head["user_id"])
-    items = (
-        []
-        if doc is None
-        else [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+async def stored_conversation(conversation_id: str) -> dict[str, Any] | None:
+    """Read a stored conversation with its screen items, as a load projects them from its entries."""
+    owner = (await conversation_repository.owners_of([conversation_id])).get(conversation_id)
+    doc = (
+        None if owner is None else await conversation_repository.get(conversation_id, user_id=owner)
     )
-    return {**head, "items": items}
+    if doc is None:
+        return None
+    items = [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+    return {**doc.model_dump(), "items": items}
 
 
 def shown_items(conversation_id: str, page: LogPage) -> list[ScreenItem]:
@@ -1146,7 +1141,7 @@ async def log_history(
 
     messages are what a client reads back: type ("user" or "bot"), response, and message_id.
     """
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     asked: list[LoggedEntry] = []
     for message in messages:
         message_id = message.get("message_id") or f"m-{ObjectId()}"

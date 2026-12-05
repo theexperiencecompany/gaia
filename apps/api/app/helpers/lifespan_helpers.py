@@ -58,17 +58,16 @@ async def init_websocket_broadcast_listener() -> None:
 
 
 async def init_mongodb_async() -> None:
-    """Initialize MongoDB and create database indexes."""
+    """Initialize MongoDB."""
     try:
         # Deferred import: deferred import kept out of module load path
         from app.db.mongodb.mongodb import init_mongodb  # noqa: PLC0415 -- deferred
 
-        mongo_client = init_mongodb()
-        await mongo_client._initialize_indexes()
-        log.info("MongoDB initialized and indexes created")
+        init_mongodb()
+        log.info("MongoDB initialized")
     except Exception as e:
         log.error(
-            "Failed to initialize MongoDB and create indexes",
+            "Failed to initialize MongoDB",
             error=str(e),
             error_type=type(e).__name__,
         )
