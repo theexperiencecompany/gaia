@@ -27,7 +27,7 @@ describe("backup files are named per run and restored as one set", () => {
     const morning = backupFileSet("/b", "2026-10-14T09-30-05Z");
     const evening = backupFileSet("/b", "2026-10-14T21-00-00Z");
 
-    expect(morning.mongoFile).not.toBe(evening.mongoFile);
+    expect(morning.postgresFile).not.toBe(evening.postgresFile);
     expect(getBackupCommands("/b", "2026-10-14T09-30-05Z")).toContain(
       "install -m 600 ../../apps/api/.env /b/api-env-2026-10-14T09-30-05Z.env",
     );
@@ -35,20 +35,15 @@ describe("backup files are named per run and restored as one set", () => {
 
   it("restores every file of the newest run, never mixing in an older one", () => {
     const dir = dirWith([
-      "mongo-2026-10-14.gz",
       "postgres-2026-10-14.sql",
       "api-env-2026-10-14.env",
       "workspace-2026-10-14.tar.gz",
-      "mongo-2026-10-14T09-30-05Z.gz",
       "postgres-2026-10-14T09-30-05Z.sql",
       "api-env-2026-10-14T09-30-05Z.env",
     ]);
 
     const resolved = resolveRestoreFiles({ fromDir: dir });
 
-    expect(path.basename(resolved.mongoFile ?? "")).toBe(
-      "mongo-2026-10-14T09-30-05Z.gz",
-    );
     expect(path.basename(resolved.postgresFile ?? "")).toBe(
       "postgres-2026-10-14T09-30-05Z.sql",
     );
@@ -58,19 +53,38 @@ describe("backup files are named per run and restored as one set", () => {
     expect(resolved.volumeFiles).toEqual([]);
   });
 
-  it("an unfinished run's partial files are never restored", () => {
-    const done = backupFileSet("/x", "2026-10-14T09-30-05Z");
-    const failed = backupFileSet("/x", "2026-10-14T21-00-00Z");
+  it("names the MongoDB dump of a newest run taken before PostgreSQL, so restore can refuse it", () => {
     const dir = dirWith([
-      path.basename(done.mongoFile),
-      path.basename(done.postgresFile),
-      path.basename(partialPath(failed.mongoFile)),
+      "postgres-2026-10-14T09-30-05Z.sql",
+      "mongo-2026-11-01T08-00-00Z.gz",
+      "postgres-2026-11-01T08-00-00Z.sql",
+      "api-env-2026-11-01T08-00-00Z.env",
     ]);
 
     const resolved = resolveRestoreFiles({ fromDir: dir });
 
-    expect(path.basename(resolved.mongoFile ?? "")).toBe(
-      path.basename(done.mongoFile),
+    expect(path.basename(resolved.legacyMongoDump ?? "")).toBe(
+      "mongo-2026-11-01T08-00-00Z.gz",
+    );
+    expect(
+      resolveRestoreFiles({
+        fromDir: dirWith(["postgres-2026-10-14T09-30-05Z.sql"]),
+      }).legacyMongoDump,
+    ).toBeUndefined();
+  });
+
+  it("an unfinished run's partial files are never restored", () => {
+    const done = backupFileSet("/x", "2026-10-14T09-30-05Z");
+    const failed = backupFileSet("/x", "2026-10-14T21-00-00Z");
+    const dir = dirWith([
+      path.basename(done.postgresFile),
+      path.basename(partialPath(failed.postgresFile)),
+    ]);
+
+    const resolved = resolveRestoreFiles({ fromDir: dir });
+
+    expect(path.basename(resolved.postgresFile ?? "")).toBe(
+      path.basename(done.postgresFile),
     );
   });
 });

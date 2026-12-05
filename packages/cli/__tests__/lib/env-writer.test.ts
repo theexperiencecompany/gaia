@@ -266,9 +266,10 @@ describe("the compose env file a developer setup keeps", () => {
     return dir;
   }
 
-  it("reads it when apps/api/.env names no mode (an Atlas MONGO_DB)", () => {
+  it("reads it when apps/api/.env names no mode (a hosted POSTGRES_URL)", () => {
     const root = checkout({
-      "apps/api/.env": "MONGO_DB=mongodb+srv://cluster.example.net/gaia\n",
+      "apps/api/.env":
+        "POSTGRES_URL=postgresql://gaia@db.example.net:5432/gaia\n",
       "packages/cli/selfhost/docker-compose.selfhost.yml": "",
       "infra/docker/.env": "POSTGRES_HOST_PORT=5433\n",
     });

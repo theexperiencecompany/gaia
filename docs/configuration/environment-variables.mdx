@@ -38,7 +38,7 @@ Settings live in `apps/api/app/config/settings.py` and run in one of three modes
 
     ```bash
     ENV=development
-    MONGO_DB=mongodb://mongo:27017/gaia
+    POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
     REDIS_URL=redis://redis:6379
     AUTH_MODE=local
     ```
@@ -67,14 +67,13 @@ These are required in **every** mode:
 | Variable                 | Description                               |
 | ------------------------ | ----------------------------------------- |
 | `ENV`                    | `development`, `production`, or `selfhost` |
-| `MONGO_DB`               | MongoDB connection string                 |
+| `POSTGRES_URL`           | PostgreSQL connection string              |
 | `REDIS_URL`              | Redis connection string                   |
 
 In production and self-host, these are also required:
 
 | Variable                    | Description                                                          |
 | --------------------------- | -------------------------------------------------------------------- |
-| `POSTGRES_URL`              | PostgreSQL connection (optional in development)                      |
 | `RABBITMQ_URL`              | RabbitMQ connection (optional in development)                        |
 | `AGENT_SECRET`              | Voice agent authentication secret                                    |
 | `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
@@ -302,7 +301,6 @@ FRONTEND_URL=http://localhost:3000
 
 # Databases (Docker defaults)
 
-MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
 CHROMADB_HOST=chromadb
@@ -349,7 +347,6 @@ POSTHOG_PROJECT_TOKEN=phc_xxxx
 ENV=selfhost
 AUTH_MODE=local
 
-MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
 CHROMADB_HOST=chromadb

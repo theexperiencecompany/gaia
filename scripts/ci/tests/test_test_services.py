@@ -11,7 +11,7 @@ without a Docker daemon. Each test names a defect that shipped:
   since been sized for 1200;
 * ``reset`` is best-effort and a cancelled job never runs it at all, yet
   ``prepare`` trusted the namespace it inherited to be clean;
-* the five service image digests lived in three files at once.
+* the service image digests lived in three files at once.
 """
 
 from __future__ import annotations
@@ -61,14 +61,10 @@ case "$1" in
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
-    # $REC/redis-down and $REC/mongo-down stand in for those servers erroring.
+    # The per-worker databases the suite left beside the lane's own.
+    case "$*" in *"SELECT datname FROM pg_database"*) printf '%s\n' gaia_test_r4_pgrepo_abcd1234_gw0 gaia_test_r4_browser_abcd1234_gw1 ;; esac
+    # $REC/redis-down stands in for that server erroring.
     [ -f "$REC/redis-down" ] && case "$*" in *redis-cli*) exit 1 ;; esac
-    # $REC/mongo-loopback-only models the entrypoint's temporary mongod: it
-    # answers on loopback but not on the container's own address.
-    if [ -f "$REC/mongo-loopback-only" ]; then
-      case "$*" in *mongosh*) case "$*" in *'--host "$(hostname)"'*) ;; *) exit 1 ;; esac ;; esac
-    fi
-    [ -f "$REC/mongo-down" ] && case "$*" in *mongosh*) exit 1 ;; esac
     exit 0 ;;
 esac
 exit 0
@@ -176,7 +172,7 @@ def test_github_hosted_uses_per_job_containers(tmp_path: Path) -> None:
 def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
     tmp_path: Path, index: str
 ) -> None:
-    # `up` started lane 16's five containers, then `exec` refused the lane.
+    # `up` started lane 16's four containers, then `exec` refused the lane.
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1", RUNNER_INDEX=index)
     assert proc.returncode != 0
     assert "RUNNER_INDEX must be a lane from 0 to 12" in proc.stderr
@@ -189,7 +185,7 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert not any("--restart" in line for line in runs)
 
 
@@ -197,7 +193,7 @@ def test_the_box_gives_every_container_a_restart_policy(tmp_path: Path) -> None:
     proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert all("--restart unless-stopped" in line for line in runs)
 
 
@@ -258,30 +254,26 @@ def test_prepare_drops_and_recreates_the_lane_database(tmp_path: Path) -> None:
     assert "CREATE DATABASE gaia_test_r4 OWNER gaia" in log
 
 
-def test_prepare_clears_the_other_four_namespaces(tmp_path: Path) -> None:
+def test_prepare_clears_the_other_three_namespaces(tmp_path: Path) -> None:
     proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0
     log = docker_log(tmp_path)
     assert "flushdb" in log  # Redis stripe
-    assert "dropDatabase" in log  # Mongo lane databases
     assert "delete_vhost r4" in log  # RabbitMQ, before add_vhost
     assert "add_vhost r4" in log
     assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
 
 
 @pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
-def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
+def test_the_lane_drops_the_suites_per_worker_databases_and_no_other_lanes(
     tmp_path: Path, command: tuple[str, str]
 ) -> None:
-    # The app's bare gaia_test_r4 survived every reset, so a legacy head an old job left in it
-    # made the next job's live-server fuzz refuse to boot.
     proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", docker_log(tmp_path))
-    assert found is not None
-    lane = re.compile(found.group(1))
-    names = ["gaia_test_r4", "gaia_test_r4_gw0", "gaia_test_r40", "gaia_test_r41_gw0", "GAIA"]
-    assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
+    assert proc.returncode == 0, proc.stderr
+    log = docker_log(tmp_path)
+    assert "datname LIKE 'gaia_test_r4\\_%'" in log
+    assert 'DROP DATABASE IF EXISTS "gaia_test_r4_pgrepo_abcd1234_gw0" WITH (FORCE)' in log
+    assert 'DROP DATABASE IF EXISTS "gaia_test_r4_browser_abcd1234_gw1" WITH (FORCE)' in log
 
 
 def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -> None:
@@ -294,33 +286,14 @@ def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -
     assert "no collections" not in proc.stdout
 
 
-@pytest.mark.parametrize(
-    ("marker", "service"),
-    [("redis-down", "Redis"), ("mongo-down", "MongoDB")],
-)
-def test_prepare_fails_when_a_store_cannot_be_cleaned(
-    tmp_path: Path, marker: str, service: str
-) -> None:
-    (tmp_path / marker).touch()
+def test_prepare_fails_when_redis_cannot_be_cleaned(tmp_path: Path) -> None:
+    (tmp_path / "redis-down").touch()
     env_file = tmp_path / "env"
     proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1", GITHUB_ENV=str(env_file))
     assert proc.returncode != 0
-    assert service in proc.stderr
+    assert "Redis" in proc.stderr
     assert "docker restart" in proc.stderr
     assert not env_file.exists()
-
-
-def test_mongo_readiness_and_clean_use_the_real_server_not_the_init_one(
-    tmp_path: Path,
-) -> None:
-    # Regression for the queue ejection: a loopback ping passed against the
-    # entrypoint's temporary mongod, which was gone by the time the clean ran.
-    (tmp_path / "mongo-loopback-only").touch()
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    mongo_calls = [ln for ln in docker_log(tmp_path).splitlines() if "mongosh" in ln]
-    assert mongo_calls
-    assert all("-u gaia -p gaia" in ln for ln in mongo_calls)
 
 
 def test_reset_warns_but_succeeds_when_chroma_cannot_list(tmp_path: Path) -> None:
@@ -384,17 +357,12 @@ def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: P
     assert "delete_vhost /" in log
     assert "add_vhost /" in log
     assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
-    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", log)
-    assert found is not None
-    job = re.compile(found.group(1))
-    names = ["gaia_test", "gaia_test_gw0", "gaia_testing", "admin", "GAIA"]
-    assert [name for name in names if job.search(name)] == ["gaia_test", "gaia_test_gw0"]
 
 
 def test_a_developer_machine_defaults_to_a_lane_clear_of_the_dev_stacks_ports(
     tmp_path: Path,
 ) -> None:
-    # Lane 0 is the canonical 5432/6379/27017 a running `mise dev` already holds.
+    # Lane 0 is the canonical 5432/6379 a running `mise dev` already holds.
     env = make_env(tmp_path)
     del env["RUNNER_INDEX"]
     env.pop("GITHUB_ACTIONS", None)
@@ -436,12 +404,12 @@ def test_exec_runs_the_command_against_this_lanes_services(tmp_path: Path) -> No
         "--",
         "bash",
         "-c",
-        'echo "$REDIS_URL $MONGO_DB $USE_REAL_SERVICES"',
+        'echo "$REDIS_URL $POSTGRES_URL $USE_REAL_SERVICES"',
         REDIS_URL="redis://localhost:7003/0",
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip().splitlines()[-1] == (
-        "redis://localhost:6679/0 mongodb://gaia:gaia@localhost:27317/gaia_test?authSource=admin 1"
+        "redis://localhost:6679/0 postgresql://gaia:gaia@localhost:5732/gaia_test 1"
     )
     assert "run -d" in docker_log(tmp_path)
 

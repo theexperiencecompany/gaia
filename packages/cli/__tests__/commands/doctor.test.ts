@@ -539,7 +539,6 @@ describe("checkComposeContainers", () => {
       "chromadb|running",
       "postgres|running",
       "redis|running",
-      "mongo|running",
       "rabbitmq|running",
       "gaia-backend|restarting",
       // gaia-web missing entirely

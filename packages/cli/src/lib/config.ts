@@ -39,6 +39,8 @@ export interface GaiaConfig {
    * recordedLocalName: CLIs before 0.7.0-beta.9 wrote true for gaia.
    */
   localName?: string | true;
+  /** When `gaia db migrate` moved the pre-PostgreSQL MongoDB data in; a rerun stops there. */
+  legacyDataMigratedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

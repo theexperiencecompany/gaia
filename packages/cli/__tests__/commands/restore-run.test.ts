@@ -76,4 +76,22 @@ describe("gaia restore", () => {
 
     expect(startServices).not.toHaveBeenCalled();
   });
+
+  it("refuses a backup taken before PostgreSQL, naming gaia db migrate, before touching anything", async () => {
+    const files = backupFileSet(backups, STAMP);
+    fs.writeFileSync(files.apiEnvFile, "INSTANCE_SECRET=original\n");
+    fs.writeFileSync(path.join(backups, `mongo-${STAMP}.gz`), "dump");
+
+    await expect(
+      runRestore({ fromDir: backups }, { onPart: vi.fn(), onRestart: vi.fn() }),
+    ).rejects.toThrow(
+      /before GAIA moved to PostgreSQL[\s\S]*'gaia db migrate'/,
+    );
+
+    expect(execa).not.toHaveBeenCalled();
+    expect(startServices).not.toHaveBeenCalled();
+    expect(
+      fs.readFileSync(path.join(install, "apps", "api", ".env"), "utf-8"),
+    ).toBe("INSTANCE_SECRET=fresh\n");
+  });
 });

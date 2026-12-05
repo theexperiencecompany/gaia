@@ -277,7 +277,7 @@ def test_the_contract_tier_is_kept_beside_unit_and_the_slow_tiers_still_drop(
     tmp_path: Path,
 ) -> None:
     # Contracts are the only tier that runs a repository's queries against real
-    # Mongo, and they cost ~2s — dropping them with e2e is how every changed
+    # Postgres, and they cost ~2s — dropping them with e2e is how every changed
     # repository method read as "no covering test" while the gate passed.
     hits = [
         "apps/api/tests/unit/db/repositories/test_users.py",

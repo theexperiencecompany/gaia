@@ -9,7 +9,7 @@
 #
 #   ./scripts/dev/sandbox-services.sh up      # install (if needed) + start
 #   ./scripts/dev/sandbox-services.sh status  # per-service port probe
-#   ./scripts/dev/sandbox-services.sh seed    # minimum rows required to boot
+#   ./scripts/dev/sandbox-services.sh seed    # minimum rows required to boot (source sandbox-env.sh first)
 #   ./scripts/dev/sandbox-services.sh down    # stop
 #
 # After `up` and `seed`, apps/api boots with scripts/dev/sandbox-env.sh.
@@ -17,8 +17,6 @@
 # Requires root (apt-get + /usr/local/bin). Idempotent: re-running is safe.
 set -euo pipefail
 
-MONGO_VERSION="8.0.4"
-MONGO_DATA="${MONGO_DATA:-/var/lib/gaia-mongo}"
 CHROMA_DATA="${CHROMA_DATA:-/var/lib/gaia-chroma}"
 REDIS_DATA="${REDIS_DATA:-/var/lib/gaia-redis}"
 RUN_DIR="${RUN_DIR:-/var/log/gaia-sandbox}"
@@ -41,19 +39,6 @@ wait_for_port() {
   die "$name never opened port $port — check $RUN_DIR/$name.log"
 }
 
-install_mongo() {
-  command -v mongod >/dev/null && return 0
-  log "installing mongod $MONGO_VERSION (no apt package on noble; official tarball)"
-  local tmp url
-  tmp="$(mktemp -d)"
-  url="https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-${MONGO_VERSION}.tgz"
-  curl -sL --proto '=https' --proto-redir '=https' -o "$tmp/mongo.tgz" "$url" || die "mongod download failed: $url"
-  tar xzf "$tmp/mongo.tgz" -C "$tmp"
-  cp -f "$tmp"/mongodb-linux-*/bin/mongod /usr/local/bin/mongod
-  chmod +x /usr/local/bin/mongod
-  rm -rf "$tmp"
-}
-
 install_apt_services() {
   local missing=()
   command -v redis-server   >/dev/null || missing+=(redis-server)
@@ -66,14 +51,7 @@ install_apt_services() {
 }
 
 start_all() {
-  mkdir -p "$MONGO_DATA" "$CHROMA_DATA" "$RUN_DIR"
-
-  port_open 27017 || {
-    log "starting mongod"
-    mongod --dbpath "$MONGO_DATA" --bind_ip 127.0.0.1 --port 27017 \
-           --fork --logpath "$RUN_DIR/mongod.log"
-  }
-  wait_for_port 27017 mongod
+  mkdir -p "$CHROMA_DATA" "$RUN_DIR"
 
   # --dir matters: redis snapshots to $PWD/dump.rdb by default, so starting it
   # from a checkout drops a binary dump into the working tree that a careless
@@ -100,7 +78,9 @@ start_all() {
     log "starting postgres"
     pg_ctlcluster "$(ls /etc/postgresql | head -1)" main start || true
   }
-  port_open 5432 && log "postgres ready on 5432" || log "postgres NOT running (optional: only langgraph checkpointing needs it)"
+  wait_for_port 5432 postgres
+  # sandbox-env.sh connects as postgres:postgres over TCP; the packaged role has no password.
+  su -s /bin/bash postgres -c "psql -qc \"ALTER USER postgres PASSWORD 'postgres'\""
 
   # Chroma ships as a Python package in the API venv — no container needed.
   port_open 8080 || {
@@ -113,17 +93,16 @@ start_all() {
 
 # The API refuses to boot until subscription plans exist
 # (app/services/startup_validation.py, strategy=ERROR). A plain count,
-# so one row is enough to clear the gate.
-#
-# NOTE: the database is "GAIA", NOT the path in MONGO_DB. Seeding the URI's
-# database looks like it works and leaves startup_validation still failing.
-seed_mongo() {
-  log "seeding GAIA.subscription_plans"
+# so seeding the catalogue once clears the gate. The engine migrates the
+# schema to head before the first query, so this works on an empty database.
+seed_plans() {
+  log "seeding subscription_plans"
   (cd "$API_DIR" && uv run --no-build python - <<'PY'
+import asyncio
 import json
 
-from pymongo import MongoClient
-
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.plans import plan_repository
 from scripts.plan_catalogue import ADVERTISED_PRO_MONTHLY_PRICE, ProductPrice, build_plan_catalogue
 
 # The catalogue scripts/payment_setup.py writes, priced as advertised instead of read from
@@ -131,19 +110,22 @@ from scripts.plan_catalogue import ADVERTISED_PRO_MONTHLY_PRICE, ProductPrice, b
 advertised = json.loads(ADVERTISED_PRO_MONTHLY_PRICE.read_text())
 monthly = ProductPrice("dev_pro_monthly", advertised["amount"], advertised["currency"])
 yearly = ProductPrice("dev_pro_yearly", advertised["amount"] * 12, advertised["currency"])
-db = MongoClient("mongodb://localhost:27017/")["GAIA"]
-if db.subscription_plans.count_documents({}) == 0:
-    db.subscription_plans.insert_many(
-        plan.model_dump(by_alias=True, exclude={"id"})
-        for plan in build_plan_catalogue(monthly, yearly)
-    )
-print(f"subscription_plans={db.subscription_plans.count_documents({})}")
+
+
+async def seed() -> int:
+    if await plan_repository.count() == 0:
+        for plan in build_plan_catalogue(monthly, yearly):
+            await plan_repository.create(plan)
+    return await plan_repository.count()
+
+
+print(f"subscription_plans={asyncio.run(run_with_postgres(seed()))}")
 PY
   )
 }
 
 status_all() {
-  for pair in "27017 mongod" "6379 redis" "5672 rabbitmq" "5432 postgres" "8080 chromadb"; do
+  for pair in "6379 redis" "5672 rabbitmq" "5432 postgres" "8080 chromadb"; do
     set -- $pair
     port_open "$1" && printf '  %-10s %-8s UP\n' "$2" "$1" || printf '  %-10s %-8s DOWN\n' "$2" "$1"
   done
@@ -153,14 +135,12 @@ case "${1:-up}" in
   up)
     [ "$(id -u)" -eq 0 ] || die "run as root (apt-get + /usr/local/bin)"
     install_apt_services
-    install_mongo
     start_all
     log "all services up — now: $0 seed"
     ;;
-  seed)   seed_mongo ;;
+  seed)   seed_plans ;;
   status) status_all ;;
   down)
-    pkill -x mongod || true
     redis-cli shutdown nosave 2>/dev/null || true
     su -s /bin/bash rabbitmq -c "rabbitmqctl stop" 2>/dev/null || true
     pkill -f "chroma run" || true

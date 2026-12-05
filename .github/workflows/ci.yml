@@ -1417,7 +1417,7 @@ jobs:
           filter: ${{ !startsWith(runner.name, 'gaia-home-') && 'blob:none' || '' }}
           persist-credentials: false
       # A services shard installs through the composite that also brings up
-      # Mongo and Redis and exports USE_REAL_SERVICES=1.
+      # Postgres and Redis and exports USE_REAL_SERVICES=1.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
       # Any other shard installs the way the lint lanes do. No services are
