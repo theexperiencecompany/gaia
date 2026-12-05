@@ -545,7 +545,7 @@ class TestSearchTriggers:
         from app.agents.tools.workflow_shared_tools import search_triggers
 
         with patch(f"{SHARED_MODULE}.TriggerSearchService") as mock_trigger_svc:
-            mock_trigger_svc.search = AsyncMock(side_effect=Exception("ChromaDB unavailable"))
+            mock_trigger_svc.search = AsyncMock(side_effect=Exception("vector store unavailable"))
 
             result = await search_triggers.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
                 config=_make_config(),

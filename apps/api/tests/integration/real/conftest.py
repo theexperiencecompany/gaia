@@ -135,7 +135,7 @@ async def conversations_collection(mongo_db):
 async def _device_bridge_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Run only the device-bridge listener startup, skipping the rest of unified_startup.
 
-    Needs start_up_listener/start_revoke_listener for real (cross-pod Redis routing) without the eager stack (LLM providers, ChromaDB, RabbitMQ, reminders) unified_startup also brings up. Shutdown disposes and resets only postgresql_engine — a full unified_shutdown would tear down the process-wide scheduler/consumer singletons shared with unrelated tests, and dispose alone would leave the next test's aget() a closed engine bound to this test's dead event loop.
+    Needs start_up_listener/start_revoke_listener for real (cross-pod Redis routing) without the eager stack (LLM providers, pgvector, RabbitMQ, reminders) unified_startup also brings up. Shutdown disposes and resets only postgresql_engine — a full unified_shutdown would tear down the process-wide scheduler/consumer singletons shared with unrelated tests, and dispose alone would leave the next test's aget() a closed engine bound to this test's dead event loop.
     """
     # Function-local so importing this conftest never drags the app's device-bridge
     # stack into every service test run — only the tests that build the live app.

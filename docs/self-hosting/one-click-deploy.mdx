@@ -124,7 +124,6 @@ There is no template yet, so you create the services yourself. You also need a [
   | `postgres` | `ghcr.io/theexperiencecompany/gaia-postgres:latest` | `/var/lib/postgresql` | `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=<generate>`, `POSTGRES_DB=langgraph` |
   | `redis` | `redis:8-alpine`, start command `redis-server --appendonly yes` | `/data` | — |
   | `rabbitmq` | `rabbitmq:4.1.8-management` | `/var/lib/rabbitmq` | `RABBITMQ_NODENAME=rabbit@localhost` |
-  | `chromadb` | `chromadb/chroma:1.5.1` | `/chroma/chroma` | `PERSIST_DIRECTORY=/chroma/chroma`, `CHROMA_SERVER_HOST=0.0.0.0`, `CHROMA_SERVER_PORT=8000` |
 
   Shared variables for `gaia-backend` (Project **Settings → Shared Variables**, then reference them):
 
@@ -135,8 +134,6 @@ There is no template yet, so you create the services yourself. You also need a [
   MONGO_DB=mongodb://${{mongo.RAILWAY_PRIVATE_DOMAIN}}:27017/gaia
   REDIS_URL=redis://${{redis.RAILWAY_PRIVATE_DOMAIN}}:6379
   POSTGRES_URL=postgresql://postgres:${{postgres.POSTGRES_PASSWORD}}@${{postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/langgraph
-  CHROMADB_HOST=${{chromadb.RAILWAY_PRIVATE_DOMAIN}}
-  CHROMADB_PORT=8000
   RABBITMQ_URL=amqp://guest:guest@${{rabbitmq.RAILWAY_PRIVATE_DOMAIN}}:5672/
   # A Railway volume attaches to one service, so files go to Cloudinary.
   BLOB_STORE=cloudinary

@@ -32,8 +32,12 @@ from sqlalchemy import CursorResult, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
-from app.constants.catalog import CATALOG_STORE_PROVIDER, CATALOG_WRITE_CHUNK_DOCS
-from app.constants.chroma import GEMINI_EMBEDDING_MODEL, ChromaProviderKey
+from app.constants.catalog import (
+    CATALOG_EMBEDDINGS_PROVIDER,
+    CATALOG_STORE_PROVIDER,
+    CATALOG_WRITE_CHUNK_DOCS,
+    GEMINI_EMBEDDING_MODEL,
+)
 from app.constants.log_tags import LogTag
 from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
@@ -95,8 +99,8 @@ class CatalogEmbedder:
 
 
 async def catalog_embedder() -> CatalogEmbedder:
-    """Return the embedder the Chroma catalog used: Gemini with a Google key, else local fastembed."""
-    embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
+    """Return the catalog embedder: Gemini with a Google key, else local fastembed."""
+    embeddings = cast(Embeddings, await providers.aget(CATALOG_EMBEDDINGS_PROVIDER))
     model = (
         GEMINI_EMBEDDING_MODEL
         if isinstance(embeddings, RetryingGeminiEmbeddings)

@@ -115,8 +115,6 @@ In production and self-host, these are also required:
 | Variable        | Docker Default                                           | Description                   |
 | --------------- | -------------------------------------------------------- | ----------------------------- |
 | `POSTGRES_URL`  | `postgresql://postgres:postgres@postgres:5432/langgraph` | PostgreSQL connection         |
-| `CHROMADB_HOST` | `chromadb`                                               | ChromaDB vector database host |
-| `CHROMADB_PORT` | `8000`                                                   | ChromaDB port                 |
 | `RABBITMQ_URL`  | `amqp://guest:guest@rabbitmq:5672/`                      | RabbitMQ for message queue    |
 
 ---
@@ -220,7 +218,7 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 
 ### Memory & Context
 
-Self-hosted memory runs on PostgreSQL, ChromaDB and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. A local reranker orders search results. GAIA Cloud embeds memory with OpenAI instead and uses the same reranker.
+Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. A local reranker orders search results. GAIA Cloud embeds memory with OpenAI instead and uses the same reranker.
 
 <Accordion title="Tuning variables">
   | Variable | Description |
@@ -229,7 +227,6 @@ Self-hosted memory runs on PostgreSQL, ChromaDB and a local embedding model that
   | `GAIA_EMBEDDING_DIM` | Embedding vector dimension (default `1024`) |
   | `MEMORY_ONNX_THREADS` | ONNX intra-op threads for the local embedding model (default `4`) |
   | `MEMORY_MODEL_CACHE_DIR` | Persistent cache for fastembed model weights (~1.85GB, avoids re-download) |
-  | `GAIA_CHROMA_COLLECTION_SUFFIX` | Suffix appended to ChromaDB collection names (for isolating environments) |
 </Accordion>
 
 ---
@@ -299,8 +296,6 @@ FRONTEND_URL=http://localhost:3000
 MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-CHROMADB_HOST=chromadb
-CHROMADB_PORT=8000
 RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Auth — email + password, no external provider needed
@@ -346,8 +341,6 @@ AUTH_MODE=local
 MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-CHROMADB_HOST=chromadb
-CHROMADB_PORT=8000 # container port (8080 is host-mapped only)
 RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Generated per machine by gaia up — never commit these anywhere

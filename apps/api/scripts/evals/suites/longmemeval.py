@@ -210,7 +210,6 @@ class LongMemEvalSuite(Suite):
             from scripts.memory_benchmark import longmemeval as lme
 
             lme.init_postgresql_engine()
-            lme.init_chroma()
             lme.register_llm_providers()
 
             import app.memory.extraction as extraction_mod

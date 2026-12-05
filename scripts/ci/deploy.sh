@@ -241,8 +241,10 @@ _cmd_swarm_stack() {
   case "$MODE" in
     deploy)
       _stack_images_exist "$(docker --context prod stack config -c "$STACK_FILE")"
+      # --prune: a service dropped from the stack file is removed, not left running its last image.
       docker --context prod stack deploy \
         --with-registry-auth \
+        --prune \
         -c "$STACK_FILE" \
         gaia-prod
       ;;

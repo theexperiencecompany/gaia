@@ -8,7 +8,7 @@ reconcile verdicts (NEW vs DUPLICATE vs dead-row) decide what ever gets
 stored at all, and they run furthest from any user-visible assertion.
 
 Real: the context fetchers, the singleflight, the split, reconcile banding.
-Doubled: the engine behind the fetchers (scripted core + recall), Chroma /
+Doubled: the engine behind the fetchers (scripted core + recall), pgvector /
 Postgres / the reconcile LLM behind reconcile.
 """
 
@@ -105,7 +105,7 @@ class TestMemoryReachesThePrompt:
 class TestMemoryFailureDegradesTheTurn:
     async def test_recall_outage_is_an_empty_block_not_a_failed_turn(self) -> None:
         engine = AsyncMock()
-        engine.recall = AsyncMock(side_effect=RuntimeError("chroma down"))
+        engine.recall = AsyncMock(side_effect=RuntimeError("vector store down"))
         with patch(FETCHERS_ENGINE, engine):
             assert await fetchers.build_memory_recall_block(_ctx()) == ""
 
@@ -185,7 +185,7 @@ class TestReconcileVerdicts:
         llm.assert_not_awaited()
 
     async def test_forgotten_row_never_absorbs_a_restatement(self) -> None:
-        """Chroma metadata lags Postgres, so a dead row must never absorb a restatement."""
+        """A flag can flip after the vector query, so a dead row must never absorb a restatement."""
         fact = _fact()
         results, llm = await _reconcile(fact, _row(content=fact.content, is_forgotten=True))
 

@@ -1,6 +1,6 @@
 """Unit tests for tracked_todo_service (GAIA working-memory todo lifecycle).
 
-Covers the VFS label + canvas/log persistence + ChromaDB indexing pipeline,
+Covers the VFS label + canvas/log persistence + pgvector indexing pipeline,
 completion/archival, and the context-summary renderers the agent sees.
 """
 

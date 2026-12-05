@@ -40,7 +40,7 @@ missing services rather than on anything you changed. Bring the same backing
 services up natively instead:
 
 ```bash
-sudo ./scripts/dev/sandbox-services.sh up      # mongo, redis, rabbitmq, postgres, chroma
+sudo ./scripts/dev/sandbox-services.sh up      # mongo, redis, rabbitmq, postgres
 ./scripts/dev/sandbox-services.sh seed         # the rows the API refuses to boot without
 ./scripts/dev/sandbox-services.sh status
 source scripts/dev/sandbox-env.sh              # no .env in a fresh sandbox; also exports DEV_USER from mise.toml

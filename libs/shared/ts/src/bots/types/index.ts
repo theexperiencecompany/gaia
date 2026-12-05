@@ -40,7 +40,7 @@ export interface ChatRequest {
   isDm: boolean;
   /**
    * IDs of files the user has attached to this message. The agent loads each
-   * file's metadata + content from MongoDB / ChromaDB and grounds its reply
+   * file's metadata + content from MongoDB and the vector index and grounds its reply
    * in the file contents.
    */
   fileIds?: string[];

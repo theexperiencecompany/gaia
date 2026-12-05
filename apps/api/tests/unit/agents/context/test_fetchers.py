@@ -257,7 +257,7 @@ class TestMemoryRecallBlock:
     async def test_a_failed_recall_costs_the_block_not_the_turn(self) -> None:
         with patch(
             "app.memory.engine.memory_engine.recall",
-            AsyncMock(side_effect=RuntimeError("chroma down")),
+            AsyncMock(side_effect=RuntimeError("vector store down")),
         ):
             assert await build_memory_recall_block(ctx()) == ""
 
@@ -265,14 +265,14 @@ class TestMemoryRecallBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.memory.engine.memory_engine.recall",
-                AsyncMock(side_effect=RuntimeError("chroma down")),
+                AsyncMock(side_effect=RuntimeError("vector store down")),
             ):
                 await build_memory_recall_block(ctx(user_id="user-7"))
 
         assert event["warnings"] == [
             {
                 "msg": "Error retrieving memories",
-                "error": "chroma down",
+                "error": "vector store down",
                 "error_type": "RuntimeError",
                 "user_id": "user-7",
             }

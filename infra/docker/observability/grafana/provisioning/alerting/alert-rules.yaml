@@ -13,7 +13,7 @@ apiVersion: 1
 # `title`       Plain-language name of what is wrong, not the metric. This is
 #               the Slack message title and the on-call's first read.
 # `summary`     One line: the measured value and the threshold it crossed. The
-#               probe/`up` rules (gaia-chromadb-down, gaia-api-external-down) are the exception: their signal is binary
+#               probe/`up` rules (gaia-api-external-down) are the exception: their signal is binary
 #               (0/1) and they can fire on NoData where no value exists, so their
 #               summary is a static sentence rather than a measured value.
 # `description` What breaks for users, and the first thing to check. Both
@@ -357,53 +357,6 @@ groups:
           severity: warning
           service: postgres
 
-      # 6. ChromaDB probe failing for 2m
-      - uid: gaia-chromadb-down
-        title: ChromaDB is not responding
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 120, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: probe_success{job="chromadb"}
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: lt, params: [1] }
-        noDataState: Alerting
-        execErrState: Error
-        for: 2m
-        annotations:
-          summary: ChromaDB has been failing its heartbeat probe for 2 minutes
-          description: >-
-            ChromaDB is the vector store behind executor-agent tool retrieval,
-            workflow trigger matching, and search over notes, files and
-            knowledge. While it is down the agent cannot retrieve its tool set at
-            inference time, so complex requests silently degrade to plain
-            answers with no tools. Chroma exposes no metrics of its own, so this
-            probe against /api/v2/heartbeat is the only signal.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chromadb-down
-          __dashboardUid__: gaia-databases
-          __panelId__: "19"
-        labels:
-          severity: critical
-          service: chromadb
-          incident: availability
-
       # 7. Host disk root >85%
       - uid: gaia-host-disk
         title: Host disk is nearly full
@@ -448,7 +401,7 @@ groups:
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
             Every stateful volume shares this one disk — Postgres data, Redis,
-            RabbitMQ, Chroma, 30 days of Prometheus history, Loki logs and the
+            RabbitMQ, 30 days of Prometheus history, Loki logs and the
             cached embedding and voice models. Filling it takes down Postgres
             writes, RabbitMQ persistence and log ingestion at the same time.
             Prometheus retention and Loki are usually the largest reclaimable
@@ -1239,7 +1192,7 @@ groups:
             depend on it have gone quiet rather than green. node_exporter down
             silently disables the host disk, inode and memory alerts; cadvisor
             down silently disables OOM and restart detection; blackbox_exporter
-            down takes ChromaDB, the public API, readiness and web probes and
+            down takes the public API, readiness and web probes and
             the internal health probes with it at once, which looks like several
             simultaneous outages when the real fault is one container; bots down
             with the bot's health probe still green means the bot delivery and
@@ -1311,7 +1264,7 @@ groups:
           incident: availability
 
       # 34. The API cannot reach one of the services it needs. /health/ready
-      # makes a real round trip to Mongo, Postgres, Redis, RabbitMQ and Chroma
+      # makes a real round trip to Mongo, Postgres, Redis and RabbitMQ
       # and answers 503 when any fails. MongoDB has no exporter, so this probe is
       # its only signal. No dashboard link: nothing charts this probe.
       - uid: gaia-api-dependencies-not-ready
@@ -1342,8 +1295,8 @@ groups:
         annotations:
           summary: The API readiness check has been failing for 3 minutes
           description: >-
-            The API is up but one of MongoDB, Postgres, Redis, RabbitMQ or
-            ChromaDB did not answer it. MongoDB down means no sign-in, no
+            The API is up but one of MongoDB, Postgres, Redis or RabbitMQ
+            did not answer it. MongoDB down means no sign-in, no
             conversations and no settings for anyone; the others have their own
             alerts, which will be in this thread if they are the cause. Read
             /health/ready from inside the stack: its body names the service that

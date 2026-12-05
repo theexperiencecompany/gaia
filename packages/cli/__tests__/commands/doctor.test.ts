@@ -536,7 +536,6 @@ describe("checkComposeContainers", () => {
 
   it("fails naming missing/restarting/stopped services", async () => {
     const stdout = [
-      "chromadb|running",
       "postgres|running",
       "redis|running",
       "mongo|running",

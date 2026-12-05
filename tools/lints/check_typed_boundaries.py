@@ -102,8 +102,6 @@ EXTERNAL_TYPEDDICTS = (
     "ToolExecuteParams",
     # resend.Emails.SendResponse: what Emails.send returns (its message id).
     "SendResponse",
-    # chromadb.api.types.GetResult: what Collection.get returns.
-    "GetResult",
 )
 # Library TypedDicts app classes subclass, by the path they are imported from: the
 # local name is often an alias (``State as _BigtoolState``), so the bare name can't
@@ -115,10 +113,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "langgraph.graph.message.MessagesState",
         "langchain.agents.AgentState",
         "langchain.agents.middleware.types.AgentState",
-        "chromadb.GetResult",
-        "chromadb.QueryResult",
-        "chromadb.api.types.GetResult",
-        "chromadb.api.types.QueryResult",
         "langchain_core.messages.ReasoningContentBlock",
         "langchain_core.messages.content.ReasoningContentBlock",
         "langgraph.store.base.IndexConfig",

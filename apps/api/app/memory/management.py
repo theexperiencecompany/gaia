@@ -2,7 +2,7 @@
 
 These back the settings-UI endpoints (plan F6) and the explicit memory
 tools (F4). Reads map ORM rows straight to the public API schemas; writes
-keep Postgres, Chroma and the Redis caches consistent.
+keep Postgres, its vectors and the Redis caches consistent.
 """
 
 from datetime import UTC, date as date_type, datetime

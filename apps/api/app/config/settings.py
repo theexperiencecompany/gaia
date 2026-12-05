@@ -432,8 +432,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database & Message Queue Connections
     # ----------------------------------------------
-    CHROMADB_HOST: str | None = None
-    CHROMADB_PORT: int | None = None
     POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 

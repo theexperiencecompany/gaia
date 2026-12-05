@@ -25,14 +25,18 @@ def _item(key: str, namespace: tuple[str, ...]) -> SearchItem:
     )
 
 
+def _public_hit(integration_id: str) -> PublicIntegrationSearchHit:
+    return PublicIntegrationSearchHit(integration_id=integration_id, relevance_score=0.9)
+
+
 class TestEverySearchFailed:
     def test_a_partial_outage_is_logged_per_failure_and_degrades(self) -> None:
         with patch.object(retrieval, "log") as mock_log:
-            retrieval._raise_if_every_search_failed([ValueError("chroma down"), []])
+            retrieval._raise_if_every_search_failed([ValueError("vector store down"), []])
 
         mock_log.error.assert_called_once_with(
             f"{LogTag.TOOL} retrieve_tools search task failed",
-            error="chroma down",
+            error="vector store down",
             error_type="ValueError",
         )
 
@@ -47,13 +51,8 @@ class TestEverySearchFailed:
 
 class TestSearchHitStats:
     def test_hits_are_counted_per_source_and_per_namespace(self) -> None:
-        linear_and_jira = [
-            PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.9),
-            PublicIntegrationSearchHit(integration_id="jira", name="Jira", relevance_score=0.8),
-        ]
-        asana = [
-            PublicIntegrationSearchHit(integration_id="asana", name="Asana", relevance_score=0.7)
-        ]
+        linear_and_jira = [_public_hit("linear"), _public_hit("jira")]
+        asana = [_public_hit("asana")]
         stats = retrieval._search_hit_stats(
             [
                 [],
@@ -65,7 +64,7 @@ class TestSearchHitStats:
             ]
         )
 
-        assert stats.chroma_hits == 3
+        assert stats.catalog_hits == 3
         assert stats.public_hits == 3
         assert stats.per_namespace_hits == {"gmail": 1, "users::u1": 1, "default": 1}
 
@@ -75,7 +74,7 @@ class TestSearchHitStats:
 
         stats = retrieval._search_hit_stats([first, second])
 
-        assert stats.chroma_preview == [f"('general',)::a{i}" for i in range(10)]
+        assert stats.catalog_preview == [f"('general',)::a{i}" for i in range(10)]
 
     def test_a_short_first_result_lets_the_preview_continue_into_the_next(self) -> None:
         first = [_item(f"a{i}", ("general",)) for i in range(9)]
@@ -83,8 +82,8 @@ class TestSearchHitStats:
 
         stats = retrieval._search_hit_stats([first, second])
 
-        assert stats.chroma_preview[-1] == "('gmail',)::b0"
-        assert len(stats.chroma_preview) == 10
+        assert stats.catalog_preview[-1] == "('gmail',)::b0"
+        assert len(stats.catalog_preview) == 10
 
 
 async def _discover(

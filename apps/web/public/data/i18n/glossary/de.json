@@ -189,7 +189,7 @@
     "faqs": [
       {
         "question": "Worin unterscheidet sich graphbasierter Speicher von Vektorspeicher?",
-        "answer": "Vektorspeicher speichert Informationen als numerische Einbettungen für Ähnlichkeitssuchen. Graphbasierter Speicher speichert Informationen als verbundene Einheiten und Beziehungen. GAIA nutzt beides: Vektoreinbettungen in ChromaDB für semantische Suchen und Graphstrukturen, um Beziehungen zwischen deinen Aufgaben, E-Mails, Meetings und Projekten zu verstehen."
+        "answer": "Vektorspeicher speichert Informationen als numerische Einbettungen für Ähnlichkeitssuchen. Graphbasierter Speicher speichert Informationen als verbundene Einheiten und Beziehungen. GAIA nutzt beides: Vektoreinbettungen in pgvector für semantische Suchen und Graphstrukturen, um Beziehungen zwischen deinen Aufgaben, E-Mails, Meetings und Projekten zu verstehen."
       },
       {
         "question": "Bleibt das Gedächtnis von GAIA über mehrere Sitzungen hinweg erhalten?",
@@ -211,7 +211,7 @@
       "Embedding-Modell",
       "Vektorsuche"
     ],
-    "howGaiaUsesIt": "GAIA verwendet ChromaDB als Vektordatenbank, um Embeddings deiner E-Mails, Aufgaben, Notizen und Dokumente zu speichern. Wenn du GAIA bittest, Informationen zu finden, oder wenn der Agent Kontext für eine Aufgabe benötigt, führt er eine semantische Suche über deine eingebetteten Daten durch. Das bedeutet, du kannst zum Beispiel fragen: „Finde die E-Mail zum Q3-Budget-Review“, und GAIA findet sie auch dann, wenn die Betreffzeile „Finanzplanungsgespräch“ lautet. Das semantische Verständnis geht also weit über das reine Schlüsselwort-Matching hinaus.",
+    "howGaiaUsesIt": "GAIA verwendet pgvector als Vektordatenbank, um Embeddings deiner E-Mails, Aufgaben, Notizen und Dokumente zu speichern. Wenn du GAIA bittest, Informationen zu finden, oder wenn der Agent Kontext für eine Aufgabe benötigt, führt er eine semantische Suche über deine eingebetteten Daten durch. Das bedeutet, du kannst zum Beispiel fragen: „Finde die E-Mail zum Q3-Budget-Review“, und GAIA findet sie auch dann, wenn die Betreffzeile „Finanzplanungsgespräch“ lautet. Das semantische Verständnis geht also weit über das reine Schlüsselwort-Matching hinaus.",
     "faqs": [
       {
         "question": "Warum sind Vektor-Embeddings wichtig für KI?",
@@ -219,7 +219,7 @@
       },
       {
         "question": "Was ist eine Vektordatenbank?",
-        "answer": "Eine Vektordatenbank speichert und indexiert Vektor-Embeddings für schnelle Ähnlichkeitssuchen. GAIA verwendet ChromaDB als Vektordatenbank, um semantische Suchen in all deinen verbundenen Datenquellen zu ermöglichen."
+        "answer": "Eine Vektordatenbank speichert und indexiert Vektor-Embeddings für schnelle Ähnlichkeitssuchen. GAIA verwendet pgvector als Vektordatenbank, um semantische Suchen in all deinen verbundenen Datenquellen zu ermöglichen."
       }
     ]
   },
@@ -345,7 +345,7 @@
       "Suche in natürlicher Sprache",
       "intelligente Suche"
     ],
-    "howGaiaUsesIt": "GAIA nutzt eine semantische Suche, die von ChromaDB-Vektor-Einbettungen angetrieben wird, um Informationen in all deinen verbundenen Tools zu finden. Wenn du GAIA bittest, etwas zu finden, sucht sie nach Bedeutung statt nach Schlüsselwörtern. Du kannst zum Beispiel sagen: „Finde die E-Mail, in der Sarah über den Zeitplan des Produktlaunch gesprochen hat“, und GAIA findet sie, selbst wenn die Betreffzeile der E-Mail „Re: Q2-Pläne“ lautete. Die semantische Suche funktioniert gleichzeitig über E-Mails, Aufgaben, Dokumente und Notizen hinweg.",
+    "howGaiaUsesIt": "GAIA nutzt eine semantische Suche, die von pgvector-Vektor-Einbettungen angetrieben wird, um Informationen in all deinen verbundenen Tools zu finden. Wenn du GAIA bittest, etwas zu finden, sucht sie nach Bedeutung statt nach Schlüsselwörtern. Du kannst zum Beispiel sagen: „Finde die E-Mail, in der Sarah über den Zeitplan des Produktlaunch gesprochen hat“, und GAIA findet sie, selbst wenn die Betreffzeile der E-Mail „Re: Q2-Pläne“ lautete. Die semantische Suche funktioniert gleichzeitig über E-Mails, Aufgaben, Dokumente und Notizen hinweg.",
     "faqs": [
       {
         "question": "Worin unterscheidet sich die semantische Suche von einer normalen Suche?",
@@ -435,11 +435,11 @@
       "Private KI-Bereitstellung",
       "Selbst gehosteter Assistent"
     ],
-    "howGaiaUsesIt": "GAIA ist source-available (PolyForm Noncommercial) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL, MongoDB, Redis, ChromaDB und RabbitMQ. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Für nicht-kommerzielle Nutzung ist das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
+    "howGaiaUsesIt": "GAIA ist source-available (PolyForm Noncommercial) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL, MongoDB, Redis und RabbitMQ. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Für nicht-kommerzielle Nutzung ist das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
     "faqs": [
       {
         "question": "Ist es schwierig, GAIA selbst zu hosten?",
-        "answer": "Nein. GAIA stellt Docker-Compose-Konfigurationen zur Verfügung, mit denen die Bereitstellung ganz einfach ist. Mit nur wenigen Befehlen läuft der gesamte Stack auf Ihrem eigenen Server. Die Infrastruktur umfasst PostgreSQL, MongoDB, Redis, ChromaDB und RabbitMQ – alles als Container vorinstalliert und vorkonfiguriert."
+        "answer": "Nein. GAIA stellt Docker-Compose-Konfigurationen zur Verfügung, mit denen die Bereitstellung ganz einfach ist. Mit nur wenigen Befehlen läuft der gesamte Stack auf Ihrem eigenen Server. Die Infrastruktur umfasst PostgreSQL, MongoDB, Redis und RabbitMQ – alles als Container vorinstalliert und vorkonfiguriert."
       },
       {
         "question": "Welche Hardware-Anforderungen gibt es für das Selbst-Hosting von GAIA?",
@@ -1026,7 +1026,7 @@
       "semantische Embeddings",
       "GAIA-Embeddings"
     ],
-    "howGaiaUsesIt": "GAIA generiert Embeddings für jede E-Mail, Aufgabe, jeden Kalendereintrag und jedes Dokument, das in Ihren verbundenen Tools gespeichert ist, und indexiert diese dann in ChromaDB. Wenn Sie nach Informationen suchen oder GAIA Kontext für eine Aufgabe benötigt, wird die Anfrage ebenfalls eingebettet und der semantisch relevanteste gespeicherte Inhalt abgerufen. So kann GAIA Informationen nicht nur anhand von Schlüsselwörtern, sondern anhand der Bedeutung im gesamten digitalen Arbeitsbereich finden.",
+    "howGaiaUsesIt": "GAIA generiert Embeddings für jede E-Mail, Aufgabe, jeden Kalendereintrag und jedes Dokument, das in Ihren verbundenen Tools gespeichert ist, und indexiert diese dann in pgvector. Wenn Sie nach Informationen suchen oder GAIA Kontext für eine Aufgabe benötigt, wird die Anfrage ebenfalls eingebettet und der semantisch relevanteste gespeicherte Inhalt abgerufen. So kann GAIA Informationen nicht nur anhand von Schlüsselwörtern, sondern anhand der Bedeutung im gesamten digitalen Arbeitsbereich finden.",
     "faqs": [
       {
         "question": "Was ist der Unterschied zwischen Embeddings und Vektor-Embeddings?",
@@ -1041,27 +1041,27 @@
   "vector-database": {
     "term": "Vektor-Datenbank",
     "metaTitle": "Was ist eine Vektordatenbank? Ersatz für eine normale DB?",
-    "metaDescription": "Eine Vektordatenbank speichert Embeddings für die Suche nach Bedeutung. Erfahren Sie, wann sie eine klassische DB ersetzt und warum GAIA ChromaDB nutzt.",
+    "metaDescription": "Eine Vektordatenbank speichert Embeddings für die Suche nach Bedeutung. Erfahren Sie, wann sie eine klassische DB ersetzt und warum GAIA pgvector nutzt.",
     "definition": "Eine Vektor-Datenbank ist ein Datenbanksystem, das darauf ausgelegt ist, hochdimensionale Vektor-Embeddings in großem Maßstab zu speichern, zu indexieren und abzufragen. So ermöglicht sie eine schnelle Ähnlichkeitssuche in großen Sammlungen eingebetteter Daten.",
-    "extendedDescription": "Traditionelle Datenbanken speichern strukturierte Daten in Tabellen und ermöglichen Abfragen mit genauen Filterkriterien. Vektor-Datenbanken funktionieren anders: Sie speichern Gleitkommavektoren (Embeddings) und durchsuchen diese nach Ähnlichkeit, z. B. mittels Kosinus- oder euklidischer Distanz. Damit sind sie essenzielle Infrastruktur für KI-Anwendungen, die semantische Suche, Empfehlung oder Gedächtnis benötigen.\n\nDie zentrale Herausforderung, die Vektor-Datenbanken lösen, ist das 'Nearest Neighbor'-Problem im großen Maßstab. Die Suche nach den nächstgelegenen Vektoren zu einem Anfragevektor unter Millionen gespeicherter Embeddings erfordert spezialisierte Indexierungsalgorithmen. Approximate Nearest Neighbor (ANN)-Algorithmen wie HNSW und IVF beschleunigen dies erheblich, indem sie mit geringem Genauigkeitsverlust enorme Geschwindigkeitsvorteile erzielen.\n\nBeliebte Vektor-Datenbanken sind unter anderem ChromaDB, Pinecone, Weaviate, Qdrant und pgvector (eine PostgreSQL-Erweiterung). Sie unterscheiden sich hinsichtlich Bereitstellungsmodell, Skalierbarkeit, Filterfunktionen und Benutzerfreundlichkeit. ChromaDB ist besonders wegen seiner Einfachheit bei lokalen und selbst gehosteten Installationen populär.\n\nIn RAG-Systemen speichert die Vektor-Datenbank Embeddings Ihrer Wissensbasis. Bei Abfragen findet die Datenbank die relevantesten Embeddings und liefert die Originaldokumente an das LLM zurück, um diese als Kontext zu verwenden. Dadurch können KI-Systeme gezielt auf Wissen zugreifen, ohne alles in das Kontextfenster des LLM laden zu müssen.",
+    "extendedDescription": "Traditionelle Datenbanken speichern strukturierte Daten in Tabellen und ermöglichen Abfragen mit genauen Filterkriterien. Vektor-Datenbanken funktionieren anders: Sie speichern Gleitkommavektoren (Embeddings) und durchsuchen diese nach Ähnlichkeit, z. B. mittels Kosinus- oder euklidischer Distanz. Damit sind sie essenzielle Infrastruktur für KI-Anwendungen, die semantische Suche, Empfehlung oder Gedächtnis benötigen.\n\nDie zentrale Herausforderung, die Vektor-Datenbanken lösen, ist das 'Nearest Neighbor'-Problem im großen Maßstab. Die Suche nach den nächstgelegenen Vektoren zu einem Anfragevektor unter Millionen gespeicherter Embeddings erfordert spezialisierte Indexierungsalgorithmen. Approximate Nearest Neighbor (ANN)-Algorithmen wie HNSW und IVF beschleunigen dies erheblich, indem sie mit geringem Genauigkeitsverlust enorme Geschwindigkeitsvorteile erzielen.\n\nBeliebte Vektor-Datenbanken sind unter anderem Pinecone, Weaviate, Qdrant und pgvector (eine PostgreSQL-Erweiterung). Sie unterscheiden sich hinsichtlich Bereitstellungsmodell, Skalierbarkeit, Filterfunktionen und Benutzerfreundlichkeit. pgvector ist besonders wegen seiner Einfachheit bei lokalen und selbst gehosteten Installationen populär.\n\nIn RAG-Systemen speichert die Vektor-Datenbank Embeddings Ihrer Wissensbasis. Bei Abfragen findet die Datenbank die relevantesten Embeddings und liefert die Originaldokumente an das LLM zurück, um diese als Kontext zu verwenden. Dadurch können KI-Systeme gezielt auf Wissen zugreifen, ohne alles in das Kontextfenster des LLM laden zu müssen.",
     "keywords": [
       "Vektordatenbank",
       "Was ist eine Vektordatenbank",
       "Vektor-DB",
       "Embedding-Datenbank",
       "semantische Suchdatenbank",
-      "ChromaDB",
+      "pgvector",
       "GAIA Vektordatenbank"
     ],
-    "howGaiaUsesIt": "GAIA verwendet ChromaDB als Vektordatenbank, um Embeddings deiner E-Mails, Aufgaben, Dokumente und Kalendereinträge zu speichern und abzufragen. Wenn GAIA relevanten Kontext für eine Aufgabe finden oder eine Suchanfrage beantworten muss, führt ChromaDB eine schnelle Ähnlichkeitssuche über alle eingebetteten Inhalte durch. Dadurch erhält GAIA ein dauerhaftes, durchsuchbares Gedächtnis deines gesamten digitalen Arbeitsplatzes, das mit jedem neuen indexierten Inhalt intelligenter wird.",
+    "howGaiaUsesIt": "GAIA verwendet pgvector als Vektordatenbank, um Embeddings deiner E-Mails, Aufgaben, Dokumente und Kalendereinträge zu speichern und abzufragen. Wenn GAIA relevanten Kontext für eine Aufgabe finden oder eine Suchanfrage beantworten muss, führt pgvector eine schnelle Ähnlichkeitssuche über alle eingebetteten Inhalte durch. Dadurch erhält GAIA ein dauerhaftes, durchsuchbares Gedächtnis deines gesamten digitalen Arbeitsplatzes, das mit jedem neuen indexierten Inhalt intelligenter wird.",
     "faqs": [
       {
-        "question": "Warum benutzt GAIA ChromaDB?",
-        "answer": "ChromaDB eignet sich hervorragend für selbstgehostete Deployments und lässt sich nahtlos in Python KI-Frameworks integrieren. Es liefert die Embedding-Speicherung und Ähnlichkeitssuche, die GAIA für das semantische Gedächtnis benötigt, ohne die Komplexität einer Cloud-Vektordatenbank."
+        "question": "Warum benutzt GAIA pgvector?",
+        "answer": "pgvector eignet sich hervorragend für selbstgehostete Deployments und lässt sich nahtlos in Python KI-Frameworks integrieren. Es liefert die Embedding-Speicherung und Ähnlichkeitssuche, die GAIA für das semantische Gedächtnis benötigt, ohne die Komplexität einer Cloud-Vektordatenbank."
       },
       {
         "question": "Kann eine Vektordatenbank eine herkömmliche Datenbank ersetzen?",
-        "answer": "Nein. Vektordatenbanken sind auf die Ähnlichkeitssuche über Embeddings spezialisiert. GAIA nutzt beide: PostgreSQL und MongoDB für strukturierte Daten sowie ChromaDB für semantische Suche in eingebetteten Inhalten. Jeder Datenbanktyp erfüllt einen eigenen Zweck."
+        "answer": "Nein. Vektordatenbanken sind auf die Ähnlichkeitssuche über Embeddings spezialisiert. GAIA nutzt beide: PostgreSQL und MongoDB für strukturierte Daten sowie pgvector für semantische Suche in eingebetteten Inhalten. Jeder Datenbanktyp erfüllt einen eigenen Zweck."
       }
     ]
   },
@@ -1080,7 +1080,7 @@
       "Retrieval-augmented Generation Beispiele",
       "GAIA RAG"
     ],
-    "howGaiaUsesIt": "GAIA nutzt RAG, um seine Antworten auf Ihre tatsächlichen Daten zu stützen. Wenn Sie eine Frage stellen oder GAIA Kontext für eine Aufgabe benötigt, werden relevante E-Mails, Aufgaben und Dokumente aus ChromaDB abgerufen, bevor eine Antwort generiert wird. Das bedeutet, GAIA kann Fragen wie „Was haben wir zum Projektzeitplan beschlossen?“ beantworten, indem es tatsächlich Ihre E-Mails und Besprechungsnotizen durchsucht, statt nur aus allgemeinem Wissen zu raten.",
+    "howGaiaUsesIt": "GAIA nutzt RAG, um seine Antworten auf Ihre tatsächlichen Daten zu stützen. Wenn Sie eine Frage stellen oder GAIA Kontext für eine Aufgabe benötigt, werden relevante E-Mails, Aufgaben und Dokumente aus pgvector abgerufen, bevor eine Antwort generiert wird. Das bedeutet, GAIA kann Fragen wie „Was haben wir zum Projektzeitplan beschlossen?“ beantworten, indem es tatsächlich Ihre E-Mails und Besprechungsnotizen durchsucht, statt nur aus allgemeinem Wissen zu raten.",
     "faqs": [
       {
         "question": "Warum ist RAG besser, als einfach ein größeres Kontextfenster zu nutzen?",
@@ -1211,7 +1211,7 @@
       "Definition Halluzination",
       "GAIA-Halluzination"
     ],
-    "howGaiaUsesIt": "GAIA minimiert Halluzinationen, indem Antworten auf abgerufenen Daten basieren. Bei Fragen zu deinen E-Mails, Aufgaben oder Projekten ruft GAIA zunächst relevante Inhalte aus ChromaDB ab und integriert diese als Kontext in die Anfrage. Das LLM wird darauf angewiesen, die Antwort auf den abgerufenen Daten und nicht auf allgemeinem Wissen zu stützen – so wird das Risiko von erfundenen Informationen in produktivitätskritischen Situationen erheblich verringert.",
+    "howGaiaUsesIt": "GAIA minimiert Halluzinationen, indem Antworten auf abgerufenen Daten basieren. Bei Fragen zu deinen E-Mails, Aufgaben oder Projekten ruft GAIA zunächst relevante Inhalte aus pgvector ab und integriert diese als Kontext in die Anfrage. Das LLM wird darauf angewiesen, die Antwort auf den abgerufenen Daten und nicht auf allgemeinem Wissen zu stützen – so wird das Risiko von erfundenen Informationen in produktivitätskritischen Situationen erheblich verringert.",
     "faqs": [
       {
         "question": "Woran erkenne ich, ob GAIA halluziniert?",
@@ -1368,7 +1368,7 @@
       "Großes Foundation Model",
       "GAIA Foundation Model"
     ],
-    "howGaiaUsesIt": "GAIA basiert auf Foundation Models anstelle von spezialisierten, auf einzelne Aufgaben ausgerichteten Modellen. Durch die Nutzung von Foundation Models verschiedener Anbieter wie Anthropic, OpenAI und Google erhält GAIA ein breites Verständnis für Sprache, umfassende Fähigkeiten im Bereich Argumentation und Generierung. Anschließend erweitert GAIA dieses Grundmodell um produktivitätsspezifische Funktionen, z. B. durch gezieltes Prompting, Tool-Integration via MCP und Retrieval-Erweiterung mit ChromaDB, und verwandelt so ein allgemeines Foundation Model in einen spezialisierten persönlichen KI-Assistenten.",
+    "howGaiaUsesIt": "GAIA basiert auf Foundation Models anstelle von spezialisierten, auf einzelne Aufgaben ausgerichteten Modellen. Durch die Nutzung von Foundation Models verschiedener Anbieter wie Anthropic, OpenAI und Google erhält GAIA ein breites Verständnis für Sprache, umfassende Fähigkeiten im Bereich Argumentation und Generierung. Anschließend erweitert GAIA dieses Grundmodell um produktivitätsspezifische Funktionen, z. B. durch gezieltes Prompting, Tool-Integration via MCP und Retrieval-Erweiterung mit pgvector, und verwandelt so ein allgemeines Foundation Model in einen spezialisierten persönlichen KI-Assistenten.",
     "faqs": [
       {
         "question": "Welche Foundation Models unterstützt GAIA?",
@@ -1687,7 +1687,7 @@
     "metaTitle": "Agent Memory: Wie KI-Agenten sich über Sitzungen erinnern",
     "metaDescription": "Mit Agent Memory erinnert sich eine KI an Gespräche, Vorlieben und Aktionen. So merkt sich GAIA Kontext über Sitzungen hinweg, und so löschen Sie ihn.",
     "definition": "Agenten-Gedächtnis ist die Fähigkeit eines KI-Agenten, Informationen aus vergangenen Interaktionen, Beobachtungen und Handlungen zu speichern, abzurufen und für zukünftiges Verhalten zu nutzen – und so einen beständigen Kontext über mehrere Sitzungen hinweg zu ermöglichen.",
-    "extendedDescription": "Ein zustandsloser Agent, der zwischen Gesprächen alles vergisst, ist stark eingeschränkt. Agenten-Gedächtnis verwandelt eine rein sitzungsgebundene KI in einen dauerhaften digitalen Kollegen, der Ihre Präferenzen kennt, sich an frühere Diskussionen erinnert und kontinuierlich ein immer umfassenderes Modell Ihrer Arbeit und Beziehungen erstellt.\n\nDas Agenten-Gedächtnis arbeitet über verschiedene Zeitspannen und Typen hinweg. Das Kurzzeitgedächtnis hält den aktuellen Gesprächskontext innerhalb der laufenden Sitzung. Das Langzeitgedächtnis bleibt über Sitzungen hinweg bestehen und speichert Fakten, Präferenzen und erlernte Muster. Das episodische Gedächtnis dokumentiert spezielle Ereignisse und Interaktionen aus der Vergangenheit. Das semantische Gedächtnis speichert allgemeines Wissen über Entitäten, Beziehungen und Konzepte. Das Arbeitsgedächtnis ist jener aktive Teil, der gerade im Denkprozess genutzt wird.\n\nVerschiedene Speichertypen erfüllen je nach Gedächtnisart unterschiedliche Aufgaben. Das Kontextfenster des LLM stellt das kurzfristige Arbeitsgedächtnis bereit. Vektor-Datenbanken wie ChromaDB ermöglichen semantisches Langzeitgedächtnis durch Einbettung und Abruf. Strukturierte Datenbanken wie PostgreSQL speichern episodische Einträge. Wissensgraphen erfassen Entitätsbeziehungen.\n\nDer Abruf ist ebenso wichtig wie die Speicherung. Ein Agent, der über eine Million Fakten gespeichert hat, ist nur dann hilfreich, wenn er die relevanten Informationen für jede Situation effizient auffinden kann. Semantische Suche, Graph-Traversierung und nach Aktualität gewichtete Abrufstrategien sind gängige Methoden, um passende Erinnerungen aus großen Speichern bereitzustellen.",
+    "extendedDescription": "Ein zustandsloser Agent, der zwischen Gesprächen alles vergisst, ist stark eingeschränkt. Agenten-Gedächtnis verwandelt eine rein sitzungsgebundene KI in einen dauerhaften digitalen Kollegen, der Ihre Präferenzen kennt, sich an frühere Diskussionen erinnert und kontinuierlich ein immer umfassenderes Modell Ihrer Arbeit und Beziehungen erstellt.\n\nDas Agenten-Gedächtnis arbeitet über verschiedene Zeitspannen und Typen hinweg. Das Kurzzeitgedächtnis hält den aktuellen Gesprächskontext innerhalb der laufenden Sitzung. Das Langzeitgedächtnis bleibt über Sitzungen hinweg bestehen und speichert Fakten, Präferenzen und erlernte Muster. Das episodische Gedächtnis dokumentiert spezielle Ereignisse und Interaktionen aus der Vergangenheit. Das semantische Gedächtnis speichert allgemeines Wissen über Entitäten, Beziehungen und Konzepte. Das Arbeitsgedächtnis ist jener aktive Teil, der gerade im Denkprozess genutzt wird.\n\nVerschiedene Speichertypen erfüllen je nach Gedächtnisart unterschiedliche Aufgaben. Das Kontextfenster des LLM stellt das kurzfristige Arbeitsgedächtnis bereit. Vektor-Datenbanken wie pgvector ermöglichen semantisches Langzeitgedächtnis durch Einbettung und Abruf. Strukturierte Datenbanken wie PostgreSQL speichern episodische Einträge. Wissensgraphen erfassen Entitätsbeziehungen.\n\nDer Abruf ist ebenso wichtig wie die Speicherung. Ein Agent, der über eine Million Fakten gespeichert hat, ist nur dann hilfreich, wenn er die relevanten Informationen für jede Situation effizient auffinden kann. Semantische Suche, Graph-Traversierung und nach Aktualität gewichtete Abrufstrategien sind gängige Methoden, um passende Erinnerungen aus großen Speichern bereitzustellen.",
     "keywords": [
       "Agenten-Gedächtnis",
       "KI-Agenten-Gedächtnis",
@@ -1696,11 +1696,11 @@
       "Langzeitgedächtnis von KI",
       "GAIA Agenten-Gedächtnis"
     ],
-    "howGaiaUsesIt": "GAIA verwaltet persistentes Gedächtnis über mehrere Speicherebenen hinweg. Der kurzfristige Kontext wird während jedes Workflows im Zustand von LangGraph verwaltet. Für das Langzeitgedächtnis extrahiert GAIA Fakten aus Ihren Unterhaltungen und speichert sie in PostgreSQL, während ChromaDB ihre Vektor-Embeddings für die semantische Suche hält. Beim Abrufen kombiniert GAIA semantische Suche und Volltextsuche, sortiert die Treffer neu, gewichtet Aktualität und Wichtigkeit und kann Verbindungen zwischen Personen und Projekten folgen. GAIA merkt sich Ihre Kommunikationspräferenzen, frühere Projektkontexte, wichtige Beziehungen und Arbeitsmuster und baut so mit der Zeit ein umfassenderes Modell Ihrer Arbeit auf.",
+    "howGaiaUsesIt": "GAIA verwaltet persistentes Gedächtnis über mehrere Speicherebenen hinweg. Der kurzfristige Kontext wird während jedes Workflows im Zustand von LangGraph verwaltet. Für das Langzeitgedächtnis extrahiert GAIA Fakten aus Ihren Unterhaltungen und speichert sie in PostgreSQL, während pgvector ihre Vektor-Embeddings für die semantische Suche hält. Beim Abrufen kombiniert GAIA semantische Suche und Volltextsuche, sortiert die Treffer neu, gewichtet Aktualität und Wichtigkeit und kann Verbindungen zwischen Personen und Projekten folgen. GAIA merkt sich Ihre Kommunikationspräferenzen, frühere Projektkontexte, wichtige Beziehungen und Arbeitsmuster und baut so mit der Zeit ein umfassenderes Modell Ihrer Arbeit auf.",
     "faqs": [
       {
         "question": "Merkt sich GAIA Dinge zwischen Sitzungen?",
-        "answer": "Ja. Das Gedächtnis von GAIA bleibt über Sitzungen hinweg erhalten: Es speichert die Fakten, die es aus Ihren Unterhaltungen gewinnt, in PostgreSQL, mit ChromaDB für die semantische Suche, und ruft sie ab, wenn sie relevant sind. Es merkt sich Ihre Präferenzen, frühere Projektkontexte, wichtige Beziehungen und Arbeitsmuster. Jede Interaktion erweitert GAIAs Verständnis Ihrer Arbeit und macht es mit der Zeit hilfreicher."
+        "answer": "Ja. Das Gedächtnis von GAIA bleibt über Sitzungen hinweg erhalten: Es speichert die Fakten, die es aus Ihren Unterhaltungen gewinnt, in PostgreSQL, mit pgvector für die semantische Suche, und ruft sie ab, wenn sie relevant sind. Es merkt sich Ihre Präferenzen, frühere Projektkontexte, wichtige Beziehungen und Arbeitsmuster. Jede Interaktion erweitert GAIAs Verständnis Ihrer Arbeit und macht es mit der Zeit hilfreicher."
       },
       {
         "question": "Kann ich das Gedächtnis von GAIA löschen?",
@@ -2910,7 +2910,7 @@
     "metaTitle": "Was ist ein Embedding in der KI? Text in Vektoren umwandeln",
     "metaDescription": "Ein Embedding ist eine numerische Vektor-Darstellung von Text, die semantische Bedeutung abbildet. Erfahren Sie, wie GAIA Embeddings für semantisches Gedächtnis und Suche nutzt.",
     "definition": "Ein Embedding ist eine dichte numerische Vektordarstellung von Text (oder anderen Daten), die semantische Bedeutung so kodiert, dass ähnliche Konzepte im Vektorraum nahe beieinander liegen.",
-    "extendedDescription": "Embeddings sind die Brücke zwischen menschlicher Sprache und mathematischer Berechnung. Ein Wort wie „Meeting“ ist für einen Computer als Zeichenkette bedeutungslos. Als 768- oder 1536-dimensionaler Vektor kann es mathematisch mit anderen Vektoren verglichen werden. Embeddings kodieren Bedeutung so, dass „Meeting“ und „Konferenz“ im Vektorraum nahe beieinander liegen, während „Meeting“ und „Datenbank“ weit auseinander liegen.\n\nDie Stärke von Embeddings liegt in der semantischen Ähnlichkeitssuche. Bei einer Anfrage wie „E-Mails zum Produktlaunch“ wandelt ein Embedding-Modell die Anfrage in einen Vektor um und findet dann alle gespeicherten E-Mail-Embeddings, die dem Vektor mathematisch ähnlich sind – relevante E-Mails werden so gefunden, ohne dass exakte Stichwortübereinstimmungen erforderlich sind. So werden Semantik und nicht nur Textmuster erkannt.\n\nEmbedding-Modelle werden separat von Sprachmodellen trainiert und gezielt auf die Darstellungsqualität optimiert. Beliebte Optionen sind die text-embedding-3-Modelle von OpenAI, die Embed-Modelle von Cohere und Open-Source-Modelle wie sentence-transformers. Embeddings sind typischerweise 768 bis 3072 Dimensionen groß.\n\nAnwendungen, die Embeddings verwenden, speichern Inhalte in einer Vektor-Datenbank (ChromaDB, Pinecone, Weaviate), die eine schnelle, ungefähre Suche der nächsten Nachbarn über große Embedding-Sammlungen ermöglicht.",
+    "extendedDescription": "Embeddings sind die Brücke zwischen menschlicher Sprache und mathematischer Berechnung. Ein Wort wie „Meeting“ ist für einen Computer als Zeichenkette bedeutungslos. Als 768- oder 1536-dimensionaler Vektor kann es mathematisch mit anderen Vektoren verglichen werden. Embeddings kodieren Bedeutung so, dass „Meeting“ und „Konferenz“ im Vektorraum nahe beieinander liegen, während „Meeting“ und „Datenbank“ weit auseinander liegen.\n\nDie Stärke von Embeddings liegt in der semantischen Ähnlichkeitssuche. Bei einer Anfrage wie „E-Mails zum Produktlaunch“ wandelt ein Embedding-Modell die Anfrage in einen Vektor um und findet dann alle gespeicherten E-Mail-Embeddings, die dem Vektor mathematisch ähnlich sind – relevante E-Mails werden so gefunden, ohne dass exakte Stichwortübereinstimmungen erforderlich sind. So werden Semantik und nicht nur Textmuster erkannt.\n\nEmbedding-Modelle werden separat von Sprachmodellen trainiert und gezielt auf die Darstellungsqualität optimiert. Beliebte Optionen sind die text-embedding-3-Modelle von OpenAI, die Embed-Modelle von Cohere und Open-Source-Modelle wie sentence-transformers. Embeddings sind typischerweise 768 bis 3072 Dimensionen groß.\n\nAnwendungen, die Embeddings verwenden, speichern Inhalte in einer Vektor-Datenbank (Pinecone, Weaviate), die eine schnelle, ungefähre Suche der nächsten Nachbarn über große Embedding-Sammlungen ermöglicht.",
     "keywords": [
       "Embedding",
       "Was ist ein Embedding",
@@ -2919,7 +2919,7 @@
       "Vektordarstellung",
       "GAIA Embedding"
     ],
-    "howGaiaUsesIt": "GAIA bettet alle aufgenommenen Inhalte – E-Mails, Aufgaben, Kalendereinträge, Dokumente – in ChromaDB, die eigene Vektordatenbank, ein. Wenn GAIA nach relevantem Kontext sucht (z. B. \"Worüber haben wir im Zusammenhang mit dem Q4-Budget gesprochen?\"), wird die Anfrage in ein Embedding umgewandelt und ChromaDB nach semantisch ähnlichen Inhalten durchsucht, anstatt nur nach Stichworten zu suchen. So werden passende Inhalte gefunden, auch wenn sie anders formuliert sind.",
+    "howGaiaUsesIt": "GAIA bettet alle aufgenommenen Inhalte – E-Mails, Aufgaben, Kalendereinträge, Dokumente – in pgvector, die eigene Vektordatenbank, ein. Wenn GAIA nach relevantem Kontext sucht (z. B. \"Worüber haben wir im Zusammenhang mit dem Q4-Budget gesprochen?\"), wird die Anfrage in ein Embedding umgewandelt und pgvector nach semantisch ähnlichen Inhalten durchsucht, anstatt nur nach Stichworten zu suchen. So werden passende Inhalte gefunden, auch wenn sie anders formuliert sind.",
     "faqs": [
       {
         "question": "Worin unterscheidet sich ein Embedding von einer Stichwortsuche?",
@@ -2927,7 +2927,7 @@
       },
       {
         "question": "Wie viele Embeddings kann GAIA speichern?",
-        "answer": "Die ChromaDB-Instanz von GAIA kann in einer selbst gehosteten Umgebung auf Millionen von Embeddings skaliert werden. Der Cloud-Service wird automatisch angepasst. Typische Nutzer generieren mit jahrelangen E-Mails, Aufgaben und Dokumenten 100.000–500.000 Embeddings."
+        "answer": "Die pgvector-Instanz von GAIA kann in einer selbst gehosteten Umgebung auf Millionen von Embeddings skaliert werden. Der Cloud-Service wird automatisch angepasst. Typische Nutzer generieren mit jahrelangen E-Mails, Aufgaben und Dokumenten 100.000–500.000 Embeddings."
       }
     ]
   },
@@ -3762,7 +3762,7 @@
       "kognitives Rahmenwerk für Agenten",
       "KI-Systemarchitektur"
     ],
-    "howGaiaUsesIt": "GAIAs kognitive Architektur basiert auf LangGraph und verfügt über verschiedene Komponenten für Wahrnehmung (Lesen von E-Mails, Kalendereinträgen, Nachrichten), Gedächtnis (ChromaDB, PostgreSQL, MongoDB, Graphspeicher), Schlussfolgerung (LLM-basierte Entscheidungsfindung), Planung (Workflow-Orchestrierung) und Aktion (Aufrufe von MCP-Tools). Diese strukturierte Architektur macht GAIAs Verhalten vorhersehbar, leichter zu debuggen und erweiterbar.",
+    "howGaiaUsesIt": "GAIAs kognitive Architektur basiert auf LangGraph und verfügt über verschiedene Komponenten für Wahrnehmung (Lesen von E-Mails, Kalendereinträgen, Nachrichten), Gedächtnis (pgvector, PostgreSQL, MongoDB, Graphspeicher), Schlussfolgerung (LLM-basierte Entscheidungsfindung), Planung (Workflow-Orchestrierung) und Aktion (Aufrufe von MCP-Tools). Diese strukturierte Architektur macht GAIAs Verhalten vorhersehbar, leichter zu debuggen und erweiterbar.",
     "faqs": [
       {
         "question": "Warum ist kognitive Architektur für KI-Agenten wichtig?",
@@ -3787,7 +3787,7 @@
       "KI mit externem Speicher",
       "LLM-Gedächtnis-Erweiterung"
     ],
-    "howGaiaUsesIt": "GAIA ist ein speichererweitertes KI-System. Das LLM-Reasoning wird durch ChromaDB für semantische Speicherabfragen, PostgreSQL für strukturierte episodische Erinnerungen, MongoDB für flexible Dokumentenspeicherung und graphbasierte Speicher für relationale Kontexte ergänzt. Diese mehrschichtige Speicherarchitektur ermöglicht es GAIA, vergangene Interaktionen abzurufen, Beziehungszusammenhänge zu verstehen und konsistentes Wissen über unbegrenzt viele Sitzungen hinweg zu bewahren.",
+    "howGaiaUsesIt": "GAIA ist ein speichererweitertes KI-System. Das LLM-Reasoning wird durch pgvector für semantische Speicherabfragen, PostgreSQL für strukturierte episodische Erinnerungen, MongoDB für flexible Dokumentenspeicherung und graphbasierte Speicher für relationale Kontexte ergänzt. Diese mehrschichtige Speicherarchitektur ermöglicht es GAIA, vergangene Interaktionen abzurufen, Beziehungszusammenhänge zu verstehen und konsistentes Wissen über unbegrenzt viele Sitzungen hinweg zu bewahren.",
     "faqs": [
       {
         "question": "Worin unterscheidet sich speichererweiterte KI von einem Chatbot mit Verlauf?",

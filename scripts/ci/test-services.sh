@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-services.sh — the PostgreSQL/Redis/MongoDB/ChromaDB/RabbitMQ topology the
+# test-services.sh — the PostgreSQL/Redis/MongoDB/RabbitMQ topology the
 # API pytest suite runs against, on whichever runner it lands on.
 #
 # Subcommands:
@@ -24,18 +24,17 @@
 #
 #   the home box (ci_on_the_box)  ONE persistent set of containers per box,
 #                                 namespaced per lane by $RUNNER_INDEX.
-#   any other runner              five containers for this job alone, host
+#   any other runner              four containers for this job alone, host
 #   (GitHub-hosted, Blacksmith)   ports offset by $RUNNER_INDEX * 100.
 #
-# Why the shared set on the box: five containers per job × six concurrent jobs
-# is 30 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
-# of RAM. The same five kept warm cost ~0.6 GB and zero boot time; only the
+# Why the shared set on the box: four containers per job × six concurrent jobs
+# is 24 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
+# of RAM. The same four kept warm cost ~0.6 GB and zero boot time; only the
 # NAMESPACE each lane writes into has to differ:
 #
 #   Postgres  a database per lane        gaia_test_r<r>       (CREATE DATABASE)
 #   Redis     a 32-DB stripe per lane    GAIA_REDIS_DB_BASE=8+r*32
 #   MongoDB   a db-name prefix per lane  gaia_test_r<r> (the app) + _gw<n>
-#   ChromaDB  a collection suffix        _r<r>   (Chroma has no namespaces)
 #   RabbitMQ  a vhost per lane           /r<r>, and /r<r>_gw<n> per xdist worker
 #
 # Plain `docker run`, never GitHub `services:`, because Redis needs a command
@@ -144,6 +143,19 @@ LOCK_WAIT_SECS=600
 
 env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
 
+# `exec` holds its lane for the whole command: `prepare` wipes the lane's
+# namespaces, so a second run on the same lane would empty the first run's
+# databases mid-test. The lock is a symlink whose target is the owner's pid
+# (flock is absent on macOS): `ln -s` creates it atomically with the pid already
+# in place, so no moment exists where a lock has no owner. `exec` hands that pid to
+# the command, so the lane is held exactly as long as the command lives, and an
+# ended run's lock is a dead owner's. A dead owner's lock is reaped under a second
+# mkdir mutex that re-reads the owner, so two waiters never delete a lock a third
+# just took. Runs queue, they never share a lane.
+LANE_LOCK_WAIT_SECS="${GAIA_TEST_LANE_WAIT_SECS:-3600}"
+LANE_LOCK_POLL_SECS=1
+lane_lock_for() { echo "${RUNDIR}/gaia-test-services-lane-$1.lock"; }
+
 # A developer machine runs the dev stack's own services on the canonical ports
 # lane 0 would bind, so off CI the default lane is the last one.
 LOCAL_LANE=12
@@ -169,34 +181,32 @@ lane_of() {
 is_lane "$RUNNER_INDEX" ||
   ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
-# The host ports, in Postgres Redis Mongo Chroma RabbitMQ order, of the box's
+# The host ports, in Postgres Redis Mongo RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
 # arithmetic has nothing to disambiguate here. High, non-standard host ports:
-# the home box runs its own Postgres/Redis/Mongo/RabbitMQ/Chroma alongside CI
-# (5432/6379/27017/5672/8000 are taken, and so are 15432/15673), and the
+# the home box runs its own Postgres/Redis/Mongo/RabbitMQ alongside CI
+# (5432/6379/27017/5672 are taken, and so are 15432/15673), and the
 # per-job CI containers use <base>+index*100 below 10000. Surveyed free on
 # 2026-08-28: 25432 16379 37017 18000 25673.
 shared_ports() {
   echo "${GAIA_SHARED_POSTGRES_PORT:-25432}" "${GAIA_SHARED_REDIS_PORT:-16379}" \
-    "${GAIA_SHARED_MONGO_PORT:-37017}" "${GAIA_SHARED_CHROMA_PORT:-18000}" \
-    "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
+    "${GAIA_SHARED_MONGO_PORT:-37017}" "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
 }
 
 # The host ports, in the same order, of per-job lane $1: each canonical port
 # offset by lane*100, so concurrent lanes on one runner never collide.
 perjob_ports() {
   local offset=$(($1 * 100))
-  echo $((5432 + offset)) $((6379 + offset)) $((27017 + offset)) $((8000 + offset)) $((5672 + offset))
+  echo $((5432 + offset)) $((6379 + offset)) $((27017 + offset)) $((5672 + offset))
 }
 
 # Names and host ports differ per topology; everything below reads these.
 set_topology() {
   if ci_on_the_box; then
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT CHROMA_PORT RABBITMQ_PORT <<<"$(shared_ports)"
+    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(shared_ports)"
     PG_NAME="gaia-shared-postgres"
     REDIS_NAME="gaia-shared-redis"
     MONGO_NAME="gaia-shared-mongo"
-    CHROMA_NAME="gaia-shared-chroma"
     RABBITMQ_NAME="gaia-shared-rabbitmq"
   else
     # Per-runner isolation: fixed host ports would make a second concurrent
@@ -206,11 +216,10 @@ set_topology() {
     # canonical ports.
     local idx
     idx="${RUNNER_INDEX:-0}"
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT CHROMA_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
+    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
     PG_NAME="gaia-test-postgres-${idx}"
     REDIS_NAME="gaia-test-redis-${idx}"
     MONGO_NAME="gaia-test-mongo-${idx}"
-    CHROMA_NAME="gaia-test-chroma-${idx}"
     RABBITMQ_NAME="gaia-test-rabbitmq-${idx}"
   fi
 }
@@ -298,13 +307,6 @@ start_mongo() {
     -p "127.0.0.1:${MONGO_PORT}:27017" "$MONGO_IMAGE"
 }
 
-_chroma_spec() { echo "${CHROMA_IMAGE}|${CHROMA_PORT}"; }
-
-start_chroma() {
-  _run_labelled "$CHROMA_NAME" "$(_chroma_spec)" \
-    -p "127.0.0.1:${CHROMA_PORT}:8000" "$CHROMA_IMAGE"
-}
-
 _rabbitmq_spec() { echo "${RABBITMQ_IMAGE}|${RABBITMQ_PORT}"; }
 
 start_rabbitmq() {
@@ -385,13 +387,6 @@ rabbit_exec() {
   return "$BOUND_KILLED_STATUS"
 }
 
-# Chroma's heartbeat path moved between API v1 and v2; probe both so an image
-# bump across that boundary can't silently break readiness.
-chroma_probe() {
-  curl -sf "http://localhost:${CHROMA_PORT}/api/v2/heartbeat" \
-    || curl -sf "http://localhost:${CHROMA_PORT}/api/v1/heartbeat"
-}
-
 # bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
 bounded() {
   "$@" &
@@ -428,7 +423,7 @@ container_config() {
 
 all_running() {
   local name
-  for name in "$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME"; do
+  for name in "$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME"; do
     container_running "$name" || return 1
   done
 }
@@ -437,7 +432,7 @@ all_healthy() {
   all_running || return 1
   config_current || return 1
   local probe
-  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe chroma_probe; do
+  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe; do
     bounded "$probe" >/dev/null 2>&1 || return 1
   done
 }
@@ -445,8 +440,8 @@ all_healthy() {
 # Every running container was started with the flags this script would use now.
 config_current() {
   local i
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_chroma_spec)" "$(_rabbitmq_spec)")
+  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
   for i in "${!names[@]}"; do
     [ "$(container_config "${names[$i]}")" = "$(_fingerprint "${specs[$i]}")" ] || return 1
   done
@@ -493,7 +488,7 @@ wait_ready() {
 
 cmd_up() {
   set_topology
-  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} chroma=${CHROMA_PORT} rabbit=${RABBITMQ_PORT}"
+  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT}"
 
   # The whole point is to pay nothing on the common path: every lane calls `up`
   # and only the first one on a cold box does any work. The pre-lock check keeps
@@ -518,7 +513,7 @@ cmd_up() {
   local pull_pids=() pull_failed=0 image pid
   build_postgres_image &
   pull_pids+=("$!")
-  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$CHROMA_IMAGE" "$RABBITMQ_IMAGE"; do
+  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$RABBITMQ_IMAGE"; do
     pull_with_retry "$image" &
     pull_pids+=("$!")
   done
@@ -537,9 +532,9 @@ cmd_up() {
   # also recreated, under the lock, so a flag bump takes effect.
   ci_group "Start missing or stale containers"
   local i name spec start_fn
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$CHROMA_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_chroma_spec)" "$(_rabbitmq_spec)")
-  local starts=(start_postgres start_redis start_mongo start_chroma start_rabbitmq)
+  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
+  local starts=(start_postgres start_redis start_mongo start_rabbitmq)
   for i in "${!names[@]}"; do
     name="${names[$i]}"; spec="${specs[$i]}"; start_fn="${starts[$i]}"
     if container_running "$name"; then
@@ -559,9 +554,8 @@ cmd_up() {
   wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe
   wait_ready "MongoDB" "$MONGO_NAME" start_mongo mongo_probe
   wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe
-  wait_ready "ChromaDB" "$CHROMA_NAME" start_chroma chroma_probe
   ci_endgroup
-  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} chroma=${CHROMA_PORT} rabbit=${RABBITMQ_PORT})"
+  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT})"
 }
 
 # ── prepare ───────────────────────────────────────────────────────────────
@@ -589,10 +583,9 @@ cmd_prepare() {
 # a previous run left. Either way the next suite would start against a
 # half-populated store and fail in ways that look like test pollution.
 # Args: postgres db, first redis DB of a REDIS_STRIPE block, mongo db prefix,
-# chroma collection suffix ("" clears every collection), rabbitmq vhost, and the
-# base its xdist workers' vhosts are named from.
+# rabbitmq vhost, and the base its xdist workers' vhosts are named from.
 clean_namespace() {
-  local pg_db="$1" redis_base="$2" mongo_prefix="$3" chroma_suffix="$4" vhost="$5" worker_base="$6"
+  local pg_db="$1" redis_base="$2" mongo_prefix="$3" vhost="$4" worker_base="$5"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -603,13 +596,12 @@ clean_namespace() {
     || ci_die "Postgres: could not create ${pg_db}"
   echo "Postgres: ${pg_db} created empty"
 
-  # Fatal like the Chroma listing below: a store that was not cleared would start
-  # the suite on the last run's leftovers, which fails as apparent test pollution.
+  # Fatal: a store that was not cleared would start the suite on the last run's
+  # leftovers, which fails as apparent test pollution.
   flush_redis_stripe "$redis_base" \
     || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
   drop_mongo_databases "$mongo_prefix" \
     || ci_die "MongoDB: could not list or drop stale ${mongo_prefix}[_*] databases in ${MONGO_NAME} — restart it with 'docker restart ${MONGO_NAME}' and re-run"
-  reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in '${chroma_suffix}'"
 
   provision_rabbitmq_vhosts "$vhost" "$worker_base"
 }
@@ -620,13 +612,11 @@ _prepare_shared() {
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
   local mongo_base="gaia_test_r${lane}"
-  local chroma_suffix="_r${lane}"
 
-  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$chroma_suffix" "$vhost" "$vhost"
+  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$vhost" "$vhost"
 
-  # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
-  # collection both spring into existence on first write. Only their names have
-  # to be agreed, which is what this env file does.
+  # Mongo needs no provisioning: a database springs into existence on first
+  # write. Only its name has to be agreed, which is what this env file does.
   local env_file
   env_file="$(env_file_for "$lane")"
   cat > "$env_file" <<ENVEOF
@@ -638,9 +628,6 @@ MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource
 MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource=admin
 MONGO_DB_NAME=${mongo_base}
 GAIA_MONGO_DB_BASE=${mongo_base}
-CHROMADB_HOST=localhost
-CHROMADB_PORT=${CHROMA_PORT}
-GAIA_CHROMA_COLLECTION_SUFFIX=${chroma_suffix}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/${vhost}
 GAIA_RABBITMQ_VHOST_BASE=${vhost}
 GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
@@ -660,8 +647,8 @@ ENVEOF
 # the suite's service URLs: consumers never recompute the port arithmetic.
 _prepare_perjob() {
   # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test* Mongo
-  # database, every Chroma collection, and the default vhost the URL below names.
-  clean_namespace gaia_test 0 gaia_test "" / "$PERJOB_RABBITMQ_VHOST_BASE"
+  # database, and the default vhost the URL below names.
+  clean_namespace gaia_test 0 gaia_test / "$PERJOB_RABBITMQ_VHOST_BASE"
 
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
@@ -671,12 +658,10 @@ POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
 REDIS_URL=redis://localhost:${REDIS_PORT}/0
 MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
-CHROMADB_HOST=localhost
-CHROMADB_PORT=${CHROMA_PORT}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
 GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}
 GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
-GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${CHROMA_NAME} ${RABBITMQ_NAME}"
+GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${RABBITMQ_NAME}"
 ENVEOF
   echo "Service endpoints written to $env_file"
 
@@ -758,39 +743,6 @@ provision_rabbitmq_vhosts() {
   echo "RabbitMQ: vhost${lane_vhost:+ ${lane_vhost} and} ${base}_gw0-$((RABBITMQ_WORKER_VHOSTS - 1)) ready"
 }
 
-# Chroma has no namespace concept, so the lane's collections are identified by
-# the name suffix the app appended (GAIA_CHROMA_COLLECTION_SUFFIX) and deleted
-# one by one through the v2 REST API. python3 does the JSON parsing: the runner
-# has it (it runs the pytest suite), and jq is not guaranteed to be installed.
-# A listing that fails returns 1: read as "no collections", it once let a lane
-# start on another lane's leftovers, failing in ways that look like pollution.
-reset_chroma() {
-  local suffix="$1"
-  local base="http://localhost:${CHROMA_PORT}/api/v2/tenants/default_tenant/databases/default_database/collections"
-  local listing names
-  listing="$(curl -sf "${base}?limit=1000")" || return 1
-  names="$(python3 -c 'import json,sys
-for c in json.load(sys.stdin):
-    print(c["name"])' <<< "$listing")" || return 1
-  if [ -z "$names" ]; then
-    echo "ChromaDB: the server holds no collections"
-    return 0
-  fi
-  local name deleted=0
-  while IFS= read -r name; do
-    case "$name" in
-      *"$suffix")
-        if curl -sf -X DELETE "${base}/${name}" >/dev/null; then
-          deleted=$((deleted + 1))
-        else
-          ci_warn "ChromaDB: failed to delete collection ${name}"
-        fi
-        ;;
-    esac
-  done <<< "$names"
-  echo "ChromaDB: deleted ${deleted} collection(s) ending in ${suffix}"
-}
-
 # Releasing a namespace must NEVER red a green lane. Teardown runs from
 # `if: always()`, and lanes that took no services (unit-a/unit-b run with
 # services: "false") call it too — "there is nothing to reset" is the normal
@@ -813,7 +765,6 @@ cmd_reset() {
   local pg_db="gaia_test_r${lane}"
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
-  local suffix="_r${lane}"
 
   # Every step below is best-effort: under set -e one Mongo or Rabbit hiccup
   # would abort the reset half-way. A warning per failed step, and the env file
@@ -836,8 +787,6 @@ cmd_reset() {
   else
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
   fi
-
-  reset_chroma "$suffix" || ci_warn "ChromaDB: resetting collections ending in ${suffix} failed"
 
   if delete_rabbitmq_vhosts "$vhost" "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost} and its workers'"
@@ -863,7 +812,7 @@ _down_perjob() {
   else
     containers=""
   fi
-  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $MONGO_NAME $CHROMA_NAME $RABBITMQ_NAME"
+  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $MONGO_NAME $RABBITMQ_NAME"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086
   docker rm -f $containers >/dev/null 2>&1 || true
@@ -873,6 +822,37 @@ _down_perjob() {
 
 cmd_down() { cmd_reset "${1:-}"; }
 
+# Remove a lane lock whose owner is dead; fails when another reaper holds the
+# mutex, so the caller waits its turn on the bounded path. The mutex serialises
+# reapers and the owner is read again under it: a lock retaken since the caller
+# looked is live. Its critical section takes microseconds, so a mutex older than
+# a minute belongs to a reaper that died and is cleared.
+reap_dead_lane() {
+  local lock="$1" dead="$2"
+  if ! mkdir "${lock}.reap" 2>/dev/null; then
+    [ -z "$(find "${lock}.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "${lock}.reap" 2>/dev/null || true
+    return 1
+  fi
+  if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
+    rm -f "$lock"
+  fi
+  rmdir "${lock}.reap"
+}
+
+acquire_lane() {
+  local lock="$1" waited=0 owner
+  until ln -s "$$" "$lock" 2>/dev/null; do
+    owner="$(readlink "$lock" 2>/dev/null || true)"
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+      reap_dead_lane "$lock" "$owner" && continue
+    fi
+    ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"
+    ((waited > 0)) || ci_warn "lane ${RUNNER_INDEX} is in use by another run (pid ${owner:-?}); waiting for it to finish"
+    sleep "$LANE_LOCK_POLL_SECS"
+    waited=$((waited + LANE_LOCK_POLL_SECS))
+  done
+}
+
 cmd_exec() {
   [ "${1:-}" = "--" ] && shift
   if [ "$#" -eq 0 ]; then
@@ -880,6 +860,9 @@ cmd_exec() {
     exit 2
   fi
   cmd_up
+  local lane_lock
+  lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
+  acquire_lane "$lane_lock"
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
