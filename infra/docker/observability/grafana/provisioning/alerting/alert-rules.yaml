@@ -886,7 +886,7 @@ groups:
             Same signal as the warning-tier latency rule, at the point where the
             product is effectively unusable rather than merely slow. Treat it as an incident: check whether the API is
             saturated (event-loop lag, CPU) or a database it reads on every
-            request (Mongo, Redis, Postgres) is slow.
+            request (Postgres, Redis) is slow.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-p95-latency-critical
           __dashboardUid__: gaia-api-prometheus
           __panelId__: "6"
@@ -1367,9 +1367,8 @@ groups:
           incident: availability
 
       # 34. The API cannot reach one of the services it needs. /health/ready
-      # makes a real round trip to Mongo, Postgres, Redis, RabbitMQ and Chroma
-      # and answers 503 when any fails. MongoDB has no exporter, so this probe is
-      # its only signal. No dashboard link: nothing charts this probe.
+      # makes a real round trip to Postgres, Redis, RabbitMQ and Chroma and
+      # answers 503 when any fails. No dashboard link: nothing charts this probe.
       - uid: gaia-api-dependencies-not-ready
         title: API cannot reach one of its databases
         condition: C
@@ -1398,10 +1397,9 @@ groups:
         annotations:
           summary: The API readiness check has been failing for 3 minutes
           description: >-
-            The API is up but one of MongoDB, Postgres, Redis, RabbitMQ or
-            ChromaDB did not answer it. MongoDB down means no sign-in, no
-            conversations and no settings for anyone; the others have their own
-            alerts, which will be in this thread if they are the cause. Read
+            The API is up but one of Postgres, Redis, RabbitMQ or ChromaDB did
+            not answer it. Each has its own alert, which will be in this thread
+            if it is the cause. Read
             /health/ready from inside the stack: its body names the service that
             failed and the error.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-dependencies-not-ready
@@ -2063,7 +2061,7 @@ groups:
             Users whose brief run failed got no brief this morning. The kind label
             says daily or weekly. Find the failed runs in the worker's wide events
             (workflow.briefing_outcome is absent, errors[] holds the cause) and fix
-            what they share: a model provider, the edition renderer, Mongo.
+            what they share: a model provider, the edition renderer, Postgres.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-run-failures
         labels:
           severity: critical
@@ -2167,7 +2165,7 @@ groups:
 
       # 32. Share links cannot be minted. gaia_link_mint_total{outcome} counts every
       # short-link mint; a failed one leaves a brief, artifact or file without the
-      # link the user was promised. Mints touch only Mongo and the blob store, so a
+      # link the user was promised. Mints touch only Postgres and the blob store, so a
       # few failing in an hour is already a dependency problem.
       - uid: gaia-link-mint-failures
         title: Share links are failing to mint
@@ -2848,7 +2846,7 @@ groups:
             todos that react to them did not start, so a user's 'when I get an
             email from X' automation silently did nothing. The API logs 'Webhook
             background processing failed' or 'timed out' with the event type.
-            Check Mongo and Redis health, then the last deploy.
+            Check Postgres and Redis health, then the last deploy.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-trigger-webhooks-failing
         labels:
           severity: warning
