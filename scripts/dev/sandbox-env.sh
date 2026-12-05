@@ -51,7 +51,7 @@ export CHROMADB_PORT=8080
 export WORKOS_API_KEY=sandbox-placeholder-workos-key               # pragma: allowlist secret
 export WORKOS_CLIENT_ID=client_fake
 export WORKOS_COOKIE_PASSWORD=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export MCP_ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw=="  # pragma: allowlist secret
+export MCP_ENCRYPTION_KEY="Z2FpYV90ZXN0X2VuY3J5cHRpb25fa2V5XzMyYnl0ZXM="  # pragma: allowlist secret
 export AGENT_SECRET="sandbox-agent-secret-xxxxxxxxxxxxxxxx"           # pragma: allowlist secret
 export BOT_SESSION_TOKEN_SECRET="sandbox-bot-secret-xxxxxxxxxxxxxxxx" # pragma: allowlist secret
 export E2B_DOMAIN="e2b.dev"
