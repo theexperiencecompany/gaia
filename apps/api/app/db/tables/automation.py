@@ -156,7 +156,6 @@ class WorkflowRow(Base):
         Index("ix_workflows_user_id_last_executed_at", "user_id", "last_executed_at"),
         Index("ix_workflows_user_id_total_executions", "user_id", "total_executions"),
         Index("ix_workflows_user_id_successful_executions", "user_id", "successful_executions"),
-        Index("ix_workflows_user_id_title", "user_id", "title"),
         Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",
