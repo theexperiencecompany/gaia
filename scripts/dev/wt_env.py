@@ -1,4 +1,4 @@
-"""Write .env.worktree: this worktree's own ports, Mongo database, Redis and RabbitMQ vhost.
+"""Write .env.worktree: this worktree's own ports, Mongo and Postgres databases, Redis and RabbitMQ vhost.
 
 The main checkout keeps the defaults (8000/3000, the shared GAIA database). A linked
 worktree gets a slot no other worktree holds, and every port, name and URL derives from it.
@@ -12,13 +12,19 @@ import argparse
 from collections.abc import Iterable
 from dataclasses import dataclass
 import fcntl
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit, urlunsplit
 import zlib
 
 ENV_FILE = ".env.worktree"
+# The local dev Postgres (infra/docker/docker-compose.yml), used when the shell sets no POSTGRES_URL.
+DEV_POSTGRES_URL = (
+    "postgresql://postgres:postgres@localhost:5432/langgraph"  # pragma: allowlist secret
+)
 TEST_SERVICES = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "test-services.sh"
 SLOT_COUNT = 199
 PORT_STEP = 10
@@ -31,6 +37,11 @@ RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
 _LEGACY_API_PORT_LINE = re.compile(r"^API_PORT=(\d+)$", re.MULTILINE)
 _BOTS = ("DISCORD", "SLACK", "TELEGRAM", "WHATSAPP", "IMESSAGE")
+
+
+def postgres_url_for(base_url: str, database: str) -> str:
+    """Return base_url with its database replaced by database."""
+    return urlunsplit(urlsplit(base_url)._replace(path=f"/{database}"))
 
 
 @dataclass(frozen=True)
@@ -83,6 +94,7 @@ class Allocation:
             name = f"gaia_wt{self.offset}"
             lines += [
                 f"MONGO_DB_NAME={name}",
+                f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",
                 f"RABBITMQ_URL=amqp://guest:guest@localhost:5672/{name}",  # pragma: allowlist secret
