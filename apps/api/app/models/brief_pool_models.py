@@ -78,7 +78,7 @@ class GoalState(BaseModel):
     #: Of those, the ones GAIA finished and the ones the user did.
     done_by_gaia: int = Field(default=0, ge=0)
     done_by_you: int = Field(default=0, ge=0)
-    #: The user-local day (YYYY-MM-DD) the window those count over opens; text, as Mongo holds no bare date.
+    #: The user-local day (YYYY-MM-DD) the window those count over opens; text, not a datetime.
     since: str | None = None
     #: Linked todos still open.
     open: int = Field(ge=0)

@@ -1,6 +1,6 @@
 """Channel adapter unit tests: the base status helpers, the CommonMark a chat app is sent and how a post maps to a status.
 
-Delivery itself (publish, DM session, Notice) is proven against real Mongo in
+Delivery itself (publish, DM session, Notice) is proven against real Postgres in
 tests/integration/real/test_notify_pipeline_real.py.
 """
 

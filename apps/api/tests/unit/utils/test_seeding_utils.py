@@ -106,7 +106,7 @@ class TestSeedFirstConversation:
     ) -> None:
         """A missing welcome must never fail completion, but the error must name its cause."""
         with (
-            patch(f"{MODULE}.accept", AsyncMock(side_effect=RuntimeError("mongo down"))),
+            patch(f"{MODULE}.accept", AsyncMock(side_effect=RuntimeError("database down"))),
             patch(f"{MODULE}.log") as log,
         ):
             assert await seed_first_conversation(USER, _composed()) is None
@@ -114,7 +114,7 @@ class TestSeedFirstConversation:
         log.error.assert_called_once_with(
             f"{LogTag.ONBOARDING} Failed to seed first conversation for user",
             user_id=USER,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 
@@ -163,7 +163,7 @@ class TestSeedHoloCardConversation:
         with (
             patch(
                 f"{MODULE}.create_conversation_service",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{MODULE}.log") as log,
         ):
@@ -172,6 +172,6 @@ class TestSeedHoloCardConversation:
         log.error.assert_called_once_with(
             f"{LogTag.STARTUP} Failed to seed holo card conversation for user",
             user_id=USER,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )

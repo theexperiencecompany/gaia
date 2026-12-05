@@ -2,7 +2,7 @@
 
 INSTANCE_SECRET in the environment is the normal path (the CLI generates it on a
 fresh install) and keeps the key apart from the ciphertext. Without it the secret
-is generated into Mongo, next to the credentials it encrypts, so a database dump
+is generated into Postgres, next to the credentials it encrypts, so a database dump
 alone decrypts them. Rotating it invalidates every stored credential and session.
 """
 
@@ -15,7 +15,7 @@ from app.db.repositories.instance_settings import instance_settings_repository
 from app.utils.errors import AppError
 
 SECRETS_DOC_KEY = "secrets"
-# Mongo field NAME inside the secrets doc — not a credential value (B105).
+# Key NAME inside the secrets value — not a credential value (B105).
 _INSTANCE_SECRET_FIELD = "instance_secret"  # nosec B105
 
 
@@ -25,7 +25,7 @@ def fernet_key_from(instance_secret: str) -> bytes:
 
 
 async def get_instance_secret() -> str:
-    """Return the instance's root secret: env value, else the Mongo-held one, else generate into Mongo."""
+    """Return the instance's root secret: env value, else the stored one, else generate and store it."""
     # Annotated locally: settings attrs resolve to Any for mypy without the
     # pydantic plugin's help.
     env_secret: str | None = settings.INSTANCE_SECRET

@@ -77,7 +77,7 @@ def wind_down_stage(idle_days: int) -> WindDown | None:
 async def latest_activity_since(user_id: str, since: datetime) -> datetime | None:
     """Return when the user last acted on any surface, if at/after since; None when not since.
 
-    Read from Mongo, not the cached user, whose last_active_at can be days stale.
+    Read from the database, not the cached user, whose last_active_at can be days stale.
     The cutoff must be timezone-aware.
     """
     dates = await user_repository.get_activity_dates(user_id)

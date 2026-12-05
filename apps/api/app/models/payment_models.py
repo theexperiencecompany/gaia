@@ -379,7 +379,7 @@ class PaymentHistoryEntry(BaseModel):
 class SubscriptionDetails(BaseModel):
     """Everything GAIA needs to answer 'what am I on, and what have I paid?'.
 
-    ``UserSubscriptionStatus`` is the frontend's shape and carries raw Mongo/plan
+    ``UserSubscriptionStatus`` is the frontend's shape and carries raw plan
     dicts; this is the flattened, typed view the agent reads.
     """
 

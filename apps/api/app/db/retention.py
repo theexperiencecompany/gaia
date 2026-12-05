@@ -1,6 +1,6 @@
 """How long each expiring table keeps a row, declared once, and the purge that enforces it.
 
-Mongo expired these rows with TTL indexes; in Postgres each is a (table, column, keep_for) row
+Each is a (table, column, keep_for) row
 of RETENTIONS, and purge_expired deletes everything older in one statement per row, run by the
 purge_expired cron. A rule may narrow itself to some rows (the webhook claim that never got an
 outcome), and a table may carry more than one rule.

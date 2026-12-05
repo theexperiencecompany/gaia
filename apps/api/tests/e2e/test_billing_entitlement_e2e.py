@@ -10,7 +10,7 @@ waving a paying user at a paywall during a Redis blip.
 
 Real: _create_test_app (full route table), EntitlementMiddleware,
 require_active_subscription/is_paid, the real allowlist. Doubled: only the
-billing backend (cached plan read, subscription status fetch) — Dodo/Mongo/
+billing backend (cached plan read, subscription status fetch) — Dodo/Postgres/
 Redis never involved.
 """
 

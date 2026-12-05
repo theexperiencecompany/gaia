@@ -67,7 +67,7 @@ CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ), date_str="2026-11-11", da
 
 @pytest.fixture(autouse=True)
 def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
-    """Signal memory as Mongo holds it: nothing seen before unless a test says so."""
+    """Signal memory as Postgres holds it: nothing seen before unless a test says so."""
     seams = {"find_for": AsyncMock(return_value=[]), "record_seen": AsyncMock()}
     for name, mock in seams.items():
         monkeypatch.setattr(signal_memory_repository, name, mock)

@@ -187,7 +187,7 @@ PRIMARY_ACCOUNT_ID = "ca_primary"
 
 @pytest.fixture
 def primary_account() -> Iterator[AsyncMock]:
-    """Workflow triggers register on the primary account; its lookup is Mongo, not the subject here."""
+    """Workflow triggers register on the primary account; its lookup is Postgres, not the subject here."""
     resolve = AsyncMock(return_value=PRIMARY_ACCOUNT_ID)
     with (
         patch("app.services.triggers.base.primary_account_for_trigger", resolve),
@@ -489,7 +489,7 @@ class TestTriggerHandlerBase:
         workflow = _make_workflow()
         handler = _ConcreteTriggerHandler([workflow])
         mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
-        mock_signal_context.side_effect = Exception("mongo down")
+        mock_signal_context.side_effect = Exception("db down")
 
         result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
 

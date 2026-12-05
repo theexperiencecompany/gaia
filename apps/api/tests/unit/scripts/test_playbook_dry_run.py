@@ -56,7 +56,7 @@ class TestPlaybookDryRun:
     async def test_a_sync_integration_lookup_runs_on_the_scripts_own_loop(
         self, registered: MagicMock
     ) -> None:
-        """Regression: the first calendar read crashed, its Mongo lookup bound to another loop."""
+        """Regression: the first calendar read crashed, its database lookup bound to another loop."""
         script_loop = asyncio.get_running_loop()
         seen: list[asyncio.AbstractEventLoop] = []
 

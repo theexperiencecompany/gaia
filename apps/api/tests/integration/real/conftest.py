@@ -135,7 +135,7 @@ class ConversationOwners:
 
 
 @pytest.fixture
-async def conversations_collection(pg_engine: AsyncEngine) -> AsyncIterator[ConversationOwners]:
+async def conversation_owners(pg_engine: AsyncEngine) -> AsyncIterator[ConversationOwners]:
     """Return the owners of the Postgres conversations a test seeds, starting with the test identity.
 
     Every live request authenticates as FAKE_USER, so its users row is there before any route
@@ -286,7 +286,7 @@ async def clean_bridge_tables(
 
 @pytest.fixture
 def make_conversation(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
 ) -> Callable[..., Awaitable[str]]:
     """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries.
 
@@ -294,7 +294,7 @@ def make_conversation(
     """
 
     async def _make(user_id: str, conv_id: str | None = None, **overrides: object) -> str:
-        await conversations_collection.own(user_id)
+        await conversation_owners.own(user_id)
         conv_id = conv_id or f"conv_{new_object_id()}"
         messages = overrides.pop("messages", [])
         created_at = overrides.pop("createdAt", datetime.now(UTC))

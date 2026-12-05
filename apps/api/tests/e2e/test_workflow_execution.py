@@ -10,7 +10,7 @@ notification, never a silent success; build_comms_graph / build_executor_graph c
 real middleware stack, whose hooks run and whose tools are bound; the todos and selected_tool_ids
 channels of the GAIA State; MemorySaver accumulating state across turns; and thread isolation,
 where separate thread_ids keep independent state. Doubled at I/O edges only: the LLM, the store
-(InMemoryStore), the checkpointer (MemorySaver), Mongo repositories, the Redis-backed scheduler
+(InMemoryStore), the checkpointer (MemorySaver), Postgres repositories, the Redis-backed scheduler
 and notification delivery.
 """
 
@@ -489,7 +489,7 @@ def _make_multi_step_workflow(user_id: str) -> Workflow:
 
 @pytest.mark.e2e
 # The fire's reservation renews its liveness in Redis: a per-test one, never the ambient client.
-# The run's link is a real short link, written through this test's own Mongo client.
+# The run's link is a real short link, written through this test's pg_engine.
 @pytest.mark.usefixtures("fake_redis", "pg_engine")
 class TestWorkflowExecutionFailurePropagation:
     """E2E tests for the real workflow-execution path.

@@ -1,7 +1,7 @@
 """MCP Apps UI shapes: the mcp_ui hint attached to a tool, the resource it names, and the card it renders on.
 
 Both cross a boundary (the hint rides the tool_calls_data frame to the client and
-Mongo; the MCP server serves the resource), so both are parsed once on entry.
+the database; the MCP server serves the resource), so both are parsed once on entry.
 """
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue

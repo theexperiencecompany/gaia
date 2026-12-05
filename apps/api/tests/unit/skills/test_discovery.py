@@ -1,6 +1,6 @@
 """Unit tests for app.agents.skills.discovery.get_available_skills_text.
 
-Mocks only get_skills_for_agent (the Mongo boundary) and load_builtin_skills
+Mocks only get_skills_for_agent (the database boundary) and load_builtin_skills
 (process-memory but data-dependent) — the real merge/format/fallback logic
 under test is untouched.
 """
@@ -35,17 +35,17 @@ def _builtin(**overrides) -> BuiltinSkill:
     return BuiltinSkill(**base)
 
 
-class TestMongoFailureFallback:
-    """The Mongo lookup failing must degrade to builtins-only text, not propagate, and must not disappear silently either."""
+class TestRegistryFailureFallback:
+    """The registry lookup failing must degrade to builtins-only text, not propagate, and must not disappear silently either."""
 
-    async def test_mongo_failure_falls_back_to_builtins_only_and_logs(self):
+    async def test_registry_failure_falls_back_to_builtins_only_and_logs(self):
         user_id = f"user-{uuid4()}"
         with (
             patch(_LOAD_BUILTIN_SKILLS, return_value=(_builtin(),)),
             patch(
                 _GET_SKILLS_FOR_AGENT,
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo connection reset"),
+                side_effect=RuntimeError("database connection reset"),
             ),
             patch("app.agents.skills.discovery.log") as mock_log,
         ):
@@ -55,18 +55,18 @@ class TestMongoFailureFallback:
         assert "does a thing" in result
         mock_log.warning.assert_called_once()
         kwargs = mock_log.warning.call_args.kwargs
-        assert "mongo connection reset" in kwargs.get("error", ""), (
+        assert "database connection reset" in kwargs.get("error", ""), (
             f"the swallowed exception must be named in the log, got: {kwargs}"
         )
 
-    async def test_mongo_failure_with_no_builtins_returns_empty_string(self):
-        """A non-executor agent has no merged builtins; if Mongo also fails there is nothing to show, and that must not raise."""
+    async def test_registry_failure_with_no_builtins_returns_empty_string(self):
+        """A non-executor agent has no merged builtins; if the registry also fails there is nothing to show, and that must not raise."""
         user_id = f"user-{uuid4()}"
         with (
             patch(
                 _GET_SKILLS_FOR_AGENT,
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch("app.agents.skills.discovery.log"),
         ):

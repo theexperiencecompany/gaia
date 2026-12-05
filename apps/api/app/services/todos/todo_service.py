@@ -160,7 +160,7 @@ def _ensure_subtask_ids(subtasks: list[SubTask]) -> list[SubTask]:
 
 
 def _to_todo_update(updates: TodoUpdateRequest) -> TodoUpdate:
-    """Project a partial API update onto the repository's $set model.
+    """Project a partial API update onto the repository's update model.
 
     None means "not provided" on this API — no field can be cleared through
     it — so None-valued fields are dropped rather than written as nulls, and the
@@ -351,7 +351,7 @@ async def with_sub_todos(user_id: str, todo_ids: list[str]) -> list[str]:
 async def _refuse_a_bulk_update(request: BulkUpdateRequest, user_id: str) -> None:
     """Refuse, before any write, a bulk update that may only be made one todo at a time, or no brief carries."""
     await refuse_a_missing_brief(user_id, request.updates.delivery)
-    # A bulk $set skips the per-todo check that keeps a tracked todo unlinked.
+    # A bulk update skips the per-todo check that keeps a tracked todo unlinked.
     if request.updates.workflow_id is not None:
         raise AppError(
             message="A workflow is linked one todo at a time, not in bulk",
@@ -378,7 +378,7 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     """Complete the tracked todos among todo_ids one by one; one failing does not stop the rest.
 
     A tracked todo's completion tears down its watches and completes its sub-todos,
-    which a bulk $set cannot do.
+    which a bulk update cannot do.
     """
     from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
         tracked_todo_service,

@@ -107,7 +107,7 @@ One domain per file. Never let a file span multiple domains.
 
 **New code goes in the module that owns the concept, never in the caller's file by convenience.** Before adding a function, ask where a reader would look for it — put it there and import it. Adding to an already-large file because "that's where it's used" is how monoliths grow.
 
-- `app/models/` — SQLAlchemy / MongoDB document models, one file per domain (`todo_models.py`).
+- `app/models/` — Pydantic document and update models (the repositories map them to `app/db/tables/` rows), one file per domain (`todo_models.py`).
 - `app/schemas/` — Pydantic request/response schemas, one file per domain. Separate `CreateRequest`, `UpdateRequest`, `Response`.
 - `app/services/` — business logic, one file per domain. No route handling.
 - `app/api/v1/endpoints/` — route handlers, one file per domain. No business logic.
@@ -142,7 +142,7 @@ async def create_todo(
 ) -> TodoResponse:
     log.set(user={"id": user["user_id"]}, todo={"operation": "create"})
     result = await create_todo_service(payload, user)
-    log.set_ns("todo", id=result["_id"])  # merges into the namespace stamped in step 1
+    log.set_ns("todo", id=result["id"])  # merges into the namespace stamped in step 1
     return JSONResponse(content=result)
 
 ```
@@ -215,7 +215,7 @@ In tests, assert the whole call: `mock_capture.assert_called_once_with(UserId(US
 
 The repo-wide rules are in the root `CLAUDE.md` ("Debt Guardrails"). In the API, the design note and the `debt-review` skill check these three things in particular:
 
-- **Every new query names its index.** A new repository finder ships with its index in `app/db/mongodb/indexes.py`, in the same PR. The index is `user_id` first, then the equality filters, then the sort (ESR). A finder that reads every user (a cron, a fan-out) has a `limit` or a cursor and projects only the fields it uses. It is never a query per user.
+- **Every new query names its index.** A new repository finder ships with its index on the table in `app/db/tables/` and the Alembic migration, in the same PR. The index is `user_id` first, then the equality filters, then the sort (ESR). A finder that reads every user (a cron, a fan-out) has a `limit` or a cursor and projects only the fields it uses. It is never a query per user.
 - **A rule the web, bots or CLI also apply is sent, not copied.** The API owns it, and the other surfaces read it through a response field or an enum in OpenAPI. They never keep their own copy of the constant or re-derive the decision (for example, which items were left out, or the state labels).
 - **New stateful data has its whole lifecycle in the design note.** That covers what deletes it with the account or the chat, what a retry does after a killed worker (idempotent, keyed per side effect), and what a plan change or a timezone/DST change does to it.
 
@@ -224,8 +224,8 @@ The repo-wide rules are in the root `CLAUDE.md` ("Debt Guardrails"). In the API,
 Services are async module-level functions, not classes.
 
 - No service classes with `__init__`, instance methods, or injected dependencies. If grouping is needed, use a class with `@staticmethod` methods only — never `self`. Enforced for `*Service`-named classes by the `no-service-classes` lint (`tools/lints/README`).
-- Services reach MongoDB through the domain repositories in `app.db.repositories`, never `app.db.mongodb.collections` directly. Only a repository touches its own collection; a service needing another domain's data calls that domain's repository (ownership rule). Enforced by the `repository-boundaries` lint (`tools/lints/README`).
-- Repositories are the one deliberate exception to the no-service-classes rule: they are generic classes (`MongoRepository[TDoc, TUpdate]`) because the shared base eliminates per-collection CRUD duplication across 33 collections. Services stay functional and call the module-level repository singleton.
+- Services reach Postgres through the domain repositories in `app.db.repositories`, never through SQLAlchemy directly. Only a repository touches its own table; a service needing another domain's data calls that domain's repository (ownership rule). Enforced by the `repository-boundaries` lint (`tools/lints/README`).
+- Repositories are the one deliberate exception to the no-service-classes rule: they are generic classes (`PostgresRepository[TDoc, TUpdate]`) because the shared base eliminates per-table CRUD duplication. Services stay functional and call the module-level repository singleton.
 - Keep one-off query logic as a named, typed finder on the repository — not an ad-hoc filter dict in the service — and return typed document models, never raw DB dicts.
 
 ```python
@@ -548,8 +548,7 @@ assert f"{LLMProviderKey.GEMINI}" == "gemini_llm"   # renders as the value
 
 | Store          | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **MongoDB**    | All user data: conversations, todos, reminders, workflows, notes, files, payments, integrations, etc. DB name is `GAIA`. Access is through the typed, cache-integrated domain repositories in `app.db.repositories` — only a repository touches its collection (enforced by the `repository-boundaries` lint). Repositories resolve the lazy async (Motor) collections via the internal accessor in `app.db.mongodb.collections`; services never import `<name>_collection` directly.                                                                                                                                                                                                       |
-| **PostgreSQL** | LangGraph checkpointer (conversation thread state / memory). Also general relational data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **PostgreSQL** | All user data: conversations, todos, reminders, workflows, notes, files, payments, integrations, etc., plus the LangGraph checkpointer (conversation thread state / memory). Access is through the typed, cache-integrated domain repositories in `app.db.repositories` and the unit of work in `app/db/unit_of_work.py` — only a repository touches its table (enforced by the `repository-boundaries` and `sql-boundary` lints). Tables live in `app/db/tables/`, schema changes in Alembic migrations. |
 | **Redis**      | Caching (hand-rolled in `app/db/redis.py` + `app/decorators/caching.py` — not `fastapi-cache2`), SSE stream channels, rate limiter counters, stream cancellation flags. Entity and query caching for repository-managed data is automatic inside the repository base (generation-based invalidation) — services never call `get_cache`/`set_cache`/`delete_cache` for it. The `@Cacheable`/`@CacheInvalidator` decorators (`app/decorators/caching.py`) remain the pattern only for non-entity caching (web search, favicons, provider metadata, OAuth status aggregation) — see `get_all_integrations_status()` in oauth_service.py. **Do NOT try to cache Composio tool objects in Redis** — they contain dynamically-generated Pydantic models and `functools.partial` closures that are not pickleable. Cache these in-memory on the `ComposioService` singleton instead (keyed by `(tool_name, user_id, hook_flags)` with a TTL). |
 | **ChromaDB**   | Vector store for tool retrieval (which tools the executor should use), trigger embeddings, and public integration descriptions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **RabbitMQ**   | Event publishing for cross-service messaging (bots, voice agent).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -562,8 +561,8 @@ Tier summary (full table in `tests/CLAUDE.md`):
 
 - `tests/unit/` — fast, hermetic, everything mocked. Mirrors `app/` (new service fn → `unit/services/`, new endpoint → `unit/api/`).
 - `tests/integration/` — real production code, mocked infra. Wiring between components.
-- `tests/integration/real/` — real Postgres/Redis/Mongo, `USE_REAL_SERVICES=1` + Docker (`nx run api:test:real`).
-- `tests/contracts/` — repository contracts against real Mongo + Redis (`nx run api:test:contracts`).
+- `tests/integration/real/` — real Postgres/Redis, `USE_REAL_SERVICES=1` + Docker (`nx run api:test:real`).
+- `tests/contracts/` — repository contracts against real Postgres + Redis (`tests/contracts/postgres/`) (`nx run api:test:contracts`).
 - `tests/e2e/` — real compiled graphs, fake LLM via `_harness/` (`nx run api:test:e2e`).
 - `tests/stress/` / `tests/meta/` — race/retry battles, import-fence invariants (own targets).
 - `tests/composio/`, `tests/model_onboarding/` — live-credential, opt-in, excluded by default.
@@ -578,7 +577,7 @@ Pytest mechanics: `asyncio_mode = auto` (async tests work without `@pytest.mark.
 
 - Sets `ENV=development` at import time before any app module loads. Must stay first.
 - Blanks every credential-looking env var via the `_hermetic_environment` session fixture — tests must never depend on a developer's `.env` values.
-- Patches `inject_infisical_secrets` and `MongoDB.ping` globally so tests never hang on external connections; patches `tiered_limiter.check_and_increment` and `payment_service.get_user_subscription_status` globally.
+- Patches `inject_infisical_secrets` globally so tests never hang on external connections; patches `tiered_limiter.check_and_increment` and `payment_service.get_user_subscription_status` globally.
 - `USE_REAL_SERVICES` defaults to `0` — a bare local run stays offline. Set it to `1` only for the real-infra tiers.
 - Provides `client` (authenticated) and `unauthed_client` fixtures that use `ASGITransport` with a no-op lifespan.
 
@@ -602,7 +601,7 @@ The compose file profile-gates `gaia-backend` (`profiles: ["backend", "all"]`) p
 ### What works in native mode
 
 - Chat (LLM calls, message persistence, SSE streaming)
-- Memory, todos, reminders, integrations, workflows, payments — anything Mongo/Postgres-only
+- Memory, todos, reminders, integrations, workflows, payments — anything Postgres-only
 - Most agent tool calls
 - Sandbox tools that don't depend on the API seeding files via JuiceFS first
 
@@ -634,15 +633,15 @@ What a deployment must set is one table, `app/config/capability_requirements.py`
 
 Settings are loaded once via `@lru_cache` in `app/config/settings.py`. In tests, call `get_settings.cache_clear()` before recreating the app to pick up env changes.
 
-Secrets in production are injected from **Infisical** before Pydantic validates the settings object. In development, use `.env` only. For local dev set at minimum `ENV=development`, `MONGO_DB` and `REDIS_URL`.
+Secrets in production are injected from **Infisical** before Pydantic validates the settings object. In development, use `.env` only. For local dev set at minimum `ENV=development`, `POSTGRES_URL` and `REDIS_URL`.
 
 ### Dev auth bypass (`DEV_AUTH_BYPASS_EMAIL`)
 
-When `DEV_AUTH_BYPASS_EMAIL=<email>` is set (development only), every request is authenticated as that Mongo user with no WorkOS session — `WorkOSAuthMiddleware` short-circuits before any cookie handling. This is how agents (and you) drive the full app end to end locally without logging in: point `apps/web/.env.local` at `http://localhost:8000/api/v1/` and the web app just works. **Don't set it in `apps/api/.env`** — it stays commented there so a bare `mise dev` is the real WorkOS login flow. Enable the bypass with the `--agent` flag (real LLM) or `--sim` (scripted LLM) on `mise dev` (native) or `mise dev:vm` (dockered API + JuiceFS); each exports `DEV_AUTH_BYPASS_EMAIL=$DEV_USER` for you (`DEV_USER` is defined once in `mise.toml` [env], default the Resend test address `delivered+dev@resend.dev` — dev shares the production Resend account, so a fake domain would hard-bounce) and refuses to run under `ENV=production` (`scripts/dev/assert-not-prod.sh`, backed by the `get_settings()` guard). For the full operating cookbook (boot matrix, mint/seed/impersonate curls, driving the API/browser/bots), see the **`driving-gaia`** skill.
+When `DEV_AUTH_BYPASS_EMAIL=<email>` is set (development only), every request is authenticated as that user with no WorkOS session — `WorkOSAuthMiddleware` short-circuits before any cookie handling. This is how agents (and you) drive the full app end to end locally without logging in: point `apps/web/.env.local` at `http://localhost:8000/api/v1/` and the web app just works. **Don't set it in `apps/api/.env`** — it stays commented there so a bare `mise dev` is the real WorkOS login flow. Enable the bypass with the `--agent` flag (real LLM) or `--sim` (scripted LLM) on `mise dev` (native) or `mise dev:vm` (dockered API + JuiceFS); each exports `DEV_AUTH_BYPASS_EMAIL=$DEV_USER` for you (`DEV_USER` is defined once in `mise.toml` [env], default the Resend test address `delivered+dev@resend.dev` — dev shares the production Resend account, so a fake domain would hard-bounce) and refuses to run under `ENV=production` (`scripts/dev/assert-not-prod.sh`, backed by the `get_settings()` guard). For the full operating cookbook (boot matrix, mint/seed/impersonate curls, driving the API/browser/bots), see the **`driving-gaia`** skill.
 
 Related: `GAIA_SIM_MODE=1` (`mise dev --sim`) routes every LLM call to the local scripted stub — use it to verify *plumbing* (tool flow, streaming, persistence) deterministically; never to judge real model behavior (prompts, tool selection, tone). The skill has the full use/don't-use table. Production refuses to boot with it set.
 
-- The user must exist in Mongo. Mint one without a WorkOS login via the dev router: `POST /api/v1/dev/users {"email": ...}` (idempotent; reuses the real signup path). A bypass target that resolves to no user fails loud with a 401 whose message names the fix ("mint it via POST /api/v1/dev/users") instead of a generic auth error.
+- The user must exist in Postgres. Mint one without a WorkOS login via the dev router: `POST /api/v1/dev/users {"email": ...}` (idempotent; reuses the real signup path). A bypass target that resolves to no user fails loud with a 401 whose message names the fix ("mint it via POST /api/v1/dev/users") instead of a generic auth error.
 - Per-request impersonation: with the bypass active, an `X-Dev-User: <email>` request header authenticates as that user instead of `DEV_AUTH_BYPASS_EMAIL`, so one server can act as many users without restarts. Applies to HTTP (middleware) and WebSocket paths.
 - The dev router (`/api/v1/dev/*` — mint, seed, delete, direct agent runs) is mounted only when `ENV=development` and `DEV_AUTH_BYPASS_EMAIL` is set; it 404s otherwise. It is excluded from the auth bypass so minting the first user is possible before any user exists.
 - Direct layer invocation for tests: `POST /api/v1/dev/executor` runs the executor without the comms front door, reusing the production preparation path (`prepare_executor_execution`) — see the `driving-gaia` skill §5.

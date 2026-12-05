@@ -1,12 +1,11 @@
-"""Service tests: device MCP server removal keeps Postgres + Mongo in sync.
+"""Service tests: device MCP server removal keeps its three tables in sync.
 
-A device server lives in three places — the Postgres bridge_device_mcp_servers
-row (authoritative), the Mongo integrations doc, and the user_integrations
-link. The bug these cover: removal used to touch only Mongo, leaving the Postgres
-row behind (so the server kept showing in the Devices tab, and
-_ensure_server_integration resurrected the Mongo doc from the surviving row).
+A device server lives in the bridge_device_mcp_servers row (authoritative), the
+integrations row and the user_integrations link. The bug these cover: removal used to
+leave the bridge row behind, so the server kept showing in the Devices tab and
+_ensure_server_integration resurrected the integrations row from it.
 
-These call the real device_service functions against real Postgres/Mongo/Redis
+These call the real device_service functions against real Postgres/Redis
 (no gaia bridge subprocess), seeding via the production register_device_server
 so the writer under a delete is the real one, not a fixture's assumptions.
 """
@@ -55,7 +54,7 @@ async def _server_keys(device_id: str) -> set[str]:
 
 @pytest.mark.service
 class TestDeviceServerRemoval:
-    async def test_deregister_removes_postgres_and_mongo(
+    async def test_deregister_removes_the_bridge_integration_and_link_rows(
         self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-dereg"
@@ -63,7 +62,7 @@ class TestDeviceServerRemoval:
         server = await register_device_server(user_id, device_id, "alpha", "Alpha")
         iid = server.integration_id
 
-        # Registration wrote all three stores.
+        # Registration wrote all three tables.
         assert await _server_keys(device_id) == {"alpha"}
         assert await integration_repository.get(iid) is not None
         assert await user_integration_repository.get_for_user(user_id, iid) is not None

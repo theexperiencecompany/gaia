@@ -470,7 +470,7 @@ class TestPersistSocialProfiles:
 
     async def test_a_write_failure_is_swallowed(self) -> None:
         with patch(f"{MODULE}.user_repository") as repo:
-            repo.set_social_profiles_if_unset = AsyncMock(side_effect=RuntimeError("mongo"))
+            repo.set_social_profiles_if_unset = AsyncMock(side_effect=RuntimeError("db"))
             await _persist_social_profiles(USER, [SocialProfile(platform="x", url="u")])
 
 
@@ -518,7 +518,7 @@ class TestPersistProfiles:
 
     async def test_a_write_failure_is_swallowed(self) -> None:
         with patch(f"{MODULE}.user_repository") as repo:
-            repo.set_writing_style_and_triage = AsyncMock(side_effect=RuntimeError("mongo"))
+            repo.set_writing_style_and_triage = AsyncMock(side_effect=RuntimeError("db"))
             await _persist_profiles(USER, _style(), None)
 
 
@@ -564,7 +564,7 @@ class TestRunHoloCard:
         assert args[1].house == "mistgrove"
         assert args[1].personality_phrase == "a phrase"
         # Both the id and the already-loaded document: without the document the
-        # lookup re-reads Mongo, without the id it reads the wrong person.
+        # lookup re-reads Postgres, without the id it reads the wrong person.
         metadata.assert_awaited_once_with(USER, user=user)
 
     async def test_done_line_reports_each_phase_duration(self, holo_stack: Any) -> None:
@@ -659,13 +659,13 @@ class TestRunHoloCard:
     async def test_a_failed_card_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The caller links the public card page off this; a card that never got
         # persisted 404s there.
-        with patch(f"{MODULE}.get_user_metadata", AsyncMock(side_effect=RuntimeError("mongo"))):
+        with patch(f"{MODULE}.get_user_metadata", AsyncMock(side_effect=RuntimeError("db"))):
             assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
 
     async def test_a_failed_save_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
-        # The card only becomes viewable once its content lands in Mongo.
+        # The card only becomes viewable once its content lands in Postgres.
         with patch(
             f"{MODULE}.user_repository.save_personalization",
-            AsyncMock(side_effect=RuntimeError("mongo")),
+            AsyncMock(side_effect=RuntimeError("db")),
         ):
             assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False

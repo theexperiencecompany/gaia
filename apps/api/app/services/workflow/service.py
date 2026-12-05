@@ -623,7 +623,7 @@ class WorkflowService:
                         meta={"workflow_id": workflow_id},
                     )
                 if current_workflow.gate is not None:
-                    # In the trigger's own $set: a stored gate on a trigger with no event would not load.
+                    # In the trigger's own update: a stored gate on a trigger with no event would not load.
                     update.gate = None
             elif "gate" in provided:
                 update.gate = (
@@ -752,7 +752,7 @@ class WorkflowService:
                 # Compensate: unregister newly created triggers so they don't become orphaned
                 if registered_trigger_ids is not None:
                     log.error(
-                        f"{LogTag.WORKFLOW} MongoDB update failed for workflow ; unregistering newly registered triggers",
+                        f"{LogTag.WORKFLOW} Database update failed for workflow ; unregistering newly registered triggers",
                         workflow_id=workflow_id,
                         registered_trigger_ids_count=len(registered_trigger_ids),
                         error=str(db_err),

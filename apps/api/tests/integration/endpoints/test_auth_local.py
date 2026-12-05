@@ -157,9 +157,9 @@ def _disable_slowapi_limiter():
 
 @pytest.fixture
 def credential_store():
-    """In-memory stand-in for the auth_credentials collection.
+    """In-memory stand-in for the auth_credentials table.
 
-    Every operation yields to the event loop first, mirroring a real Mongo
+    Every operation yields to the event loop first, mirroring a real database
     round trip so gathered concurrent signups interleave between gate check
     and write. try_create keeps the partial unique index's semantics: at most
     one slot=admin credential can ever land.
@@ -190,7 +190,7 @@ def credential_store():
     async def update(
         doc_id: str, update_model: LocalCredentialUpdate
     ) -> LocalCredentialDocument | None:
-        """Typed set by id, mirroring MongoRepository.update semantics."""
+        """Typed set by id, mirroring PostgresRepository.update semantics."""
         await asyncio.sleep(0)
         doc = next((c for c in store.values() if c.id == doc_id), None)
         if doc is None:
@@ -423,7 +423,7 @@ class TestSignup:
         body = response.json()
         assert body["user"]["email"] == "admin@gaia.dev"
         assert body["user"]["auth_provider"] == "email"
-        # Regression: the payload must be JSON-safe — Mongo datetimes used to
+        # Regression: the payload must be JSON-safe — raw datetimes used to
         # blow up JSONResponse *after* the rows were committed, so the client
         # saw a 500 for a signup that had actually succeeded.
         assert "created_at" in body["user"], f"payload keys: {sorted(body['user'])}"

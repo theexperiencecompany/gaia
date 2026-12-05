@@ -364,10 +364,9 @@ class WorkflowExecutionsResponse(ResponseModel):
 
 
 class WorkflowExecutionDocument(WorkflowExecution, StoredDocument):
-    """A workflow execution as stored in MongoDB.
+    """A workflow execution as stored.
 
-    Identity is the business key ``execution_id``; Mongo's ``_id`` is an
-    incidental ObjectId and the inherited ``id`` is unused. Being a subclass of
+    Identity is the business key ``execution_id``; the inherited ``id`` is unused. Being a subclass of
     ``WorkflowExecution`` it doubles as the API/read model directly.
     """
 

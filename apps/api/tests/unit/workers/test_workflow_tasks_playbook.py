@@ -423,9 +423,9 @@ async def test_a_distrusted_playbook_sends_the_fire_to_the_agent_to_heal(
 
 
 async def test_a_playbook_lookup_failure_still_runs_the_workflow() -> None:
-    """A playbooks-collection outage must cost the replay, never the user's run."""
+    """A playbook store outage must cost the replay, never the user's run."""
     harness = _Harness(_workflow())
-    harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("mongo down"))
+    harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
 
     await _fire(harness)
 
@@ -608,17 +608,17 @@ async def test_a_failed_outcome_write_after_a_replay_still_records_its_calls() -
     harness = _Harness(workflow)
     harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
     harness.playbook_run = AsyncMock(return_value=_stopped_replay())
-    harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("mongo away"))
+    harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("database away"))
 
     with (
         patch(f"{MODULE}.notification_service.notify", AsyncMock()),
-        pytest.raises(PlaybookFallbackFailed, match="^mongo away$"),
+        pytest.raises(PlaybookFallbackFailed, match="^database away$"),
     ):
         await _fire(harness)
 
     kwargs = harness.complete_execution.await_args.kwargs
     assert kwargs["status"] == "failed"
-    assert kwargs["error_message"] == "mongo away"
+    assert kwargs["error_message"] == "database away"
     assert [call.tool_name for call in kwargs["trace"]] == ["list_events"]
     harness.chat.assert_not_awaited()
 
@@ -897,7 +897,7 @@ class TestPlaybookWideEvent:
     ) -> None:
         """Both fall back to the agent, so only the reason tells them apart."""
         harness = _Harness(_workflow())
-        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("mongo down"))
+        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
 
         await _fire(harness)
 
@@ -1239,7 +1239,7 @@ class TestStalePlaybookIsDiscarded:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.delete_revision = AsyncMock(side_effect=RuntimeError("mongo away"))
+        harness.delete_revision = AsyncMock(side_effect=RuntimeError("database away"))
 
         result = await _fire(harness)
 
@@ -1974,7 +1974,7 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
     ) -> None:
         workflow = _workflow()
         harness = _Harness(workflow)
-        harness.get_for_workflow = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.get_for_workflow = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 
@@ -1982,7 +1982,7 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
             f"{LogTag.WORKFLOW} playbook lookup failed; running the workflow agentically",
             workflow_id="wf_1",
             error_type="ConnectionError",
-            error="mongo away",
+            error="database away",
         )
         assert harness.chat.await_args_list == [_agent_call(harness)]
         assert harness.summary() == AGENT_RUN_SUMMARY
@@ -2024,7 +2024,7 @@ class TestDiscardingAShortcutSaysWhichOneAndWhy:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.delete_revision = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.delete_revision = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 
@@ -2721,7 +2721,7 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.update_workflow = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.update_workflow = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 

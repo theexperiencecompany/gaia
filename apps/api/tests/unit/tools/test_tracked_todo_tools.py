@@ -402,7 +402,7 @@ class TestResolveFirstFire:
 
 
 class TestBuildRecurrenceUpdate:
-    """The update-path equivalent of resolve_first_fire — recomputes the cron first-fire against the user's stored timezone (a real Mongo lookup via get_user_tz, mocked here at that boundary)."""
+    """The update-path equivalent of resolve_first_fire — recomputes the cron first-fire against the user's stored timezone (a real database lookup via get_user_tz, mocked here at that boundary)."""
 
     async def test_none_is_a_no_op(self):
         fields: dict[str, object] = {}
@@ -1153,14 +1153,14 @@ class TestGetUserTz:
             patch(
                 "app.agents.tools.tracked_todo_fields.get_user_by_id",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch("app.agents.tools.tracked_todo_fields.log") as mock_log,
         ):
             tz = await get_user_tz("u1")
         assert tz == "UTC"
         assert mock_log.warning.call_args_list == [
-            call("tracked_todo.user_tz_lookup_failed", user_id="u1", error="mongo down"),
+            call("tracked_todo.user_tz_lookup_failed", user_id="u1", error="database down"),
             call("tracked_todo.user_tz_fallback_utc", user_id="u1"),
         ]
 
@@ -2202,7 +2202,7 @@ class TestCreateTrackedTodoSuccess:
 
     @pytest.mark.parametrize("due_date", ["2026-09-30", "2026-09-30T17:00:00"])
     async def test_a_due_date_without_an_offset_creates_nothing(self, due_date):
-        """Mongo reads a naive wall time as UTC, which moves the user's local deadline."""
+        """A naive wall time is read as UTC, which moves the user's local deadline."""
         with patch(
             "app.agents.tools.tracked_todo_tools.tracked_todo_service.create_tracked_todo",
             new_callable=AsyncMock,
@@ -2254,7 +2254,7 @@ class TestCreateThreadTrackedTodo:
 
     @staticmethod
     def _holder(canvas_content: str | None = None) -> TodoDocument:
-        # Aware timestamps, as Mongo returns them: the age maths needs an aware now.
+        # Aware timestamps, as the database returns them: the age maths needs an aware now.
         created = datetime.now(UTC) - timedelta(days=3)
         return TodoDocument(
             id="held-1",

@@ -286,7 +286,7 @@ def _pool() -> MagicMock:
 
 
 def _schedule_writes(repo: MagicMock) -> list[tuple[datetime | None, dict]]:
-    """Return (expected scheduled_at, $set payload) of every compare-and-set schedule write."""
+    """Return (expected scheduled_at, set payload) of every compare-and-set schedule write."""
     return [
         (c.kwargs["expected"], c.kwargs["update"].model_dump(exclude_unset=True))
         for c in repo.update_if_scheduled_at.call_args_list
@@ -295,7 +295,7 @@ def _schedule_writes(repo: MagicMock) -> list[tuple[datetime | None, dict]]:
 
 @pytest.fixture(autouse=True)
 def todo_chat() -> Iterator[AsyncMock]:
-    """Give every run its todo's chat without Mongo; the chat's own get-or-create is tested elsewhere."""
+    """Give every run its todo's chat without the database; the chat's own get-or-create is tested elsewhere."""
     with patch(
         f"{MODULE}.get_or_create_todo_conversation", AsyncMock(return_value=TODO_CHAT_ID)
     ) as chat:
@@ -304,7 +304,7 @@ def todo_chat() -> Iterator[AsyncMock]:
 
 @pytest.fixture(autouse=True)
 def quiet_hours() -> Iterator[AsyncMock]:
-    """Give every run the default quiet hours without Mongo; a test that needs others sets them."""
+    """Give every run the default quiet hours without the database; a test that needs others sets them."""
     with patch(f"{MODULE}.get_quiet_hours", AsyncMock(return_value=DEFAULT_QUIET_HOURS)) as hours:
         yield hours
 
@@ -361,7 +361,7 @@ def _starting_run(error: Exception | None = None) -> AsyncMock:
 
 
 def _updates(repo: MagicMock) -> list[dict]:
-    """Return the $set payload (explicitly-set fields only) of every repo.update call."""
+    """Return the set payload (explicitly-set fields only) of every repo.update call."""
     return [c.kwargs["update"].model_dump(exclude_unset=True) for c in repo.update.call_args_list]
 
 
@@ -475,9 +475,9 @@ class TestExecuteTrackedTodoLock:
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(
                 f"{MODULE}._execute_todo_with_retry",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
-            pytest.raises(RuntimeError, match="mongo down"),
+            pytest.raises(RuntimeError, match="database down"),
         ):
             await execute_tracked_todo({}, "todo-1")
 
@@ -2396,7 +2396,7 @@ class TestCollectReferenceLearnings:
         with patch.object(todo_repository, "find_by_ids", find):
             return await collect_reference_learnings(ref_ids, OWNER_ID), find
 
-    async def test_no_references_short_circuits_without_touching_mongo(self) -> None:
+    async def test_no_references_short_circuits_without_touching_the_database(self) -> None:
         result, find = await self._run([], [])
 
         assert result == ""
@@ -3105,7 +3105,7 @@ class TestStaleScheduledFire:
         [(timedelta(milliseconds=999), True), (timedelta(seconds=1), False)],
     )
     async def test_a_stamped_fire_matches_its_occurrence_to_the_second(self, stored_offset, runs):
-        """The stamp travels as whole seconds while Mongo keeps milliseconds."""
+        """The stamp travels as whole seconds while the database keeps milliseconds."""
         armed_for = datetime(2026, 9, 27, 10, 0, 0, tzinfo=UTC)
 
         result, run, _repo = await self._fire(
@@ -3191,7 +3191,7 @@ _TRIGGER = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_messag
 
 
 class _TodoRow:
-    """One todo's row: reads return it, update applies the $set, the due query filters on it."""
+    """One todo's row: reads return it, updates are applied to it, the due query filters on it."""
 
     def __init__(self, doc: TodoDocument) -> None:
         self.doc = doc
@@ -4311,9 +4311,9 @@ class TestExecuteOnExecutor:
     async def test_a_chat_that_cannot_be_had_fails_the_run_before_it_starts(
         self, todo_chat: AsyncMock
     ) -> None:
-        todo_chat.side_effect = RuntimeError("mongo is down")
+        todo_chat.side_effect = RuntimeError("database is down")
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="database is down"):
             await self._execute()
 
         self.run.assert_not_awaited()
@@ -5264,11 +5264,11 @@ class TestCollectRunContext:
         with (
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.list_active_tracked",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.find_by_ids",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log") as mock_log,
         ):
@@ -5279,7 +5279,7 @@ class TestCollectRunContext:
         for call in mock_log.warning.call_args_list:
             assert call.args[0] == "tracked_todo.run_context_incomplete"
             assert call.kwargs["todo_id"] == "todo-1"
-            assert call.kwargs["error"] == "mongo down"
+            assert call.kwargs["error"] == "database down"
             assert call.kwargs["error_type"] == "RuntimeError"
         assert {c.kwargs["section"] for c in mock_log.warning.call_args_list} == {
             "sub_todos",
@@ -5293,7 +5293,7 @@ class TestCollectRunContext:
         async def _get(todo_id: str, *, user_id: str) -> TodoDocument | None:
             if todo_id == "parent-1":
                 return parent
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
 
         with (
             patch(
@@ -5302,7 +5302,7 @@ class TestCollectRunContext:
             ),
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.list_active_tracked",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log"),
         ):
@@ -5348,10 +5348,10 @@ class TestCollectRunContext:
         with (
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.get",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log") as mock_log,
-            pytest.raises(RuntimeError, match="mongo down"),
+            pytest.raises(RuntimeError, match="database down"),
         ):
             await collect_run_context(doc, Timezone.utc())
 

@@ -39,7 +39,7 @@ from shared.py.analytics.catalog.support import SupportFormSubmitted
 # Shared constants
 # ---------------------------------------------------------------------------
 
-# A Mongo ObjectId: a successful submission captures on it.
+# An ObjectId-format id: a successful submission captures on it.
 USER_ID = "6ac74a19fa5dfaf1f5770471"
 USER_EMAIL = "testuser@example.com"
 USER_NAME = "Test User"
@@ -1549,7 +1549,7 @@ class TestRollbackCreatedRequest:
     async def test_delete_raising_logs_error_and_raises_compensation_failure(
         self, mock_support_repo
     ):
-        mock_support_repo.delete.side_effect = RuntimeError("mongo write failed")
+        mock_support_repo.delete.side_effect = RuntimeError("db write failed")
         with patch("app.services.support_service.log") as log:
             with pytest.raises(HTTPException) as exc_info:
                 await _rollback_created_request("GAIA-3", "req-3", USER_ID, ValueError("email"))
@@ -1560,7 +1560,7 @@ class TestRollbackCreatedRequest:
         log.error.assert_called_once_with(
             "Error during rollback for ticket",
             ticket_id="GAIA-3",
-            error="mongo write failed",
+            error="db write failed",
             error_type="RuntimeError",
             user_id=USER_ID,
         )

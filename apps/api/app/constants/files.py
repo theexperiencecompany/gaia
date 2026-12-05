@@ -45,7 +45,7 @@ OCR_EXTRACTION_TIMEOUT_SECONDS = 120.0
 MAX_CHUNK_CHARS = 3000
 
 # Chunks beyond this are not indexed for search (the full file stays available
-# in the workspace); a note entry records the truncation. Bounds LLM cost and the Mongo file document.
+# in the workspace); a note entry records the truncation. Bounds LLM cost and the file row.
 MAX_INDEXED_CHUNKS = 200
 
 # Concurrent LLM calls per document while summarizing chunks.

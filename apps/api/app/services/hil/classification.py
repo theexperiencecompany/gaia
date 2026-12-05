@@ -7,8 +7,8 @@ Resolution order (first match wins):
    destructiveHint=False are ignored; a true hint gates even a reviewed-safe flag.
 3. The tool registry's flag, for internal tools and curated slugs. Never read for
    an MCP tool: a same-named registry tool must not lend it its verdict.
-4. A cached Mongo classification for a previously-seen custom tool.
-5. A one-shot LLM classification, persisted to Mongo (+ the live registry for
+4. A cached classification for a previously-seen custom tool.
+5. A one-shot LLM classification, persisted to Postgres (+ the live registry for
    registry tools). Cached verdicts are keyed by hil_tool_key, so two MCP
    servers exposing the same name never share one.
 
@@ -73,7 +73,7 @@ async def is_tool_destructive(
             return flag
         return await _classify_unknown_tool(registry, tool_name, tool_name, description)
     except Exception as e:
-        # Fail closed: every failure mode (registry/LLM/Mongo down, unknown tool)
+        # Fail closed: every failure mode (registry/LLM/database down, unknown tool)
         # must gate rather than let a possibly-destructive call run unattended.
         log.warning(
             f"{LogTag.HIL} Failed to classify, failing closed",
@@ -113,9 +113,9 @@ def mcp_destructive_hint(tool: BaseTool | None) -> bool | None:
 async def _classify_unknown_tool(
     registry: ToolRegistry | None, tool_name: str, key: str, description: str
 ) -> bool:
-    """Resolve an unclassified custom tool from the Mongo cache, else the LLM.
+    """Resolve an unclassified custom tool from the stored cache, else the LLM.
 
-    registry is None for MCP tools, which live outside it; the Mongo cache under
+    registry is None for MCP tools, which live outside it; the stored cache under
     key is then their only store.
     """
     description_hash = _description_hash(description)
@@ -156,7 +156,7 @@ async def _classify_with_llm(tool_name: str, description: str) -> _ClassifyResul
 
 
 async def _persist_classification(key: str, description_hash: str, result: _ClassifyResult) -> None:
-    """Cache the classification in Mongo so restarts/refreshes don't re-run the LLM.
+    """Cache the classification in Postgres so restarts/refreshes don't re-run the LLM.
 
     The description_hash key means only a changed description re-classifies.
     """

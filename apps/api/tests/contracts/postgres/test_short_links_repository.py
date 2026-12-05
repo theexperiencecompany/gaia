@@ -72,7 +72,7 @@ def make_doc() -> Callable[..., ShortLink]:
 
 
 class TestShortLinksLiveTargetUniqueness:
-    """One live link per target is enforced by Mongo, not by the mint's read-then-write.
+    """One live link per target is enforced by Postgres, not by the mint's read-then-write.
 
     Two overlapping mints must collide on the index, or the loser's link
     outlives the winner's revocation.

@@ -46,7 +46,7 @@ class SubscriptionWorkflowSync(StrEnum):
 SUBSCRIPTION_WORKFLOW_SYNC_TASK = "sync_workflows_for_subscription_state"
 
 #: Delay before the first retry of that task; each further try doubles it. Long
-#: enough for a Composio or Mongo blip to clear, short enough that a lapsed
+#: enough for a Composio or Postgres blip to clear, short enough that a lapsed
 #: user's automation stops within minutes rather than hours.
 SUBSCRIPTION_WORKFLOW_SYNC_RETRY_DELAY = timedelta(minutes=2)
 

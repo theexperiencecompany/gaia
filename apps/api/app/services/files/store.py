@@ -2,7 +2,7 @@
 
 Three backends, one per concern:
 - The blob store (app.services.blob_store) — the durable blob copy.
-- MongoDB (via file_repository) — authoritative file metadata + summary.
+- Postgres (via file_repository) — authoritative file metadata + summary.
 - ChromaDB documents — the vector index powering search_uploaded_files.
 
 ChromaDB writes are best-effort: a failure degrades search but must never fail

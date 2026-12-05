@@ -465,7 +465,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
         assert pipeline_stack["holo"].await_args.args[2] is profiles
 
     async def test_the_loaded_user_document_reaches_the_card(self, pipeline_stack: Any) -> None:
-        # Without it the card node re-reads Mongo for metadata it already has.
+        # Without it the card node re-reads Postgres for metadata it already has.
         user = _user()
         pipeline_stack["repo"].get = AsyncMock(return_value=user)
 

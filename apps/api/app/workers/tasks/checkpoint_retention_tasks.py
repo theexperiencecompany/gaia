@@ -4,7 +4,7 @@ prune_checkpoint_versions runs nightly in three phases over
 checkpoints/checkpoint_writes/checkpoint_blobs (AsyncPostgresSaver):
 
 1. Orphan sweep — deletes a thread whole when its conversation no longer
-   exists in Mongo; backstop for delete_conversation's best-effort cleanup.
+   exists in Postgres; backstop for delete_conversation's best-effort cleanup.
 2. Stale spawn sweep — reclaims a spawned subagent's thread once past the
    retention window; the orphan sweep can't catch it because the thread
    embeds a live conversation's uuid.
@@ -151,7 +151,7 @@ async def _prune_thread_versions(
 async def sweep_orphan_threads(
     pool: AsyncConnectionPool, checkpointer: AsyncPostgresSaver
 ) -> dict[str, int]:
-    """Delete every checkpoint thread whose conversation is gone from Mongo."""
+    """Delete every checkpoint thread whose conversation is gone from Postgres."""
     live_ids = await conversation_repository.all_conversation_ids()
     live_all = {str(c) for c in live_ids if c}
     live_uuid = {c for c in live_all if _UUID_RE.fullmatch(c)}

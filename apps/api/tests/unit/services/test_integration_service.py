@@ -243,7 +243,7 @@ class TestIntegrationResolverResolve:
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_integration_from_mongodb(self, mock_get_by_id, mock_repo):
+    async def test_resolve_custom_integration_from_postgres(self, mock_get_by_id, mock_repo):
         mock_get_by_id.return_value = None
         integration = _make_custom_integration()
         mock_repo.get_custom = AsyncMock(return_value=integration)
@@ -761,7 +761,7 @@ class TestUpdateUserIntegrationStatus:
 
 
 def _async_find_cursor(docs: list[dict]) -> MagicMock:
-    """Mock a collection.find(...) result iterated with async for."""
+    """Mock a repository query result iterated with async for."""
 
     async def aiter_docs(*args, **kwargs):
         for doc in docs:

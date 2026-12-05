@@ -63,7 +63,7 @@ def _make_reminder(**overrides) -> ReminderModel:
 
 
 class _MemoryReminderStore:
-    """The reminders collection, in process.
+    """The reminders table, in process.
 
     Carries the claim semantics the repository contract suite certifies: a
     claim flips SCHEDULED->EXECUTING atomically, so a second claimant loses."""

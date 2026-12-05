@@ -1,8 +1,8 @@
-"""The one generator of new row ids: Mongo's ObjectId format, so every id already issued stays valid.
+"""The one generator of new row ids, in the ObjectId format, so every id already issued stays valid.
 
 PostHog distinct ids, Redis keys, Chroma metadata and the checkpointer all hold these ids, so a
-row created after the move to Postgres carries the same 24 lowercase hex characters: a 4-byte
-big-endian creation second followed by 8 random bytes.
+new row carries the same 24 lowercase hex characters: a 4-byte big-endian creation second
+followed by 8 random bytes.
 """
 
 from datetime import UTC, datetime

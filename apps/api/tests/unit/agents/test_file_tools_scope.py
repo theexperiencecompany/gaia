@@ -34,7 +34,7 @@ def _executor_config() -> dict[str, object]:
 @pytest.mark.unit
 class TestSearchUploadedFilesScope:
     async def test_looks_up_files_by_conversation_id_not_thread_id(self):
-        """The Mongo scope query must receive the conversation id."""
+        """The scope query must receive the conversation id."""
         find_ids = AsyncMock(return_value=[])
         with (
             patch(

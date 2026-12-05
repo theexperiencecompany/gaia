@@ -29,7 +29,7 @@ def generate_integration_slug(
     """Generate canonical slug: {name}-mcp-{category}.
 
     No longer appends a hash suffix — the slug is human-readable and
-    stored/indexed in MongoDB for direct lookup.
+    stored for direct lookup.
     """
     # Named constant, not an inline literal: the strip charset is part of the
     # slug format contract, and a mutated inline "-" would be untestable.

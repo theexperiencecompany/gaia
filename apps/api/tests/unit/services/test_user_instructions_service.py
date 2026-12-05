@@ -1,6 +1,6 @@
 """The standing-instructions service: revision guard, scope validation, caps, projections, events.
 
-The real repository runs against an in-memory store, so only Mongo I/O is faked.
+The real repository runs against an in-memory store, so only Postgres I/O is faked.
 """
 
 from __future__ import annotations

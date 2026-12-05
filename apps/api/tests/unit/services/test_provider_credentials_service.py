@@ -1,6 +1,6 @@
 """Unit tests for the provider credentials service (app.services.providers).
 
-Covers the contract: Fernet-encrypted JSON payloads in Mongo, DB credential →
+Covers the contract: Fernet-encrypted JSON payloads in Postgres, DB credential →
 env fallback → None resolution with a 60s TTL cache, and invalidate() clearing
 the cache + resetting the LLM registry + aux LLM caches + Redis publish.
 invalidate_locally is the shared pod-local half of that fan-out — it is what
@@ -146,7 +146,7 @@ def repo(monkeypatch) -> FakeCredentialsRepo:
 
 @pytest.fixture
 def fixed_secret(monkeypatch):
-    """Stub get_instance_secret so no Mongo is touched by these tests."""
+    """Stub get_instance_secret so no Postgres is touched by these tests."""
 
     async def _fake_get_instance_secret() -> str:
         return INSTANCE_SECRET

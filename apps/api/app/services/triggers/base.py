@@ -448,7 +448,7 @@ class TriggerHandler(ABC):
             return TriggerEventResult(status="success", message="No matching workflows")
 
         # Tracked-todo signal context is identical for a given user, so compute it once
-        # per user_id and reuse — avoids repeated Mongo + VFS reads across workflows.
+        # per user_id and reuse — avoids repeated database + VFS reads across workflows.
         queued_count = 0
         signal_context_by_user: dict[str, str] = {}
         # Concurrently, so one email waits for the slowest JEV call rather than the sum.

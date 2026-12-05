@@ -403,13 +403,6 @@ export const tools: Tool[] = [
     category: "Database & Storage",
   },
   {
-    name: "MongoDB",
-    url: "https://mongodb.com",
-    description:
-      "Document-oriented NoSQL database for flexible, scalable data storage.",
-    category: "Database & Storage",
-  },
-  {
     name: "Redis",
     url: "https://redis.io",
     description:

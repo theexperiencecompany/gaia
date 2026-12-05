@@ -518,7 +518,7 @@ class TestGetDaySummary:
         with (
             patch(
                 f"{MODULE}.user_repository.get",
-                new=AsyncMock(side_effect=RuntimeError("mongo down")),
+                new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(
                 "app.services.calendar_service.get_calendar_events",
@@ -1532,7 +1532,7 @@ class TestCreateEvent:
     async def test_a_failed_user_lookup_is_a_warning_and_a_clear_rejection(
         self, tools, writer
     ) -> None:
-        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
+        lookup = AsyncMock(side_effect=ConnectionError("database down"))
         (warning,) = await self._rejected_warnings(tools, lookup)
         assert warning["msg"].endswith("Could not load user for effective timezone")
         assert warning["user_id"] == AUTH["user_id"]

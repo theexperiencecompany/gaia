@@ -122,7 +122,7 @@ class TestThePlaybookDiscardAWorkflowRemembers:
         assert _stored_workflow().last_playbook_discard is None
 
     def test_the_update_carries_it_as_a_set_field(self) -> None:
-        """$set is built from the fields the caller actually set, so a discard written elsewhere never reaches Mongo."""
+        """The update carries only the fields the caller actually set, so a discard written elsewhere never reaches the stored row."""
         update = WorkflowUpdate(last_playbook_discard=self.DISCARD)
 
         assert update.model_dump(exclude_unset=True) == {
@@ -195,7 +195,7 @@ class TestWorkflowScheduleFromTrigger:
 
 
 class TestStoredWorkflowsAreStrict:
-    """A shape only Mongo held is converted by the transfer, never coerced on read."""
+    """A shape only the old store held is converted by the transfer, never coerced on read."""
 
     @staticmethod
     def _stored(**fields: object) -> dict[str, object]:

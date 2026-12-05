@@ -314,7 +314,7 @@ class TestConnectIntegration:
         connect_seams.connect.assert_not_awaited()
 
     async def test_a_service_failure_propagates(self, connect_seams: SimpleNamespace) -> None:
-        connect_seams.connect.side_effect = RuntimeError("mongo down")
+        connect_seams.connect.side_effect = RuntimeError("database down")
 
-        with pytest.raises(RuntimeError, match="mongo down"):
+        with pytest.raises(RuntimeError, match="database down"):
             await connect_integration.ainvoke({"integration_ids": ["gmail"]}, config=_CONFIG)

@@ -4,7 +4,7 @@
 # - `suggestions: true` gates on the follow_up_actions SSE frame, which the
 #   comms agent emits ONLY for non-delegated turns. Turns that delegate to the
 #   executor (reminders, todos, search) deliver suggestions out-of-band
-#   (WebSocket + Mongo), so delegated cases here set suggestions: false.
+#   (WebSocket + Postgres), so delegated cases here set suggestions: false.
 # - `openui: false` everywhere: the SSE-visible reply text must never carry a
 #   stray :::openui fence (a fence in the comms ack would render a broken card).
 # - `communicate` strings are chosen from what the SSE response frames actually

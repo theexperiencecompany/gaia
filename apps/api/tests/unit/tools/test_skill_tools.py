@@ -883,7 +883,7 @@ class TestUpdateSkill:
     async def test_a_name_on_several_targets_is_refused_without_a_target(
         self, mock_list: AsyncMock, mock_update: AsyncMock
     ) -> None:
-        """Skills saved before names were unique per user can share a name; editing whichever Mongo returns first is a silent wrong edit."""
+        """Skills saved before names were unique per user can share a name; editing whichever the database returns first is a silent wrong edit."""
         mock_list.return_value = [
             _installed_skill(name="triage", id="skill-1", target="executor"),
             _installed_skill(name="triage", id="skill-2", target="gmail_agent"),

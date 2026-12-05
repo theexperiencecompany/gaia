@@ -232,7 +232,7 @@ def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
     """Whether two watches would fire on exactly the same events, with the same settings.
 
     How a watch ends is not part of it: a retried "4h" deadline lands on another second.
-    Mirrored in Mongo by the todo repository's _same_active_watch, which dedupes the append.
+    Mirrored in the database by the todo repository's _same_active_watch, which dedupes the append.
     """
     return (
         left.trigger_name == right.trigger_name

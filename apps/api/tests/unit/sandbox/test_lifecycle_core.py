@@ -10,7 +10,7 @@ failure modes that must not leave a half-built sandbox in the pool or a lock
 held forever.
 
 Boundaries mocked: the e2b AsyncSandbox (create/connect/commands/files), the
-Mongo repository, the tiered rate limiter, and the host-side JuiceFS seeding.
+sandbox repository, the tiered rate limiter, and the host-side JuiceFS seeding.
 The pooling and lifecycle state machine is the real production code.
 """
 
@@ -534,7 +534,7 @@ async def test_a_canary_that_does_not_match_reports_a_stale_filesystem() -> None
 
 
 def _recorded_canary(sandbox_id: str, canary: str) -> Any:
-    """Patch Mongo to hold the canary the last replica to acquire recorded."""
+    """Patch the repository to hold the canary the last replica to acquire recorded."""
     repo = AsyncMock()
     repo.get_for_user = AsyncMock(
         return_value=E2bSandboxDocument(
@@ -877,7 +877,7 @@ async def test_a_resumed_sandbox_is_remounted_before_it_is_used() -> None:
 
 
 def _acquire_patches(sbx: AsyncMock, repo: AsyncMock, *, lab: bool = False) -> list[Any]:
-    """Patch only the true boundaries: e2b, Mongo, PostHog, the limiter, host JuiceFS."""
+    """Patch only the true boundaries: e2b, the repository, PostHog, the limiter, host JuiceFS."""
     return [
         patch.object(settings, "E2B_TEMPLATE_ID", "gaia-coder"),
         patch.object(settings, "E2B_AGENT_LAB_TEMPLATE_ID", "gaia-coder-8gb"),
@@ -993,7 +993,7 @@ async def test_a_failed_resume_creates_fresh_and_bumps_the_workspace_version() -
         get_sandbox_pool().evict(uid)
 
 
-async def test_a_rate_limited_user_gets_no_pool_entry_and_no_mongo_record() -> None:
+async def test_a_rate_limited_user_gets_no_pool_entry_and_no_database_record() -> None:
     # A pooled entry for a sandbox that was never created would be handed to
     # the next tool call and fail on every command.
     uid = _uid()
@@ -1021,7 +1021,7 @@ async def test_a_rate_limited_user_gets_no_pool_entry_and_no_mongo_record() -> N
 
 
 async def test_an_e2b_failure_mid_acquire_leaves_nothing_behind() -> None:
-    # A half-built acquire that still pools an entry or records a Mongo doc
+    # A half-built acquire that still pools an entry or records a database row
     # makes the next acquire "resume" a sandbox that does not exist.
     uid = _uid()
     sbx = _fake_sandbox()
@@ -1045,8 +1045,8 @@ async def test_an_e2b_failure_mid_acquire_leaves_nothing_behind() -> None:
     repo.record_acquisition.assert_not_awaited()
 
 
-async def test_a_healthy_cached_entry_short_circuits_before_any_mongo_or_e2b_call() -> None:
-    # Reuse is the whole point of the pool; falling through to Mongo/E2B on
+async def test_a_healthy_cached_entry_short_circuits_before_any_database_or_e2b_call() -> None:
+    # Reuse is the whole point of the pool; falling through to the database/E2B on
     # every tool call would add a control-plane round-trip per command.
     uid = _uid()
     sbx = _fake_sandbox()
@@ -1633,7 +1633,7 @@ async def test_marking_an_unpooled_sandbox_dead_marks_whatever_the_record_names(
 
 
 async def test_an_empty_user_id_is_rejected_before_anything_is_provisioned() -> None:
-    # An empty user_id would key the pool, the Mongo doc and the JuiceFS subdir
+    # An empty user_id would key the pool, the database row and the JuiceFS subdir
     # on "" — a shared cross-user sandbox.
     acquire = AsyncMock()
     with patch.object(lifecycle, "_acquire_or_create", acquire):
@@ -1841,7 +1841,7 @@ def _renew_world(uid: str, *, connect: AsyncMock) -> tuple[AsyncMock, AsyncMock,
 
 @pytest.mark.regression
 async def test_a_renew_whose_resume_fails_records_the_sandbox_paused_not_lost() -> None:
-    # Regression: the sandbox stayed paused while Mongo said running, and the
+    # Regression: the sandbox stayed paused while the database said running, and the
     # next acquire read PAUSED as dead and killed a resumable sandbox.
     uid = _uid()
     old, repo, patches = _renew_world(uid, connect=AsyncMock(side_effect=RuntimeError("e2b 503")))

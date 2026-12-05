@@ -222,13 +222,13 @@ class IntegrationWithCreator(Integration):
 
 class UserIntegration(BaseModel):
     """
-    User integration document model for MongoDB 'user_integrations' collection.
+    User integration document model for the user_integrations table.
 
     Tracks which integrations a user has added to their workspace
     and their connection status.
     """
 
-    user_id: str = Field(..., description="User's MongoDB ObjectId as string")
+    user_id: str = Field(..., description="User's ObjectId as string")
     integration_id: str = Field(..., description="Reference to integration")
     status: IntegrationStatus = Field(
         IntegrationStatus.CREATED,
@@ -284,8 +284,8 @@ class ConnectOutcome(BaseModel):
 
 
 class UserIntegrationDocument(UserScopedDocument):
-    """Storage model for the ``user_integrations`` collection — one document per
-    ``(user_id, integration_id)`` (unique index). The Mongo ``_id`` (ObjectId) is
+    """Storage model for the ``user_integrations`` table — one row per
+    ``(user_id, integration_id)`` (unique index). The row id is
     incidental; access is always by the business pair."""
 
     integration_id: str

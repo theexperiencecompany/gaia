@@ -14,7 +14,7 @@ def normalize_channel_preferences(prefs: Mapping[str, object] | None) -> dict[st
 
 
 async def fetch_channel_preferences(user_id: str) -> dict[str, bool]:
-    """Fetch and normalize per-user channel preference flags from MongoDB."""
+    """Fetch and normalize per-user channel preference flags from the user row."""
     user = await user_repository.get(user_id)
     raw_prefs = user.notification_channel_prefs if user else None
     return normalize_channel_preferences(raw_prefs)

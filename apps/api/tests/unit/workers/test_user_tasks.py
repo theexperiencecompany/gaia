@@ -111,7 +111,7 @@ class TestShouldSendInactiveEmail:
         assert _should_send_inactive_email(user, now) is True
 
     def test_naive_last_active_handled(self):
-        """MongoDB may return naive datetimes; the policy should handle them."""
+        """The database may return naive datetimes; the policy should handle them."""
         now = datetime.now(UTC)
         user = UserDocument(
             last_active_at=(now - timedelta(days=10)).replace(tzinfo=None),
@@ -257,8 +257,8 @@ class TestCheckInactiveUsers:
         mock_find.assert_awaited_once_with(ActivityStatus.IDLE)
 
     async def test_db_exception_propagates(self, ctx):
-        with patch(_FIND, new_callable=AsyncMock, side_effect=RuntimeError("MongoDB down")):
-            with pytest.raises(RuntimeError, match="MongoDB down"):
+        with patch(_FIND, new_callable=AsyncMock, side_effect=RuntimeError("database down")):
+            with pytest.raises(RuntimeError, match="database down"):
                 await check_inactive_users(ctx)
 
     async def test_multiple_users_all_succeed_count_matches(self, ctx):

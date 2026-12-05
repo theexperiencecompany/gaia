@@ -1,4 +1,4 @@
-"""Dev postmark seeding against real Postgres and Mongo: the rows the Postmarks page and brief page read."""
+"""Dev postmark seeding against real Postgres: the rows the Postmarks page and brief page read."""
 
 from collections.abc import AsyncIterator
 

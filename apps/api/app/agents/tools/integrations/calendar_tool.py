@@ -86,10 +86,10 @@ def _run_sync(coro: Coroutine[object, object, _T], *, timeout: float | None = No
     """Run an async service call from a synchronous Composio custom-tool body.
 
     The custom tools call async services (calendar_service, user_service) that
-    drive the loop-bound Motor client. In production the tool runs on a worker
+    drive the loop-bound async database engine. In production the tool runs on a worker
     thread with no running loop of its own, so the coroutine is dispatched onto
     the server loop the client was built on — ``asyncio.run`` there would spin a
-    fresh loop and make Motor raise "attached to a different loop". When the tool
+    fresh loop and make the engine raise "attached to a different loop". When the tool
     is already inside a running loop (nested-loop test harnesses), that loop can't
     be blocked, so the coroutine is offloaded to a fresh thread + loop.
     """

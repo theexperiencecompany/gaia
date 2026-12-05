@@ -1,7 +1,7 @@
 """
 TEST 9: Database Transaction Consistency.
 
-Verifies that MongoDB-backed services maintain data consistency across
+Verifies that Postgres-backed services maintain data consistency across
 multi-step operations: conversation CRUD, todo creation with subtasks,
 message ordering, concurrent updates, partial failure handling, and
 bulk operations.
@@ -427,7 +427,7 @@ class TestBulkOperations:
             ),
             patch("app.services.todos.todo_service.delete_todo_embedding", AsyncMock()),
             patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
-            # Its chats' delete fails loud now; it reaches real Mongo, which this tier mocks.
+            # Its chats' delete fails loud now; it reaches real Postgres, which this tier mocks.
             patch("app.services.todos.todo_service.delete_todo_conversations", AsyncMock()),
         ):
             result = await TodoService.bulk_delete_todos(todo_ids, USER_ID)
@@ -459,7 +459,7 @@ class TestBulkOperations:
             ),
             patch("app.services.todos.todo_service.delete_todo_embedding", AsyncMock()),
             patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
-            # Its chats' delete fails loud now; it reaches real Mongo, which this tier mocks.
+            # Its chats' delete fails loud now; it reaches real Postgres, which this tier mocks.
             patch("app.services.todos.todo_service.delete_todo_conversations", AsyncMock()),
         ):
             result = await TodoService.bulk_delete_todos(todo_ids, USER_ID)

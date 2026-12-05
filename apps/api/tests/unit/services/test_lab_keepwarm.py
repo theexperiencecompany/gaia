@@ -2,7 +2,7 @@
 
 A sandbox stays up only while a watched run is within the cap; every other
 agent-lab sandbox pauses once idle (the idle timer is in test_lifecycle_pause).
-Boundaries mocked: e2b, Mongo repositories, notifications; the tick, run-cap
+Boundaries mocked: e2b, Postgres repositories, notifications; the tick, run-cap
 and pause logic run for real.
 """
 

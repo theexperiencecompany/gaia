@@ -605,7 +605,7 @@ class ToolRegistry:
 
           1. fetch raw tool metadata (name + description) per toolkit,
           2. index name+description into ChromaDB so retrieval works, and
-          3. store name+description in Mongo so the /tools listing is complete.
+          3. store name+description in Postgres so the /tools listing is complete.
 
         Executable tools are built lazily, per provider, when that provider's
         subagent is first created (``register_provider_tools``), so a process
@@ -633,7 +633,7 @@ class ToolRegistry:
             )
         ]
 
-        mongo_batch: list[tuple[str, list[RawToolMetadata]]] = []
+        catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
 
         async def load_metadata(integration: OAuthIntegration) -> None:
@@ -676,7 +676,7 @@ class ToolRegistry:
                 )
                 return
 
-            mongo_batch.append(
+            catalog_batch.append(
                 (
                     toolkit.lower(),
                     [{"name": m.name, "description": m.description} for m in metas],
@@ -697,12 +697,12 @@ class ToolRegistry:
                     error_type=type(result).__name__,
                 )
 
-        if mongo_batch:
+        if catalog_batch:
             try:
-                await store_mcp_tools_batch(mongo_batch)
+                await store_mcp_tools_batch(catalog_batch)
             except Exception as e:
                 log.warning(
-                    f"{LogTag.TOOL} Failed to store provider catalog metadata to Mongo",
+                    f"{LogTag.TOOL} Failed to store provider catalog metadata to Postgres",
                     error_type=type(e).__name__,
                 )
 

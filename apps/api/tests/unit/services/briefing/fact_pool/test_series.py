@@ -33,7 +33,7 @@ DAYS = [f"2026-11-{d:02d}" for d in range(5, 12)]
 
 
 def _local(day: int, hour: int, minute: int = 0) -> datetime:
-    """Return a November 2026 moment on the user's clock as UTC, the way Mongo hands it back."""
+    """Return a November 2026 moment on the user's clock as UTC, the way a stored timestamp is read back."""
     return datetime(2026, 11, day, hour, minute, tzinfo=KOLKATA).astimezone(UTC)
 
 

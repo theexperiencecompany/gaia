@@ -81,7 +81,7 @@ async def _no_tick() -> None:
 
 
 @pytest.fixture
-def ports(conversations_collection: object, real_redis: Redis) -> RuntimePorts:
+def ports(conversation_owners: object, real_redis: Redis) -> RuntimePorts:
     """Install the real Postgres log and Redis stream; nothing answers, so a test writes every entry itself."""
     log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     installed = RuntimePorts(
