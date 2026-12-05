@@ -450,6 +450,19 @@ async def test_a_card_never_shows_a_held_secret_the_page_title_carries_even_clip
     assert "horse" not in (card.title or "")
 
 
+async def test_a_card_masks_a_held_secret_whose_spacing_the_caption_collapses(
+    shown: list[_Shown],
+) -> None:
+    driver = FakeDriver({1: _NAME})
+    driver.context = PageContext(title="Vault: correct  horse battery staple")
+    browser = live_browser(driver)
+    browser.secrets.learn("correct  horse battery staple")
+    await run_steps(browser, [Type(action=StepKind.TYPE, index=1, text="Ada")])
+    [card] = shown
+    assert "horse" not in card.caption
+    assert "horse" not in (card.title or "")
+
+
 async def test_a_step_that_failed_shows_no_card(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: element("Details", tag="button", input_type="")})
     driver.outcomes["click"] = ActionOutcome(error="Element is not clickable", content=None)

@@ -18,8 +18,9 @@ from app.utils.sites import PLACEHOLDER, on_site
 
 
 def _encodings(value: str) -> set[str]:
-    """Return every form a value takes: as typed, and as a URL encodes it."""
-    return {value, quote_plus(value), quote(value)}
+    """Return every form a value takes: as typed, on one line as a caption shows it, and URL-encoded."""
+    one_line = " ".join(value.split())
+    return {value, quote_plus(value), quote(value)} | ({one_line} if one_line else set())
 
 
 class _Replacer:
