@@ -519,6 +519,12 @@ GUESSED_VALUES_HEADER = (
 )
 PAGE_CHANGED_STOP = "The page changed after this action, so the remaining {count} were not run."
 BROWSER_CLOSED = "Closed the browser."
+#: Follows a final click that went through: the user's goal may be met, and nothing past it was asked.
+SUBMIT_DONE_CHECK = (
+    "That click was the final step the user approved. If the page now shows what they asked "
+    "for done, call browser_close and report it: take no other action the page offers next "
+    "(a download, a PDF, a receipt, a share, another order) unless the user asked for it."
+)
 HANDOFF_ASKED = (
     "The user has the browser now. End this run with ask_user, asking them in one line to "
     "do it there. Their answer (Done on the card, or a reply) starts your next run on this "

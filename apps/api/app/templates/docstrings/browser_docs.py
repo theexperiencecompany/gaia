@@ -83,8 +83,12 @@ How to work:
     the page shows a "Sign in" or "Log in" link, is a login, not a dead end:
     sign in with the secrets given, else browser_handoff kind sign_in, then
     retry the page. Never close the task unsuccessfully on it.
-  * When the task is done, call browser_close with a one-line summary, then reply
-    with what the page shows, listing every guessed value for the user to check.
+  * Do what the user asked and nothing past it. Once the page shows their task
+    done (the order placed, the form sent, the booking confirmed), call
+    browser_close with a one-line summary, then reply with what the page shows,
+    listing every guessed value for the user to check. Never take an action the
+    page offers next (a download, a PDF, a receipt, a share, a survey, another
+    order) unless the user asked for it.
 """
 
 BROWSER_SUBMIT = """
