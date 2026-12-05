@@ -36,6 +36,11 @@ class SeedDevDataRequest(BaseModel):
         default=False,
         description="Grant an active dev Pro subscription, so paid-only surfaces open",
     )
+    notifications: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Titles of in-app notifications to deliver to the user, one per title",
+    )
 
 
 class SeedDevDataResponse(BaseModel):
@@ -49,6 +54,7 @@ class SeedDevDataResponse(BaseModel):
     editions_created: int
     platforms_linked: list[str]
     pro: bool
+    notifications_created: int
     # Contract for harness clients: inject messages as these ids — never
     # re-derive the format client-side.
     platform_user_ids: dict[str, str]

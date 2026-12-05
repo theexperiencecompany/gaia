@@ -195,3 +195,6 @@ BriefNotificationKind = Literal[
     NotificationKind.BRIEFING_WEEKLY,
     NotificationKind.BRIEFING_NOTE,
 ]
+
+# The notification_id kind of an in-app notification the dev seed delivers, keyed by its title.
+DEV_SEED_NOTIFICATION_KIND = "dev_seed"
