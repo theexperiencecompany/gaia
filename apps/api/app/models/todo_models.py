@@ -740,7 +740,7 @@ class TodoUpdate(BaseModel):
 
 
 class ProjectDocument(UserScopedDocument):
-    """A project as stored in MongoDB. Base stamps created_at/updated_at on write."""
+    """A project as stored in Postgres. Base stamps created_at/updated_at on write."""
 
     name: str
     description: str | None = None

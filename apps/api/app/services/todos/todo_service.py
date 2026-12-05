@@ -20,6 +20,7 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.todo_models import (
     BulkMoveRequest,
     BulkOperationResponse,
@@ -986,9 +987,10 @@ class ProjectService:
         if project.is_default:
             raise ValueError("Cannot delete default Inbox project")
 
-        inbox_id = await project_repository.get_or_create_inbox(user_id)
-        await todo_repository.move_todos_to_project(user_id, project_id, inbox_id.id)
-        await project_repository.delete(project_id, user_id=user_id)
+        async with unit_of_work():
+            inbox = await project_repository.get_or_create_inbox(user_id)
+            await todo_repository.move_todos_to_project(user_id, project_id, inbox.id)
+            await project_repository.delete(project_id, user_id=user_id)
 
 
 # Compatibility functions for old API
