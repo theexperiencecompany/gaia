@@ -60,7 +60,6 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
     AUTH_MODE=local
     HOST=http://localhost:3000
     FRONTEND_URL=http://localhost:3000
-    MONGO_DB=mongodb://mongo:27017/gaia
     REDIS_URL=redis://redis:6379
     POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
     CHROMADB_HOST=chromadb
@@ -164,7 +163,7 @@ Run these from `~/gaia/packages/cli/selfhost`.
 | Follow the logs | `docker compose -f docker-compose.selfhost.yml logs -f gaia-backend` |
 | Restart a service | `docker compose -f docker-compose.selfhost.yml restart gaia-backend` |
 | Stop GAIA | `docker compose -f docker-compose.selfhost.yml down` |
-| Open a database shell | `docker compose -f docker-compose.selfhost.yml exec mongo mongosh gaia` |
+| Open a database shell | `docker compose -f docker-compose.selfhost.yml exec postgres psql -U postgres -d langgraph` |
 
 Containers have no fixed names, so always go through `docker compose` with the service name, not `docker logs`.
 
@@ -176,15 +175,14 @@ Updates, backups and restores have manual steps too: see [Upgrades](/self-hostin
 
 ## What's running
 
-<Accordion title="The nine containers">
+<Accordion title="The eight containers">
   | Service | What it does |
   | --- | --- |
   | `proxy` | Caddy, the only service with a host port. Sends `/api/v1/*` and `/health/ready` to the API and everything else to the web app |
   | `gaia-web` | The Next.js web app |
   | `gaia-backend` | The FastAPI API |
   | `arq_worker` | Background jobs: reminders, workflows, email. Same image as the API |
-  | `mongo` | Accounts, chats, settings and saved provider keys |
-  | `postgres` | Agent state |
+  | `postgres` | Accounts, chats, settings, saved provider keys and agent state |
   | `redis` | Cache, sessions and the job queue |
   | `chromadb` | Vectors for memory and search |
   | `rabbitmq` | Message broker |

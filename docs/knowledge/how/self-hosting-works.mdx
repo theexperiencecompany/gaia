@@ -15,7 +15,7 @@ The appeal of self-hosting is control. Your data never leaves your infrastructur
 
 GAIA's architecture consists of several components that need to be deployed for self-hosting. The backend API is built with FastAPI and Python, handling all the core logic, AI interactions, and workflow orchestration. This is the heart of the system and must be running for GAIA to function.
 
-The databases include MongoDB for primary data storage (users, tasks, emails, workflows), PostgreSQL for LangGraph workflow state and checkpoints, Redis for caching and task queuing, and ChromaDB for vector embeddings and semantic search. Each database serves a specific purpose and all are required for full functionality.
+The databases include PostgreSQL for primary data storage (users, tasks, emails, workflows) and LangGraph workflow state and checkpoints, Redis for caching and task queuing, and ChromaDB for vector embeddings and semantic search. Each database serves a specific purpose and all are required for full functionality.
 
 The frontend applications include the Next.js web application, the Electron desktop apps for macOS/Windows/Linux, and the React Native mobile apps for iOS/Android. These can be deployed separately or together depending on which platforms you want to support.
 
@@ -29,7 +29,7 @@ Self-hosting can be done in several ways depending on your technical expertise a
 
 For production deployments, Kubernetes is recommended. GAIA provides Kubernetes manifests that define deployments, services, and configurations for all components. Kubernetes provides better scalability, reliability, and management for production workloads.
 
-For cloud deployments, you can use managed services for databases (MongoDB Atlas, AWS RDS for PostgreSQL, Redis Cloud) and deploy the application components on compute services (AWS ECS, Google Cloud Run, Azure Container Instances). This reduces operational overhead while maintaining control over your data.
+For cloud deployments, you can use managed services for databases (AWS RDS for PostgreSQL, Redis Cloud) and deploy the application components on compute services (AWS ECS, Google Cloud Run, Azure Container Instances). This reduces operational overhead while maintaining control over your data.
 
 For on-premises deployments, you run everything on your own hardware. This provides maximum control and is necessary for organizations with strict data residency requirements. It requires more operational expertise but gives complete independence from cloud providers.
 
@@ -63,7 +63,7 @@ Common customizations include adding integrations with internal tools, modifying
 
 ## Scaling Considerations
 
-As usage grows, you may need to scale your self-hosted deployment. GAIA's architecture supports horizontal scaling - you can run multiple instances of the API and workers behind a load balancer. The databases can be scaled independently - MongoDB supports sharding, PostgreSQL supports read replicas, Redis supports clustering.
+As usage grows, you may need to scale your self-hosted deployment. GAIA's architecture supports horizontal scaling - you can run multiple instances of the API and workers behind a load balancer. The databases can be scaled independently - PostgreSQL supports read replicas, Redis supports clustering.
 
 For small deployments (single user or small team), a single server with modest resources is sufficient. A machine with 4 CPU cores, 8GB RAM, and 100GB storage can handle dozens of users comfortably.
 
@@ -123,11 +123,11 @@ Let's walk through a realistic self-hosting scenario. You're a privacy-conscious
 
 You start by cloning the GAIA repository and reviewing the documentation. You decide to use Docker Compose for simplicity. You copy the example .env file and fill in your configuration - OpenAI API key for AI models, Gmail OAuth credentials for email integration, and system settings.
 
-You run `docker-compose up -d` and Docker pulls all the necessary images and starts the containers. MongoDB, PostgreSQL, Redis, and ChromaDB start as database containers. The FastAPI backend starts and runs database migrations. The Next.js frontend starts and connects to the backend. The ARQ workers start for background jobs.
+You run `docker-compose up -d` and Docker pulls all the necessary images and starts the containers. PostgreSQL, Redis, and ChromaDB start as database containers. The FastAPI backend starts and runs database migrations. The Next.js frontend starts and connects to the backend. The ARQ workers start for background jobs.
 
-You access the web interface at your server's IP address. You create your account, which is stored in your local MongoDB instance. You connect your Gmail account through OAuth, and the credentials are stored encrypted in your database. You connect your Google Calendar and Slack.
+You access the web interface at your server's IP address. You create your account, which is stored in your local PostgreSQL instance. You connect your Gmail account through OAuth, and the credentials are stored encrypted in your database. You connect your Google Calendar and Slack.
 
-GAIA starts monitoring your Gmail for new emails. When an important email arrives, it creates a task automatically. The task is stored in your MongoDB. The workflow execution happens in your ARQ workers. Everything is running on your infrastructure.
+GAIA starts monitoring your Gmail for new emails. When an important email arrives, it creates a task automatically. The task is stored in your PostgreSQL. The workflow execution happens in your ARQ workers. Everything is running on your infrastructure.
 
 You customize the system by modifying the AI prompts to use terminology specific to your work. You add a custom integration with your company's internal project management system. You adjust the UI theme to your preference. These customizations are possible because you have access to the source code.
 
