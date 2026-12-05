@@ -26,13 +26,11 @@ import json
 from pathlib import Path
 import sys
 
-from bson import json_util
-from pydantic import BaseModel, ConfigDict, Field
-import pymongo
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
-from app.config.settings import settings
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.workflow_execution_models import RecordedCall
 from app.utils.json_args import decode_json_container
 
@@ -69,25 +67,22 @@ class _WriteAnswer(BaseModel):
     success: bool = False
 
 
-def export(since: datetime, out: Path) -> int:
-    """Read every execution since `since` whose trace holds a write; find only, never a write."""
-    client: pymongo.MongoClient[dict[str, object]] = pymongo.MongoClient(settings.MONGO_DB)
-    runs = list(
-        client[MONGO_DATABASE_NAME].workflow_executions.find(
-            {"started_at": {"$gte": since}, "trace.tool_name": WRITE_TOOL},
-            {"execution_id": 1, "started_at": 1, "trigger_type": 1, "trace": 1},
-        )
-    )
-    with gzip.open(out, "wt") as handle:
-        handle.write(json_util.dumps(runs))
+_EXPORTED_RUNS = TypeAdapter(list[_ExportedRun])
+
+
+async def export(since: datetime, out: Path) -> int:
+    """Read every execution since `since` whose trace holds a write; a read only, never a write."""
+    found = await workflow_executions_repository.find_calling_since(WRITE_TOOL, since)
+    runs = [_ExportedRun.model_validate(execution.model_dump()) for execution in found]
+    with gzip.open(out, "wb") as handle:
+        handle.write(_EXPORTED_RUNS.dump_json(runs))
     return len(runs)
 
 
 def build(source: Path) -> Counter[str]:
     """Anonymise and translate every exported run, replay each attempt, write the fixtures."""
-    with gzip.open(source, "rt") as handle:
-        raw = json_util.loads(handle.read())
-    runs = [_ExportedRun.model_validate(item) for item in raw]
+    with gzip.open(source, "rb") as handle:
+        runs = _EXPORTED_RUNS.validate_json(handle.read())
     names = {call.tool_name for run in runs for call in run.trace}
     integration_ids = {integration.id for integration in OAUTH_INTEGRATIONS}
     anonymiser = Anonymiser.fresh(kept=names | integration_ids | _step_ids(runs))
@@ -227,7 +222,8 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if args.command == "export":
         since = args.since if args.since.tzinfo else args.since.replace(tzinfo=UTC)
-        print(f"exported {export(since, args.out)} runs to {args.out}")
+        exported = asyncio.run(run_with_postgres(export(since, args.out)))
+        print(f"exported {exported} runs to {args.out}")
         return 0
     tally = build(args.source)
     print(json.dumps(dict(sorted(tally.items(), key=lambda item: -item[1])), indent=1))

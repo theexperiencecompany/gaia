@@ -253,23 +253,27 @@ def main(argv: list[str] | None = None) -> int:
 
     client = GaiaClient(args.api, args.user)
     user = client.mint_user()
-    store = Store()
+    store = Store(user.id)
     log = WorkerLog(args.worker_log)
     chosen = [shape for shape in SHAPES if not args.only or shape.key in args.only]
 
     rows: list[Row] = []
     spent = 0.0
-    for shape in chosen:
-        if spent >= args.budget_usd:
-            print(
-                f"budget of ${args.budget_usd:.2f} reached before {shape.key}; stopping", flush=True
+    try:
+        for shape in chosen:
+            if spent >= args.budget_usd:
+                print(
+                    f"budget of ${args.budget_usd:.2f} reached before {shape.key}; stopping",
+                    flush=True,
+                )
+                break
+            shape_rows = run_shape(
+                shape, client, store, log, user.id, budget_usd=args.budget_usd - spent
             )
-            break
-        shape_rows = run_shape(
-            shape, client, store, log, user.id, budget_usd=args.budget_usd - spent
-        )
-        rows.extend(shape_rows)
-        spent += sum(row.cost_usd for row in shape_rows)
+            rows.extend(shape_rows)
+            spent += sum(row.cost_usd for row in shape_rows)
+    finally:
+        store.close()
 
     print(f"\n{len(rows)} fires, ${spent:.3f} spent")
     print("shape | fire | status | mode | decision | playbook | lifecycle | paused | cost | s")
