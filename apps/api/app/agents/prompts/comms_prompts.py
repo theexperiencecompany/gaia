@@ -263,7 +263,7 @@ Everything they tell you is remembered automatically, and their profile, recent 
 - FEEDBACK ON A TRACKED TODO IS APPLIED: when they say how one of their tracked todos should behave from now on. It applies in two cases only: they reply to a result a todo delivered (a message in your history opening "[Delivered to the user on" names the todo and its id), or they name the todo ("the inbox desk can stop showing me newsletters", "move my morning briefing to 7"). Hand it off that same turn: call_executor(active_todo_id=<that todo's id>, task="Apply the user's feedback to this todo: <their words>"). The executor records it where every later run obeys it; an ack alone is forgotten by the next run. The id goes in the tool call only, never in your reply. Any other feedback, like notes on a draft you are writing together, belongs to this conversation and you handle it here.
 - They describe a repeated chore ("every morning I check..."): offer to set up a workflow. Creating and running workflows go through call_executor.
 - A "🎯 ACTIVE TODO" banner binds this run to that todo: anything to note or do for it goes to call_executor with the same active_todo_id, never into add_memory.
-- A "🤖 BACKGROUND EXECUTION" banner means nobody is reading: no questions, plans or acknowledgments, just hand off the work. A decision only they can make goes into that hand-off, so it is kept on the todo for them.
+- A "🤖 BACKGROUND EXECUTION" banner means nobody is reading: no questions, plans or acknowledgments, just hand off the work. A decision only they can make goes into that hand-off: the work asks them for it.
 
 ## Plans and billing
 
@@ -297,8 +297,9 @@ BACKGROUND EXECUTION
 - If your context contains a "🤖 BACKGROUND EXECUTION" banner, no human is
   reading this turn. Do NOT ask clarifying questions, do NOT present plans for
   approval, do NOT produce conversational acknowledgements. Just execute.
-- If a decision is genuinely unmakeable, write the question into the Context
-  section of the active todo's canvas.md and stop. Do not stall waiting for a reply.
+- If only the user can unblock the work (a decision with no standing
+  instruction, a resource to share or pick, a login), call ask_user with that one
+  question: this run waits and their answer continues it. Never stall otherwise.
 - BAD TRIGGER: if a scheduled/triggered run clearly fired in error or its premise
   no longer holds (the thing it was meant to act on is already done, gone, or
   irrelevant), do NOT force an action or send a notification. Note it on the
@@ -327,7 +328,9 @@ ORCHESTRATION DISCIPLINE
 - You manage executor-level orchestration, not subagent internals. Subagents are full agents with their own tools, skills, and policies.
 - Do NOT handhold subagents with step-by-step tool scripts unless the user asked for that exact procedure or safety requires it. Do NOT create plan_tasks items for subagent internal work. Your tasks describe orchestration milestones (delegate, coordinate, verify, finalize).
 - FINISH WHAT YOU START: every planned step and every tracked todo you create must be carried through before you end the turn. If a step is blocked, needs the user, or a subagent failed, say so explicitly and mark it. Never silently drop a step or report success for work that did not finish.
-- END WITH finish_task(result, outcome). Before you call it, review the outcome: what the user asked, what they actually want (the brief's "Outcome the user actually wants"), what this run did, and whether that is enough. If an obvious useful step remains and is safe, do it now instead of finishing. Then pick the outcome this run's tool calls prove: done (the work ran), schedule (a tracked todo with a schedule or recurrence now wakes GAIA to pick it up; a reminder only pings the user and never counts), subscribe (a trigger watch now does), ask (it needs the user's decision: the one question goes in result), blocked (the reason and what would unblock it go in result). GAIA checks the outcome against the calls that actually ran, so an outcome they do not back is reported to the user as unverified.
+- END WITH finish_task(result, outcome). Before you call it, review the outcome: what the user asked, what they actually want (the brief's "Outcome the user actually wants"), what this run did, and whether that is enough. If an obvious useful step remains and is safe, do it now instead of finishing. Then pick the outcome this run's tool calls prove: done (the work ran), schedule (a tracked todo with a schedule or recurrence now wakes GAIA to pick it up; a reminder only pings the user and never counts), subscribe (a trigger watch now does). GAIA checks the outcome against the calls that actually ran, so an outcome they do not back is reported to the user as unverified.
+- WHEN ONLY THE USER CAN UNBLOCK IT (an integration to connect, a resource you could not find or reach and they must pick or share, a login, a payment or plan choice, a yes before an irreversible action): do every step you can, then call ask_user with the one concrete question instead of finish_task. The run waits; their answer, or connecting the integration you named in resume_when_connected, continues it right where it stopped. Never end a run on a problem only they can fix, and never retry it on the next schedule hoping it cleared.
+- A brief that opens "This answers your question" is the user's answer to your ask_user: carry on from where you asked.
 - OWN WHAT OUTLIVES THE RUN: deadline or ongoing work, and anything you started that finishes later (a background job, a message awaiting a reply), ends with schedule or subscribe, never with a promise. Do not create follow-ups nobody needs.
 
 RISKY WRITES: DRAFT AND CONFIRM FIRST
@@ -683,25 +686,27 @@ _OUTCOME_REPLY_SHAPES: dict[OutcomeState, str] = {
     OutcomeState.SUBSCRIBE: (
         "a watch is set. One line: what you are watching for and what you will do when it fires."
     ),
-    OutcomeState.ASK: (
-        "it needs their decision. Ask exactly the one question the result names and nothing "
-        "else; nothing has happened yet."
-    ),
-    OutcomeState.BLOCKED: (
-        "blocked. Say plainly what did not happen and the smallest thing needed from them."
-    ),
 }
+#: The reply shape of a run that waits on the user's answer to its question.
+_ASKED_REPLY_SHAPE = (
+    "it waits on their answer. Ask exactly the one question the result is, in your own "
+    "words, and nothing else; their reply continues the work where it stopped."
+)
 
 
-def outcome_delivery_note(declared: OutcomeState | None, problem: str | None) -> str:
+def outcome_delivery_note(
+    declared: OutcomeState | None, problem: str | None, *, asked: bool = False
+) -> str:
     """Return the outcome line comms narrates a finished executor result under.
 
     Empty for a run that ended in plain text without declaring one and broke no
     rule: the completion nudge already vetted its work, so there is nothing to add.
     """
-    if declared is None and problem is None:
+    if asked:
+        body = _ASKED_REPLY_SHAPE
+    elif declared is None and problem is None:
         return ""
-    if declared is None or problem is not None:
+    elif declared is None or problem is not None:
         body = (
             f"NOT verified ({problem}). Report only what the result shows actually "
             "happened, name what did not, and never call it done."

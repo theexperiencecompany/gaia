@@ -1,6 +1,6 @@
 """Todos as candidates: what waits on the user, their own open todos, GAIA's work, what got done."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 
 from app.agents.prompts.brief_fact_prompts import (
@@ -48,13 +48,18 @@ _ASKED_BY_LABEL: dict[str, BriefAction] = {
 }
 
 
-def _asked(doc: TodoDocument) -> BriefAction:
-    if doc.waiting_on is WaitingOn.USER:
-        return BriefAction.REPLY
-    return next(
-        (action for label, action in _ASKED_BY_LABEL.items() if label in doc.labels),
-        BriefAction.REVIEW,
-    )
+def _asked(questions: Mapping[str, str]) -> Callable[[TodoDocument], BriefAction]:
+    """Return what each waiting todo asks: an answer to its run's question, else by its label."""
+
+    def asked(doc: TodoDocument) -> BriefAction:
+        if doc.id in questions:
+            return BriefAction.REPLY
+        return next(
+            (action for label, action in _ASKED_BY_LABEL.items() if label in doc.labels),
+            BriefAction.REVIEW,
+        )
+
+    return asked
 
 
 def _retried(_doc: TodoDocument) -> BriefAction:
@@ -92,9 +97,6 @@ def _grouped(
             else None,
             state=state,
             title=doc.title,
-            # Of a todo the brief says only what is meant for the user: the question GAIA asks
-            # them. Its description is GAIA's own brief to itself, never theirs to read.
-            detail=(doc.question if doc.waiting_on is WaitingOn.USER else None) or None,
             due_at=doc.due_date,
             todo_id=doc.id,
             action=action(doc) if action is not None else None,
@@ -109,9 +111,14 @@ def _grouped(
 def waiting_candidates(work: TrackedWork) -> list[BriefCandidate]:
     """Return the tracked todos waiting on the user, then the ones that failed."""
     tracked = CandidateOrigin.TRACKED
-    return _grouped(work.blocked, tracked, ItemState.YOU, action=_asked) + _grouped(
-        work.failed, tracked, ItemState.FAILED, action=_retried
-    )
+    waiting = _grouped(work.blocked, tracked, ItemState.YOU, action=_asked(work.questions))
+    # Of a todo the brief says only what is meant for the user: the question GAIA asked them.
+    # Its description is GAIA's own brief to itself, never theirs to read.
+    asked = [
+        c.model_copy(update={"detail": work.questions.get(c.todo_id) if c.todo_id else None})
+        for c in waiting
+    ]
+    return asked + _grouped(work.failed, tracked, ItemState.FAILED, action=_retried)
 
 
 def own_todo_candidates(

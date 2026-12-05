@@ -23,7 +23,6 @@ from uuid import uuid4
 
 from langsmith import traceable
 
-from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
@@ -63,7 +62,7 @@ from app.agents.core.subagents.subagent_runner import (
     thread_state,
 )
 from app.agents.prompts.comms_prompts import outcome_delivery_note
-from app.constants.agents import NON_WAKING_TAGS, AgentTag, OutcomeState
+from app.constants.agents import NON_WAKING_TAGS, AgentTag
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
     EXECUTOR_CONTINUE_BACKOFF,
@@ -702,12 +701,11 @@ async def _review_outcome(
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
         return NOT_REVIEWED, False
-    if review.verified and review.declared is OutcomeState.ASK:
-        await record_confirmation_asked(conversation_id)
     log.set(
         executor={
             "outcome": review.declared.value if review.declared else None,
             "outcome_verified": review.verified,
+            "asked": review.asked is not None,
         }
     )
     if review.problem:
@@ -761,12 +759,13 @@ async def _log_work_finished(
                 if ended_as is WorkOutcome.CANCELLED
                 else outcome.result_text,
                 cards.tool_data,
-                note=outcome_delivery_note(review.declared, review.problem),
+                note=outcome_delivery_note(
+                    review.declared, review.problem, asked=review.asked is not None
+                ),
                 nothing_for_user=review.nothing_for_user,
                 result_follows=review.result_follows,
                 image=published.image,
-                awaits_decision=review.declared is OutcomeState.ASK,
-                blocked=review.declared is OutcomeState.BLOCKED,
+                awaits_decision=review.asked is not None,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )

@@ -2,9 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
-from app.constants.todos import MAX_HOLD_CHECKS, NoReplyPlan, WaitingOn
+from app.constants.todos import WaitingOn
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import TodoDocument
 from app.workers.tasks.todo_run_settle import Settlement, settle
@@ -56,34 +54,3 @@ class TestWhatAFinishedRunLeavesToDo:
         paused = woke.model_copy(update={"pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED})
 
         assert settle(woke, paused) is Settlement.END_CHECK
-
-    def test_a_hold_that_spent_every_check_closes_the_todo(self):
-        held = _woke(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=MAX_HOLD_CHECKS + 1,
-        )
-
-        assert settle(held, held.model_copy()) is Settlement.CLOSE_UNANSWERED
-
-    @pytest.mark.parametrize("checks", range(MAX_HOLD_CHECKS + 1))
-    def test_a_hold_with_checks_left_is_parked_not_closed(self, checks):
-        held = _woke(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=checks,
-        )
-
-        assert settle(held, held.model_copy()) is Settlement.PARK_AS_UNPLANNED
-
-    def test_a_spent_ask_again_is_not_closed_by_the_hold_rule(self):
-        asked = _woke(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.ASK_AGAIN,
-            hold_checks=MAX_HOLD_CHECKS + 1,
-        )
-
-        assert settle(asked, asked.model_copy()) is Settlement.PARK_AS_UNPLANNED

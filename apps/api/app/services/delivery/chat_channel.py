@@ -71,6 +71,11 @@ async def set_chat_channel_priority(user_id: str, priority: Sequence[str]) -> No
 ChatChannelBasis = Literal["recent_activity", "priority"]
 
 
+def bot_chat_address(source: ConversationSource, user_id: str) -> str:
+    """Name the user's own chat on a bot platform, where a reply to anything GAIA sent there arrives."""
+    return f"{source.value}:{user_id}"
+
+
 @dataclass(frozen=True, slots=True)
 class ChatChannel:
     """The platform a proactive message goes to, the account it reaches, and the rule that chose it."""

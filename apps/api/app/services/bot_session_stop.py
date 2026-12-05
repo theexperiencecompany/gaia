@@ -9,9 +9,9 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.user_models import AuthenticatedUser
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.bot_service import BotService
-from app.services.browser.handoff import bot_chat_address
 from app.services.browser.job_stop import requester_chat, stop_chat_jobs
 from app.services.conversation_stop_service import press_stop, stop_conversation
+from app.services.delivery.chat_channel import bot_chat_address
 
 
 async def _session_conversation(

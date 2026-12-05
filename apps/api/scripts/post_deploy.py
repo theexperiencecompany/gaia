@@ -25,6 +25,7 @@ from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
 from scripts.clear_email_derived_names import clear_email_derived_names
+from scripts.fold_todo_questions import migrate as fold_todo_questions
 from scripts.migrate_brief_schedule_kinds import (
     contract as contract_brief_schedule_kinds,
     migrate as migrate_brief_schedule_kinds,
@@ -58,6 +59,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("migrate_scout_recipes", migrate_scout_recipes),
     ("contract_brief_schedule_kinds", contract_brief_schedule_kinds),
     ("contract_scout_recipes", contract_scout_recipes),
+    ("fold_todo_questions", fold_todo_questions),
 )
 
 #: How often the runner applying a step refreshes its claim.

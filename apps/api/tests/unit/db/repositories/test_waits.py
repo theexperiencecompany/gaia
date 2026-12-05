@@ -15,7 +15,7 @@ from pymongo.errors import DuplicateKeyError
 import pytest
 import time_machine
 
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.db.repositories.waits import WaitsRepository
 from app.models.wait_models import WaitKey, WaitUpdate
 
@@ -59,6 +59,7 @@ def collection() -> Iterator[MagicMock]:
     mock.update_one = AsyncMock()
     cursor = MagicMock()
     cursor.to_list = AsyncMock(return_value=[_raw()])
+    cursor.sort = MagicMock(return_value=cursor)
     mock.find = MagicMock(return_value=cursor)
     with (
         time_machine.travel(NOW, tick=False),
@@ -112,6 +113,56 @@ class TestFindMet:
         assert [w.id for w in waits] == [WAIT_ID]
 
 
+class TestFindQuestions:
+    async def test_a_waiters_questions_are_read_newest_first(self, collection: MagicMock) -> None:
+        await WaitsRepository().find_waiting(
+            USER, WaitCondition.QUESTION_ANSWERED, WaiterKind.TODO, "todo-1"
+        )
+
+        collection.find.assert_called_once_with(
+            {
+                "user_id": USER,
+                "condition": "question_answered",
+                "waiter": "todo",
+                "waiter_id": "todo-1",
+                "created_at": {"$gte": NOW - QUESTION_TTL},
+            }
+        )
+        collection.find.return_value.sort.assert_called_once_with([("created_at", -1)])
+
+    async def test_open_questions_are_read_oldest_first_narrowed_only_when_asked(
+        self, collection: MagicMock
+    ) -> None:
+        repo = WaitsRepository()
+        await repo.find_open(USER, WaitCondition.QUESTION_ANSWERED)
+        await repo.find_open(
+            USER, WaitCondition.QUESTION_ANSWERED, waiter=WaiterKind.TODO, reply_to="telegram:u"
+        )
+
+        live = {"created_at": {"$gte": NOW - QUESTION_TTL}}
+        everything, narrowed = (c.args[0] for c in collection.find.call_args_list)
+        assert everything == {"user_id": USER, "condition": "question_answered", **live}
+        assert narrowed == {
+            "user_id": USER,
+            "condition": "question_answered",
+            "waiter": "todo",
+            "reply_to": "telegram:u",
+            **live,
+        }
+        assert [c.args for c in collection.find.return_value.sort.call_args_list] == [
+            ([("created_at", 1)],)
+        ] * 2
+
+    async def test_a_question_is_addressed_to_the_chat_it_was_sent_to(
+        self, collection: MagicMock
+    ) -> None:
+        await WaitsRepository().address(WAIT_ID, reply_to="telegram:u")
+
+        collection.update_one.assert_awaited_once_with(
+            {"_id": ObjectId(WAIT_ID)}, {"$set": {"reply_to": "telegram:u"}}
+        )
+
+
 class TestClaim:
     async def test_leases_the_users_live_wait_to_the_job(self, collection: MagicMock) -> None:
         wait = await WaitsRepository().claim(WAIT_ID, user_id=USER, job_id=JOB)
@@ -120,11 +171,31 @@ class TestClaim:
             {
                 "_id": ObjectId(WAIT_ID),
                 "user_id": USER,
-                "created_at": {"$gte": OLDEST_LIVE},
-                "$or": [
-                    {"claimed_by": None},
-                    {"claimed_by": JOB},
-                    {"claimed_at": {"$lt": NOW - timedelta(hours=1)}},
+                "$and": [
+                    # Each condition lives its own time: a question three days, an ask to act seven.
+                    {
+                        "$or": [
+                            {
+                                "condition": "integration_connected",
+                                "created_at": {"$gte": OLDEST_LIVE},
+                            },
+                            {
+                                "condition": "workflow_trigger_configured",
+                                "created_at": {"$gte": OLDEST_LIVE},
+                            },
+                            {
+                                "condition": "question_answered",
+                                "created_at": {"$gte": NOW - timedelta(days=3)},
+                            },
+                        ]
+                    },
+                    {
+                        "$or": [
+                            {"claimed_by": None},
+                            {"claimed_by": JOB},
+                            {"claimed_at": {"$lt": NOW - timedelta(hours=1)}},
+                        ]
+                    },
                 ],
             },
             {"$set": {"claimed_by": JOB, "claimed_at": NOW}},

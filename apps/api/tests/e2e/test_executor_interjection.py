@@ -28,9 +28,9 @@ from app.constants.general import EXECUTOR_THREAD_PREFIX
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
     ToolCall,
+    asked,
     call,
     executor_graph,
-    finished,
     scripted_model_of,
 )
 
@@ -93,7 +93,7 @@ async def _run_and_interject(graph: Any, inbox: ExecutorInbox, prompt: str) -> d
 
 class TestMidRunInterjection:
     async def test_the_executor_sees_it_on_its_next_reasoning_step(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -105,7 +105,7 @@ class TestMidRunInterjection:
 
     async def test_it_survives_into_the_thread(self, inbox) -> None:
         """Not just shown to one model call — committed, so the run still knows it when it comes to answer."""
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = await _run_and_interject(graph, inbox, "find my flight email")
             state = await graph.aget_state(config)
 
@@ -120,7 +120,7 @@ class TestMidRunInterjection:
 
     async def test_it_is_not_injected_twice(self, inbox) -> None:
         """Three model calls, one hand-over: the entry must appear once, or the executor reads the same request again on every later step."""
-        async with executor_graph([plan("search email"), plan("search spam"), finished()]) as graph:
+        async with executor_graph([plan("search email"), plan("search spam"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -129,14 +129,14 @@ class TestMidRunInterjection:
         assert occurrences == 1
 
     async def test_the_entry_is_retired_once_the_thread_holds_it(self, inbox) -> None:
-        async with executor_graph([plan("search email"), plan("search spam"), finished()]) as graph:
+        async with executor_graph([plan("search email"), plan("search spam"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
 
         assert await inbox.read() == []
 
     async def test_an_idle_inbox_changes_nothing(self, inbox) -> None:
         """The hook runs before every executor model call, so it must be inert when there is nothing to deliver."""
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = _executor_config()
             async for _ in graph.astream(
                 {"messages": [HumanMessage(content="find my flight email")], "todos": []},
