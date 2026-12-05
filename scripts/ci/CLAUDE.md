@@ -19,7 +19,7 @@ lane without grepping the workflow first.
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
-| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `mongo`, `logs` |
+| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `postgres`, `logs` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
@@ -56,9 +56,7 @@ worker of a release ever serves before its migrations finished. The previous rel
 keeps serving while the job runs, so a migration that moves a field leaves it reading
 that field's default for those minutes, so a migration that moves a field is
 expand/contract: the expand copies and keeps the old field, and the contract step that drops
-it runs a release later. `apps/api/scripts/contract_moved_fields.py` is the pending contract
-for the todo and notification moves; the next release appends it to `POST_DEPLOY_STEPS`
-(`infra/docker/CLAUDE.md`). Self-host gets the same order from the
+it runs a release later. Self-host gets the same order from the
 `migrate` service in `packages/cli/selfhost/docker-compose.selfhost.yml`, which the API
 and worker wait on; Render runs it as their `preDeployCommand`.
 
@@ -208,7 +206,7 @@ from 1.1 GB to 8 GB in 50 s and the OOM killer took the whole hosted runner,
 which GitHub reports as "the runner has received a shutdown signal". The constants were fitted
 to PR #1799 (runs 43665639573 and 43677307541), where packing by count left shard 3/6 with 54
 modules and a 30-minute timeout. The same run stopped
-`repositories/conversations.py` and `conversation/mongo_log.py` at the fixed
+`repositories/conversations.py` and `conversation/mongo_log.py` (both since replaced) at the fixed
 720 s cap with 452/519 and 383/521 mutants graded. Refit them from a later
 run's `shard.log` phases when the lane's machines or worker counts change.
 

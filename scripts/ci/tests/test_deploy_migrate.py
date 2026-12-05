@@ -16,9 +16,9 @@ import subprocess
 CI = Path(__file__).parent.parent
 SCRIPT = CI / "deploy.sh"
 IMAGE = "ghcr.io/theexperiencecompany/gaia:2611.21.abc1234"
-ENV_SECRET = "mongodb://user:hunter2@mongo/gaia"
+ENV_SECRET = "postgresql://user:hunter2@postgres/gaia"
 
-TEMPLATE_ENV = ["ENV=production", f"MONGO_HINT={ENV_SECRET}"]
+TEMPLATE_ENV = ["ENV=production", f"POSTGRES_HINT={ENV_SECRET}"]
 TEMPLATE = {
     "ContainerSpec": {
         "Image": "ghcr.io/theexperiencecompany/gaia:2611.20.old0000@sha256:aaa",

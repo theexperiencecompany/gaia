@@ -8,8 +8,8 @@
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
 #                  --code-sandbox`, and wait until /health/ready answers 200.
-#   mongo <pause|unpause>
-#                  Freeze or thaw the stack's MongoDB container.
+#   postgres <pause|unpause>
+#                  Freeze or thaw the stack's PostgreSQL container.
 #   logs           Write every stack container's logs, and the CLI's own logs
 #                  (the compose build output a failed image build names), into
 #                  $OUT_DIR.
@@ -20,7 +20,7 @@
 #   up             IMAGE_TAG (optional: pull gaia + gaia-web at that tag; empty
 #                  builds both images from this checkout), WEB_URL (default
 #                  http://localhost:3000), READY_TIMEOUT_SECONDS (default 600).
-#   mongo          none.
+#   postgres       none.
 #   logs           OUT_DIR (required).
 set -euo pipefail
 
@@ -118,14 +118,14 @@ cmd_up() {
   ci_ok "selfhost up: $web_url ready"
 }
 
-cmd_mongo() {
+cmd_postgres() {
 
   local action="${1:-}"
   case "$action" in
-    pause | unpause) docker "$action" "$(_service_container mongo)" > /dev/null ;;
-    *) ci_die "selfhost.sh mongo: expected pause|unpause, got '$action'" ;;
+    pause | unpause) docker "$action" "$(_service_container postgres)" > /dev/null ;;
+    *) ci_die "selfhost.sh postgres: expected pause|unpause, got '$action'" ;;
   esac
-  ci_ok "mongo: $action"
+  ci_ok "postgres: $action"
 }
 
 cmd_logs() {
@@ -157,7 +157,7 @@ main() {
     prepare) cmd_prepare "$@" ;;
     stub)    cmd_stub "$@" ;;
     up)      cmd_up "$@" ;;
-    mongo)   cmd_mongo "$@" ;;
+    postgres) cmd_postgres "$@" ;;
     logs)    cmd_logs "$@" ;;
     *)
       echo "selfhost.sh: unknown subcommand '${sub}'" >&2

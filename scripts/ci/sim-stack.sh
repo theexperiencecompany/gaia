@@ -4,23 +4,20 @@
 # dev auth bypass on (what `mise dev --sim` plus `nx worker api` run locally).
 #
 # Subcommands:
-#   up    Put mongosh on PATH (the screen fixtures write Mongo through it),
-#         start the stub, API, worker and web, wait until each answers (the
+#   up    Start the stub, API, worker and web, wait until each answers (the
 #         worker by polling its queue), and
 #         publish the endpoints the Playwright and bot harnesses read to $GITHUB_ENV.
 #
 # Env contract:
 #   up    OUT_DIR (required: each process logs to <name>.log there),
-#         MONGO_DB / MONGO_DB_NAME and the other service URLs
-#         (test-services.sh prepare), GITHUB_ENV, GITHUB_PATH, RUNNER_TEMP,
+#         POSTGRES_URL and the other service URLs
+#         (test-services.sh prepare), GITHUB_ENV,
 #         BOOT_TIMEOUT_SECONDS (default 600: a cold boot indexes the tool
 #         store in Chroma, which has taken over 180s).
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
 source "$(dirname "$0")/lib/log.sh"
-# shellcheck source=scripts/ci/lib/pinned-release.sh
-source "$(dirname "$0")/lib/pinned-release.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
@@ -29,25 +26,6 @@ API_PORT=18400
 WEB_PORT=3000
 LLM_STUB_PORT=9797
 DEV_USER="dev@gaia.local"
-MONGOSH_VERSION="2.14.2"
-MONGOSH_SHA256="1523e16da7c6902333b681bf65d83bbef59bff558c46ac5636371d13beb4de53"
-
-_install_mongosh() {
-  if command -v mongosh > /dev/null; then
-    ci_ok "mongosh: $(mongosh --version) already on PATH"
-    return
-  fi
-  : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
-  : "${GITHUB_PATH:?GITHUB_PATH is required}"
-  local name="mongosh-${MONGOSH_VERSION}-linux-x64"
-  local tarball="$RUNNER_TEMP/$name.tgz"
-  fetch_verified "mongosh $MONGOSH_VERSION" \
-    "https://github.com/mongodb-js/mongosh/releases/download/v${MONGOSH_VERSION}/${name}.tgz" \
-    sha256 "$MONGOSH_SHA256" "$tarball"
-  tar -C "$RUNNER_TEMP" -xzf "$tarball"
-  echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
-  ci_ok "mongosh: $MONGOSH_VERSION installed"
-}
 
 # Starts one process in the background, logging to $OUT_DIR/<name>.log; prints its pid.
 _start() {
@@ -100,14 +78,9 @@ PY
 
 cmd_up() {
   : "${OUT_DIR:?OUT_DIR is required}"
-  : "${MONGO_DB:?MONGO_DB is required (test-services.sh prepare)}"
+  : "${POSTGRES_URL:?POSTGRES_URL is required (test-services.sh prepare)}"
   : "${GITHUB_ENV:?GITHUB_ENV is required}"
   mkdir -p "$OUT_DIR"
-  _install_mongosh
-
-  # The app reads its database from MONGO_DB_NAME, not the URI's path.
-  local mongo_base="${MONGO_DB%%\?*}"
-  local e2e_mongo_uri="${mongo_base%/*}/${MONGO_DB_NAME:-GAIA}?authSource=admin"
 
   # The sim profile: development (the only ENV that admits the bypass and the
   # stub), every request as the dev user, every model call to the stub.
@@ -149,7 +122,6 @@ cmd_up() {
     echo "API_PORT=$API_PORT"
     echo "WEB_PORT=$WEB_PORT"
     echo "DEV_USER=$DEV_USER"
-    echo "E2E_MONGO_URI=$e2e_mongo_uri"
     # What the bot harness reads (apps/bots config): the API, its bot key, the web app.
     echo "GAIA_API_URL=http://localhost:$API_PORT"
     echo "GAIA_BOT_API_KEY=$GAIA_BOT_API_KEY"
