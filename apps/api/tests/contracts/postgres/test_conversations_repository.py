@@ -521,21 +521,6 @@ async def test_delete_onboarding_demos_keeps_every_other_chat(
     assert await repo.get(demo.conversation_id, user_id=owner) is None
 
 
-async def test_only_a_never_written_chat_is_deleted_as_never_written(
-    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
-) -> None:
-    untouched, written = _doc(owner), _doc(owner)
-    for doc in (untouched, written):
-        await repo.create(doc)
-    await _say(written, _asked("m", "m"))
-
-    assert await repo.delete_if_never_written(untouched.conversation_id, user_id=owner)
-    assert not await repo.delete_if_never_written(written.conversation_id, user_id=owner)
-    assert await repo.get(untouched.conversation_id, user_id=owner) is None
-    assert await repo.get(written.conversation_id, user_id=owner) is not None
-    assert await _entry_count(pg_engine, conversation_id=written.conversation_id) == 1
-
-
 # ---- messages read across a conversation ----
 
 

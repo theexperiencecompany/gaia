@@ -3,8 +3,6 @@
 A watch is shared only when its calls carry nothing read from the learner's own data: no arg
 the learn run copied from an id an earlier call returned (their team, project or channel), and
 none that is their own identity. Placeholders and plain words ("me", "open") are anyone's.
-A watch stored before recipes kept no record of its learn's calls, so there an arg under an
-id-like key (team_id, channelId) counts as read from the learner's data.
 """
 
 from collections.abc import Iterator, Sequence
@@ -70,9 +68,3 @@ def is_shared(
     """Whether no step arg is an id the run's calls returned or the learner's own identity."""
     returned = {value.casefold() for call in calls for value in _ids(call.result)}
     return not _carries(steps, _identity(user) | returned)
-
-
-def is_shared_stored(steps: Sequence[ToolStep | ForEachStep], user: PlaybookUser) -> bool:
-    """Whether a watch stored before recipes is shared; its learn's calls are gone, so an arg is an id by its own key."""
-    named = {value.casefold() for step in steps for value in _ids(step.args)}
-    return not _carries(steps, _identity(user) | named)
