@@ -363,24 +363,6 @@ class PlaybookAskFill(BaseModel):
     asks: list[PlaybookAskAnswer] = Field(default_factory=list)
 
 
-def _nulls_are_unset(data: object) -> object:
-    """Documents written before the step variants existed carry every field.
-
-    The old single model defaulted ``tool``/``handoff``/``for_each``/``max_items``
-    to ``None`` and ``steps`` to ``[]``, and those defaults are on every stored
-    playbook. Under ``extra="forbid"`` they would refuse the variant they belong
-    to, so a null (or an empty child list) is read as the field being unset,
-    which is exactly what it meant when it was written.
-    """
-    if not isinstance(data, Mapping):
-        return data
-    return {
-        key: value
-        for key, value in data.items()
-        if value is not None and not (key == "steps" and value == [])
-    }
-
-
 class _CallStep(BaseModel):
     """What a tool call step and a repeating tool call step share."""
 
@@ -389,11 +371,6 @@ class _CallStep(BaseModel):
     id: str = Field(default="", description=_STEP_ID_DESCRIPTION)
     tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
     args: dict[str, Any] = Field(default_factory=dict, description="Args, may hold $placeholders")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _read_legacy_nulls(cls, data: object) -> object:
-        return _nulls_are_unset(data)
 
     @property
     def label(self) -> str:

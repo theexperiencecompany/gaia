@@ -1,19 +1,22 @@
-"""Repository for the playbooks collection — one active playbook per workflow.
+"""Repository for the playbooks table: one active playbook per workflow.
 
-Global, keyed by the business playbook_id. There is no version history: the
-agent revises a playbook by writing the whole document again, so
-upsert_for_workflow overwrites the workflow's single record in place and a
-stale sequence can never be replayed by accident. The unique
-(workflow_id, user_id) index (app.db.mongodb.indexes) is what makes "one
-per workflow" a property of the data rather than of the callers' timing.
+Global, keyed by the business playbook_id. There is no version history: the agent revises a
+playbook by writing the whole body again, so upsert_for_workflow overwrites the workflow's one row
+in place and a stale sequence can never be replayed by accident. UNIQUE (workflow_id, user_id)
+makes "one per workflow" a property of the data rather than of the callers' timing. Each write is
+one statement whose lifecycle arithmetic reads the stored status in SQL.
 
-Uncached: a playbook is read once per run, and the
-overwrite-on-revise shape is exactly what an entity cache would misrepresent.
+Uncached: a playbook is read once per run, and the overwrite-on-revise shape is exactly what an
+entity cache would misrepresent.
 """
 
-from pymongo.errors import DuplicateKeyError
+from datetime import UTC, datetime
 
-from app.db.repositories.base import MongoRepository
+from sqlalchemy import ColumnElement, case, update as sql_update
+
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.automation import PlaybookRow
 from app.models.playbook_models import (
     PlaybookDocument,
     PlaybookRunOutcome,
@@ -22,72 +25,112 @@ from app.models.playbook_models import (
 )
 from app.services.workflow.playbook.lifecycle import HEAL_STATUSES, grows_from_untrusted
 
+#: What a rewrite replaces; playbook_id, created_at and suspect_streak survive it.
+_BODY_COLUMNS = (
+    "description",
+    "steps",
+    "result_brief",
+    "workflow_hash",
+    "authored_run",
+    "last_run_status",
+    "last_run_reason",
+    "updated_at",
+)
+_HEALING = sorted(status.value for status in HEAL_STATUSES)
 
-class PlaybooksRepository(MongoRepository[PlaybookDocument, PlaybookUpdate]):
-    collection_name = "playbooks"
+
+def _of_workflow(workflow_id: str, user_id: str) -> list[ColumnElement[bool]]:
+    return [PlaybookRow.workflow_id == workflow_id, PlaybookRow.user_id == user_id]
+
+
+def _heal_attempts_after_rewrite() -> ColumnElement[int]:
+    """Return the stored body's heal count after a rewrite, as lifecycle.transition(Rewritten) sets it.
+
+    A heal run's rewrite spends one attempt; a rewrite of a body never replayed keeps the count
+    (it is the heal run's, not the body's); any other rewrite starts the count over.
+    """
+    return case(
+        (PlaybookRow.last_run_status.in_(_HEALING), PlaybookRow.heal_attempts + 1),
+        (
+            PlaybookRow.last_run_status == PlaybookRunStatus.NOT_RUN.value,
+            PlaybookRow.heal_attempts,
+        ),
+        else_=0,
+    )
+
+
+def _suspect_streak_after(outcome: PlaybookRunOutcome) -> ColumnElement[int] | int | None:
+    """Return the streak a replay outcome leaves, or None when it leaves the stored one.
+
+    A success clears the streak; an outcome that grows an untrusted body's streak grows it only
+    when the stored body is not already suspect.
+    """
+    if outcome.status is PlaybookRunStatus.SUCCESS:
+        return 0
+    if not grows_from_untrusted(outcome):
+        return None
+    return case(
+        (
+            PlaybookRow.last_run_status != PlaybookRunStatus.SUSPECT.value,
+            PlaybookRow.suspect_streak + 1,
+        ),
+        else_=PlaybookRow.suspect_streak,
+    )
+
+
+class PlaybooksRepository(PostgresRepository[PlaybookDocument, PlaybookUpdate]):
+    table = PlaybookRow
     document_model = PlaybookDocument
     update_model = PlaybookUpdate
     uses_object_id = True
     identity_field = "playbook_id"
 
+    async def _set(
+        self, values: dict[str, object], *where: ColumnElement[bool]
+    ) -> PlaybookDocument | None:
+        statement = (
+            sql_update(PlaybookRow)
+            .where(*where)
+            .values({**values, "updated_at": datetime.now(UTC)})
+            .returning(*self._document_columns())
+        )
+        return await self._one(statement)
+
     async def get_for_workflow(self, workflow_id: str, user_id: str) -> PlaybookDocument | None:
         """Return the workflow's active playbook, or None when it has never been written."""
-        return await self._find_one({"workflow_id": workflow_id, "user_id": user_id})
+        return await self._find_one(*_of_workflow(workflow_id, user_id))
 
     async def upsert_for_workflow(self, playbook: PlaybookDocument) -> PlaybookDocument:
-        """Write the workflow's playbook, replacing whatever it had, in one round trip.
+        """Write the workflow's playbook, replacing whatever it had, in one statement.
 
-        A revision resets the run outcome (status, reason, suspect streak); playbook_id
-        and created_at are only ever set on insert. Racing first authorings insert
-        against the unique (workflow_id, user_id) index; the loser's DuplicateKeyError
-        retry then matches and overwrites the winner.
+        A revision resets the run outcome (status and reason) and bumps the revision; its heal
+        count follows the stored status (see _heal_attempts_after_rewrite). The suspect streak
+        survives a rewrite on purpose: a playbook that keeps coming back suspect must still
+        reach the limit. playbook_id and created_at are only ever set on insert.
         """
-        body = PlaybookUpdate(
-            description=playbook.description,
-            steps=playbook.steps,
-            result_brief=playbook.result_brief,
-            workflow_hash=playbook.workflow_hash,
-            authored_run=playbook.authored_run,
-            last_run_status=PlaybookRunStatus.NOT_RUN,
-            last_run_reason=None,
-        ).model_dump(exclude_unset=True)
-        key = {"workflow_id": playbook.workflow_id, "user_id": playbook.user_id}
-        # A heal-run rewrite carries its attempt count (lifecycle.Rewritten),
-        # matched on stored status so two writers cannot both read and rewrite
-        # the count; a non-heal body falls through to the reset below.
-        healed = await self._apply_raw_update(
-            {**key, "last_run_status": {"$in": sorted(status.value for status in HEAL_STATUSES)}},
-            {"$set": body, "$inc": {"revision": 1, "heal_attempts": 1}},
-        )
-        if healed is not None:
-            return healed
-        # A body never replayed (a second write in the same run) carries the
-        # count unchanged: the body it replaces spent nothing, and the count is
-        # the heal run's, not the body's. Seen live: the second write reset it.
-        unreplayed = await self._apply_raw_update(
-            {**key, "last_run_status": PlaybookRunStatus.NOT_RUN.value},
-            {"$set": body, "$inc": {"revision": 1}},
-        )
-        if unreplayed is not None:
-            return unreplayed
-        # The streak survives a rewrite on purpose: a rewrite is how a heal run
-        # answers a suspect replay, and a playbook that keeps coming back suspect
-        # must still reach the limit. Only a trusted replay clears it.
-        update = {
-            "$set": {**body, "heal_attempts": 0},
-            "$inc": {"revision": 1},
-            "$setOnInsert": {
-                "playbook_id": playbook.playbook_id,
-                "created_at": playbook.created_at,
+        fresh = playbook.model_copy(
+            update={
+                "last_run_status": PlaybookRunStatus.NOT_RUN,
+                "last_run_reason": None,
                 "suspect_streak": 0,
+                "heal_attempts": 0,
+                "revision": 1,
+            }
+        )
+        insert = self._insert_statement(fresh)
+        statement = insert.on_conflict_do_update(
+            index_elements=[PlaybookRow.workflow_id, PlaybookRow.user_id],
+            set_={
+                **{name: insert.excluded[name] for name in _BODY_COLUMNS},
+                "revision": PlaybookRow.revision + 1,
+                "heal_attempts": _heal_attempts_after_rewrite(),
             },
-        }
-        try:
-            stored = await self._apply_raw_update(key, update, upsert=True)
-        except DuplicateKeyError:
-            stored = await self._apply_raw_update(key, update, upsert=True)
+        ).returning(*self._document_columns())
+        stored = await self._one(statement)
         if stored is None:
-            raise RuntimeError(f"playbook for workflow {playbook.workflow_id} vanished mid-upsert")
+            raise RepositoryError(
+                f"playbook upsert for workflow {playbook.workflow_id} returned no row"
+            )
         return stored
 
     async def record_run_outcome(
@@ -101,89 +144,56 @@ class PlaybooksRepository(MongoRepository[PlaybookDocument, PlaybookUpdate]):
     ) -> PlaybookDocument | None:
         """Record how the replay that just finished went.
 
-        A suspect outcome doesn't move the playbook toward deletion (only the
-        deterministic record check does). suspect_streak grows on SUSPECT, resets on
-        SUCCESS, untouched by FAILED. playbook_id/revision scope the write to the
-        actual replayed body — a rewrite keeps the id but bumps the revision.
+        A suspect outcome does not move the playbook toward deletion (only the deterministic
+        record check does). playbook_id and revision scope the write to the body that was
+        actually replayed: a rewrite keeps the id but bumps the revision.
         """
-        key: dict[str, object] = {"workflow_id": workflow_id, "user_id": user_id}
+        where = _of_workflow(workflow_id, user_id)
         if playbook_id is not None:
-            key["playbook_id"] = playbook_id
+            where.append(PlaybookRow.playbook_id == playbook_id)
         if revision is not None:
-            key["revision"] = revision
-        if not grows_from_untrusted(outcome):
-            return await self._apply_raw_update(key, _outcome_update(outcome, grow_streak=False))
-        # A plain $inc can't be conditional on stored status, so the growing
-        # write is tried first against a not-yet-suspect document, falling back
-        # to the plain write when that matches nothing.
-        grown = await self._apply_raw_update(
-            {**key, "last_run_status": {"$ne": PlaybookRunStatus.SUSPECT.value}},
-            _outcome_update(outcome, grow_streak=True),
-        )
-        if grown is not None:
-            return grown
-        return await self._apply_raw_update(key, _outcome_update(outcome, grow_streak=False))
+            where.append(PlaybookRow.revision == revision)
+        values: dict[str, object] = {
+            "last_run_status": outcome.status.value,
+            "last_run_reason": (
+                None if outcome.status is PlaybookRunStatus.SUCCESS else outcome.reason
+            ),
+        }
+        streak = _suspect_streak_after(outcome)
+        if streak is not None:
+            values["suspect_streak"] = streak
+        return await self._set(values, *where)
 
     async def increment_heal_attempts(
         self, workflow_id: str, user_id: str, *, playbook_id: str, revision: int | None = None
     ) -> PlaybookDocument | None:
         """Count one completed heal run against the body it was healing.
 
-        revision scopes the count to that body: a heal run that rewrote the
-        playbook bumped the revision, and its attempt must not land on the new
-        body. None when the body is no longer the workflow's.
+        revision scopes the count to that body: a heal run that rewrote the playbook bumped the
+        revision, and its attempt must not land on the new body. None when the body is no
+        longer the workflow's.
         """
-        key: dict[str, object] = {
-            "workflow_id": workflow_id,
-            "user_id": user_id,
-            "playbook_id": playbook_id,
-        }
+        where = [*_of_workflow(workflow_id, user_id), PlaybookRow.playbook_id == playbook_id]
         if revision is not None:
-            key["revision"] = revision
-        return await self._apply_raw_update(key, {"$inc": {"heal_attempts": 1}})
+            where.append(PlaybookRow.revision == revision)
+        return await self._set({"heal_attempts": PlaybookRow.heal_attempts + 1}, *where)
 
     async def delete_for_workflow(self, workflow_id: str, user_id: str) -> bool:
         """Drop the workflow's playbook. False when there was none."""
-        existing = await self.get_for_workflow(workflow_id, user_id)
-        if existing is None:
-            return False
-        return await self.delete(existing.playbook_id)
+        return await self._delete_where(*_of_workflow(workflow_id, user_id)) > 0
 
     async def delete_revision(
         self, workflow_id: str, user_id: str, *, playbook_id: str, revision: int
     ) -> bool:
         """Drop one body the worker has given up on, and only that body.
 
-        Keyed on the revision as well as the id: a heal run rewrites in place
-        and bumps the revision, so a discard decided against the old body must
-        not take the replacement with it. False when that body is already
-        gone, replaced or not.
+        Keyed on the revision as well as the id: a heal run rewrites in place and bumps the
+        revision, so a discard decided against the old body must not take the replacement with
+        it. False when that body is already gone, replaced or not.
         """
         return await self._remove(
-            playbook_id,
-            {"workflow_id": workflow_id, "user_id": user_id, "revision": revision},
+            playbook_id, *_of_workflow(workflow_id, user_id), PlaybookRow.revision == revision
         )
-
-
-def _outcome_update(
-    outcome: PlaybookRunOutcome, *, grow_streak: bool
-) -> dict[str, dict[str, object]]:
-    """Build the $set/$inc update a run outcome writes.
-
-    Split into the part independent of stored state ($set) and the part that
-    depends on it ($inc), which the caller settles by matching on status;
-    test_playbooks_repository proves the two agree for every outcome/status pair.
-    """
-    fields: dict[str, object] = {
-        "last_run_status": outcome.status,
-        "last_run_reason": None if outcome.status is PlaybookRunStatus.SUCCESS else outcome.reason,
-    }
-    if outcome.status is PlaybookRunStatus.SUCCESS:
-        fields["suspect_streak"] = 0
-    update: dict[str, dict[str, object]] = {"$set": fields}
-    if grow_streak:
-        update["$inc"] = {"suspect_streak": 1}
-    return update
 
 
 playbook_repository = PlaybooksRepository()

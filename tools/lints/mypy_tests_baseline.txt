@@ -161,9 +161,7 @@ apps/api/tests/unit/scripts/analytics_ops/test_backfill_paid_status.py	index
 apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	attr-defined
 apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	index
 apps/api/tests/unit/scripts/analytics_ops/test_reconcile.py	arg-type
-apps/api/tests/unit/scripts/test_archive_system_owned_runs.py	attr-defined
 apps/api/tests/unit/scripts/test_loki.py	no-redef
-apps/api/tests/unit/scripts/test_migrate_hooked_tool_envelope.py	arg-type
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
 apps/api/tests/unit/scripts/test_sync_user_workspaces.py	attr-defined
