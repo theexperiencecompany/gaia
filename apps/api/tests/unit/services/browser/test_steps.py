@@ -335,3 +335,41 @@ def test_a_long_title_and_heading_are_cut_to_keep_the_caption_one_short_line() -
         shown = _done(page, *actions)
         assert len(shown) <= 80
         assert shown.endswith("…")
+
+
+@pytest.mark.parametrize(
+    ("title", "named"),
+    [
+        (
+            "Founder Program Application: Your company, okay!",
+            "Founder Program Application: Your company, okay!",
+        ),
+        (
+            "Founder Program Application: Your company, step two of three",
+            "Founder Program Application: Your company…",
+        ),
+        (
+            "Launch Application for the tall crew at SpaceX payloads",
+            "Launch Application for the tall crew at SpaceX…",
+        ),
+    ],
+    ids=["exactly-the-limit-is-kept-whole", "cut-before-the-dangling-comma", "cut-on-a-space"],
+)
+def test_a_page_name_is_cut_at_the_last_whole_word_without_trailing_punctuation(
+    title: str, named: str
+) -> None:
+    assert PageContext(title=title).name() == named
+
+
+def test_a_page_with_no_title_and_only_blank_headings_has_no_name() -> None:
+    assert PageContext(title=" ", headings=("", "  ")).name() == ""
+
+
+@pytest.mark.parametrize(
+    ("step", "steps", "shown"),
+    [(1, 3, "page 1 of 3"), (3, 3, "page 3 of 3"), (0, 3, ""), (4, 3, "")],
+)
+def test_a_page_position_holds_from_its_first_page_to_its_last(
+    step: int, steps: int, shown: str
+) -> None:
+    assert PageContext(step=step, steps=steps).position() == shown

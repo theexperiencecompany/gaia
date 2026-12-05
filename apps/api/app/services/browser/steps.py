@@ -130,10 +130,10 @@ class PageContext(BaseModel):
 
     def name(self) -> str:
         """Return what the page calls itself: its title, else its first heading; "" for neither."""
-        named = _one_line(self.title) or next(
-            (line for line in map(_one_line, self.headings) if line), ""
+        return _cut(
+            _one_line(self.title)
+            or next((line for line in map(_one_line, self.headings) if line), "")
         )
-        return _cut(named) if named else ""
 
     def section(self) -> str:
         """Return the first heading that is not the page's own title: the part of a form it shows."""
@@ -227,6 +227,18 @@ class Type(_OnElement):
         ]
 
 
+class _ChosenOption(BaseModel):
+    """The option a select step recorded (Select.inputs()), as its caption reads it."""
+
+    option: str = ""
+
+    @field_validator("option", mode="before")
+    @classmethod
+    def _text_only(cls, option: object) -> str:
+        """Only text names an option: a recorded number or null leaves it unnamed, so it is counted."""
+        return option if isinstance(option, str) else ""
+
+
 class Select(_OnElement):
     verb: ClassVar[_Verb] = _Verb(present="Choosing", past="Chose")
     on_its_page: ClassVar[bool] = True
@@ -242,7 +254,7 @@ class Select(_OnElement):
             f'"{PLACEHOLDER.sub(SECRET_MASK, _one_line(option))}"'
             + (f" for {_one_line(action.target)}" if action.target else "")
             for action in group
-            if isinstance(option := action.inputs.get("option"), str) and option.strip()
+            if (option := _ChosenOption.model_validate(action.inputs).option).strip()
         ]
         if chosen:
             return [cls.verb(tense, _names(chosen))]
