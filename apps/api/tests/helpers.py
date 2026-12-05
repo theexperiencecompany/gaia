@@ -61,8 +61,10 @@ import uvicorn
 from workos.session import SessionModule
 
 from app.agents.llm.workers_ai import ChatWorkersAI
+from app.config.capability_requirements import required_keys
+from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.rate_limits import RateLimitConfig
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.constants.analytics import AT_MOST_ONCE_TASK_NAME
 from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
@@ -93,6 +95,18 @@ TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://g
 
 #: A well-formed user id with no users row behind it.
 UNKNOWN_USER_ID = "6a387b78347776fca38bbd99"
+
+
+#: A stand-in for a required secret, long enough for every length guard Settings applies.
+SETTINGS_STUB = "x" * 64
+
+
+def required_settings_stubs(kind: DeploymentKind) -> dict[str, object]:
+    """Return Settings kwargs for ENV=kind with every key its baseline profile requires stubbed."""
+    stubs: dict[str, object] = {"ENV": kind}
+    for name in required_keys(baseline_profile(kind)):
+        stubs[name] = 0 if Settings.model_fields[name].annotation == int | None else SETTINGS_STUB
+    return stubs
 
 
 async def users_get(user_id: str) -> UserDocument | None:

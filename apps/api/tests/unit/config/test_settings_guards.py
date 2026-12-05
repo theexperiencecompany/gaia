@@ -35,6 +35,7 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import LLM_MODEL_PROFILES
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.wide_events import log
+from tests.helpers import required_settings_stubs
 
 
 @pytest.fixture(autouse=True)
@@ -241,18 +242,13 @@ def test_init_openrouter_base_url_enforcement_is_the_boot_guard(monkeypatch):
 
 
 #: A required key's stand-in, long enough for every key with a minimum length (a signing secret).
-_STUB = "x" * 64
-
-
 def _prod_settings(**overrides):
     """Build production settings with every required key stubbed.
 
     Direct construction (not get_settings()) so the test exercises only the
     validators — no ambient .env, no missing-key noise.
     """
-    dummies: dict[str, object] = {"ENV": DeploymentKind.PRODUCTION}
-    for name in required_keys(baseline_profile(DeploymentKind.PRODUCTION)):
-        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else _STUB
+    dummies = required_settings_stubs(DeploymentKind.PRODUCTION)
     dummies.update(overrides)
     return Settings(**dummies)
 
