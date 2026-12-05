@@ -486,6 +486,26 @@ description = "Propose each migrated collection's Postgres shape (SQL type, null
 env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR" }
 run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-shape --out .agents/db-migration/shape.json"
 
+[tasks."db:transfer"]
+description = "Copy the source MongoDB (read-only login, MIGRATION_SOURCE_MONGO_URI / MIGRATION_SOURCE_DB) into the Postgres at POSTGRES_URL, which must be at the Alembic head: every document normalised, parsed faithfully through its model, loaded with COPY in reference order; deferred keys linked, NOT VALID keys validated, sequences reset. Fails unless every quarantined id is in `-- --accept <file>`. Re-running truncates and reloads. Report in .agents/db-migration/transfer-report.json"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-transfer"
+
+[tasks."db:verify"]
+description = "Prove the Postgres at POSTGRES_URL holds exactly the source MongoDB: every document normalised again and compared with what the app's repository reads back (differences by collection, id and field path, never values), counts reconciled with the transfer report's quarantine, every foreign key checked row by row, no constraint left NOT VALID"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-verify"
+
+[tasks."db:export-back"]
+description = "Rollback: write every Postgres row created, changed or deleted since the cutover back into a MongoDB in the old document shape: mise db:export-back -- --since <ISO time> --target-uri <mongo uri> --target-db <db>"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-export-back"
+
+[tasks."db:archive"]
+description = "Export the collections decisions.yaml archives to gzip JSONL with a sha256 manifest, from the read-only source: mise db:archive -- --out <dir> [--upload-to r2://bucket/prefix] (the upload is printed, never performed)"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-archive"
+
 [tasks."db:upgrade"]
 description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (the app does the same on startup)"
 dir = "apps/api"
