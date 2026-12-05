@@ -12,7 +12,7 @@ import { BrowserStatusChip } from "@/features/browser/components/BrowserStatusCh
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import {
   emittedAtMs,
-  selectLaterRunPhase,
+  selectLaterRun,
   useBrowserCardRegistry,
 } from "@/features/browser/stores/browserCardRegistryStore";
 import { useBrowserPanel } from "@/features/browser/stores/browserPanelStore";
@@ -36,7 +36,7 @@ const accordionStyles = accordionVariants({ density: "compact" });
 
 interface BrowserTaskSectionProps {
   data: BrowserTaskSnapshot[];
-  /** When the server emitted this card: which of two cards on one browser is later. */
+  /** When the server last emitted to this card: which of two cards on one browser is later. */
   emittedAt: string | null | undefined;
 }
 
@@ -56,17 +56,18 @@ function useBrowserTaskState(
   const withdraw = useBrowserCardRegistry((state) => state.withdraw);
   useEffect(() => {
     publish(instanceKey, {
+      cardId,
       emittedAt: emittedAtMs(emittedAt),
       sessionIds: folded.sessionIds,
       phase: ownPhase,
     });
-  }, [publish, instanceKey, emittedAt, folded.sessionIds, ownPhase]);
+  }, [publish, instanceKey, cardId, emittedAt, folded.sessionIds, ownPhase]);
   useEffect(() => () => withdraw(instanceKey), [withdraw, instanceKey]);
-  const laterPhase = useBrowserCardRegistry((state) =>
-    selectLaterRunPhase(state, instanceKey),
+  const laterRun = useBrowserCardRegistry((state) =>
+    selectLaterRun(state, instanceKey),
   );
-  const superseded = laterPhase !== null;
-  const phase = laterPhase ?? ownPhase;
+  const superseded = laterRun !== null;
+  const phase = laterRun?.phase ?? ownPhase;
   const pendingHandoff = superseded ? undefined : folded.pendingHandoff;
 
   // Only a live session has an owner — minting a live-view token after it
@@ -84,6 +85,7 @@ function useBrowserTaskState(
     phase,
     live,
     superseded,
+    laterCardId: laterRun?.cardId,
     // The latest step's goal, surfaced live on the collapsed steps header.
     currentTask:
       phase.working && !superseded ? steps[steps.length - 1]?.goal : undefined,
@@ -97,9 +99,10 @@ function useBrowserSidePanel({
   cardId,
   pendingHandoff,
   superseded,
+  laterCardId,
 }: Pick<
   ReturnType<typeof useBrowserTaskState>,
-  "cardId" | "pendingHandoff" | "superseded"
+  "cardId" | "pendingHandoff" | "superseded" | "laterCardId"
 >) {
   const isMobile = useIsMobile();
   const { setOpen: setLeftSidebarOpen } = useLayoutSidebar();
@@ -107,6 +110,18 @@ function useBrowserSidePanel({
   const openPanelStore = useBrowserPanel((state) => state.open);
   const closePanel = useBrowserPanel((state) => state.close);
   const inPanel = !!cardId && panelCardId === cardId && !superseded;
+
+  // The panel follows the browser: a superseded card holding it passes it to the later run's card.
+  useEffect(() => {
+    if (
+      superseded &&
+      laterCardId &&
+      laterCardId !== cardId &&
+      panelCardId === cardId
+    ) {
+      openPanelStore(laterCardId);
+    }
+  }, [superseded, laterCardId, cardId, panelCardId, openPanelStore]);
 
   const openPanel = useCallback(() => {
     if (!cardId) return;

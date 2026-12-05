@@ -10,8 +10,10 @@ import type { BrowserCardPhase } from "../types";
  * no longer holds. Which run is later comes from the cards' own timestamps, never
  * from mount order, which a history reload or a virtualized list scrambles.
  */
-interface BrowserCardEntry {
-  /** When the card was emitted, in epoch ms; 0 for a card with no timestamp. */
+export interface BrowserCardEntry {
+  /** The card's identity (FoldedBrowserTask.cardId): the side panel is held by it. */
+  cardId: string | undefined;
+  /** When the card was last emitted to, in epoch ms; 0 for a card with no timestamp. */
   emittedAt: number;
   sessionIds: readonly string[];
   phase: BrowserCardPhase;
@@ -53,11 +55,11 @@ export const useBrowserCardRegistry = create<BrowserCardRegistryState>()(
   ),
 );
 
-/** The phase of the newest card emitted after this one on any of its sessions, or null when this card is the newest. */
-export function selectLaterRunPhase(
+/** The newest card emitted after this one on any of its sessions, or null when this card is the newest. */
+export function selectLaterRun(
   state: BrowserCardRegistryState,
   key: string,
-): BrowserCardPhase | null {
+): BrowserCardEntry | null {
   const own = state.entries[key];
   if (!own) return null;
   const ownSessions = new Set(own.sessionIds);
@@ -67,5 +69,5 @@ export function selectLaterRunPhase(
     if (!entry.sessionIds.some((id) => ownSessions.has(id))) continue;
     if (!later || entry.emittedAt > later.emittedAt) later = entry;
   }
-  return later?.phase ?? null;
+  return later;
 }

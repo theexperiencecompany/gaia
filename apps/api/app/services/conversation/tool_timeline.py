@@ -46,7 +46,7 @@ class _Buckets:
     calls: list[_Json] = field(default_factory=list)
     groups: list[_Json] = field(default_factory=list)
     grouped: dict[str, list[JsonValue]] = field(default_factory=dict)
-    #: When each grouped card was first shown: a client orders two cards by it.
+    #: When each grouped card last changed: a client orders two cards on one browser by it.
     grouped_at: dict[str, str] = field(default_factory=dict)
     single: list[ToolDataEntry] = field(default_factory=list)
 
@@ -114,7 +114,7 @@ def _bucket(cards: Sequence[ToolDataEntry]) -> _Buckets:
         elif name in GROUPED_TOOL_CARDS:
             buckets.grouped.setdefault(name, []).append(data)
             if stamp := card.get("timestamp"):
-                buckets.grouped_at.setdefault(name, stamp)
+                buckets.grouped_at[name] = stamp
         else:
             buckets.single.append(card)
     return buckets

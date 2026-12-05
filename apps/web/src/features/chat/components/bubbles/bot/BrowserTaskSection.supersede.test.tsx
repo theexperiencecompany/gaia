@@ -94,6 +94,29 @@ describe("a browser waiting on the user, picked up by a later run", () => {
     useBrowserPanel.getState().close();
   });
 
+  it("hands the side panel to a later run whose card began on the session this one fell back to", () => {
+    const fellBack = [
+      {
+        kind: "session",
+        session_id: "sess-0",
+        status: "running",
+        task: "Sign in",
+      },
+      ...waitingRun,
+    ] as BrowserTaskSnapshot[];
+    useBrowserPanel.getState().open("sess-0");
+    render(
+      <>
+        <BrowserTaskSection data={fellBack} emittedAt={EARLIER} />
+        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+      </>,
+    );
+
+    expect(useBrowserPanel.getState().cardId).toBe(SESSION_ID);
+    expect(screen.getAllByText("side-panel")).toHaveLength(1);
+    useBrowserPanel.getState().close();
+  });
+
   it("keeps a lone waiting card waiting", () => {
     render(<BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />);
 
