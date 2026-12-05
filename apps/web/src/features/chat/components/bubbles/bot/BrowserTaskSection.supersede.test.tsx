@@ -2,6 +2,7 @@
 
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useBrowserPanel } from "@/features/browser/stores/browserPanelStore";
 import BrowserTaskSection from "@/features/chat/components/bubbles/bot/BrowserTaskSection";
 import type { BrowserTaskSnapshot } from "@/types/features/browserTaskTypes";
 
@@ -13,7 +14,7 @@ vi.mock("@/stores/layoutStore", () => ({
   useLayoutSidebar: () => ({ setOpen: vi.fn() }),
 }));
 vi.mock("@/components/layout/sidebar/RightSidebarPanel", () => ({
-  default: () => null,
+  default: () => <div>side-panel</div>,
 }));
 vi.mock("../../browser/BrowserLivePanel", () => ({
   BrowserLivePanel: () => null,
@@ -78,6 +79,19 @@ describe("a browser waiting on the user, picked up by a later run", () => {
     expect(screen.queryByText("Action needed")).toBeNull();
     expect(screen.queryByText("handoff-prompt")).toBeNull();
     expect(screen.getAllByText("Working")).toHaveLength(2);
+  });
+
+  it("leaves the side panel to the later run, so the older card streams nothing", () => {
+    useBrowserPanel.getState().open(SESSION_ID);
+    render(
+      <>
+        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
+        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+      </>,
+    );
+
+    expect(screen.getAllByText("side-panel")).toHaveLength(1);
+    useBrowserPanel.getState().close();
   });
 
   it("keeps a lone waiting card waiting", () => {

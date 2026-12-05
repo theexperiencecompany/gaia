@@ -91,17 +91,22 @@ function useBrowserTaskState(
 }
 
 /** The side-panel seam: which surface shows this card's live browser, opening
- * the panel on demand or on a handoff. */
+ * the panel on demand or on a handoff. A superseded card never holds the panel:
+ * the later run on its browser does. */
 function useBrowserSidePanel({
   cardId,
   pendingHandoff,
-}: Pick<ReturnType<typeof useBrowserTaskState>, "cardId" | "pendingHandoff">) {
+  superseded,
+}: Pick<
+  ReturnType<typeof useBrowserTaskState>,
+  "cardId" | "pendingHandoff" | "superseded"
+>) {
   const isMobile = useIsMobile();
   const { setOpen: setLeftSidebarOpen } = useLayoutSidebar();
   const panelCardId = useBrowserPanel((state) => state.cardId);
   const openPanelStore = useBrowserPanel((state) => state.open);
   const closePanel = useBrowserPanel((state) => state.close);
-  const inPanel = !!cardId && panelCardId === cardId;
+  const inPanel = !!cardId && panelCardId === cardId && !superseded;
 
   const openPanel = useCallback(() => {
     if (!cardId) return;
