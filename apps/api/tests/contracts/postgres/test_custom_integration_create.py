@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import pytest
+from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.integrations import IntegrationStatus
+from app.db.redis import set_cache
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import CreateCustomIntegrationRequest
 from app.services.integrations import custom_crud
@@ -63,3 +65,24 @@ async def test_a_second_create_at_one_url_returns_the_first(make_user: MakeUser)
     )
 
     assert second.integration_id == first.integration_id
+
+
+async def test_a_cache_filled_before_the_create_commits_is_cleared_after_it(
+    make_user: MakeUser, redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user_id = await make_user(new_object_id())
+    namespaces_key = f"tool_namespaces:{user_id}"
+    link = custom_crud.add_user_integration
+
+    async def link_then_a_reader_caches_the_old_set(*args: object, **kwargs: object) -> object:
+        linked = await link(*args, **kwargs)
+        await set_cache(namespaces_key, ["pre-commit namespaces"])
+        return linked
+
+    monkeypatch.setattr(custom_crud, "add_user_integration", link_then_a_reader_caches_the_old_set)
+
+    await custom_crud.create_custom_integration(
+        user_id, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+
+    assert await redis.get(namespaces_key) is None

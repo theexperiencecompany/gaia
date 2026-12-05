@@ -15,6 +15,7 @@ from typing import ParamSpec, Protocol, TypeVar, cast, overload, runtime_checkab
 from app.constants.cache import ONE_YEAR_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import delete_cache, get_cache, set_cache
+from app.db.unit_of_work import unit_of_work
 from app.utils.cache_utils import create_cache_key_hash
 from shared.py.wide_events import log
 
@@ -144,9 +145,10 @@ class Cacheable:
 
 
 class CacheInvalidator:
-    """Clear the entries named by key_patterns, key_generator or key once func succeeds.
+    """Clear the entries named by key_patterns, key_generator or key once func's writes commit.
 
-    Clearing first would let a read during the write re-cache the old value.
+    Clearing first, or inside a unit of work before its commit, would let a read during
+    the write re-cache the old value.
     clear_first is for a func that runs after the write and tells another
     server to re-read: the stale entry must be gone before that server asks.
 
@@ -219,7 +221,10 @@ class CacheInvalidator:
             else:
                 result = cast(R, func(*args, **kwargs))
             if not self.clear_first:
-                await clear()
+                # Inside an open unit the write is not committed yet: a read between a clear
+                # here and the commit would re-cache the old value.
+                async with unit_of_work() as uow:
+                    uow.after_commit(clear)
             return result
 
         return wrapper
