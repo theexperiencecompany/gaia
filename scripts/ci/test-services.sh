@@ -128,6 +128,19 @@ LOCK_WAIT_SECS=600
 
 env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
 
+# `exec` holds its lane for the whole command: `prepare` wipes the lane's
+# namespaces, so a second run on the same lane would empty the first run's
+# databases mid-test. The lock is a symlink whose target is the owner's pid
+# (flock is absent on macOS): `ln -s` creates it atomically with the pid already
+# in place, so no moment exists where a lock has no owner. `exec` hands that pid to
+# the command, so the lane is held exactly as long as the command lives, and an
+# ended run's lock is a dead owner's. A dead owner's lock is reaped under a second
+# mkdir mutex that re-reads the owner, so two waiters never delete a lock a third
+# just took. Runs queue, they never share a lane.
+LANE_LOCK_WAIT_SECS="${GAIA_TEST_LANE_WAIT_SECS:-3600}"
+LANE_LOCK_POLL_SECS=1
+lane_lock_for() { echo "${RUNDIR}/gaia-test-services-lane-$1.lock"; }
+
 # A developer machine runs the dev stack's own services on the canonical ports
 # lane 0 would bind, so off CI the default lane is the last one.
 LOCAL_LANE=12
@@ -802,6 +815,37 @@ _down_perjob() {
 
 cmd_down() { cmd_reset "${1:-}"; }
 
+# Remove a lane lock whose owner is dead; fails when another reaper holds the
+# mutex, so the caller waits its turn on the bounded path. The mutex serialises
+# reapers and the owner is read again under it: a lock retaken since the caller
+# looked is live. Its critical section takes microseconds, so a mutex older than
+# a minute belongs to a reaper that died and is cleared.
+reap_dead_lane() {
+  local lock="$1" dead="$2"
+  if ! mkdir "${lock}.reap" 2>/dev/null; then
+    [ -z "$(find "${lock}.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "${lock}.reap" 2>/dev/null || true
+    return 1
+  fi
+  if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
+    rm -f "$lock"
+  fi
+  rmdir "${lock}.reap"
+}
+
+acquire_lane() {
+  local lock="$1" waited=0 owner
+  until ln -s "$$" "$lock" 2>/dev/null; do
+    owner="$(readlink "$lock" 2>/dev/null || true)"
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+      reap_dead_lane "$lock" "$owner" && continue
+    fi
+    ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"
+    ((waited > 0)) || ci_warn "lane ${RUNNER_INDEX} is in use by another run (pid ${owner:-?}); waiting for it to finish"
+    sleep "$LANE_LOCK_POLL_SECS"
+    waited=$((waited + LANE_LOCK_POLL_SECS))
+  done
+}
+
 cmd_exec() {
   [ "${1:-}" = "--" ] && shift
   if [ "$#" -eq 0 ]; then
@@ -809,6 +853,9 @@ cmd_exec() {
     exit 2
   fi
   cmd_up
+  local lane_lock
+  lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
+  acquire_lane "$lane_lock"
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
