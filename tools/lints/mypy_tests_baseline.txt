@@ -185,7 +185,6 @@ apps/api/tests/unit/storage/test_vfs_common.py	typeddict-item
 apps/api/tests/unit/storage/test_vfs_common.py	typeddict-unknown-key
 apps/api/tests/unit/test_wide_event_isolation.py	attr-defined
 apps/api/tests/unit/tools/coding/test_account_write_refusal.py	arg-type
-apps/api/tests/unit/tools/coding/test_bash_exit.py	attr-defined
 apps/api/tests/unit/tools/coding/test_bash_lab_run.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	index

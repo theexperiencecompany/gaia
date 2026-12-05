@@ -45,6 +45,7 @@ from app.models.stream_events import (
     ToolOutputPayload,
 )
 from app.models.tool_card_registry import tool_card_data
+from app.utils.bash_command import summarize_bash_failure
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 
 TODO_PROGRESS_CARD = "todo_progress"
@@ -347,13 +348,27 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            cards[index] = cast(ToolDataEntry, {**card, "data": {**data, field: output.output}})
+            cards[index] = cast(
+                ToolDataEntry,
+                {**card, "data": {**data, field: output.output, **_run_outcome(output)}},
+            )
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
     if isinstance(call, dict) and call.get("tool_call_id") == output.tool_call_id:
-        return {**call, "output": output.output}
+        return {**call, "output": output.output, **_run_outcome(output)}
     return call
+
+
+def _run_outcome(output: ToolOutputPayload) -> _Json:
+    """Return the exit code and failure a command tool's output carries; empty for any other tool."""
+    outcome: _Json = {}
+    if output.exit_code is not None:
+        outcome["exit_code"] = output.exit_code
+    if output.failed:
+        outcome["failed"] = True
+        outcome["failure_summary"] = summarize_bash_failure(output.output)
+    return outcome
 
 
 def _reasoning_step(content: str) -> _Json:

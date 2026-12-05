@@ -36,6 +36,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubMetadata.ts";

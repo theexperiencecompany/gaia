@@ -33,10 +33,10 @@ import {
   LINKED_ACCOUNTS_SETTINGS_PATH,
   NOTIFICATIONS_SETTINGS_PATH,
 } from "@/features/settings/constants";
+import { faviconUrl } from "@/lib/favicon";
 
 /** The Providers & Tools entry's mark: the custom lane's gateway logo, before any catalog loads. */
-const PROVIDERS_MENU_ICON_URL =
-  "https://www.google.com/s2/favicons?domain=opencode.ai&sz=128";
+const PROVIDERS_MENU_ICON_URL = faviconUrl("opencode.ai", 128);
 
 export interface SettingsMenuItem {
   key: string;
