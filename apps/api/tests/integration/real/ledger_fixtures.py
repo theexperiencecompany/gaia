@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.models.conversation_log_models import ApprovalDecided
@@ -26,8 +25,7 @@ class Edges:
 
 
 @pytest.fixture
-async def edges(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[Edges]:
-    await mongo_db["approval_ledger"].delete_many({})
+async def edges() -> AsyncIterator[Edges]:
     decided: dict[str, ApprovalDecided] = {}
 
     async def _decide(
@@ -78,4 +76,3 @@ async def edges(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[Edges]:
         patch.object(ledger_decide, "dispatch_config_for", return_value={}),
     ):
         yield Edges(logged, events, dispatch, acted)
-    await mongo_db["approval_ledger"].delete_many({})

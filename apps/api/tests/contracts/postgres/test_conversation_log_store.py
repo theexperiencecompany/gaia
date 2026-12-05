@@ -14,8 +14,7 @@ import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import create_conversation_head
-from tests.helpers import shown_items
+from tests.helpers import ensure_postgres_conversation, shown_items
 from tests.hypothesis_profiles import property_examples
 from tests.unit.services.conversation.log_helpers import (
     EMPTY,
@@ -101,14 +100,14 @@ def _stored(
 class TestConversationLogStore(ConversationLogContract):
     @pytest.fixture
     async def subject(self, pg_engine: AsyncEngine, redis: Redis) -> LogUnderTest:
-        await create_conversation_head(pg_engine, CID, UID)
+        await ensure_postgres_conversation(pg_engine, CID, UID)
         return _stored(pg_engine, redis, CID, UID)(FakeClock())
 
 
 class TestStepScenariosOnPostgres(StepScenarios):
     @pytest.fixture
     async def rt(self, pg_engine: AsyncEngine, redis: Redis) -> Runtime:
-        await create_conversation_head(pg_engine, CONVERSATION, USER)
+        await ensure_postgres_conversation(pg_engine, CONVERSATION, USER)
         return Runtime(make_log=_stored(pg_engine, redis, CONVERSATION, USER))
 
 
@@ -514,7 +513,7 @@ async def test_the_stored_state_is_the_fold_of_the_stored_entries_and_matches_th
     pg_engine: AsyncEngine, draws: list[tuple[str, int, int]]
 ) -> None:
     conversation_id = f"c-{uuid.uuid4().hex}"
-    await create_conversation_head(pg_engine, conversation_id, UID)
+    await ensure_postgres_conversation(pg_engine, conversation_id, UID)
     clock = FakeClock()
     stored = ConversationLogStore(ConversationLogRepository(), clock)
     memory = InMemoryConversationLog(clock)
@@ -605,7 +604,7 @@ _SCREEN = [
 
 async def _mixed_chat(engine: AsyncEngine, log: ConversationLogStore) -> tuple[str, str]:
     user_id, conversation_id = new_object_id(), f"c-{uuid.uuid4().hex}"
-    await create_conversation_head(engine, conversation_id, user_id)
+    await ensure_postgres_conversation(engine, conversation_id, user_id)
     for entry in _chat():
         await log.append(conversation_id, user_id, entry)
     return user_id, conversation_id
@@ -670,7 +669,7 @@ async def test_a_failed_reply_names_why_and_an_open_one_shows_once_it_has_words(
 ) -> None:
     repo = ConversationRepository()
     user_id, conversation_id = new_object_id(), f"c-{uuid.uuid4().hex}"
-    await create_conversation_head(pg_engine, conversation_id, user_id)
+    await ensure_postgres_conversation(pg_engine, conversation_id, user_id)
     for entry in (
         user("u1"),
         opened("o1", "r1"),
@@ -727,7 +726,7 @@ async def test_a_chat_shows_it_awaits_approval_exactly_while_its_work_waits_on_t
     repo = ConversationRepository()
     user_id, background, web = new_object_id(), "c-background", "c-web"
     for conversation_id in (background, web):
-        await create_conversation_head(pg_engine, conversation_id, user_id)
+        await ensure_postgres_conversation(pg_engine, conversation_id, user_id)
         await log.append(conversation_id, user_id, user("u1"))
         await log.append(conversation_id, user_id, started("w", "t1", 1))
     async with pg_engine.begin() as connection:

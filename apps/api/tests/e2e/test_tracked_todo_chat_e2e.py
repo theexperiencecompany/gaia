@@ -45,6 +45,7 @@ from app.constants.todos import (
 )
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
@@ -59,6 +60,7 @@ from app.models.conversation_log_models import (
     WorkOutcome,
 )
 from app.models.conversation_send_models import SendMessageRequest
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -704,8 +706,8 @@ async def ask_before(tool_name: str) -> None:
     )
 
 
-async def _only_approval(mongo_db: AsyncIOMotorDatabase) -> dict[str, Any]:
-    (row,) = await mongo_db["approval_ledger"].find({"user_id": FAKE_USER.user_id}).to_list(None)
+async def _only_approval() -> ApprovalLedgerDocument:
+    (row,) = await approval_ledger_repository.list_pending_for_user(FAKE_USER.user_id)
     return row
 
 
@@ -752,12 +754,12 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         async with open_stack(executor=executor, comms=[NARRATED] * 2) as stack:
             await _run(todo_id, owner)
             conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
-            row = await _only_approval(mongo_db)
+            row = await _only_approval()
             parked = (await client.get(f"/api/v1/todos/{todo_id}")).json()["pending_approval"]
             parked_threads = await stack.threads_of(conversation_id)
 
             decided = await client.post(
-                f"/api/v1/approvals/{row['approval_id']}/decision", json={"decision": "approve"}
+                f"/api/v1/approvals/{row.approval_id}/decision", json={"decision": "approve"}
             )
             await drain_background_runs()
             (enqueued,) = await _queued_resumes(worker_pool)
@@ -767,12 +769,12 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
             after = (await client.get(f"/api/v1/todos/{todo_id}")).json()["pending_approval"]
 
         # The approval belongs to the todo's chat, and the todo links to it there.
-        assert (row["conversation_id"], row["owner_run_type"], row["owner_id"]) == (
+        assert (row.conversation_id, row.owner_run_type, row.owner_id) == (
             conversation_id,
             "todo",
             todo_id,
         )
-        assert parked == {"approval_id": row["approval_id"], "conversation_id": conversation_id}
+        assert parked == {"approval_id": row.approval_id, "conversation_id": conversation_id}
         assert decided.json() == {
             "success": True,
             "reason": None,
@@ -781,13 +783,13 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         }
 
         # The approved call ran once, redeemed in the chat by the run the approval started.
-        ledger = await mongo_db["approval_ledger"].find_one({"approval_id": row["approval_id"]})
-        assert ledger is not None and (ledger["outcome"], ledger["action"]) == (
+        ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
+        assert ledger is not None and (ledger.outcome, ledger.action) == (
             "approved",
             "executed",
         )
         # The tap's one continuation: the owner's resume, in the parked chat.
-        assert enqueued == (todo_id, conversation_id, row["approval_id"], row["summary"])
+        assert enqueued == (todo_id, conversation_id, row.approval_id, row.summary)
         assert resumed == f"resumed:{todo_id}"
         assert after is None
 
@@ -823,16 +825,16 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         # and propose the declined call again.
         async with open_stack(executor=gated_run([SKIPPED, SKIPPED]), comms=[NARRATED] * 2):
             await _run(todo_id, owner)
-            row = await _only_approval(mongo_db)
+            row = await _only_approval()
             decided = await client.post(
-                f"/api/v1/approvals/{row['approval_id']}/decision",
+                f"/api/v1/approvals/{row.approval_id}/decision",
                 json={"decision": "deny", "feedback": "not this week"},
             )
             await drain_background_runs()
 
         assert decided.json()["outcome"] == "denied"
-        ledger = await mongo_db["approval_ledger"].find_one({"approval_id": row["approval_id"]})
-        assert ledger is not None and (ledger["outcome"], ledger["action"]) == ("denied", None)
+        ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
+        assert ledger is not None and (ledger.outcome, ledger.action) == ("denied", None)
         assert await worker_pool.queued_jobs() == []
         # The run the verdict started told the chat what was skipped.
         shown = await _shown(mongo_db, todo_id)
@@ -841,8 +843,8 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert verdict.split(NEW_MESSAGE_BREAKER)[0] == SKIPPED
         assert [reply.text for reply in _write_ups(shown)] == [NARRATED] * 2
         assert (
-            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] {row['approval_id']} ('not this week'): "
-            f"skipped {row['summary']}"
+            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] {row.approval_id} ('not this week'): "
+            f"skipped {row.summary}"
         ) in await _activity(todo_id)
 
 
