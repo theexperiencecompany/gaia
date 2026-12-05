@@ -19,14 +19,14 @@ real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 from arq.connections import ArqRedis
-from bson import ObjectId
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import pytest
@@ -42,12 +42,6 @@ from app.constants.cache import (
     SUBSCRIPTION_PLAN_CACHE_PREFIX,
     SUBSCRIPTION_PLAN_CACHE_TTL,
 )
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
-from app.db.mongodb.indexes import (
-    CONVERSATION_ENTRY_INDEXES,
-    CONVERSATION_SWEEP_KEYS,
-    CONVERSATION_SWEEP_OPTIONS,
-)
 from app.db.postgresql import get_postgresql_engine
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
@@ -59,6 +53,7 @@ from app.models.user_models import UserDocument
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests.conftest import FAKE_USER
 from tests.helpers import (
     HeaderDrivenAuthMiddleware,
     drop_postgres_user,
@@ -126,22 +121,53 @@ async def arq_pool(redis_url: str, real_redis: Redis) -> AsyncIterator[ArqRedis]
     await pool.aclose()
 
 
-@pytest.fixture
-async def conversations_collection(mongo_db):
-    """Return the real conversations collection production code reads, emptied around each test with its entries."""
-    coll = mongo_db["conversations"]
-    entries = mongo_db[CONVERSATION_ENTRIES_COLLECTION]
-    for keys, options in CONVERSATION_ENTRY_INDEXES:
-        await entries.create_index(keys, **options)
-    await coll.create_index(CONVERSATION_SWEEP_KEYS, **CONVERSATION_SWEEP_OPTIONS)
-    await coll.delete_many({})
-    await entries.delete_many({})
+class ConversationOwners:
+    """The users whose conversations a test seeds: each gets its users row, and leaves with everything it owns."""
 
-    yield coll
+    def __init__(self, engine: AsyncEngine) -> None:
+        self.engine = engine
+        self._owners: set[str] = set()
+        self._inserted: list[str] = []
+
+    async def own(self, user_id: str) -> str:
+        """Make sure user_id has the users row its conversations' foreign key needs; return it."""
+        if user_id in self._owners:
+            return user_id
+        self._owners.add(user_id)
+        async with self.engine.begin() as connection:
+            inserted = await connection.execute(
+                text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING RETURNING id"),
+                {"id": user_id},
+            )
+            if inserted.first() is not None:
+                self._inserted.append(user_id)
+        return user_id
+
+    async def drop(self) -> None:
+        """Delete every owner's conversations, and the users rows this test inserted, with all they own."""
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                text("DELETE FROM conversations WHERE user_id = ANY(:owners)"),
+                {"owners": sorted(self._owners)},
+            )
+        for user_id in self._inserted:
+            await drop_postgres_user(self.engine, user_id)
+
+
+@pytest.fixture
+async def conversations_collection(pg_engine: AsyncEngine) -> AsyncIterator[ConversationOwners]:
+    """Return the owners of the Postgres conversations a test seeds, starting with the test identity.
+
+    Every live request authenticates as FAKE_USER, so its users row is there before any route
+    creates a conversation; each owner's conversations, entries and approvals go after the test.
+    """
+    owners = ConversationOwners(pg_engine)
+    await owners.own(FAKE_USER.user_id)
+
+    yield owners
 
     await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    await coll.delete_many({})
-    await entries.delete_many({})
+    await owners.drop()
 
 
 @asynccontextmanager
@@ -279,14 +305,17 @@ async def clean_bridge_tables(
 
 
 @pytest.fixture
-def make_conversation(conversations_collection):
-    """Seed a conversation in real MongoDB through the repository: its head, then any messages as entries.
+def make_conversation(
+    conversations_collection: ConversationOwners,
+) -> Callable[..., Awaitable[str]]:
+    """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries.
 
     A datetime passed for createdAt is normalized to the ISO string production stores.
     """
 
-    async def _make(user_id: str, conv_id: str | None = None, **overrides):
-        conv_id = conv_id or f"conv_{ObjectId()}"
+    async def _make(user_id: str, conv_id: str | None = None, **overrides: object) -> str:
+        await conversations_collection.own(user_id)
+        conv_id = conv_id or f"conv_{new_object_id()}"
         messages = overrides.pop("messages", [])
         created_at = overrides.pop("createdAt", datetime.now(UTC))
         if isinstance(created_at, datetime):
@@ -301,7 +330,7 @@ def make_conversation(conversations_collection):
             **overrides,
         }
         await conversation_repository.create(ConversationDocument.model_validate(doc))
-        await log_history(conv_id, user_id, messages)
+        await log_history(conv_id, user_id, cast(Sequence[Mapping[str, str]], messages))
         return conv_id
 
     return _make
