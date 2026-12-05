@@ -32,17 +32,12 @@ class TestLadderState:
             idle_days=0, date=None, wound_down_since=None
         )
 
-    def test_the_marker_is_read_whole_and_mongos_naive_time_is_utc(self) -> None:
-        state = BriefingStateDocument(
-            user_id=USER_ID,
-            wind_down=BriefingWindDown(
-                idle_days=5, date="2026-10-13", wound_down_since=datetime(2026, 10, 13, 8)
-            ),
-        )
-
-        assert ladder_state(state) == BriefingWindDown(
+    def test_the_marker_is_read_whole(self) -> None:
+        marker = BriefingWindDown(
             idle_days=5, date="2026-10-13", wound_down_since=datetime(2026, 10, 13, 8, tzinfo=UTC)
         )
+
+        assert ladder_state(BriefingStateDocument(user_id=USER_ID, wind_down=marker)) == marker
 
     def test_an_aware_dormant_since_keeps_its_offset(self) -> None:
         since = datetime.fromisoformat("2026-10-13T08:00:00+05:30")
@@ -226,7 +221,8 @@ class TestTheGoalQuestion:
 
     def test_the_marker_carries_when_the_goal_was_last_asked_about(self) -> None:
         state = BriefingStateDocument(
-            user_id=USER_ID, wind_down=BriefingWindDown(goal_asked_at=datetime(2026, 11, 8, 2, 30))
+            user_id=USER_ID,
+            wind_down=BriefingWindDown(goal_asked_at=datetime(2026, 11, 8, 2, 30, tzinfo=UTC)),
         )
 
         assert ladder_state(state).goal_asked_at == datetime(2026, 11, 8, 2, 30, tzinfo=UTC)

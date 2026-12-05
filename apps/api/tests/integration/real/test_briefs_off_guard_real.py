@@ -14,7 +14,10 @@ import pytest
 
 from app.constants.error_codes import BRIEF_DELIVERY_WORKFLOWS_EXIST
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
+from app.models.brief_settings_models import BriefingSchedule
+from app.models.briefing_state_models import BriefingStateUpdate
 from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from shared.py.analytics import UserId
@@ -46,7 +49,6 @@ WEEKLY_ONLY = _schedule(daily=False)
 @pytest.fixture(autouse=True)
 async def _user(mongo_db) -> AsyncIterator[None]:
     await user_repository.delete(FAKE_USER.user_id)
-    await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
     await mongo_db["workflows"].delete_many(
         {"user_id": {"$in": [FAKE_USER.user_id, OTHER_USER_ID]}}
     )
@@ -55,10 +57,11 @@ async def _user(mongo_db) -> AsyncIterator[None]:
             id=FAKE_USER.user_id, email=FAKE_USER.email, name=FAKE_USER.name, timezone="UTC"
         )
     )
-    await mongo_db["briefing_state"].insert_one({"user_id": FAKE_USER.user_id, "schedule": DAILY})
+    await briefing_state_repository.upsert(
+        FAKE_USER.user_id, BriefingStateUpdate(schedule=BriefingSchedule.model_validate(DAILY))
+    )
     yield
     await user_repository.delete(FAKE_USER.user_id)
-    await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
     await mongo_db["workflows"].delete_many(
         {"user_id": {"$in": [FAKE_USER.user_id, OTHER_USER_ID]}}
     )
@@ -87,9 +90,9 @@ async def _seed(
     return workflow.id
 
 
-async def _stored_schedule(mongo_db) -> dict[str, object]:
-    state = await mongo_db["briefing_state"].find_one({"user_id": FAKE_USER.user_id})
-    return state["schedule"]
+async def _stored_schedule() -> dict[str, object]:
+    state = await briefing_state_repository.state_for(FAKE_USER.user_id)
+    return state.schedule.model_dump(mode="json")
 
 
 async def _delivery(mongo_db, workflow_id: str) -> str:
@@ -115,7 +118,7 @@ class TestBriefsOffGuard:
             {"id": news, "title": "Morning news"},
             {"id": prs, "title": "Open PRs"},
         ]
-        assert await _stored_schedule(mongo_db) == DAILY
+        assert await _stored_schedule() == DAILY
         captured.assert_called_once_with(
             UserId(FAKE_USER.user_id), SettingsBriefsOffBlocked(workflow_count=2, via="settings")
         )
@@ -134,7 +137,7 @@ class TestBriefsOffGuard:
         assert response.status_code == 409
         assert response.json()["workflows"] == [{"id": left, "title": "Open PRs"}]
         assert await _delivery(mongo_db, chosen) == "brief"
-        assert await _stored_schedule(mongo_db) == DAILY
+        assert await _stored_schedule() == DAILY
 
     async def test_off_is_stored_when_no_workflow_delivers_to_the_brief(
         self, client: AsyncClient, mongo_db, captured: MagicMock
@@ -152,7 +155,7 @@ class TestBriefsOffGuard:
             "has_daily_brief": False,
             "daily_brief_lands_at": None,
         }
-        assert await _stored_schedule(mongo_db) == OFF
+        assert await _stored_schedule() == OFF
         assert not any(
             isinstance(call.args[1], SettingsBriefsOffBlocked | SettingsBriefsOffResolved)
             for call in captured.call_args_list
@@ -176,7 +179,7 @@ class TestBriefsOffGuard:
             "now",
             "silent",
         ]
-        assert await _stored_schedule(mongo_db) == OFF
+        assert await _stored_schedule() == OFF
         captured.assert_any_call(
             UserId(FAKE_USER.user_id),
             SettingsBriefsOffResolved(moved_to_now=2, moved_to_silent=1, via="settings"),
@@ -193,7 +196,7 @@ class TestBriefsOffGuard:
         response = await client.put(SCHEDULE_URL, json=WEEKLY_ONLY)
 
         assert response.status_code == 200
-        assert await _stored_schedule(mongo_db) == WEEKLY_ONLY
+        assert await _stored_schedule() == WEEKLY_ONLY
         assert [await _delivery(mongo_db, w) for w in (news, quiet, theirs)] == [
             "now",
             "silent",
@@ -214,4 +217,4 @@ class TestBriefsOffGuard:
 
         assert response.status_code == 422
         assert await _delivery(mongo_db, news) == "brief"
-        assert await _stored_schedule(mongo_db) == DAILY
+        assert await _stored_schedule() == DAILY

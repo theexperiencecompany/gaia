@@ -4,7 +4,7 @@ An idle day is a daily run that found no tracked work and no goal knowledge — 
 engine has nothing legitimate to report. On day IDLE_WARN_DAYS the brief warns
 plainly; on day IDLE_DORMANT_DAYS it says goodbye once and the loop goes
 dormant: the daily brief and the weekly digest both early-exit before any LLM
-call, so a goalless account costs a few Mongo reads a day.
+call, so a goalless account costs a few database reads a day.
 
 Reactivation is pull-based, checked at run start: any activity the user made on
 any surface since the loop wound down (users.last_active_at, the one activity record)
@@ -56,14 +56,8 @@ class IdleLadder:
 
 
 def ladder_state(state: BriefingStateDocument) -> BriefingWindDown:
-    """Return the user's ladder marker with Mongo's naive UTC times made aware."""
-    marker = state.wind_down or BriefingWindDown()
-    return marker.model_copy(
-        update={
-            "wound_down_since": as_utc(marker.wound_down_since),
-            "goal_asked_at": as_utc(marker.goal_asked_at),
-        }
-    )
+    """Return the user's ladder marker; a user never on the ladder is awake with no idle days."""
+    return state.wind_down or BriefingWindDown()
 
 
 def in_first_week(user: UserDocument, now: datetime) -> bool:

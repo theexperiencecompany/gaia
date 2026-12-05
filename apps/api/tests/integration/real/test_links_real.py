@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from PIL import Image
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.workspace.paths import detect_content_type
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
@@ -59,6 +60,7 @@ from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
 from shared.py.analytics import UserId
 from tests.conftest import FAKE_USER
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 
 pytestmark = pytest.mark.service
 
@@ -101,7 +103,7 @@ def viewer(test_app: FastAPI) -> Iterator[Viewer]:
     test_app.dependency_overrides.pop(get_optional_user, None)
 
 
-_COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversations", "briefings")
+_COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversations")
 
 
 @pytest.fixture(autouse=True)
@@ -995,9 +997,17 @@ class TestRemovingTheOwner:
         assert [event.reason for event in revoked] == ["account_removed", "account_removed"]
 
 
+@pytest.fixture
+async def owner_row(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Insert the owner's users row a stored brief's foreign key needs; its briefs go with it."""
+    await ensure_postgres_user(pg_engine, OWNER.user_id)
+    yield
+    await drop_postgres_user(pg_engine, OWNER.user_id)
+
+
 class TestTheBriefsLink:
     async def test_a_stored_brief_mints_its_link_and_the_link_opens_it(
-        self, client: AsyncClient, viewer: Viewer, content_origin: None
+        self, client: AsyncClient, viewer: Viewer, content_origin: None, owner_row: None
     ) -> None:
         """Replay runs logged short_link.mint_failed ("Target not found") for every brief."""
         payload = BriefingPayload(

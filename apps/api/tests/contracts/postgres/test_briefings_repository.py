@@ -1,35 +1,35 @@
-"""Contract tests for BriefingsRepository.
-
-User-scoped, business-key id persisted as _id, no cache policy: a bespoke suite, not
-the inherited UserScopedRepositoryContract (same as test_conversations_repository.py).
-"""
+"""BriefingsRepository on real Postgres: one brief per user, date and kind, its delivery plan as columns."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import hashlib
 import re
 
 import pytest
+from sqlalchemy import ARRAY, Text, cast, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.briefing_factories import make_briefing_payload
+from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import local_timezone
 
-from app.constants.briefing import (
-    BriefForm,
-    BriefingKind,
-)
+from app.constants.briefing import BriefChannel, BriefForm, BriefingBag, BriefingKind
 from app.constants.notifications import NotificationKind
 from app.db.repositories.briefings import BriefingsRepository
-from app.db.repositories.cache import CachePolicy
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.tables.briefings import BriefingRow
 from app.models.brief_document_models import (
     BriefCardRecord,
     BriefDelivery,
     BriefingModel,
+    BriefSettlement,
     DeliveryStep,
     EditionRender,
 )
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import BriefingItem, BriefingPayload, BriefingSection
-from tests.briefing_factories import make_briefing_payload
-from tests.helpers import local_timezone
+from app.models.briefing_state_models import BagDraw, ShuffleBag
+from app.models.scout_models import Sighting
 
 _EDITION = EditionRender(key="edition-key")
 _PLAN = BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY, held_ids=["h1"])
@@ -49,7 +49,12 @@ async def _upsert(
     *,
     edition: EditionRender | None,
 ) -> BriefingModel:
-    """Store the brief the way store_brief does: under the id briefing_id_for gives."""
+    """Store the brief the way store_brief does: under the id briefing_id_for gives.
+
+    Every edition image has a key of its own (UNIQUE), so the shared _EDITION gets the brief's.
+    """
+    if edition == _EDITION:
+        edition = EditionRender(key=_edition_key(user_id, date, kind))
     return await repo.upsert_briefing(
         BriefingModel(
             id=await repo.briefing_id_for(user_id, date, kind),
@@ -61,6 +66,10 @@ async def _upsert(
             delivery=_PLAN,
         )
     )
+
+
+def _edition_key(user_id: str, date: str, kind: BriefingKind) -> str:
+    return f"edition-{user_id}-{date}-{kind}"
 
 
 async def _delivered(
@@ -88,69 +97,123 @@ async def _deliver(
     await repo.complete_delivery(user_id, brief.id)
 
 
+def _user(name: str) -> str:
+    """Return the users-row id a test's named user is stored under."""
+    return hashlib.sha256(name.encode()).hexdigest()[:24]
+
+
+_USERS = (
+    "u-plan",
+    "attacker",
+    "other-user",
+    "owner",
+    "u-backfilled",
+    "u-before",
+    "u-before-any",
+    "u-before-date-first",
+    "u-before-latest",
+    "u-card",
+    "u-channels",
+    "u-complete",
+    "u-delivered",
+    "u-distinct",
+    "u-fold",
+    "u-has-daily",
+    "u-id",
+    "u-image",
+    "u-link",
+    "u-mint",
+    "u-old",
+    "u-opened",
+    "u-owner",
+    "u-paged",
+    "u-preserve",
+    "u-quiet",
+    "u-race",
+    "u-recent",
+    "u-recent-kind",
+    "u-replan",
+    "u-stamped",
+    "u-stamped-order",
+    "u-undelivered",
+    "u-upsert",
+    "u-weekly-first",
+)
+
+
 @pytest.fixture
-def repo(raw_collection) -> BriefingsRepository:
+async def repo(make_user: MakeUser) -> BriefingsRepository:
+    for name in _USERS:
+        await make_user(_user(name))
     return BriefingsRepository()
+
+
+async def _backdate(engine: AsyncEngine, briefing_id: str, created_at: datetime) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            update(BriefingRow).where(BriefingRow.id == briefing_id).values(created_at=created_at)
+        )
 
 
 class TestBriefingsCore:
     async def test_upsert_then_get_roundtrips(self, repo):
         created = await _upsert(
             repo,
-            "owner",
+            _user("owner"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        fetched = await repo.get(created.id, user_id="owner")
+        fetched = await repo.get(created.id, user_id=_user("owner"))
         assert fetched == created
 
     async def test_get_is_scoped_to_user(self, repo):
         created = await _upsert(
             repo,
-            "owner",
+            _user("owner"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        assert await repo.get(created.id, user_id="attacker") is None
-        assert await repo.get(created.id, user_id="owner") is not None
+        assert await repo.get(created.id, user_id=_user("attacker")) is None
+        assert await repo.get(created.id, user_id=_user("owner")) is not None
 
     async def test_delete(self, repo):
         created = await _upsert(
             repo,
-            "owner",
+            _user("owner"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        assert await repo.delete(created.id, user_id="owner") is True
-        assert await repo.get(created.id, user_id="owner") is None
+        assert await repo.delete(created.id, user_id=_user("owner")) is True
+        assert await repo.get(created.id, user_id=_user("owner")) is None
 
 
 class TestBriefingsUpsert:
     async def test_upsert_records_the_stored_edition_and_finds_its_owner_by_its_key(self, repo):
         stored = await _upsert(
             repo,
-            "u-image",
+            _user("u-image"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        fetched = await repo.get(stored.id, user_id="u-image")
-        assert fetched is not None and fetched.edition == _EDITION
-        assert await repo.owner_of_edition("edition-key") == "u-image"
+        fetched = await repo.get(stored.id, user_id=_user("u-image"))
+        key = _edition_key(_user("u-image"), "2026-08-06", BriefingKind.DAILY)
+        assert fetched is not None and fetched.edition == EditionRender(key=key)
+        assert await repo.owner_of_edition(key) == _user("u-image")
         assert await repo.owner_of_edition("another-key") is None
 
     async def test_upsert_records_the_link_its_edition_encodes(self, repo):
         link = "https://heygaia.link/abcdefghijk"
         stored = await repo.upsert_briefing(
             BriefingModel(
-                user_id="u-link",
+                user_id=_user("u-link"),
                 date="2026-08-06",
                 payload=make_briefing_payload(),
                 link=link,
@@ -158,32 +221,32 @@ class TestBriefingsUpsert:
                 delivery=_PLAN,
             )
         )
-        fetched = await repo.get(stored.id, user_id="u-link")
+        fetched = await repo.get(stored.id, user_id=_user("u-link"))
         assert fetched is not None and (stored.link, fetched.link) == (link, link)
 
     async def test_upsert_records_where_the_edition_folds_and_where_its_paper_sits(self, repo):
         edition = EditionRender(key="fold-key", fold=0.4, paper=[0.1, 0.2, 0.9, 0.8])
         stored = await _upsert(
             repo,
-            "u-fold",
+            _user("u-fold"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=edition,
         )
 
-        fetched = await repo.get(stored.id, user_id="u-fold")
+        fetched = await repo.get(stored.id, user_id=_user("u-fold"))
 
         assert fetched is not None
         assert fetched.edition == edition
 
     async def test_a_new_brief_is_minted_unopened_undelivered_and_stamped_now(
-        self, repo, raw_collection
+        self, repo, pg_engine
     ):
         with local_timezone("Asia/Kolkata"):
             stored = await _upsert(
                 repo,
-                "u-mint",
+                _user("u-mint"),
                 "2026-08-06",
                 BriefingKind.DAILY,
                 make_briefing_payload(),
@@ -192,12 +255,12 @@ class TestBriefingsUpsert:
 
         assert re.fullmatch(r"brief_[0-9a-f]{12}", stored.id)
         assert _is_now(stored.created_at)
-        raw = await raw_collection.find_one({"_id": stored.id})
-        assert raw is not None
-        assert (raw["delivered_channels"], raw["opened_at"]) == ([], None)
+        fetched = await repo.get(stored.id, user_id=_user("u-mint"))
+        assert fetched is not None
+        assert (fetched.delivered_channels, fetched.opened_at) == ([], None)
 
-    async def test_upsert_creates_then_updates_payload_in_place(self, repo, raw_collection):
-        user_id = "u-upsert"
+    async def test_upsert_creates_then_updates_payload_in_place(self, repo, pg_engine):
+        user_id = _user("u-upsert")
         first = await _upsert(
             repo,
             user_id,
@@ -217,10 +280,10 @@ class TestBriefingsUpsert:
         )
         assert second.id == first.id  # same doc, not a duplicate
         assert second.payload.headline == "Busy day"
-        assert await raw_collection.count_documents({"user_id": user_id}) == 1
+        assert len(await repo.list_for_user(user_id)) == 1
 
     async def test_upsert_preserves_opened_at_across_rerun(self, repo):
-        user_id = "u-preserve"
+        user_id = _user("u-preserve")
         briefing = await _upsert(
             repo,
             user_id,
@@ -247,24 +310,27 @@ class TestBriefingsUpsert:
     async def test_a_rerun_is_given_the_id_the_brief_already_has(self, repo):
         stored = await _upsert(
             repo,
-            "u-id",
+            _user("u-id"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
 
-        assert await repo.briefing_id_for("u-id", "2026-08-06", BriefingKind.DAILY) == stored.id
-        assert await repo.briefing_id_for("u-id", "2026-08-07", BriefingKind.DAILY) != stored.id
+        assert (
+            await repo.briefing_id_for(_user("u-id"), "2026-08-06", BriefingKind.DAILY) == stored.id
+        )
+        assert (
+            await repo.briefing_id_for(_user("u-id"), "2026-08-07", BriefingKind.DAILY) != stored.id
+        )
 
     async def test_a_brief_stored_first_under_another_id_refuses_the_late_upsert(
-        self, repo, raw_collection
+        self, repo, pg_engine
     ):
         """The late run's edition encodes its own id's link, so it must not overwrite the stored brief."""
-        await raw_collection.create_index([("user_id", 1), ("date", 1), ("kind", 1)], unique=True)
         stored = await _upsert(
             repo,
-            "u-race",
+            _user("u-race"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
@@ -280,10 +346,10 @@ class TestBriefingsUpsert:
                     }
                 )
             )
-        assert await repo.get(stored.id, user_id="u-race") == stored
+        assert await repo.get(stored.id, user_id=_user("u-race")) == stored
 
-    async def test_upsert_distinguishes_by_date_and_kind(self, repo, raw_collection):
-        user_id = "u-distinct"
+    async def test_upsert_distinguishes_by_date_and_kind(self, repo, pg_engine):
+        user_id = _user("u-distinct")
         await _upsert(
             repo,
             user_id,
@@ -308,12 +374,12 @@ class TestBriefingsUpsert:
             make_briefing_payload(mood="weekly"),
             edition=_EDITION,
         )
-        assert await raw_collection.count_documents({"user_id": user_id}) == 3
+        assert len(await repo.list_for_user(user_id)) == 3
 
 
 class TestBriefingsReads:
     async def test_get_before_date_excludes_same_day_and_orders_lexically(self, repo):
-        user_id = "u-before"
+        user_id = _user("u-before")
         earlier = await _upsert(
             repo,
             user_id,
@@ -344,7 +410,7 @@ class TestBriefingsReads:
         assert result is not None and result.id == earlier.id
 
     async def test_get_before_date_returns_the_latest_earlier_brief_of_that_kind(self, repo):
-        user_id = "u-before-latest"
+        user_id = _user("u-before-latest")
         await _upsert(
             repo,
             user_id,
@@ -381,7 +447,7 @@ class TestBriefingsReads:
         )
 
     async def test_get_before_date_of_any_kind_returns_the_newest_made(self, repo):
-        user_id = "u-before-any"
+        user_id = _user("u-before-any")
         await _upsert(
             repo,
             user_id,
@@ -414,7 +480,7 @@ class TestBriefingsReads:
 
     async def test_get_before_date_orders_by_date_before_when_each_was_made(self, repo):
         """A brief re-run for an earlier date is made later, and is still not the latest."""
-        user_id = "u-before-date-first"
+        user_id = _user("u-before-date-first")
         later_date = await _upsert(
             repo,
             user_id,
@@ -438,7 +504,7 @@ class TestBriefingsReads:
 
     async def test_list_recent_reads_only_briefs_whose_delivery_completed(self, repo):
         """A brief stored but never delivered, or delivered part-way, is not one the user received."""
-        user_id = "u-undelivered"
+        user_id = _user("u-undelivered")
         delivered = await _upsert(
             repo,
             user_id,
@@ -469,7 +535,7 @@ class TestBriefingsReads:
         assert [b.id for b in await repo.list_recent(user_id, limit=10)] == [delivered.id]
 
     async def test_list_recent_is_newest_first_and_scoped(self, repo):
-        user_id = "u-recent"
+        user_id = _user("u-recent")
         await _delivered(
             repo,
             user_id,
@@ -488,7 +554,7 @@ class TestBriefingsReads:
         )
         await _delivered(
             repo,
-            "other-user",
+            _user("other-user"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
@@ -500,7 +566,7 @@ class TestBriefingsReads:
 
     async def test_the_archive_lists_editions_and_leaves_quiet_notes_out(self, repo):
         """A quiet day's note has no edition to show: the archive is editions only."""
-        user_id = "u-quiet"
+        user_id = _user("u-quiet")
         edition = await _delivered(
             repo,
             user_id,
@@ -527,7 +593,7 @@ class TestBriefingsReads:
 
     async def test_a_card_reads_the_fields_it_shows_off_the_stored_brief(self, repo):
         """The projection carries every field a card is built from, so it folds as the whole brief does."""
-        user_id = "u-card"
+        user_id = _user("u-card")
         section = BriefingSection(
             numeral="I",
             title="Needs you",
@@ -545,11 +611,11 @@ class TestBriefingsReads:
 
         assert await repo.list_cards(user_id, limit=10) == [whole]
         assert await repo.get_card(stored.id, user_id=user_id) == whole
-        assert await repo.get_card(stored.id, user_id="attacker") is None
+        assert await repo.get_card(stored.id, user_id=_user("attacker")) is None
 
-    async def test_list_recent_orders_by_brief_date_not_write_time(self, repo, raw_collection):
+    async def test_list_recent_orders_by_brief_date_not_write_time(self, repo, pg_engine):
         """A backfilled brief is written after newer days but still lists by its own date."""
-        user_id = "u-backfilled"
+        user_id = _user("u-backfilled")
         later_day = await _delivered(
             repo,
             user_id,
@@ -575,9 +641,7 @@ class TestBriefingsReads:
             edition=_EDITION,
         )
         for hour, brief in enumerate([weekly_same_day, later_day, earlier_day]):
-            await raw_collection.update_one(
-                {"_id": brief.id}, {"$set": {"created_at": datetime(2026, 8, 7, hour, tzinfo=UTC)}}
-            )
+            await _backdate(pg_engine, brief.id, datetime(2026, 8, 7, hour, tzinfo=UTC))
 
         recent = await repo.list_recent(user_id, limit=10)
 
@@ -585,7 +649,7 @@ class TestBriefingsReads:
 
     async def test_list_cards_before_a_brief_continues_the_listing_after_it(self, repo):
         """The archive's next page starts right after the last brief of the one before it."""
-        user_id = "u-paged"
+        user_id = _user("u-paged")
         older = await _upsert(
             repo,
             user_id,
@@ -620,7 +684,7 @@ class TestBriefingsReads:
         )
         await _upsert(
             repo,
-            "other-user",
+            _user("other-user"),
             "2026-08-04",
             BriefingKind.DAILY,
             make_briefing_payload(),
@@ -638,7 +702,7 @@ class TestBriefingsReads:
     async def test_list_cards_puts_a_weekly_ahead_of_the_daily_on_its_day_whichever_was_stored_first(
         self, repo
     ):
-        user_id = "u-weekly-first"
+        user_id = _user("u-weekly-first")
         stored: dict[tuple[str, BriefingKind], str] = {}
         for date, kinds in [
             ("2026-08-06", (BriefingKind.DAILY, BriefingKind.WEEKLY)),
@@ -660,8 +724,8 @@ class TestBriefingsReads:
         ]
 
     async def test_list_stamped_orders_its_cities_by_the_day_each_arrived_not_by_city(self, repo):
-        user_id = "u-stamped-order"
-        # $group emits in no fixed order; with 20 cities a match with arrival order by chance is ~1/20!.
+        user_id = _user("u-stamped-order")
+        # DISTINCT ON emits by city; with 20 cities a match with arrival order by chance is ~1/20!.
         arrived = [
             "oslo",
             "accra",
@@ -703,7 +767,7 @@ class TestBriefingsReads:
     async def test_list_stamped_reads_each_citys_first_delivered_brief_of_the_users_oldest_first(
         self, repo
     ):
-        user_id = "u-stamped"
+        user_id = _user("u-stamped")
         later = await _upsert(
             repo,
             user_id,
@@ -739,7 +803,7 @@ class TestBriefingsReads:
         )
         await _upsert(
             repo,
-            "other-user",
+            _user("other-user"),
             "2026-08-04",
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="paris"),
@@ -759,7 +823,7 @@ class TestBriefingsReads:
             (user_id, "2026-08-06"),
             (user_id, "2026-08-07"),
             (user_id, "2026-08-09"),
-            ("other-user", "2026-08-04"),
+            (_user("other-user"), "2026-08-04"),
         ]:
             await _deliver(repo, owner, date, BriefingKind.DAILY, ["inapp"])
 
@@ -767,8 +831,8 @@ class TestBriefingsReads:
 
         assert [b.id for b in stamped] == [earlier.id, later.id]
 
-    async def test_list_recent_honours_the_limit_and_the_kind(self, repo, raw_collection):
-        user_id = "u-recent-kind"
+    async def test_list_recent_honours_the_limit_and_the_kind(self, repo, pg_engine):
+        user_id = _user("u-recent-kind")
         oldest = await _delivered(
             repo,
             user_id,
@@ -795,16 +859,14 @@ class TestBriefingsReads:
         )
         # Writes inside one millisecond tie on created_at; pin a strict order.
         for hour, brief in enumerate([oldest, newest_daily, weekly]):
-            await raw_collection.update_one(
-                {"_id": brief.id}, {"$set": {"created_at": datetime(2026, 8, 7, hour, tzinfo=UTC)}}
-            )
+            await _backdate(pg_engine, brief.id, datetime(2026, 8, 7, hour, tzinfo=UTC))
 
         assert [b.id for b in await repo.list_recent(user_id, limit=1)] == [weekly.id]
         dailies = await repo.list_recent(user_id, limit=1, kind=BriefingKind.DAILY)
         assert [b.id for b in dailies] == [newest_daily.id]
 
     async def test_has_daily_briefing(self, repo):
-        user_id = "u-has-daily"
+        user_id = _user("u-has-daily")
         assert await repo.has_daily_briefing(user_id) is False
         await _upsert(
             repo,
@@ -826,7 +888,7 @@ class TestBriefingsReads:
         assert await repo.has_daily_briefing(user_id) is True
 
     async def test_was_delivered_needs_its_delivery_completed_on_that_date_and_kind(self, repo):
-        user_id = "u-delivered"
+        user_id = _user("u-delivered")
         assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.DAILY) is False
         stored = await _upsert(
             repo,
@@ -850,7 +912,7 @@ class TestBriefingsReads:
 
 class TestBriefingsMarkOpened:
     async def test_mark_opened_is_idempotent(self, repo):
-        user_id = "u-opened"
+        user_id = _user("u-opened")
         briefing = await _upsert(
             repo,
             user_id,
@@ -866,7 +928,7 @@ class TestBriefingsMarkOpened:
         assert second is None  # already opened — no flip, no overwrite
 
     async def test_mark_opened_missing_or_wrong_user_returns_none(self, repo):
-        user_id = "u-owner"
+        user_id = _user("u-owner")
         briefing = await _upsert(
             repo,
             user_id,
@@ -875,37 +937,38 @@ class TestBriefingsMarkOpened:
             make_briefing_payload(),
             edition=_EDITION,
         )
-        assert await repo.mark_opened("attacker", briefing.id) is None
+        assert await repo.mark_opened(_user("attacker"), briefing.id) is None
         assert await repo.mark_opened(user_id, "brief_missing") is None
 
 
 class TestBriefingsRetention:
-    async def test_expired_briefs_are_listed_oldest_first_up_to_the_limit(
-        self, repo, raw_collection
-    ):
+    async def test_expired_briefs_are_listed_oldest_first_up_to_the_limit(self, repo, pg_engine):
         now = datetime.now(UTC)
         ages = {"2026-08-01": 3, "2026-08-02": 5, "2026-08-03": 4, "2026-08-04": 0}
         ids: dict[str, str] = {}
         for date, days in ages.items():
             stored = await _upsert(
-                repo, "u-old", date, BriefingKind.DAILY, make_briefing_payload(), edition=_EDITION
+                repo,
+                _user("u-old"),
+                date,
+                BriefingKind.DAILY,
+                make_briefing_payload(),
+                edition=_EDITION,
             )
-            await raw_collection.update_one(
-                {"_id": stored.id}, {"$set": {"created_at": now - timedelta(days=days)}}
-            )
+            await _backdate(pg_engine, stored.id, now - timedelta(days=days))
             ids[date] = stored.id
 
         expired = await repo.list_expired(now - timedelta(days=1), limit=2)
 
         assert [(b.id, b.user_id, b.edition_key) for b in expired] == [
-            (ids["2026-08-02"], "u-old", "edition-key"),
-            (ids["2026-08-03"], "u-old", "edition-key"),
+            (ids[d], _user("u-old"), _edition_key(_user("u-old"), d, BriefingKind.DAILY))
+            for d in ("2026-08-02", "2026-08-03")
         ]
 
 
 class TestBriefingsDeliverySteps:
     async def test_each_step_and_each_channel_it_reached_is_recorded_once(self, repo):
-        user_id = "u-channels"
+        user_id = _user("u-channels")
         stored = await _upsert(
             repo,
             user_id,
@@ -917,7 +980,7 @@ class TestBriefingsDeliverySteps:
         await repo.record_step(user_id, stored.id, DeliveryStep.NOTIFICATION, ["inapp", "email"])
         await repo.record_step(user_id, stored.id, DeliveryStep.CHAT, ["telegram"])
         await repo.record_step(user_id, stored.id, DeliveryStep.CHAT, ["telegram"])
-        await repo.record_step("attacker", stored.id, DeliveryStep.CONVERSATION, ["inapp"])
+        await repo.record_step(_user("attacker"), stored.id, DeliveryStep.CONVERSATION, ["inapp"])
 
         fetched = await repo.get(stored.id, user_id=user_id)
 
@@ -927,7 +990,7 @@ class TestBriefingsDeliverySteps:
         assert (fetched.delivery.held_ids, fetched.delivery.completed_at) == (["h1"], None)
 
     async def test_completing_delivery_stamps_the_utc_instant_whatever_the_local_zone(self, repo):
-        user_id = "u-complete"
+        user_id = _user("u-complete")
         stored = await _upsert(
             repo, user_id, "2026-08-06", BriefingKind.DAILY, make_briefing_payload(), edition=None
         )
@@ -942,7 +1005,7 @@ class TestBriefingsDeliverySteps:
     async def test_a_rerun_before_any_step_replans_its_delivery(self, repo):
         stored = await _upsert(
             repo,
-            "u-replan",
+            _user("u-replan"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
@@ -955,56 +1018,127 @@ class TestBriefingsDeliverySteps:
         assert replanned.delivery is not None and replanned.delivery.held_ids == ["h2"]
 
 
-class _CachedBriefingsRepository(BriefingsRepository):
-    cache_policy = CachePolicy(prefix="contract:briefings")
+_WHOLE_PLAN = BriefDelivery(
+    push=False,
+    channels=[BriefChannel.EMAIL],
+    notification_kind=NotificationKind.BRIEFING_WEEKLY,
+    held_ids=["h1", "h2"],
+    draws=[
+        BagDraw(
+            bag=BriefingBag.STAMP_CITY,
+            member="oslo",
+            next_state=ShuffleBag(order=["oslo", "lima"], index=1),
+        )
+    ],
+    shown=[Sighting("linear", "LIN-1", "Todo"), Sighting("gaia", "t1", None)],
+    settlement=BriefSettlement(asked_goal=True, winds_down=True),
+    done=[DeliveryStep.CHAT],
+    completed_at=datetime(2026, 8, 6, 7, tzinfo=UTC),
+)
 
 
-class TestWritesUnderACachePolicy:
-    """Every write names the owner's scope, so switching a cache policy on never serves a stale get()."""
-
-    @pytest.fixture
-    def cached_repo(self, raw_collection) -> _CachedBriefingsRepository:
-        return _CachedBriefingsRepository()
-
-    async def _cached_brief(self, cached_repo: _CachedBriefingsRepository, user_id: str):
+class TestTheDeliveryPlanColumns:
+    async def test_every_member_of_a_plan_reads_back(self, repo):
         stored = await _upsert(
-            cached_repo,
-            user_id,
+            repo,
+            _user("u-plan"),
+            "2026-08-06",
+            BriefingKind.WEEKLY,
+            make_briefing_payload(),
+            edition=None,
+        )
+        replanned = await repo.upsert_briefing(stored.model_copy(update={"delivery": _WHOLE_PLAN}))
+
+        assert replanned.delivery == _WHOLE_PLAN
+        assert await repo.get(stored.id, user_id=_user("u-plan")) == replanned
+
+    async def test_a_brief_with_no_plan_reads_none_and_is_never_delivered(self, repo, pg_engine):
+        stored = await repo.upsert_briefing(
+            BriefingModel(
+                user_id=_user("u-plan"), date="2026-08-06", payload=make_briefing_payload()
+            )
+        )
+
+        assert stored.delivery is None
+        async with pg_engine.connect() as connection:
+            draws_unset = await connection.scalar(
+                select(BriefingRow.delivery_draws.is_(None)).where(BriefingRow.id == stored.id)
+            )
+        assert draws_unset is True
+        assert await repo.was_delivered(_user("u-plan"), "2026-08-06", BriefingKind.DAILY) is False
+
+    async def test_an_id_another_brief_holds_is_refused(self, repo):
+        stored = await _upsert(
+            repo,
+            _user("u-race"),
             "2026-08-06",
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        assert await cached_repo.get(stored.id, user_id=user_id) == stored
-        return stored
 
-    async def test_a_rerun_refreshes_the_cached_brief(self, cached_repo):
-        stored = await self._cached_brief(cached_repo, "u-cache-rerun")
+        with pytest.raises(AlreadyExistsError):
+            await repo.upsert_briefing(stored.model_copy(update={"date": "2026-08-07"}))
+        assert await repo.get(stored.id, user_id=_user("u-race")) == stored
+        assert await repo.find_for_date(_user("u-race"), "2026-08-07", BriefingKind.DAILY) is None
 
+
+class TestEditionKeys:
+    async def test_the_keys_of_a_users_editions_are_listed_once_each(self, repo):
+        for date, key in [("2026-08-05", "k1"), ("2026-08-06", "k2")]:
+            await _upsert(
+                repo,
+                _user("u-image"),
+                date,
+                BriefingKind.DAILY,
+                make_briefing_payload(),
+                edition=EditionRender(key=key),
+            )
         await _upsert(
-            cached_repo,
-            "u-cache-rerun",
+            repo,
+            _user("u-image"),
+            "2026-08-07",
+            BriefingKind.DAILY,
+            make_briefing_payload(form=BriefForm.QUIET_NOTE),
+            edition=None,
+        )
+        await _upsert(
+            repo,
+            _user("other-user"),
             "2026-08-06",
             BriefingKind.DAILY,
-            make_briefing_payload(headline="Busy day"),
-            edition=_EDITION,
+            make_briefing_payload(),
+            edition=EditionRender(key="theirs"),
         )
 
-        fetched = await cached_repo.get(stored.id, user_id="u-cache-rerun")
-        assert fetched is not None and fetched.payload.headline == "Busy day"
+        assert sorted(await repo.edition_keys_of(_user("u-image"))) == ["k1", "k2"]
+        assert await repo.edition_keys_of(_user("u-card")) == []
 
-    async def test_recording_delivery_refreshes_the_cached_brief(self, cached_repo):
-        stored = await self._cached_brief(cached_repo, "u-cache-channels")
 
-        await _deliver(cached_repo, "u-cache-channels", "2026-08-06", BriefingKind.DAILY, ["inapp"])
+class TestCardsOfOlderPayloads:
+    async def test_an_item_stored_without_a_kind_reads_as_a_note(self, repo, pg_engine):
+        section = BriefingSection(
+            numeral="I", title="Needs you", items=[BriefingItem(text="Sign", action="approve")]
+        )
+        stored = await _upsert(
+            repo,
+            _user("u-card"),
+            "2026-08-06",
+            BriefingKind.DAILY,
+            make_briefing_payload(sections=[section]),
+            edition=_EDITION,
+        )
+        kind_path = cast(["sections", "0", "items", "0", "kind"], ARRAY(Text))
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                update(BriefingRow)
+                .where(BriefingRow.id == stored.id)
+                .values(payload=BriefingRow.payload.op("#-")(kind_path))
+            )
 
-        fetched = await cached_repo.get(stored.id, user_id="u-cache-channels")
-        assert fetched is not None and fetched.delivered_channels == ["inapp"]
+        card = await repo.get_card(stored.id, user_id=_user("u-card"))
 
-    async def test_opening_refreshes_the_cached_brief(self, cached_repo):
-        stored = await self._cached_brief(cached_repo, "u-cache-open")
-
-        await cached_repo.mark_opened("u-cache-open", stored.id)
-
-        fetched = await cached_repo.get(stored.id, user_id="u-cache-open")
-        assert fetched is not None and fetched.opened_at is not None
+        assert card is not None
+        assert [[item.kind for item in s.items] for s in card.payload.sections] == [
+            [ItemState.NOTE]
+        ]

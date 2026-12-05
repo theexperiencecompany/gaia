@@ -1,6 +1,6 @@
 """A brief past its year of retention is deleted with its edition image; a younger one stays.
 
-Real seams: Mongo (the briefings collection), a local-volume blob store and the edition encoders.
+Real seams: Postgres (the briefings table), a local-volume blob store and the edition encoders.
 """
 
 from __future__ import annotations
@@ -12,24 +12,31 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 import pytest
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.briefing_factories import make_briefing_payload
+from tests.contracts.postgres.conftest import MakeUser
+from tests.factories import make_user_id
+from tests.helpers import captured_wide_event
 import time_machine
 
 from app.config.settings import settings
 from app.constants.briefing import BRIEFING_RETENTION, BriefingKind
 from app.constants.notifications import NotificationKind
 from app.db.repositories.briefings import briefing_repository
+from app.db.tables.briefings import BriefingRow
 from app.models.brief_document_models import BriefDelivery, BriefingModel, EditionRender
 from app.services.briefing.edition_image import store_edition
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
-from tests.briefing_factories import make_briefing_payload
-from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
 
 USER_ID = make_user_id()
 
 
 @pytest.fixture(autouse=True)
-def _self_hosted(raw_collection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def _self_hosted(
+    make_user: MakeUser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await make_user(USER_ID)
     monkeypatch.setattr(settings, "ENV", "selfhost")
     monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
     monkeypatch.setattr(settings, "INSTANCE_SECRET", "s" * 48)
@@ -42,7 +49,9 @@ def _png() -> bytes:
     return out.getvalue()
 
 
-async def _brief(date: str, *, with_edition: bool, age: timedelta, raw_collection) -> BriefingModel:
+async def _brief(
+    date: str, *, with_edition: bool, age: timedelta, engine: AsyncEngine
+) -> BriefingModel:
     briefing_id = await briefing_repository.briefing_id_for(USER_ID, date, BriefingKind.DAILY)
     edition = (
         EditionRender(key=await store_edition(USER_ID, briefing_id, _png()))
@@ -60,9 +69,12 @@ async def _brief(date: str, *, with_edition: bool, age: timedelta, raw_collectio
             delivery=BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY),
         )
     )
-    await raw_collection.update_one(
-        {"_id": stored.id}, {"$set": {"created_at": datetime.now(UTC) - age}}
-    )
+    async with engine.begin() as connection:
+        await connection.execute(
+            update(BriefingRow)
+            .where(BriefingRow.id == stored.id)
+            .values(created_at=datetime.now(UTC) - age)
+        )
     return stored
 
 
@@ -72,20 +84,18 @@ def _images(tmp_path: Path) -> list[str]:
 
 
 async def test_an_expired_brief_goes_with_its_image_and_a_younger_one_stays(
-    raw_collection, tmp_path: Path
+    pg_engine: AsyncEngine, tmp_path: Path
 ) -> None:
     past = BRIEFING_RETENTION + timedelta(days=1)
-    expired = await _brief("2025-10-01", with_edition=True, age=past, raw_collection=raw_collection)
-    older = await _brief("2025-09-30", with_edition=True, age=past, raw_collection=raw_collection)
-    note = await _brief("2025-10-02", with_edition=False, age=past, raw_collection=raw_collection)
-    kept = await _brief(
-        "2026-10-01", with_edition=True, age=timedelta(days=1), raw_collection=raw_collection
-    )
+    expired = await _brief("2025-10-01", with_edition=True, age=past, engine=pg_engine)
+    older = await _brief("2025-09-30", with_edition=True, age=past, engine=pg_engine)
+    note = await _brief("2025-10-02", with_edition=False, age=past, engine=pg_engine)
+    kept = await _brief("2026-10-01", with_edition=True, age=timedelta(days=1), engine=pg_engine)
     nearly = await _brief(
         "2025-10-03",
         with_edition=False,
         age=BRIEFING_RETENTION - timedelta(hours=2),
-        raw_collection=raw_collection,
+        engine=pg_engine,
     )
     assert expired.edition is not None and kept.edition is not None
 
@@ -106,14 +116,14 @@ async def test_an_expired_brief_goes_with_its_image_and_a_younger_one_stays(
 
 
 async def test_the_cutoff_is_a_utc_instant_whatever_zone_the_worker_runs_in(
-    raw_collection,
+    pg_engine: AsyncEngine,
 ) -> None:
     with time_machine.travel(datetime(2026, 11, 19, 12, tzinfo=ZoneInfo("America/New_York"))):
         just_past = await _brief(
             "2025-11-18",
             with_edition=False,
             age=BRIEFING_RETENTION + timedelta(hours=1),
-            raw_collection=raw_collection,
+            engine=pg_engine,
         )
 
         assert await sweep_expired_briefings({}) == "expired=1 images=0"
