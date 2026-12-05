@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, select, text
+from sqlalchemy import ColumnElement, select
 
 from app.db.repositories.conversation_entries import current_state
 from app.db.repositories.conversation_log_reads import LogReadRepository
@@ -39,7 +39,7 @@ class ConversationSweepRepository(LogReadRepository):
         """Read up to limit due heads matching where along the sweep index, in id order."""
         rows = await self._rows(
             select(_Head.id, _Head.conversation_id, _Head.user_id, _Head.log_head, _Head.state)
-            .where(text(SWEEP_DUE), *where)
+            .where(SWEEP_DUE, *where)
             .order_by(_Head.id)
             .limit(limit)
         )

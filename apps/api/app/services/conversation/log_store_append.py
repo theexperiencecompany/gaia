@@ -1,10 +1,12 @@
 """Appending to the conversation log: seq order and the fold, committed by one guarded write of the head."""
 
 import asyncio
+from functools import partial
 import random
 
 from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS, CONVERSATION_APPEND_MAX_ATTEMPTS
 from app.db.repositories.conversation_log_append import LogHead
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import (
     Entry,
     LoggedEntry,
@@ -53,10 +55,16 @@ class LogAppends(LogStoreBase):
             result = reduce(head.state, logged)
             if isinstance(result, Rejected):
                 raise EntryRejected(result.reason)
-            if await self._repository.commit_log_entry(
-                head, logged, result.state, epoch=epoch, unread=unread
-            ):
-                await publish_hint(conversation_id, user_id, logged, result.state)
+            async with unit_of_work() as uow:
+                committed = await self._repository.commit_log_entry(
+                    head, logged, result.state, epoch=epoch, unread=unread
+                )
+                if committed:
+                    # A caller's unit may still roll the entry back: raise the hint once it lands.
+                    uow.after_commit(
+                        partial(publish_hint, conversation_id, user_id, logged, result.state)
+                    )
+            if committed:
                 return Appended(
                     logged=logged,
                     previous=head.state,
