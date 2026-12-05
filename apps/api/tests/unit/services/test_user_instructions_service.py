@@ -5,6 +5,7 @@ The real repository runs against an in-memory store, so only Mongo I/O is faked.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -66,7 +67,7 @@ def integration_syncs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.fixture
-def captured() -> MagicMock:
+def captured() -> Iterator[MagicMock]:
     with patch.object(svc, "capture") as capture:
         yield capture
 

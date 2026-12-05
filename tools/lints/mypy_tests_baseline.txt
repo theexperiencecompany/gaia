@@ -78,7 +78,6 @@ apps/api/tests/unit/api/test_integrations_user.py	call-arg
 apps/api/tests/unit/api/test_payments_smoke.py	arg-type
 apps/api/tests/unit/api/test_payments_smoke.py	call-arg
 apps/api/tests/unit/api/test_platform_auth_endpoint.py	override
-apps/api/tests/unit/api/v1/endpoints/test_instructions.py	misc
 apps/api/tests/unit/app/test_main_smoke.py	arg-type
 apps/api/tests/unit/app/test_main_smoke.py	attr-defined
 apps/api/tests/unit/app/test_worker_smoke.py	attr-defined
@@ -155,10 +154,6 @@ apps/api/tests/unit/schemas/mcp/test_responses.py	arg-type
 apps/api/tests/unit/schemas/mcp/test_responses.py	call-arg
 apps/api/tests/unit/schemas/mcp/test_responses.py	list-item
 apps/api/tests/unit/schemas/test_browser_job.py	call-overload
-apps/api/tests/unit/scripts/analytics_ops/test_backfill_paid_status.py	index
-apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	attr-defined
-apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	index
-apps/api/tests/unit/scripts/analytics_ops/test_reconcile.py	arg-type
 apps/api/tests/unit/scripts/test_loki.py	no-redef
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
@@ -221,7 +216,6 @@ apps/api/tests/unit/services/test_trigger_handlers_extras.py	arg-type
 apps/api/tests/unit/services/test_trigger_handlers_extras.py	attr-defined
 apps/api/tests/unit/services/test_turnstile_service.py	arg-type
 apps/api/tests/unit/services/test_usage_summary.py	attr-defined
-apps/api/tests/unit/services/test_user_instructions_service.py	misc
 apps/api/tests/unit/services/test_user_todos_fs.py	arg-type
 apps/api/tests/unit/services/test_voice_service.py	arg-type
 apps/api/tests/unit/services/todos/test_signal_context.py	arg-type
@@ -253,7 +247,6 @@ apps/api/tests/unit/tools/test_flowchart_tool.py	attr-defined
 apps/api/tests/unit/tools/test_google_docs_tool.py	call-arg
 apps/api/tests/unit/tools/test_google_meet_tool.py	misc
 apps/api/tests/unit/tools/test_google_meet_tool.py	valid-type
-apps/api/tests/unit/tools/test_instructions_tools.py	attr-defined
 apps/api/tests/unit/tools/test_integration_tools_proxy.py	call-arg
 apps/api/tests/unit/tools/test_linkedin_tool.py	call-arg
 apps/api/tests/unit/tools/test_skill_tools.py	attr-defined
@@ -267,7 +260,6 @@ apps/api/tests/unit/utils/search/test_providers.py	attr-defined
 apps/api/tests/unit/utils/search/test_providers.py	misc
 apps/api/tests/unit/utils/test_context_utils.py	index
 apps/api/tests/unit/utils/test_context_utils.py	return-value
-apps/api/tests/unit/utils/test_profile_card.py	attr-defined
 apps/api/tests/unit/utils/test_property_never_raises.py	func-returns-value
 apps/api/tests/unit/utils/test_research_utils.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
