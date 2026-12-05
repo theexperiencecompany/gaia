@@ -189,6 +189,8 @@ cmd_down() {
     if [ -n "$purge" ]; then
       docker exec mongo mongosh --quiet --eval "db.getSiblingDB('$MONGO_DB_NAME').dropDatabase()" >/dev/null
       echo "dropped Mongo database $MONGO_DB_NAME"
+      docker exec postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${POSTGRES_URL##*/}\" WITH (FORCE)" >/dev/null
+      echo "dropped Postgres database ${POSTGRES_URL##*/}"
     fi
   elif [ -n "$purge" ]; then
     echo "ERROR: --purge refuses the main checkout, whose database is the shared GAIA one." >&2
