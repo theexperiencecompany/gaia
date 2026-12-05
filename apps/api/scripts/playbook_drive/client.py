@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 import os
+import re
 import time
 from typing import Literal
 
@@ -22,6 +23,7 @@ HEALTH_WAIT_SECONDS = 120
 EXECUTION_WAIT_SECONDS = 300
 SETTLE_SECONDS = 6
 TODOS_PER_PAGE = 100
+NOTIFICATIONS_PER_PAGE = 100
 
 ExecutionStatus = Literal["success", "failed"]
 
@@ -40,6 +42,11 @@ class TodoRef(BaseModel):
     id: str
     title: str
     completed: bool
+
+
+class NotificationRef(BaseModel):
+    created_at: datetime
+    title: str
 
 
 class Execution(BaseModel):
@@ -167,6 +174,27 @@ class GaiaClient:
                 f"{self.api}/todos/{todo.id}", headers=self.headers, json={"completed": True}
             ).raise_for_status()
         return len(todos)
+
+    # --- notifications -------------------------------------------------------
+
+    def count_notifications(self, since: datetime, title_pattern: str) -> int:
+        """Count the newest page of notifications created since since whose title matches."""
+        response = self.http.get(
+            f"{self.api}/notifications",
+            headers=self.headers,
+            params={"limit": NOTIFICATIONS_PER_PAGE},
+        )
+        response.raise_for_status()
+        listed = [
+            NotificationRef(created_at=item["created_at"], title=item["content"]["title"])
+            for item in response.json()["notifications"]
+        ]
+        since = since if since.tzinfo else since.replace(tzinfo=UTC)
+        return sum(
+            1
+            for notification in listed
+            if notification.created_at >= since and re.search(title_pattern, notification.title)
+        )
 
     # --- chat ----------------------------------------------------------------
 

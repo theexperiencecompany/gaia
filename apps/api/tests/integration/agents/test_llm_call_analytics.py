@@ -22,8 +22,9 @@ from app.agents.core.graph_builder.build_graph import build_comms_graph
 from app.agents.middleware import accounting
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.core.lazy_loader import providers
-from app.db.repositories.llm_calls import LLMCallDocument
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.helpers.agent_helpers import AgentIdentity, build_agent_config
+from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
@@ -79,7 +80,7 @@ async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
             AsyncMock(return_value=BudgetCheck(None, None, None)),
         ),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
-        patch.object(llm_metering.llm_calls_repository, "create", ledger),
+        patch.object(llm_calls_repository, "create", ledger),
     ):
         config = await build_agent_config(
             identity=AgentIdentity(

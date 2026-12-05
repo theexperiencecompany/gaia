@@ -82,12 +82,9 @@ from pydantic import BaseModel
 
 from app.config.model_pricing import MODEL_PRICING, calculate_token_cost
 from app.db.mongodb.mongodb import init_mongodb
-from app.db.repositories.llm_calls import (
-    LLMCallDocument,
-    carries_usage,
-    llm_calls_repository,
-    split_lane_thread,
-)
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
+from app.models.llm_call_models import LLMCallDocument, carries_usage
 from scripts._events import finite_cost
 from scripts._loki import MAX_DAYS, fetch_day
 from scripts._openrouter import GenerationRecord, default_cache_dir, resolve_generations
@@ -490,7 +487,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.days < 1:
         raise SystemExit("--days must be at least 1")
-    asyncio.run(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply))
+    asyncio.run(run_with_postgres(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply)))
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
-"""Repository for the support_requests collection.
+"""Repository for the support_requests table.
 
-Identity is a caller-minted UUID stored as the string _id (not an ObjectId).
-Global rather than user-scoped because a visitor's ticket has no owning user;
-the listings are scoped to their user by their own filter, with an optional
-status filter and newest-first pagination.
+Identity is a caller-minted UUID (not an ObjectId). Global rather than user-scoped because a
+visitor's ticket has no owning user; the listings are scoped to their user by their own filter,
+with an optional status filter and newest-first pagination.
 """
 
-from app.db.repositories.base import MongoRepository
+from sqlalchemy import ColumnElement, or_
+
+from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.tables.content import SupportRequestRow
 from app.models.support_models import (
     SupportRequestDocument,
     SupportRequestStatus,
@@ -14,17 +16,18 @@ from app.models.support_models import (
 )
 
 
-class SupportRequestsRepository(MongoRepository[SupportRequestDocument, SupportRequestUpdate]):
-    collection_name = "support_requests"
+def _user_filter(user_id: str, status: SupportRequestStatus | None) -> list[ColumnElement[bool]]:
+    where = [SupportRequestRow.user_id == user_id]
+    if status is not None:
+        where.append(SupportRequestRow.status == status.value)
+    return where
+
+
+class SupportRequestsRepository(PostgresRepository[SupportRequestDocument, SupportRequestUpdate]):
+    table = SupportRequestRow
     document_model = SupportRequestDocument
     update_model = SupportRequestUpdate
     uses_object_id = False
-
-    def _user_filter(self, user_id: str, status: SupportRequestStatus | None) -> dict[str, object]:
-        filter_: dict[str, object] = {"user_id": user_id}
-        if status is not None:
-            filter_["status"] = status.value
-        return filter_
 
     async def page_for_user(
         self,
@@ -36,8 +39,8 @@ class SupportRequestsRepository(MongoRepository[SupportRequestDocument, SupportR
     ) -> list[SupportRequestDocument]:
         """Return a user's requests, newest first, optionally filtered by status."""
         return await self._find(
-            self._user_filter(user_id, status),
-            sort=[("created_at", -1)],
+            *_user_filter(user_id, status),
+            sort=[("created_at", DESCENDING)],
             skip=skip,
             limit=limit,
         )
@@ -45,7 +48,14 @@ class SupportRequestsRepository(MongoRepository[SupportRequestDocument, SupportR
     async def count_for_user_status(
         self, user_id: str, *, status: SupportRequestStatus | None = None
     ) -> int:
-        return await self._count(self._user_filter(user_id, status))
+        """Count a user's requests, optionally in one status."""
+        return await self._count(*_user_filter(user_id, status))
+
+    async def delete_for_requester(self, *, user_id: str, email: str) -> int:
+        """Delete every request one person filed, signed in or as a visitor by email (account erasure)."""
+        return await self._delete_where(
+            or_(SupportRequestRow.user_id == user_id, SupportRequestRow.user_email == email)
+        )
 
 
 support_request_repository = SupportRequestsRepository()

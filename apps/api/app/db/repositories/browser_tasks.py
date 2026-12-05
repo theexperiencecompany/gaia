@@ -1,17 +1,18 @@
-"""Provide the repository for the browser_tasks collection, one record per finished browser task.
+"""Provide the repository for the browser_tasks table, one row per finished browser task.
 
-Written once when a browser task ends (any outcome) and read back for the user's
-browser history in settings. No cache: the history view is read on demand, not hot.
+Written once when a browser task ends (any outcome) and read back for the user's browser history
+in settings. No cache: the history view is read on demand, not hot.
 """
 
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
+from app.db.tables.browser_sandbox import BrowserTaskRow
 from app.models.browser_task_models import BrowserTaskDocument, BrowserTaskUpdate
 
 
-class BrowserTasksRepository(UserScopedRepository[BrowserTaskDocument, BrowserTaskUpdate]):
+class BrowserTasksRepository(UserScopedPostgresRepository[BrowserTaskDocument, BrowserTaskUpdate]):
     """Persistence for browser task records/history."""
 
-    collection_name = "browser_tasks"
+    table = BrowserTaskRow
     document_model = BrowserTaskDocument
     update_model = BrowserTaskUpdate
     uses_object_id = True
@@ -20,16 +21,15 @@ class BrowserTasksRepository(UserScopedRepository[BrowserTaskDocument, BrowserTa
         self, user_id: str, *, limit: int = 20
     ) -> list[BrowserTaskDocument]:
         """Return a user's finished browser tasks, most recent first."""
-        return await self.list_for_user(user_id, sort=[("created_at", -1)], limit=limit)
+        return await self.list_for_user(user_id, sort=[("created_at", DESCENDING)], limit=limit)
 
     async def latest_handoff_on(self, user_id: str, domain: str) -> BrowserTaskDocument | None:
         """Return the user's newest finished browser task that handed a step over on domain, or None."""
-        found = await self._find(
-            {"user_id": user_id, "handoff_domain": domain},
-            sort=[("created_at", -1)],
-            limit=1,
+        return await self._find_one(
+            BrowserTaskRow.user_id == user_id,
+            BrowserTaskRow.handoff_domain == domain,
+            sort=[("created_at", DESCENDING)],
         )
-        return found[0] if found else None
 
 
 browser_task_repository = BrowserTasksRepository()

@@ -7,18 +7,13 @@ Covers:
 - Indexes module: create_all_indexes, individual index creators, error handling
 """
 
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from pymongo.errors import DuplicateKeyError
 import pytest
 
 from app.db.mongodb import indexes as indexes_module
-from app.db.mongodb.indexes import (
-    create_conversation_indexes,
-    create_short_link_indexes,
-)
+from app.db.mongodb.indexes import create_conversation_indexes
 from app.db.mongodb.mongodb import MongoDB, init_mongodb
-from app.db.repositories.short_links import LIVE_TARGET_UNIQUE_INDEX
 
 # ---------------------------------------------------------------------------
 # MongoDB class — __init__
@@ -375,51 +370,6 @@ _INDEX_CREATORS = [
 ]
 
 
-class TestCreateBrowserTasksIndexes:
-    @patch("app.db.mongodb.indexes.get_async_collection")
-    async def test_history_and_a_domains_newest_handoff_each_have_an_index(
-        self, mock_get_collection: MagicMock
-    ) -> None:
-        """browser_task reads the user's newest handoff on a domain before every unattended start."""
-        collection = MagicMock()
-        collection.create_index = AsyncMock()
-        mock_get_collection.return_value = collection
-
-        await indexes_module.create_browser_tasks_indexes()
-
-        mock_get_collection.assert_called_once_with("browser_tasks")
-        assert collection.create_index.await_args_list == [
-            call([("user_id", 1), ("created_at", -1)]),
-            call([("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]),
-        ]
-
-
-class TestCreateShortLinkIndexes:
-    @patch("app.db.mongodb.indexes.get_async_collection")
-    async def test_one_live_link_per_target_is_a_unique_index(
-        self, mock_get_collection: MagicMock
-    ) -> None:
-        """Two overlapping mints for one owner's target must collide on the index."""
-        collection = MagicMock()
-        collection.create_index = AsyncMock()
-        mock_get_collection.return_value = collection
-
-        await create_short_link_indexes()
-
-        collection.create_index.assert_any_await(
-            [
-                ("user_id", 1),
-                ("target.type", 1),
-                ("target.id", 1),
-                ("target.conversation_id", 1),
-                ("target.path", 1),
-            ],
-            unique=True,
-            partialFilterExpression={"revoked": False},
-            name=LIVE_TARGET_UNIQUE_INDEX,
-        )
-
-
 def _collections_by_name(mock_get_collection: MagicMock) -> dict[str, MagicMock]:
     """Give each collection name its own mock, recording every create_index await."""
     collections: dict[str, MagicMock] = {}
@@ -514,52 +464,6 @@ class TestCreateConversationIndexes:
 
 class TestCreateAllIndexes:
     """Tests for create_all_indexes() and its error handling."""
-
-    @patch("app.db.mongodb.indexes.log")
-    async def test_a_failed_short_links_index_build_is_not_swallowed(
-        self, mock_log: MagicMock
-    ) -> None:
-        """A failed short_links index build must stop index creation, not become a log line."""
-        patches = {
-            name: patch(f"app.db.mongodb.indexes.{name}", new_callable=AsyncMock)
-            for name in _INDEX_CREATORS
-        }
-        mocks = {name: p.start() for name, p in patches.items()}
-        mocks["create_short_link_indexes"].side_effect = DuplicateKeyError("E11000 duplicate key")
-
-        try:
-            from app.db.mongodb.indexes import create_all_indexes
-
-            with pytest.raises(DuplicateKeyError):
-                await create_all_indexes()
-        finally:
-            for p in patches.values():
-                p.stop()
-
-    @pytest.mark.parametrize(
-        "creator",
-        ["create_signal_memory_indexes"],
-    )
-    @patch("app.db.mongodb.indexes.log")
-    async def test_a_failed_brief_store_index_build_stops_startup(
-        self, mock_log: MagicMock, creator: str
-    ) -> None:
-        """Their unique keys are what make a rerun replace a brief, scout or memory, not add one."""
-        patches = {
-            name: patch(f"app.db.mongodb.indexes.{name}", new_callable=AsyncMock)
-            for name in _INDEX_CREATORS
-        }
-        mocks = {name: p.start() for name, p in patches.items()}
-        mocks[creator].side_effect = DuplicateKeyError("E11000 duplicate key")
-
-        try:
-            from app.db.mongodb.indexes import create_all_indexes
-
-            with pytest.raises(DuplicateKeyError):
-                await create_all_indexes()
-        finally:
-            for p in patches.values():
-                p.stop()
 
     @patch("app.db.mongodb.indexes.log")
     async def test_create_all_indexes_success(self, mock_log: MagicMock) -> None:

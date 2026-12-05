@@ -45,6 +45,7 @@ from app.constants.todos import (
 )
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
@@ -235,8 +236,7 @@ class TestARunLandsInTheTodosOwnChat:
         assert woke.id in settled.answers
 
         # What reaches the user is comms' write-up, in the app since no chat app is linked.
-        note = await mongo_db["notifications"].find_one({"user_id": owner.user_id})
-        assert note is not None
+        [note] = await notification_repository.list_for_user(owner.user_id)
         assert NARRATED in str(note)
         todo = await todo_repository.get_by_id(todo_id)
         assert todo is not None and todo.activity_content is not None
@@ -289,7 +289,7 @@ class TestARunLandsInTheTodosOwnChat:
         (settled,) = [entry for entry in shown if isinstance(entry, ReplySettled)]
         assert settled.narrates == (failed.task_id,) and settled.outcome is ReplyOutcome.FAILED
         # A failed run tells the user nothing yet: the worker's retry ladder owns it.
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         todo = await todo_repository.get_by_id(todo_id)
         assert todo is not None and todo.activity_content is not None
         assert f"[{TodoActivityEvent.RUN_FAILED.value}]" in todo.activity_content
@@ -937,7 +937,7 @@ class TestStoppingARunFromItsChat:
         assert f"[{TodoActivityEvent.RUN_FINISHED.value}]" not in activity
         assert f"[{TodoActivityEvent.RETRY_SCHEDULED.value}]" not in activity
         # Nothing reached the user: they stopped it.
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         # The cards it already streamed stay in the chat.
         (stopped_work,) = _finished(await _shown(mongo_db, todo_id))
         assert stopped_work.outcome is WorkOutcome.CANCELLED
@@ -1011,7 +1011,7 @@ class TestTheChatFollowsItsTodo:
             await _run(created.todo.id, owner)
 
         assert _reports(await _shown(mongo_db, created.todo.id)) == [REPORT]
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
 
     async def test_a_run_comms_keeps_quiet_about_still_keeps_its_report_in_the_chat(
         self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
@@ -1031,7 +1031,7 @@ class TestTheChatFollowsItsTodo:
             await _run(todo_id, owner)
 
         assert _reports(await _shown(mongo_db, todo_id)) == [REPORT]
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         assert "kept quiet: the write-up found it not worth a message" in await _activity(todo_id)
 
 

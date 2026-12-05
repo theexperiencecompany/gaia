@@ -1,62 +1,94 @@
-"""Repository for signal_memory: what the brief remembers about each item it has seen."""
+"""Repository for signal_memory: what the brief remembers about each item it has seen.
+
+One row per (user_id, integration_id, external_id) (UNIQUE); a memory not seen for 90 days
+expires (app/db/retention.py).
+"""
 
 from collections.abc import Sequence
 from datetime import datetime
 
-from pymongo import UpdateOne
+from sqlalchemy import ColumnElement, tuple_, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.tables.briefings import SignalMemoryRow
 from app.models.scout_models import Sighted, SignalMemoryDocument, SignalMemoryUpdate
+from shared.py.ids import new_object_id
 
 
-def _key(signal: Sighted) -> dict[str, object]:
-    return {"integration_id": signal.integration_id, "external_id": signal.external_id}
+def _one_of(signals: Sequence[Sighted]) -> ColumnElement[bool]:
+    return tuple_(SignalMemoryRow.integration_id, SignalMemoryRow.external_id).in_(
+        [(signal.integration_id, signal.external_id) for signal in signals]
+    )
 
 
-class SignalMemoryRepository(UserScopedRepository[SignalMemoryDocument, SignalMemoryUpdate]):
-    collection_name = "signal_memory"
+class SignalMemoryRepository(
+    UserScopedPostgresRepository[SignalMemoryDocument, SignalMemoryUpdate]
+):
+    table = SignalMemoryRow
     document_model = SignalMemoryDocument
     update_model = SignalMemoryUpdate
     uses_object_id = True
-    cache_policy = None
 
     async def find_for(
         self, user_id: str, signals: Sequence[Sighted]
     ) -> list[SignalMemoryDocument]:
+        """Return what the user's memory holds for any of signals."""
         if not signals:
             return []
-        return await self._find({"user_id": user_id, "$or": [_key(s) for s in signals]})
+        return await self._find(SignalMemoryRow.user_id == user_id, _one_of(signals))
 
     async def record_seen(self, user_id: str, signals: Sequence[Sighted], at: datetime) -> None:
-        """Remember each signal's state as of at, in one unordered write; a first sighting stamps first_seen."""
+        """Remember each signal's state as of at, in one statement; a first sighting stamps first_seen.
+
+        A signal listed twice keeps its last state: one upsert may not touch a row twice.
+        """
         if not signals:
             return
-        await self._raw_collection().bulk_write(
+        latest = {(s.integration_id, s.external_id): s.state for s in signals}
+        statement = pg_insert(SignalMemoryRow).values(
             [
-                UpdateOne(
-                    {"user_id": user_id, **_key(signal)},
-                    {
-                        "$set": {"last_state": signal.state, "last_seen": at},
-                        "$setOnInsert": {"first_seen": at},
-                    },
-                    upsert=True,
-                )
-                for signal in signals
-            ],
-            ordered=False,
+                {
+                    "id": new_object_id(),
+                    "user_id": user_id,
+                    "integration_id": integration_id,
+                    "external_id": external_id,
+                    "first_seen": at,
+                    "last_seen": at,
+                    "last_state": state,
+                }
+                for (integration_id, external_id), state in latest.items()
+            ]
+        )
+        await self._rowcount(
+            statement.on_conflict_do_update(
+                index_elements=[
+                    SignalMemoryRow.user_id,
+                    SignalMemoryRow.integration_id,
+                    SignalMemoryRow.external_id,
+                ],
+                set_={
+                    "last_state": statement.excluded.last_state,
+                    "last_seen": statement.excluded.last_seen,
+                },
+            )
         )
 
     async def mark_shown(self, user_id: str, signals: Sequence[Sighted], at: datetime) -> None:
+        """Count one more showing of each remembered signal, at at."""
         if not signals:
             return
-        await self._raw_collection().update_many(
-            {"user_id": user_id, "$or": [_key(s) for s in signals]},
-            {"$inc": {"times_shown": 1}, "$set": {"last_shown": at}},
+        await self._rowcount(
+            sql_update(SignalMemoryRow)
+            .where(SignalMemoryRow.user_id == user_id, _one_of(signals))
+            .values(times_shown=SignalMemoryRow.times_shown + 1, last_shown=at)
         )
 
     async def delete_for_integration(self, user_id: str, integration_id: str) -> int:
-        key = {"user_id": user_id, "integration_id": integration_id}
-        return await self._delete_many(key)
+        """Forget everything the user's scouts saw through one integration; returns the count."""
+        return await self._delete_where(
+            SignalMemoryRow.user_id == user_id, SignalMemoryRow.integration_id == integration_id
+        )
 
 
 signal_memory_repository = SignalMemoryRepository()

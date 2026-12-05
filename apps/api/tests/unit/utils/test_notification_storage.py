@@ -1,4 +1,4 @@
-"""Unit tests for MongoDBNotificationStorage and channel preferences.
+"""Unit tests for NotificationStorage and channel preferences.
 
 Storage now delegates persistence to notification_repository (real DB
 behaviour is covered by the NotificationRepository contract tests). These tests
@@ -15,12 +15,13 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
+    NotificationUpdate,
 )
 from app.utils.notification.channel_preferences import (
     fetch_channel_preferences,
     normalize_channel_preferences,
 )
-from app.utils.notification.storage import MongoDBNotificationStorage
+from app.utils.notification.storage import NotificationStorage
 
 
 @pytest.fixture
@@ -28,7 +29,7 @@ def mock_repo():
     with patch("app.utils.notification.storage.notification_repository") as repo:
         repo.create = AsyncMock()
         repo.get_for_user = AsyncMock()
-        repo.update_fields = AsyncMock()
+        repo.update = AsyncMock()
         repo.list_for_user = AsyncMock(return_value=[])
         repo.count_for_user = AsyncMock(return_value=0)
         yield repo
@@ -36,7 +37,7 @@ def mock_repo():
 
 @pytest.fixture
 def storage():
-    return MongoDBNotificationStorage()
+    return NotificationStorage()
 
 
 class TestNotificationStorageDelegation:
@@ -51,13 +52,12 @@ class TestNotificationStorageDelegation:
         await storage.get_notification("notif-1", None)
         mock_repo.get_for_user.assert_awaited_once_with("notif-1", None)
 
-    async def test_update_delegates_free_form_fields(self, storage, mock_repo):
-        await storage.update_notification(
-            "notif-1", {"status": "read", "read_at": "2024-01-01T00:00:00Z"}
-        )
-        mock_repo.update_fields.assert_awaited_once_with(
-            "notif-1", status="read", read_at="2024-01-01T00:00:00Z"
-        )
+    async def test_update_delegates_the_typed_update(self, storage, mock_repo):
+        update = NotificationUpdate(status=NotificationStatus.READ)
+
+        await storage.update_notification("notif-1", update)
+
+        mock_repo.update.assert_awaited_once_with("notif-1", update)
 
     async def test_list_forwards_all_filters(self, storage, mock_repo):
         filters = NotificationListFilters(

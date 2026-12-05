@@ -17,16 +17,19 @@ create-or-resume → record_acquisition decision in _acquire_or_create.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 import contextvars
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.pool import SandboxPool, get_sandbox_pool
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 
-USER = "acquire-user-one-sandbox"
+USER = "6acc0dac0cc0a00000000301"
 
 # Each replica task binds its own pool here; lifecycle.get_sandbox_pool is
 # redirected to read it, so two concurrent acquires do not share an in-process
@@ -48,11 +51,12 @@ class FakeSandbox:
 
 
 @pytest.fixture
-async def clean_doc(mongo_db):
-    """No pre-existing sandbox row for this user, and none left behind."""
-    await mongo_db["e2b_sandboxes"].delete_many({"user_id": USER})
+async def clean_doc(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Seed a fresh users row with no sandbox; deleting it afterwards takes the sandbox row with it."""
+    await drop_postgres_user(pg_engine, USER)
+    await ensure_postgres_user(pg_engine, USER)
     yield
-    await mongo_db["e2b_sandboxes"].delete_many({"user_id": USER})
+    await drop_postgres_user(pg_engine, USER)
 
 
 @pytest.fixture
@@ -95,7 +99,7 @@ async def _acquire_as_own_replica(collected: list[str | None]) -> None:
 
 
 @pytest.mark.asyncio
-async def test_two_replicas_create_one_sandbox(real_redis, mongo_db, clean_doc, boundary) -> None:
+async def test_two_replicas_create_one_sandbox(real_redis, clean_doc, boundary) -> None:
     """Concurrent acquire from two replicas → one create, one resume, same id."""
     ids: list[str | None] = []
 
@@ -115,7 +119,7 @@ async def test_two_replicas_create_one_sandbox(real_redis, mongo_db, clean_doc, 
 
 @pytest.mark.asyncio
 async def test_a_later_replica_resumes_rather_than_recreates(
-    real_redis, mongo_db, clean_doc, boundary
+    real_redis, clean_doc, boundary
 ) -> None:
     """A replica arriving after the sandbox exists must resume, never create again."""
     first: list[str | None] = []
@@ -131,9 +135,7 @@ async def test_a_later_replica_resumes_rather_than_recreates(
 
 
 @pytest.mark.asyncio
-async def test_the_lock_is_released_after_a_failed_acquire(
-    real_redis, mongo_db, clean_doc, boundary
-) -> None:
+async def test_the_lock_is_released_after_a_failed_acquire(real_redis, clean_doc, boundary) -> None:
     """A crashing acquire must not wedge the user's lock for the next replica."""
     seed: list[str | None] = []
     await _acquire_as_own_replica(seed)  # records the doc

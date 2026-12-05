@@ -27,6 +27,7 @@ from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationRequest,
     NotificationStatus,
+    NotificationUpdate,
     NotificationView,
 )
 from app.services.delivery.chat_channel import (
@@ -56,7 +57,7 @@ from app.utils.notification.channels import (
 )
 from app.utils.notification.channels.email import EmailRenderers
 from app.utils.notification.storage import (
-    MongoDBNotificationStorage,
+    NotificationStorage,
 )
 from shared.py.wide_events import NotificationContext, log
 
@@ -95,9 +96,9 @@ class NotificationOrchestrator:
     """Core notification engine: creation, multi-channel delivery, actions, bulk operations, and status management."""
 
     def __init__(
-        self, email_renderers: EmailRenderers, storage: MongoDBNotificationStorage | None = None
+        self, email_renderers: EmailRenderers, storage: NotificationStorage | None = None
     ) -> None:
-        self.storage = storage or MongoDBNotificationStorage()
+        self.storage = storage or NotificationStorage()
         # Erased element type: the registry is heterogeneous by design (each
         # adapter has its own payload shape). ``_deliver_via_channel`` rebinds
         # the real one per adapter, so transform → deliver stays checked.
@@ -206,7 +207,7 @@ class NotificationOrchestrator:
             success=status == NotificationStatus.DELIVERED,
         )
         await self.storage.update_notification(
-            request.id, {"status": status.value, "delivered_at": delivered_at}
+            request.id, NotificationUpdate(status=status, delivered_at=delivered_at)
         )
         return record.model_copy(update={"status": status, "delivered_at": delivered_at})
 
@@ -347,12 +348,8 @@ class NotificationOrchestrator:
             notification.mark_action_as_executed(action_id)
 
             # Update the notification in storage with the executed action
-            await self.storage.update_notification(
-                notification_id,
-                {
-                    "original_request": notification.original_request.model_dump(),
-                    "updated_at": notification.updated_at,
-                },
+            await self.storage.record_content(
+                notification_id, notification.original_request.content
             )
 
         # Update notification if needed (additional updates from handler)
@@ -369,7 +366,9 @@ class NotificationOrchestrator:
                 {
                     "type": "notification.updated",
                     "notification_id": notification_id,
-                    "updates": result.update_notification,
+                    "updates": result.update_notification.model_dump(
+                        mode="json", exclude_unset=True
+                    ),
                 },
             )
 
@@ -390,10 +389,7 @@ class NotificationOrchestrator:
 
         await self.storage.update_notification(
             notification_id,
-            {
-                "status": NotificationStatus.READ.value,
-                "read_at": datetime.now(UTC),
-            },
+            NotificationUpdate(status=NotificationStatus.READ, read_at=datetime.now(UTC)),
         )
 
         updated_notification = await self.storage.get_notification(notification_id, user_id)
@@ -437,10 +433,7 @@ class NotificationOrchestrator:
 
         await self.storage.update_notification(
             notification_id,
-            {
-                "status": NotificationStatus.ARCHIVED.value,
-                "archived_at": datetime.now(UTC),
-            },
+            NotificationUpdate(status=NotificationStatus.ARCHIVED, archived_at=datetime.now(UTC)),
         )
 
         return True

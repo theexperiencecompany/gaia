@@ -102,6 +102,8 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.files import file_repository
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
@@ -147,7 +149,9 @@ from app.models.conversation_screen_models import (
     WorkStatus,
 )
 from app.models.conversation_send_models import SendMessageRequest
+from app.models.files_models import FileDocument
 from app.models.hil_models import ApprovalProposal
+from app.models.llm_call_models import LLMCallDocument
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationRecord,
@@ -1064,6 +1068,8 @@ class _Turn:
     spent: _Budget
     before_text: list[_MongoOp]
     after_text: list[_MongoOp]
+    #: One entry per llm_calls ledger insert in the turn: whether the reply had opened by then.
+    ledger_after_text: list[bool]
 
 
 async def _measured_turn(
@@ -1082,6 +1088,14 @@ async def _measured_turn(
         await rig.settle()
         trips: list[float] = []
         marks: list[int] = []
+        ledger_after_text: list[bool] = []
+        insert = llm_calls_repository.create
+
+        async def noted_insert(doc: LLMCallDocument) -> LLMCallDocument:
+            ledger_after_text.append(bool(marks))
+            return await insert(doc)
+
+        monkeypatch.setattr(llm_calls_repository, "create", noted_insert)
 
         async def turn() -> None:
             counted = _count_redis_trips(monkeypatch)
@@ -1101,7 +1115,12 @@ async def _measured_turn(
         redis=len(trips),
         redis_before_text=redis_before_text,
     )
-    return _Turn(spent=spent, before_text=before_text, after_text=after_text)
+    return _Turn(
+        spent=spent,
+        before_text=before_text,
+        after_text=after_text,
+        ledger_after_text=ledger_after_text,
+    )
 
 
 async def _all_flushed(rig: Rig, mongo_db: AsyncIOMotorDatabase[dict[str, object]]) -> list[str]:
@@ -1134,8 +1153,7 @@ async def test_a_plain_turn_stays_within_its_mongo_and_redis_budget(
     turn = await _measured_turn(rig, mongo_db, monkeypatch)
     _within(turn.spent, PLAIN_TURN)
     # The optional writes wait for the first text and still happen exactly once.
-    assert [op.op for op in turn.after_text if op.collection == "llm_calls"] == ["insert"]
-    assert not [op for op in turn.before_text if op.collection == "llm_calls"]
+    assert turn.ledger_after_text == [True]
     assert await _all_flushed(rig, mongo_db) == [logged.entry.id for logged in await rig.entries()]
 
 
@@ -1834,18 +1852,18 @@ async def test_a_messages_attached_files_are_listed_to_the_model(
 ) -> None:
     model = gated("that invoice is due Friday")
     rig = await rig_for(model)
-    await mongo_db["files"].insert_one(
-        {
-            "file_id": "f-1",
-            "user_id": rig.user_id,
-            "conversation_id": rig.conversation_id,
-            "filename": "invoice-march.pdf",
-            "type": "application/pdf",
-            "size": 10,
-            "url": "https://files.example/f-1",
-            "description": "An invoice for March, due Friday",
-            "created_at": _now(),
-        }
+    await file_repository.create(
+        FileDocument(
+            file_id="f-1",
+            user_id=rig.user_id,
+            conversation_id=rig.conversation_id,
+            filename="invoice-march.pdf",
+            type="application/pdf",
+            size=10,
+            url="https://files.example/f-1",
+            description="An invoice for March, due Friday",
+            created_at=_now(),
+        )
     )
     message = UserMessage(
         id="m1", text="when is this due?", surface=ConversationSource.WEB, file_ids=("f-1",)

@@ -738,6 +738,7 @@ module = [
   "app.models.conversation_models",
   "app.models.payment_models",
   "app.models.usage_models",
+  "app.models.llm_call_models",
   "app.models.search_models",
   "app.models.user_instructions_models",
   "app.models.user_models",

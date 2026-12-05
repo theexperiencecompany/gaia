@@ -464,14 +464,14 @@ class TestFetchUrlMetadata:
         """When both cache and DB miss, scrapes the URL, stores it, caches, and returns."""
         mock_get_cache.return_value = None
         mock_repo.get_by_url = AsyncMock(return_value=None)
-        mock_repo.create = AsyncMock()
+        mock_repo.store_if_absent = AsyncMock()
 
         mock_scrape.return_value = _SCRAPED
 
         result = await fetch_url_metadata("https://example.com")
 
         mock_scrape.assert_awaited_once_with("https://example.com")
-        stored = mock_repo.create.await_args.args[0]
+        stored = mock_repo.store_if_absent.await_args.args[0]
         assert isinstance(stored, SearchUrlDocument)
         assert stored.url == "https://example.com" and stored.title == "Scraped Title"
         # The cached value stays the plain dict the frontend contract expects.
@@ -552,7 +552,7 @@ class TestFetchUrlMetadata:
         """Cache TTL is set to 864000 seconds (10 days)."""
         mock_get_cache.return_value = None
         mock_repo.get_by_url = AsyncMock(return_value=None)
-        mock_repo.create = AsyncMock()
+        mock_repo.store_if_absent = AsyncMock()
         mock_scrape.return_value = URLResponse(url="https://example.com")
 
         await fetch_url_metadata("https://example.com")

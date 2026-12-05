@@ -12,12 +12,8 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 import pytest
 
-from app.db.repositories.llm_calls import (
-    LLMCallDocument,
-    LLMCallUpdate,
-    carries_usage,
-    split_lane_thread,
-)
+from app.db.repositories.llm_calls import split_lane_thread
+from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate, carries_usage
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 

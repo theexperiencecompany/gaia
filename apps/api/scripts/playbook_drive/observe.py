@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine, Iterator
-from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -234,15 +233,6 @@ class Store:
     def tool_names(self, execution_id: str) -> list[str]:
         """The tools the fire called, in order, from its recorded trace."""
         return [call.tool_name for call in self._trace(execution_id)]
-
-    def count_notifications(self, user_id: str, since: datetime, title_regex: str) -> int:
-        return self.db["notifications"].count_documents(
-            {
-                "user_id": user_id,
-                "created_at": {"$gte": since},
-                "original_request.content.title": {"$regex": title_regex},
-            }
-        )
 
     def edit_workflow_prompt(self, workflow_id: str, prompt: str) -> None:
         """Edit the prompt behind the API's back, so the stale-hash discard is exercised without regenerating the steps."""

@@ -53,6 +53,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from app.db.mongodb.mongodb import init_mongodb
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.usage_daily import TrueCostActuals, usage_daily_repository
 from scripts._events import finite_cost
 from scripts._loki import MAX_DAYS, fetch_day
@@ -302,7 +303,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.days < 1:
         raise SystemExit("--days must be at least 1")
-    asyncio.run(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply))
+    asyncio.run(run_with_postgres(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply)))
 
 
 if __name__ == "__main__":
