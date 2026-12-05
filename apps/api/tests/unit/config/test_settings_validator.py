@@ -253,10 +253,15 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
     ),
     _ExpectedGroup(
         "Browser Host",
-        ["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_CHROME_HOST_URL"],
+        [
+            "BROWSER_HOST_URL",
+            "BROWSER_HOST_KEY",
+            "BROWSER_CHROME_HOST_URL",
+            "BROWSER_TAKEOVER_TOKEN_SECRET",
+        ],
         "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
         "Browser automation (the executor's browser tools)",
-        False,
+        True,
         True,
         None,
         None,

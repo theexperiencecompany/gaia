@@ -132,6 +132,7 @@ cmd_up() {
   # The bot API key the harness authenticates with, and the bot session token secret.
   export GAIA_BOT_API_KEY="sim-bot-api-key-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
   export BOT_SESSION_TOKEN_SECRET="sim-bot-session-secret-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
+  export BROWSER_TAKEOVER_TOKEN_SECRET="sim-browser-takeover-secret-xxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
 
   local stub api web
   stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)

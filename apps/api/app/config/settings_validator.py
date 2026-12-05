@@ -290,7 +290,12 @@ class SettingsValidator:
         self.register_group(
             SettingsGroup(
                 name="Browser Host",
-                keys=["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_CHROME_HOST_URL"],
+                keys=[
+                    "BROWSER_HOST_URL",
+                    "BROWSER_HOST_KEY",
+                    "BROWSER_CHROME_HOST_URL",
+                    "BROWSER_TAKEOVER_TOKEN_SECRET",
+                ],
                 description="gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
                 affected_features="Browser automation (the executor's browser tools)",
                 selfhost_setup=False,

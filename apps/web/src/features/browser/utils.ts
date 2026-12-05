@@ -85,6 +85,8 @@ export function browserCardPhase({
 export interface FoldedBrowserTask {
   /** The card's identity: its first session, which a fallback to a new one never changes. */
   cardId?: string;
+  /** Every browser session the run touched, in the order it first named them. */
+  sessionIds: string[];
   session?: BrowserSessionSnapshot;
   steps: BrowserStepSnapshot[];
   /** The handoff waiting on the user, if one still is. */
@@ -99,6 +101,7 @@ export function foldBrowserTask(
   let cardId: string | undefined;
   let session: BrowserSessionSnapshot | undefined;
   let result: BrowserResultSnapshot | undefined;
+  const sessionIds = new Set<string>();
   const steps = new Map<number, BrowserStepSnapshot>();
   const handoffs = new Map<string, BrowserHandoffSnapshot>();
 
@@ -106,6 +109,7 @@ export function foldBrowserTask(
     if (snap.kind === "session") {
       session = snap;
       cardId ??= snap.session_id ?? undefined;
+      if (snap.session_id) sessionIds.add(snap.session_id);
     } else if (snap.kind === "step") steps.set(snap.index, snap);
     else if (snap.kind === "handoff")
       handoffs.set(snap.handoff_id, snap); // last wins
@@ -114,6 +118,7 @@ export function foldBrowserTask(
 
   return {
     cardId,
+    sessionIds: [...sessionIds],
     session,
     result,
     steps: [...steps.values()].sort((a, b) => a.index - b.index),

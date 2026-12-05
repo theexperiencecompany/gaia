@@ -405,6 +405,26 @@ def test_a_blank_sandbox_execute_secret_reads_as_unset():
     assert _prod_settings(SANDBOX_EXECUTE_TOKEN_SECRET="").SANDBOX_EXECUTE_TOKEN_SECRET is None
 
 
+@pytest.mark.parametrize("blank", [None, ""])
+def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank):
+    """A takeover link is minted per handoff, so a missing signing secret would only fail mid-conversation, after the browser already ran."""
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"BROWSER_TAKEOVER_TOKEN_SECRET must be set \(32\+ characters\) whenever a browser "
+            r"host runs: it signs the live-view takeover links\. Generate one with "
+            r"`openssl rand -hex 32`\."
+        ),
+    ):
+        _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
+
+
+def test_a_selfhost_without_a_browser_boots_without_the_takeover_secret(monkeypatch):
+    monkeypatch.delenv("BROWSER_TAKEOVER_TOKEN_SECRET")
+
+    assert _selfhost_settings("local").BROWSER_TAKEOVER_TOKEN_SECRET is None
+
+
 def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     """Every chat LLM must carry its context-window profile: fractional-token middleware reads it at graph build and raises otherwise."""
     captured: dict[str, object] = {}
@@ -545,7 +565,8 @@ def test_production_boots_with_only_the_datastores_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Master warned and booted on a missing production key; refusing would take
-    # GAIA Cloud down on deploy for one unset integration id.
+    # GAIA Cloud down on deploy for one unset integration id. The takeover secret is the
+    # one exception: its absence breaks every browser handoff, so it refuses (tested below).
     _clear_required_env(monkeypatch, DeploymentKind.PRODUCTION)
 
     settings_obj = Settings(
@@ -553,6 +574,7 @@ def test_production_boots_with_only_the_datastores_set(
         AUTH_MODE="workos",
         MONGO_DB="mongodb://mongo:27017",
         REDIS_URL="redis://redis:6379",
+        BROWSER_TAKEOVER_TOKEN_SECRET="x" * 32,
     )
 
     assert settings_obj.deployment.kind is DeploymentKind.PRODUCTION

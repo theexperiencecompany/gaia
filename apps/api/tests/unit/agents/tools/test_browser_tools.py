@@ -16,6 +16,7 @@ from app.constants.browser import (
     BROWSER_RATE_LIMIT_FEATURE,
     GUESSED_VALUES_HEADER,
     NO_BROWSER_OPEN,
+    SUBMIT_DONE_CHECK,
     SUBMIT_LABEL_CHANGED,
     SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
@@ -129,6 +130,8 @@ def service(
         mine(browser)
         await approved_index(browser, approval)
         seen.clicked.append(approval)
+        if seen.step_outcomes:
+            browser.outcome = seen.step_outcomes.pop(0)
         return seen.step_lines[:1]
 
     async def take_snapshot(browser: LiveBrowser) -> str:
@@ -414,9 +417,23 @@ class TestBrowserTools:
             },
         )
 
-        assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
+        assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}\n{SUBMIT_DONE_CHECK}"
         assert service.clicked == [SubmitApproval(index=1, label=" Pay ", site="www.shop.test")]
         assert await _touched(service)
+
+    @pytest.mark.parametrize("ended", [StepOutcome.HELD, StepOutcome.FAILED, StepOutcome.CIRCLING])
+    async def test_a_submit_that_did_not_go_through_is_not_told_to_stop(
+        self, service: _BrowserService, ended: StepOutcome
+    ) -> None:
+        """The stop-after-the-goal line rides only a click that went through; one that held or failed still has work."""
+        service.step_outcomes = [ended]
+
+        answer = await _call(
+            tools.browser_submit,
+            {"index": 1, "label": "Pay", "site": "shop.test", "why": "It pays $8."},
+        )
+
+        assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
 
     async def test_submit_refuses_a_page_that_left_the_approved_site(
         self, service: _BrowserService

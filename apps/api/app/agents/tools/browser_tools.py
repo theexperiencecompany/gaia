@@ -23,6 +23,7 @@ from app.constants.browser import (
     BROWSER_LOGGED_RESULTS,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
+    SUBMIT_DONE_CHECK,
     UNSAFE_URL,
     BrowserEnd,
     BrowserTool,
@@ -192,7 +193,10 @@ async def browser_submit(
         except ApprovalNoLongerHolds as left:
             browser.outcome = StepOutcome.APPROVAL_NO_LONGER_HOLDS
             return _said(BrowserTool.SUBMIT, browser, str(left))
+        went_through = browser.outcome is StepOutcome.DONE
         snapshot = await take_snapshot(browser)
+    if went_through:
+        snapshot = f"{snapshot}\n{SUBMIT_DONE_CHECK}"
     return _answer(BrowserTool.SUBMIT, lines, browser, snapshot)
 
 
