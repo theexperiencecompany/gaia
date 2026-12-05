@@ -24,7 +24,7 @@ from app.models.user_models import (
     OnboardingSubdocument,
     UserDocument,
 )
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.onboarding import onboarding_service
@@ -129,10 +129,10 @@ async def _no_tick() -> None:
 
 @pytest.fixture
 def runtime() -> None:
-    """Install the real Mongo conversation log the seeded welcome is written to; nothing it appends runs a step."""
+    """Install the real Postgres conversation log the seeded welcome is written to; nothing it appends runs a step."""
     install_runtime_ports(
         RuntimePorts(
-            log=MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC)),
+            log=ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC)),
             runner=ScriptedRunner(TickGate()),
             frames=RecordingFrames(),
             effects=RecordingEffects(),
@@ -146,7 +146,7 @@ def runtime() -> None:
 
 
 @pytest.mark.usefixtures("runtime", "arq_pool")
-async def test_the_bot_link_landing_finishes_onboarding_once(mongo_db, captured: MagicMock) -> None:
+async def test_the_bot_link_landing_finishes_onboarding_once(captured: MagicMock) -> None:
     """A paid user who taps Start in Telegram and never returns to the web tab is not left unfinished."""
     await onboarding_service.save_onboarding_answers(
         USER_ID, OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
@@ -168,9 +168,7 @@ async def test_the_bot_link_landing_finishes_onboarding_once(mongo_db, captured:
         c.args[1] for c in captured.call_args_list if isinstance(c.args[1], OnboardingCompleted)
     ]
     assert [c.linked_platform for c in completions] == ["telegram"]
-    seeded = await stored_conversation(
-        mongo_db["conversations"], onboarding.getting_started_conversation_id
-    )
+    seeded = await stored_conversation(onboarding.getting_started_conversation_id)
     await conversation_repository.delete_all_for_user(USER_ID)
     assert seeded is not None
     assert "Telegram" in json.dumps(seeded["items"], default=str)
