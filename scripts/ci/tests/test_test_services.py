@@ -416,24 +416,36 @@ def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
     assert run(tmp_path, "exec", "--", "bash", "-c", "exit 7").returncode == 7
 
 
-def _popen_exec(tmp_path: Path, command: str) -> subprocess.Popen[str]:
-    # A parent shell reaps the run the moment it ends, as mise does; a zombie still answers kill -0.
-    return subprocess.Popen(
-        ["bash", "-c", 'bash "$0" exec -- bash -c "$1"; exit $?', str(SCRIPT), command],
-        env=make_env(tmp_path),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        cwd=CI.parent.parent,
-        start_new_session=True,
-    )
+def _popen_exec(tmp_path: Path, command: str, name: str) -> subprocess.Popen[bytes]:
+    """Start a background exec whose output lands in <name>.out / <name>.err under tmp_path."""
+    # Files, not pipes: nobody drains a pipe while the test waits, and a loaded macOS shrinks
+    # pipe buffers to 512 bytes, so the run blocks on its own log lines. A parent shell reaps
+    # the run the moment it ends, as mise does; a zombie still answers kill -0.
+    with (tmp_path / f"{name}.out").open("w") as out, (tmp_path / f"{name}.err").open("w") as err:
+        return subprocess.Popen(
+            ["bash", "-c", 'bash "$0" exec -- bash -c "$1"; exit $?', str(SCRIPT), command],
+            env=make_env(tmp_path),
+            stdout=out,
+            stderr=err,
+            cwd=CI.parent.parent,
+            start_new_session=True,
+        )
+
+
+def _stop(procs: list[subprocess.Popen[bytes]]) -> None:
+    for proc in procs:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
 
 
 def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: Path) -> None:
     release = tmp_path / "release"
     started = tmp_path / "started"
-    first = _popen_exec(tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done")
-    second: subprocess.Popen[str] | None = None
+    first = _popen_exec(
+        tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done", "first"
+    )
+    procs = [first]
     try:
         for _ in range(100):
             if started.exists():
@@ -441,24 +453,23 @@ def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: P
             time.sleep(0.1)
         assert started.exists(), "first run never reached its command"
         drops_before = docker_log(tmp_path).count("DROP DATABASE")
-        second = _popen_exec(tmp_path, "echo second-ran")
+        second = _popen_exec(tmp_path, "echo second-ran", "second")
+        procs.append(second)
         time.sleep(3)
         assert second.poll() is None, "second run did not wait for the lane"
         assert docker_log(tmp_path).count("DROP DATABASE") == drops_before, (
             "second run wiped the lane mid-run"
         )
         release.touch()
-        first.communicate(timeout=60)
-        out, err = second.communicate(timeout=60)
+        first.wait(timeout=60)
+        second.wait(timeout=60)
+        err = (tmp_path / "second.err").read_text()
         assert second.returncode == 0, err
-        assert "second-ran" in out
+        assert "second-ran" in (tmp_path / "second.out").read_text()
         assert "waiting for it to finish" in err
     finally:
         release.touch()
-        for proc in (first, second):
-            if proc is not None and proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.communicate()
+        _stop(procs)
 
 
 def test_the_lane_lock_is_owned_by_the_command_itself(tmp_path: Path) -> None:
@@ -483,15 +494,12 @@ def test_waiters_on_a_dead_owners_lane_run_one_after_the_other(tmp_path: Path) -
     (tmp_path / "gaia-test-services-lane-3.lock").symlink_to("999999")
     log = tmp_path / "order.log"
     body = f"echo start >> {log}; sleep 1; echo end >> {log}"
-    procs = [_popen_exec(tmp_path, body) for _ in range(2)]
+    procs = [_popen_exec(tmp_path, body, f"waiter{i}") for i in range(2)]
     try:
         for proc in procs:
-            proc.communicate(timeout=120)
+            proc.wait(timeout=120)
     finally:
-        for proc in procs:
-            if proc.poll() is None:
-                proc.kill()
-                proc.communicate()
+        _stop(procs)
     assert [proc.returncode for proc in procs] == [0, 0]
     assert log.read_text().split() == ["start", "end", "start", "end"]
 
