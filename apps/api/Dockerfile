@@ -309,6 +309,10 @@ RUN adduser --disabled-password --gecos '' appuser \
 RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
+# The tokenizer hosted embeddings cut long inputs with, baked so no request waits on its download.
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+
 # The artifact validator: node itself and the one-file bundle validate.py runs.
 COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
 COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
