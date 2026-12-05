@@ -42,8 +42,6 @@ FAKE_NOTE_RESPONSE = {
     "plaintext": "Test note",
     "auto_created": False,
     "user_id": "507f1f77bcf86cd799439011",
-    "title": None,
-    "description": None,
 }
 
 

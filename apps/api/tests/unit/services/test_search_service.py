@@ -75,8 +75,8 @@ def _conversation_results() -> ConversationSearchResults:
 
 def _note_hits() -> list[NoteSearchHit]:
     return [
-        NoteSearchHit(id="n1", note_id="note1", plaintext="Python is great for data science"),
-        NoteSearchHit(id="n2", note_id="note2", plaintext="Learning Python basics"),
+        NoteSearchHit(id="n1", plaintext="Python is great for data science"),
+        NoteSearchHit(id="n2", plaintext="Learning Python basics"),
     ]
 
 

@@ -55,7 +55,6 @@ async def search_messages(query: str, user_id: str) -> SearchResultsResponse:
         notes_with_snippets = [
             NoteSearchResult(
                 id=hit.id,
-                note_id=hit.note_id,
                 plaintext=hit.plaintext,
                 snippet=get_context_window(hit.plaintext, query, chars_before=30),
             )

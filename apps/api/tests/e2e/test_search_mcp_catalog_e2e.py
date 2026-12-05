@@ -122,7 +122,7 @@ class TestKeywordSearchJoinsBothRepositories:
             ],
             conversations=[ConversationDescriptionHit(conversation_id="conv-1")],
         )
-        note_hits = [SimpleNamespace(id="n1", note_id="note-1", plaintext="standup notes here")]
+        note_hits = [SimpleNamespace(id="n1", plaintext="standup notes here")]
         with (
             patch(
                 "app.services.search_service.conversation_repository.search",
@@ -137,7 +137,7 @@ class TestKeywordSearchJoinsBothRepositories:
 
         assert [m.conversation_id for m in response.messages] == ["conv-1"]
         assert "standup" in response.messages[0].snippet
-        assert [n.note_id for n in response.notes] == ["note-1"]
+        assert [n.id for n in response.notes] == ["n1"]
         assert [c.conversation_id for c in response.conversations] == ["conv-1"]
 
     async def test_special_chars_are_escaped_before_the_pattern(self) -> None:

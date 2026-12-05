@@ -14440,14 +14440,10 @@ export interface components {
             auto_created?: boolean;
             /** Content */
             content: string;
-            /** Description */
-            description?: string | null;
             /** Id */
             id: string;
             /** Plaintext */
             plaintext: string;
-            /** Title */
-            title?: string | null;
             /** User Id */
             user_id?: string | null;
         };
@@ -14458,8 +14454,6 @@ export interface components {
         NoteSearchResult: {
             /** Id */
             id: string;
-            /** Note Id */
-            note_id?: string | null;
             /** Plaintext */
             plaintext: string;
             /** Snippet */

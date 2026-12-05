@@ -17978,17 +17978,6 @@
             "title": "Content",
             "type": "string"
           },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -17996,17 +17985,6 @@
           "plaintext": {
             "title": "Plaintext",
             "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
           },
           "user_id": {
             "anyOf": [
@@ -18034,17 +18012,6 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "note_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note Id"
           },
           "plaintext": {
             "title": "Plaintext",
