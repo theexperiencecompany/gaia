@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -13,6 +14,11 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    and_,
+    column,
+    func,
+    literal_column,
+    or_,
     text as sql_text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -31,17 +37,28 @@ from app.db.tables.columns import (
 from app.models.chat_models import SystemPurpose
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
+
+def _state_list_nonempty(key: str) -> ColumnElement[bool]:
+    # Literals, not binds: the planner proves a partial index's predicate only against constants.
+    listed = column("state", JSONB).op("->")(literal_column(f"'{key}'"))
+    return func.jsonb_array_length(listed) > literal_column("0")
+
+
 #: A head the sweep must visit: inputs no reply answered, or live work. The sweep index's predicate,
-#: so the sweep's query states it word for word.
-SWEEP_DUE = (
-    "jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"
+#: so the sweep's query states it word for word; an expression, so it parenthesizes itself when joined.
+SWEEP_DUE: ColumnElement[bool] = or_(
+    _state_list_nonempty("unsettled_waking"), _state_list_nonempty("work")
 )
 #: An entry still holding tool cards the retention sweep has not cut: its index's predicate.
 OUTPUTS_TO_DROP = "NOT outputs_dropped AND jsonb_array_length(tool_data) > 0"
 #: An approval that still holds its call: undecided, or approved and not yet started. The live
-#: unique index's predicate, and the ON CONFLICT target that infers it, so both are this one text.
-APPROVAL_LIVE = sql_text(
-    f"outcome IS NULL OR (outcome = '{ApprovalOutcome.APPROVED.value}' AND action IS NULL)"
+#: unique index's predicate, and the ON CONFLICT target that infers it, so both are this one expression.
+APPROVAL_LIVE: ColumnElement[bool] = or_(
+    column("outcome").is_(None),
+    and_(
+        column("outcome") == literal_column(f"'{ApprovalOutcome.APPROVED.value}'"),
+        column("action").is_(None),
+    ),
 )
 
 
@@ -121,7 +138,7 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
-        Index("ix_conversations_sweep_due", "id", postgresql_where=sql_text(SWEEP_DUE)),
+        Index("ix_conversations_sweep_due", "id", postgresql_where=SWEEP_DUE),
     )
 
 

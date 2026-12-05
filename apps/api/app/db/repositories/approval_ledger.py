@@ -15,7 +15,6 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import ColumnElement, or_, update as sql_update
-from sqlalchemy.sql.expression import Grouping
 
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
@@ -201,8 +200,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             .where(
                 ApprovalLedgerRow.conversation_id == conversation_id,
                 ApprovalLedgerRow.fingerprint == fingerprint,
-                # Parenthesized: APPROVAL_LIVE is an OR, and bare it would swallow the two above.
-                Grouping(APPROVAL_LIVE),
+                APPROVAL_LIVE,
             )
             .limit(1)
         )
