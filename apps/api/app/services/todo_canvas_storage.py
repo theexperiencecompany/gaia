@@ -1,4 +1,4 @@
-"""MongoDB-backed canvas/activity/observations/log storage for tracked todos.
+"""Postgres-backed canvas/activity/observations/log storage for tracked todos.
 
 Canvas (canvas.md), activity (activity.md), observations (observations.md) and
 log (log.md) content live as fields on the todo document itself. Reading,

@@ -6,7 +6,7 @@ imports the trigger stack back (to tear subscriptions down) — calling it from 
 would close a real import cycle. Handing the work to a task cuts it, since the handler
 only needs a task name.
 
-It also keeps the webhook path fast (a Mongo scan across every subscriber can't delay
+It also keeps the webhook path fast (a Postgres scan across every subscriber can't delay
 the workflow queueing that follows) and lands failures in their own wide-event boundary
 instead of a handler's.
 

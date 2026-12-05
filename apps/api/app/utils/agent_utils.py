@@ -413,7 +413,7 @@ async def _resolve_mcp_ui_metadata(
 
 
 async def _integration_display(integration_id: str) -> tuple[str | None, str | None]:
-    """Return (icon_url, name) for a platform integration, or a custom one via Redis-cached Mongo."""
+    """Return (icon_url, name) for a platform integration, or a custom one via the Redis-cached repository."""
     platform = get_integration_by_id(integration_id)
     if platform is not None:
         return platform.icon_url, platform.name

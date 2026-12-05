@@ -11,7 +11,7 @@ class UpdateFileRequest(BaseModel):
 
 
 class FileDeletedResponse(BaseModel):
-    """Result of removing a file from Mongo, Cloudinary, and the vector index."""
+    """Result of removing a file from Postgres, Cloudinary, and the vector index."""
 
     message: str = Field(description="Human-readable outcome.")
     file_id: str = Field(description="Business id of the deleted file.")

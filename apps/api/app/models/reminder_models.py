@@ -62,7 +62,7 @@ class StaticReminderPayload(BaseModel):
 
 
 class ReminderModel(BaseScheduledTask):
-    """Reminder document model for MongoDB (one-time or recurring)."""
+    """Reminder document model (one-time or recurring)."""
 
     agent: AgentType = Field(..., description="Agent responsible for this reminder task")
     source_conversation_id: str | None = Field(
@@ -178,7 +178,7 @@ class CreateReminderRequest(BaseModel):
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:
         """ISO strings for JSON only; python mode keeps native datetimes so a
-        model_dump() used to build a Mongo document never persists a string date."""
+        model_dump() used to build a row never persists a string date."""
         if value is not None:
             return value.isoformat()
         return None
@@ -365,9 +365,9 @@ class UpdateReminderRequest(BaseModel):
 
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:
-        """ISO strings for JSON only; python mode (the Mongo `$set` update path
-        in update_reminder) keeps native datetimes so the persisted scheduled_at
-        stays a BSON date the `$lte` recovery scan can match."""
+        """ISO strings for JSON only; python mode (the update_reminder write path)
+        keeps native datetimes so the persisted scheduled_at stays a timestamptz
+        the recovery scan can compare."""
         if value is not None:
             return value.isoformat()
         return None
@@ -449,9 +449,9 @@ class ReminderUpdate(BaseModel):
 
     ``validate_assignment`` because the reminder tool builds this by assigning
     one field at a time (only touched fields land in ``model_fields_set``, which
-    is what the repository's ``exclude_unset`` ``$set`` relies on). Without it,
+    is what the repository's ``exclude_unset`` update relies on). Without it,
     assignment would skip the coercion the constructor performs and write an
-    unconverted value straight to Mongo.
+    unconverted value straight to the database.
     """
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)

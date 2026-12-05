@@ -55,9 +55,9 @@ class MultiURLResponse(BaseModel):
 
 
 class SearchUrlDocument(StoredDocument):
-    """A scraped URL's metadata as cached in the ``search_urls`` collection.
+    """A scraped URL's metadata as cached in the ``search_urls`` table.
 
-    Global, keyed by ``url`` (the incidental Mongo ``_id`` is unused above the
+    Global, keyed by ``url`` (the row id is unused above the
     repository). Same shape as :class:`URLResponse`, which is the API projection.
     """
 

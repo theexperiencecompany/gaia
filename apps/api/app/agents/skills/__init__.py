@@ -9,7 +9,7 @@ since /workspace/skills/<name>/ is bind-mounted into the sandbox.
 Modules:
     models      - Pydantic models (SkillMetadata, Skill, SkillSource)
     parser      - SKILL.md YAML frontmatter parser and validator
-    registry    - MongoDB-backed installed skills registry (CRUD)
+    registry    - Postgres-backed installed skills registry (CRUD)
     installer   - Install skills from GitHub repos or inline creation
     discovery   - Generate <available_skills> XML for agent system prompts
 """

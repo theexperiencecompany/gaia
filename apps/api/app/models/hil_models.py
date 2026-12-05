@@ -68,8 +68,7 @@ class HILPreferences(BaseModel):
 
 
 class HILToolRiskRecord(StoredDocument):
-    """Cached LLM classification for one CUSTOM-integration tool (Mongo
-    ``hil_tool_risk``), for durability across restarts/processes.
+    """Cached LLM classification for one CUSTOM-integration tool, for durability across restarts/processes.
 
     Supported/internal tools are never stored here — they resolve straight from
     the tool registry's ``destructive`` flag.
@@ -83,7 +82,7 @@ class HILToolRiskRecord(StoredDocument):
 
 
 class ToolReadOnlyVerdict(StoredDocument):
-    """The cheap model's cached read-only verdict on one tool (Mongo tool_read_only_verdicts).
+    """The cheap model's cached read-only verdict on one tool.
 
     Keyed by tool_hash over name, description and input schema, and by the classifier (model
     and prompt) that judged it: a change to either re-classifies.

@@ -1,4 +1,4 @@
-"""Columns and constraints every table moved from a Mongo collection shares.
+"""Columns and constraints every table shares.
 
 A closed value set is a text column plus a CHECK listing the Python enum's (or Literal's)
 members, so the enum stays the one owner of the set and no native Postgres type has to be

@@ -45,7 +45,7 @@ class DayWindow:
 
 
 def _local_day(moment: datetime, tz: tzinfo) -> date:
-    """Return the local day a moment falls on; a naive moment is UTC, as Mongo stores it."""
+    """Return the local day a moment falls on; a naive moment is UTC."""
     return as_utc(moment).astimezone(tz).date()
 
 
@@ -61,7 +61,7 @@ class UserClock:
         return self.now_local.date()
 
     def day_of(self, moment: datetime) -> date:
-        """Return the user's local day a moment falls on; a naive moment is UTC, as Mongo stores it."""
+        """Return the user's local day a moment falls on; a naive moment is UTC."""
         return _local_day(moment, self.tz)
 
     def days(self, first_day: date, days: int) -> DayWindow:

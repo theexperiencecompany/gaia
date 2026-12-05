@@ -1,6 +1,6 @@
 """Mirror uploads and their summaries into the session's JuiceFS workspace.
 
-Best-effort: Cloudinary is durable and Mongo is authoritative, so a missing
+Best-effort: Cloudinary is durable and Postgres is authoritative, so a missing
 mount or a write failure never fails the caller. The agent reads files from the
 returned /workspace/... paths.
 """
@@ -137,7 +137,7 @@ async def write_summary_sidecar(
     """Write a file's full summary to its <file>.summary.md sidecar.
 
     Best-effort, mirroring mirror_upload: the inline summary in the agent
-    context comes from Mongo independently, so a failure here is non-fatal.
+    context comes from Postgres independently, so a failure here is non-fatal.
     """
     relative_path = f"{USER_UPLOADED_DIRNAME}/{safe_filename}.summary.md"
     try:
@@ -170,7 +170,7 @@ async def delete_upload(
 ) -> bool:
     """Remove an upload and its summary sidecar from the workspace.
 
-    Returns whether anything was removed. Best-effort: the Mongo row is already
+    Returns whether anything was removed. Best-effort: the Postgres row is already
     gone, so a missing mount only leaves an orphan, never a failed delete.
     """
     base = session_root(user_id, conversation_id) / USER_UPLOADED_DIRNAME

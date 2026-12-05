@@ -4,7 +4,7 @@ Global, addressed by the business key integration_id. An integration is read in 
 its columns, the mcp_* and composio_* columns composed back into mcp_config and composio_config,
 and its stored tools as an ordered JSON subquery. integration_tools is keyed by integration id
 with no foreign key, because a code-defined platform integration (OAUTH_INTEGRATIONS) has stored
-tools but no integrations row; those tools are what the Mongo collection kept as tools-only stubs.
+tools but no integrations row; those are the tools-only entries.
 
 The marketplace reads join the creator's users row, so a listing is one query, and a deleted
 creator (created_by NULL, or no such user) reads as creator None.

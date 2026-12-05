@@ -13,11 +13,9 @@ shapes above (``ConversationSummary``, ``ConversationMessageHit``) — and
 would be a cycle.
 
 Timestamps are the legacy camelCase pair: ``createdAt`` is an ISO string written
-at insert time, ``updatedAt`` is a BSON date bumped via ``$currentDate`` on every
-write. They are intentionally NOT the base's stamped snake_case ``created_at`` /
-``updated_at`` — normalizing them to the standard pair is a tracked follow-up, so
-the repository bumps ``updatedAt`` explicitly on each write rather than relying on
-the base's auto-stamp.
+at insert time, ``updatedAt`` is a datetime read from the head's ``activity_at``, which the repository
+advances only on writes that change what the user sees. They are intentionally NOT the
+base's stamped snake_case ``created_at`` / ``updated_at``.
 """
 
 from __future__ import annotations
@@ -65,7 +63,7 @@ class ConversationDocument(UserScopedDocument, ConversationModel):
 
 
 class ConversationUpdate(BaseModel):
-    """Typed ``$set`` fields for a conversation. The repository bumps ``updatedAt``
+    """Typed fields to set on a conversation. The repository advances ``updatedAt``
     itself, so it is not part of the update surface."""
 
     model_config = ConfigDict(extra="forbid")

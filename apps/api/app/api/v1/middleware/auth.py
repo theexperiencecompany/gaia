@@ -113,8 +113,8 @@ _SESSION_ID: TypeAdapter[str] = TypeAdapter(Identifier)
 class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
     """Bind the request's analytics context and PostHog identity.
 
-    Runs inside WorkOS and bot authentication, so the user is the stable Mongo
-    id whichever way the request authenticated, and the context knows which
+    Runs inside WorkOS and bot authentication, so the user is the stable GAIA
+    user id whichever way the request authenticated, and the context knows which
     client the request came from. Only a request the user made counts as
     activity; a client's automatic request is the agent's.
     """

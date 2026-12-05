@@ -180,9 +180,9 @@ class SupportEmailNotification(BaseModel):
 
 
 class SupportRequestDocument(StoredDocument):
-    """A support request as stored in the ``support_requests`` collection.
+    """A support request as stored in the ``support_requests`` table.
 
-    ``id`` is a caller-minted UUID stored as the Mongo ``_id`` (string, not
+    ``id`` is a caller-minted UUID (string, not
     ObjectId). ``user_id`` is None for a visitor who wrote in without an account.
     ``updated_at`` is stamped by the base on every write.
     """

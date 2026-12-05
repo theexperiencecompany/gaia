@@ -193,7 +193,7 @@ def boot_process(context: Literal["main_app", "arq_worker"]) -> None:
 
     The loop is captured first, on the loop the async clients are built on, so a
     worker thread (a sync Composio custom tool) dispatches back onto it instead of
-    stranding a Motor or Redis client on a fresh loop.
+    stranding a Redis client on a fresh loop.
     """
     capture_running_loop()
     install_fetched_mail_bucketer(desk_bucketed_views)

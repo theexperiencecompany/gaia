@@ -1,7 +1,7 @@
 """The durable half of a billing change's workflow pause/resume.
 
 The Dodo webhook writes the subscription row and then moves the user's
-workflows. A Composio or Mongo failure in that second step is not recoverable by
+workflows. A Composio or Postgres failure in that second step is not recoverable by
 the provider's retry — the row already carries the reported status, so a
 redelivery reduces to "unchanged" and never reaches the workflows again. The
 webhook hands the remainder here, where ARQ owns the retries and a lapsed user's

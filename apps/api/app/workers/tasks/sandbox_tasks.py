@@ -75,7 +75,7 @@ class LabTickOutcome(StrEnum):
 async def refresh_lab_sandboxes(ctx: ArqJobContext) -> str:
     """Keep agent-lab sandboxes with a live run warm and saved; pause the rest once idle.
 
-    Candidates come from the template recorded in Mongo, so regular users cost
+    Candidates come from the template recorded in Postgres, so regular users cost
     no flag evaluation; users are handled concurrently, so one slow save never
     pushes another past its renew margin.
     """
