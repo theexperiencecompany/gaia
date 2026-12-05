@@ -17,6 +17,7 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.agent_models import RunningSubagent
+from app.models.conversation_log_models import StopBy
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser.job_stop import stop_named_jobs, stop_run_jobs
 from app.services.hil.ledger_decide import cancel_ledger_approvals
@@ -33,8 +34,12 @@ async def cancel_named_work(
     *,
     approval_ids: Collection[str],
     redirect: str | None = None,
+    by: StopBy | None = None,
 ) -> WorkCancelled:
-    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on."""
+    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on.
+
+    by is who asked, when known: the running run's report names the user only on their own Stop.
+    """
     inbox = ExecutorInbox(conversation_id)
     lock_value = await _held_lock(conversation_id)
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
@@ -42,7 +47,7 @@ async def cancel_named_work(
     subagents: list[RunningSubagent] = []
     browser_jobs: dict[str, BrowserStopOutcome] = {}
     if named and lock_value is not None:
-        subagents = (await _stop_running_executor(conversation_id, lock_value))[1]
+        subagents = (await _stop_running_executor(conversation_id, lock_value, by))[1]
         browser_jobs = await stop_run_jobs(conversation_id)
     # Detached work is logged under its own stream: a background subagent's, or a browser job's relay.
     subagents.extend(await RunningSubagents(conversation_id).stop_streams(task_ids))
@@ -82,12 +87,12 @@ async def _held_lock(conversation_id: str) -> str | None:
 
 
 async def _stop_running_executor(
-    conversation_id: str, lock_value: str
+    conversation_id: str, lock_value: str, by: StopBy | None
 ) -> tuple[str, list[RunningSubagent]]:
     """Cancel the lock-holding run and free its lock; return its task id and the subagents it stopped."""
     stream_id, task_id = parse_lock_value(lock_value)
     subagents = (
-        await stop_stream(conversation_id, stream_id) if stream_id not in _NO_STREAM_IDS else []
+        await stop_stream(conversation_id, stream_id, by) if stream_id not in _NO_STREAM_IDS else []
     )
     # Freed only once the stream is cancelled: freeing a run that kept going lets two run at once.
     await redis_cache.delete(f"{EXECUTOR_BUSY_PREFIX}{conversation_id}")

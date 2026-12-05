@@ -106,3 +106,12 @@ TOOL_SHAPE_MAX_CHARS = 20000
 # docs move to a shared _system overlay once the E2B/JuiceFS mount is reliable.
 SANDBOX_TOOL_DOCS_DIR = f"{SANDBOX_CLIENT_DIR}/tools"
 SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
+
+# Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
+# per (thread, tool call id) before it runs and its result kept under the claim, so a
+# superstep replayed after a crash, or a resumed run, answers from the record.
+EFFECT_CLAIM_KEY_PREFIX = "execute:effect:"
+# Long enough for a stalled or crashed run to be resumed the next day.
+EFFECT_CLAIM_TTL_SECONDS = 2 * 86_400
+# Results past this are not kept; a replay is told the call ran instead.
+EFFECT_RESULT_MAX_CHARS = 200_000

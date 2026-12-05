@@ -44,8 +44,9 @@ from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
 from app.schemas.browser import NewHandoff
 from app.schemas.browser_job import BrowserJobState, BrowserJobStatus, BrowserJobStopped
-from app.services.browser.handoff import bot_chat_address, create_pending_handoff
+from app.services.browser.handoff import create_pending_handoff
 from app.services.browser.jobs import put_job_state, record_ending, set_latest_job
+from app.services.delivery.chat_channel import bot_chat_address
 
 pytestmark = pytest.mark.unit
 

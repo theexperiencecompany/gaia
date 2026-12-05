@@ -436,6 +436,7 @@ class TestMCPClientBuildConfig:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
         client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.get_credential = AsyncMock(return_value=None)
         with pytest.raises(ValueError, match="No valid token"):
             await client._build_config(INTEGRATION_ID, mcp_config)
 
@@ -5468,6 +5469,7 @@ class TestHandleConnectFailureExact:
         monkeypatch.setattr(client.token_store, "get_bearer_token", AsyncMock(return_value=None))
         monkeypatch.setattr(client.token_store, "get_oauth_token", AsyncMock(return_value=None))
         monkeypatch.setattr(client.token_store, "get_refresh_token", AsyncMock(return_value=None))
+        monkeypatch.setattr(client.token_store, "get_credential", AsyncMock(return_value=None))
         mcp_config = _make_mcp_config(requires_auth=True)
 
         with (

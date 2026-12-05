@@ -6,6 +6,7 @@ from app.models.conversation_log_models import (
     DisplayState,
     KickStep,
     StartAck,
+    StopBy,
     WorkOutcome,
 )
 from app.models.work_cancel_models import WorkCancelled
@@ -76,7 +77,7 @@ async def test_a_failing_effect_keeps_the_entry_and_the_rest_still_run() -> None
         }
     ]
     assert (await rt.entries())[-1].entry == stop("s")
-    assert accepted.failed_effects == (CancelWork(task_ids=("t1",)),)
+    assert accepted.failed_effects == (CancelWork(task_ids=("t1",), by=StopBy.USER),)
     assert not accepted.kick_failed
     rt.effects.failing = frozenset({"kick"})
     accepted = await accept(rt.ports, CONVERSATION, USER, user("u4"))

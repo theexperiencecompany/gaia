@@ -61,6 +61,14 @@ case "$1" in
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
+    # $REC/redis-down and $REC/mongo-down stand in for those servers erroring.
+    [ -f "$REC/redis-down" ] && case "$*" in *redis-cli*) exit 1 ;; esac
+    # $REC/mongo-loopback-only models the entrypoint's temporary mongod: it
+    # answers on loopback but not on the container's own address.
+    if [ -f "$REC/mongo-loopback-only" ]; then
+      case "$*" in *mongosh*) case "$*" in *'--host "$(hostname)"'*) ;; *) exit 1 ;; esac ;; esac
+    fi
+    [ -f "$REC/mongo-down" ] && case "$*" in *mongosh*) exit 1 ;; esac
     exit 0 ;;
 esac
 exit 0
@@ -261,6 +269,35 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
 
 
+@pytest.mark.parametrize(
+    ("marker", "service"),
+    [("redis-down", "Redis"), ("mongo-down", "MongoDB")],
+)
+def test_prepare_fails_when_a_store_cannot_be_cleaned(
+    tmp_path: Path, marker: str, service: str
+) -> None:
+    (tmp_path / marker).touch()
+    env_file = tmp_path / "env"
+    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1", GITHUB_ENV=str(env_file))
+    assert proc.returncode != 0
+    assert service in proc.stderr
+    assert "docker restart" in proc.stderr
+    assert not env_file.exists()
+
+
+def test_mongo_readiness_and_clean_use_the_real_server_not_the_init_one(
+    tmp_path: Path,
+) -> None:
+    # Regression for the queue ejection: a loopback ping passed against the
+    # entrypoint's temporary mongod, which was gone by the time the clean ran.
+    (tmp_path / "mongo-loopback-only").touch()
+    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    mongo_calls = [ln for ln in docker_log(tmp_path).splitlines() if "mongosh" in ln]
+    assert mongo_calls
+    assert all("-u gaia -p gaia" in ln for ln in mongo_calls)
+
+
 def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
     gh_env = tmp_path / "github.env"
     gh_env.touch()
@@ -299,6 +336,24 @@ def test_perjob_prepare_publishes_endpoints_without_the_bookkeeping_list(
     assert "GAIA_TEST_CONTAINERS=" in written
     assert "GAIA_TEST_CONTAINERS=" not in gh_env.read_text()
     assert "DATABASE_URL=postgresql://gaia:gaia@localhost:5732/gaia_test" in gh_env.read_text()
+
+
+def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: Path) -> None:
+    # A developer machine's `up` reuses healthy per-job containers, so one local
+    # run's booked spend tripped the budget wall in the next (#2114).
+    proc = run(tmp_path, "prepare")
+    assert proc.returncode == 0, proc.stderr
+    log = docker_log(tmp_path)
+    assert "DROP DATABASE IF EXISTS gaia_test WITH (FORCE)" in log
+    assert "CREATE DATABASE gaia_test OWNER gaia" in log
+    assert "seq 0 31" in log  # every Redis DB the per-job server has
+    assert "delete_vhost /" in log
+    assert "add_vhost /" in log
+    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", log)
+    assert found is not None
+    job = re.compile(found.group(1))
+    names = ["gaia_test", "gaia_test_gw0", "gaia_testing", "admin", "GAIA"]
+    assert [name for name in names if job.search(name)] == ["gaia_test", "gaia_test_gw0"]
 
 
 def test_a_developer_machine_defaults_to_a_lane_clear_of_the_dev_stacks_ports(

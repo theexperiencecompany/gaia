@@ -8,11 +8,12 @@ import pytest
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_progress import progress_key
-from app.agents.core.background.run_stop import stop_requested
+from app.agents.core.background.run_stop import stop_requested, stopped_by_user
 from app.agents.core.background.work_cancel import cancel_named_work
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX, AgentTag
 from app.constants.browser import BrowserStopOutcome
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
+from app.models.conversation_log_models import StopBy
 from app.models.work_cancel_models import WorkCancelled
 from app.schemas.browser_job import BrowserJobStatus
 from app.services.browser import job_stop
@@ -225,3 +226,21 @@ async def test_naming_detached_work_stops_its_subagent_job_and_replay(
     assert await stop_requested(replay)
     assert await job_cancel_requested(BROWSER_JOB)
     assert not await stop_requested(EXECUTOR_STREAM)
+
+
+@pytest.mark.parametrize(
+    ("by", "the_user"), [(StopBy.USER, True), (StopBy.GAIA, False), (None, False)]
+)
+async def test_the_running_run_learns_who_stopped_it(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    no_approvals: ApprovalSeams,
+    by: StopBy | None,
+    the_user: bool,
+) -> None:
+    """Its report names the user only when their own Stop ended it."""
+    await seed_live_work(CONVERSATION)
+
+    await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[], by=by)
+
+    assert await stop_requested(EXECUTOR_STREAM)
+    assert await stopped_by_user(EXECUTOR_STREAM) is the_user

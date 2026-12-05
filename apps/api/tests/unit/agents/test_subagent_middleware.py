@@ -285,7 +285,9 @@ class TestSpawnSubagentTool:
 
     async def test_unexpected_failure_becomes_a_tool_error(self):
         mw = _ready_middleware()
-        with _spawn_harness(outcomes=[RuntimeError("vector store down")]) as h:
+        # Resumed once on its thread after the first crash; the second is the run's failure.
+        crash = RuntimeError("vector store down")
+        with _spawn_harness(outcomes=[crash, crash]) as h:
             result = await mw.tools[0].coroutine(
                 task="summarise the file",
                 tool_call_id="call_1",

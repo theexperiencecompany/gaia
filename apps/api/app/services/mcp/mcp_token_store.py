@@ -218,6 +218,20 @@ class MCPTokenStore:
         log.debug(f"{LogTag.MCP} Returning decrypted OAuth token", integration_id=integration_id)
         return self._decrypt(cred.access_token)
 
+    async def oauth_token_unavailable_reason(self, integration_id: str) -> str:
+        """Why no usable OAuth access token exists, read from the stored credential."""
+        cred = await self.get_credential(integration_id)
+        if not cred:
+            return "never_connected"
+        if cred.status != MCPCredentialStatus.CONNECTED:
+            return f"status_{cred.status.value}"
+        if not cred.access_token:
+            # Cleared by forget_rejected_grant after the server rejected the refresh.
+            return "grant_rejected"
+        if not cred.refresh_token:
+            return "expired_without_refresh_token"
+        return "refresh_failed"
+
     async def get_refresh_token(self, integration_id: str) -> str | None:
         """Get decrypted refresh token."""
         cred = await self.get_credential(integration_id)
@@ -440,12 +454,15 @@ class MCPTokenStore:
                 stored = DCRClientRegistration.model_validate_json(cred.client_registration)
                 if stored.client_id == client_id:
                     cred.client_registration = None
+            # Read before commit: commit expires the row, and reading it after
+            # is a lazy load that raises MissingGreenlet in async code.
+            client_forgotten = cred.client_registration is None
             session.add(cred)
             await session.commit()
             log.info(
                 f"{LogTag.MCP} Forgot rejected OAuth grant",
                 integration_id=integration_id,
-                client_forgotten=cred.client_registration is None,
+                client_forgotten=client_forgotten,
             )
 
     async def is_connected(self, integration_id: str) -> bool:
