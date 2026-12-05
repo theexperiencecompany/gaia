@@ -188,7 +188,7 @@ ASK_NOT_CONFIDENT = (
     "This looks like what you asked for, but GAIA isn't sure enough to do it without you."
 )
 ASK_RECENTLY_DENIED = "You denied something like this recently."
-ASK_TARGET_UNTRACED = "It goes to someone or somewhere you didn't mention."
+ASK_TARGET_UNTRACED = "GAIA couldn't link what this acts on to anything you said."
 
 
 class JevChoice(StrEnum):
