@@ -1,7 +1,7 @@
 """A link placeholder: what a model may carry instead of a URL, and where it turns back into one.
 
 The owner's live links are mocked at the repository seam; the same round trip over
-real Mongo is in tests/integration/real/test_links_real.py.
+real Postgres is in tests/integration/real/test_links_real.py.
 """
 
 import base64

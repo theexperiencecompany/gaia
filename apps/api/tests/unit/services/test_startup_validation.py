@@ -5,7 +5,7 @@ strict auto-initializer and aborts a blocking boot. A prior broad except
 swallowed its own RuntimeError and the check never halted anything.
 
 Only payment plans are checked: model pricing moved into code
-(app/config/model_pricing.py), so there is no models collection left to
+(app/config/model_pricing.py), so there is no models table left to
 seed or to gate on.
 """
 
@@ -93,10 +93,10 @@ class TestValidateStartupRequirements:
         assert checked, "no app.* imports were verified — the check is vacuous"
 
     async def test_a_check_error_propagates_rather_than_being_swallowed(self) -> None:
-        # A real failure of the check itself (e.g. a Mongo error) must also surface,
+        # A real failure of the check itself (e.g. a Postgres error) must also surface,
         # not be logged and ignored — the broad except that did that is gone.
         with (
-            patch(f"{MODULE}.is_payment_setup", AsyncMock(side_effect=ConnectionError("mongo"))),
+            patch(f"{MODULE}.is_payment_setup", AsyncMock(side_effect=ConnectionError("db"))),
             pytest.raises(ConnectionError),
         ):
             await validate_startup_requirements()

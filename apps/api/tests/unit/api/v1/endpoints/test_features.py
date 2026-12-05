@@ -21,7 +21,7 @@ SERVICE = "app.services.feature_flags"
 
 
 class _UserStore:
-    """Stands in for the users collection holding the session's user: set_feature_flag writes what get reads back."""
+    """Stands in for the user store holding the session's user: set_feature_flag writes what get reads back."""
 
     def __init__(self) -> None:
         self.choices: dict[str, bool] = {}

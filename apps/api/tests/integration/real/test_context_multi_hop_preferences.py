@@ -108,7 +108,7 @@ class TestPreferencesSurviveTheRealMultiHopChain:
         assert configurable["user_preferences"] == {"profession": "architect"}
         assert configurable["writing_style"] == {"summary": "warm and concise"}
 
-        # The active-todo banner is a fresh MongoDB read at assembly time, not
+        # The active-todo banner is a fresh Postgres read at assembly time, not
         # carried through the chain above.
         ctx = SectionContext.from_configurable(
             AgentTier.SPAWN, configurable, SectionScope(user_id=real_user.id)

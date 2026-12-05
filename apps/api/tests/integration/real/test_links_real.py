@@ -1,7 +1,7 @@
-"""heygaia.link end to end over REAL MongoDB and Redis: the real routes, service, registry and repositories.
+"""heygaia.link end to end over REAL Postgres and Redis: the real routes, service, registry and repositories.
 
 Each test shares something through the owner routes, opens it as one viewer or
-another, and reads the outcome back from Mongo and the snapshot store. Only the
+another, and reads the outcome back from Postgres and the snapshot store. Only the
 viewer's session (a dependency override), the analytics capture and the
 workspace file read (a tmp file standing in for JuiceFS) are replaced.
 """

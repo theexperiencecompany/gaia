@@ -14,7 +14,7 @@ from app.agents.tools.integration_account_tools import rename_integration_accoun
 from app.db.repositories.user_integrations import UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
-# The rename tool reports analytics, whose user id must be a Mongo ObjectId.
+# The rename tool reports analytics, whose user id must be an ObjectId.
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cc"
 U = "6812f0b3c9a14e2b7d5a9101"
 V = "6812f0b3c9a14e2b7d5a9102"

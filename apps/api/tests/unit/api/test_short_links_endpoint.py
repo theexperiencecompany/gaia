@@ -1,6 +1,6 @@
 """The short-link routes' HTTP contract: who the viewer is, what is logged, and how input is refused.
 
-The service behind each route runs for real over Mongo in
+The service behind each route runs for real over Postgres in
 tests/integration/real/test_links_real.py; here it is mocked at the route's
 import so the request shape, status codes and log fields are pinned alone.
 """

@@ -3,7 +3,7 @@
 Drives the router over ASGITransport with its external seams (provider
 credentials service, instance and local repositories, startup-validation seed
 checks) rebound to in-memory fakes via monkeypatch on the endpoint module own
-namespace, so no test touches Mongo or Redis. Fakes mirror the real APIs
+namespace, so no test touches Postgres or Redis. Fakes mirror the real APIs
 (admin_exists, find_by_key and upsert_value, resolve, upsert, delete, invalidate).
 
 HTTP probes use respx, the repo-wide pattern for mocking httpx.

@@ -26,7 +26,7 @@ class TestProvisionInboxDeskTask:
 
     async def test_a_failure_asks_arq_for_another_try_each_further_one_later(self) -> None:
         """Regression: a failed provisioning was only logged, and nothing came back for the desk."""
-        failure = ConnectionError("mongo down")
+        failure = ConnectionError("database down")
         defers = []
         for job_try in (1, 2, 3):
             with (

@@ -1,7 +1,7 @@
 """Shared seams for the sandbox unit tests.
 
 Two independent autouse seams, one per credential and lock boundary, so the
-tier runs without Mongo or Redis. The lifecycle resolved-key seam is what every
+tier runs without Postgres or Redis. The lifecycle resolved-key seam is what every
 E2B decision reads; it defaults to a resolvable key (the hosted posture) and
 missing-key tests rebind it per case. The pool redis-lock leg is neutralized
 to stay single-process while the in-process asyncio lock is still exercised.

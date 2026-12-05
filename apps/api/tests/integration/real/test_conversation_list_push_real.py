@@ -29,10 +29,10 @@ from tests.integration.real.conftest import ConversationOwners
 
 @pytest.fixture
 def owners(
-    conversations_collection: ConversationOwners, real_redis: Redis
+    conversation_owners: ConversationOwners, real_redis: Redis
 ) -> Iterator[ConversationOwners]:
     with patch("app.services.conversation_service.capture"):
-        yield conversations_collection
+        yield conversation_owners
 
 
 @pytest.fixture

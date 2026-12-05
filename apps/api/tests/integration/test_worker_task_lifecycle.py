@@ -1,7 +1,7 @@
 """
 Integration tests for Background Worker Task Lifecycle (ARQ).
 
-Tests the real ARQ task functions with mocked I/O boundaries (MongoDB,
+Tests the real ARQ task functions with mocked I/O boundaries (Postgres,
 Redis, external services). Verifies that each task function:
 - Calls the correct service/DB methods
 - Handles success and error paths
@@ -278,12 +278,12 @@ class TestCleanupTaskSafety:
         with patch(
             "app.workers.tasks.cleanup_tasks.user_repository.find_stuck_personalization",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("MongoDB down"),
+            side_effect=RuntimeError("Postgres down"),
         ):
             result = await cleanup_stuck_personalization(ARQ_CTX, max_age_minutes=30)
 
             assert "Error" in result
-            assert "MongoDB down" in result
+            assert "Postgres down" in result
 
 
 # ---------------------------------------------------------------------------
@@ -353,7 +353,7 @@ class TestWorkflowTaskExecution:
 
     @pytest.fixture(autouse=True)
     def _owners_are_users(self):
-        """Answer the owner check the way the real users collection does: a user seen just now."""
+        """Answer the owner check the way the real users table does: a user seen just now."""
         seen = UserActivityDates(last_active_at=datetime.now(UTC))
         with (
             patch("app.utils.auth_utils.user_repository.get", new=users_get),

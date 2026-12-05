@@ -979,7 +979,7 @@ class TestEditSubscriptionGate:
 
     @contextmanager
     def _stored(self, todo: TodoDocument) -> Iterator[tuple[AsyncMock, MagicMock]]:
-        """Serve todo to its owner only, and store a gate write on it as Mongo would."""
+        """Serve todo to its owner only, and store a gate write on it."""
 
         async def get(todo_id: str, *, user_id: str) -> TodoDocument | None:
             return todo if (todo_id, user_id) == (todo.id, todo.user_id) else None

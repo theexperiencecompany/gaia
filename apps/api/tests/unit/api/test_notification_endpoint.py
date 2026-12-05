@@ -690,7 +690,7 @@ class TestRegisterDevice:
     async def test_register_device_service_failure(
         self, device_tokens: MagicMock, client: AsyncClient
     ):
-        device_tokens.register.side_effect = RuntimeError("mongo down")
+        device_tokens.register.side_effect = RuntimeError("database down")
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
             json={"token": PUSH_TOKEN, "platform": "ios"},

@@ -1,7 +1,7 @@
 """The browser stack tier: one whole stack per module, on that module's own event loop.
 
 The stack's servers and clients in this process (the fake models, the fixture
-site, the observer, the Redis and Motor clients its helpers use) live on the
+site, the observer, the Redis client its helpers use) live on the
 module's loop, so every test here runs on it too
 (pytest.mark.asyncio(loop_scope="module")). Real services only, like the
 rest of tests/integration/real; Chrome is required (CHROMIUM_BIN or

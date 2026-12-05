@@ -185,7 +185,7 @@ class TestActivationContext:
         self, sources: dict[str, MagicMock]
     ) -> None:
         """A transient store failure mid-enrichment must not abort activation."""
-        sources["get_instructions"].side_effect = ConnectionError("mongo down")
+        sources["get_instructions"].side_effect = ConnectionError("database down")
 
         async with captured_wide_event() as event:
             context = await _activation_context(_subagent(), "u1", False)
@@ -196,7 +196,7 @@ class TestActivationContext:
                 "msg": f"{LogTag.AGENT} Activation context enrichment failed; degrading to partial",
                 "integration": "gmail",
                 "error_type": "ConnectionError",
-                "error": "mongo down",
+                "error": "database down",
             }
         ]
 

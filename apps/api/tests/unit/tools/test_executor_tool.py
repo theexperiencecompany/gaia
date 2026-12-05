@@ -1375,14 +1375,14 @@ class TestCancelClosesHilApprovals:
     ) -> None:
         # Reporting a clean cancel while approvals stayed pending would leave the
         # user believing a stopped action can no longer run.
-        closed_ledger_approvals.side_effect = RuntimeError("mongo unavailable")
+        closed_ledger_approvals.side_effect = RuntimeError("database unavailable")
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
 
         response = await run_cancel_executor(
             config=await stopping(approvals=["approval-1"]), task_ids=[]
         )
 
-        assert response == "Cancellation attempted but hit an error: mongo unavailable"
+        assert response == "Cancellation attempted but hit an error: database unavailable"
         broadcast.assert_not_awaited()
 
 

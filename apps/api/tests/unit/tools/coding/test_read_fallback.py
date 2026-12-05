@@ -150,13 +150,13 @@ async def test_read_special_logs_unexpected_failure_exactly() -> None:
         patch(f"{MODULE}.system_file_body", return_value=None),
         patch(
             f"{MODULE}.gaia_task_files.resolve",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
         out = await _read_special(target, _page(), None)
 
-    assert out == "Error reading todo notes: mongo down"
+    assert out == "Error reading todo notes: database down"
     mock_log.error.assert_called_once_with(
         "read task file failed", error_type="RuntimeError", exc_info=True
     )

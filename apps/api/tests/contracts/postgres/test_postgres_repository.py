@@ -1,6 +1,6 @@
 """Contract of the Postgres repository base, run on real Postgres through the billing tables.
 
-The same promises the Mongo base made (typed documents in and out, ids, typed errors, partial
+The base's promises (typed documents in and out, ids, typed errors, partial
 updates, user isolation) plus the ones only a relational store can make: one statement per read.
 """
 

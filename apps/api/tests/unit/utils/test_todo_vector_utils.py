@@ -447,7 +447,7 @@ class TestSemanticSearchTodos:
         results = await semantic_search_todos("query", USER_ID)
         assert results == []
 
-    async def test_mongodb_returns_none_for_id_skipped(self) -> None:
+    async def test_repository_returns_none_for_id_skipped(self) -> None:
         oid = new_object_id()
         self.mock_collection.similarity_search_with_score.return_value = [
             self._make_search_result(str(oid), 0.9),

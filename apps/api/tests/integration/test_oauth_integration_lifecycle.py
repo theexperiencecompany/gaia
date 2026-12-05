@@ -7,7 +7,7 @@ the real oauth/integration services (oauth_state_service,
 integration_connection_service, user_integration_status, user_integrations,
 integration_resolver, oauth_config, oauth_service, integration_pause).
 
-Mocked: Redis, MongoDB collections, the Composio service, and the MCP client.
+Mocked: Redis, the repositories, the Composio service, and the MCP client.
 """
 
 from collections.abc import Iterator
@@ -119,9 +119,9 @@ class _FakeUserIntegrationRepo:
     record per (user_id, integration_id), connected_at stamped on the
     connected transition and expired_at/expired_reason on the expired one
     (cleared again on reconnect) — so the lifecycle/idempotence/isolation
-    assertions hold at the repository seam. The repository's Mongo+Redis
+    assertions hold at the repository seam. The repository's Postgres+Redis
     behaviour itself is covered by
-    tests/contracts/test_user_integrations_repository.py.
+    tests/contracts/postgres/test_user_integrations_repository.py.
     """
 
     def __init__(self) -> None:
@@ -1015,8 +1015,8 @@ class TestIntegrationResolver:
         assert resolved.mcp_config.server_url == "https://mcp.deepwiki.com/mcp"
         assert resolved.requires_auth is False
 
-    async def test_resolve_custom_integration_from_mongodb(self) -> None:
-        """Resolving a custom integration falls back to MongoDB."""
+    async def test_resolve_custom_integration_from_the_database(self) -> None:
+        """Resolving a custom integration falls back to the stored custom row."""
         custom = Integration.model_validate(
             {
                 "integration_id": "my-custom-server",
@@ -1058,7 +1058,7 @@ class TestIntegrationResolver:
 
     async def test_resolve_platform_takes_priority_over_custom(self) -> None:
         """Platform integration is returned even if a custom doc exists with same ID."""
-        # "gmail" exists in OAUTH_INTEGRATIONS, so even if MongoDB had a doc
+        # "gmail" exists in OAUTH_INTEGRATIONS, so even if the database had a row
         # with integration_id="gmail", the platform one wins.
         mock_get = AsyncMock(
             return_value=Integration.model_validate(

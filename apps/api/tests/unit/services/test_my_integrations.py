@@ -265,7 +265,7 @@ class TestGetMyIntegrations:
         assert flagged == {"github": True, "slack": False, "deepwiki": False}
 
     @pytest.mark.regression
-    async def test_auth_mcp_uses_reconciled_status_over_connected_mongo_record(
+    async def test_auth_mcp_uses_reconciled_status_over_connected_db_record(
         self, mock_deps: SimpleNamespace, mock_redis_cache: None
     ) -> None:
         mock_deps.config.return_value = IntegrationsConfigResponse(

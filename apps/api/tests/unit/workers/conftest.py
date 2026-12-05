@@ -74,7 +74,7 @@ def _free_conversation():
     """Default every workflow fire to "nothing else runs in this conversation".
 
     A fire is admitted to its workflow's conversation before it spends anything, so
-    without this every existing test would reach Mongo for the conversation and its
+    without this every existing test would reach the database for the conversation and its
     log, and Redis for the admission key. The overlap tests patch the same seams to
     say it is busy.
     """

@@ -75,8 +75,8 @@ async def test_semantic_search_category_all_keeps_every_hit() -> None:
     assert [r.integration_id for r in result.integrations] == ["int-a", "int-b"]
 
 
-async def test_semantic_hits_all_filtered_out_falls_back_to_mongo() -> None:
-    """Every hit filtered out falls back to the Mongo path, which can surface rows the vector search ranked below the cut."""
+async def test_semantic_hits_all_filtered_out_falls_back_to_the_db_path() -> None:
+    """Every hit filtered out falls back to the Postgres path, which can surface rows the vector search ranked below the cut."""
     hits = [{"integration_id": "int-b", "relevance_score": 0.9}]
     hydrated = [_hit("int-b", "developer")]
     fallback = [_hit("int-c", "productivity")]

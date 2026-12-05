@@ -1,12 +1,12 @@
 """E2E: work handed to an executor after its last model call is answered even when the run's finish save fails.
 
 Real: the send route, the step and the comms graph with its real call_executor, the executor
-graph, its run and finalize, the busy lock, the inbox and the carry run, on real Mongo, Redis
+graph, its run and finalize, the busy lock, the inbox and the carry run, on real Postgres, Redis
 and the Postgres checkpointer. Substituted: both graphs' model (scripted), the tool store,
 the memory engine and the WebSocket fan-out (the e2e step stack), and the first run's finish
 save, which fails (or is cancelled) on purpose.
 
-Not exercised: a real LLM, and a real Mongo outage (the save is made to fail in process).
+Not exercised: a real LLM, and a real Postgres outage (the save is made to fail in process).
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ class _LateWork:
 
 
 async def _raise() -> None:
-    raise ConnectionError("mongo is unreachable")
+    raise ConnectionError("database is unreachable")
 
 
 def _executor() -> list[Any]:
@@ -150,7 +150,7 @@ async def test_late_work_is_answered_when_the_runs_finish_save_raises(
     assert failed["outcome"] == "failed"
     boundary = [e for e in failed["errors"] if e["msg"] == BOUNDARY_FAILURE_MESSAGE]
     assert [(e["error_type"], e["error"]) for e in boundary] == [
-        ("ConnectionError", "mongo is unreachable")
+        ("ConnectionError", "database is unreachable")
     ]
 
 

@@ -874,7 +874,7 @@ class TestSendNotificationIsMeasured:
         self, mock_service: MagicMock, mock_writer_factory: MagicMock, mock_capture: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_service.notify = AsyncMock(side_effect=RuntimeError("mongo down"))
+        mock_service.notify = AsyncMock(side_effect=RuntimeError("database down"))
 
         result = await tool_coroutine(send_notification, SendNotificationFailure)(
             tool_call_id="call-1",

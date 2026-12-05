@@ -87,7 +87,7 @@ class TestGetAllIntegrationsStatus:
 
         assert result["disabled_integration"] is False
 
-    async def test_integration_connected_in_mongodb(
+    async def test_integration_connected_in_postgres(
         self,
         mock_user_integration_repo,
         mock_composio_service,
@@ -112,7 +112,7 @@ class TestGetAllIntegrationsStatus:
 
         assert result["notion"] is True
 
-    async def test_integration_disconnected_in_mongodb(
+    async def test_integration_disconnected_in_postgres(
         self,
         mock_user_integration_repo,
         mock_composio_service,
@@ -209,7 +209,7 @@ class TestGetAllIntegrationsStatus:
         mock_user_integration_repo,
         mock_composio_service,
     ) -> None:
-        """GET paths overlay stale credentials without writing Mongo."""
+        """GET paths overlay stale credentials without writing Postgres."""
         mock_user_integration_repo.list_for_user = AsyncMock(
             return_value=[_ui_doc("posthog", IntegrationStatus.CONNECTED)]
         )
@@ -303,12 +303,12 @@ class TestGetAllIntegrationsStatus:
         assert result["custom-uuid"] is True
         mock_integration_repo.find_by_ids.assert_awaited_once_with(["custom-uuid"])
 
-    async def test_mcp_integration_not_in_mongo_returns_false(
+    async def test_mcp_integration_not_in_postgres_returns_false(
         self,
         mock_user_integration_repo,
         mock_composio_service,
     ):
-        """MCP integrations not in MongoDB should return False."""
+        """MCP integrations not in Postgres should return False."""
         integration = MagicMock()
         integration.id = "deepwiki"
         integration.available = True
@@ -328,7 +328,7 @@ class TestGetAllIntegrationsStatus:
         mock_user_integration_repo,
         mock_composio_service,
     ):
-        """Composio integrations not in MongoDB should query Composio service."""
+        """Composio integrations not in Postgres should query Composio service."""
         mock_composio_service.check_connection_status = AsyncMock(return_value={"twitter": True})
 
         integration = MagicMock()
@@ -433,13 +433,13 @@ class TestGetAllIntegrationsStatus:
         assert result == {"twitter": False}
         log.error.assert_not_called()
 
-    async def test_custom_integrations_in_mongo_included(
+    async def test_custom_integrations_in_postgres_included(
         self,
         mock_user_integration_repo,
         mock_composio_service,
         mock_integration_repo,
     ):
-        """Custom integrations in MongoDB not in OAUTH_INTEGRATIONS are still included."""
+        """Custom integrations in Postgres not in OAUTH_INTEGRATIONS are still included."""
         mock_user_integration_repo.list_for_user = AsyncMock(
             return_value=[_ui_doc("custom_tool", "connected")]
         )

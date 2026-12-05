@@ -3,7 +3,7 @@
 Each fake holds its rows in memory and answers the run's queries with the repository's own filters
 and order, so the run's real code runs over them in the hermetic unit tier. install() answers every
 public coroutine of a singleton from its fake and fails one the fake does not answer, so nothing
-reaches Mongo. Real store semantics are proven over real Mongo in tests/contracts and
+reaches Postgres. Real store semantics are proven over real Postgres in tests/contracts and
 tests/integration/real.
 """
 
@@ -93,7 +93,7 @@ def _newest_first(docs: list[Any], key: Callable[[Any], datetime | None]) -> lis
 
 
 def _limited(docs: list[Any], limit: int) -> list[Any]:
-    """Apply a Mongo limit, where 0 is none."""
+    """Apply a row limit, where 0 is none."""
     return docs[:limit] if limit else docs
 
 

@@ -68,7 +68,7 @@ class TestGetTriggersSafeToDelete:
 
     async def test_a_count_failure_keeps_the_trigger_rather_than_deleting_blind(self) -> None:
         with (
-            patch(_WORKFLOW_COUNT, AsyncMock(side_effect=Exception("mongo down"))),
+            patch(_WORKFLOW_COUNT, AsyncMock(side_effect=Exception("db down"))),
             patch(_TODO_COUNT, AsyncMock(return_value=0)),
         ):
             assert await TriggerService.get_triggers_safe_to_delete(["ti_1"]) == []

@@ -1,7 +1,7 @@
 """E2E: the user's saved instructions on a chat message the step answers, on live infra.
 
 Real: the instructions route and service with its Redis cache, the send route, the step
-and the comms graph, the executor graph, context assembly and the HIL gate on Mongo.
+and the comms graph, the executor graph, context assembly and the HIL gate on Postgres.
 Substituted: both graphs' model (scripted, recording its prompts), the tool store, the
 memory engine and the WebSocket fan-out (the e2e step stack).
 

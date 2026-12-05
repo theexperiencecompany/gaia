@@ -322,7 +322,7 @@ class TestCleanupStuckPersonalization:
     # ------------------------------------------------------------------
 
     async def test_db_exception_returns_error_string_not_raises(self, ctx):
-        with patch(_FIND, new_callable=AsyncMock, side_effect=RuntimeError("MongoDB down")):
+        with patch(_FIND, new_callable=AsyncMock, side_effect=RuntimeError("database down")):
             result = await cleanup_stuck_personalization(ctx)
 
         # Unlike other workers this task catches the outer exception and returns it

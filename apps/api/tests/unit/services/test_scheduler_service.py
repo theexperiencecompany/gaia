@@ -986,7 +986,7 @@ class TestSchedulerMetrics:
         assert REGISTRY.get_sample_value(f"{name}_sum", labels) == before_sum
 
     async def test_a_naive_scheduled_time_is_read_as_utc(self, service):
-        """A cron workflow takes its scheduled_at from the trigger's stored next_run, which Mongo returns naive."""
+        """A cron workflow takes its scheduled_at from the trigger's stored next_run, which can come back naive."""
         task = BaseScheduledTask(_id="naive", user_id="user1")
         task.scheduled_at = (datetime.now(UTC) - timedelta(seconds=90)).replace(tzinfo=None)
         service.mock_get_task.return_value = task
