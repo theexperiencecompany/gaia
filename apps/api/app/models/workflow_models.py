@@ -247,7 +247,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
     last_executed_at: datetime | None = Field(default=None)
 
-    @field_serializer("last_executed_at")
+    @field_serializer("last_executed_at", when_used="json")
     def serialize_last_executed_at(self, value: datetime | None) -> str | None:
         """Serialize the last-executed timestamp to an ISO string (or None)."""
         return value.isoformat() if value is not None else None

@@ -91,6 +91,13 @@ async def _stored(repo: WorkflowsRepository, workflow_id: str) -> WorkflowDocume
 
 
 class TestRoundTrip:
+    async def test_a_workflow_that_has_run_is_stored_with_its_last_run_time(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        created = await repo.create(_workflow(last_executed_at=NOW))
+
+        assert (await _stored(repo, created.id)).last_executed_at == NOW
+
     async def test_a_workflow_reads_back_exactly_as_it_was_created(
         self, repo: WorkflowsRepository
     ) -> None:
