@@ -82,12 +82,8 @@ from pydantic import BaseModel
 
 from app.config.model_pricing import MODEL_PRICING, calculate_token_cost
 from app.db.mongodb.mongodb import init_mongodb
-from app.db.repositories.llm_calls import (
-    LLMCallDocument,
-    carries_usage,
-    llm_calls_repository,
-    split_lane_thread,
-)
+from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
+from app.models.llm_call_models import LLMCallDocument, carries_usage
 from scripts._events import finite_cost
 from scripts._loki import MAX_DAYS, fetch_day
 from scripts._openrouter import GenerationRecord, default_cache_dir, resolve_generations

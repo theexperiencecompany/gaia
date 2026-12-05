@@ -32,7 +32,6 @@ apps/api/tests/e2e/test_webhook_fanout_e2e.py	arg-type
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	func-returns-value
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
 apps/api/tests/integration/agents/test_harness_completion.py	attr-defined
-apps/api/tests/integration/agents/test_llm_call_analytics.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
 apps/api/tests/integration/api/test_share_download_flow.py	unused-ignore

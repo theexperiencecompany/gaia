@@ -21,7 +21,7 @@ from app.constants.briefing import (
 from app.constants.llm import DEFAULT_MODEL_NAME
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_AGENT_NAME
-from app.db.repositories.llm_calls import LLMCallDocument
+from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature
 from app.services.llm_usage_analytics import (
     _MEMORY_LABEL_PREFIX,

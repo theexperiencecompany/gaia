@@ -19,7 +19,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
-from app.db.repositories.llm_calls import LLMCallDocument
 from app.db.tables.columns import (
     USERS_ID,
     literal_members,
@@ -29,6 +28,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.models.llm_call_models import LLMCallDocument
 from app.models.payment_models import PlanType
 
 

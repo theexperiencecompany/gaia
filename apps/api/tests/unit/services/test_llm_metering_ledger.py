@@ -33,7 +33,8 @@ from app.constants.llm import (
     WHISPER_MODEL_NAME,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.llm_calls import LLMCallDocument, llm_calls_repository
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
 from app.services.llm_metering import (
     LLMCallContext,
