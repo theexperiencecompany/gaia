@@ -23,7 +23,6 @@ export type {
 // probes 8080, not this var). developer: localhost; CHROMADB_PORT=8080 is that mapped port.
 const INFRASTRUCTURE_DEFAULTS: Record<SetupMode, Record<string, string>> = {
   selfhost: {
-    MONGO_DB: "mongodb://mongo:27017/gaia",
     REDIS_URL: "redis://redis:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@postgres:5432/langgraph", // pragma: allowlist secret
     CHROMADB_HOST: "chromadb", // Docker container hostname (internal network)
@@ -32,7 +31,6 @@ const INFRASTRUCTURE_DEFAULTS: Record<SetupMode, Record<string, string>> = {
     RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/", // NOSONAR typescript:S5332 (pragma: allowlist secret)
   },
   developer: {
-    MONGO_DB: "mongodb://localhost:27017/gaia",
     REDIS_URL: "redis://localhost:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@localhost:5432/postgres", // pragma: allowlist secret
     CHROMADB_HOST: "localhost",
@@ -164,7 +162,6 @@ export function applyPortOverrides(
 
 export function getCoreVariables(categories: EnvCategory[]): EnvVar[] {
   const coreGroupNames = [
-    "MongoDB Connection",
     "Redis Connection",
     "PostgreSQL Connection",
     "RabbitMQ Connection",

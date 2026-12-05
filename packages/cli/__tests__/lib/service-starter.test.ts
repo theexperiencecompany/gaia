@@ -38,9 +38,9 @@ vi.mock("../../src/lib/pull-size.js", async (importOriginal) => ({
   readComposeServices: async () => ({
     "gaia-backend": {
       image: "ghcr.io/theexperiencecompany/gaia:v0.7.0",
-      depends_on: { mongo: { condition: "service_healthy" } },
+      depends_on: { postgres: { condition: "service_healthy" } },
     },
-    mongo: { image: "mongo:8" },
+    postgres: { image: "postgres:18-alpine" },
     proxy: {
       image: "caddy:2.10.2-alpine",
       depends_on: { "gaia-backend": { condition: "service_started" } },
@@ -329,7 +329,7 @@ describe("startServices never builds from source unless asked", () => {
 
     for (const call of runCompose.mock.calls) {
       expect(call[1]).toMatchObject({
-        services: ["mongo", "gaia-backend", "proxy"],
+        services: ["postgres", "gaia-backend", "proxy"],
       });
     }
   });

@@ -54,7 +54,7 @@ async function runBackupFlow(
       outputDir,
       onPart: (id) => advanceSubstep(store, "backup", BACKUP_PARTS, id),
     });
-    const folder = homeRelative(path.dirname(result.mongoFile));
+    const folder = homeRelative(path.dirname(result.postgresFile));
     finishStep(store, "backup", `Backed up your data to ${folder}`);
     setEnding(store, {
       lead: "Restore it with:",

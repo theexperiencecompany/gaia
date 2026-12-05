@@ -25,7 +25,6 @@ const DEVELOPER_SERVICES = [
   { name: "Web", port: 3000, type: "http" as const, path: "/" },
   { name: "PostgreSQL", port: 5432, type: "tcp" as const },
   { name: "Redis", port: 6379, type: "tcp" as const },
-  { name: "MongoDB", port: 27017, type: "tcp" as const },
   { name: "RabbitMQ", port: 5672, type: "tcp" as const },
   { name: "ChromaDB", port: 8080, type: "tcp" as const },
 ];

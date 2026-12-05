@@ -7,6 +7,7 @@ import { runBackupCommand } from "./commands/backup/handler.js";
 import { botsCommand } from "./commands/bots/command.js";
 import { bridgeCommand } from "./commands/bridge/command.js";
 import { connectCommand } from "./commands/connect/command.js";
+import { dbCommand } from "./commands/db/command.js";
 import { runDev } from "./commands/dev/handler.js";
 import { runDoctor } from "./commands/doctor/handler.js";
 import { runInit } from "./commands/init/handler.js";
@@ -242,6 +243,7 @@ program
 program.addCommand(botsCommand);
 program.addCommand(connectCommand);
 program.addCommand(bridgeCommand);
+program.addCommand(dbCommand);
 
 program
   .command("backup")
@@ -255,7 +257,6 @@ program
 program
   .command("restore")
   .description(CLI_COMMAND_DESCRIPTIONS.restore)
-  .option("--mongo <file>", "MongoDB archive file (mongodump --archive)")
   .option("--postgres <file>", "PostgreSQL dump file")
   .option(
     "--env <file>",
@@ -268,14 +269,12 @@ program
   .option("--dry-run", "Print the commands without running them")
   .action(
     async (options: {
-      mongo?: string;
       postgres?: string;
       env?: string;
       from?: string;
       dryRun?: boolean;
     }) => {
       await runRestoreCommand({
-        mongo: options.mongo,
         postgres: options.postgres,
         env: options.env,
         from: options.from,

@@ -29,7 +29,7 @@ describe("fetchDependencyReadiness", () => {
     const origin = await serveReadiness(503, {
       status: "not_ready",
       dependencies: [
-        { name: "mongodb", ok: true, latency_ms: 1.2, error_type: null },
+        { name: "redis", ok: true, latency_ms: 1.2, error_type: null },
         {
           name: "postgres",
           ok: false,
@@ -44,8 +44,8 @@ describe("fetchDependencyReadiness", () => {
     expect(readiness.reachable).toBe(true);
     if (!readiness.reachable) return;
     expect(readiness.ready).toBe(false);
-    const [mongo, postgres] = readiness.dependencies;
-    expect(mongo?.fix).toBeUndefined();
+    const [redis, postgres] = readiness.dependencies;
+    expect(redis?.fix).toBeUndefined();
     expect(postgres?.error_type).toBe("TimeoutError");
     expect(postgres?.fix).toContain(
       "docker compose -p gaia-selfhost logs postgres",

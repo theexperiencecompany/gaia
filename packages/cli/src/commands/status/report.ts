@@ -17,7 +17,7 @@ import type {
 
 /** Compose services that make up the app itself, in the order a person thinks of them. */
 const APP_SERVICES = ["gaia-web", "gaia-backend", "arq_worker", "proxy"];
-const DATA_SERVICES = ["mongo", "postgres", "redis", "rabbitmq", "chromadb"];
+const DATA_SERVICES = ["postgres", "redis", "rabbitmq", "chromadb"];
 
 function row(label: string, items: StatusItem[], fix: string): StatusRow {
   const down = items.some((item) => !item.ok);

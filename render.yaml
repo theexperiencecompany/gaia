@@ -115,10 +115,6 @@ services:
           type: pserv
           name: gaia-chromadb
           property: host
-      # mongodb://<gaia-mongo internal address>/gaia — fill in after the
-      # first deploy.
-      - key: MONGO_DB
-        sync: false
       # amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after
       # the first deploy.
       - key: RABBITMQ_URL
@@ -157,11 +153,6 @@ services:
           type: pserv
           name: gaia-chromadb
           property: host
-      - key: MONGO_DB
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: MONGO_DB
       - key: RABBITMQ_URL
         fromService:
           type: pserv
@@ -172,20 +163,6 @@ services:
           type: pserv
           name: gaia-backend
           envVarKey: OPENAI_API_KEY
-
-  - type: pserv
-    name: gaia-mongo
-    runtime: image
-    image:
-      url: docker.io/library/mongo:8.3.13
-    plan: 1c-2g
-    envVars:
-      - key: GLIBC_TUNABLES
-        value: glibc.pthread.rseq=0
-    disk:
-      name: mongo-data
-      mountPath: /data/db
-      sizeGB: 10
 
   - type: pserv
     name: gaia-rabbitmq
