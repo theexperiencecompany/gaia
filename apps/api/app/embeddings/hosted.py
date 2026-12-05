@@ -140,5 +140,5 @@ async def embed_documents(texts: Sequence[str]) -> list[list[float]]:
 
 async def embed_query(text: str) -> list[float]:
     """Embed one query on the reply path: no retry, the caller's budget bounds it."""
-    (vector,) = await _embed([_fit(text)], retries=0)
+    (vector,) = await _embed([await asyncio.to_thread(_fit, text)], retries=0)
     return vector
