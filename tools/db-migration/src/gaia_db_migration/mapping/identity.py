@@ -1,0 +1,329 @@
+"""Identity: users (with onboarding, steps and platform links), credentials, invites, settings."""
+
+from collections.abc import Mapping
+from datetime import datetime
+
+from pydantic import ValidationError
+from pymongo.database import Database
+
+from app.constants.auth import InstanceRole
+from app.db.repositories.device_tokens import device_token_repository
+from app.db.repositories.instance_settings import instance_settings_repository
+from app.db.repositories.local_credentials import local_credentials_repository
+from app.db.repositories.local_invites import local_invites_repository
+from app.db.repositories.pending_platform_registrations import (
+    pending_platform_registration_repository,
+)
+from app.db.repositories.user_instructions import user_instructions_repository
+from app.db.repositories.users import user_repository
+from app.models.auth_models import ADMIN_CREDENTIAL_SLOT
+from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
+from app.models.user_models import (
+    BioStatus,
+    OnboardingNeed,
+    OnboardingPhase,
+    OnboardingPreferences,
+    UserDocument,
+    _drop_retired_flags,
+)
+from app.utils.email_utils import canonical_email
+from gaia_db_migration.build import Rules, Shape, collection
+from gaia_db_migration.mapping.keys import CONVERSATIONS, USERS
+from gaia_db_migration.normalise import drop_fields, parse_iso
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    KeySet,
+    Normaliser,
+    OnMissing,
+    Reference,
+    Row,
+    TableRows,
+)
+
+ONBOARDING = "onboarding"
+PREFERENCES = "preferences"
+#: Fields no code reads or writes (design note, users: dropped with the grep evidence).
+DEAD_USER_FIELDS = (
+    "first_name",
+    "is_active",
+    "email_verified",
+    "given_name",
+    "gmail_history_id",
+    "gmail_watch_enabled",
+    "selected_model",
+    "sub",
+)
+#: Onboarding keys of retired wizard versions: no model field, no reader in any app.
+RETIRED_ONBOARDING_KEYS = (
+    "focus",
+    "pipeline_mode",
+    "selected_integrations",
+    "early_intelligence_done_at",
+)
+#: preferences.country was never read; custom_instructions moved to user_instructions.
+RETIRED_PREFERENCE_KEYS = ("country", "custom_instructions")
+CUSTOM_INSTRUCTIONS = "onboarding.preferences.custom_instructions"
+#: The onboarding fields naming a seeded conversation, each a user_onboarding column.
+ONBOARDING_CONVERSATIONS = (
+    "first_message_conversation_id",
+    "getting_started_conversation_id",
+    "holo_conversation_id",
+)
+#: The free-text preferences the model cleans on every write.
+CLEANED_PREFERENCES = ("profession", "other_need", "language", "response_style")
+
+
+def canonical_user_email(document: RawDocument) -> RawDocument:
+    """Store the email in the one form sign-in compares (lowercase_user_emails, deleted)."""
+    email = document.get("email")
+    if isinstance(email, str) and email != canonical_email(email):
+        return {**document, "email": canonical_email(email)}
+    return document
+
+
+def platform_links_as_records(document: RawDocument) -> RawDocument:
+    """Turn a link stored as a bare platform id into the {id} record the model requires."""
+    links = document.get("platform_links")
+    if not isinstance(links, Mapping):
+        return document
+    records = {
+        platform: {"id": link} if isinstance(link, str) else link
+        for platform, link in links.items()
+    }
+    return {**document, "platform_links": records}
+
+
+def platform_link_times(document: RawDocument) -> RawDocument:
+    """platform_links_connected_at holds ISO strings; the table holds timestamps."""
+    connected = document.get("platform_links_connected_at")
+    if not isinstance(connected, Mapping):
+        return document
+    parsed = {
+        platform: parse_iso(value, f"platform_links_connected_at.{platform}")
+        for platform, value in connected.items()
+    }
+    return {**document, "platform_links_connected_at": parsed}
+
+
+def retired_feature_flags(document: RawDocument) -> RawDocument:
+    """Drop the feature flags the app retired; the model drops them on every read."""
+    flags = document.get("feature_flags")
+    if not isinstance(flags, Mapping):
+        return document
+    return {**document, "feature_flags": _drop_retired_flags(dict(flags))}
+
+
+def _enum_or_none(value: object, members: frozenset[str]) -> object:
+    return value if value is None or value in members else None
+
+
+def onboarding_today(document: RawDocument) -> RawDocument:
+    """Bring onboarding to today's model: retired keys out, values outside today's sets cleared.
+
+    The read shims that used to drop these are gone and the model now refuses them, so the
+    transfer does what the shim did: a phase, bio status, need or answer today's rules refuse is
+    cleared, and the cleaned form of a free-text answer is stored.
+    """
+    onboarding = document.get(ONBOARDING)
+    if not isinstance(onboarding, Mapping):
+        return document
+    fields = {k: v for k, v in onboarding.items() if k not in RETIRED_ONBOARDING_KEYS}
+    fields["phase"] = _enum_or_none(fields.get("phase"), frozenset(OnboardingPhase))
+    fields["bio_status"] = _enum_or_none(fields.get("bio_status"), frozenset(BioStatus))
+    preferences = fields.get(PREFERENCES)
+    if isinstance(preferences, Mapping):
+        fields[PREFERENCES] = _preferences_today(preferences)
+    return {**document, ONBOARDING: fields}
+
+
+def _preferences_today(preferences: Mapping[str, object]) -> dict[str, object]:
+    kept = {k: v for k, v in preferences.items() if k not in RETIRED_PREFERENCE_KEYS}
+    for name in CLEANED_PREFERENCES:
+        if kept.get(name) is None:
+            continue
+        try:
+            cleaned = OnboardingPreferences.model_validate({name: kept[name]})
+        except ValidationError:
+            kept[name] = None
+        else:
+            kept[name] = getattr(cleaned, name)
+    needs = kept.get("needs")
+    if isinstance(needs, list):
+        kept["needs"] = [need for need in needs if need in frozenset(OnboardingNeed)]
+    if kept.get("heard_from") is not None:
+        try:
+            OnboardingPreferences.model_validate({"heard_from": kept["heard_from"]})
+        except ValidationError:
+            kept["heard_from"] = None
+    return kept
+
+
+def admin_role_from_credentials(source: Database[RawDocument]) -> Normaliser:
+    """Give the self-host admin from before roles (credential slot admin, no role) the admin role."""
+    admins = {
+        str(credential["user_id"])
+        for credential in source["auth_credentials"].find({"slot": ADMIN_CREDENTIAL_SLOT})
+    }
+
+    def admin_role(document: RawDocument) -> RawDocument:
+        if document.get("role") is None and str(document["_id"]) in admins:
+            return {**document, "role": InstanceRole.ADMIN.value}
+        return document
+
+    return admin_role
+
+
+def user_children(doc: UserDocument, row: Row) -> TableRows:
+    """Return the onboarding row, its reached steps and the platform links a user document holds."""
+    user_id = str(row["id"])
+    links = [
+        {
+            "user_id": user_id,
+            "platform": platform,
+            "platform_user_id": record["id"],
+            "username": record.get("username"),
+            "display_name": record.get("display_name"),
+            "connected_at": (doc.platform_links_connected_at or {}).get(platform),
+        }
+        for platform, record in (doc.platform_links or {}).items()
+    ]
+    onboarding = doc.onboarding
+    if onboarding is None:
+        return {"user_platform_links": links}
+    fields = onboarding.model_dump(
+        mode="json",
+        include={"clarify_answers", "writing_style", "triage_summary", "social_profiles"},
+    )
+    plain = onboarding.model_dump(
+        exclude={
+            "preferences",
+            "starting_jobs",
+            "steps_reached",
+            "clarify_answers",
+            "writing_style",
+            "triage_summary",
+            "social_profiles",
+        }
+    )
+    preferences = onboarding.preferences or OnboardingPreferences()
+    jobs = onboarding.starting_jobs
+    onboarding_row: Row = {
+        "user_id": user_id,
+        **plain,
+        **preferences.model_dump(),
+        **fields,
+        "starting_jobs_fingerprint": None if jobs is None else jobs.answers_fingerprint,
+        "starting_jobs_chips": None if jobs is None else jobs.chips,
+    }
+    steps = [
+        {"user_id": user_id, "step": step.value, "reached_at": reached}
+        for step, reached in onboarding.steps_reached.items()
+    ]
+    return {
+        "user_onboarding": [onboarding_row],
+        "user_onboarding_steps": steps,
+        "user_platform_links": links,
+    }
+
+
+def without_children(doc: UserDocument) -> UserDocument:
+    """Return the users row alone: the repository writes onboarding and links in their own methods."""
+    return doc.model_copy(update={"onboarding": None, "platform_links": None})
+
+
+def global_instructions(document: RawDocument) -> RawDocument:
+    """Turn a user's onboarding custom_instructions into their global user_instructions record."""
+    content = str(document[ONBOARDING][PREFERENCES]["custom_instructions"]).strip()
+    created: object = document.get("updated_at") or document.get("created_at")
+    if not isinstance(created, datetime):
+        created = document["_id"].generation_time
+    return {
+        "_id": document["_id"],
+        "user_id": str(document["_id"]),
+        "scope": GLOBAL_INSTRUCTIONS_SCOPE,
+        "content": content,
+        "revision": 1,
+        "updated_by": "user",
+        "updated_at": created,
+    }
+
+
+USER_SPECS: tuple[CollectionSpec, ...] = (
+    collection(
+        "users",
+        user_repository,
+        Rules(
+            normalisers=(
+                drop_fields(*DEAD_USER_FIELDS),
+                canonical_user_email,
+                platform_links_as_records,
+                platform_link_times,
+                retired_feature_flags,
+                onboarding_today,
+            ),
+            context=admin_role_from_credentials,
+            references=tuple(
+                Reference(
+                    (f"{ONBOARDING}.{column}",),
+                    CONVERSATIONS,
+                    OnMissing.NULL,
+                    deferred=column,
+                    deferred_table="user_onboarding",
+                )
+                for column in ONBOARDING_CONVERSATIONS
+            ),
+        ),
+        Shape(
+            row_document=without_children,
+            children=user_children,
+            child_tables=("user_onboarding", "user_onboarding_steps", "user_platform_links"),
+        ),
+    ),
+    collection(
+        "user_instructions",
+        user_instructions_repository,
+        Rules(references=(Reference(("user_id",), USERS, OnMissing.DROP),)),
+    ),
+    collection(
+        "users",
+        user_instructions_repository,
+        Rules(
+            label="users.custom_instructions",
+            selects={CUSTOM_INSTRUCTIONS: {"$nin": [None, ""]}},
+            normalisers=(global_instructions,),
+            references=(Reference(("user_id",), USERS, OnMissing.DROP),),
+            superseded_by=Reference(
+                ("user_id", "scope"),
+                KeySet("user_instructions", ("user_id", "scope")),
+                OnMissing.DROP,
+            ),
+        ),
+    ),
+    collection(
+        "auth_credentials",
+        local_credentials_repository,
+        Rules(references=(Reference(("user_id",), USERS, OnMissing.DROP),)),
+    ),
+    collection(
+        "auth_invites",
+        local_invites_repository,
+        Rules(
+            references=(
+                Reference(("created_by",), USERS, OnMissing.DROP),
+                Reference(("used_by",), USERS, OnMissing.NULL),
+            )
+        ),
+    ),
+    collection(
+        "pending_platform_registrations",
+        pending_platform_registration_repository,
+        Rules(references=(Reference(("user_id",), USERS, OnMissing.DROP),)),
+    ),
+    collection(
+        "device_tokens",
+        device_token_repository,
+        Rules(references=(Reference(("user_id",), USERS, OnMissing.DROP),)),
+    ),
+    collection("instance_settings", instance_settings_repository),
+)

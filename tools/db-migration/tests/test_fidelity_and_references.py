@@ -1,0 +1,131 @@
+from datetime import UTC, datetime
+
+from gaia_db_migration.fidelity import UnfaithfulParseError, parse
+from gaia_db_migration.references import KeyIndex, apply_references
+from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
+from pydantic import BaseModel, Field
+import pytest
+
+USERS = KeySet("users", ("id",))
+PAIRS = KeySet("conversations", ("conversation_id", "user_id"))
+
+
+class Inner(BaseModel):
+    label: str
+
+
+class Stored(BaseModel):
+    name: str
+    at: datetime | None = None
+    count: float = 0
+    inner: Inner | None = None
+    tags: list[str] = Field(default_factory=list)
+    alias_field: str | None = Field(default=None, alias="aliasField")
+
+
+def findings(document: dict[str, object], dropped: frozenset[str] = frozenset()) -> set[str]:
+    with pytest.raises(UnfaithfulParseError) as raised:
+        parse(Stored, document, dropped)
+    return {f"{f.path}: {f.reason}" for f in raised.value.findings}
+
+
+def test_a_faithful_document_parses() -> None:
+    parsed = parse(Stored, {"name": "a", "at": datetime(2026, 1, 1), "count": 3, "aliasField": "x"})
+    assert parsed.count == 3
+    assert parsed.alias_field == "x"
+
+
+def test_a_field_the_model_drops_is_a_finding() -> None:
+    assert findings({"name": "a", "legacy": 1}) == {"legacy: dropped by the model"}
+
+
+def test_a_nested_field_the_model_drops_is_a_finding() -> None:
+    assert findings({"name": "a", "inner": {"label": "l", "old": "x"}}) == {
+        "inner.old: dropped by the model"
+    }
+
+
+def test_a_string_the_model_coerces_to_a_date_is_a_finding() -> None:
+    assert findings({"name": "a", "at": "2026-01-01T00:00:00Z"}) == {
+        "at: value changed by the model"
+    }
+
+
+def test_null_and_empty_unmodelled_values_carry_no_data() -> None:
+    assert parse(Stored, {"name": "a", "gone": None, "empty": [], "blank": {}}).name == "a"
+
+
+def test_a_declared_drop_is_not_a_finding() -> None:
+    assert parse(Stored, {"name": "a", "inner": {"label": "l", "old": 1}}, frozenset({"inner.*"}))
+
+
+def test_a_refused_document_names_the_field() -> None:
+    assert findings({"name": 3}) == {"name: string_type"}
+
+
+def test_naive_and_aware_utc_are_the_same_instant() -> None:
+    aware = datetime(2026, 1, 1, tzinfo=UTC)
+    assert parse(Stored, {"name": "a", "at": aware.replace(tzinfo=None)}).at is not None
+
+
+def index(**keys: set[tuple[str, ...]]) -> KeyIndex:
+    known = KeyIndex()
+    for table, held in keys.items():
+        known.add(USERS if table == "users" else PAIRS, held)
+    return known
+
+
+def test_a_dangling_cascade_reference_quarantines_the_document() -> None:
+    with pytest.raises(Quarantined, match="orphan: drop user_id -> users"):
+        apply_references(
+            {"user_id": "gone"},
+            [Reference(("user_id",), USERS, OnMissing.DROP)],
+            index(users={("u1",)}),
+        )
+
+
+def test_a_dangling_set_null_reference_becomes_null_and_is_counted() -> None:
+    known = index(users={("u1",)})
+    reference = Reference(("owner.id",), USERS, OnMissing.NULL)
+    resolved = apply_references({"owner": {"id": "gone"}}, [reference], known)
+    assert resolved == {"owner": {"id": None}}
+    assert known.resolved[reference.name] == 1
+
+
+def test_a_live_or_exempt_reference_is_kept() -> None:
+    known = index(users={("u1",)})
+    reference = Reference(("user_id",), USERS, OnMissing.DROP, exempt=frozenset({"system"}))
+    assert apply_references({"user_id": "u1"}, [reference], known) == {"user_id": "u1"}
+    assert apply_references({"user_id": "system"}, [reference], known) == {"user_id": "system"}
+
+
+def test_prune_removes_only_the_dangling_ids() -> None:
+    known = index(users={("u1",), ("u2",)})
+    reference = Reference(("failed",), USERS, OnMissing.PRUNE)
+    assert apply_references({"failed": ["u1", "gone", "u2"]}, [reference], known) == {
+        "failed": ["u1", "u2"]
+    }
+
+
+def test_a_composite_reference_must_match_every_column() -> None:
+    known = index(conversations={("c1", "u1")})
+    reference = Reference(("conversation_id", "user_id"), PAIRS, OnMissing.DROP)
+    assert apply_references({"conversation_id": "c1", "user_id": "u1"}, [reference], known)
+    with pytest.raises(Quarantined):
+        apply_references({"conversation_id": "c1", "user_id": "u2"}, [reference], known)
+
+
+def test_a_deferred_reference_waits_for_the_link_pass_unless_asked() -> None:
+    known = index(users=set())
+    reference = Reference(("user_id",), USERS, OnMissing.NULL, deferred="user_id")
+    assert apply_references({"user_id": "gone"}, [reference], known) == {"user_id": "gone"}
+    assert apply_references({"user_id": "gone"}, [reference], known, include_deferred=True) == {
+        "user_id": None
+    }
+
+
+def test_an_unloaded_target_fails_loud() -> None:
+    with pytest.raises(KeyError):
+        apply_references(
+            {"user_id": "u1"}, [Reference(("user_id",), USERS, OnMissing.DROP)], KeyIndex()
+        )

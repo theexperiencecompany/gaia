@@ -1,0 +1,228 @@
+"""Build a collection's CollectionSpec from the app's repository for it.
+
+The repository's own row mapping (_row_values) turns a document into its parent row, and its
+own read (_find) turns rows back into documents, so the transfer and the app agree on the row
+shape by construction. A collection with child tables passes the function that adds them.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+from typing import Generic, TypeVar
+
+from bson import ObjectId
+from pydantic import BaseModel
+from pymongo.database import Database
+from sqlalchemy import select
+from sqlalchemy.engine import RowMapping
+
+from app.db.repositories.postgres_base import _PostgresBase
+from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.normalise import backfill_updated_at, parse_iso
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    Dedupe,
+    Moved,
+    Normaliser,
+    Quarantined,
+    Reference,
+    Row,
+    TableRows,
+)
+from shared.py.ids import is_object_id, object_id_time
+
+TDoc = TypeVar("TDoc", bound=BaseModel)
+TUpdate = TypeVar("TUpdate", bound=BaseModel)
+
+UPDATED_AT = "updated_at"
+CREATED_AT = "created_at"
+ID = "id"
+
+
+def prepared(document: RawDocument) -> RawDocument:
+    """Return a stored document as its model reads it: the Mongo _id is the model's id."""
+    fields = {key: value for key, value in document.items() if key != "_id"}
+    fields.setdefault(ID, str(document["_id"]))
+    return fields
+
+
+@dataclass(frozen=True)
+class Rules:
+    """How a collection's documents are chosen and brought to their model's shape.
+
+    dropped: field paths (globs) the transfer decided not to keep. selects: the Mongo filter
+    when another spec moves the collection's other documents. label: this spec's name then.
+    """
+
+    normalisers: Sequence[Normaliser] = ()
+    references: Sequence[Reference] = ()
+    dropped: frozenset[str] = frozenset()
+    dedupe: Dedupe | None = None
+    selects: Mapping[str, object] = field(default_factory=dict)
+    label: str = ""
+    context: Callable[[Database[RawDocument]], Normaliser] | None = None
+    superseded_by: Reference | None = None
+
+
+@dataclass(frozen=True)
+class Shape(Generic[TDoc]):
+    """What a document's rows hold beyond the repository's _row_values, and how it reads back.
+
+    children: the child rows a document adds, given its parent row. extra_columns: columns no
+    model field holds, read off the stored document; back puts them back for export-back.
+    row_document: the part of the document _row_values maps, when it refuses what children
+    write. not_compared: fields the read derives from other rows, left out of the comparison.
+    """
+
+    children: Callable[[TDoc, Row], TableRows] | None = None
+    child_tables: tuple[str, ...] = ()
+    extra_columns: Callable[[RawDocument], Row] | None = None
+    doc_columns: Callable[[TDoc], Row] | None = None
+    row_document: Callable[[TDoc], TDoc] | None = None
+    back: Callable[[RawDocument, RowMapping], RawDocument] | None = None
+    key: Callable[[TDoc], str] | None = None
+    not_compared: frozenset[str] = frozenset()
+
+
+class _RepositoryMove(Generic[TDoc, TUpdate]):
+    """One collection moved through its repository: parse, rows, read-back and export-back."""
+
+    def __init__(self, repository: _PostgresBase[TDoc, TUpdate], rules: Rules, shape: Shape[TDoc]):
+        self.repository = repository
+        self.shape = shape
+        self.model: type[TDoc] = repository.document_model
+        self.table = repository.table.__tablename__
+        self.identity = repository.identity_field
+        # The table's updated_at is the model's when it has one; otherwise the row keeps the stored one.
+        self.models_updated_at = UPDATED_AT in self.model.model_fields
+        self.dropped = rules.dropped if self.models_updated_at else rules.dropped | {UPDATED_AT}
+
+    def key_of(self, doc: TDoc) -> str:
+        key = self.shape.key
+        return key(doc) if key is not None else str(getattr(doc, self.identity))
+
+    def parsed(self, document: RawDocument) -> TDoc:
+        try:
+            return parse(self.model, prepared(document), self.dropped)
+        except UnfaithfulParseError as error:
+            raise Quarantined("; ".join(f"{f.path}: {f.reason}" for f in error.findings)) from None
+
+    def move(self, document: RawDocument) -> Moved:
+        doc = self.parsed(document)
+        shape = self.shape
+        mapped = doc if shape.row_document is None else shape.row_document(doc)
+        row = {**self.repository._row_values(mapped), ID: str(document["_id"])}
+        if not self.models_updated_at:
+            row[UPDATED_AT] = parse_iso(document.get(UPDATED_AT), UPDATED_AT)
+        if shape.extra_columns is not None:
+            row.update(shape.extra_columns(document))
+        if shape.doc_columns is not None:
+            row.update(shape.doc_columns(mapped))
+        _stamp_updated_at(row, row.get(UPDATED_AT) or row.get(CREATED_AT) or _id_time(row[ID]))
+        rows: TableRows = {self.table: [row]}
+        if shape.children is not None:
+            for child_table, child_rows in shape.children(doc, row).items():
+                for child in child_rows:
+                    _stamp_updated_at(child, row[UPDATED_AT])
+                rows[child_table] = child_rows
+        return Moved(key=self.key_of(doc), rows=rows)
+
+    def compared(self, doc: TDoc) -> object:
+        stored = as_stored(doc)
+        if isinstance(stored, dict):
+            for field_name in self.shape.not_compared:
+                stored.pop(field_name, None)
+        return canonical(stored)
+
+    def expect(self, document: RawDocument) -> tuple[str, object]:
+        doc = self.parsed(document)
+        return self.key_of(doc), self.compared(doc)
+
+    async def read_back(self, keys: Sequence[str]) -> dict[str, object]:
+        repository = self.repository
+        docs = await repository._find(repository._column(self.identity).in_(list(keys)))
+        return {self.key_of(doc): self.compared(doc) for doc in docs}
+
+    async def export(self, row_ids: Sequence[str]) -> dict[str, RawDocument]:
+        repository = self.repository
+        rows = await repository._rows(
+            select(repository._table).where(repository._column(ID).in_(list(row_ids)))
+        )
+        by_key = {str(row[self.identity]): row for row in rows}
+        docs = await repository._find(repository._column(self.identity).in_(list(by_key)))
+        exported: dict[str, RawDocument] = {}
+        for doc in docs:
+            row = by_key[self.key_of(doc)]
+            stored = stored_document(doc, str(row[ID]))
+            if not self.models_updated_at:
+                stored[UPDATED_AT] = row[UPDATED_AT]
+            back = self.shape.back
+            exported[str(row[ID])] = stored if back is None else back(stored, row)
+        return exported
+
+
+def collection(
+    name: str,
+    repository: _PostgresBase[TDoc, TUpdate],
+    rules: Rules | None = None,
+    shape: Shape[TDoc] | None = None,
+) -> CollectionSpec:
+    """Return the spec moving name's documents through repository."""
+    rules = rules or Rules()
+    moving: _RepositoryMove[TDoc, TUpdate] = _RepositoryMove(repository, rules, shape or Shape())
+    normalisers = tuple(rules.normalisers)
+    return CollectionSpec(
+        collection=name,
+        tables=(moving.table, *moving.shape.child_tables),
+        normalisers=(*normalisers, backfill_updated_at)
+        if moving.models_updated_at
+        else normalisers,
+        references=tuple(rules.references),
+        move=moving.move,
+        expect=moving.expect,
+        read_back=moving.read_back,
+        dedupe=rules.dedupe,
+        selects=dict(rules.selects),
+        label=rules.label,
+        context=rules.context,
+        superseded_by=rules.superseded_by,
+        export=moving.export,
+    )
+
+
+def mongo_id(row_id: str) -> object:
+    """Return the _id a row id was stored under: an ObjectId for one in ObjectId format."""
+    return ObjectId(row_id) if is_object_id(row_id) else row_id
+
+
+def plain(value: object) -> object:
+    """Return a dumped value as BSON stores it: enum values, lists for tuples and sets."""
+    if isinstance(value, Enum):
+        return plain(value.value)
+    if isinstance(value, Mapping):
+        return {str(key): plain(child) for key, child in value.items()}
+    if isinstance(value, list | tuple | set | frozenset):
+        return [plain(child) for child in value]
+    return value
+
+
+def stored_document(doc: BaseModel, row_id: str) -> RawDocument:
+    """Return a document in its Mongo shape: its fields by stored name, under the row's _id."""
+    dumped = plain(doc.model_dump(by_alias=True))
+    if not isinstance(dumped, dict):
+        raise TypeError(f"{type(doc).__name__} did not dump to a document")
+    return {**dumped, "_id": mongo_id(row_id)}
+
+
+def _id_time(row_id: object) -> datetime | None:
+    return object_id_time(row_id) if isinstance(row_id, str) and is_object_id(row_id) else None
+
+
+def _stamp_updated_at(row: Row, when: object) -> None:
+    """Give a row without an updated_at the time its document last changed, as far as it says."""
+    if row.get(UPDATED_AT) is None:
+        if when is None:
+            raise Quarantined("no updated_at, created_at or ObjectId time to stamp the row with")
+        row[UPDATED_AT] = when

@@ -1,0 +1,278 @@
+"""Write rows into the target Postgres: clear, COPY, link, validate, and reset sequences.
+
+The target must already be at the Alembic head this build ships; the tool never migrates it.
+Rows go in with COPY, one transaction per collection (its table and its child tables), so a
+failed collection leaves nothing half-loaded. Foreign keys stay enforced throughout: a row that
+names a missing row fails its COPY, which is the backstop behind the reference rules.
+"""
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime
+from enum import Enum
+import json
+
+import asyncpg
+from sqlalchemy import (
+    Column,
+    MetaData,
+    Table,
+    cast,
+    exists,
+    func,
+    literal,
+    select,
+    text,
+    update,
+    values,
+)
+from sqlalchemy.dialects.postgresql import JSONB, REGCLASS, insert
+from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.elements import Null
+from sqlalchemy.types import DateTime, Text
+
+from app.db.postgresql import Base
+from app.db.tables.rollback_log import TOUCH_UPDATED_AT
+from gaia_db_migration.spec import Row
+
+#: Foreign keys from a table the transfer does not own into one it does.
+EXTERNAL_REFERENCES = text(
+    "SELECT DISTINCT confrelid::regclass::text, conrelid::regclass::text FROM pg_constraint "
+    "WHERE contype = 'f' AND confrelid::regclass::text = ANY(:owned) "
+    "AND NOT (conrelid::regclass::text = ANY(:owned))"
+)
+NOT_VALID = text(
+    "SELECT conrelid::regclass::text, conname FROM pg_constraint "
+    "WHERE contype = 'f' AND NOT convalidated ORDER BY 1, 2"
+)
+OWNED_SEQUENCES = text(
+    "SELECT c.relname, a.attname, pg_get_serial_sequence(c.relname, a.attname) "
+    "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+    "WHERE c.relname = ANY(:tables) AND a.attnum > 0 AND NOT a.attisdropped "
+    "AND pg_get_serial_sequence(c.relname, a.attname) IS NOT NULL"
+)
+ALEMBIC_VERSION = text("SELECT version_num FROM alembic_version")
+
+
+class TargetNotAtHeadError(RuntimeError):
+    """The target's schema is not the revision this build's code reads."""
+
+
+class UnownedRowsError(RuntimeError):
+    """Rows the source no longer has, in a table whose rows other, unowned tables hang under."""
+
+
+def table(name: str) -> Table:
+    found = Base.metadata.tables[name]
+    if not isinstance(found, Table):
+        raise TypeError(f"{name} is not a table")
+    return found
+
+
+def row_key(target: Table) -> Column[object]:
+    """Return the one column a table's rows are keyed by: its primary key, when it has one column."""
+    (column,) = target.primary_key.columns
+    return column
+
+
+def loaded_columns(name: str) -> list[str]:
+    """Return the columns a COPY may write: every column the database does not compute."""
+    return [c.name for c in table(name).columns if c.computed is None]
+
+
+def encode(value: object, is_json: bool) -> object:
+    """Return a row value as asyncpg's COPY takes it for its column."""
+    if isinstance(value, Null):
+        return None
+    if is_json:
+        return None if value is None else json.dumps(value)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, datetime) and value.tzinfo is None:
+        # Mongo stores UTC; a naive datetime read from it is UTC.
+        return value.replace(tzinfo=UTC)
+    if isinstance(value, tuple):
+        return list(value)
+    return value
+
+
+def row_problems(name: str, row: Row) -> list[str]:
+    """Name each column a row would fail its COPY on: a NOT NULL it leaves null, a timestamp it holds as text.
+
+    The checks the database makes on every row anyway, made first so one bad document is
+    quarantined by name instead of failing the whole collection's COPY.
+    """
+    problems: list[str] = []
+    for column in table(name).columns:
+        if column.computed is not None:
+            continue
+        value = row.get(column.name)
+        is_null = value is None or isinstance(value, Null)
+        if column.name not in row:
+            if not column.nullable and column.server_default is None:
+                problems.append(f"{name}.{column.name}: NOT NULL, not set")
+        elif is_null and not column.nullable:
+            problems.append(f"{name}.{column.name}: NOT NULL, null")
+        elif not is_null and isinstance(column.type, DateTime) and not isinstance(value, datetime):
+            problems.append(f"{name}.{column.name}: a timestamp held as {type(value).__name__}")
+    return problems
+
+
+def records(name: str, rows: Sequence[Row]) -> tuple[list[str], list[tuple[object, ...]]]:
+    """Return the COPY column list and records for rows.
+
+    A column some rows leave out is NULL in those rows: the repository's mapping sets an
+    optional group's columns only when the group is there. A column with a default every row
+    must set or every row must leave out, because COPY cannot ask for the default per row.
+    """
+    columns = sorted({column for row in rows for column in row})
+    unknown = set(columns) - set(loaded_columns(name))
+    if unknown:
+        raise ValueError(f"{name}: rows set columns the table does not have: {sorted(unknown)}")
+    target = table(name)
+    defaulted = {c for c in columns if target.c[c].server_default is not None}
+    json_columns = {c.name for c in target.columns if isinstance(c.type, JSONB)}
+    out: list[tuple[object, ...]] = []
+    for row in rows:
+        unset = defaulted - row.keys()
+        if unset:
+            raise ValueError(
+                f"{name}: a row leaves {sorted(unset)} to their default unlike the rest"
+            )
+        out.append(tuple(encode(row.get(c), c in json_columns) for c in columns))
+    return columns, out
+
+
+async def head_of(connection: AsyncConnection) -> str | None:
+    found = (await connection.execute(ALEMBIC_VERSION)).scalar()
+    return None if found is None else str(found)
+
+
+async def require_head(connection: AsyncConnection, head: str) -> None:
+    found = await head_of(connection)
+    if found != head:
+        raise TargetNotAtHeadError(f"target is at {found!r}; this build needs {head!r}")
+
+
+async def externally_referenced(
+    connection: AsyncConnection, owned: Sequence[str]
+) -> dict[str, list[str]]:
+    """Return each owned table a table the transfer does not own references, and by whom."""
+    found: dict[str, list[str]] = {}
+    for referenced, referencing in await connection.execute(
+        EXTERNAL_REFERENCES, {"owned": list(owned)}
+    ):
+        found.setdefault(str(referenced), []).append(str(referencing))
+    return found
+
+
+async def truncate(connection: AsyncConnection, tables: Sequence[str]) -> None:
+    if tables:
+        await connection.execute(text(f"TRUNCATE {', '.join(table(t).name for t in tables)}"))
+
+
+async def _driver(connection: AsyncConnection) -> asyncpg.Connection:
+    raw = await connection.get_raw_connection()
+    driver = raw.driver_connection
+    if not isinstance(driver, asyncpg.Connection):
+        raise TypeError(f"the target engine runs on {type(driver).__name__}, not asyncpg")
+    return driver
+
+
+async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> None:
+    if not rows:
+        return
+    columns, out = records(name, rows)
+    driver = await _driver(connection)
+    await driver.copy_records_to_table(name, records=out, columns=columns)
+
+
+async def _without_update_stamp(connection: AsyncConnection, name: str, enable: bool) -> None:
+    action = "ENABLE" if enable else "DISABLE"
+    await connection.execute(
+        text(f"ALTER TABLE {table(name).name} {action} TRIGGER {TOUCH_UPDATED_AT}")
+    )
+
+
+async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row], key: str) -> None:
+    """Load rows into a table unowned tables hang rows under, replacing in place, never deleting.
+
+    Truncating or deleting it would cascade into rows the transfer does not own (memories under
+    users). Inside the caller's transaction, the update stamp is suspended so each row keeps its
+    own updated_at.
+    """
+    if not rows:
+        return
+    target = table(name)
+    columns, out = records(name, rows)
+    staging_name = f"staging_{name}"
+    await connection.execute(
+        text(
+            f"CREATE TEMP TABLE {staging_name} (LIKE {target.name} INCLUDING DEFAULTS) ON COMMIT DROP"
+        )
+    )
+    driver = await _driver(connection)
+    await driver.copy_records_to_table(staging_name, records=out, columns=columns)
+    staging = Table(staging_name, MetaData(), *(Column(c.name, c.type) for c in target.columns))
+    stale = (
+        await connection.execute(
+            select(func.count())
+            .select_from(target)
+            .where(~exists().where(staging.c[key] == target.c[key]))
+        )
+    ).scalar_one()
+    if stale:
+        raise UnownedRowsError(
+            f"{name} holds {stale} rows the source does not; deleting them would cascade into "
+            "tables the transfer does not own, so the transfer refuses"
+        )
+    statement = insert(target).from_select(columns, select(*(staging.c[c] for c in columns)))
+    statement = statement.on_conflict_do_update(
+        index_elements=[target.c[key]],
+        set_={c: statement.excluded[c] for c in columns if c != key},
+    )
+    await _without_update_stamp(connection, name, enable=False)
+    await connection.execute(statement)
+    await _without_update_stamp(connection, name, enable=True)
+
+
+async def link(
+    connection: AsyncConnection, name: str, column: str, by_id: Mapping[str, str]
+) -> None:
+    """Set a deferred reference column by row id, keeping each row's updated_at."""
+    if not by_id:
+        return
+    target = table(name)
+    pairs = values(
+        Column("row_id", Text), Column("value", Text), name="deferred", literal_binds=False
+    ).data(list(by_id.items()))
+    await _without_update_stamp(connection, name, enable=False)
+    await connection.execute(
+        update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
+    )
+    await _without_update_stamp(connection, name, enable=True)
+
+
+async def not_valid_constraints(connection: AsyncConnection) -> list[tuple[str, str]]:
+    return [(str(t), str(c)) for t, c in await connection.execute(NOT_VALID)]
+
+
+async def validate(connection: AsyncConnection, name: str, constraint: str) -> None:
+    await connection.execute(text(f"ALTER TABLE {name} VALIDATE CONSTRAINT {constraint}"))
+
+
+async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) -> list[str]:
+    """Move each owned sequence past its column's largest value; return the sequences reset."""
+    reset: list[str] = []
+    for name, column, sequence in await connection.execute(
+        OWNED_SEQUENCES, {"tables": list(tables)}
+    ):
+        largest = select(func.coalesce(func.max(table(str(name)).c[str(column)]), 0) + 1)
+        await connection.execute(
+            select(
+                func.setval(
+                    cast(literal(str(sequence)), REGCLASS), largest.scalar_subquery(), False
+                )
+            )
+        )
+        reset.append(str(sequence))
+    return reset

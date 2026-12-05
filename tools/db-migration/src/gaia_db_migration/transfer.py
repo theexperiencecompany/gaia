@@ -1,0 +1,369 @@
+"""Copy the source Mongo into a target Postgres at the Alembic head: mise db:transfer.
+
+Each document is normalised by the named functions its collection lists, its references are
+resolved against the rows already loaded, and it is parsed through its model with nothing lost
+or changed (fidelity.py). Its rows come from the app's own repository mapping. Collections load
+in reference order with COPY, one transaction per collection. Documents that cannot move go to
+quarantine, and the run fails unless the accept file lists every one. Then the deferred
+references are linked, the NOT VALID foreign keys validated and sequences reset. Re-running
+clears the transferred tables and loads them again.
+"""
+
+import argparse
+import asyncio
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import time
+
+from alembic.script import ScriptDirectory
+from asyncpg.exceptions import IntegrityConstraintViolationError
+from pymongo.database import Database
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+
+from app.config.settings import settings
+from app.db.postgresql import _adapt_url_for_asyncpg
+from app.db.schema_migrations import alembic_config
+from gaia_db_migration import load
+from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.pipeline import Prepared, Superseded, prepare
+from gaia_db_migration.plan import check_decided, load_order, referenced_keys, writers_of
+from gaia_db_migration.quarantine import Quarantine, read_accepted, write_accept_draft
+from gaia_db_migration.references import KeyIndex, get_path, set_path
+from gaia_db_migration.source import RawDocument, connect_read_only
+from gaia_db_migration.spec import CollectionSpec, KeySet, OnMissing, Quarantined, Row
+
+FLUSH_ROWS = 2000
+DEFAULT_REPORT = Path(".agents/db-migration/transfer-report.json")
+
+
+class QuarantineNotAcceptedError(RuntimeError):
+    """Documents were left behind that the accept file does not list."""
+
+
+@dataclass
+class TableTiming:
+    rows: int = 0
+    seconds: float = 0.0
+
+
+@dataclass
+class SpecCounts:
+    source: int = 0
+    moved: int = 0
+    quarantined: int = 0
+    deduped: int = 0
+    superseded: int = 0
+    seconds: float = 0.0
+
+
+@dataclass
+class Run:
+    """What one run learned: keys loaded, documents left behind, links owed, and timings."""
+
+    index: KeyIndex = field(default_factory=KeyIndex)
+    quarantine: Quarantine = field(default_factory=Quarantine)
+    wanted: set[KeySet] = field(default_factory=set)
+    #: Tables an unowned table references (users): upserted whole, never truncated.
+    external: set[str] = field(default_factory=set)
+    #: (table, column, target) -> row key -> referenced key, for the deferred references.
+    links: dict[tuple[str, str, KeySet], dict[str, str]] = field(
+        default_factory=lambda: defaultdict(dict)
+    )
+    counts: dict[str, SpecCounts] = field(default_factory=lambda: defaultdict(SpecCounts))
+    changed: Counter[str] = field(default_factory=Counter)
+    timings: dict[str, TableTiming] = field(default_factory=lambda: defaultdict(TableTiming))
+    seconds: float = 0.0
+
+
+def alembic_head() -> str:
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    if head is None:
+        raise RuntimeError("the app ships no Alembic revision")
+    return head
+
+
+def target_engine(url: str) -> AsyncEngine:
+    adapted, connect_args = _adapt_url_for_asyncpg(url)
+    return create_async_engine(adapted, connect_args=connect_args, hide_parameters=True)
+
+
+async def target_keys(connection: AsyncConnection, keysets: set[KeySet]) -> KeyIndex:
+    """Read the keys the target holds for keysets."""
+    index = KeyIndex()
+    for keyset in keysets:
+        columns = [load.table(keyset.table).c[c] for c in keyset.columns]
+        rows = await connection.execute(select(*columns))
+        index.add(keyset, (tuple(str(value) for value in row) for row in rows))
+    return index
+
+
+def _defer(spec: CollectionSpec, document: RawDocument, run: Run) -> None:
+    """Hold back each deferred reference: its row loads with it null and the link pass sets it."""
+    for reference in spec.references:
+        if reference.deferred is None:
+            continue
+        (path,) = reference.paths
+        value = get_path(document, path)
+        if value is None:
+            continue
+        set_path(document, path, None)
+        table = reference.deferred_table or spec.tables[0]
+        run.links[(table, reference.deferred, reference.target)][str(document["_id"])] = str(value)
+
+
+def _self_references(spec: CollectionSpec) -> list[tuple[str, str, OnMissing]]:
+    return [
+        (reference.paths[0], reference.target.table, reference.on_missing)
+        for reference in spec.references
+        if reference.target.table in spec.tables and reference.deferred is None
+    ]
+
+
+async def move_collection(
+    connection: AsyncConnection, source: Database[RawDocument], prepared: Prepared, run: Run
+) -> None:
+    """Load one spec's documents."""
+    spec = prepared.spec
+    counts = run.counts[spec.name]
+    within = _self_references(spec)
+    whole = bool(within) or spec.tables[0] in run.external
+    held: list[tuple[RawDocument, dict[str, list[Row]]]] = []
+    for raw in prepared.documents(source):
+        counts.source += 1
+        if prepared.deduped(raw):
+            counts.deduped += 1
+            continue
+        try:
+            document = prepared.normalise(raw, run.index, deferred=False)
+            _defer(spec, document, run)
+            moved = spec.move(document)
+            problems = [
+                problem
+                for table, rows in moved.rows.items()
+                for row in rows
+                for problem in load.row_problems(table, row)
+            ]
+            if problems:
+                raise Quarantined("; ".join(problems))
+        except Superseded:
+            counts.superseded += 1
+            continue
+        except Quarantined as refused:
+            run.quarantine.add(spec.name, str(raw["_id"]), refused.reason)
+            counts.quarantined += 1
+            continue
+        held.append((document, moved.rows))
+        if not whole and len(held) >= FLUSH_ROWS:
+            await _flush(connection, spec, held, run)
+            held = []
+    for kept in _resolve_within(spec, held, within, run) if within else [held]:
+        await _flush(connection, spec, kept, run)
+
+
+def _resolve_within(
+    spec: CollectionSpec,
+    held: list[tuple[RawDocument, dict[str, list[Row]]]],
+    within: list[tuple[str, str, OnMissing]],
+    run: Run,
+) -> Iterator[list[tuple[RawDocument, dict[str, list[Row]]]]]:
+    """Drop or null references between documents of one collection that did not both move, to a fixpoint."""
+    alive = {str(document["_id"]): (document, rows) for document, rows in held}
+    changed = True
+    while changed:
+        changed = False
+        for document_id, (document, rows) in list(alive.items()):
+            for path, target, on_missing in within:
+                value = get_path(document, path)
+                if value is None or str(value) in alive:
+                    continue
+                if on_missing is OnMissing.DROP:
+                    run.quarantine.add(
+                        spec.name, document_id, f"orphan: {path} names a {target} that did not move"
+                    )
+                    run.counts[spec.name].quarantined += 1
+                    del alive[document_id]
+                    changed = True
+                    break
+                run.index.resolved[f"null {path} -> {target}"] += 1
+                set_path(document, path, None)
+                rows[spec.tables[0]][0][path] = None
+    yield list(alive.values())
+
+
+async def _flush(
+    connection: AsyncConnection,
+    spec: CollectionSpec,
+    held: list[tuple[RawDocument, dict[str, list[Row]]]],
+    run: Run,
+) -> None:
+    """COPY held documents' rows; a constraint a document breaks quarantines that document alone.
+
+    The batch goes in at once, parent table first and one COPY per table, so references between
+    its documents resolve. When the database refuses it, each document is retried on its own,
+    and the ones it still refuses are quarantined under the constraint they broke.
+    """
+    try:
+        async with connection.begin_nested():
+            loaded = await _copy_rows(connection, spec, held, run)
+    except IntegrityConstraintViolationError:
+        loaded = []
+        for document, rows in held:
+            try:
+                async with connection.begin_nested():
+                    loaded += await _copy_rows(connection, spec, [(document, rows)], run)
+            except IntegrityConstraintViolationError as refused:
+                reason = (
+                    f"refused by the database: {type(refused).__name__} {refused.constraint_name}"
+                )
+                run.quarantine.add(spec.name, str(document["_id"]), reason)
+                run.counts[spec.name].quarantined += 1
+    run.counts[spec.name].moved += len({id(document) for document, _, _ in loaded})
+    for _, table, table_rows in loaded:
+        run.timings[table].rows += len(table_rows)
+        for keyset in run.wanted:
+            if keyset.table == table:
+                run.index.add(
+                    keyset, (tuple(str(row[c]) for c in keyset.columns) for row in table_rows)
+                )
+
+
+async def _copy_rows(
+    connection: AsyncConnection,
+    spec: CollectionSpec,
+    held: list[tuple[RawDocument, dict[str, list[Row]]]],
+    run: Run,
+) -> list[tuple[RawDocument, str, list[Row]]]:
+    """COPY the rows of held, table by table; return what went in, for the caller to record."""
+    loaded: list[tuple[RawDocument, str, list[Row]]] = []
+    for table in spec.tables:
+        rows = [row for _, by_table in held for row in by_table.get(table, [])]
+        if not rows:
+            continue
+        started = time.perf_counter()
+        if table in run.external:
+            await load.upsert(connection, table, rows, key="id")
+        else:
+            await load.copy(connection, table, rows)
+        run.timings[table].seconds += time.perf_counter() - started
+        loaded += [(document, table, by_table.get(table, [])) for document, by_table in held]
+    return loaded
+
+
+async def link_deferred(connection: AsyncConnection, run: Run) -> None:
+    """Set each deferred reference whose target loaded; the rest stay null, counted."""
+    for (table, column, target), by_key in run.links.items():
+        live = {key: value for key, value in by_key.items() if run.index.holds(target, (value,))}
+        run.index.resolved[f"null {table}.{column} -> {target.table}"] += len(by_key) - len(live)
+        await load.link(connection, table, column, live)
+
+
+async def transfer(
+    source: Database[RawDocument],
+    engine: AsyncEngine,
+    accepted: dict[str, set[str]],
+    report: Path,
+    only: Sequence[str] = (),
+    draft_accept: Path | None = None,
+) -> Run:
+    check_decided(source.list_collection_names(), SPECS)
+    specs = [spec for spec in SPECS if not only or spec.collection in only]
+    writers = writers_of(SPECS)
+    cleared = sorted({table for spec in specs for table in spec.tables})
+    run = Run(wanted=referenced_keys(SPECS))
+    started = time.perf_counter()
+    async with engine.begin() as connection:
+        await load.require_head(connection, alembic_head())
+        run.external = set(await load.externally_referenced(connection, list(writers)))
+        await load.truncate(connection, [t for t in cleared if t not in run.external])
+        run.index = await target_keys(connection, {k for k in run.wanted if k.table not in cleared})
+    for keyset in run.wanted:
+        if keyset.table in cleared:
+            run.index.add(keyset, ())
+    for spec in load_order(specs):
+        spec_started = time.perf_counter()
+        prepared = prepare(spec, source)
+        async with engine.begin() as connection:
+            await move_collection(connection, source, prepared, run)
+        run.changed.update(prepared.changed)
+        counts = run.counts[spec.name]
+        counts.seconds = time.perf_counter() - spec_started
+        print(
+            f"{spec.name}: {counts.source} read, {counts.moved} moved, "
+            f"{counts.quarantined} quarantined, {counts.deduped + counts.superseded} dropped "
+            f"by decision, {counts.seconds:.1f}s",
+            flush=True,
+        )
+    async with engine.begin() as connection:
+        await link_deferred(connection, run)
+    run.quarantine.write(report)
+    if draft_accept is not None:
+        write_accept_draft(run.quarantine, draft_accept)
+    unaccepted = run.quarantine.unaccepted(accepted)
+    if unaccepted:
+        raise QuarantineNotAcceptedError(
+            f"{len(unaccepted)} quarantined documents are not in the accept file; see {report}"
+        )
+    async with engine.begin() as connection:
+        for table, constraint in await load.not_valid_constraints(connection):
+            await load.validate(connection, table, constraint)
+        await load.reset_sequences(connection, list(writers))
+    run.seconds = time.perf_counter() - started
+    return run
+
+
+def summary(run: Run) -> dict[str, object]:
+    return {
+        "seconds": round(run.seconds, 1),
+        "collections": {name: c.__dict__ for name, c in sorted(run.counts.items())},
+        "tables": {name: t.__dict__ for name, t in sorted(run.timings.items())},
+        "references_resolved": dict(sorted(run.index.resolved.items())),
+        "normalisers_changed": dict(sorted(run.changed.items())),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="db-transfer", description=__doc__)
+    parser.add_argument(
+        "--target-url",
+        default=settings.POSTGRES_URL,
+        help="the Postgres database to load (default: the app's POSTGRES_URL)",
+    )
+    parser.add_argument("--accept", type=Path, help="YAML of quarantined ids the founder accepted")
+    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument(
+        "--draft-accept",
+        type=Path,
+        help="also write every quarantined id as an accept file to review",
+    )
+    parser.add_argument("--collections", nargs="+", default=(), help="move only these")
+    args = parser.parse_args()
+    if not args.target_url:
+        parser.error("no target: pass --target-url or set POSTGRES_URL")
+    source = connect_read_only()
+    engine = target_engine(args.target_url)
+
+    async def run() -> Run:
+        try:
+            return await transfer(
+                source,
+                engine,
+                read_accepted(args.accept),
+                args.report,
+                args.collections,
+                args.draft_accept,
+            )
+        finally:
+            await engine.dispose()
+
+    finished = asyncio.run(run())
+    result = summary(finished)
+    args.report.with_suffix(".summary.json").write_text(json.dumps(result, indent=2, default=str))
+    for table, timing in sorted(finished.timings.items()):
+        print(f"  {table}: {timing.rows} rows, COPY {timing.seconds:.1f}s")
+    for name, count in sorted(finished.index.resolved.items()):
+        print(f"  {name}: {count}")
+    print(f"total {finished.seconds:.1f}s")

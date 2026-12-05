@@ -1,0 +1,375 @@
+"""The conversation runtime: heads, log entries, bot sessions (with owed reactions), the approval ledger."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from datetime import datetime
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.engine import RowMapping
+
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.bot_sessions import bot_session_repository
+from app.db.repositories.conversation_entries import (
+    ENTRIES,
+    ENTRY_COLUMNS,
+    current_state,
+    entry_values,
+    logged_from_row,
+)
+from app.db.repositories.conversations import conversation_repository
+from app.db.tables.conversations import ConversationRow
+from app.models.bot_models import BotSessionDocument
+from app.models.conversation_log_models import LoggedEntry
+from app.models.conversation_models import ConversationDocument
+from gaia_db_migration.build import Rules, Shape, collection, mongo_id, plain
+from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.mapping.keys import (
+    CONVERSATION_OWNERS,
+    CONVERSATIONS,
+    TODOS,
+    USERS,
+    WORKFLOWS,
+)
+from gaia_db_migration.normalise import drop_fields, iso_dates, parse_iso
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    Moved,
+    OnMissing,
+    Quarantined,
+    Reference,
+    Row,
+    TableRows,
+)
+from gaia_db_migration.stored_models import (
+    ENTRY_ADAPTER,
+    StoredConversationHead,
+    StoredEntryEnvelope,
+)
+
+OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
+#: Written only by the retired log migration and its guard (decisions.yaml cleanup).
+MIGRATION_MARKS = ("messages_archived", "migrated_fingerprint")
+#: Unmodelled flags no code reads (design note, conversations).
+DEAD_HEAD_FIELDS = ("has_live_approval", "is_onboarding_conversation")
+HEAD_FIELDS = frozenset(StoredConversationHead.model_fields)
+AWAITING = "awaiting_approval"
+WORKFLOW_PATH = "metadata.workflow_id"
+#: metadata.workflow_title copies workflows.title; created_by is always the workflow system.
+METADATA_COPIES = frozenset({"workflow_title", "created_by"})
+
+
+def _unfaithful(error: UnfaithfulParseError) -> Quarantined:
+    return Quarantined("; ".join(f"{f.path}: {f.reason}" for f in error.findings))
+
+
+def conversation_created_at(document: RawDocument) -> RawDocument:
+    """CreatedAt is an ISO string; store the instant, in the one form the repository reads it back as."""
+    created = parse_iso(document.get("createdAt"), "createdAt")
+    return {**document, "createdAt": None if created is None else created.isoformat()}
+
+
+def conversation_metadata(document: RawDocument) -> RawDocument:
+    """Keep only metadata.workflow_id (the workflow_id column); its other keys copy other rows."""
+    metadata = document.get("metadata")
+    if not isinstance(metadata, Mapping):
+        return document
+    unknown = set(metadata) - METADATA_COPIES - {"workflow_id"}
+    if unknown:
+        raise Quarantined(f"metadata: unknown keys {sorted(unknown)}")
+    return {**document, "metadata": {"workflow_id": metadata.get("workflow_id")}}
+
+
+def refuse_unflushed_outbox(document: RawDocument) -> RawDocument:
+    """Refuse a head still holding staged entries: no row holds them yet, so flush them in Mongo first."""
+    if document.get("outbox"):
+        raise Quarantined("outbox: staged entries were never flushed into conversation_entries")
+    return document
+
+
+def _head(document: RawDocument) -> StoredConversationHead:
+    try:
+        return parse(StoredConversationHead, {k: document[k] for k in HEAD_FIELDS if k in document})
+    except UnfaithfulParseError as error:
+        raise _unfaithful(error) from None
+
+
+def head_columns(document: RawDocument) -> Row:
+    """Return the log's runtime columns and the workflow binding, which ConversationDocument does not hold."""
+    head = _head(document)
+    created = document.get("createdAt")
+    return {
+        "created_at": None if created is None else datetime.fromisoformat(str(created)),
+        "activity_at": document.get("updatedAt"),
+        "log_head": head.log_head,
+        "state": None if head.state is None else head.state.model_dump(mode="json"),
+        "runner_epoch": head.runner_epoch,
+        "runner_held_epoch": None if head.runner is None else head.runner.epoch,
+        "runner_alive_key": None if head.runner is None else head.runner.alive_key,
+        "workflow_id": (document.get("metadata") or {}).get("workflow_id"),
+    }
+
+
+def head_back(document: RawDocument, row: RowMapping) -> RawDocument:
+    """Put the log's runtime columns and the workflow binding back into the head's Mongo shape."""
+    stored = {k: v for k, v in document.items() if k != AWAITING}
+    stored.update(log_head=row["log_head"], state=row["state"], runner_epoch=row["runner_epoch"])
+    if row["runner_held_epoch"] is not None:
+        stored["runner"] = {"epoch": row["runner_held_epoch"], "alive_key": row["runner_alive_key"]}
+    if row["workflow_id"] is not None:
+        stored["metadata"] = {"workflow_id": row["workflow_id"]}
+    return stored
+
+
+class ComparedHead(BaseModel):
+    """What a head must read back as: its document and the log's runtime fields."""
+
+    document: ConversationDocument
+    log_head: int
+    state: object
+    holder: int | None
+    runner_epoch: int
+
+
+def _expect_head(document: RawDocument, doc: ConversationDocument) -> object:
+    head = _head(document)
+    log_head = head.log_head or 0
+    return canonical(
+        as_stored(
+            ComparedHead(
+                document=doc.model_copy(update={"awaiting_approval": False}),
+                log_head=log_head,
+                state=as_stored(current_state(head.state, log_head)),
+                holder=None if head.runner is None else head.runner.epoch,
+                runner_epoch=head.runner_epoch,
+            )
+        )
+    )
+
+
+async def _read_heads(keys: Sequence[str]) -> Mapping[str, object]:
+    heads = await conversation_repository._read_heads(
+        ConversationRow.conversation_id.in_(list(keys))
+    )
+    return {
+        head.document.conversation_id: canonical(
+            as_stored(
+                ComparedHead(
+                    document=head.document.model_copy(update={"awaiting_approval": False}),
+                    log_head=head.log_head,
+                    state=as_stored(head.state),
+                    holder=head.holder,
+                    runner_epoch=head.runner_epoch,
+                )
+            )
+        )
+        for head in heads
+    }
+
+
+def _parse_conversation(document: RawDocument) -> ConversationDocument:
+    fields = {
+        k: v for k, v in document.items() if k not in HEAD_FIELDS and k not in {"_id", "metadata"}
+    }
+    fields.setdefault("id", str(document["_id"]))
+    try:
+        return parse(ConversationDocument, fields)
+    except UnfaithfulParseError as error:
+        raise _unfaithful(error) from None
+
+
+def _expect_conversation(document: RawDocument) -> tuple[str, object]:
+    doc = _parse_conversation(document)
+    return doc.conversation_id, _expect_head(document, doc)
+
+
+_CONVERSATIONS = collection(
+    "conversations",
+    conversation_repository,
+    Rules(
+        normalisers=(
+            drop_fields(*MIGRATION_MARKS, *DEAD_HEAD_FIELDS),
+            refuse_unflushed_outbox,
+            conversation_created_at,
+            conversation_metadata,
+        ),
+        references=(
+            OWNED,
+            Reference((WORKFLOW_PATH,), WORKFLOWS, OnMissing.NULL),
+            Reference(("todo_id",), TODOS, OnMissing.NULL, deferred="todo_id"),
+        ),
+        dropped=HEAD_FIELDS | {"metadata", "metadata.*"},
+    ),
+    Shape(extra_columns=head_columns, back=head_back),
+)
+CONVERSATION_SPEC = replace(_CONVERSATIONS, expect=_expect_conversation, read_back=_read_heads)
+
+
+class StoredEntry(BaseModel):
+    """A stored entry, split into where it sits in its log and the entry itself."""
+
+    envelope: StoredEntryEnvelope
+    logged: LoggedEntry
+
+
+def _entry(document: RawDocument) -> StoredEntry:
+    envelope_keys = set(StoredEntryEnvelope.model_fields)
+    try:
+        envelope = parse(
+            StoredEntryEnvelope, {k: document[k] for k in envelope_keys if k in document}
+        )
+        entry_fields = {k: v for k, v in document.items() if k not in envelope_keys and k != "_id"}
+        entry = ENTRY_ADAPTER.validate_python(entry_fields)
+        parse(type(entry), entry_fields)
+    except UnfaithfulParseError as error:
+        raise _unfaithful(error) from None
+    except ValueError as error:
+        raise Quarantined(
+            f"entry: {type(error).__name__}, not a log entry this build reads"
+        ) from None
+    if envelope.at is None:
+        raise Quarantined("at: a log entry is stored without its time")
+    logged = LoggedEntry(seq=envelope.seq, at=envelope.at, entry=entry)
+    return StoredEntry(envelope=envelope, logged=logged)
+
+
+def tool_data_empty_as_null(document: RawDocument) -> RawDocument:
+    """Store an entry with no cards as NULL, which reads back as no cards."""
+    if document.get("tool_data") == []:
+        return {k: v for k, v in document.items() if k != "tool_data"}
+    return document
+
+
+def _move_entry(document: RawDocument) -> Moved:
+    stored = _entry(document)
+    envelope = stored.envelope
+    row = {
+        **entry_values(envelope.conversation_id, envelope.user_id, stored.logged),
+        "id": str(document["_id"]),
+        "migration_fields": envelope.migration_fields,
+        "updated_at": envelope.at,
+    }
+    if row.get("revision") is None:
+        row["revision"] = envelope.revision
+    row.setdefault("tool_data", None)
+    return Moved(key=row["id"], rows={"conversation_entries": [row]})
+
+
+def _entry_compared(logged: LoggedEntry, migration_fields: object) -> object:
+    return canonical({"logged": as_stored(logged), "migration_fields": migration_fields})
+
+
+def _expect_entry(document: RawDocument) -> tuple[str, object]:
+    stored = _entry(document)
+    return str(document["_id"]), _entry_compared(stored.logged, stored.envelope.migration_fields)
+
+
+async def _read_entries(keys: Sequence[str]) -> Mapping[str, object]:
+    rows = await conversation_repository._rows(
+        select(ENTRIES.id, ENTRIES.migration_fields, *ENTRY_COLUMNS).where(
+            ENTRIES.id.in_(list(keys))
+        )
+    )
+    return {
+        str(row["id"]): _entry_compared(logged_from_row(row), row["migration_fields"])
+        for row in rows
+    }
+
+
+async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
+    rows = await conversation_repository._rows(
+        select(
+            ENTRIES.id,
+            ENTRIES.conversation_id,
+            ENTRIES.user_id,
+            ENTRIES.migration_fields,
+            *ENTRY_COLUMNS,
+        ).where(ENTRIES.id.in_(list(row_ids)))
+    )
+    exported: dict[str, RawDocument] = {}
+    for row in rows:
+        logged = logged_from_row(row)
+        entry = plain(logged.entry.model_dump(by_alias=True))
+        if not isinstance(entry, dict):
+            raise TypeError("an entry did not dump to a document")
+        document: RawDocument = {
+            **entry,
+            "_id": mongo_id(str(row["id"])),
+            "conversation_id": row["conversation_id"],
+            "user_id": row["user_id"],
+            "seq": logged.seq,
+            "at": logged.at,
+        }
+        if "revision" not in entry and row["revision"] is not None:
+            document["revision"] = row["revision"]
+        if row["migration_fields"] is not None:
+            document["migration_fields"] = row["migration_fields"]
+        exported[str(row["id"])] = document
+    return exported
+
+
+ENTRY_SPEC = CollectionSpec(
+    collection="conversation_entries",
+    tables=("conversation_entries",),
+    normalisers=(tool_data_empty_as_null,),
+    references=(
+        OWNED,
+        Reference(("conversation_id", "user_id"), CONVERSATION_OWNERS, OnMissing.DROP),
+    ),
+    move=_move_entry,
+    expect=_expect_entry,
+    read_back=_read_entries,
+    export=_export_entries,
+)
+
+
+def bot_session_rows(doc: BotSessionDocument) -> Row:
+    """Return the delivery columns; all null when the session has delivered nothing yet."""
+    delivery = doc.delivery
+    partial = None if delivery is None else delivery.partial_reply
+    return {
+        "delivered_seq": None if delivery is None else delivery.delivered_seq,
+        "owed_seq": None if delivery is None else delivery.owed_seq,
+        "partial_reply_id": None if partial is None else partial.reply_id,
+        "partial_reply_bubbles": None if partial is None else partial.bubbles,
+        "partial_reply_open_message_ids": None
+        if partial is None
+        else list(partial.open_message_ids),
+    }
+
+
+def owed_reactions(doc: BotSessionDocument, row: Row) -> TableRows:
+    owed = [] if doc.delivery is None else doc.delivery.owed_reactions
+    return {
+        "bot_session_owed_reactions": [
+            {"session_id": str(row["id"]), **reaction.model_dump()} for reaction in owed
+        ]
+    }
+
+
+CONVERSATION_SPECS: tuple[CollectionSpec, ...] = (
+    CONVERSATION_SPEC,
+    ENTRY_SPEC,
+    collection(
+        "bot_sessions",
+        bot_session_repository,
+        Rules(
+            normalisers=(iso_dates("created_at", "updated_at"),),
+            references=(Reference(("conversation_id",), CONVERSATIONS, OnMissing.DROP),),
+        ),
+        Shape(
+            doc_columns=bot_session_rows,
+            children=owed_reactions,
+            child_tables=("bot_session_owed_reactions",),
+        ),
+    ),
+    collection(
+        "approval_ledger",
+        approval_ledger_repository,
+        Rules(
+            normalisers=(drop_fields("blocked_by", "owner_resumed", "rationale"),),
+            references=(OWNED, Reference(("conversation_id",), CONVERSATIONS, OnMissing.DROP)),
+        ),
+    ),
+)
