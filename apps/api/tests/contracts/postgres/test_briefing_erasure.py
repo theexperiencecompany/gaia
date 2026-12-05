@@ -1,0 +1,124 @@
+"""Account erasure on real Postgres: the user's briefing rows are inventoried, then go with the users row."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from tests.brief_schedule_helpers import make_schedule
+from tests.contracts.postgres.conftest import MakeUser
+
+from app.constants.briefing import BriefingBag, BriefItemSource
+from app.db.repositories.briefing_state import briefing_state_repository
+from app.db.repositories.pending_brief_items import pending_brief_items_repository
+from app.db.repositories.scout_recipes import scout_recipes_repository
+from app.db.repositories.scouts import scouts_repository
+from app.models.brief_models import PendingBriefItemDocument
+from app.models.briefing_state_models import BriefingStateUpdate, ShuffleBag
+from app.models.scout_models import ScoutDocument, ScoutRecipeDocument, ScoutStatus
+from app.scripts.delete_user_account import (
+    _delete_postgres_data,
+    _failures,
+    _Footprint,
+    _pg_inventory,
+)
+
+GONE = "6812f0b3c9a14e2b7d5a9401"
+KEPT = "6812f0b3c9a14e2b7d5a9402"
+AT = datetime(2026, 11, 1, tzinfo=UTC)
+#: Every table holding a user's brief rows, the child rows included.
+_BRIEF_TABLES = {
+    "briefing_state",
+    "pending_brief_items",
+    "scouts",
+    "scout_recipes",
+    "scout_recipe_failures",
+}
+
+
+def _footprint(uid: str) -> _Footprint:
+    return _Footprint(
+        db=MagicMock(),
+        pg=MagicMock(),
+        chroma=MagicMock(),
+        redis_client=MagicMock(),
+        composio=MagicMock(),
+        workos=MagicMock(),
+        uid=uid,
+        email=f"{uid}@example.com",
+        platform_links={},
+        conversation_ids=[],
+        composio_accounts=[],
+        sandbox_ids=[],
+        workos_users=[],
+        chroma_counts={},
+        redis_keys=[],
+        jfs_path=Path("/nonexistent"),
+        link_snapshots=[],
+        edition_keys=[],
+    )
+
+
+async def _brief_rows(user_id: str) -> None:
+    await briefing_state_repository.upsert(
+        user_id, BriefingStateUpdate(schedule=make_schedule(hour=6))
+    )
+    await briefing_state_repository.set_bag(
+        user_id, BriefingBag.ARTWORK, ShuffleBag(order=["a", "b"], index=1)
+    )
+    await pending_brief_items_repository.create(
+        PendingBriefItemDocument(
+            user_id=user_id,
+            source=BriefItemSource.WORKFLOW,
+            source_id="wf-1",
+            source_title="Digest",
+            conversation_id="conv-1",
+            text="held",
+        )
+    )
+    own = await scout_recipes_repository.store(
+        ScoutRecipeDocument(
+            integration_id="linear", tool_fingerprint="fp", user_id=user_id, learned_at=AT
+        )
+    )
+    await scout_recipes_repository.add_failed_user(own.id, user_id)
+    await scouts_repository.replace(
+        ScoutDocument(
+            user_id=user_id,
+            integration_id="linear",
+            status=ScoutStatus.WATCHING,
+            tool_fingerprint="fp",
+            recipe_id=own.id,
+            learned_at=AT,
+        )
+    )
+
+
+async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
+    make_user: MakeUser,
+) -> None:
+    _failures.clear()
+    for user_id in (GONE, KEPT):
+        await make_user(user_id)
+        await _brief_rows(user_id)
+    shared = await scout_recipes_repository.store(
+        ScoutRecipeDocument(integration_id="linear", tool_fingerprint="fp", learned_at=AT)
+    )
+    await scout_recipes_repository.add_failed_user(shared.id, GONE)
+    kept_before = await _pg_inventory(KEPT)
+
+    assert set(await _pg_inventory(GONE)) >= _BRIEF_TABLES
+    await _delete_postgres_data(_footprint(GONE))
+
+    assert _failures == []
+    assert await _pg_inventory(GONE) == {}
+    assert await briefing_state_repository.get(GONE) is None
+    assert await _pg_inventory(KEPT) == kept_before
+    assert (await briefing_state_repository.state_for(KEPT)).shuffle_bags != {}
+    still_shared = await scout_recipes_repository.get(shared.id)
+    assert still_shared is not None and still_shared.failed_user_ids == []
+
+
+pytestmark = pytest.mark.usefixtures("pg_engine")
