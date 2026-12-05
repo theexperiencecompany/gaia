@@ -8,7 +8,7 @@ from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRep
 from app.db.tables.productivity import NoteRow
 from app.models.notes_models import NoteDocument, NoteSearchHit, NoteUpdate
 
-#: Insertion order, as Mongo returned them; a note with no created_at predates the stamp, so it leads.
+#: Insertion order; a note with no created_at predates the stamp, so it leads.
 _OLDEST_FIRST = [("created_at", 1), ("id", 1)]
 
 

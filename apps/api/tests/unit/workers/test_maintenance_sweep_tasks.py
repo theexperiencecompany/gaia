@@ -768,7 +768,7 @@ class TestMaintenanceSweep:
 
     async def test_migration_failure_does_not_abort_the_sweep(self):
         with _sweep(migration=[_doc(id="a", activity_at=NOW)]) as (_pool, mocks):
-            mocks["migrate"].side_effect = RuntimeError("mongo hiccup")
+            mocks["migrate"].side_effect = RuntimeError("database hiccup")
             summary = await maintenance_sweep_tracked_todos({})
 
         assert summary.startswith("archived:0")

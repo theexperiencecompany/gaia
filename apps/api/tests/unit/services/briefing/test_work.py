@@ -243,7 +243,7 @@ class TestCountWeek:
         completed = CompletedWork([Finish(closed, TodoCompleter.TRIGGER), *counted.finished])
         clock = user_clock("Pacific/Kiritimati", date(2026, 10, 14), 12)
 
-        # Mongo's naive "Run" is UTC whatever zone the server itself runs in.
+        # A naive "Run" stamp is UTC whatever zone the server itself runs in.
         with local_timezone("Asia/Kolkata"):
             week = count_week(clock, completed, [])
 

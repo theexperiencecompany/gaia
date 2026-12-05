@@ -1,7 +1,7 @@
 """Account settings mutations: validation, the owning repo/service seam, the confirmation contract.
 
 The appliers are the real write path behind the account tools — a wrong value
-that reached Mongo from here would ship straight into the user's account, so
+that reached Postgres from here would ship straight into the user's account, so
 every invalid-input branch and every repo call is pinned.
 """
 
@@ -207,8 +207,8 @@ class TestSetPreferencesEdges:
         assert repo.update.await_count == 1
 
     async def test_repo_failure_propagates_instead_of_faking_success(self, repo) -> None:
-        repo.update.side_effect = RuntimeError("mongo down")
-        with pytest.raises(RuntimeError, match="mongo down"):
+        repo.update.side_effect = RuntimeError("db down")
+        with pytest.raises(RuntimeError, match="db down"):
             await account_settings.set_preferences(USER_ID, timezone="UTC")
 
 

@@ -126,7 +126,7 @@ def _no_analytics():
 
 @pytest.fixture(autouse=True)
 def todo_chats() -> Iterator[AsyncMock]:
-    """Record the deletes of deleted todos' chats instead of reaching Mongo for them."""
+    """Record the deletes of deleted todos' chats instead of reaching Postgres for them."""
     with patch(
         "app.services.todos.todo_service.delete_todo_conversations", new=AsyncMock()
     ) as deleted:
@@ -135,7 +135,7 @@ def todo_chats() -> Iterator[AsyncMock]:
 
 @pytest.fixture(autouse=True)
 def retitled_chats() -> Iterator[AsyncMock]:
-    """Record the retitles of renamed todos' chats instead of reaching Mongo for them."""
+    """Record the retitles of renamed todos' chats instead of reaching Postgres for them."""
     with patch(
         "app.services.todos.todo_service.conversation_repository.retitle_todo_chats",
         new=AsyncMock(),
@@ -145,7 +145,7 @@ def retitled_chats() -> Iterator[AsyncMock]:
 
 @pytest.fixture(autouse=True)
 def _owners_are_users():
-    """Answer the owner check the way the real users collection does."""
+    """Answer the owner check the way the real users repository does."""
     with patch("app.utils.auth_utils.user_repository.get", new=users_get):
         yield
 
@@ -490,7 +490,7 @@ def _completed_thread_todo(
     todo_id: str = FAKE_TODO_ID, watching: tuple[str, ...] = ()
 ) -> TodoDocument:
     todo = _make_todo_doc(todo_id=todo_id, completed=True)
-    # Its own instance, as each document read from Mongo has: equal refs, not one object.
+    # Its own instance, as each document read from Postgres has: equal refs, not one object.
     todo.external_ref = _THREAD.model_copy()
     todo.trigger_subscriptions = [
         TriggerSubscription(
@@ -891,9 +891,9 @@ class TestUpdateTodo:
     ):
         """Regression: the todo was saved first, so a failed retitle answered 500 for a saved rename and skipped its sync."""
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
-        retitled_chats.side_effect = RuntimeError("mongo is down")
+        retitled_chats.side_effect = RuntimeError("db is down")
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.update_todo(
                 FAKE_TODO_ID, TodoUpdateRequest(title="Watch production"), FAKE_USER_ID
             )
@@ -1279,9 +1279,9 @@ class TestDeleteTodo:
         """Regression: a failed chat delete was only logged, orphaning the chat and the user's follow-ups in it."""
         mock_todo_repo.get = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
         mock_todo_repo.delete = AsyncMock(return_value=True)
-        todo_chats.side_effect = RuntimeError("mongo is down")
+        todo_chats.side_effect = RuntimeError("db is down")
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.delete_todo(FAKE_TODO_ID, FAKE_USER_ID)
 
         # Still there, so a retry deletes both.
@@ -1293,9 +1293,9 @@ class TestDeleteTodo:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
         mock_todo_repo.find_sub_todos = AsyncMock(return_value=[])
         mock_todo_repo.bulk_delete = AsyncMock(return_value=1)
-        todo_chats.side_effect = RuntimeError("mongo is down")
+        todo_chats.side_effect = RuntimeError("db is down")
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.bulk_delete_todos(["a"], FAKE_USER_ID)
 
         mock_todo_repo.bulk_delete.assert_not_awaited()
@@ -1526,10 +1526,10 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, retitled_chats
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
-        retitled_chats.side_effect = RuntimeError("mongo is down")
+        retitled_chats.side_effect = RuntimeError("db is down")
         req = BulkUpdateRequest(todo_ids=["t", "u"], updates=TodoUpdateRequest(title="Renamed"))
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         retitled_chats.assert_awaited_once_with(FAKE_USER_ID, ["t", "u"], "Renamed")
@@ -1701,7 +1701,7 @@ class TestBulkOps:
         assert result.success == ["a"]
 
     async def test_bulk_update_refuses_to_link_a_workflow(self, mock_todo_repo, mock_project_repo):
-        """A bulk $set of workflow_id would bypass link_workflow's tracked-todo guard."""
+        """A bulk update of workflow_id would bypass link_workflow's tracked-todo guard."""
         req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(workflow_id="wf1"))
         with pytest.raises(AppError) as raised:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
@@ -2530,7 +2530,7 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         mock_todo_repo.find_by_ids = AsyncMock(
             return_value=[_tracked(FAKE_TODO_ID, completed=True)]
         )
-        mock_todo_repo.update = AsyncMock(side_effect=RuntimeError("mongo down"))
+        mock_todo_repo.update = AsyncMock(side_effect=RuntimeError("db down"))
 
         with pytest.raises(RuntimeError):
             await TodoService.update_todo(
@@ -2593,7 +2593,7 @@ class TestReopenWatchesTheRefAgain:
         kept_watch = done.trigger_subscriptions[0]
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
-        mock_todo_repo.update = AsyncMock(side_effect=RuntimeError("mongo down"))
+        mock_todo_repo.update = AsyncMock(side_effect=RuntimeError("db down"))
         created: list[TriggerSubscription] = []
 
         async def register(

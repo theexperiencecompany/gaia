@@ -198,7 +198,7 @@ class TestRefreshBioStatusForReconnect:
         mock_user_repo.set_bio_status.assert_awaited_once_with(self.USER_ID, BioStatus.PROCESSING)
 
     async def test_a_failed_status_write_is_an_error_with_its_traceback(self, mock_user_repo):
-        mock_user_repo.set_bio_status.side_effect = RuntimeError("mongo down")
+        mock_user_repo.set_bio_status.side_effect = RuntimeError("db down")
         spy = LoguruErrorSpy()
 
         async with captured_wide_event() as event:
@@ -210,7 +210,7 @@ class TestRefreshBioStatusForReconnect:
             {
                 "msg": message,
                 "user_id": self.USER_ID,
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         ]
@@ -240,7 +240,7 @@ class TestHandleGmailConnection:
         self, mock_user_repo, mock_redis_pool_manager, mock_enqueue_personalization
     ):
         """Losing the document costs only the bio refresh; the personalization pipeline still queues."""
-        mock_user_repo.get.side_effect = RuntimeError("mongo down")
+        mock_user_repo.get.side_effect = RuntimeError("db down")
         spy = LoguruErrorSpy()
 
         async with captured_wide_event() as event:
@@ -252,7 +252,7 @@ class TestHandleGmailConnection:
             {
                 "msg": message,
                 "user_id": self.USER_ID,
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         ]

@@ -235,7 +235,7 @@ BROWSER_IMPORT_TOKEN_TTL_SECONDS = 600
 BROWSER_IMPORT_TOKEN_ENTROPY_BYTES = 32
 
 # Saved-site session data (browser_profiles) auto-expires this long after last use.
-# A Mongo TTL index on ``updated_at`` reclaims it; every use refreshes the clock.
+# The retention sweep (app/db/retention.py) reclaims it; every use refreshes the clock.
 BROWSER_PROFILE_TTL_DAYS = 90
 BROWSER_PROFILE_TTL_SECONDS = BROWSER_PROFILE_TTL_DAYS * 24 * 3600
 

@@ -85,7 +85,7 @@ class Sends:
 
 
 @pytest.fixture
-def sends(conversations_collection: object, real_redis: Redis) -> Iterator[Sends]:
+def sends(conversation_owners: object, real_redis: Redis) -> Iterator[Sends]:
     """Install the real Postgres log behind recording effects, and clear the gates the route charges."""
     recorded = RecordingEffects()
     frames = RecordingFrames()

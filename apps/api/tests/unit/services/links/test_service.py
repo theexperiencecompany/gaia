@@ -2,7 +2,7 @@
 
 The repository is mocked at the seam; the unique indexes these branches race
 against are enforced for real in tests/contracts/test_short_links_repository.py,
-and the full share/open/revoke flow runs over real Mongo in
+and the full share/open/revoke flow runs over real Postgres in
 tests/integration/real/test_links_real.py.
 """
 
@@ -319,7 +319,7 @@ def specs() -> Iterator[Specs]:
 
 @pytest.fixture
 def store(specs: Specs) -> Iterator[Store]:
-    """Patch the link collection and the content store at their seams; service.py's logic runs for real."""
+    """Patch the link repository and the content store at their seams; service.py's logic runs for real."""
     with (
         patch(f"{_SVC}.short_link_repository") as links,
         patch(f"{_SVC}.publish", AsyncMock(return_value=FRESH)) as publish_,
@@ -352,7 +352,7 @@ def _url(slug: str) -> str:
 
 
 def _written(store: Store) -> tuple[str, dict[str, object]]:
-    """Return the slug and the $set fields update_live writes: only what the update set."""
+    """Return the slug and the fields update_live writes: only what the update set."""
     (user_id, slug, update), _ = store.links.update_live.await_args
     assert user_id == OWNER
     return slug, update.model_dump(exclude_unset=True)

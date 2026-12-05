@@ -20,10 +20,10 @@
 #    quality-openui-dashboard, ran 8 times between them and every single reply
 #    was the comms acknowledgment ("on it, pulling the numbers... chart coming
 #    right up"); the rendered component lands out-of-band, in the executor's
-#    answer via WebSocket + Mongo. So a wire-based case CANNOT observe a fence
+#    answer via WebSocket + Postgres. So a wire-based case CANNOT observe a fence
 #    it demands. A `required` case here grades the ACKNOWLEDGMENT's honesty,
 #    which is real but is NOT proof the component was emitted. Proving that
-#    needs a WebSocket/Mongo-aware transport; until then, do not read a green
+#    needs a WebSocket/Postgres-aware transport; until then, do not read a green
 #    `required` case as "the component rendered".
 #
 # 2. `OpenUICheck` CANNOT FAIL IN THE NEGATIVE DIRECTION. With

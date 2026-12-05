@@ -62,7 +62,7 @@ REPO_QUERY_TTL = ONE_HOUR_TTL
 # Scope segment for non-user-scoped (global) repositories.
 REPO_GLOBAL_SCOPE = "global"
 # Debounce window for mark_user_seen — one last_active_at write per user per
-# minute, so per-request recording never storms Mongo.
+# minute, so per-request recording never storms Postgres.
 LAST_ACTIVE_DEBOUNCE_SECONDS = 60
 
 # Per-repository cache-key prefixes (one namespace per domain).

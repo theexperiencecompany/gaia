@@ -373,7 +373,7 @@ WorkerSettings.cron_jobs = [
         minute=45,
         second=0,
     ),
-    # Rows past their table's retention (app/db/retention.py), the TTL indexes Mongo had. Hourly,
+    # Rows past their table's retention (app/db/retention.py). Hourly,
     # so no table holds more than an hour past its retention.
     cron(cast(WorkerCoroutine, _purge_expired_rows), minute=50, second=0),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between

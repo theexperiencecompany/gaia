@@ -1436,7 +1436,7 @@ class TestReregisterActiveSubscriptions:
             id="todo-b", trigger_subscriptions=[_subscription(composio_trigger_ids=["ti_b"])]
         )
         with _ResyncHarness([failing, fine], ["ti_new"]) as h:
-            h.resume.side_effect = [RuntimeError("mongo down"), None]
+            h.resume.side_effect = [RuntimeError("db down"), None]
             outcome = await reregister_active_subscriptions(USER_ID, INSTANCE_TRIGGER)
 
         assert outcome == ResyncOutcome(moved=["todo-b"], failed=["todo-a"])

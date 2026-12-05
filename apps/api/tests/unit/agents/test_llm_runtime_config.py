@@ -465,7 +465,7 @@ class TestRefreshProviderConfigs:
         monkeypatch.setattr(
             provider_credentials_repository,
             "find_by_provider",
-            AsyncMock(side_effect=ConnectionError("mongo down")),
+            AsyncMock(side_effect=ConnectionError("database down")),
         )
         service._cache.clear()
 
@@ -478,7 +478,7 @@ class TestRefreshProviderConfigs:
         assert event["errors"] == [
             {
                 "msg": "Runtime provider-config refresh failed",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "ConnectionError",
             }
         ]

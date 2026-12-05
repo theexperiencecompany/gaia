@@ -1,4 +1,4 @@
-"""Generic Postgres repository base: the same public contract as MongoRepository, over one table.
+"""Generic Postgres repository base: typed documents in and out, over one table.
 
 Public methods take and return the domain's Pydantic document models; SQL, rows and the
 connection exist only in this layer. Every statement runs in the caller's unit of work, or in a
@@ -47,7 +47,7 @@ TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 #: Postgres's SQLSTATE for a unique or primary-key violation.
 UNIQUE_VIOLATION = "23505"
-#: A Mongo-style sort direction, kept so a ported call site passes the same (field, ±1) pairs.
+#: Sort direction in a (field, direction) pair; 1 is ascending.
 DESCENDING = -1
 _REQUIRED_CLASSVARS = ("table", "document_model", "update_model", "uses_object_id")
 _ID = "id"
@@ -159,7 +159,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         )
 
     def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
-        """Order as Mongo did: a null sorts below every value, so first ascending and last descending."""
+        """Order with a null below every value, so first ascending and last descending."""
         return [
             self._column(field).desc().nulls_last()
             if direction == DESCENDING

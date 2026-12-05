@@ -216,7 +216,7 @@ class TestWorkerRejectsStaleFire:
                 AsyncMock(return_value=("conv_1", [])),
             ),
             # These workflows have no playbook, so the fire takes the agent path,
-            # stubbed rather than left to the mocked Mongo client (whose lookup
+            # stubbed rather than left to the mocked session (whose lookup
             # raises and logs a warning that would precede the ones asserted on).
             patch(
                 "app.workers.tasks.workflow_tasks.playbook_repository.get_for_workflow",

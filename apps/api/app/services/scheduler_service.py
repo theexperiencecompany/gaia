@@ -346,7 +346,7 @@ class BaseSchedulerService(ABC):
     ) -> None:
         """Persist the next occurrence and re-enqueue the recurring task."""
         # hasattr despite the Protocol: trigger_config arrives via an unchecked getattr,
-        # and a config with no next_run must not get a phantom key written into Mongo.
+        # and a config with no next_run must not get a phantom key written to the stored config.
         has_next_run = trigger_config is not None and hasattr(trigger_config, "next_run")
         rearm = TaskRearm(
             scheduled_at=next_run,
@@ -438,9 +438,9 @@ class BaseSchedulerService(ABC):
         )
         return EnqueueOutcome.ENQUEUED
 
-    # find_pending_before enforces one $lte filter across domains — reminders
-    # once used $gte here and silently dropped every overdue task. get_pending_task
-    # is the seam each subclass fills; this base holds no collection handle.
+    # find_pending_before enforces one <= filter across domains — reminders
+    # once used >= here and silently dropped every overdue task. get_pending_task
+    # is the seam each subclass fills; this base holds no repository handle.
 
     # Abstract methods that subclasses must implement
 

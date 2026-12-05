@@ -242,7 +242,7 @@ def _mock_tool(name: str = "test_tool", description: str = "A test tool") -> Mag
 
 @pytest.fixture(autouse=True)
 def _no_persisted_mcp_state() -> Iterator[MagicMock]:
-    """Keep connect/disconnect hermetic: no other connected MCPs in Mongo, background post-connect not run."""
+    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, background post-connect not run."""
 
     def _drop(operation: str, coro: Any, **context: Any) -> MagicMock:
         coro.close()
@@ -347,7 +347,7 @@ class TestMCPClientProbeConnection:
 
 
 class TestMCPClientUpdateIntegrationAuthStatus:
-    async def test_updates_mongodb(self):
+    async def test_updates_postgres(self):
         client = MCPClient(user_id=USER_ID)
         with patch("app.services.mcp.mcp_client.integration_repository") as mock_repo:
             mock_repo.set_mcp_auth = AsyncMock(return_value=True)
@@ -5287,7 +5287,7 @@ class TestPersistAndIndexToolsExact:
         return resolved
 
     async def test_stores_server_names_indexes_busts_the_user_caches_then_announces(self):
-        """Mongo is shared by every user, so it holds the server's names, never one user's prefixed ones."""
+        """The table is shared by every user, so it holds the server's names, never one user's prefixed ones."""
         client = MCPClient(user_id=USER_ID)
         order: list[str] = []
         client._index_platform_mcp_tools = AsyncMock(side_effect=lambda *_: order.append("index"))
@@ -5381,7 +5381,7 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", "index_custom_chroma"]
+        assert ok_labels == ["store_tools_postgres", "index_custom_chroma"]
 
     @pytest.mark.parametrize(
         ("source", "label"),
@@ -5421,7 +5421,7 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", label]
+        assert ok_labels == ["store_tools_postgres", label]
 
 
 class TestHandleConnectFailureExact:
@@ -6154,7 +6154,7 @@ class TestCrossMcpToolNameCollisions:
     async def test_a_collision_with_a_cold_connected_server_comes_from_its_stored_names(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Another replica holds the other server warm; this one must still prefix from Mongo."""
+        """Another replica holds the other server warm; this one must still prefix from Postgres."""
         tool = _mock_tool("search")
         client = MCPClient(user_id=USER_ID)
         _serve(monkeypatch, client, [tool])

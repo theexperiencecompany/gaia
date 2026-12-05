@@ -212,7 +212,7 @@ def _previous_reply_text(recent: Sequence[LoggedEntry], message_id: str) -> str:
 
 
 def build_runtime_ports() -> RuntimePorts:
-    """Build the production ports: the Mongo log, the comms graph runner, the Redis frames stream."""
+    """Build the production ports: the Postgres log, the comms graph runner, the Redis frames stream."""
     log = ConversationLogStore(conversation_log_repository, _now)
     frames = BotWakingFrames(RedisStreamFrames())
     return RuntimePorts(

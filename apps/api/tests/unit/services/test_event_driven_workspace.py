@@ -8,7 +8,7 @@ Covers the pieces that moved per-user workspace work off the chat turn:
 - the connect-path wiring in update_user_integration_status
 - the registration-path wiring in oauth_service.store_user_info
 
-The JuiceFS + Mongo boundaries are mocked; these test decision logic to its
+The JuiceFS + Postgres boundaries are mocked; these test decision logic to its
 limits (no mount, empty sets, stale vs current markers, force, partial
 failure, new-vs-existing user), not the filesystem.
 """
@@ -306,7 +306,7 @@ async def test_get_connected_integration_ids_filter(
 
 @asynccontextmanager
 async def _stale_posthog_credential() -> AsyncIterator[MagicMock]:
-    """Workspace seams with posthog connected in Mongo but dead in Postgres."""
+    """Workspace seams with posthog connected in the integrations table but dead in the provider."""
     record = _record("posthog", IntegrationStatus.CONNECTED)
 
     async def _list_for_user(user_id: str) -> list[UserIntegrationDocument]:

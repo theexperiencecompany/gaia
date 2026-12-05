@@ -1,8 +1,8 @@
 """Gaia-tasks VFS projection: staleness, naming, hash gating, legacy cleanup.
 
-MongoDB is the truth; /workspace/gaia-tasks/ is a derived copy the agent
+The database is the truth; /workspace/gaia-tasks/ is a derived copy the agent
 reads as if it were the truth. Two failure classes matter and neither shows up
-in a log line: a projection that outlives its Mongo document (the agent acts on
+in a log line: a projection that outlives its database row (the agent acts on
 a task the user deleted) and a projection that writes outside the tree it owns
 (one user's data landing in another's, or a sibling projection getting wiped).
 
@@ -93,7 +93,7 @@ def seed_legacy_projection(root: Path) -> None:
 def test_the_previous_releases_todos_projection_is_removed_when_its_marker_is_present(
     tmp_path: Path,
 ) -> None:
-    # Left behind, the old tree keeps serving the agent a todo list that Mongo
+    # Left behind, the old tree keeps serving the agent a todo list that the database
     # stopped updating the moment this release shipped.
     seed_legacy_projection(tmp_path)
 
@@ -238,10 +238,10 @@ def test_a_user_with_no_gaia_tasks_still_gets_a_tree_saying_so(tmp_path: Path) -
     assert "No active gaia-tasks." in (tmp_path / gtv.GAIA_TASKS_DIRNAME / "index.md").read_text()
 
 
-# ── staleness: Mongo is the truth ────────────────────────────────────
+# ── staleness: the database is the truth ────────────────────────────────────
 
 
-def test_a_task_deleted_in_mongo_loses_its_folder_on_the_next_sync(tmp_path: Path) -> None:
+def test_a_task_deleted_in_the_database_loses_its_folder_on_the_next_sync(tmp_path: Path) -> None:
     # The whole point of the projection: the agent must not keep reading a task
     # the user closed. A stale folder here is invisible until it acts on it.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha"), task(ID_B, "Beta")], GUIDE)
@@ -251,7 +251,7 @@ def test_a_task_deleted_in_mongo_loses_its_folder_on_the_next_sync(tmp_path: Pat
     assert folders(tmp_path) == {"alpha-00000001"}
 
 
-def test_a_task_deleted_in_mongo_also_loses_its_per_doc_marker(tmp_path: Path) -> None:
+def test_a_task_deleted_in_the_database_also_loses_its_per_doc_marker(tmp_path: Path) -> None:
     # A surviving marker outlives its folder, so if the id ever comes back the
     # hash gate says "unchanged" and the body is never re-materialized.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha"), task(ID_B, "Beta")], GUIDE)

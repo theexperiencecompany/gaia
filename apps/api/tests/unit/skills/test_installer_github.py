@@ -3,7 +3,7 @@
 Covers the real install path: GitHub Contents API fetch (respx-mocked, no real
 network), SKILL.md validation, the allowed_targets guard, and recursive
 sub-directory download. VFS writes (ensure_user_skills_dir/write_skill_file)
-and the Mongo-backed install_skill registry call are mocked — those have their
+and the database-backed install_skill registry call are mocked — those have their
 own dedicated tests (storage layer, test_skills_registry.py).
 """
 
@@ -33,7 +33,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import SkillInstalled, SkillUpdated
 from tests.helpers import captured_wide_event
 
-#: Analytics attributes events to a real Mongo user id, so the event tests use one.
+#: Analytics attributes events to a real ObjectId-format user id, so the event tests use one.
 _UID = "507f1f77bcf86cd799439011"
 
 _SKILL_MD_CONTENT = """\
@@ -64,7 +64,7 @@ def _contents_entry(name: str, entry_type: str, path: str, download_url: str | N
 
 @pytest.fixture
 def storage_seams():
-    """Mock only the VFS write boundary and the Mongo registry call.
+    """Mock only the VFS write boundary and the registry call.
 
     The real HTTP fetch/parse/validation/recursion logic under test stays untouched."""
     with (

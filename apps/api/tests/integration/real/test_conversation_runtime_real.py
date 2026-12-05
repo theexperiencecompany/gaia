@@ -3645,7 +3645,7 @@ async def test_a_decision_whose_ledger_write_failed_is_followed_and_handed_off_b
     approval_id = await _parked_on_a_ledger_approval(rig, model)
     spawned = _Spawned(rig)
     settle = approval_ledger_repository.settle
-    failing_once = AsyncMock(side_effect=[ConnectionError("mongo blip"), settle])
+    failing_once = AsyncMock(side_effect=[ConnectionError("database blip"), settle])
 
     async def _settle_after_a_blip(*args: Any, **kwargs: Any) -> bool:
         outcome = await failing_once(*args, **kwargs)

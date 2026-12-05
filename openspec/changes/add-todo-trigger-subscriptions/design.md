@@ -1,6 +1,6 @@
 ## Context
 
-Tracked todos (`app/services/tracked_todo_service.py`, `app/workers/tasks/tracked_todo_tasks.py`) are durable Mongo documents executed on ARQ schedules; all reactivity is poll-based (30-min safety net, hourly maintenance sweep). Composio triggers (`app/services/triggers/`) fire integration events through `TriggerHandler.process_event` → workflow queueing; events matching no workflow are dropped at `base.py:373`. The only todo contact today is prompt text: `get_signal_matching_context` injects active todos into triggered runs (`base.py:425`).
+Tracked todos (`app/services/tracked_todo_service.py`, `app/workers/tasks/tracked_todo_tasks.py`) are durable Postgres rows executed on ARQ schedules; all reactivity is poll-based (30-min safety net, hourly maintenance sweep). Composio triggers (`app/services/triggers/`) fire integration events through `TriggerHandler.process_event` → workflow queueing; events matching no workflow are dropped at `base.py:373`. The only todo contact today is prompt text: `get_signal_matching_context` injects active todos into triggered runs (`base.py:425`).
 
 The 23 GAIA-facing trigger names in `oauth_config.py` (22 distinct Composio slugs — `GMAIL_NEW_GMAIL_MESSAGE` backs both `gmail_new_message` and `gmail_poll_inbox`) had their payload schemas verified against Composio's live API in PR #1096 — including the discovery that Slack's receive-message payload has no thread identifier (`SlackReceiveMessagePayload`) while Gmail carries `thread_id` (`GmailNewMessagePayload`). That verified field set is the foundation for condition matching.
 
@@ -25,7 +25,7 @@ The tap goes in the existing choke point — no handler overrides `process_event
 
 The fan-out itself runs in an ARQ task rather than inline, for a reason found during implementation and not visible on the page: dispatch needs the todo completion path for its `complete` action, and that lifecycle service imports the trigger stack back to tear subscriptions down. Calling it from `base.py` closes a real import cycle — one mypy passes clean straight through, and only a runtime import probe catches. Enqueuing cuts it, because a task name is a string.
 
-It also keeps the webhook path fast (a Mongo scan across every subscriber cannot delay workflow queueing) and gives the fan-out its own wide-event boundary.
+It also keeps the webhook path fast (a database scan across every subscriber cannot delay workflow queueing) and gives the fan-out its own wide-event boundary.
 
 *Alternative*: endpoint-level second `spawn_logged_task` — still rejected. This task is enqueued from inside `process_event`, after handler normalization, carrying the trigger names that handler owns; the rejected shape sat before any of that.
 
@@ -91,7 +91,7 @@ Teardown covers every path that ends a todo's life, not only the graceful ones: 
 *Alternative*: separate Composio triggers per todo — rejected; wastes quota and breaks the shared-upsert property.
 
 ### Dispatch reads must be indexed
-The by-trigger-ID lookup is cross-user and runs on every webhook event; the account-level lookup runs on every inbound Gmail message for every connected user. Both need indexes on `todos`, mirroring `workflows_collection.create_index("trigger_config.composio_trigger_ids", sparse=True)` (`db/mongodb/indexes.py:511`). Without them each event scans the collection.
+The by-trigger-ID lookup is cross-user and runs on every webhook event; the account-level lookup runs on every inbound Gmail message for every connected user. Both need indexes, which the `todo_trigger_subscriptions` table carries (a GIN index on `composio_trigger_ids`, `app/db/tables/productivity.py`). Without them each event scans the table.
 
 ### Budget: the gate does not exist on this path yet and must be added
 `enforce_daily_cost_budget` is called from `workflow_tasks.py:619`, `chat.py:147` and `bot.py:340` — never from `tracked_todo_tasks.py`. Scheduled todos are covered only by the middleware wall (`get_budget_stop_reason`), which stops the model mid-run rather than skipping the run cleanly. A trigger-caused execution takes the explicit gate before any execution record or LLM work, with its own `feature_key` in `app/config/rate_limits.py` (workflows use `trigger_workflow_executions`) so chatty triggers are bounded separately from a user's chat budget.
@@ -146,7 +146,7 @@ The six existing tracked-todo tools are **always loaded** via `initial_tool_ids`
 
 ## Migration Plan
 
-Additive schema change (optional field on todo docs) — no data migration needed. The new Mongo indexes are created by the existing `indexes.py` startup path. `TriggerType` gains members; no existing value changes meaning, so stored workflow documents are unaffected. Renaming the handler `register` parameter is source-only — no stored shape depends on it.
+Additive schema change (optional field on todo docs) — no data migration needed. The new indexes ship with the table's Alembic revision. `TriggerType` gains members; no existing value changes meaning, so stored workflow documents are unaffected. Renaming the handler `register` parameter is source-only — no stored shape depends on it.
 
 Rollback = feature-off: the fan-out tap is behind the subscription records existing; empty subscriptions mean zero behavior change. Legacy broken Notion/Asana workflows are surfaced by existing failure paths, not migrated here.
 

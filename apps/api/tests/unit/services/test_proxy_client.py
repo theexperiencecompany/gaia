@@ -41,7 +41,7 @@ def _patch_composio(composio: MagicMock):
 
 
 def _patch_primary(account_id: str = "acc_active"):
-    """Pin the user's primary account, as the account scope resolves it from Mongo."""
+    """Pin the user's primary account, as the account scope resolves it from Postgres."""
     return patch(
         "app.services.composio.account_scope.primary_connected_account_id",
         AsyncMock(return_value=account_id),

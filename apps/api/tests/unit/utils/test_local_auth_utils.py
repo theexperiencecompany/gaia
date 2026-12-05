@@ -74,7 +74,7 @@ async def test_without_a_credential_row_only_a_legacy_token_resolves(
 async def test_with_the_store_down_only_a_legacy_token_resolves_and_it_is_warned(
     credentials: _Credentials,
 ) -> None:
-    credentials.get_by_user_id.side_effect = ConnectionError("mongo down")
+    credentials.get_by_user_id.side_effect = ConnectionError("database down")
 
     async with captured_wide_event() as event:
         legacy = await resolve_session_token(await issue_session_token(USER_ID, 0))
@@ -86,7 +86,7 @@ async def test_with_the_store_down_only_a_legacy_token_resolves_and_it_is_warned
         == [
             {
                 "msg": "local session version check failed — DB unavailable",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "ConnectionError",
             }
         ]

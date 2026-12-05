@@ -22,7 +22,7 @@ The target count SHALL be enforced by a periodic ARQ task `prewarm_sandbox_pool`
 
 ### Requirement: Acquire handout from warm pool
 
-The system SHALL consult the warm pool before creating a fresh sandbox in `_acquire_or_create`. When the pool has an available entry for the request's shard, the entry SHALL be popped, resumed, bound to the user via the existing Mongo `e2b_sandboxes` record update, and added to the user's `PooledSandbox` slot.
+The system SHALL consult the warm pool before creating a fresh sandbox in `_acquire_or_create`. When the pool has an available entry for the request's shard, the entry SHALL be popped, resumed, bound to the user via the existing `e2b_sandboxes` row update, and added to the user's `PooledSandbox` slot.
 
 A successful warm-pool handout SHALL record `SBX_ACQUIRE` with `mode="cold_create"` (the user-facing path is the same as a cold create) AND a label `served_from="warm_pool"` so we can measure how often the pool is hitting.
 

@@ -285,7 +285,7 @@ class TestResumeRouting:
     async def test_a_missing_brief_is_reported_and_the_resume_goes_on(
         self, seams: ResumeSeams
     ) -> None:
-        seams.brief.side_effect = RuntimeError("mongo down")
+        seams.brief.side_effect = RuntimeError("db down")
 
         await resume_owner_after_approval(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
 
@@ -293,7 +293,7 @@ class TestResumeRouting:
         assert _warned(seams.log) == {
             f"{LogTag.HIL} last-run brief unavailable; resuming without it": {
                 "approval_id": "ap_bg1",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         }

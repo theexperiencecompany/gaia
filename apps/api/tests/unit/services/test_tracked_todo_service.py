@@ -267,7 +267,7 @@ class TestCreateThreadTodo:
         """The caller has to act on the kept todo, so the error carries its id."""
         mock_deps.create.return_value = _todo_response()
         watch.register.side_effect = SubscriptionError("could not register")
-        watch.delete.side_effect = RuntimeError("mongo down")
+        watch.delete.side_effect = RuntimeError("db down")
 
         with (
             patch(f"{_MOD}.log") as log_mock,
@@ -290,7 +290,7 @@ class TestCreateThreadTodo:
             "tracked_todo.unwatched_discard_failed",
             todo_id=TODO_ID,
             user_id=USER_ID,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
 
@@ -1680,7 +1680,7 @@ class TestScheduleExecution:
         assert kwargs["scheduled_for"] == occurrence_stamp(due)
         assert kwargs["_defer_until"] == later
 
-    async def test_a_naive_time_is_stamped_as_the_utc_instant_mongo_stores(
+    async def test_a_naive_time_is_stamped_as_the_utc_instant_the_db_stores(
         self, mock_repo, mock_deps
     ):
         pool = AsyncMock()
@@ -1864,7 +1864,7 @@ class TestResumePausedFor:
         stuck = _todo_doc(pause_reason="subscription_lapsed")
         fine = _todo_doc(id="todo-2", pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[stuck, fine])
-        mock_repo.update = AsyncMock(side_effect=[ConnectionError("mongo blip"), None])
+        mock_repo.update = AsyncMock(side_effect=[ConnectionError("db blip"), None])
 
         with (
             patch(f"{_MOD}.log") as log,
@@ -1879,7 +1879,7 @@ class TestResumePausedFor:
             "tracked_todo.resume_failed",
             todo_id=TODO_ID,
             user_id=USER_ID,
-            error="mongo blip",
+            error="db blip",
             error_type="ConnectionError",
         )
         log.set.assert_called_once_with(

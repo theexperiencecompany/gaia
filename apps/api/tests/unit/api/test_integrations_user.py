@@ -142,7 +142,7 @@ class TestRemoveIntegrationFromWorkspace:
             patch(f"{_USER}.capture") as mock_capture,
             patch(f"{_USER}.log") as mock_log,
         ):
-            mock_repo.is_connected = AsyncMock(side_effect=RuntimeError("mongo down"))
+            mock_repo.is_connected = AsyncMock(side_effect=RuntimeError("database down"))
             resp = await client.delete(f"{BASE}/integ-001")
 
         assert resp.status_code == 200
@@ -153,7 +153,7 @@ class TestRemoveIntegrationFromWorkspace:
         assert mock_log.warning.call_args.kwargs["integration_id"] == "integ-001"
         assert mock_log.warning.call_args.kwargs["user_id"] == "507f1f77bcf86cd799439011"
         assert mock_log.warning.call_args.kwargs["error_type"] == "RuntimeError"
-        assert mock_log.warning.call_args.kwargs["error"] == "mongo down"
+        assert mock_log.warning.call_args.kwargs["error"] == "database down"
 
     async def test_remove_not_found_is_404(self, client: AsyncClient) -> None:
         with (

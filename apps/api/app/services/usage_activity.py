@@ -1,8 +1,8 @@
 """Daily activity rollup for the usage heatmap.
 
-One document per user per UTC day in the usage_daily collection
+One document per user per UTC day in the usage_daily table
 ({user_id, date, count}), incremented on every metered action — so the
-year contribution grid and the percentile badge are backed by durable Mongo
+year contribution grid and the percentile badge are backed by durable Postgres
 data, not the short-lived Redis rate-limit counters.
 """
 
@@ -76,7 +76,7 @@ async def count_daily_actions(user_id: str, amount: int = 1) -> None:
         )
     except RepositoryError as e:
         log.warning(
-            f"{LogTag.MONGO} count_daily_actions failed",
+            f"{LogTag.POSTGRES} count_daily_actions failed",
             user={"id": user_id},
             error=str(e),
             error_type=type(e).__name__,
@@ -104,7 +104,7 @@ async def record_cost(user_id: str, spend: UsageDailyIncrement, *, charged: bool
         )
     except RepositoryError as e:
         log.warning(
-            f"{LogTag.MONGO} record_cost failed",
+            f"{LogTag.POSTGRES} record_cost failed",
             user={"id": user_id},
             error=str(e),
             error_type=type(e).__name__,
@@ -186,7 +186,7 @@ async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
 def _percentile_window_start() -> str:
     """First UTC day (inclusive) of the cross-user percentile comparison window.
 
-    Mongo matches this boundary with an inclusive $gte, so the window spans
+    The query matches this boundary with an inclusive >=, so the window spans
     exactly _PERCENTILE_WINDOW_DAYS calendar days (today plus the prior
     _PERCENTILE_WINDOW_DAYS - 1) — subtracting the full count would include
     one extra day.

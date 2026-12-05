@@ -34,7 +34,7 @@ class TestConversationQueriesReal:
     """Verify that conversation queries return correct results from real Postgres."""
 
     async def test_get_conversations_service_returns_newest_first(
-        self, conversations_collection, make_conversation
+        self, conversation_owners, make_conversation
     ):
         """get_conversations must return non-starred conversations newest-first."""
         import app.services.conversation_service as conv_svc
@@ -62,7 +62,7 @@ class TestConversationQueriesReal:
         assert conversation_ids.index(newest) < conversation_ids.index(middle)
         assert conversation_ids.index(middle) < conversation_ids.index(oldest)
 
-    async def test_user_isolation_via_service(self, conversations_collection, make_conversation):
+    async def test_user_isolation_via_service(self, conversation_owners, make_conversation):
         """get_conversations must never return another user's conversations."""
         import app.services.conversation_service as conv_svc
 
@@ -85,9 +85,7 @@ class TestConversationQueriesReal:
         assert result_a.total == 2
         assert result_b.total == 1
 
-    async def test_service_pagination_total_pages(
-        self, conversations_collection, make_conversation
-    ):
+    async def test_service_pagination_total_pages(self, conversation_owners, make_conversation):
         """get_conversations must report the correct total_pages for non-starred results."""
         import app.services.conversation_service as conv_svc
 
@@ -104,7 +102,7 @@ class TestConversationQueriesReal:
         assert len(result.conversations) == 2
 
     async def test_starred_conversations_always_appear_first(
-        self, conversations_collection, make_conversation
+        self, conversation_owners, make_conversation
     ):
         """Starred conversations must precede non-starred ones in get_conversations output."""
         import app.services.conversation_service as conv_svc

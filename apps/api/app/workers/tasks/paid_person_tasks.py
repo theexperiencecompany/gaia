@@ -1,7 +1,7 @@
 """The durable half of a billing change's paid-state person properties.
 
 The Dodo webhook writes the subscription row, then re-reads it to set the
-person's paid state. A Mongo failure on that read is not recoverable by the
+person's paid state. A Postgres failure on that read is not recoverable by the
 provider's retry: a redelivery reads the row as unchanged and skips the sync.
 The webhook hands it here, where ARQ owns the retries.
 """

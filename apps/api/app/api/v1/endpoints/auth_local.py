@@ -94,7 +94,7 @@ def _user_payload(user: UserDocument) -> dict[str, object]:
 
     Built through build_user_context so the payload is exactly what the local
     middleware puts on ``request.state.user``, then serialized through the model
-    rather than a dict: ``AuthenticatedUser`` carries Mongo datetimes, which
+    rather than a dict: ``AuthenticatedUser`` carries datetime fields, which
     ``JSONResponse`` cannot encode, so ``model_dump(mode="json")`` renders them
     as the same isoformat strings the browser used to receive.
     """

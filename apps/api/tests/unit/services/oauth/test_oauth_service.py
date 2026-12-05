@@ -415,8 +415,7 @@ class TestStoreUserInfo:
         )
 
         created = mock_user_repo.create.call_args.args[0]
-        # Mongo stores a BSON date as UTC and reads a naive one back as though
-        # it already were; a local-clock stamp would land silently shifted.
+        # A naive local-clock stamp would land silently shifted; the stamp must be UTC.
         assert created.welcome_email_sent_at is not None
         assert created.welcome_email_sent_at.tzinfo is UTC
         assert created.marketing_contact_added_at == created.welcome_email_sent_at

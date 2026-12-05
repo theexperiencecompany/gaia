@@ -54,7 +54,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
 @pytest.fixture
 def mock_repo():
-    """Patch the reminder_repository seam; Mongo shape and $set/filter details are proven in tests/contracts/test_reminders_repository.py."""
+    """Patch the reminder_repository seam; query and update details are proven in tests/contracts/test_reminders_repository.py."""
     with (
         patch(
             "app.services.reminder_service.reminder_repository.create", new_callable=AsyncMock
@@ -805,7 +805,7 @@ class TestResume:
         failing = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 9 * * *")
         good = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 10 * * *")
         mock_repo.find_paused_for_reason.return_value = [failing, good]
-        mock_repo.update_for_user.side_effect = [ConnectionError("mongo down"), good]
+        mock_repo.update_for_user.side_effect = [ConnectionError("db down"), good]
 
         with (
             patch("app.services.reminder_service.log") as log,
@@ -819,7 +819,7 @@ class TestResume:
             "Paused reminder could not resume",
             reminder_id=failing.id,
             user_id=FAKE_USER_ID,
-            error="mongo down",
+            error="db down",
             error_type="ConnectionError",
         )
         assert log.set.call_args_list[-1] == call(

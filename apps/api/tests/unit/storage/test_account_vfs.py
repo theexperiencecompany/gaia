@@ -1,6 +1,6 @@
 """Account-center VFS materializer: projection, hash-gating, self-healing.
 
-Mongo is the truth; the JSON files under account/ are views. What's under
+The database is the truth; the JSON files under account/ are views. What's under
 test here is the on-disk contract — bodies land where the registry says, are
 read-only, aren't rewritten when unchanged, and a tampered file (bash rm/
 echo) heals back to the projected content on the next pass.

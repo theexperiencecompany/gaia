@@ -152,7 +152,7 @@ def _playbook(observation: Observation) -> str:
 
 
 def _cost(user_id: str, since: datetime) -> float:
-    """Sum the ledger since since; Mongo hands the drive naive UTC times."""
+    """Sum the ledger since since, reading a naive time as UTC."""
     aware = since if since.tzinfo else since.replace(tzinfo=UTC)
     return asyncio.run(run_with_postgres(llm_calls_repository.cost_since(user_id, aware)))
 

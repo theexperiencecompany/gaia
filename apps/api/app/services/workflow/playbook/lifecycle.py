@@ -162,7 +162,7 @@ def streak_grows(state: PlaybookLifecycle, outcome: PlaybookRunOutcome) -> bool:
     """Whether recording outcome grows the suspect streak from state.
 
     The one question the repository has to answer without the state in hand:
-    a plain $inc cannot be conditional on the stored status, so the write
+    a plain increment cannot be conditional on the stored status, so the write
     matches on it instead. This is the rule that match encodes.
     """
     return transition(state, Replayed(outcome)).suspect_streak > state.suspect_streak

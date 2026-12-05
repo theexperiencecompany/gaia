@@ -1,7 +1,7 @@
 """The content origin's HTTP contract: only its own host serves a link's bytes, and only while the link lives.
 
 The link lookup and the content store are mocked at their seams; tokens are
-signed for real, and the full flow runs over real Mongo in
+signed for real, and the full flow runs over real Postgres in
 tests/integration/real/test_links_real.py.
 """
 

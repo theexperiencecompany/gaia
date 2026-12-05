@@ -136,7 +136,7 @@ class TestGuards:
     @pytest.mark.parametrize(
         "created_at",
         [_NOW - timedelta(days=14), (_NOW - timedelta(days=13)).replace(tzinfo=None)],
-        ids=["exactly-14-days", "naive-utc-from-mongo"],
+        ids=["exactly-14-days", "naive-utc-from-db"],
     )
     async def test_an_account_up_to_14_days_old_is_greeted(
         self, seams: Seams, created_at: datetime

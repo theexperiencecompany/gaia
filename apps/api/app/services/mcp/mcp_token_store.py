@@ -322,7 +322,7 @@ class MCPTokenStore:
         """Store connection for unauthenticated MCP.
 
         Creates a credential record to track that this integration exists.
-        Connection status is managed in MongoDB user_integrations, not here.
+        Connection status is managed in the user_integrations table, not here.
         """
         async with get_db_session() as session:
             # Query within this session
@@ -352,8 +352,8 @@ class MCPTokenStore:
     async def create_oauth_state(self, integration_id: str, code_verifier: str) -> str:
         """Create OAuth state and PKCE code_verifier for CSRF protection, stored in Redis with TTL.
 
-        PostgreSQL only stores the PKCE state for the flow; connection status
-        lives in MongoDB user_integrations.
+        Only the PKCE state for the flow is kept here; connection status
+        lives in the user_integrations table.
         """
         state = secrets.token_urlsafe(32)
 

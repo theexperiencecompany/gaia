@@ -2449,7 +2449,7 @@ class TestTheArgumentsTheNarrationSees:
     """
 
     async def test_an_argument_that_is_not_json_is_rendered_rather_than_raising(self) -> None:
-        """A stored playbook comes back from Mongo with real dates in its args."""
+        """A stored playbook comes back from Postgres with real dates in its args."""
         recorder = _Recorder()
         registry = _FakeRegistry(_special_tools(recorder))
         moment = datetime(2026, 8, 27, 9, 30, tzinfo=UTC)

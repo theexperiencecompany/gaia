@@ -1,7 +1,7 @@
-"""Cross-replica sandbox acquisition, against real Redis + real Mongo.
+"""Cross-replica sandbox acquisition, against real Redis + real Postgres.
 
 N replicas acquiring a sandbox for the SAME user must end up with ONE E2B
-sandbox, not N; if the Redis lease or Mongo record fails to coordinate them,
+sandbox, not N; if the Redis lease or Postgres record fails to coordinate them,
 both run _create_fresh_sandbox and the user gets a second sandbox (wasted
 spend, an orphaned box, a split workspace).
 
@@ -33,7 +33,7 @@ USER = "6acc0dac0cc0a00000000301"
 
 # Each replica task binds its own pool here; lifecycle.get_sandbox_pool is
 # redirected to read it, so two concurrent acquires do not share an in-process
-# lock or cache — only Redis and Mongo.
+# lock or cache — only Redis and Postgres.
 _replica_pool: contextvars.ContextVar[SandboxPool | None] = contextvars.ContextVar(
     "replica_pool", default=None
 )
@@ -92,7 +92,7 @@ def boundary(monkeypatch):
 
 
 async def _acquire_as_own_replica(collected: list[str | None]) -> None:
-    """Run one acquire as a distinct replica: its own pool, shared Redis/Mongo."""
+    """Run one acquire as a distinct replica: its own pool, shared Redis/Postgres."""
     _replica_pool.set(SandboxPool())
     async with acquire_sandbox(USER) as sbx:
         collected.append(sbx.sandbox_id)
@@ -109,7 +109,7 @@ async def test_two_replicas_create_one_sandbox(real_redis, clean_doc, boundary) 
         "each replica created its own sandbox — the Redis lock did not serialize them"
     )
     assert boundary["resume"] == 1, (
-        "the second replica did not reuse the first's sandbox from Mongo"
+        "the second replica did not reuse the first's sandbox from Postgres"
     )
     assert ids[0] == ids[1], "the two replicas ended up on different sandboxes"
 

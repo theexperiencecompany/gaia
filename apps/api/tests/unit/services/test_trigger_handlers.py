@@ -554,7 +554,7 @@ class TestFindWorkflows:
     def setup_method(self) -> None:
         self.handler = GoogleSheetsTriggerHandler()
 
-    # find_workflows delegates the Mongo query + doc parsing to
+    # find_workflows delegates the query + row parsing to
     # workflow_repository.find_active_by_composio_trigger (contract-tested). Here we
     # verify the handler's delegation, payload validation, and fail-loud-swallow.
     @patch("app.services.triggers.handlers.google_sheets.workflow_repository")

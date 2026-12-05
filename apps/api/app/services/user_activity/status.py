@@ -1,4 +1,4 @@
-"""Read one user's activity status from Mongo."""
+"""Read one user's activity status from Postgres."""
 
 from datetime import UTC, datetime
 

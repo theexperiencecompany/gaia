@@ -11,7 +11,7 @@ from app.constants.todos import RECORD_INBOX_DESK_PROGRESS_TOOL, InboxDeskAsk
 from app.db.repositories.todos import todo_repository
 from app.models.agent_models import get_user_id
 
-# A Gmail account id is a Mongo key here, so it may hold no "." or "$".
+# A Gmail account id is used as a key in stored JSON, so it may hold no "." or "$".
 _ACCOUNT_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 

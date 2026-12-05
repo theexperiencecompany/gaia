@@ -7,9 +7,9 @@ last_event_at, which it read moments earlier, so read and write must be one
 atomic step: two deliveries both pass the in-Python staleness check against the
 same snapshot, and whichever writes last wins.
 
-The repository is a stateful in-process fake with the find_one_and_update
-semantics Mongo gives the real one — the guard is part of the filter, so a write
-whose guard no longer matches the stored row touches nothing.
+The repository is a stateful in-process fake with the conditional-UPDATE semantics
+of the real one — the guard is part of the WHERE clause, so a write whose guard no
+longer matches the stored row touches nothing.
 
 The invariant: an event older than one already applied can never overwrite the
 newer status, whatever order the two writes land in.
@@ -85,7 +85,7 @@ def _lapsed_row() -> SubscriptionDocument:
 
 
 class _RacingSubscriptionRepository:
-    """Mongo stand-in that schedules the interleaving instead of hoping for it.
+    """Repository stand-in that schedules the interleaving instead of hoping for it.
 
     Both reducers read before either writes (the barrier), and the writes land
     in write_order — so the test can put the OLDER event's write last, the

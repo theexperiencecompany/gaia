@@ -381,7 +381,7 @@ class SearchMode(str, Enum):
     HYBRID = "hybrid"
 
 
-# due_date_end is inclusive; Mongo keeps milliseconds, so one microsecond before a boundary is its last instant.
+# due_date_end is inclusive; Postgres keeps microseconds, so one microsecond before a boundary is its last instant.
 _LAST_INSTANT_BEFORE = timedelta(microseconds=1)
 
 
