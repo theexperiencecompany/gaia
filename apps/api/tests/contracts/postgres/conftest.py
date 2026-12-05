@@ -1,7 +1,7 @@
 """Real-Postgres fixtures for the Postgres repository contracts and the billing pilot.
 
-Each xdist worker gets its own database beside DATABASE_URL's (<db>_pgrepo_<worker>), migrated to
-head once, and every test starts from empty tables, so tests may count rows freely. The engine is
+Each xdist worker of each checkout gets its own database beside DATABASE_URL's
+(<db>_pgrepo_<checkout>_<worker>), migrated to head once, and every test starts from empty tables, so tests may count rows freely. The engine is
 patched into app.db.postgresql.get_postgresql_engine, the seam unit_of_work dials through. Redis
 comes from the contract conftest's autouse fixture.
 """
@@ -9,7 +9,9 @@ comes from the contract conftest's autouse fixture.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+import hashlib
 import os
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
@@ -28,10 +30,14 @@ _migrated: set[str] = set()
 MakeUser = Callable[[str], Awaitable[str]]
 
 
+#: Which checkout runs the suite: two worktrees' runs on one lane would truncate each other's rows.
+_CHECKOUT = hashlib.sha256(str(Path(__file__).resolve().parents[5]).encode()).hexdigest()[:8]
+
+
 def _worker_database_url() -> str:
     parts = urlsplit(os.environ["DATABASE_URL"])
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    return urlunsplit(parts._replace(path=f"{parts.path}_pgrepo_{worker}"))
+    return urlunsplit(parts._replace(path=f"{parts.path}_pgrepo_{_CHECKOUT}_{worker}"))
 
 
 async def _ensure_migrated(url: str) -> None:
