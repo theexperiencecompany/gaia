@@ -44,7 +44,7 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict, TypeGuard
 
 from _common import Violation, find_repo_root, ruff_exempt_files
 
@@ -361,8 +361,24 @@ def _read_index_cache(path: Path) -> dict[str, _CachedFile]:
     except json.JSONDecodeError:
         # A half-written or hand-edited cache is rebuilt, never trusted.
         return {}
-    files: dict[str, _CachedFile] = stored.get("files", {})
-    return files if stored.get("version") == _CACHE_VERSION else {}
+    if not isinstance(stored, dict) or stored.get("version") != _CACHE_VERSION:
+        return {}
+    files = stored.get("files")
+    if not isinstance(files, dict):
+        return {}
+    return {key: entry for key, entry in files.items() if _is_cached_file(entry)}
+
+
+def _is_cached_file(entry: object) -> TypeGuard[_CachedFile]:
+    return (
+        isinstance(entry, dict)
+        and entry.keys() == _CachedFile.__annotations__.keys()
+        and isinstance(entry["stamp"], list)
+        and isinstance(entry["classes"], dict)
+        and isinstance(entry["imports"], dict)
+        and isinstance(entry["module_aliases"], dict)
+        and isinstance(entry["structured_refs"], list)
+    )
 
 
 def _write_index_cache(path: Path, files: dict[str, _CachedFile]) -> None:
