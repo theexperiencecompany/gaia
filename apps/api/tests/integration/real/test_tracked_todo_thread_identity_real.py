@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.constants.todos import GAIA_TRACKED_LABEL, NoReplyPlan, TodoCompleter, WaitingOn
@@ -63,9 +62,8 @@ def canvas_reopened() -> Iterator[AsyncMock]:
         yield flag
 
 
-async def _stored(mongo_db: AsyncIOMotorDatabase, user_id: str) -> list[TodoDocument]:
-    raw = await mongo_db["todos"].find({"user_id": user_id}).to_list(None)
-    return [TodoDocument.model_validate({**r, "id": str(r["_id"])}) for r in raw]
+async def _stored(user_id: str) -> list[TodoDocument]:
+    return await todo_repository.list_for_user(user_id)
 
 
 async def _create(user_id: str) -> TodoResponse:
@@ -80,9 +78,7 @@ async def _create(user_id: str) -> TodoResponse:
     return created.todo
 
 
-async def test_concurrent_creates_for_one_thread_make_one_watched_todo(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_concurrent_creates_for_one_thread_make_one_watched_todo(user_id: str) -> None:
     outcomes = await asyncio.gather(_create(user_id), _create(user_id), return_exceptions=True)
 
     created = [o for o in outcomes if isinstance(o, TodoResponse)]
@@ -90,7 +86,7 @@ async def test_concurrent_creates_for_one_thread_make_one_watched_todo(
     assert len(created) == 1 and len(taken) == 1, outcomes
     assert taken[0].existing.id == created[0].id
 
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert todo.external_ref == _THREAD
     assert sorted(s.trigger_name for s in todo.trigger_subscriptions) == sorted(
         [GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME]
@@ -105,10 +101,10 @@ async def test_concurrent_creates_for_one_thread_make_one_watched_todo(
 
 
 async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
-    mongo_db: AsyncIOMotorDatabase, user_id: str, canvas_reopened: AsyncMock
+    user_id: str, canvas_reopened: AsyncMock
 ) -> None:
     await _create(user_id)
-    (first,) = await _stored(mongo_db, user_id)
+    (first,) = await _stored(user_id)
     await TrackedTodoService.complete_tracked_todo(
         first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
     )
@@ -124,7 +120,7 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
         done_when=["Sam has the signed lease"],
     )
 
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert todo.id == first.id
     assert again.reopened and again.todo.id == first.id
     assert not todo.completed and todo.completed_at is None
@@ -140,9 +136,7 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
     canvas_reopened.assert_awaited_once_with(todo.id, completed=False)
 
 
-async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(user_id: str) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
         first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
@@ -165,15 +159,13 @@ async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(
         ),
     )
 
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert todo.id == first.id and not todo.completed
     assert (todo.gaia_retry_count, todo.reasks_used, todo.hold_checks) == (0, 0, 0)
     assert todo.if_no_reply is NoReplyPlan.ASK_AGAIN
 
 
-async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(user_id: str) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
         first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
@@ -201,7 +193,7 @@ async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(
     assert len(reopened) == 1 and len(taken) == 1, outcomes
     assert reopened[0].reopened and reopened[0].todo.id == first.id
     assert taken[0].existing.id == first.id
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert not todo.completed and todo.canvas_content is not None
     # Only the winning create's done-when is on the canvas: the loser wrote nothing.
     assert ("Sam has the lease" in todo.canvas_content) != (
@@ -209,9 +201,7 @@ async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(
     )
 
 
-async def test_a_reopen_write_lands_only_on_a_todo_still_completed(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_reopen_write_lands_only_on_a_todo_still_completed(user_id: str) -> None:
     first = await _create(user_id)
     reopen = TodoUpdate(completed=False, completed_at=None)
 
@@ -223,24 +213,22 @@ async def test_a_reopen_write_lands_only_on_a_todo_still_completed(
     written = await todo_repository.update_if_completed(first.id, user_id, update=reopen)
 
     assert written is not None and written.id == first.id and not written.completed
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert not todo.completed
 
 
-async def test_a_create_for_a_thread_whose_todo_is_open_is_still_refused(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_create_for_a_thread_whose_todo_is_open_is_still_refused(user_id: str) -> None:
     first = await _create(user_id)
 
     with pytest.raises(ExternalRefTakenError) as taken:
         await _create(user_id)
 
     assert taken.value.existing.id == first.id
-    assert len(await _stored(mongo_db, user_id)) == 1
+    assert len(await _stored(user_id)) == 1
 
 
 async def test_a_reopen_whose_watch_fails_leaves_the_todo_completed_and_unwatched(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
+    user_id: str,
 ) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
@@ -264,13 +252,11 @@ async def test_a_reopen_whose_watch_fails_leaves_the_todo_completed_and_unwatche
     ):
         await _create(user_id)
 
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert todo.completed and todo.trigger_subscriptions == []
 
 
-async def test_a_watch_that_fails_leaves_no_todo_holding_the_thread(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_watch_that_fails_leaves_no_todo_holding_the_thread(user_id: str) -> None:
     register = TriggerService.register_triggers
 
     async def sent_mail_unavailable(
@@ -289,7 +275,7 @@ async def test_a_watch_that_fails_leaves_no_todo_holding_the_thread(
     ):
         await _create(user_id)
 
-    assert await _stored(mongo_db, user_id) == []
+    assert await _stored(user_id) == []
     retried = await _create(user_id)
     holder = await todo_repository.find_open_by_external_ref(user_id, _THREAD)
     assert holder is not None and holder.id == retried.id
@@ -313,9 +299,7 @@ async def _completed_and_newer_thread_todos(user_id: str) -> tuple[str, str]:
     return done.id, current.id
 
 
-async def test_reopening_a_thread_todo_whose_thread_is_taken_is_a_conflict(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_reopening_a_thread_todo_whose_thread_is_taken_is_a_conflict(user_id: str) -> None:
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
 
     with pytest.raises(ExternalRefTakenError) as taken:
@@ -324,13 +308,11 @@ async def test_reopening_a_thread_todo_whose_thread_is_taken_is_a_conflict(
     assert taken.value.status_code == 409
     assert current_id in taken.value.message
     assert "Reply to Sam about the lease" in taken.value.message
-    by_id = {t.id: t for t in await _stored(mongo_db, user_id)}
+    by_id = {t.id: t for t in await _stored(user_id)}
     assert by_id[done_id].completed and not by_id[current_id].completed
 
 
-async def test_a_bulk_reopen_with_one_taken_thread_reopens_nothing(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_bulk_reopen_with_one_taken_thread_reopens_nothing(user_id: str) -> None:
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
     plain = await TodoService.create_todo(TodoModel(title="Buy milk"), user_id)
     await TodoService.update_todo(plain.id, TodoUpdateRequest(completed=True), user_id)
@@ -344,12 +326,12 @@ async def test_a_bulk_reopen_with_one_taken_thread_reopens_nothing(
         )
 
     assert current_id in taken.value.message
-    by_id = {t.id: t for t in await _stored(mongo_db, user_id)}
+    by_id = {t.id: t for t in await _stored(user_id)}
     assert by_id[plain.id].completed and by_id[done_id].completed
 
 
 async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_again(
-    mongo_db: AsyncIOMotorDatabase, user_id: str, canvas_reopened: AsyncMock
+    user_id: str, canvas_reopened: AsyncMock
 ) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
@@ -358,7 +340,7 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
 
     await TodoService.update_todo(first.id, TodoUpdateRequest(completed=False), user_id)
 
-    (todo,) = await _stored(mongo_db, user_id)
+    (todo,) = await _stored(user_id)
     assert not todo.completed
     assert todo.vfs_path == build_vfs_label(todo.id)
     assert todo.activity_content is not None and "[reopened]" in todo.activity_content
@@ -370,9 +352,7 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
     assert holder is not None and holder.id == first.id
 
 
-async def test_a_bulk_reopen_of_two_todos_for_one_thread_reopens_neither(
-    mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> None:
+async def test_a_bulk_reopen_of_two_todos_for_one_thread_reopens_neither(user_id: str) -> None:
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
     await TrackedTodoService.complete_tracked_todo(
         current_id, user_id, summary="Sam replied again", by=TodoCompleter.GAIA
@@ -387,5 +367,5 @@ async def test_a_bulk_reopen_of_two_todos_for_one_thread_reopens_neither(
         )
 
     assert refused.value.status_code == 409
-    stored = await _stored(mongo_db, user_id)
+    stored = await _stored(user_id)
     assert all(t.completed and t.trigger_subscriptions == [] for t in stored)

@@ -26,6 +26,7 @@ from app.constants.briefing import BriefingKind, EditionFamily
 from app.constants.chat import ConversationSource
 from app.constants.notifications import NotificationKind
 from app.constants.short_links import MAX_RESOLVE_MISSES, TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS
+from app.db import postgresql
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.openui_artifacts import openui_artifact_repository
 from app.db.repositories.short_links import short_link_repository
@@ -213,6 +214,7 @@ async def _todo(title: str = "Reply to Acme") -> str:
 
 
 async def _todo_for(owner: AuthenticatedUser, title: str = "Reply to Acme") -> str:
+    await ensure_postgres_user(await postgresql.get_postgresql_engine(), owner.user_id)
     todo = await todo_repository.create(TodoDocument(user_id=owner.user_id, title=title))
     return todo.id
 

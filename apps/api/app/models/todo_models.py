@@ -336,13 +336,6 @@ class PaginationMeta(ResponseModel):
     has_prev: bool = Field(..., description="Whether there's a previous page")
 
 
-class SubTodoCount(BaseModel):
-    """One $group row: a parent (its _id) with the number of its open sub-todos."""
-
-    parent_todo_id: str = Field(validation_alias="_id")
-    count: int
-
-
 class TodoLabelCount(BaseModel):
     """One label with the number of (incomplete) todos carrying it."""
 
@@ -631,13 +624,12 @@ class InboxDeskState(BaseModel):
     asked: dict[InboxDeskAsk, str] = Field(default_factory=dict)
 
 
-# TodoDocument (superset of TodoResponse) adds tracked-todo fields (canvas/log,
-# scheduling, retry) the executor reads/writes; dormant legacy fields drop on
-# read via extra="ignore" but persist on write, since updates are $set-only.
-
-
 class TodoDocument(UserScopedDocument):
-    """A todo as stored in MongoDB. Base stamps created_at/updated_at on write."""
+    """A todo as stored in Postgres, its subtasks and watches read from their child tables.
+
+    A superset of TodoResponse: the tracked-todo fields (notes, scheduling, retry) the executor
+    reads and writes. The base stamps created_at and updated_at on write.
+    """
 
     title: str
     description: str | None = None
@@ -679,8 +671,6 @@ class TodoDocument(UserScopedDocument):
     trigger_subscriptions: list[TriggerSubscription] = Field(default_factory=list)
     #: The Inbox desk's own state; None on every other todo.
     inbox_desk: InboxDeskState | None = None
-    # Sender of the email an onboarding-seeded todo was extracted from.
-    source_email: str | None = None
     # The chat that created this tracked todo, captured at creation. None for todos
     # created outside a chat (onboarding/REST).
     source_conversation_id: str | None = None
@@ -688,6 +678,8 @@ class TodoDocument(UserScopedDocument):
     external_ref: ExternalRef | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    #: When the user or GAIA last acted on it: every write but a note repair moves it.
+    activity_at: datetime | None = None
 
     @property
     def runs_once(self) -> bool:

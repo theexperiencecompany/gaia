@@ -1,4 +1,4 @@
-"""Sidebar counts, the Today and Upcoming lists and the agent's summary all bucket todos the same way, on the user's local day, against real Mongo."""
+"""Sidebar counts, the Today and Upcoming lists and the agent's summary all bucket todos the same way, on the user's local day, against real Postgres."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.agents.tools.todo_tool import get_todos_summary
+from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDayWindow, TodoDocument, TodoListParams
 from app.services.todos.todo_service import TodoService
@@ -16,7 +17,6 @@ from app.utils.timezone import Timezone
 pytestmark = pytest.mark.service
 
 IST = Timezone.parse("Asia/Kolkata")
-INBOX = "inbox-project"
 
 
 @pytest.fixture(autouse=True)
@@ -26,9 +26,10 @@ def _no_stream() -> Iterator[None]:
 
 
 async def _todo(user_id: str, title: str, due: datetime | None, **fields: Any) -> None:
+    inbox = await project_repository.get_or_create_inbox(user_id)
     await todo_repository.create(
         TodoDocument.model_validate(
-            {"user_id": user_id, "title": title, "due_date": due, "project_id": INBOX, **fields}
+            {"user_id": user_id, "title": title, "due_date": due, "project_id": inbox.id, **fields}
         )
     )
 
@@ -49,8 +50,9 @@ async def test_sidebar_counts_follow_the_users_local_day(user_id: str) -> None:
     window = _ist_window()
     await _seed_one_per_bucket(user_id, window)
 
+    inbox = await project_repository.get_or_create_inbox(user_id)
     counts = await todo_repository.compute_counts(
-        user_id=user_id, inbox_project_id=INBOX, window=window
+        user_id=user_id, inbox_project_id=inbox.id, window=window
     )
 
     assert (counts.today, counts.upcoming, counts.overdue) == (1, 1, 1)

@@ -15451,8 +15451,6 @@ export interface components {
             description: string | null;
             /** Id */
             id: string;
-            /** Source Email */
-            source_email: string | null;
             /** Title */
             title: string;
         };

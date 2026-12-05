@@ -20350,17 +20350,6 @@
             "title": "Id",
             "type": "string"
           },
-          "source_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Email"
-          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -20369,8 +20358,7 @@
         "required": [
           "id",
           "title",
-          "description",
-          "source_email"
+          "description"
         ],
         "title": "PersonalizationTodo",
         "type": "object"

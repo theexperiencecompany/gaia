@@ -10,13 +10,11 @@ single-id entity cache.
 """
 
 from datetime import UTC, datetime
-from typing import ClassVar, TypeVar
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
-    ARRAY,
     ColumnElement,
-    Text,
     and_,
     cast,
     column,
@@ -29,11 +27,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.engine import RowMapping
-from sqlalchemy.orm import QueryableAttribute
 
 from app.constants.briefing import BriefForm, BriefingKind
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
+from app.db.repositories.sql_arrays import appended_unique
 from app.db.tables.briefings import BriefingRow
 from app.models.brief_document_models import (
     BriefCardRecord,
@@ -60,10 +58,7 @@ class ExpiredBriefing(BaseModel):
 
 
 _DELIVERY = "delivery"
-#: A text[] column, nullable (delivery_done) or not (delivered_channels).
-_TextArray = TypeVar("_TextArray", list[str], list[str] | None)
 _JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
-_TEXT_EMPTY_ARRAY = cast(literal("{}"), ARRAY(Text))
 #: The delivery plan's members and the column each is stored in.
 _DELIVERY_COLUMNS: dict[str, str] = {
     "push": "delivery_push",
@@ -129,28 +124,6 @@ def _delivery_of(row: RowMapping) -> BriefDelivery | None:
         member: row[column_name] for member, column_name in _SETTLEMENT_COLUMNS.items()
     }
     return BriefDelivery.model_validate(plan)
-
-
-def _appended(
-    array: QueryableAttribute[_TextArray], values: list[str]
-) -> ColumnElement[_TextArray]:
-    """Return array with each of values it lacks appended in order, as $addToSet $each did."""
-    fresh = (
-        func.unnest(cast(list(dict.fromkeys(values)), ARRAY(Text)))
-        .table_valued(column("value", Text), with_ordinality="position")
-        .render_derived("fresh")
-    )
-    missing = (
-        select(
-            func.coalesce(
-                func.array_agg(aggregate_order_by(fresh.c.value, fresh.c.position)),
-                _TEXT_EMPTY_ARRAY,
-            )
-        )
-        .where(func.coalesce(~array.any(fresh.c.value), True))
-        .scalar_subquery()
-    )
-    return func.array_cat(array, missing)
 
 
 def _card_payload() -> ColumnElement[object]:
@@ -412,8 +385,8 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
             sql_update(BriefingRow)
             .where(BriefingRow.id == briefing_id, self._owned_by(user_id))
             .values(
-                delivery_done=_appended(BriefingRow.delivery_done, [step.value]),
-                delivered_channels=_appended(BriefingRow.delivered_channels, reached),
+                delivery_done=appended_unique(BriefingRow.delivery_done, [step.value]),
+                delivered_channels=appended_unique(BriefingRow.delivered_channels, reached),
                 updated_at=datetime.now(UTC),
             )
         )

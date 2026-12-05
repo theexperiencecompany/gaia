@@ -13,15 +13,16 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import time
 
-from bson import ObjectId
 import pytest
+from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL, InboxDeskAsk
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
-from app.db.mongodb import indexes
-from app.db.repositories import todos as todos_repository_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import TodosRepository
+from app.db.tables.productivity import TodoRow, TodoTriggerSubscriptionRow
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
@@ -45,20 +46,127 @@ from app.models.trigger_subscription_models import (
     TriggerSubscriptionStatus,
 )
 from app.utils.timezone import Timezone
-from tests.contracts.base_contract import UserScopedRepositoryContract
+from shared.py.ids import new_object_id
+
+USER_U = "6812f0b3c9a14e2b7d5a0001"
+USER_U1 = "6812f0b3c9a14e2b7d5a0002"
+USER_U2 = "6812f0b3c9a14e2b7d5a0003"
+USER_U3 = "6812f0b3c9a14e2b7d5a0004"
+USER_U4 = "6812f0b3c9a14e2b7d5a0005"
+USER_USER_1 = "6812f0b3c9a14e2b7d5a0006"
+USER_USER_A = "6812f0b3c9a14e2b7d5a0007"
+USER_USER_B = "6812f0b3c9a14e2b7d5a0008"
+USER_OWNER = "6812f0b3c9a14e2b7d5a0009"
+USER_OTHER = "6812f0b3c9a14e2b7d5a000a"
+USER_ATTACKER = "6812f0b3c9a14e2b7d5a000b"
+USER_BYSTANDER = "6812f0b3c9a14e2b7d5a000c"
+USER_INTRUDER = "6812f0b3c9a14e2b7d5a000d"
+USER_SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a000e"
+USER_WRITER = "6812f0b3c9a14e2b7d5a000f"
+USER_U_LOOKBACK = "6812f0b3c9a14e2b7d5a0010"
+USER_U_PAUSED = "6812f0b3c9a14e2b7d5a0011"
+USER_U_ACTIVITY = "6812f0b3c9a14e2b7d5a0012"
+USER_U_OPEN = "6812f0b3c9a14e2b7d5a0013"
+USER_UNRELATED = "6812f0b3c9a14e2b7d5a0014"
+PROJECT_INBOX = "6812f0b3c9a14e2b7d5b0001"
+PROJECT_P1 = "6812f0b3c9a14e2b7d5b0002"
+PROJECT_P2 = "6812f0b3c9a14e2b7d5b0003"
+WORKFLOW_ID = "6812f0b3c9a14e2b7d5c0001"
+USERS = (
+    USER_U,
+    USER_U1,
+    USER_U2,
+    USER_U3,
+    USER_U4,
+    USER_USER_1,
+    USER_USER_A,
+    USER_USER_B,
+    USER_OWNER,
+    USER_OTHER,
+    USER_ATTACKER,
+    USER_BYSTANDER,
+    USER_INTRUDER,
+    USER_SOMEONE_ELSE,
+    USER_WRITER,
+    USER_U_LOOKBACK,
+    USER_U_PAUSED,
+    USER_U_ACTIVITY,
+    USER_U_OPEN,
+    USER_UNRELATED,
+)
 
 _DESK_GATE = SystemGate(preset=SystemGatePreset.INBOX_DESK)
 
 
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
 @pytest.fixture
-def repo(raw_collection) -> TodosRepository:
+async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> TodosRepository:
+    for user_id in USERS:
+        await make_user(user_id)
+    await _insert_rows(
+        pg_engine,
+        "INSERT INTO projects (id, user_id, name) VALUES (:id, :user_id, 'p')",
+        [{"id": pid, "user_id": USER_U} for pid in (PROJECT_INBOX, PROJECT_P1, PROJECT_P2)],
+    )
+    await _insert_workflow(pg_engine, USER_U1)
     return TodosRepository()
+
+
+async def _insert_rows(engine: AsyncEngine, statement: str, rows: list[dict[str, object]]) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(text(statement), rows)
+
+
+async def _set_columns(engine: AsyncEngine, todo_id: str, **values: object) -> None:
+    """Write columns behind the repository, updated_at included: the touch trigger is off for it."""
+    async with engine.begin() as connection:
+        await connection.execute(text("SET LOCAL session_replication_role = replica"))
+        await connection.execute(update(TodoRow).where(TodoRow.id == todo_id).values(**values))
+
+
+async def _raw_rows(
+    engine: AsyncEngine, row: type[TodoRow] | type[TodoTriggerSubscriptionRow], todo_id: str
+) -> list[dict[str, object]]:
+    key = TodoRow.id if row is TodoRow else TodoTriggerSubscriptionRow.todo_id
+    async with engine.connect() as connection:
+        result = await connection.execute(select(row.__table__).where(key == todo_id))
+        return [dict(found) for found in result.mappings()]
+
+
+async def _raw_todo_and_watches(engine: AsyncEngine, todo_id: str) -> list[dict[str, object]]:
+    return [
+        *await _raw_rows(engine, TodoRow, todo_id),
+        *await _raw_rows(engine, TodoTriggerSubscriptionRow, todo_id),
+    ]
+
+
+async def _insert_todo_behind(
+    engine: AsyncEngine, user_id: str, title: str, labels: list[str] | None = None
+) -> None:
+    """Insert a todo without the repository, so no cache generation moves."""
+    await _insert_rows(
+        engine,
+        "INSERT INTO todos (id, user_id, title, labels, created_at)"
+        " VALUES (:id, :user_id, :title, :labels, now())",
+        [{"id": new_object_id(), "user_id": user_id, "title": title, "labels": labels or []}],
+    )
+
+
+async def _insert_workflow(engine: AsyncEngine, user_id: str) -> None:
+    await _insert_rows(
+        engine,
+        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at)"
+        " VALUES (:id, :user_id, 'wf', 'manual', 'now', now())",
+        [{"id": WORKFLOW_ID, "user_id": user_id}],
+    )
 
 
 @pytest.fixture
 def make_doc() -> Callable[..., TodoDocument]:
     def _make(**overrides: object) -> TodoDocument:
-        return TodoDocument.model_validate({"user_id": "user-1", "title": "Task", **overrides})
+        return TodoDocument.model_validate({"user_id": USER_USER_1, "title": "Task", **overrides})
 
     return _make
 
@@ -134,16 +242,16 @@ class TestGateSkipRecord:
         gate = AuthoredGate(condition="the email needs me", author=GateAuthor.GAIA)
         watch, other = _subscription(gate=gate), _subscription(gate=gate)
         doc = await repo.create(
-            make_doc(user_id="u", activity_content="- ran", trigger_subscriptions=[watch, other])
+            make_doc(user_id=USER_U, activity_content="- ran", trigger_subscriptions=[watch, other])
         )
         skips = _skips(100)
 
         for skip in skips:
             await repo.remember_subscription_gate_skip(
-                user_id="u", subscription_id=watch.id, skip=skip
+                user_id=USER_U, subscription_id=watch.id, skip=skip
             )
 
-        stored = await repo.get(doc.id, user_id="u")
+        stored = await repo.get(doc.id, user_id=USER_U)
         kept, untouched = (w.gate for w in stored.trigger_subscriptions)
         assert kept.recent_skips == skips[-GATE_RECENT_SKIPS_KEPT:]
         assert GATE_RECENT_SKIPS_KEPT == 5
@@ -154,29 +262,29 @@ class TestGateSkipRecord:
     async def test_a_skip_is_never_written_to_another_users_watch(self, repo, make_doc):
         gate = AuthoredGate(condition="the email needs me", author=GateAuthor.GAIA)
         watch = _subscription(gate=gate)
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[watch]))
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[watch]))
 
         await repo.remember_subscription_gate_skip(
-            user_id="intruder", subscription_id=watch.id, skip=_skips(1)[0]
+            user_id=USER_INTRUDER, subscription_id=watch.id, skip=_skips(1)[0]
         )
 
-        stored = await repo.get(doc.id, user_id="u")
+        stored = await repo.get(doc.id, user_id=USER_U)
         assert stored.trigger_subscriptions[0].gate.skipped_count == 0
 
     async def test_a_watch_without_a_gate_is_left_without_one(self, repo, make_doc):
         watch = _subscription(gate=None)
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[watch]))
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[watch]))
 
         await repo.remember_subscription_gate_skip(
-            user_id="u", subscription_id=watch.id, skip=_skips(1)[0]
+            user_id=USER_U, subscription_id=watch.id, skip=_skips(1)[0]
         )
 
-        stored = await repo.get(doc.id, user_id="u")
+        stored = await repo.get(doc.id, user_id=USER_U)
         assert stored.trigger_subscriptions[0].gate is None
 
 
-class TestTodosRepository(UserScopedRepositoryContract):
-    """Runs the full user-scoped contract against the real todos repository."""
+class TestTodosRepository:
+    """The todos repository's reads, writes and query caches on real Postgres and Redis."""
 
     async def list_via_cache(self, repo, user_id: str) -> list:
         page = await repo.list_page(user_id=user_id, params=_all_params(), inbox_project_id=None)
@@ -184,47 +292,51 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     @pytest.mark.parametrize("write", ["add_labels", "bulk_update", "delete_all_for_user"])
     async def test_each_write_path_orphans_only_its_users_query_caches(
-        self, repo, make_doc, raw_collection, write
+        self, repo, make_doc, pg_engine, write
     ):
-        mine = await repo.create(make_doc(user_id="writer"))
-        await repo.create(make_doc(user_id="bystander"))
-        writer_before = await self.list_via_cache(repo, "writer")
-        assert len(await self.list_via_cache(repo, "bystander")) == 1
-        for user in ("writer", "bystander"):
-            await raw_collection.insert_one(make_doc(user_id=user).model_dump(exclude={"id"}))
+        mine = await repo.create(make_doc(user_id=USER_WRITER))
+        await repo.create(make_doc(user_id=USER_BYSTANDER))
+        writer_before = await self.list_via_cache(repo, USER_WRITER)
+        assert len(await self.list_via_cache(repo, USER_BYSTANDER)) == 1
+        for user in (USER_WRITER, USER_BYSTANDER):
+            await _insert_todo_behind(pg_engine, user, "raw")
 
         if write == "add_labels":
-            await repo.add_labels(mine.id, user_id="writer", labels=["x"])
+            await repo.add_labels(mine.id, user_id=USER_WRITER, labels=["x"])
         elif write == "bulk_update":
-            await repo.bulk_update("writer", [mine.id], TodoUpdate(title="renamed"))
+            await repo.bulk_update(USER_WRITER, [mine.id], TodoUpdate(title="renamed"))
         else:
-            await repo.delete_all_for_user("writer")
+            await repo.delete_all_for_user(USER_WRITER)
 
-        assert await self.list_via_cache(repo, "writer") != writer_before
-        assert len(await self.list_via_cache(repo, "bystander")) == 1
+        assert await self.list_via_cache(repo, USER_WRITER) != writer_before
+        assert len(await self.list_via_cache(repo, USER_BYSTANDER)) == 1
 
     # ---- list_page ---------------------------------------------------------
 
     async def test_list_page_filters_and_paginates(self, repo, make_doc):
         for i in range(3):
-            await repo.create(make_doc(user_id="u", title=f"a{i}", project_id="p1"))
-        await repo.create(make_doc(user_id="u", title="b", project_id="p2", completed=True))
+            await repo.create(make_doc(user_id=USER_U, title=f"a{i}", project_id=PROJECT_P1))
+        await repo.create(
+            make_doc(user_id=USER_U, title="b", project_id=PROJECT_P2, completed=True)
+        )
         page = await repo.list_page(
-            user_id="u", params=_all_params(project_id="p1"), inbox_project_id=None
+            user_id=USER_U, params=_all_params(project_id=PROJECT_P1), inbox_project_id=None
         )
         assert page.total == 3
-        assert {t.project_id for t in page.items} == {"p1"}
+        assert {t.project_id for t in page.items} == {PROJECT_P1}
 
         done = await repo.list_page(
-            user_id="u", params=_all_params(completed=True), inbox_project_id=None
+            user_id=USER_U, params=_all_params(completed=True), inbox_project_id=None
         )
         assert done.total == 1
         assert done.items[0].title == "b"
 
     async def test_list_page_defaults_to_inbox_when_unfiltered(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", title="inbox", project_id="inbox-1"))
-        await repo.create(make_doc(user_id="u", title="other", project_id="p2"))
-        page = await repo.list_page(user_id="u", params=_all_params(), inbox_project_id="inbox-1")
+        await repo.create(make_doc(user_id=USER_U, title="inbox", project_id=PROJECT_INBOX))
+        await repo.create(make_doc(user_id=USER_U, title="other", project_id=PROJECT_P2))
+        page = await repo.list_page(
+            user_id=USER_U, params=_all_params(), inbox_project_id=PROJECT_INBOX
+        )
         assert page.total == 1
         assert page.items[0].title == "inbox"
 
@@ -241,10 +353,10 @@ class TestTodosRepository(UserScopedRepositoryContract):
     async def test_list_page_any_one_filter_lifts_the_inbox_default(
         self, repo, make_doc, only_filter
     ):
-        for project_id in ("inbox-1", "p2"):
+        for project_id in (PROJECT_INBOX, PROJECT_P2):
             await repo.create(
                 make_doc(
-                    user_id="u",
+                    user_id=USER_U,
                     title=f"Buy milk {project_id}",
                     project_id=project_id,
                     priority=Priority.HIGH,
@@ -253,16 +365,16 @@ class TestTodosRepository(UserScopedRepositoryContract):
             )
 
         page = await repo.list_page(
-            user_id="u", params=_all_params(**only_filter), inbox_project_id="inbox-1"
+            user_id=USER_U, params=_all_params(**only_filter), inbox_project_id=PROJECT_INBOX
         )
 
-        assert sorted(t.project_id for t in page.items) == ["inbox-1", "p2"]
+        assert sorted(t.project_id for t in page.items) == [PROJECT_INBOX, PROJECT_P2]
 
     async def test_list_page_text_search(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", title="Buy milk"))
-        await repo.create(make_doc(user_id="u", title="Call bank"))
+        await repo.create(make_doc(user_id=USER_U, title="Buy milk"))
+        await repo.create(make_doc(user_id=USER_U, title="Call bank"))
         page = await repo.list_page(
-            user_id="u", params=_all_params(q="milk"), inbox_project_id=None
+            user_id=USER_U, params=_all_params(q="milk"), inbox_project_id=None
         )
         assert [t.title for t in page.items] == ["Buy milk"]
 
@@ -272,20 +384,20 @@ class TestTodosRepository(UserScopedRepositoryContract):
         # Inserted oldest-first so a stable-but-unsorted read would fail here.
         for title, age in (("Oldest", 3), ("Middle", 1), ("Newest", 0)):
             await repo.create(
-                make_doc(user_id="u", title=title, created_at=now - timedelta(hours=age))
+                make_doc(user_id=USER_U, title=title, created_at=now - timedelta(hours=age))
             )
 
-        page = await repo.list_page(user_id="u", params=_all_params(), inbox_project_id=None)
+        page = await repo.list_page(user_id=USER_U, params=_all_params(), inbox_project_id=None)
 
         assert [t.title for t in page.items] == ["Newest", "Middle", "Oldest"]
 
     async def test_list_page_filters_by_priority(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", title="High prio", priority=Priority.HIGH))
-        await repo.create(make_doc(user_id="u", title="Low prio", priority=Priority.LOW))
-        await repo.create(make_doc(user_id="u", title="Another high", priority=Priority.HIGH))
+        await repo.create(make_doc(user_id=USER_U, title="High prio", priority=Priority.HIGH))
+        await repo.create(make_doc(user_id=USER_U, title="Low prio", priority=Priority.LOW))
+        await repo.create(make_doc(user_id=USER_U, title="Another high", priority=Priority.HIGH))
 
         page = await repo.list_page(
-            user_id="u", params=_all_params(priority=Priority.HIGH), inbox_project_id=None
+            user_id=USER_U, params=_all_params(priority=Priority.HIGH), inbox_project_id=None
         )
 
         assert page.total == 2
@@ -296,12 +408,12 @@ class TestTodosRepository(UserScopedRepositoryContract):
         now = datetime.now(UTC)
         for i in range(5):
             await repo.create(
-                make_doc(user_id="u", title=f"Todo {i}", created_at=now - timedelta(seconds=i))
+                make_doc(user_id=USER_U, title=f"Todo {i}", created_at=now - timedelta(seconds=i))
             )
 
         pages = [
             await repo.list_page(
-                user_id="u", params=_all_params(page=n, per_page=2), inbox_project_id=None
+                user_id=USER_U, params=_all_params(page=n, per_page=2), inbox_project_id=None
             )
             for n in (1, 2, 3)
         ]
@@ -315,31 +427,37 @@ class TestTodosRepository(UserScopedRepositoryContract):
         assert [t.title for t in pages[2].items] == ["Todo 4"]
 
     async def test_list_page_scopes_to_the_caller(self, repo, make_doc):
-        await repo.create(make_doc(user_id="user-A", title="A's todo"))
-        await repo.create(make_doc(user_id="user-A", title="A's other todo"))
-        await repo.create(make_doc(user_id="user-B", title="B's todo"))
+        await repo.create(make_doc(user_id=USER_USER_A, title="A's todo"))
+        await repo.create(make_doc(user_id=USER_USER_A, title="A's other todo"))
+        await repo.create(make_doc(user_id=USER_USER_B, title="B's todo"))
 
-        page_a = await repo.list_page(user_id="user-A", params=_all_params(), inbox_project_id=None)
-        page_b = await repo.list_page(user_id="user-B", params=_all_params(), inbox_project_id=None)
+        page_a = await repo.list_page(
+            user_id=USER_USER_A, params=_all_params(), inbox_project_id=None
+        )
+        page_b = await repo.list_page(
+            user_id=USER_USER_B, params=_all_params(), inbox_project_id=None
+        )
 
         assert page_a.total == 2 and page_b.total == 1
-        assert all(t.user_id == "user-A" for t in page_a.items)
-        assert all(t.user_id == "user-B" for t in page_b.items)
+        assert all(t.user_id == USER_USER_A for t in page_a.items)
+        assert all(t.user_id == USER_USER_B for t in page_b.items)
 
     async def test_list_page_overdue_filter(self, repo, make_doc):
         """Overdue is past-due AND incomplete — a completed past-due todo is not."""
         now = datetime.now(UTC)
         await repo.create(
             make_doc(
-                user_id="u", title="Overdue", completed=False, due_date=now - timedelta(days=1)
+                user_id=USER_U, title="Overdue", completed=False, due_date=now - timedelta(days=1)
             )
         )
         await repo.create(
-            make_doc(user_id="u", title="Future", completed=False, due_date=now + timedelta(days=1))
+            make_doc(
+                user_id=USER_U, title="Future", completed=False, due_date=now + timedelta(days=1)
+            )
         )
         await repo.create(
             make_doc(
-                user_id="u",
+                user_id=USER_U,
                 title="Completed overdue",
                 completed=True,
                 due_date=now - timedelta(days=2),
@@ -347,7 +465,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
         )
 
         page = await repo.list_page(
-            user_id="u",
+            user_id=USER_U,
             params=_all_params(overdue=True, day_window=_utc_window()),
             inbox_project_id=None,
         )
@@ -358,35 +476,35 @@ class TestTodosRepository(UserScopedRepositoryContract):
     # ---- id finders --------------------------------------------------------
 
     async def test_get_by_id_is_unscoped(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="owner"))
+        created = await repo.create(make_doc(user_id=USER_OWNER))
         fetched = await repo.get_by_id(created.id)
         assert fetched is not None and fetched.id == created.id
         assert await repo.get_by_id("0" * 24) is None
 
     async def test_find_by_ids_returns_only_matching_user_docs(self, repo, make_doc):
-        a = await repo.create(make_doc(user_id="owner", title="a"))
-        b = await repo.create(make_doc(user_id="owner", title="b"))
-        other = await repo.create(make_doc(user_id="attacker", title="c"))
-        found = await repo.find_by_ids("owner", [a.id, b.id, other.id])
+        a = await repo.create(make_doc(user_id=USER_OWNER, title="a"))
+        b = await repo.create(make_doc(user_id=USER_OWNER, title="b"))
+        other = await repo.create(make_doc(user_id=USER_ATTACKER, title="c"))
+        found = await repo.find_by_ids(USER_OWNER, [a.id, b.id, other.id])
         assert sorted(t.title for t in found) == ["a", "b"]
 
     async def test_count_in_project(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", project_id="p1"))
-        await repo.create(make_doc(user_id="u", project_id="p1"))
-        await repo.create(make_doc(user_id="u", project_id="p2"))
-        assert await repo.count_in_project("u", "p1") == 2
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P1))
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P1))
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P2))
+        assert await repo.count_in_project(USER_U, PROJECT_P1) == 2
 
     # ---- aggregations ------------------------------------------------------
 
     async def test_compute_stats(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", completed=True, priority=Priority.HIGH))
+        await repo.create(make_doc(user_id=USER_U, completed=True, priority=Priority.HIGH))
         await repo.create(
-            make_doc(user_id="u", completed=False, priority=Priority.LOW, labels=["x"])
+            make_doc(user_id=USER_U, completed=False, priority=Priority.LOW, labels=["x"])
         )
         await repo.create(
-            make_doc(user_id="u", completed=False, priority=Priority.LOW, labels=["x"])
+            make_doc(user_id=USER_U, completed=False, priority=Priority.LOW, labels=["x"])
         )
-        stats = await repo.compute_stats(user_id="u", window=_utc_window())
+        stats = await repo.compute_stats(user_id=USER_U, window=_utc_window())
         assert stats.total == 3
         assert stats.completed == 1
         assert stats.pending == 2
@@ -395,11 +513,13 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_compute_counts(self, repo, make_doc):
         now = datetime.now(UTC)
-        await repo.create(make_doc(user_id="u", project_id="inbox-1", completed=False))
-        await repo.create(make_doc(user_id="u", completed=True))
-        await repo.create(make_doc(user_id="u", due_date=now - timedelta(days=1), completed=False))
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_INBOX, completed=False))
+        await repo.create(make_doc(user_id=USER_U, completed=True))
+        await repo.create(
+            make_doc(user_id=USER_U, due_date=now - timedelta(days=1), completed=False)
+        )
         counts = await repo.compute_counts(
-            user_id="u", inbox_project_id="inbox-1", window=_utc_window()
+            user_id=USER_U, inbox_project_id=PROJECT_INBOX, window=_utc_window()
         )
         assert counts.inbox == 1
         assert counts.completed == 1
@@ -410,51 +530,53 @@ class TestTodosRepository(UserScopedRepositoryContract):
     async def test_counts_bucket_open_todos_on_the_users_local_day(self, repo, make_doc):
         window = _ist_window()
         for due in (window.today_start, window.today.end):
-            await repo.create(make_doc(user_id="u", due_date=due))
+            await repo.create(make_doc(user_id=USER_U, due_date=due))
         for due in (window.upcoming.start, window.upcoming.end):
-            await repo.create(make_doc(user_id="u", due_date=due))
-        await repo.create(make_doc(user_id="u", due_date=window.upcoming_end))
-        await repo.create(make_doc(user_id="u", due_date=window.today_start - _ONE_MS))
+            await repo.create(make_doc(user_id=USER_U, due_date=due))
+        await repo.create(make_doc(user_id=USER_U, due_date=window.upcoming_end))
+        await repo.create(make_doc(user_id=USER_U, due_date=window.today_start - _ONE_MS))
         for due in (window.today_start, window.tomorrow_start, window.today_start - _ONE_MS):
-            await repo.create(make_doc(user_id="u", due_date=due, completed=True))
+            await repo.create(make_doc(user_id=USER_U, due_date=due, completed=True))
 
-        counts = await repo.compute_counts(user_id="u", inbox_project_id="none", window=window)
+        counts = await repo.compute_counts(user_id=USER_U, inbox_project_id="none", window=window)
 
         assert (counts.today, counts.upcoming, counts.overdue) == (2, 2, 1)
         assert counts.completed == 3
 
     async def test_stats_count_overdue_and_open_todos_per_project(self, repo, make_doc):
         window = _ist_window()
-        await repo.create(make_doc(user_id="u", project_id="p1", due_date=window.today_start))
         await repo.create(
-            make_doc(user_id="u", project_id="p1", due_date=window.today_start - _ONE_MS)
+            make_doc(user_id=USER_U, project_id=PROJECT_P1, due_date=window.today_start)
+        )
+        await repo.create(
+            make_doc(user_id=USER_U, project_id=PROJECT_P1, due_date=window.today_start - _ONE_MS)
         )
         await repo.create(
             make_doc(
-                user_id="u",
-                project_id="p1",
+                user_id=USER_U,
+                project_id=PROJECT_P1,
                 due_date=window.today_start - _ONE_MS,
                 completed=True,
             )
         )
-        await repo.create(make_doc(user_id="u", project_id="p2", completed=True))
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P2, completed=True))
 
-        stats = await repo.compute_stats(user_id="u", window=window)
+        stats = await repo.compute_stats(user_id=USER_U, window=window)
 
         assert stats.overdue == 1
-        assert stats.by_project == {"p1": 3, "p2": 1}
-        assert stats.pending_by_project == {"p1": 2}
+        assert stats.by_project == {PROJECT_P1: 3, PROJECT_P2: 1}
+        assert stats.pending_by_project == {PROJECT_P1: 2}
 
     async def test_not_overdue_filter_keeps_todos_due_from_local_today_on(self, repo, make_doc):
         window = _ist_window()
-        await repo.create(make_doc(user_id="u", title="undated"))
-        await repo.create(make_doc(user_id="u", title="today", due_date=window.today_start))
+        await repo.create(make_doc(user_id=USER_U, title="undated"))
+        await repo.create(make_doc(user_id=USER_U, title="today", due_date=window.today_start))
         await repo.create(
-            make_doc(user_id="u", title="yesterday", due_date=window.today_start - _ONE_MS)
+            make_doc(user_id=USER_U, title="yesterday", due_date=window.today_start - _ONE_MS)
         )
 
         page = await repo.list_page(
-            user_id="u",
+            user_id=USER_U,
             params=_all_params(overdue=False, day_window=window),
             inbox_project_id=None,
         )
@@ -464,11 +586,11 @@ class TestTodosRepository(UserScopedRepositoryContract):
     async def test_completed_after_lists_todos_completed_from_that_instant(self, repo, make_doc):
         window = _ist_window()
         await repo.create(
-            make_doc(user_id="u", title="at", completed=True, completed_at=window.today_start)
+            make_doc(user_id=USER_U, title="at", completed=True, completed_at=window.today_start)
         )
         await repo.create(
             make_doc(
-                user_id="u",
+                user_id=USER_U,
                 title="before",
                 completed=True,
                 completed_at=window.today_start - _ONE_MS,
@@ -476,7 +598,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
         )
 
         page = await repo.list_page(
-            user_id="u",
+            user_id=USER_U,
             params=_all_params(completed=True, completed_after=window.today_start),
             inbox_project_id=None,
         )
@@ -485,74 +607,70 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_next_due_is_the_soonest_open_todo_after_the_instant(self, repo, make_doc):
         after = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
-        await repo.create(make_doc(user_id="u", title="past", due_date=after))
-        await repo.create(make_doc(user_id="u", title="later", due_date=after + timedelta(days=2)))
+        await repo.create(make_doc(user_id=USER_U, title="past", due_date=after))
         await repo.create(
-            make_doc(user_id="u", title="soonest", due_date=after + timedelta(hours=1))
+            make_doc(user_id=USER_U, title="later", due_date=after + timedelta(days=2))
+        )
+        await repo.create(
+            make_doc(user_id=USER_U, title="soonest", due_date=after + timedelta(hours=1))
         )
         await repo.create(
             make_doc(
-                user_id="u",
+                user_id=USER_U,
                 title="done",
                 due_date=after + timedelta(minutes=1),
                 completed=True,
             )
         )
         await repo.create(
-            make_doc(user_id="other", title="theirs", due_date=after + timedelta(minutes=1))
+            make_doc(user_id=USER_OTHER, title="theirs", due_date=after + timedelta(minutes=1))
         )
 
-        found = await repo.next_due("u", after=after)
+        found = await repo.next_due(USER_U, after=after)
 
         assert found is not None and found.title == "soonest"
-        assert await repo.next_due("u", after=after + timedelta(days=3)) is None
+        assert await repo.next_due(USER_U, after=after + timedelta(days=3)) is None
 
     async def test_top_labels(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", labels=["a", "b"]))
-        await repo.create(make_doc(user_id="u", labels=["a"]))
-        labels = await repo.top_labels(user_id="u", limit=10)
+        await repo.create(make_doc(user_id=USER_U, labels=["a", "b"]))
+        await repo.create(make_doc(user_id=USER_U, labels=["a"]))
+        labels = await repo.top_labels(user_id=USER_U, limit=10)
         assert labels[0].name == "a" and labels[0].count == 2
 
     # ---- tracked / system finders -----------------------------------------
 
     async def test_list_active_tracked_only_open_tracked(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u", title="open", labels=[GAIA_TRACKED_LABEL]))
+        await repo.create(make_doc(user_id=USER_U, title="open", labels=[GAIA_TRACKED_LABEL]))
         await repo.create(
-            make_doc(user_id="u", title="done", labels=[GAIA_TRACKED_LABEL], completed=True)
+            make_doc(user_id=USER_U, title="done", labels=[GAIA_TRACKED_LABEL], completed=True)
         )
-        await repo.create(make_doc(user_id="u", title="plain"))
-        active = await repo.list_active_tracked("u", limit=10)
+        await repo.create(make_doc(user_id=USER_U, title="plain"))
+        active = await repo.list_active_tracked(USER_U, limit=10)
         assert [t.title for t in active] == ["open"]
 
     async def test_list_active_tracked_returns_the_freshest_up_to_the_limit(
-        self, repo, make_doc, raw_collection
+        self, repo, make_doc, pg_engine
     ):
         now = datetime.now(UTC)
         # Inserted out of freshness order so an unsorted read would fail here.
         for title, age in (("stale", 3), ("fresh", 0), ("middle", 1)):
             todo = await repo.create(
-                make_doc(user_id="u", title=title, labels=[GAIA_TRACKED_LABEL])
+                make_doc(user_id=USER_U, title=title, labels=[GAIA_TRACKED_LABEL])
             )
-            await raw_collection.update_one(
-                {"_id": ObjectId(todo.id)}, {"$set": {"updated_at": now - timedelta(hours=age)}}
-            )
+            await _set_columns(pg_engine, todo.id, activity_at=now - timedelta(hours=age))
 
-        found = await repo.list_active_tracked("u", limit=2)
+        found = await repo.list_active_tracked(USER_U, limit=2)
 
         assert [t.title for t in found] == ["fresh", "middle"]
 
-    async def test_list_active_tracked_is_generation_cached(self, repo, make_doc, raw_collection):
+    async def test_list_active_tracked_is_generation_cached(self, repo, make_doc, pg_engine):
         """The active-tracked list is served from Redis until a write bumps the generation."""
-        user = "tracked-cache-user"
+        user = USER_U3
         await repo.create(make_doc(user_id=user, labels=[GAIA_TRACKED_LABEL], title="a"))
         assert [t.title for t in await repo.list_active_tracked(user, limit=10)] == ["a"]
 
         # Direct insert with no generation bump — the cached list must not see it.
-        await raw_collection.insert_one(
-            make_doc(user_id=user, labels=[GAIA_TRACKED_LABEL], title="b").model_dump(
-                exclude={"id"}
-            )
-        )
+        await _insert_todo_behind(pg_engine, user, "b", labels=[GAIA_TRACKED_LABEL])
         assert [t.title for t in await repo.list_active_tracked(user, limit=10)] == ["a"]
 
         # A repo write bumps the generation → the finder re-queries and sees both.
@@ -565,16 +683,16 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_list_active_tracked_keeps_todos_carrying_every_given_label(self, repo, make_doc):
         tracked = GAIA_TRACKED_LABEL
-        await repo.create(make_doc(user_id="u", title="both", labels=[tracked, "a", "b"]))
-        await repo.create(make_doc(user_id="u", title="only a", labels=[tracked, "a"]))
-        await repo.create(make_doc(user_id="u", title="untracked", labels=["a", "b"]))
+        await repo.create(make_doc(user_id=USER_U, title="both", labels=[tracked, "a", "b"]))
+        await repo.create(make_doc(user_id=USER_U, title="only a", labels=[tracked, "a"]))
+        await repo.create(make_doc(user_id=USER_U, title="untracked", labels=["a", "b"]))
         await repo.create(
-            make_doc(user_id="u", title="done", labels=[tracked, "a", "b"], completed=True)
+            make_doc(user_id=USER_U, title="done", labels=[tracked, "a", "b"], completed=True)
         )
         # Primes the cache for this generation: a filtered read must not be served from it.
-        assert len(await repo.list_active_tracked("u", limit=10)) == 2
+        assert len(await repo.list_active_tracked(USER_U, limit=10)) == 2
 
-        found = await repo.list_active_tracked("u", limit=10, labels=["b", "a"])
+        found = await repo.list_active_tracked(USER_U, limit=10, labels=["b", "a"])
 
         assert [t.title for t in found] == ["both"]
 
@@ -587,22 +705,26 @@ class TestTodosRepository(UserScopedRepositoryContract):
         )
         tracked = [GAIA_TRACKED_LABEL]
         done = await repo.create(
-            make_doc(user_id="u", title="done", labels=tracked, external_ref=thread)
+            make_doc(user_id=USER_U, title="done", labels=tracked, external_ref=thread)
         )
-        await repo.update(done.id, user_id="u", update=TodoUpdate(completed=True))
-        await repo.create(make_doc(user_id="u", title="owner", labels=tracked, external_ref=thread))
-        await repo.create(make_doc(user_id="u", title="other", labels=tracked, external_ref=other))
-        await repo.create(make_doc(user_id="u", title="plain", labels=tracked))
+        await repo.update(done.id, user_id=USER_U, update=TodoUpdate(completed=True))
         await repo.create(
-            make_doc(user_id="u2", title="theirs", labels=tracked, external_ref=thread)
+            make_doc(user_id=USER_U, title="owner", labels=tracked, external_ref=thread)
+        )
+        await repo.create(
+            make_doc(user_id=USER_U, title="other", labels=tracked, external_ref=other)
+        )
+        await repo.create(make_doc(user_id=USER_U, title="plain", labels=tracked))
+        await repo.create(
+            make_doc(user_id=USER_U2, title="theirs", labels=tracked, external_ref=thread)
         )
 
-        found = await repo.list_active_tracked("u", limit=10, external_ref=thread)
+        found = await repo.list_active_tracked(USER_U, limit=10, external_ref=thread)
 
         assert [t.title for t in found] == ["owner"]
 
     async def test_find_latest_by_external_ref_is_the_users_newest_open_or_completed(
-        self, repo, make_doc, raw_collection
+        self, repo, make_doc, pg_engine
     ):
         desk = todo_models.ExternalRef(source=todo_models.ExternalRefSource.INBOX_DESK, id="gmail")
         thread = todo_models.ExternalRef(
@@ -611,20 +733,18 @@ class TestTodosRepository(UserScopedRepositoryContract):
         now = datetime.now(UTC)
         # The oldest goes in first, so a read in insertion order would answer it.
         for title, owner, ref, age, completed in (
-            ("first", "u", desk, 3, True),
-            ("stopped", "u", desk, 1, True),
-            ("theirs", "u2", desk, 0, False),
-            ("thread", "u", thread, 0, False),
+            ("first", USER_U, desk, 3, True),
+            ("stopped", USER_U, desk, 1, True),
+            ("theirs", USER_U2, desk, 0, False),
+            ("thread", USER_U, thread, 0, False),
         ):
             todo = await repo.create(
                 make_doc(user_id=owner, title=title, external_ref=ref, completed=completed)
             )
-            await raw_collection.update_one(
-                {"_id": ObjectId(todo.id)}, {"$set": {"created_at": now - timedelta(hours=age)}}
-            )
+            await _set_columns(pg_engine, todo.id, created_at=now - timedelta(hours=age))
 
-        latest = await repo.find_latest_by_external_ref("u", desk)
-        nothing = await repo.find_latest_by_external_ref("u3", desk)
+        latest = await repo.find_latest_by_external_ref(USER_U, desk)
+        nothing = await repo.find_latest_by_external_ref(USER_U3, desk)
 
         assert latest is not None
         assert (latest.title, latest.completed) == ("stopped", True)
@@ -638,11 +758,11 @@ class TestTodosRepository(UserScopedRepositoryContract):
             source=todo_models.ExternalRefSource.GMAIL_THREAD, id="18c2f0a9b7d4e611"
         )
         for title, owner, ref, completed in (
-            ("open desk", "u", desk, False),
-            ("their desk", "u2", desk, False),
-            ("stopped desk", "u3", desk, True),
-            ("thread", "u", thread, False),
-            ("no ref", "u", None, False),
+            ("open desk", USER_U, desk, False),
+            ("their desk", USER_U2, desk, False),
+            ("stopped desk", USER_U3, desk, True),
+            ("thread", USER_U, thread, False),
+            ("no ref", USER_U, None, False),
         ):
             await repo.create(
                 make_doc(user_id=owner, title=title, external_ref=ref, completed=completed)
@@ -658,107 +778,114 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_top_level_listing_leaves_out_every_sub_todo(self, repo, make_doc):
         tracked = [GAIA_TRACKED_LABEL]
-        desk = await repo.create(make_doc(user_id="u", title="desk", labels=tracked))
+        desk = await repo.create(make_doc(user_id=USER_U, title="desk", labels=tracked))
         await repo.create(
-            make_doc(user_id="u", title="thread", labels=tracked, parent_todo_id=desk.id)
+            make_doc(user_id=USER_U, title="thread", labels=tracked, parent_todo_id=desk.id)
         )
         # A document written before sub-todos existed has no parent_todo_id field at all.
-        await repo.create(make_doc(user_id="u", title="legacy", labels=tracked))
+        await repo.create(make_doc(user_id=USER_U, title="legacy", labels=tracked))
 
-        found = await repo.list_active_tracked("u", limit=10, top_level=True)
+        found = await repo.list_active_tracked(USER_U, limit=10, top_level=True)
 
         assert sorted(t.title for t in found) == ["desk", "legacy"]
 
     async def test_the_default_listing_keeps_sub_todos(self, repo, make_doc):
         tracked = [GAIA_TRACKED_LABEL]
-        desk = await repo.create(make_doc(user_id="u", title="desk", labels=tracked))
+        desk = await repo.create(make_doc(user_id=USER_U, title="desk", labels=tracked))
         await repo.create(
-            make_doc(user_id="u", title="thread", labels=tracked, parent_todo_id=desk.id)
+            make_doc(user_id=USER_U, title="thread", labels=tracked, parent_todo_id=desk.id)
         )
 
-        found = await repo.list_active_tracked("u", limit=10)
+        found = await repo.list_active_tracked(USER_U, limit=10)
 
         assert sorted(t.title for t in found) == ["desk", "thread"]
 
     async def test_one_parents_open_sub_todos_are_listed(self, repo, make_doc):
         tracked = [GAIA_TRACKED_LABEL]
-        desk = await repo.create(make_doc(user_id="u", title="desk", labels=tracked))
-        other = await repo.create(make_doc(user_id="u", title="other", labels=tracked))
+        desk = await repo.create(make_doc(user_id=USER_U, title="desk", labels=tracked))
+        other = await repo.create(make_doc(user_id=USER_U, title="other", labels=tracked))
         await repo.create(
-            make_doc(user_id="u", title="open", labels=tracked, parent_todo_id=desk.id)
+            make_doc(user_id=USER_U, title="open", labels=tracked, parent_todo_id=desk.id)
         )
         await repo.create(
             make_doc(
-                user_id="u", title="done", labels=tracked, parent_todo_id=desk.id, completed=True
+                user_id=USER_U, title="done", labels=tracked, parent_todo_id=desk.id, completed=True
             )
         )
         await repo.create(
-            make_doc(user_id="u", title="elsewhere", labels=tracked, parent_todo_id=other.id)
+            make_doc(user_id=USER_U, title="elsewhere", labels=tracked, parent_todo_id=other.id)
         )
 
-        found = await repo.list_active_tracked("u", limit=10, parent_todo_id=desk.id)
+        found = await repo.list_active_tracked(USER_U, limit=10, parent_todo_id=desk.id)
 
         assert [t.title for t in found] == ["open"]
 
     async def test_open_sub_todos_are_counted_per_parent_for_the_caller_only(self, repo, make_doc):
         tracked = [GAIA_TRACKED_LABEL]
-        desk = await repo.create(make_doc(user_id="u", title="desk", labels=tracked))
-        lone = await repo.create(make_doc(user_id="u", title="lone", labels=tracked))
+        desk = await repo.create(make_doc(user_id=USER_U, title="desk", labels=tracked))
+        lone = await repo.create(make_doc(user_id=USER_U, title="lone", labels=tracked))
         for i in range(3):
-            await repo.create(make_doc(user_id="u", title=f"t{i}", parent_todo_id=desk.id))
+            await repo.create(make_doc(user_id=USER_U, title=f"t{i}", parent_todo_id=desk.id))
         await repo.create(
-            make_doc(user_id="u", title="done", parent_todo_id=desk.id, completed=True)
+            make_doc(user_id=USER_U, title="done", parent_todo_id=desk.id, completed=True)
         )
-        await repo.create(make_doc(user_id="u2", title="theirs", parent_todo_id=desk.id))
+        await repo.create(make_doc(user_id=USER_U2, title="theirs", parent_todo_id=desk.id))
 
-        counts = await repo.count_open_sub_todos("u", [desk.id, lone.id])
+        counts = await repo.count_open_sub_todos(USER_U, [desk.id, lone.id])
 
         assert counts == {desk.id: 3}
 
     async def test_find_sub_todos_returns_open_and_completed_of_every_given_parent(
         self, repo, make_doc
     ):
-        a = await repo.create(make_doc(user_id="u", title="a"))
-        b = await repo.create(make_doc(user_id="u", title="b"))
-        await repo.create(make_doc(user_id="u", title="a1", parent_todo_id=a.id))
-        await repo.create(make_doc(user_id="u", title="b1", parent_todo_id=b.id, completed=True))
-        await repo.create(make_doc(user_id="u", title="loose"))
-        await repo.create(make_doc(user_id="u2", title="theirs", parent_todo_id=a.id))
+        a = await repo.create(make_doc(user_id=USER_U, title="a"))
+        b = await repo.create(make_doc(user_id=USER_U, title="b"))
+        await repo.create(make_doc(user_id=USER_U, title="a1", parent_todo_id=a.id))
+        await repo.create(make_doc(user_id=USER_U, title="b1", parent_todo_id=b.id, completed=True))
+        await repo.create(make_doc(user_id=USER_U, title="loose"))
+        await repo.create(make_doc(user_id=USER_U2, title="theirs", parent_todo_id=a.id))
 
-        found = await repo.find_sub_todos("u", [a.id, b.id])
+        found = await repo.find_sub_todos(USER_U, [a.id, b.id])
 
         assert sorted(t.title for t in found) == ["a1", "b1"]
 
     async def test_list_page_filters_by_parent_across_projects(self, repo, make_doc):
+        parent = await repo.create(make_doc(user_id=USER_U, title="parent"))
         await repo.create(
-            make_doc(user_id="u", title="in inbox", project_id="inbox-1", parent_todo_id="p")
+            make_doc(
+                user_id=USER_U, title="in inbox", project_id=PROJECT_INBOX, parent_todo_id=parent.id
+            )
         )
         await repo.create(
-            make_doc(user_id="u", title="elsewhere", project_id="p2", parent_todo_id="p")
+            make_doc(
+                user_id=USER_U, title="elsewhere", project_id=PROJECT_P2, parent_todo_id=parent.id
+            )
         )
-        await repo.create(make_doc(user_id="u", title="unrelated", project_id="inbox-1"))
+        await repo.create(make_doc(user_id=USER_U, title="unrelated", project_id=PROJECT_INBOX))
 
         page = await repo.list_page(
-            user_id="u", params=_all_params(parent_todo_id="p"), inbox_project_id="inbox-1"
+            user_id=USER_U,
+            params=_all_params(parent_todo_id=parent.id),
+            inbox_project_id=PROJECT_INBOX,
         )
 
         assert sorted(t.title for t in page.items) == ["elsewhere", "in inbox"]
 
     async def test_vfs_partitions_by_tracked_label(self, repo, make_doc):
         cutoff = datetime.now(UTC) - timedelta(days=7)
-        await repo.create(make_doc(user_id="u", title="tracked", labels=[GAIA_TRACKED_LABEL]))
-        await repo.create(make_doc(user_id="u", title="user", labels=[]))
-        gaia = await repo.list_active_gaia_tracked_since("u", completed_since=cutoff)
-        users = await repo.list_active_user_todos_since("u", completed_since=cutoff)
+        await repo.create(make_doc(user_id=USER_U, title="tracked", labels=[GAIA_TRACKED_LABEL]))
+        await repo.create(make_doc(user_id=USER_U, title="user", labels=[]))
+        gaia = await repo.list_active_gaia_tracked_since(USER_U, completed_since=cutoff)
+        users = await repo.list_active_user_todos_since(USER_U, completed_since=cutoff)
         assert [t.title for t in gaia] == ["tracked"]
         assert [t.title for t in users] == ["user"]
 
     async def test_all_users_tracked_finders_span_users(self, repo, make_doc):
         now = datetime.now(UTC)
-        await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
+        await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
         await repo.create(
             make_doc(
-                user_id="u2",
+                user_id=USER_U2,
                 labels=[GAIA_TRACKED_LABEL],
                 scheduled_at=now - timedelta(minutes=5),
                 gaia_retry_count=0,
@@ -768,7 +895,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
         assert len(everyone) == 2
         due = await repo.find_due_tracked_all_users(now=now, max_retries=3, limit=100)
         assert len(due) == 1
-        assert due[0].user_id == "u2"
+        assert due[0].user_id == USER_U2
 
     async def test_a_paused_tracked_todo_is_never_due_and_is_found_by_its_reason(
         self, repo, make_doc
@@ -776,7 +903,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
         now = datetime.now(UTC)
         created = await repo.create(
             make_doc(
-                user_id="u-paused",
+                user_id=USER_U_PAUSED,
                 labels=[GAIA_TRACKED_LABEL],
                 scheduled_at=now - timedelta(minutes=5),
                 gaia_retry_count=0,
@@ -784,14 +911,14 @@ class TestTodosRepository(UserScopedRepositoryContract):
         )
         await repo.update(
             created.id,
-            user_id="u-paused",
+            user_id=USER_U_PAUSED,
             update=TodoUpdate(pause_reason=DeactivationReason.SUBSCRIPTION_LAPSED),
         )
 
         due = await repo.find_due_tracked_all_users(now=now, max_retries=3, limit=100)
         assert created.id not in [t.id for t in due]
         paused = await repo.find_paused_for_reason(
-            "u-paused", DeactivationReason.SUBSCRIPTION_LAPSED
+            USER_U_PAUSED, DeactivationReason.SUBSCRIPTION_LAPSED
         )
         assert [t.id for t in paused] == [created.id]
 
@@ -802,14 +929,14 @@ class TestTodosRepository(UserScopedRepositoryContract):
     ):
         soon = "calendar_event_starting_soon"
         await repo.create(
-            make_doc(user_id="u1", trigger_subscriptions=[_subscription(trigger_name=soon)])
+            make_doc(user_id=USER_U1, trigger_subscriptions=[_subscription(trigger_name=soon)])
         )
         await repo.create(
-            make_doc(user_id="u1", trigger_subscriptions=[_subscription(trigger_name=soon)])
+            make_doc(user_id=USER_U1, trigger_subscriptions=[_subscription(trigger_name=soon)])
         )
         await repo.create(
             make_doc(
-                user_id="u2",
+                user_id=USER_U2,
                 trigger_subscriptions=[
                     _subscription(trigger_name=soon, status=TriggerSubscriptionStatus.PAUSED)
                 ],
@@ -817,14 +944,14 @@ class TestTodosRepository(UserScopedRepositoryContract):
         )
         await repo.create(
             make_doc(
-                user_id="u3",
+                user_id=USER_U3,
                 completed=True,
                 trigger_subscriptions=[_subscription(trigger_name=soon)],
             )
         )
-        await repo.create(make_doc(user_id="u4", trigger_subscriptions=[_subscription()]))
+        await repo.create(make_doc(user_id=USER_U4, trigger_subscriptions=[_subscription()]))
 
-        assert await repo.distinct_users_with_active_subscription(soon) == ["u1"]
+        assert await repo.distinct_users_with_active_subscription(soon) == [USER_U1]
 
     async def test_find_active_by_composio_trigger_spans_users(self, repo, make_doc):
         shared = _subscription(
@@ -832,11 +959,11 @@ class TestTodosRepository(UserScopedRepositoryContract):
             resolution=SubscriptionResolution.TRIGGER_ID,
             composio_trigger_ids=["ti_shared"],
         )
-        await repo.create(make_doc(user_id="u1", title="a", trigger_subscriptions=[shared]))
-        await repo.create(make_doc(user_id="u2", title="b", trigger_subscriptions=[shared]))
+        await repo.create(make_doc(user_id=USER_U1, title="a", trigger_subscriptions=[shared]))
+        await repo.create(make_doc(user_id=USER_U2, title="b", trigger_subscriptions=[shared]))
         await repo.create(
             make_doc(
-                user_id="u3",
+                user_id=USER_U3,
                 title="other",
                 trigger_subscriptions=[
                     _subscription(
@@ -861,11 +988,11 @@ class TestTodosRepository(UserScopedRepositoryContract):
             composio_trigger_ids=["ti_1"],
             status=TriggerSubscriptionStatus.PAUSED,
         )
-        await repo.create(make_doc(user_id="u", title="live", trigger_subscriptions=[live]))
+        await repo.create(make_doc(user_id=USER_U, title="live", trigger_subscriptions=[live]))
         await repo.create(
-            make_doc(user_id="u", title="done", trigger_subscriptions=[live], completed=True)
+            make_doc(user_id=USER_U, title="done", trigger_subscriptions=[live], completed=True)
         )
-        await repo.create(make_doc(user_id="u", title="paused", trigger_subscriptions=[paused]))
+        await repo.create(make_doc(user_id=USER_U, title="paused", trigger_subscriptions=[paused]))
 
         found = await repo.find_active_by_composio_trigger("ti_1")
 
@@ -873,74 +1000,76 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_find_active_by_user_and_trigger_is_user_scoped(self, repo, make_doc):
         gmail = _subscription()
-        await repo.create(make_doc(user_id="u1", title="mine", trigger_subscriptions=[gmail]))
-        await repo.create(make_doc(user_id="u2", title="theirs", trigger_subscriptions=[gmail]))
+        await repo.create(make_doc(user_id=USER_U1, title="mine", trigger_subscriptions=[gmail]))
+        await repo.create(make_doc(user_id=USER_U2, title="theirs", trigger_subscriptions=[gmail]))
 
-        found = await repo.find_active_by_user_and_trigger("u1", "gmail_new_message")
+        found = await repo.find_active_by_user_and_trigger(USER_U1, "gmail_new_message")
 
         assert [t.title for t in found] == ["mine"]
 
     async def test_find_active_by_user_and_trigger_filters_by_trigger_name(self, repo, make_doc):
         await repo.create(
-            make_doc(user_id="u", title="gmail", trigger_subscriptions=[_subscription()])
+            make_doc(user_id=USER_U, title="gmail", trigger_subscriptions=[_subscription()])
         )
         await repo.create(
             make_doc(
-                user_id="u",
+                user_id=USER_U,
                 title="calendar",
                 trigger_subscriptions=[_subscription(trigger_name="calendar_event_starting_soon")],
             )
         )
 
-        found = await repo.find_active_by_user_and_trigger("u", "gmail_new_message")
+        found = await repo.find_active_by_user_and_trigger(USER_U, "gmail_new_message")
 
         assert [t.title for t in found] == ["gmail"]
 
     async def test_an_appended_subscription_is_findable(self, repo, make_doc):
         """Regression: a write that dropped default-valued nested subscription fields (including status) left dispatch finders matching nothing."""
-        doc = await repo.create(make_doc(user_id="u"))
+        doc = await repo.create(make_doc(user_id=USER_U))
         subscription = _subscription()
 
-        await repo.add_trigger_subscription(doc.id, user_id="u", subscription=subscription)
+        await repo.add_trigger_subscription(doc.id, user_id=USER_U, subscription=subscription)
 
-        found = await repo.find_active_by_user_and_trigger("u", "gmail_new_message")
+        found = await repo.find_active_by_user_and_trigger(USER_U, "gmail_new_message")
         assert [t.id for t in found] == [doc.id]
 
-        stored = await repo.get(doc.id, user_id="u")
+        stored = await repo.get(doc.id, user_id=USER_U)
         written = stored.trigger_subscriptions[0]
         assert written.id == subscription.id
         assert written.status is TriggerSubscriptionStatus.ACTIVE
         assert written.created_at is not None
 
     async def test_an_appended_trigger_id_subscription_is_findable(self, repo, make_doc):
-        doc = await repo.create(make_doc(user_id="u"))
+        doc = await repo.create(make_doc(user_id=USER_U))
         subscription = _subscription(
             resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_upd"]
         )
 
-        await repo.add_trigger_subscription(doc.id, user_id="u", subscription=subscription)
+        await repo.add_trigger_subscription(doc.id, user_id=USER_U, subscription=subscription)
 
         found = await repo.find_active_by_composio_trigger("ti_upd")
         assert [t.id for t in found] == [doc.id]
 
-    async def test_a_gate_is_set_on_the_one_run_watch_it_names(
-        self, repo, make_doc, raw_collection
-    ):
+    async def test_a_gate_is_set_on_the_one_run_watch_it_names(self, repo, make_doc, pg_engine):
         desk_mail, other = (
             _subscription(gate=_DESK_GATE),
             _subscription(trigger_name="gmail_email_sent"),
         )
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[desk_mail, other]))
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[desk_mail, other]))
         off = _DESK_GATE.model_copy(update={"enabled": False})
 
         written = await repo.set_subscription_gate(
-            doc.id, user_id="u", subscription_id=desk_mail.id, gate=off
+            doc.id, user_id=USER_U, subscription_id=desk_mail.id, gate=off
         )
 
         assert written is not None
         assert [w.gate for w in written.trigger_subscriptions] == [off, None]
-        raw = await raw_collection.find_one({"_id": ObjectId(doc.id)})
-        assert raw["trigger_subscriptions"][0]["gate"] == {
+        (stored_gate,) = [
+            row["gate"]
+            for row in await _raw_rows(pg_engine, TodoTriggerSubscriptionRow, doc.id)
+            if row["id"] == desk_mail.id
+        ]
+        assert stored_gate == {
             "kind": "system",
             "recent_skips": [],
             "skipped_count": 0,
@@ -950,41 +1079,41 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
     async def test_a_gate_write_refreshes_the_cached_copy(self, repo, make_doc):
         watch = _subscription(gate=_DESK_GATE)
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[watch]))
-        await repo.get(doc.id, user_id="u")  # warm the entity cache
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[watch]))
+        await repo.get(doc.id, user_id=USER_U)  # warm the entity cache
         off = _DESK_GATE.model_copy(update={"enabled": False})
 
-        await repo.set_subscription_gate(doc.id, user_id="u", subscription_id=watch.id, gate=off)
+        await repo.set_subscription_gate(doc.id, user_id=USER_U, subscription_id=watch.id, gate=off)
 
-        cached = await repo.get(doc.id, user_id="u")
+        cached = await repo.get(doc.id, user_id=USER_U)
         assert cached is not None
         assert [w.gate for w in cached.trigger_subscriptions] == [off]
 
     @pytest.mark.parametrize(
         ("owner", "action"),
-        [("intruder", SubscriptionAction.EXECUTE), ("u", SubscriptionAction.NOTIFY)],
+        [(USER_INTRUDER, SubscriptionAction.EXECUTE), (USER_U, SubscriptionAction.NOTIFY)],
         ids=["another_users_todo", "a_watch_that_starts_no_run"],
     )
     async def test_a_gate_write_it_may_not_make_writes_nothing(
-        self, repo, make_doc, raw_collection, owner, action
+        self, repo, make_doc, pg_engine, owner, action
     ):
         watch = _subscription(action=action)
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[watch]))
-        before = await raw_collection.find_one({"_id": ObjectId(doc.id)})
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[watch]))
+        before = await _raw_todo_and_watches(pg_engine, doc.id)
 
         written = await repo.set_subscription_gate(
             doc.id, user_id=owner, subscription_id=watch.id, gate=_DESK_GATE
         )
 
         assert written is None
-        assert await raw_collection.find_one({"_id": ObjectId(doc.id)}) == before
+        assert await _raw_todo_and_watches(pg_engine, doc.id) == before
 
     async def test_count_trigger_references_counts_across_users(self, repo, make_doc):
         sub = _subscription(
             resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
         )
-        await repo.create(make_doc(user_id="u1", trigger_subscriptions=[sub]))
-        await repo.create(make_doc(user_id="u2", trigger_subscriptions=[sub]))
+        await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[sub]))
+        await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[sub]))
 
         assert await repo.count_trigger_references("ti_1") == 2
         assert await repo.count_trigger_references("ti_missing") == 0
@@ -996,7 +1125,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
             composio_trigger_ids=["ti_1"],
             status=TriggerSubscriptionStatus.PAUSED,
         )
-        await repo.create(make_doc(user_id="u", trigger_subscriptions=[paused]))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[paused]))
 
         assert await repo.count_trigger_references("ti_1") == 1
 
@@ -1006,7 +1135,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
         sub = _subscription(
             resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
         )
-        doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[sub]))
+        doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[sub]))
 
         assert await repo.count_trigger_references("ti_1", excluding_todo_id=doc.id) == 0
 
@@ -1020,12 +1149,14 @@ class TestTodosRepository(UserScopedRepositoryContract):
 
         await repo.record_inbox_desk_progress(
             desk.id,
-            user_id="user-1",
+            user_id=USER_USER_1,
             processed_at={"acct_a": 1796182412},
             asked={InboxDeskAsk.TODOS: "2026-12-02"},
         )
-        await repo.update(desk.id, user_id="user-1", update=TodoUpdate(canvas_content="# Rewrite"))
-        stored = await repo.get(desk.id, user_id="user-1")
+        await repo.update(
+            desk.id, user_id=USER_USER_1, update=TodoUpdate(canvas_content="# Rewrite")
+        )
+        stored = await repo.get(desk.id, user_id=USER_USER_1)
 
         assert stored is not None and stored.inbox_desk is not None
         assert stored.inbox_desk.processed_at == {"acct_a": 1796182412}
@@ -1040,12 +1171,12 @@ class TestTodosRepository(UserScopedRepositoryContract):
         desk = await repo.create(make_doc(external_ref=desk_ref))
         first = {InboxDeskAsk.TODOS: "2026-12-02"}
         await repo.record_inbox_desk_progress(
-            desk.id, user_id="user-1", processed_at={"acct_a": 200, "acct_b": 50}, asked=first
+            desk.id, user_id=USER_USER_1, processed_at={"acct_a": 200, "acct_b": 50}, asked=first
         )
 
         stored = await repo.record_inbox_desk_progress(
             desk.id,
-            user_id="user-1",
+            user_id=USER_USER_1,
             processed_at={"acct_a": 100, "acct_b": 70},
             asked={InboxDeskAsk.TODOS: "2026-12-05"},
         )
@@ -1057,7 +1188,7 @@ class TestTodosRepository(UserScopedRepositoryContract):
     async def test_a_desk_write_with_nothing_to_record_is_refused(self, repo, make_doc):
         with pytest.raises(ValueError) as refused:
             await repo.record_inbox_desk_progress(
-                "desk-1", user_id="user-1", processed_at={}, asked={}
+                "desk-1", user_id=USER_USER_1, processed_at={}, asked={}
             )
 
         assert str(refused.value) == "record_inbox_desk_progress needs a cursor or an ask to record"
@@ -1066,29 +1197,29 @@ class TestTodosRepository(UserScopedRepositoryContract):
         todo = await repo.create(make_doc())
 
         recorded = await repo.record_inbox_desk_progress(
-            todo.id, user_id="user-1", processed_at={"acct_a": 1}, asked={}
+            todo.id, user_id=USER_USER_1, processed_at={"acct_a": 1}, asked={}
         )
 
         assert recorded is None
-        stored = await repo.get(todo.id, user_id="user-1")
+        stored = await repo.get(todo.id, user_id=USER_USER_1)
         assert stored is not None and stored.inbox_desk is None
 
     # ---- bulk (base primitives) -------------------------------------------
 
     async def test_bulk_update_scopes_to_user(self, repo, make_doc):
-        a = await repo.create(make_doc(user_id="owner", title="a"))
-        b = await repo.create(make_doc(user_id="owner", title="b"))
-        intruder = await repo.create(make_doc(user_id="attacker", title="c"))
+        a = await repo.create(make_doc(user_id=USER_OWNER, title="a"))
+        b = await repo.create(make_doc(user_id=USER_OWNER, title="b"))
+        intruder = await repo.create(make_doc(user_id=USER_ATTACKER, title="c"))
         modified = await repo.bulk_update(
-            "owner", [a.id, b.id, intruder.id], TodoUpdate(completed=True)
+            USER_OWNER, [a.id, b.id, intruder.id], TodoUpdate(completed=True)
         )
         assert modified == 2  # attacker's doc untouched despite being in the id list
         assert (await repo.get_by_id(intruder.id)).completed is False
 
     async def test_bulk_delete_scopes_to_user(self, repo, make_doc):
-        a = await repo.create(make_doc(user_id="owner", title="a"))
-        intruder = await repo.create(make_doc(user_id="attacker", title="c"))
-        deleted = await repo.bulk_delete("owner", [a.id, intruder.id])
+        a = await repo.create(make_doc(user_id=USER_OWNER, title="a"))
+        intruder = await repo.create(make_doc(user_id=USER_ATTACKER, title="c"))
+        deleted = await repo.bulk_delete(USER_OWNER, [a.id, intruder.id])
         assert deleted == 1
         assert await repo.get_by_id(intruder.id) is not None
         assert await repo.get_by_id(a.id) is None
@@ -1096,38 +1227,38 @@ class TestTodosRepository(UserScopedRepositoryContract):
     # ---- array / positional / $unset via _apply_ops -----------------------
 
     async def test_add_labels_dedupes(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u", labels=["keep"]))
-        updated = await repo.add_labels(created.id, user_id="u", labels=["keep", "failed"])
+        created = await repo.create(make_doc(user_id=USER_U, labels=["keep"]))
+        updated = await repo.add_labels(created.id, user_id=USER_U, labels=["keep", "failed"])
         assert updated is not None
         assert sorted(updated.labels) == ["failed", "keep"]
 
     async def test_add_references_appends(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u"))
-        updated = await repo.add_references(created.id, user_id="u", references=["r1", "r2"])
+        created = await repo.create(make_doc(user_id=USER_U))
+        updated = await repo.add_references(created.id, user_id=USER_U, references=["r1", "r2"])
         assert updated is not None and sorted(updated.references) == ["r1", "r2"]
 
     async def test_subtask_lifecycle(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u"))
+        created = await repo.create(make_doc(user_id=USER_U))
         sub = SubTask(id="s1", title="step")
-        after_add = await repo.add_subtask(created.id, user_id="u", subtask=sub)
+        after_add = await repo.add_subtask(created.id, user_id=USER_U, subtask=sub)
         assert after_add is not None and after_add.subtasks[0].id == "s1"
 
         toggled = await repo.set_subtask_fields(
-            created.id, user_id="u", subtask_id="s1", completed=True
+            created.id, user_id=USER_U, subtask_id="s1", completed=True
         )
         assert toggled is not None and toggled.subtasks[0].completed is True
 
-        removed = await repo.remove_subtask(created.id, user_id="u", subtask_id="s1")
+        removed = await repo.remove_subtask(created.id, user_id=USER_U, subtask_id="s1")
         assert removed is not None and removed.subtasks == []
 
     async def test_clear_workflow_id(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u", workflow_id="wf1"))
-        cleared = await repo.clear_workflow_id(created.id, user_id="u")
+        created = await repo.create(make_doc(user_id=USER_U, workflow_id=WORKFLOW_ID))
+        cleared = await repo.clear_workflow_id(created.id, user_id=USER_U)
         assert cleared is not None and cleared.workflow_id is None
 
     async def test_apply_ops_is_user_scoped(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="owner", labels=["keep"]))
-        assert await repo.add_labels(created.id, user_id="attacker", labels=["x"]) is None
+        created = await repo.create(make_doc(user_id=USER_OWNER, labels=["keep"]))
+        assert await repo.add_labels(created.id, user_id=USER_ATTACKER, labels=["x"]) is None
         untouched = await repo.get_by_id(created.id)
         assert untouched is not None and untouched.labels == ["keep"]
 
@@ -1137,10 +1268,10 @@ class TestAppendTextField:
 
     @pytest.mark.regression
     async def test_append_onto_missing_field(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
         updated = await repo.append_text_field(
-            created.id, "u1", field="activity_content", suffix="\n- first"
+            created.id, USER_U1, field="activity_content", suffix="\n- first"
         )
 
         assert updated is not None
@@ -1148,31 +1279,31 @@ class TestAppendTextField:
 
     @pytest.mark.regression
     async def test_append_uses_newline_separator(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", activity_content="- a"))
+        created = await repo.create(make_doc(user_id=USER_U1, activity_content="- a"))
 
         updated = await repo.append_text_field(
-            created.id, "u1", field="activity_content", suffix="\n- b"
+            created.id, USER_U1, field="activity_content", suffix="\n- b"
         )
 
         assert updated is not None
         assert updated.activity_content == "- a\n- b"
 
     async def test_a_keyed_append_retried_after_a_lost_ack_lands_once(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
         for _ in range(2):
             updated = await repo.append_text_field(
-                created.id, "u1", field="activity_content", suffix="\nrun r1: b", once="run r1:"
+                created.id, USER_U1, field="activity_content", suffix="\nrun r1: b", once="run r1:"
             )
 
         assert updated is not None
         assert updated.activity_content == "run r1: b"
 
     async def test_an_append_trims_only_leading_newlines(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
         updated = await repo.append_text_field(
-            created.id, "u1", field="log_content", suffix="\n\nXmas list"
+            created.id, USER_U1, field="log_content", suffix="\n\nXmas list"
         )
 
         assert updated is not None
@@ -1182,10 +1313,10 @@ class TestAppendTextField:
         self, repo, make_doc, monkeypatch
     ):
         """Writers compare-and-set on updated_at, so an append must move it, in UTC."""
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
         with _host_zone_ahead_of_utc(monkeypatch):
             updated = await repo.append_text_field(
-                created.id, "u1", field="activity_content", suffix="\n- a"
+                created.id, USER_U1, field="activity_content", suffix="\n- a"
             )
 
         assert updated is not None
@@ -1193,26 +1324,26 @@ class TestAppendTextField:
         assert updated.updated_at > created.updated_at
 
     async def test_an_append_refreshes_the_cached_copy(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", activity_content="- a"))
-        await repo.get(created.id, user_id="u1")  # warm the entity cache
+        created = await repo.create(make_doc(user_id=USER_U1, activity_content="- a"))
+        await repo.get(created.id, user_id=USER_U1)  # warm the entity cache
 
-        await repo.append_text_field(created.id, "u1", field="activity_content", suffix="\n- b")
+        await repo.append_text_field(created.id, USER_U1, field="activity_content", suffix="\n- b")
 
-        cached = await repo.get(created.id, user_id="u1")
+        cached = await repo.get(created.id, user_id=USER_U1)
         assert cached is not None and cached.activity_content == "- a\n- b"
 
     async def test_append_missing_todo_returns_none(self, repo):
         assert (
-            await repo.append_text_field("0" * 24, "u1", field="log_content", suffix="\n- x")
+            await repo.append_text_field("0" * 24, USER_U1, field="log_content", suffix="\n- x")
             is None
         )
 
     async def test_append_is_user_scoped(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="owner", activity_content="- a"))
+        created = await repo.create(make_doc(user_id=USER_OWNER, activity_content="- a"))
 
         assert (
             await repo.append_text_field(
-                created.id, "attacker", field="activity_content", suffix="\n- b"
+                created.id, USER_ATTACKER, field="activity_content", suffix="\n- b"
             )
             is None
         )
@@ -1225,13 +1356,13 @@ class TestReplaceNoteFields:
 
     @pytest.mark.regression
     async def test_replace_with_matching_revision(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
-        stored = await repo.get(created.id, user_id="u1")
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
+        stored = await repo.get(created.id, user_id=USER_U1)
         assert stored is not None and stored.updated_at is not None
 
         updated = await repo.replace_note_fields(
             created.id,
-            "u1",
+            USER_U1,
             update=TodoUpdate(canvas_content="v2"),
             expected_updated_at=stored.updated_at,
         )
@@ -1240,12 +1371,12 @@ class TestReplaceNoteFields:
 
     @pytest.mark.regression
     async def test_replace_with_stale_revision_returns_none(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
 
         assert (
             await repo.replace_note_fields(
                 created.id,
-                "u1",
+                USER_U1,
                 update=TodoUpdate(canvas_content="v2"),
                 expected_updated_at=datetime(2020, 1, 1, tzinfo=UTC),
             )
@@ -1255,46 +1386,41 @@ class TestReplaceNoteFields:
         assert untouched is not None and untouched.canvas_content == "v1"
 
     @pytest.mark.regression
-    async def test_a_refused_write_leaves_no_stale_copy_cached(
-        self, repo, make_doc, raw_collection
-    ):
+    async def test_a_refused_write_leaves_no_stale_copy_cached(self, repo, make_doc, pg_engine):
         """A revision that moved behind the cache must not refuse every retry that re-reads it."""
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
-        stale = await repo.get(created.id, user_id="u1")
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
+        stale = await repo.get(created.id, user_id=USER_U1)
         assert stale is not None and stale.updated_at is not None
-        await raw_collection.update_one(
-            {"_id": repo._id_value(created.id)},
-            {
-                "$set": {
-                    "canvas_content": "v1b",
-                    "updated_at": stale.updated_at + timedelta(seconds=1),
-                }
-            },
+        await _set_columns(
+            pg_engine,
+            created.id,
+            canvas_content="v1b",
+            updated_at=stale.updated_at + timedelta(seconds=1),
         )
         refused = await repo.replace_note_fields(
             created.id,
-            "u1",
+            USER_U1,
             update=TodoUpdate(canvas_content="v2"),
             expected_updated_at=stale.updated_at,
         )
         assert refused is None
 
-        reread = await repo.get(created.id, user_id="u1")
+        reread = await repo.get(created.id, user_id=USER_U1)
         assert reread is not None and reread.canvas_content == "v1b"
         retried = await repo.replace_note_fields(
             created.id,
-            "u1",
+            USER_U1,
             update=TodoUpdate(canvas_content="v2"),
             expected_updated_at=reread.updated_at,
         )
         assert retried is not None and retried.canvas_content == "v2"
 
     async def test_replace_without_revision_always_writes(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
 
         updated = await repo.replace_note_fields(
             created.id,
-            "u1",
+            USER_U1,
             update=TodoUpdate(canvas_content="v2"),
             expected_updated_at=None,
         )
@@ -1302,17 +1428,15 @@ class TestReplaceNoteFields:
         assert updated is not None and updated.canvas_content == "v2"
 
     @pytest.mark.regression
-    async def test_untouched_replace_keeps_updated_at(self, repo, make_doc, raw_collection):
-        """A canvas repair is not activity: dormancy and recency read updated_at."""
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
+    async def test_untouched_replace_keeps_activity_at(self, repo, make_doc, pg_engine):
+        """A canvas repair is not activity: dormancy and recency read activity_at."""
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
         idle_since = datetime(2026, 9, 1, tzinfo=UTC)
-        await raw_collection.update_one(
-            {"_id": repo._id_value(created.id)}, {"$set": {"updated_at": idle_since}}
-        )
+        await _set_columns(pg_engine, created.id, updated_at=idle_since, activity_at=idle_since)
 
         updated = await repo.replace_note_fields(
             created.id,
-            "u1",
+            USER_U1,
             update=TodoUpdate(canvas_content="v2"),
             expected_updated_at=idle_since,
             touch=False,
@@ -1320,15 +1444,28 @@ class TestReplaceNoteFields:
 
         assert updated is not None and updated.canvas_content == "v2"
         stored = await repo.get_by_id(created.id)
-        assert stored is not None and stored.updated_at == idle_since
+        assert stored is not None and stored.activity_at == idle_since
+        assert stored.updated_at is not None and stored.updated_at > idle_since
+
+    async def test_a_touching_replace_moves_activity_at(self, repo, make_doc, pg_engine):
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
+        idle_since = datetime(2026, 9, 1, tzinfo=UTC)
+        await _set_columns(pg_engine, created.id, activity_at=idle_since)
+
+        updated = await repo.replace_note_fields(
+            created.id, USER_U1, update=TodoUpdate(canvas_content="v2"), expected_updated_at=None
+        )
+
+        assert updated is not None and updated.activity_at is not None
+        assert updated.activity_at > idle_since
 
     async def test_untouched_replace_still_refuses_a_stale_revision(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", canvas_content="v1"))
+        created = await repo.create(make_doc(user_id=USER_U1, canvas_content="v1"))
 
         assert (
             await repo.replace_note_fields(
                 created.id,
-                "u1",
+                USER_U1,
                 update=TodoUpdate(canvas_content="v2"),
                 expected_updated_at=datetime(2020, 1, 1, tzinfo=UTC),
                 touch=False,
@@ -1342,42 +1479,42 @@ class TestUpdateIfScheduledAt:
 
     async def test_moves_the_schedule_when_it_is_unchanged(self, repo, make_doc):
         due = datetime(2026, 9, 27, 9, 0, tzinfo=UTC)
-        created = await repo.create(make_doc(user_id="u1", scheduled_at=due))
-        stored = await repo.get(created.id, user_id="u1")
+        created = await repo.create(make_doc(user_id=USER_U1, scheduled_at=due))
+        stored = await repo.get(created.id, user_id=USER_U1)
         assert stored is not None
 
         updated = await repo.update_if_scheduled_at(
             created.id,
-            "u1",
+            USER_U1,
             expected=stored.scheduled_at,
             update=TodoUpdate(scheduled_at=due + timedelta(days=1)),
         )
 
         assert updated is not None and updated.scheduled_at == due + timedelta(days=1)
         # Read back through the user's cache scope, which the earlier get populated.
-        reread = await repo.get(created.id, user_id="u1")
+        reread = await repo.get(created.id, user_id=USER_U1)
         assert reread is not None and reread.scheduled_at == due + timedelta(days=1)
 
     async def test_a_schedule_set_meanwhile_is_kept(self, repo, make_doc):
         due = datetime(2026, 9, 27, 9, 0, tzinfo=UTC)
-        created = await repo.create(make_doc(user_id="u1", scheduled_at=due))
+        created = await repo.create(make_doc(user_id=USER_U1, scheduled_at=due))
         follow_up = due + timedelta(hours=3)
-        await repo.update(created.id, user_id="u1", update=TodoUpdate(scheduled_at=follow_up))
+        await repo.update(created.id, user_id=USER_U1, update=TodoUpdate(scheduled_at=follow_up))
 
         assert (
             await repo.update_if_scheduled_at(
-                created.id, "u1", expected=due, update=TodoUpdate(scheduled_at=None)
+                created.id, USER_U1, expected=due, update=TodoUpdate(scheduled_at=None)
             )
             is None
         )
-        kept = await repo.get(created.id, user_id="u1")
+        kept = await repo.get(created.id, user_id=USER_U1)
         assert kept is not None and kept.scheduled_at == follow_up
 
     async def test_an_unscheduled_todo_matches_an_expected_none(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
         updated = await repo.update_if_scheduled_at(
-            created.id, "u1", expected=None, update=TodoUpdate(gaia_retry_count=0)
+            created.id, USER_U1, expected=None, update=TodoUpdate(gaia_retry_count=0)
         )
 
         assert updated is not None
@@ -1388,12 +1525,12 @@ class TestClaimSubscriptionFire:
 
     async def _claim(self, repo, todo_id: str, watch: TriggerSubscription, now: datetime):
         return await repo.claim_subscription_fire(
-            todo_id, user_id="u1", subscription_id=watch.id, max_fires=watch.max_fires, now=now
+            todo_id, user_id=USER_U1, subscription_id=watch.id, max_fires=watch.max_fires, now=now
         )
 
     async def test_concurrent_fires_never_count_past_the_cap(self, repo, make_doc):
         watch = _subscription(max_fires=3)
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
         now = datetime.now(UTC)
 
         counts = await asyncio.gather(
@@ -1402,13 +1539,13 @@ class TestClaimSubscriptionFire:
 
         assert sorted(c for c in counts if c is not None) == [1, 2, 3]
         assert counts.count(None) == 9
-        stored = await repo.get(created.id, user_id="u1")
+        stored = await repo.get(created.id, user_id=USER_U1)
         assert stored is not None
         assert stored.trigger_subscriptions[0].fire_count == 3
 
     async def test_an_uncapped_watch_counts_every_fire(self, repo, make_doc):
         watch = _subscription()
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
         now = datetime.now(UTC)
 
         assert await self._claim(repo, created.id, watch, now) == 1
@@ -1416,54 +1553,36 @@ class TestClaimSubscriptionFire:
 
     async def test_only_the_named_watch_is_counted(self, repo, make_doc):
         watch, other = _subscription(max_fires=2), _subscription(trigger_name="slack_new_message")
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch, other]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch, other]))
 
         await self._claim(repo, created.id, watch, datetime.now(UTC))
 
-        stored = await repo.get(created.id, user_id="u1")
+        stored = await repo.get(created.id, user_id=USER_U1)
         assert stored is not None
         assert [w.fire_count for w in stored.trigger_subscriptions] == [1, 0]
 
     async def test_a_watch_past_its_deadline_cannot_be_claimed(self, repo, make_doc):
         deadline = datetime(2026, 12, 2, 18, tzinfo=UTC)
         watch = _subscription(expires_at=deadline)
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
 
         assert await self._claim(repo, created.id, watch, deadline) is None
         assert await self._claim(repo, created.id, watch, deadline - _ONE_MS) == 1
 
     async def test_another_users_todo_cannot_be_claimed(self, repo, make_doc):
         watch = _subscription()
-        created = await repo.create(make_doc(user_id="u2", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[watch]))
 
         assert await self._claim(repo, created.id, watch, datetime.now(UTC)) is None
 
-    async def test_a_watch_stored_before_lifetimes_counts_from_zero(
-        self, repo, make_doc, raw_collection
-    ):
-        watch = _subscription()
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
-        await raw_collection.update_one(
-            {"_id": ObjectId(created.id)},
-            {
-                "$unset": {
-                    "trigger_subscriptions.0.max_fires": "",
-                    "trigger_subscriptions.0.expires_at": "",
-                    "trigger_subscriptions.0.fire_count": "",
-                }
-            },
-        )
-
-        assert await self._claim(repo, created.id, watch, datetime.now(UTC)) == 1
-
     async def test_a_released_fire_can_be_claimed_again(self, repo, make_doc):
         watch = _subscription(max_fires=1)
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
         now = datetime.now(UTC)
         await self._claim(repo, created.id, watch, now)
 
         released = await repo.release_subscription_fire(
-            created.id, user_id="u1", subscription_id=watch.id
+            created.id, user_id=USER_U1, subscription_id=watch.id
         )
 
         assert released is True
@@ -1471,14 +1590,14 @@ class TestClaimSubscriptionFire:
 
     async def test_an_uncounted_watch_has_nothing_to_release(self, repo, make_doc):
         watch = _subscription(max_fires=1)
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
 
         released = await repo.release_subscription_fire(
-            created.id, user_id="u1", subscription_id=watch.id
+            created.id, user_id=USER_U1, subscription_id=watch.id
         )
 
         assert released is False
-        stored = await repo.get(created.id, user_id="u1")
+        stored = await repo.get(created.id, user_id=USER_U1)
         assert stored is not None
         assert stored.trigger_subscriptions[0].fire_count == 0
 
@@ -1489,16 +1608,16 @@ class TestListWithExpiredSubscriptions:
     async def test_it_finds_open_todos_past_a_deadline_across_users(self, repo, make_doc):
         cutoff = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
         past = _subscription(expires_at=cutoff - timedelta(minutes=1))
-        due = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[past]))
-        other_user = await repo.create(make_doc(user_id="u2", trigger_subscriptions=[past]))
-        await repo.create(make_doc(user_id="u1", trigger_subscriptions=[past], completed=True))
+        due = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[past]))
+        other_user = await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[past]))
+        await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[past], completed=True))
         await repo.create(
             make_doc(
-                user_id="u1",
+                user_id=USER_U1,
                 trigger_subscriptions=[_subscription(expires_at=cutoff + timedelta(minutes=1))],
             )
         )
-        await repo.create(make_doc(user_id="u1", trigger_subscriptions=[_subscription()]))
+        await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[_subscription()]))
 
         found = await repo.list_with_expired_subscriptions(before=cutoff, limit=10)
 
@@ -1517,15 +1636,17 @@ class TestAddTriggerSubscription:
 
     async def test_a_new_watch_joins_the_ones_already_there(self, repo, make_doc):
         first = _subscription(trigger_name="slack_new_message")
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[first]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[first]))
         second = _subscription()
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=second)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=second
+        )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [first.id, second.id]
         assert updated.updated_at > created.updated_at
-        cached = await repo.get(created.id, user_id="u1")
+        cached = await repo.get(created.id, user_id=USER_U1)
         assert cached is not None
         assert [sub.id for sub in cached.trigger_subscriptions] == [first.id, second.id]
 
@@ -1535,14 +1656,16 @@ class TestAddTriggerSubscription:
             conditions=[_condition("thread_id", "t-1"), _condition("from", "a@b.c")],
             trigger_data={"window": "1h", "channel": "C1"},
         )
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[existing]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[existing]))
         # The same watch, its conditions and trigger_data keys in another order.
         twin = _subscription(
             conditions=[_condition("from", "a@b.c"), _condition("thread_id", "t-1")],
             trigger_data={"channel": "C1", "window": "1h"},
         )
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=twin)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=twin
+        )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id]
@@ -1552,20 +1675,24 @@ class TestAddTriggerSubscription:
     async def test_a_paused_twin_is_not_a_duplicate(self, repo, make_doc):
         """Regression: a re-added watch returned its paused twin, which cannot fire."""
         paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[paused]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[paused]))
         live = _subscription()
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=live)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=live
+        )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [paused.id, live.id]
 
     async def test_a_paused_watch_is_appended_beside_its_active_twin(self, repo, make_doc):
         live = _subscription()
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[live]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[live]))
         paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=paused)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=paused
+        )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [live.id, paused.id]
@@ -1573,10 +1700,10 @@ class TestAddTriggerSubscription:
     async def test_an_append_stamps_updated_at_in_utc_whatever_the_host_zone(
         self, repo, make_doc, monkeypatch
     ):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
         with _host_zone_ahead_of_utc(monkeypatch):
             updated = await repo.add_trigger_subscription(
-                created.id, user_id="u1", subscription=_subscription()
+                created.id, user_id=USER_U1, subscription=_subscription()
             )
 
         assert updated is not None
@@ -1600,35 +1727,39 @@ class TestAddTriggerSubscription:
             conditions=[_condition("thread_id", "t-1")],
             trigger_data={"window": "1h"},
         )
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[existing]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[existing]))
         other = existing.model_copy(update={"id": "other", **different})
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=other)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=other
+        )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id, "other"]
 
     async def test_a_twin_that_ends_differently_is_the_same_watch(self, repo, make_doc):
         existing = _subscription(max_fires=1, expires_at=datetime(2030, 1, 1, 23, tzinfo=UTC))
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[existing]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[existing]))
         retried = existing.model_copy(
             update={"id": "retry", "expires_at": datetime(2030, 1, 1, 23, 0, 4, tzinfo=UTC)}
         )
 
         updated = await repo.add_trigger_subscription(
-            created.id, user_id="u1", subscription=retried
+            created.id, user_id=USER_U1, subscription=retried
         )
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id]
 
     async def test_a_value_shaped_like_a_field_path_is_stored_as_written(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
         watch = _subscription(
             conditions=[_condition("subject", "$title")], trigger_data={"tag": "$labels"}
         )
 
-        updated = await repo.add_trigger_subscription(created.id, user_id="u1", subscription=watch)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=watch
+        )
 
         assert updated is not None
         (stored,) = updated.trigger_subscriptions
@@ -1636,102 +1767,102 @@ class TestAddTriggerSubscription:
         assert stored.trigger_data == {"tag": "$labels"}
 
     async def test_the_append_is_scoped_to_the_todos_owner(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
         assert (
             await repo.add_trigger_subscription(
-                created.id, user_id="u2", subscription=_subscription()
+                created.id, user_id=USER_U2, subscription=_subscription()
             )
             is None
         )
-        unchanged = await repo.get(created.id, user_id="u1")
+        unchanged = await repo.get(created.id, user_id=USER_U1)
         assert unchanged is not None and unchanged.trigger_subscriptions == []
 
 
 class TestRemoveTriggerSubscriptions:
     async def test_pulls_only_the_named_watch_and_returns_the_todo_before(self, repo, make_doc):
         kept, gone = _subscription(trigger_name="slack_new_message"), _subscription()
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[kept, gone]))
-        await repo.get(created.id, user_id="u1")  # warm the entity cache
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[kept, gone]))
+        await repo.get(created.id, user_id=USER_U1)  # warm the entity cache
 
         before = await repo.remove_trigger_subscriptions(
-            created.id, user_id="u1", subscription_ids=[gone.id]
+            created.id, user_id=USER_U1, subscription_ids=[gone.id]
         )
 
         assert before is not None
         assert [sub.id for sub in before.trigger_subscriptions] == [kept.id, gone.id]
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None
         assert [sub.id for sub in after.trigger_subscriptions] == [kept.id]
 
     async def test_a_watch_the_todo_does_not_hold_removes_nothing(self, repo, make_doc):
         kept = _subscription()
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[kept]))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[kept]))
 
         assert (
             await repo.remove_trigger_subscriptions(
-                created.id, user_id="u1", subscription_ids=["absent"]
+                created.id, user_id=USER_U1, subscription_ids=["absent"]
             )
             is None
         )
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None
         assert [sub.id for sub in after.trigger_subscriptions] == [kept.id]
 
     async def test_removing_the_last_paused_watch_unblocks_the_todo(self, repo, make_doc):
         paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
         created = await repo.create(
-            make_doc(user_id="u1", trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
+            make_doc(user_id=USER_U1, trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
         )
 
         await repo.remove_trigger_subscriptions(
-            created.id, user_id="u1", subscription_ids=[paused.id]
+            created.id, user_id=USER_U1, subscription_ids=[paused.id]
         )
 
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None and BLOCKING_LABEL not in after.labels
 
     async def test_a_todo_with_another_paused_watch_stays_blocked(self, repo, make_doc):
         paused = [_subscription(status=TriggerSubscriptionStatus.PAUSED) for _ in range(2)]
         created = await repo.create(
-            make_doc(user_id="u1", trigger_subscriptions=paused, labels=[BLOCKING_LABEL])
+            make_doc(user_id=USER_U1, trigger_subscriptions=paused, labels=[BLOCKING_LABEL])
         )
 
         await repo.remove_trigger_subscriptions(
-            created.id, user_id="u1", subscription_ids=[paused[0].id]
+            created.id, user_id=USER_U1, subscription_ids=[paused[0].id]
         )
 
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None and BLOCKING_LABEL in after.labels
 
 
 class TestClearTriggerSubscriptions:
     async def test_drops_every_watch_and_returns_what_it_dropped(self, repo, make_doc):
         watches = [_subscription(), _subscription(status=TriggerSubscriptionStatus.PAUSED)]
-        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=watches))
-        await repo.get(created.id, user_id="u1")  # warm the entity cache
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=watches))
+        await repo.get(created.id, user_id=USER_U1)  # warm the entity cache
 
-        before = await repo.clear_trigger_subscriptions(created.id, user_id="u1")
+        before = await repo.clear_trigger_subscriptions(created.id, user_id=USER_U1)
 
         assert before is not None
         assert [sub.id for sub in before.trigger_subscriptions] == [w.id for w in watches]
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None and after.trigger_subscriptions == []
 
     async def test_a_todo_without_watches_has_nothing_to_clear(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1"))
+        created = await repo.create(make_doc(user_id=USER_U1))
 
-        assert await repo.clear_trigger_subscriptions(created.id, user_id="u1") is None
+        assert await repo.clear_trigger_subscriptions(created.id, user_id=USER_U1) is None
 
     async def test_clearing_a_paused_watch_unblocks_the_todo(self, repo, make_doc):
         paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
         created = await repo.create(
-            make_doc(user_id="u1", trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
+            make_doc(user_id=USER_U1, trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
         )
 
-        await repo.clear_trigger_subscriptions(created.id, user_id="u1")
+        await repo.clear_trigger_subscriptions(created.id, user_id=USER_U1)
 
-        after = await repo.get(created.id, user_id="u1")
+        after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None and BLOCKING_LABEL not in after.labels
 
 
@@ -1741,13 +1872,13 @@ class TestPauseAndResumeTriggerSubscriptions:
     ):
         hit, spared = _subscription(), _subscription(trigger_name="slack_new_message")
         created = await repo.create(
-            make_doc(user_id="u1", labels=["keepme"], trigger_subscriptions=[hit, spared])
+            make_doc(user_id=USER_U1, labels=["keepme"], trigger_subscriptions=[hit, spared])
         )
-        await repo.get(created.id, user_id="u1")  # warm the entity cache
+        await repo.get(created.id, user_id=USER_U1)  # warm the entity cache
 
         for _ in range(2):
             paused = await repo.pause_trigger_subscriptions(
-                created.id, user_id="u1", subscription_ids={hit.id}
+                created.id, user_id=USER_U1, subscription_ids={hit.id}
             )
 
         assert paused is not None
@@ -1756,7 +1887,7 @@ class TestPauseAndResumeTriggerSubscriptions:
             spared.id: TriggerSubscriptionStatus.ACTIVE,
         }
         assert paused.labels == ["keepme", BLOCKING_LABEL]
-        cached = await repo.get(created.id, user_id="u1")
+        cached = await repo.get(created.id, user_id=USER_U1)
         assert cached is not None and cached.labels == ["keepme", BLOCKING_LABEL]
 
     async def test_resuming_the_last_paused_watch_lifts_the_block(self, repo, make_doc):
@@ -1764,11 +1895,13 @@ class TestPauseAndResumeTriggerSubscriptions:
             status=TriggerSubscriptionStatus.PAUSED, composio_trigger_ids=["ti_old"]
         )
         created = await repo.create(
-            make_doc(user_id="u1", labels=[BLOCKING_LABEL, "keepme"], trigger_subscriptions=[watch])
+            make_doc(
+                user_id=USER_U1, labels=[BLOCKING_LABEL, "keepme"], trigger_subscriptions=[watch]
+            )
         )
 
         resumed = await repo.resume_trigger_subscriptions(
-            created.id, user_id="u1", trigger_ids={watch.id: ["ti_new"]}
+            created.id, user_id=USER_U1, trigger_ids={watch.id: ["ti_new"]}
         )
 
         assert resumed is not None
@@ -1776,20 +1909,20 @@ class TestPauseAndResumeTriggerSubscriptions:
         assert stored.status is TriggerSubscriptionStatus.ACTIVE
         assert stored.composio_trigger_ids == ["ti_new"]
         assert resumed.labels == ["keepme"]
-        cached = await repo.get(created.id, user_id="u1")
+        cached = await repo.get(created.id, user_id=USER_U1)
         assert cached is not None and cached.labels == ["keepme"]
 
     async def test_a_watch_still_paused_keeps_the_block(self, repo, make_doc):
         work = _subscription(status=TriggerSubscriptionStatus.PAUSED, account_id="acct_work")
         home = _subscription(status=TriggerSubscriptionStatus.PAUSED, account_id="acct_home")
         created = await repo.create(
-            make_doc(user_id="u1", labels=[BLOCKING_LABEL], trigger_subscriptions=[work, home])
+            make_doc(user_id=USER_U1, labels=[BLOCKING_LABEL], trigger_subscriptions=[work, home])
         )
-        listing = {"user_id": "u1", "params": _all_params(), "inbox_project_id": None}
+        listing = {"user_id": USER_U1, "params": _all_params(), "inbox_project_id": None}
         await repo.list_page(**listing)  # warm the cached listing
 
         resumed = await repo.resume_trigger_subscriptions(
-            created.id, user_id="u1", trigger_ids={work.id: []}
+            created.id, user_id=USER_U1, trigger_ids={work.id: []}
         )
 
         assert resumed is not None
@@ -1804,7 +1937,7 @@ class TestPauseAndResumeTriggerSubscriptions:
     async def test_resuming_a_missing_todo_writes_nothing(self, repo):
         assert (
             await repo.resume_trigger_subscriptions(
-                str(ObjectId()), user_id="u1", trigger_ids={"absent": []}
+                new_object_id(), user_id=USER_U1, trigger_ids={"absent": []}
             )
             is None
         )
@@ -1814,53 +1947,53 @@ class TestCrossDomainDeletes:
     """Finders/deletes used by the onboarding + dev-reset cross-domain callers."""
 
     async def test_delete_all_for_user_is_scoped(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u1", title="a"))
-        await repo.create(make_doc(user_id="u1", title="b"))
-        await repo.create(make_doc(user_id="u2", title="c"))
-        assert await repo.delete_all_for_user("u1") == 2
-        assert await repo.delete_all_for_user("u2") == 1
+        await repo.create(make_doc(user_id=USER_U1, title="a"))
+        await repo.create(make_doc(user_id=USER_U1, title="b"))
+        await repo.create(make_doc(user_id=USER_U2, title="c"))
+        assert await repo.delete_all_for_user(USER_U1) == 2
+        assert await repo.delete_all_for_user(USER_U2) == 1
 
     async def test_onboarding_todos_list_and_delete(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u1", title="ob1", labels=["onboarding"]))
-        await repo.create(make_doc(user_id="u1", title="ob2", labels=["onboarding"]))
-        await repo.create(make_doc(user_id="u1", title="other", labels=["work"]))
-        listed = await repo.list_onboarding_todos("u1", limit=10)
+        await repo.create(make_doc(user_id=USER_U1, title="ob1", labels=["onboarding"]))
+        await repo.create(make_doc(user_id=USER_U1, title="ob2", labels=["onboarding"]))
+        await repo.create(make_doc(user_id=USER_U1, title="other", labels=["work"]))
+        listed = await repo.list_onboarding_todos(USER_U1, limit=10)
         assert {t.title for t in listed} == {"ob1", "ob2"}
-        assert await repo.delete_onboarding_todos("u1") == 2
-        assert await repo.list_onboarding_todos("u1", limit=10) == []
+        assert await repo.delete_onboarding_todos(USER_U1) == 2
+        assert await repo.list_onboarding_todos(USER_U1, limit=10) == []
 
 
 class TestTrackedShortIdFinder:
     """find_tracked_by_short_id backs slug-shortid folder resolution."""
 
     async def test_matches_object_id_suffix_for_tracked_todos_only(self, repo, make_doc):
-        tracked = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
-        plain = await repo.create(make_doc(user_id="u1", labels=[]))
+        tracked = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        plain = await repo.create(make_doc(user_id=USER_U1, labels=[]))
 
         assert [
-            t.id for t in await repo.find_tracked_by_short_id("u1", short_id=tracked.id[-8:])
+            t.id for t in await repo.find_tracked_by_short_id(USER_U1, short_id=tracked.id[-8:])
         ] == [tracked.id]
-        assert await repo.find_tracked_by_short_id("u1", short_id=plain.id[-8:]) == []
+        assert await repo.find_tracked_by_short_id(USER_U1, short_id=plain.id[-8:]) == []
 
     async def test_is_user_scoped(self, repo, make_doc):
-        mine = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
+        mine = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
 
-        assert await repo.find_tracked_by_short_id("u2", short_id=mine.id[-8:]) == []
+        assert await repo.find_tracked_by_short_id(USER_U2, short_id=mine.id[-8:]) == []
 
     async def test_regex_metacharacters_in_short_id_are_literal(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
+        await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
 
-        assert await repo.find_tracked_by_short_id("u1", short_id=".{8}") == []
+        assert await repo.find_tracked_by_short_id(USER_U1, short_id=".{8}") == []
 
     @pytest.mark.regression
     async def test_malformed_short_ids_match_nothing(self, repo, make_doc):
-        tracked = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
+        tracked = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
         full = tracked.id[-8:]
-        assert [t.id for t in await repo.find_tracked_by_short_id("u1", short_id=full)] == [
+        assert [t.id for t in await repo.find_tracked_by_short_id(USER_U1, short_id=full)] == [
             tracked.id
         ]
         for bad in ("", full[-4:], "zzzzzzzz", "ABCDEF12", f"{full}x"):
-            assert await repo.find_tracked_by_short_id("u1", short_id=bad) == []
+            assert await repo.find_tracked_by_short_id(USER_U1, short_id=bad) == []
 
 
 class TestLegacyMigrationScan:
@@ -1868,10 +2001,10 @@ class TestLegacyMigrationScan:
 
     @pytest.mark.regression
     async def test_pages_active_and_completed_in_id_order(self, repo, make_doc):
-        first = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
-        await repo.create(make_doc(user_id="u1", labels=[]))
+        first = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        await repo.create(make_doc(user_id=USER_U1, labels=[]))
         last = await repo.create(
-            make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL], completed=True)
+            make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL], completed=True)
         )
 
         page_one = await repo.list_tracked_for_legacy_migration(limit=2)
@@ -1885,39 +2018,38 @@ class TestLinkWorkflow:
     """link_workflow is the only writer of workflow_id, and it never links a tracked todo."""
 
     async def test_links_a_classic_todo(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", labels=[]))
-        linked = await repo.link_workflow(created.id, user_id="u1", workflow_id="wf1")
-        assert linked is not None and linked.workflow_id == "wf1"
+        created = await repo.create(make_doc(user_id=USER_U1, labels=[]))
+        linked = await repo.link_workflow(created.id, user_id=USER_U1, workflow_id=WORKFLOW_ID)
+        assert linked is not None and linked.workflow_id == WORKFLOW_ID
 
     async def test_refuses_a_tracked_todo_and_writes_nothing(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL]))
-        assert await repo.link_workflow(created.id, user_id="u1", workflow_id="wf1") is None
+        created = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        assert (
+            await repo.link_workflow(created.id, user_id=USER_U1, workflow_id=WORKFLOW_ID) is None
+        )
         stored = await repo.get_by_id(created.id)
         assert stored is not None and stored.workflow_id is None
 
     async def test_is_user_scoped(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="owner", labels=[]))
-        assert await repo.link_workflow(created.id, user_id="attacker", workflow_id="wf1") is None
+        created = await repo.create(make_doc(user_id=USER_OWNER, labels=[]))
+        assert (
+            await repo.link_workflow(created.id, user_id=USER_ATTACKER, workflow_id=WORKFLOW_ID)
+            is None
+        )
 
     async def test_a_link_is_visible_through_the_cached_read(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id="u1", labels=[]))
-        primed = await repo.get(created.id, user_id="u1")
+        created = await repo.create(make_doc(user_id=USER_U1, labels=[]))
+        primed = await repo.get(created.id, user_id=USER_U1)
         assert primed is not None and primed.workflow_id is None
 
-        await repo.link_workflow(created.id, user_id="u1", workflow_id="wf1")
+        await repo.link_workflow(created.id, user_id=USER_U1, workflow_id=WORKFLOW_ID)
 
-        fresh = await repo.get(created.id, user_id="u1")
-        assert fresh is not None and fresh.workflow_id == "wf1"
+        fresh = await repo.get(created.id, user_id=USER_U1)
+        assert fresh is not None and fresh.workflow_id == WORKFLOW_ID
 
 
 class TestOpenExternalRefIndex:
-    """One open todo per (user, external object), enforced by the index startup ships."""
-
-    @pytest.fixture(autouse=True)
-    async def _shipped_index(self, raw_collection) -> None:
-        await raw_collection.create_index(
-            indexes.TODO_OPEN_EXTERNAL_REF_KEYS, **indexes.TODO_OPEN_EXTERNAL_REF_OPTIONS
-        )
+    """One open todo per (user, external object), enforced by ix_todos_user_id_external_ref_open."""
 
     @staticmethod
     def _thread(thread_id: str = "thread-1") -> todo_models.ExternalRef:
@@ -1926,60 +2058,48 @@ class TestOpenExternalRefIndex:
         )
 
     async def test_a_second_open_todo_for_the_same_thread_is_rejected(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
+        await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
         with pytest.raises(AlreadyExistsError):
-            await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
+            await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
 
     async def test_completing_the_todo_frees_the_thread(self, repo, make_doc):
-        first = await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
-        await repo.update(first.id, user_id="u1", update=TodoUpdate(completed=True))
+        first = await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
+        await repo.update(first.id, user_id=USER_U1, update=TodoUpdate(completed=True))
 
-        second = await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
+        second = await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
 
         assert second.id != first.id
         assert second.external_ref == self._thread()
 
     async def test_todos_without_a_ref_never_collide(self, repo, make_doc):
         for i in range(3):
-            await repo.create(make_doc(user_id="u1", title=f"plain {i}"))
-        assert await repo.count_for_user("u1") == 3
+            await repo.create(make_doc(user_id=USER_U1, title=f"plain {i}"))
+        assert await repo.count_for_user(USER_U1) == 3
 
     async def test_the_same_thread_is_independent_per_user_and_per_thread(self, repo, make_doc):
-        await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
-        await repo.create(make_doc(user_id="u2", external_ref=self._thread()))
-        await repo.create(make_doc(user_id="u1", external_ref=self._thread("thread-2")))
-        assert await repo.count_for_user("u1") == 2
-
-    async def test_a_ref_lookup_is_served_by_the_partial_index(self, raw_collection):
-        """An untyped equality is not provably inside the partial filter, so Mongo scanned every open todo."""
-        query = {
-            "user_id": "u1",
-            **todos_repository_module._external_ref_filter(self._thread()),
-            "completed": False,
-        }
-
-        plan = (await raw_collection.find(query).explain())["queryPlanner"]["winningPlan"]
-
-        assert indexes.TODO_OPEN_EXTERNAL_REF_OPTIONS["name"] in str(plan)
+        await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
+        await repo.create(make_doc(user_id=USER_U2, external_ref=self._thread()))
+        await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread("thread-2")))
+        assert await repo.count_for_user(USER_U1) == 2
 
     async def test_find_open_by_external_ref_returns_only_the_open_owner_todo(self, repo, make_doc):
-        done = await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
-        await repo.update(done.id, user_id="u1", update=TodoUpdate(completed=True))
-        open_todo = await repo.create(make_doc(user_id="u1", external_ref=self._thread()))
-        await repo.create(make_doc(user_id="u1", external_ref=self._thread("thread-2")))
+        done = await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
+        await repo.update(done.id, user_id=USER_U1, update=TodoUpdate(completed=True))
+        open_todo = await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread()))
+        await repo.create(make_doc(user_id=USER_U1, external_ref=self._thread("thread-2")))
 
-        found = await repo.find_open_by_external_ref("u1", self._thread())
+        found = await repo.find_open_by_external_ref(USER_U1, self._thread())
 
         assert found is not None and found.id == open_todo.id
-        assert await repo.find_open_by_external_ref("u2", self._thread()) is None
-        assert await repo.find_open_by_external_ref("u1", self._thread("thread-3")) is None
+        assert await repo.find_open_by_external_ref(USER_U2, self._thread()) is None
+        assert await repo.find_open_by_external_ref(USER_U1, self._thread("thread-3")) is None
 
 
 class TestBriefingReads:
     """The briefing's look-back (completed since) and open-todos reads."""
 
     async def test_lists_todos_completed_since_the_cutoff_newest_first(
-        self, repo, make_doc, raw_collection
+        self, repo, make_doc, pg_engine
     ):
         since = datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
         done = {
@@ -1989,24 +2109,20 @@ class TestBriefingReads:
         }
         ids: dict[str, str] = {}
         for title, completed_at in done.items():
-            todo = await repo.create(make_doc(user_id="u-lookback", title=title, completed=True))
-            await raw_collection.update_one(
-                {"_id": ObjectId(todo.id)}, {"$set": {"completed_at": completed_at}}
-            )
+            todo = await repo.create(make_doc(user_id=USER_U_LOOKBACK, title=title, completed=True))
+            await _set_columns(pg_engine, todo.id, completed_at=completed_at)
             ids[title] = todo.id
-        still_open = await repo.create(make_doc(user_id="u-lookback", title="open"))
-        await raw_collection.update_one(
-            {"_id": ObjectId(still_open.id)}, {"$set": {"completed_at": since}}
-        )
+        still_open = await repo.create(make_doc(user_id=USER_U_LOOKBACK, title="open"))
+        await _set_columns(pg_engine, still_open.id, completed_at=since)
 
-        found = await repo.list_completed_since("u-lookback", since=since)
+        found = await repo.list_completed_since(USER_U_LOOKBACK, since=since)
 
         assert [t.id for t in found] == [ids["latest"], ids["at_cutoff"]]
 
     async def test_lists_the_users_activity_on_one_kind_of_outside_object_since_the_cutoff(
-        self, repo, make_doc, raw_collection
+        self, repo, make_doc, pg_engine
     ):
-        user_id, since = "u-activity", datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
+        user_id, since = USER_U_ACTIVITY, datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
         gmail = todo_models.ExternalRefSource.GMAIL_THREAD
         desk = todo_models.ExternalRefSource.INBOX_DESK
 
@@ -2020,8 +2136,7 @@ class TestBriefingReads:
                     external_ref=todo_models.ExternalRef(source=source, id=title),
                 )
             )
-            fields = {"created_at": created_at, "completed_at": completed_at}
-            await raw_collection.update_one({"_id": ObjectId(todo.id)}, {"$set": fields})
+            await _set_columns(pg_engine, todo.id, created_at=created_at, completed_at=completed_at)
             return todo.id
 
         old = since - timedelta(days=3)
@@ -2029,25 +2144,24 @@ class TestBriefingReads:
         closed = await seed("closed", gmail, created_at=old, completed_at=since)
         await seed("stale", gmail, created_at=old, completed_at=since - timedelta(seconds=1))
         await seed("other-kind", desk, created_at=since)
-        await seed("theirs", gmail, created_at=since, user="someone-else")
+        await seed("theirs", gmail, created_at=since, user=USER_SOMEONE_ELSE)
 
         found = await repo.list_external_ref_activity_since(user_id, gmail, since=since)
 
         assert sorted(t.id for t in found) == sorted([opened, closed])
 
-    async def test_lists_the_users_own_open_todos_most_recently_updated_first(
-        self, repo, make_doc, raw_collection
+    async def test_lists_the_users_own_open_todos_most_recently_active_first(
+        self, repo, make_doc, pg_engine
     ):
-        user_id = "u-open"
+        user_id = USER_U_OPEN
         older = await repo.create(make_doc(user_id=user_id, title="older"))
         newer = await repo.create(make_doc(user_id=user_id, title="newer"))
         await repo.create(make_doc(user_id=user_id, title="tracked", labels=[GAIA_TRACKED_LABEL]))
         await repo.create(make_doc(user_id=user_id, title="done", completed=True))
-        await repo.create(make_doc(user_id="someone-else", title="theirs"))
+        await repo.create(make_doc(user_id=USER_SOMEONE_ELSE, title="theirs"))
         for hour, todo in enumerate([older, newer]):
-            await raw_collection.update_one(
-                {"_id": ObjectId(todo.id)},
-                {"$set": {"updated_at": datetime(2026, 10, 14, hour, tzinfo=UTC)}},
+            await _set_columns(
+                pg_engine, todo.id, activity_at=datetime(2026, 10, 14, hour, tzinfo=UTC)
             )
 
         found = await repo.list_open_user_todos(user_id, limit=10)
@@ -2057,21 +2171,233 @@ class TestBriefingReads:
 
 
 async def test_running_tracked_todos_are_the_users_open_unpaused_tracked_ones(repo, make_doc):
-    running = await repo.create(make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL], title="run"))
-    await repo.create(make_doc(user_id="u1", title="untracked"))
+    running = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL], title="run"))
+    await repo.create(make_doc(user_id=USER_U1, title="untracked"))
     await repo.create(
-        make_doc(user_id="u1", labels=[GAIA_TRACKED_LABEL], title="done", completed=True)
+        make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL], title="done", completed=True)
     )
     await repo.create(
         make_doc(
-            user_id="u1",
+            user_id=USER_U1,
             labels=[GAIA_TRACKED_LABEL],
             title="paused",
             pause_reason=DeactivationReason.USER_DORMANT,
         )
     )
-    await repo.create(make_doc(user_id="u2", labels=[GAIA_TRACKED_LABEL], title="other"))
+    await repo.create(make_doc(user_id=USER_U2, labels=[GAIA_TRACKED_LABEL], title="other"))
 
-    found = await repo.find_running_tracked_for_user("u1")
+    found = await repo.find_running_tracked_for_user(USER_U1)
 
     assert [todo.id for todo in found] == [running.id]
+
+
+async def _stored(repo: TodosRepository, todo_id: str) -> TodoDocument:
+    found = await repo.get_by_id(todo_id)
+    assert found is not None
+    return found
+
+
+class TestTheTodoAsRows:
+    """What the port to child tables and column groups must keep: a todo reads back whole."""
+
+    async def test_a_todo_with_every_composed_part_reads_back_exactly_as_created(
+        self, repo, make_doc
+    ):
+        made = datetime(2026, 11, 1, tzinfo=UTC)
+        subtasks = [
+            SubTask(id="s2", title="second", created_at=made),
+            SubTask(id="s1", title="first", completed=True, created_at=made),
+        ]
+        watches = [
+            _subscription(
+                created_at=made,
+                conditions=[_condition("sender", "a@x.example")],
+                trigger_data={"label": "INBOX"},
+                gate=_DESK_GATE,
+                max_fires=3,
+                expires_at=made + timedelta(days=1),
+            ),
+            _subscription(
+                trigger_name="gmail_email_sent",
+                action=SubscriptionAction.NOTIFY,
+                created_at=made + timedelta(seconds=1),
+            ),
+        ]
+        desk = todo_models.InboxDeskState(
+            processed_at={"acct": 1_700_000_000}, asked={InboxDeskAsk.TODOS: "2026-11-01"}
+        )
+        ref = todo_models.ExternalRef(
+            source=todo_models.ExternalRefSource.INBOX_DESK, id="gmail", account="acct"
+        )
+
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U,
+                subtasks=subtasks,
+                trigger_subscriptions=watches,
+                inbox_desk=desk,
+                external_ref=ref,
+            )
+        )
+
+        assert created.subtasks == subtasks
+        assert created.trigger_subscriptions == watches
+        assert (created.inbox_desk, created.external_ref) == (desk, ref)
+        assert created.activity_at == created.created_at
+        assert await repo.get_by_id(created.id) == created
+
+    async def test_a_plain_todo_has_no_desk_ref_subtasks_or_watches(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U))
+
+        assert (created.inbox_desk, created.external_ref) == (None, None)
+        assert (created.subtasks, created.trigger_subscriptions) == ([], [])
+
+    async def test_an_update_that_sets_subtasks_replaces_them_in_the_given_order(
+        self, repo, make_doc
+    ):
+        created = await repo.create(
+            make_doc(user_id=USER_U, subtasks=[SubTask(id="old", title="old")])
+        )
+        replacement = [SubTask(id="b", title="b"), SubTask(id="a", title="a")]
+
+        updated = await repo.update(
+            created.id, user_id=USER_U, update=TodoUpdate(subtasks=replacement)
+        )
+
+        assert updated is not None
+        assert [(s.id, s.title) for s in updated.subtasks] == [("b", "b"), ("a", "a")]
+        assert await repo.get(created.id, user_id=USER_U) == updated
+        refused = await repo.update(created.id, user_id=USER_OTHER, update=TodoUpdate(subtasks=[]))
+        assert refused is None
+        assert (await _stored(repo, created.id)).subtasks == updated.subtasks
+
+    async def test_a_subtask_added_after_a_removal_goes_last(self, repo, make_doc):
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U,
+                subtasks=[SubTask(id="a", title="a"), SubTask(id="b", title="b")],
+            )
+        )
+        await repo.remove_subtask(created.id, user_id=USER_U, subtask_id="b")
+
+        added = await repo.add_subtask(
+            created.id, user_id=USER_U, subtask=SubTask(id="c", title="c")
+        )
+
+        assert added is not None and [s.id for s in added.subtasks] == ["a", "c"]
+
+    async def test_a_subtask_write_on_another_users_todo_is_refused(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U))
+        sub = SubTask(id="x", title="x")
+
+        assert await repo.add_subtask(created.id, user_id=USER_OTHER, subtask=sub) is None
+        assert (await _stored(repo, created.id)).subtasks == []
+
+    async def test_a_page_past_the_last_still_reads_the_total(self, repo, make_doc):
+        for i in range(3):
+            await repo.create(make_doc(user_id=USER_U, title=f"t{i}"))
+
+        page = await repo.list_page(
+            user_id=USER_U, params=_all_params(page=5, per_page=2), inbox_project_id=None
+        )
+
+        assert (page.items, page.total) == ([], 3)
+
+    async def test_pages_are_newest_first_and_split_by_per_page(self, repo, make_doc, pg_engine):
+        base = datetime(2026, 11, 1, tzinfo=UTC)
+        for i in range(3):
+            todo = await repo.create(make_doc(user_id=USER_U, title=f"t{i}"))
+            await _set_columns(pg_engine, todo.id, created_at=base + timedelta(hours=i))
+
+        first = await repo.list_page(
+            user_id=USER_U, params=_all_params(page=1, per_page=2), inbox_project_id=None
+        )
+        second = await repo.list_page(
+            user_id=USER_U, params=_all_params(page=2, per_page=2), inbox_project_id=None
+        )
+
+        assert ([t.title for t in first.items], first.total) == (["t2", "t1"], 3)
+        assert ([t.title for t in second.items], second.total) == (["t0"], 3)
+
+    @pytest.mark.regression
+    async def test_a_text_search_that_excludes_overdue_todos_still_searches(self, repo, make_doc):
+        """Both filters were one $or key in Mongo, so overdue=False silently dropped the search."""
+        await repo.create(make_doc(user_id=USER_U, title="invoice for march"))
+        await repo.create(make_doc(user_id=USER_U, title="groceries"))
+
+        page = await repo.list_page(
+            user_id=USER_U,
+            params=_all_params(q="invoice", overdue=False, day_window=_utc_window()),
+            inbox_project_id=None,
+        )
+
+        assert [t.title for t in page.items] == ["invoice for march"]
+
+    async def test_stats_count_projects_priorities_overdue_and_labels_exactly(self, repo, make_doc):
+        window = _utc_window()
+        late = window.today_start - timedelta(days=1)
+        await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P1, labels=["a", "b"]))
+        await repo.create(
+            make_doc(user_id=USER_U, project_id=PROJECT_P1, due_date=late, labels=["a"])
+        )
+        await repo.create(
+            make_doc(user_id=USER_U, project_id=PROJECT_P2, completed=True, labels=["c"])
+        )
+        await repo.create(make_doc(user_id=USER_OTHER, project_id=PROJECT_P2, labels=["a"]))
+
+        stats = await repo.compute_stats(user_id=USER_U, window=window)
+
+        assert stats == todo_models.TodoStats(
+            total=3,
+            completed=1,
+            pending=2,
+            overdue=1,
+            by_priority={"none": 3},
+            by_project={PROJECT_P1: 2, PROJECT_P2: 1},
+            pending_by_project={PROJECT_P1: 2},
+            completion_rate=33.33,
+            labels=[TodoLabelCount(name="a", count=2), TodoLabelCount(name="b", count=1)],
+        )
+
+    async def test_a_user_with_no_todos_has_empty_stats(self, repo):
+        stats = await repo.compute_stats(user_id=USER_U, window=_utc_window())
+
+        assert stats == todo_models.TodoStats(labels=[])
+
+    async def test_moving_a_projects_todos_moves_only_the_users_todos_in_it(self, repo, make_doc):
+        moved = await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P1))
+        stays = await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P2))
+        theirs = await repo.create(make_doc(user_id=USER_OTHER, project_id=PROJECT_P1))
+
+        assert await repo.move_todos_to_project(USER_U, PROJECT_P1, PROJECT_INBOX) == 1
+
+        assert (await _stored(repo, moved.id)).project_id == PROJECT_INBOX
+        assert (await _stored(repo, stays.id)).project_id == PROJECT_P2
+        assert (await _stored(repo, theirs.id)).project_id == PROJECT_P1
+
+    async def test_paused_watches_are_found_per_user_and_trigger(self, repo, make_doc):
+        paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
+        mine = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[paused]))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[_subscription()]))
+        await repo.create(
+            make_doc(
+                user_id=USER_U,
+                completed=True,
+                trigger_subscriptions=[_subscription(status=TriggerSubscriptionStatus.PAUSED)],
+            )
+        )
+
+        found = await repo.find_paused_by_user_and_trigger(USER_U, "gmail_new_message")
+
+        assert [t.id for t in found] == [mine.id]
+        assert await repo.find_paused_by_user_and_trigger(USER_U, "gmail_email_sent") == []
+
+    async def test_a_write_moves_activity_at(self, repo, make_doc, pg_engine):
+        created = await repo.create(make_doc(user_id=USER_U))
+        idle_since = datetime(2026, 9, 1, tzinfo=UTC)
+        await _set_columns(pg_engine, created.id, activity_at=idle_since)
+
+        labelled = await repo.add_labels(created.id, user_id=USER_U, labels=["x"])
+
+        assert labelled is not None and labelled.activity_at is not None
+        assert labelled.activity_at > idle_since

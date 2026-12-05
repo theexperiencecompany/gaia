@@ -62,7 +62,7 @@ def _doc(**overrides) -> TodoDocument:
         "user_id": "user-1",
         "title": "Follow up with the client",
         "labels": [],
-        "updated_at": NOW - timedelta(days=10),
+        "activity_at": NOW - timedelta(days=10),
     }
     fields.update(overrides)
     return TodoDocument(**fields)
@@ -170,38 +170,39 @@ class TestHasUpcomingSchedule:
 
 class TestIsDormant:
     def test_idle_past_threshold_without_schedule_is_dormant(self):
-        assert _is_dormant(_doc(updated_at=NOW - timedelta(days=10)), NOW) is True
+        assert _is_dormant(_doc(activity_at=NOW - timedelta(days=10)), NOW) is True
 
     def test_recently_updated_is_not_dormant(self):
-        assert _is_dormant(_doc(updated_at=NOW - timedelta(days=2)), NOW) is False
+        assert _is_dormant(_doc(activity_at=NOW - timedelta(days=2)), NOW) is False
 
     def test_idle_at_exactly_the_threshold_is_not_dormant(self):
-        assert _is_dormant(_doc(updated_at=NOW - timedelta(days=DORMANT_DAYS)), NOW) is False
+        assert _is_dormant(_doc(activity_at=NOW - timedelta(days=DORMANT_DAYS)), NOW) is False
 
     def test_upcoming_schedule_rescues_an_idle_todo(self):
         doc = _doc(
-            updated_at=NOW - timedelta(days=10),
+            activity_at=NOW - timedelta(days=10),
             scheduled_at=NOW + timedelta(hours=1),
         )
         assert _is_dormant(doc, NOW) is False
 
     def test_fresh_blocking_label_suppresses_surfacing(self):
-        doc = _doc(updated_at=NOW - timedelta(days=3), labels=["blocked"])
+        doc = _doc(activity_at=NOW - timedelta(days=3), labels=["blocked"])
         assert _is_dormant(doc, NOW) is False
 
     def test_stuck_blocking_label_surfaces_after_max_days(self):
-        doc = _doc(updated_at=NOW - timedelta(days=10), labels=["waiting-for-approval"])
+        doc = _doc(activity_at=NOW - timedelta(days=10), labels=["waiting-for-approval"])
         assert _is_dormant(doc, NOW) is True
 
     def test_blocking_label_at_exactly_max_days_is_not_yet_stuck(self):
         """Day 8 of an 8-day cap is the last quiet day, not the first escalated one."""
         doc = _doc(
-            updated_at=NOW - timedelta(days=WAITING_LABEL_MAX_DAYS), labels=["waiting-for-approval"]
+            activity_at=NOW - timedelta(days=WAITING_LABEL_MAX_DAYS),
+            labels=["waiting-for-approval"],
         )
         assert _is_dormant(doc, NOW) is False
 
-    def test_missing_updated_at_is_never_dormant(self):
-        assert _is_dormant(_doc(updated_at=None), NOW) is False
+    def test_missing_activity_at_is_never_dormant(self):
+        assert _is_dormant(_doc(activity_at=None), NOW) is False
 
 
 # ---------------------------------------------------------------------------
@@ -216,10 +217,10 @@ class TestClassifyTrackedTodos:
     async def test_buckets_expired_overdue_and_dormant(self):
         pool = _pool()
         todos = [
-            _doc(id="exp", expires_at=NOW - timedelta(hours=1), updated_at=NOW),
-            _doc(id="due", due_date=NOW - timedelta(days=1), updated_at=NOW),
-            _doc(id="dor", updated_at=NOW - timedelta(days=10)),
-            _doc(id="fine", updated_at=NOW),
+            _doc(id="exp", expires_at=NOW - timedelta(hours=1), activity_at=NOW),
+            _doc(id="due", due_date=NOW - timedelta(days=1), activity_at=NOW),
+            _doc(id="dor", activity_at=NOW - timedelta(days=10)),
+            _doc(id="fine", activity_at=NOW),
         ]
         expired, overdue, dormant = await self._classify(pool, todos)
 
@@ -253,7 +254,7 @@ class TestClassifyTrackedTodos:
     async def test_each_tier_is_capped_at_20(self):
         pool = _pool()
         todos = [_doc(id=f"exp-{i}", expires_at=NOW - timedelta(hours=1)) for i in range(25)] + [
-            _doc(id=f"dor-{i}", updated_at=NOW - timedelta(days=10)) for i in range(25)
+            _doc(id=f"dor-{i}", activity_at=NOW - timedelta(days=10)) for i in range(25)
         ]
         expired, _overdue, dormant = await self._classify(pool, todos)
 
@@ -533,7 +534,7 @@ class TestSendUserDormantDigest:
         notify = AsyncMock()
         with patch(f"{MODULE}.notification_service.notify", notify):
             await _send_user_dormant_digest(
-                "user-1", [_doc(title="Unfinished thing", updated_at=NOW - timedelta(days=7))], NOW
+                "user-1", [_doc(title="Unfinished thing", activity_at=NOW - timedelta(days=7))], NOW
             )
 
         request = notify.await_args.args[0]
@@ -555,7 +556,7 @@ class TestSendUserDormantDigest:
                 "user-1",
                 [
                     _doc(id="a", title="One"),
-                    _doc(id="b", title="Two", updated_at=NOW - timedelta(days=3)),
+                    _doc(id="b", title="Two", activity_at=NOW - timedelta(days=3)),
                 ],
                 NOW,
             )
@@ -598,8 +599,8 @@ class TestMigrateAllLegacyCanvases:
     async def test_sums_every_page_to_a_short_page(self):
         from app.workers.tasks.maintenance_sweep_tasks import _MIGRATION_PAGE_SIZE
 
-        full = [_doc(id=f"a{i}", updated_at=NOW) for i in range(_MIGRATION_PAGE_SIZE)]
-        short = [_doc(id="last", updated_at=NOW)]
+        full = [_doc(id=f"a{i}", activity_at=NOW) for i in range(_MIGRATION_PAGE_SIZE)]
+        short = [_doc(id="last", activity_at=NOW)]
         finder = AsyncMock(side_effect=[full, short])
         with (
             patch(
@@ -616,7 +617,7 @@ class TestMigrateAllLegacyCanvases:
 
     async def test_short_first_page_stops_immediately(self):
         """A first page shorter than the size is the whole scan — the loop must stop without a second fetch."""
-        finder = AsyncMock(side_effect=[[_doc(id="only", updated_at=NOW)]])
+        finder = AsyncMock(side_effect=[[_doc(id="only", activity_at=NOW)]])
         with (
             patch(
                 f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
@@ -636,7 +637,7 @@ class TestMigrateLegacyCanvases:
     async def test_counts_each_migrated_todo(self):
         from app.workers.tasks.maintenance_sweep_tasks import _normalize_stored_canvases
 
-        todos = [_doc(id="a", updated_at=NOW), _doc(id="b", updated_at=NOW)]
+        todos = [_doc(id="a", activity_at=NOW), _doc(id="b", activity_at=NOW)]
         with patch(
             f"{MODULE}.tracked_todo_service.normalize_stored_canvas",
             AsyncMock(side_effect=[True, True]),
@@ -652,7 +653,7 @@ class TestMigrateLegacyCanvases:
             f"{MODULE}.tracked_todo_service.normalize_stored_canvas",
             AsyncMock(return_value=False),
         ):
-            assert await _normalize_stored_canvases([_doc(id="a", updated_at=NOW)]) == 0
+            assert await _normalize_stored_canvases([_doc(id="a", activity_at=NOW)]) == 0
 
     async def test_a_failing_todo_is_logged_and_skipped(self):
         """One todo raising must not abort the batch, and the failure is logged with the todo id and the error."""
@@ -665,7 +666,7 @@ class TestMigrateLegacyCanvases:
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            assert await _normalize_stored_canvases([_doc(id="a", updated_at=NOW)]) == 0
+            assert await _normalize_stored_canvases([_doc(id="a", activity_at=NOW)]) == 0
 
         mock_log.warning.assert_called_once_with(
             "maintenance_sweep.canvas_normalization_failed",
@@ -683,7 +684,7 @@ class TestMigrateLegacyCanvases:
         ) as migrate:
             assert (
                 await _normalize_stored_canvases(
-                    [_doc(id="a", updated_at=NOW), _doc(id="b", updated_at=NOW)]
+                    [_doc(id="a", activity_at=NOW), _doc(id="b", activity_at=NOW)]
                 )
                 == 1
             )
@@ -694,7 +695,7 @@ class TestMigrateLegacyCanvases:
 class TestMaintenanceSweep:
     async def test_every_tracked_todo_gets_the_legacy_canvas_migration(self):
         """The one-shot split rides the sweep over ALL tracked todos — active or completed — not just the active page the tiers classify."""
-        todos = [_doc(id="a", updated_at=NOW), _doc(id="b", completed=True, updated_at=NOW)]
+        todos = [_doc(id="a", activity_at=NOW), _doc(id="b", completed=True, activity_at=NOW)]
         with _sweep(migration=todos) as (pool, mocks):
             pool.exists = AsyncMock(return_value=1)
             await maintenance_sweep_tracked_todos({})
@@ -707,9 +708,9 @@ class TestMaintenanceSweep:
         """The migration cursor walks every page to a short page, so a legacy todo past the first 200 still migrates, while classification keeps the active-only list."""
         from app.workers.tasks.maintenance_sweep_tasks import _MIGRATION_PAGE_SIZE
 
-        active = [_doc(id="active-1", updated_at=NOW)]
-        first_page = [_doc(id=f"migr-{i}", updated_at=NOW) for i in range(_MIGRATION_PAGE_SIZE)]
-        last_page = [_doc(id="done-legacy", completed=True, updated_at=NOW)]
+        active = [_doc(id="active-1", activity_at=NOW)]
+        first_page = [_doc(id=f"migr-{i}", activity_at=NOW) for i in range(_MIGRATION_PAGE_SIZE)]
+        last_page = [_doc(id="done-legacy", completed=True, activity_at=NOW)]
         finder = AsyncMock(side_effect=[first_page, last_page])
         classify = AsyncMock(return_value=([], [], []))
         with (
@@ -766,7 +767,7 @@ class TestMaintenanceSweep:
         assert [c.args[0] for c in mocks["archive"].await_args_list] == ["here"]
 
     async def test_migration_failure_does_not_abort_the_sweep(self):
-        with _sweep(migration=[_doc(id="a", updated_at=NOW)]) as (_pool, mocks):
+        with _sweep(migration=[_doc(id="a", activity_at=NOW)]) as (_pool, mocks):
             mocks["migrate"].side_effect = RuntimeError("mongo hiccup")
             summary = await maintenance_sweep_tracked_todos({})
 
@@ -787,7 +788,7 @@ class TestMaintenanceSweep:
 
     async def test_dormant_todo_needing_attention_lands_in_the_digest(self):
         with _sweep(
-            list=[_doc(id="dor-1", updated_at=datetime.now(UTC) - timedelta(days=10))],
+            list=[_doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10))],
             health="NEEDS_ATTENTION: waiting on the user",
         ) as (_pool, mocks):
             summary = await maintenance_sweep_tracked_todos({})
@@ -961,8 +962,8 @@ class TestSweepSurvivesOneFailingTodo:
         # The dormant loop had no per-todo guard, so anything raising inside one
         # health check took the whole cron down with it.
         todos = [
-            _doc(id="dor-1", updated_at=datetime.now(UTC) - timedelta(days=10)),
-            _doc(id="dor-2", updated_at=datetime.now(UTC) - timedelta(days=10)),
+            _doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10)),
+            _doc(id="dor-2", activity_at=datetime.now(UTC) - timedelta(days=10)),
         ]
         with _sweep(list=todos) as (_p, mocks), patch(f"{MODULE}.log") as log:
             mocks["health"].side_effect = [
@@ -1148,7 +1149,7 @@ class TestDormantTierDetails:
         # cooldown lands in Redis; losing it means the todo is re-processed on
         # the very next sweep, before its scheduled run has happened.
         with _sweep(
-            list=[_doc(id="dor-1", updated_at=datetime.now(UTC) - timedelta(days=10))],
+            list=[_doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10))],
             health="EXECUTE: send the follow-up email",
         ) as (pool, mocks):
             summary = await maintenance_sweep_tracked_todos({})

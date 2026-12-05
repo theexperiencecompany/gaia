@@ -243,8 +243,8 @@ class TestTheFactPool:
 
     async def test_a_goals_open_work_untouched_a_week_by_now_is_stuck(self, stores: Stores) -> None:
         stores.open_todos.return_value = [
-            make_todo("GAIA beta invite email", updated_at=_at(10, 9)),
-            make_todo("GAIA store listing", updated_at=_at(3, 9)),
+            make_todo("GAIA beta invite email", activity_at=_at(10, 9)),
+            make_todo("GAIA store listing", activity_at=_at(3, 9)),
         ]
 
         [goal] = (await _pool()).goals

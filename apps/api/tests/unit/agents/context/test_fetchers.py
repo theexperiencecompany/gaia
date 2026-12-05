@@ -60,6 +60,7 @@ from app.agents.workspace.paths import session_dir
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories import cache
 from app.db.repositories.todos import todo_repository
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -813,11 +814,11 @@ def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
 
 @pytest.fixture
 def repo_reads() -> Iterator[AsyncMock]:
-    """Fake the repository's Mongo read with the cached_query cache seams faked.
+    """Fake the repository's Postgres read with the cached_query cache seams faked.
 
     The active-tracked finder is generation-cached; these fakes stand in for the
     two Redis round trips (generation + query store) so the real decorator runs
-    without Redis. Returns the _find spy, whose await count is the Mongo reads.
+    without Redis. Returns the _find spy, whose await count is the Postgres reads.
     """
     find = AsyncMock(return_value=[])
     generation = {"value": 1}
@@ -838,13 +839,11 @@ def repo_reads() -> Iterator[AsyncMock]:
     with (
         patch.object(todo_repository, "_find", find),
         # The open sub-todo counts are an aggregation: no sub-todos here.
-        patch.object(todo_repository, "_aggregate", AsyncMock(return_value=[])),
+        patch.object(todo_repository, "_rows", AsyncMock(return_value=[])),
         patch("app.db.repositories.cache.read_generation", _read_generation),
         patch("app.db.repositories.cache.get_cache", _get),
         patch("app.db.repositories.cache.set_cache", _set),
-        patch("app.db.repositories.cached_base.get_cache", _get),
-        patch("app.db.repositories.cached_base.set_cache", _set),
-        patch("app.db.repositories.cached_base.bump_generation", _bump),
+        patch("app.db.repositories.cache.bump_generation", _bump),
     ):
         yield find
 
@@ -883,7 +882,7 @@ class TestTrackedTodosListIsTheCachedRead:
         await build_tracked_todos_block(ctx(active_todo_id="todo-7"))  # cached — no Mongo
         assert repo_reads.await_count == 1
 
-        await todo_repository._invalidate("user1")  # what every todo write does
+        await cache.bump_generation(todo_repository.cache_policy, "user1")  # every write does
         await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
 
         assert repo_reads.await_count == 2

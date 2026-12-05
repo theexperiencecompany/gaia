@@ -26,7 +26,7 @@ from app.db.repositories.users import user_repository
 from app.models.conversation_log_models import TodoReportForm
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import TodoDocument, TodoUpdate
 from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
 from app.schemas.outbound import OutboundMessageEnvelope
@@ -156,7 +156,6 @@ async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
     await mongo_db["notifications"].delete_many({})
     await mongo_db["notifications"].create_index("id", unique=True)
     await delete_bot_sessions(TELEGRAM_USER_ID)
-    await mongo_db["todos"].delete_many({"user_id": {"$in": user_ids}})
     for user_id in user_ids:
         await user_repository.create(
             UserDocument(
@@ -271,8 +270,8 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     )
     # A crash after the send and before the finish entry: the durable job runs it again.
     await finish_todo_run(finished)
-    await mongo_db["todos"].update_one(
-        {"_id": ObjectId(todo.id)}, {"$set": {"activity_content": ""}}
+    await todo_repository.update(
+        todo.id or "", user_id=str(oid), update=TodoUpdate(activity_content="")
     )
     await finish_todo_run(finished)
 

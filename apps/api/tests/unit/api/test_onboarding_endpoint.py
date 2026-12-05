@@ -844,9 +844,7 @@ class TestGetPersonalizationPins:
             ),
             SimpleNamespace(id="wf-1", title="First workflow", description="d1", steps=[]),
         ]
-        todos = [
-            SimpleNamespace(id="t-1", title="Todo one", description="Do it", source_email=None)
-        ]
+        todos = [SimpleNamespace(id="t-1", title="Todo one", description="Do it")]
         with (
             patch("app.api.v1.endpoints.onboarding.log") as log,
             patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc) as get_user,
@@ -895,9 +893,7 @@ class TestGetPersonalizationPins:
                 "patterns": ["newsletters"],
                 "important_emails": [],
             },
-            "onboarding_todos": [
-                {"id": "t-1", "title": "Todo one", "description": "Do it", "source_email": None}
-            ],
+            "onboarding_todos": [{"id": "t-1", "title": "Todo one", "description": "Do it"}],
         }
         get_user.assert_awaited_once_with(uid)
         find_wf.assert_awaited_once_with(["wf-2", "wf-1"])

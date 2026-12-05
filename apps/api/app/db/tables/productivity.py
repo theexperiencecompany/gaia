@@ -123,6 +123,10 @@ class TodoRow(Base):
     external_ref_account: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = updated_at_column()
+    activity_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="When the user or GAIA last acted on the todo; a note repair leaves it",
+    )
     search_tsv: Mapped[str | None] = mapped_column(
         TSVECTOR,
         Computed(

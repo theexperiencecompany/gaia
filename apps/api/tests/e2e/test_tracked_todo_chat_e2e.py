@@ -380,7 +380,7 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
             untracked = await client.post(f"/api/v1/todos/{plain.id}/conversation")
             not_theirs = await client.post(f"/api/v1/todos/{foreign.id}/conversation")
         finally:
-            await mongo_db["todos"].delete_many({"user_id": FAKE_USER_2.user_id})
+            await todo_repository.delete_all_for_user(FAKE_USER_2.user_id)
 
         assert (untracked.status_code, untracked.json()["code"]) == (409, "todo_not_tracked")
         assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "todo_not_found")

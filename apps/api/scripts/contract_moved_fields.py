@@ -1,6 +1,6 @@
 """Contract step: drop the old fields the expand migrations copied into their new shape.
 
-The expand migrations (migrate_todo_delivery, migrate_notification_details) copy and leave the
+The expand migration (migrate_notification_details) copies and leaves the
 old fields, because the previous release keeps serving while the release step runs. This drops
 them, and so belongs to the release AFTER the one that ran the expands, once no serving code reads the old fields: that
 release adds ("contract_moved_fields", contract) to the end of POST_DEPLOY_STEPS. Each contract
@@ -12,13 +12,12 @@ copied, not lost.
 
 import asyncio
 
-from scripts import migrate_notification_details, migrate_todo_delivery
+from scripts import migrate_notification_details
 from scripts._cli import apply_requested
 
 
 async def contract(apply: bool) -> None:
     """Drop every copied field, in the order the expands ran."""
-    await migrate_todo_delivery.contract(apply)
     await migrate_notification_details.contract(apply)
 
 

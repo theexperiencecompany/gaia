@@ -47,8 +47,6 @@ from app.db.mongodb.indexes import (
     CONVERSATION_ENTRY_INDEXES,
     CONVERSATION_SWEEP_KEYS,
     CONVERSATION_SWEEP_OPTIONS,
-    TODO_OPEN_EXTERNAL_REF_KEYS,
-    TODO_OPEN_EXTERNAL_REF_OPTIONS,
 )
 from app.db.postgresql import get_postgresql_engine
 from app.db.redis import redis_cache
@@ -377,15 +375,9 @@ async def make_user(real_redis: Redis) -> AsyncIterator[Callable[[], Awaitable[s
 
 
 @pytest.fixture
-async def user_id(mongo_db, real_redis: Redis, make_user) -> AsyncIterator[str]:
-    """Seed a todo owner as a real users row, as require_owner demands, and remove its rows after."""
-    await mongo_db["todos"].create_index(
-        TODO_OPEN_EXTERNAL_REF_KEYS, **TODO_OPEN_EXTERNAL_REF_OPTIONS
-    )
-    owner = await make_user()
-    yield owner
-    await mongo_db["todos"].delete_many({"user_id": owner})
-    await mongo_db["projects"].delete_many({"user_id": owner})
+async def user_id(make_user: Callable[[], Awaitable[str]]) -> str:
+    """Seed a todo owner as a real users row, as require_owner demands; deleting it cascades to its todos."""
+    return await make_user()
 
 
 @pytest.fixture

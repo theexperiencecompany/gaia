@@ -363,7 +363,6 @@ async def _load_onboarding_todos(user_id: str) -> list[PersonalizationTodo]:
             id=t.id,
             title=t.title or "",
             description=t.description,
-            source_email=t.source_email,
         )
         for t in todos
     ]

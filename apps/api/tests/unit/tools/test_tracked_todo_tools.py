@@ -1571,7 +1571,7 @@ class TestFormatTrackedTodoFull:
             due_date=now + timedelta(days=2),
             recurrence="daily",
             created_at=now - timedelta(days=3),
-            updated_at=now - timedelta(days=1),
+            activity_at=now - timedelta(days=1),
         )
 
         assert format_tracked_todo_full(doc, now) == (
@@ -2849,7 +2849,7 @@ class TestListTrackedTodos:
             waiting_on=WaitingOn.TIME,
             scheduled_at=datetime(2026, 10, 4, 9, tzinfo=UTC),
             created_at=datetime(2026, 9, 29, 9, tzinfo=UTC),
-            updated_at=datetime(2026, 9, 30, 9, tzinfo=UTC),
+            activity_at=datetime(2026, 9, 30, 9, tzinfo=UTC),
         )
         with patch(_LIST_ACTIVE, new_callable=AsyncMock, return_value=[doc]):
             result = await tool_coroutine(list_tracked_todos, str)(config=_config())
