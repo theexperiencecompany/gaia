@@ -378,3 +378,21 @@ def test_a_page_position_holds_from_its_first_page_to_its_last(
     step: int, steps: int, shown: str
 ) -> None:
     assert PageContext(step=step, steps=steps).position() == shown
+
+
+def test_a_redacted_page_masks_a_held_value_in_everything_it_says_of_itself() -> None:
+    page = PageContext(
+        title="Vault: hunter2\n  login",
+        headings=("Your hunter2 key",),
+        site_name="hunter2 bank",
+        url="https://bank.test/?pw=hunter2",
+    )
+
+    masked = page.redacted(lambda text: text.replace("hunter2", "*"))
+
+    assert masked == PageContext(
+        title="Vault: * login",
+        headings=("Your * key",),
+        site_name="* bank",
+        url="https://bank.test/?pw=*",
+    )
