@@ -138,28 +138,18 @@ class TestChromaInventory:
 
 @pytest.mark.unit
 class TestMongoInventory:
-    def test_full_inventory_shape(self) -> None:
-        """Covers plain collections by user_id and support_requests by the $or over id and email."""
-        email = "user@example.com"
+    def test_every_collection_still_in_mongo_is_counted_by_user_id(self) -> None:
         db = MagicMock()
-        db.list_collection_names.return_value = ["todos", "support_requests", "empty_one"]
-        per_collection = {
-            "todos": MagicMock(),
-            "support_requests": MagicMock(),
-            "empty_one": MagicMock(),
-        }
+        db.list_collection_names.return_value = ["todos", "empty_one", "fs.files"]
+        per_collection = {"todos": MagicMock(), "empty_one": MagicMock()}
         db.__getitem__.side_effect = per_collection.__getitem__
         per_collection["todos"].count_documents.return_value = 3
-        per_collection["support_requests"].count_documents.return_value = 2
         per_collection["empty_one"].count_documents.return_value = 0
 
-        counts = _mongo_inventory(db, UID, email)
+        counts = _mongo_inventory(db, UID)
 
-        assert counts == {"todos": 3, "support_requests": 2}
+        assert counts == {"todos": 3}
         per_collection["todos"].count_documents.assert_called_once_with({"user_id": UID})
-        per_collection["support_requests"].count_documents.assert_called_with(
-            {"$or": [{"user_id": UID}, {"user_email": email}]}
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -262,24 +252,6 @@ class TestDeleteMongoData:
         todos.delete_many.assert_called_once_with({"user_id": UID})
         assert "[mongo] todos: deleted 3" in capsys.readouterr().out
 
-    def test_support_requests_are_deleted_by_email_too(self, capsys: Any) -> None:
-        d = _footprint()
-        support = MagicMock()
-        support.delete_many.side_effect = [
-            MagicMock(deleted_count=2),
-            MagicMock(deleted_count=1),
-        ]
-        d.db.__getitem__.side_effect = lambda _name: support
-        d.db.list_collection_names.return_value = ["support_requests"]
-
-        _delete_mongo_data(d)
-
-        first, second = support.delete_many.call_args_list
-        assert first.args[0] == {"user_id": UID}
-        assert second.args[0] == {"user_email": d.email}
-        # Both counts fold into one reported step.
-        assert "[mongo] support_requests: deleted 3" in capsys.readouterr().out
-
     def test_zero_count_deletions_are_not_reported_as_steps(self, capsys: Any) -> None:
         d = _footprint()
         notes = MagicMock()
@@ -371,8 +343,10 @@ class TestDeletePostgresData:
             patch("app.scripts.delete_user_account.user_repository") as users,
             patch("app.scripts.delete_user_account.bot_session_repository") as sessions,
             patch("app.scripts.delete_user_account.link_report_repository") as reports,
+            patch("app.scripts.delete_user_account.support_request_repository") as requests,
         ):
             reports.delete_by_reporter = AsyncMock(return_value=0)
+            requests.delete_for_requester = AsyncMock(return_value=0)
             users.delete = AsyncMock(return_value=True)
             users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
             sessions.delete_for_platform_user = AsyncMock(return_value=0)
@@ -680,8 +654,8 @@ class TestVerifyRemoval:
             rc = await _verify_removal(d)
 
         # The sweep re-inventories the SAME stores the footprint opened, scoped
-        # to this user and email — a drifted argument would verify someone else.
-        mongo_inv.assert_called_once_with(d.db, d.uid, d.email)
+        # to this user — a drifted argument would verify someone else.
+        mongo_inv.assert_called_once_with(d.db, d.uid)
         pg_inv.assert_awaited_once_with(d.uid)
         chroma_inv.assert_called_once_with(d.chroma, d.uid)
         redis_inv.assert_called_once_with(d.redis_client, d.uid)
@@ -923,7 +897,7 @@ class TestBuildFootprint:
         assert d.workos is mocks["workos"]
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
-        mocks["mongo_inv"].assert_called_once_with(db, UID, "user@example.com")
+        mocks["mongo_inv"].assert_called_once_with(db, UID)
         mocks["pg_inv"].assert_awaited_once_with(UID)
         mocks["chroma_inv"].assert_called_once_with(mocks["chroma_cls"].return_value, UID)
         mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
@@ -1060,6 +1034,11 @@ class TestRunExecuteMode:
             ),
             patch(
                 "app.scripts.delete_user_account.link_report_repository.delete_by_reporter",
+                new_callable=AsyncMock,
+                return_value=0,
+            ),
+            patch(
+                "app.scripts.delete_user_account.support_request_repository.delete_for_requester",
                 new_callable=AsyncMock,
                 return_value=0,
             ),

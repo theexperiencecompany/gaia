@@ -11,9 +11,9 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 3. Link content  — the bytes of every snapshot the user's shared links pinned,
                    and every brief's edition image
 4. MongoDB       — every collection not yet moved to Postgres with a matching
-                   ``user_id`` (``support_requests`` by email)
+                   ``user_id``
 5. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
-                   link reports they filed, the LangGraph checkpoint threads of the
+                   support requests and link reports they filed, the LangGraph checkpoint threads of the
                    user's conversations, then the users row, whose deletion
                    cascades to every row it owns
 6. ChromaDB      — every collection, ``where={"user_id": ...}``
@@ -72,6 +72,7 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.short_links import short_link_repository
+from app.db.repositories.support_requests import support_request_repository
 from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
@@ -105,14 +106,12 @@ async def _resolve_user(email: str) -> UserDocument:
     return matches[0]
 
 
-def _mongo_inventory(db: MongoDatabase, uid: str, email: str) -> dict[str, int]:
+def _mongo_inventory(db: MongoDatabase, uid: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for name in sorted(db.list_collection_names()):
         if name.startswith("fs."):
             continue
         n = db[name].count_documents({"user_id": uid})
-        if name == "support_requests":
-            n = db[name].count_documents({"$or": [{"user_id": uid}, {"user_email": email}]})
         if n:
             counts[name] = n
     return counts
@@ -180,7 +179,7 @@ async def _build_footprint(
     composio = Composio(api_key=settings.COMPOSIO_KEY)
     workos = AsyncWorkOSClient(api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID)
 
-    mongo_counts = _mongo_inventory(db, uid, canonical_email(args.email))
+    mongo_counts = _mongo_inventory(db, uid)
     chroma_counts = _chroma_inventory(chroma, uid)
     redis_keys = _redis_user_keys(redis_client, uid)
     jfs_path = JFS_USERS_ROOT / uid
@@ -277,8 +276,6 @@ def _delete_mongo_data(d: _Footprint) -> None:
     try:
         for name in sorted(d.db.list_collection_names()):
             n = d.db[name].delete_many({"user_id": d.uid}).deleted_count
-            if name == "support_requests":
-                n += d.db[name].delete_many({"user_email": d.email}).deleted_count
             if n:
                 _step("mongo", f"{name}: deleted {n}")
     except Exception as e:
@@ -300,6 +297,11 @@ async def _delete_postgres_data(d: _Footprint) -> None:
             )
             if n:
                 _step("postgres", f"bot_sessions[{platform}]: deleted {n}")
+        requests = await support_request_repository.delete_for_requester(
+            user_id=d.uid, email=d.email
+        )
+        if requests:
+            _step("postgres", f"support_requests[user or email]: deleted {requests}")
         reports = await link_report_repository.delete_by_reporter(d.uid)
         if reports:
             _step("postgres", f"link_reports[reporter]: deleted {reports}")
@@ -374,7 +376,7 @@ async def _delete_workos_identity(d: _Footprint) -> None:
 async def _verify_removal(d: _Footprint) -> int:
     print("\n=== verification ===")
     remnants: dict[str, Any] = {
-        "mongo": _mongo_inventory(d.db, d.uid, d.email),
+        "mongo": _mongo_inventory(d.db, d.uid),
         "postgres": await _pg_inventory(d.uid),
         "chroma": _chroma_inventory(d.chroma, d.uid),
         "redis": _redis_user_keys(d.redis_client, d.uid),

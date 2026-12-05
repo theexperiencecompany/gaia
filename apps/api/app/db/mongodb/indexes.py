@@ -23,7 +23,6 @@ from app.db.repositories.conversation_migration_guard import RENAMED_ENTRY_FIELD
 from app.db.repositories.conversation_output_retention import HOLDS_CARDS, OUTPUTS_TO_DROP_INDEX
 from app.db.repositories.conversation_sweep import SWEEP_DUE_FILTER, SWEEP_INDEX_NAME
 from app.db.repositories.integrations import integration_repository
-from app.db.repositories.openui_artifacts import ARTIFACT_USER_CREATED_INDEX
 from app.helpers.integration_helpers import dedup_server_url_key
 from shared.py.wide_events import log
 
@@ -100,7 +99,6 @@ async def create_all_indexes() -> None:
             create_todo_indexes(),
             create_project_indexes(),
             create_note_indexes(),
-            create_file_indexes(),
             create_calendar_indexes(),
             create_reminder_indexes(),
             create_workflow_indexes(),
@@ -115,7 +113,6 @@ async def create_all_indexes() -> None:
             create_workflow_execution_indexes(),
             create_briefing_indexes(),
             create_award_indexes(),
-            create_openui_artifact_indexes(),
             create_approval_ledger_indexes(),
             create_playbook_indexes(),
             create_tool_output_shapes_indexes(),
@@ -136,7 +133,6 @@ async def create_all_indexes() -> None:
             "todos",
             "projects",
             "notes",
-            "files",
             "calendar",
             "reminders",
             "workflows",
@@ -148,7 +144,6 @@ async def create_all_indexes() -> None:
             "workflow_executions",
             "briefings",
             "awards",
-            "artifacts",
             "approval_ledger",
             "playbooks",
             "tool_output_shapes",
@@ -526,29 +521,6 @@ async def create_note_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating note indexes", error=str(e), error_type=type(e).__name__
-        )
-        raise
-
-
-async def create_file_indexes() -> None:
-    """Create indexes for files collection."""
-    files_collection = get_async_collection("files")
-    try:
-        # Create all file indexes concurrently
-        await asyncio.gather(
-            # For user file queries
-            files_collection.create_index([("user_id", 1), ("uploaded_at", -1)]),
-            # For specific file lookups (critical)
-            files_collection.create_index([("user_id", 1), ("file_id", 1)]),
-            # For conversation-based file queries
-            files_collection.create_index([("user_id", 1), ("conversation_id", 1)]),
-            # For file type filtering
-            files_collection.create_index([("user_id", 1), ("content_type", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating file indexes", error=str(e), error_type=type(e).__name__
         )
         raise
 
@@ -1367,21 +1339,6 @@ async def create_installed_skills_indexes() -> None:
             f"{LogTag.MONGO} Error creating installed_skills indexes",
             error=str(e),
             error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_openui_artifact_indexes() -> None:
-    """Create the artifacts index serving an owner's newest-first reads."""
-    try:
-        await get_async_collection("artifacts").create_index(
-            [("user_id", 1), ("created_at", -1)], name=ARTIFACT_USER_CREATED_INDEX
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating artifact indexes",
-            error_type=type(e).__name__,
-            error=str(e),
         )
         raise
 

@@ -104,7 +104,7 @@ def viewer(test_app: FastAPI) -> Iterator[Viewer]:
     test_app.dependency_overrides.pop(get_optional_user, None)
 
 
-_COLLECTIONS = ("todos", "artifacts", "conversations", "briefings")
+_COLLECTIONS = ("todos", "conversations", "briefings")
 
 
 @pytest.fixture(autouse=True)
@@ -940,7 +940,7 @@ class TestDeletingTheSource:
             assert (await _stored(slug)).revoked_reason is RevokeReason.TARGET_DELETED
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, cid)
-        assert await mongo_db["artifacts"].count_documents({"conversation_id": "conv-1"}) == 0
+        assert await openui_artifact_repository.ids_in_conversation(OWNER.user_id, "conv-1") == []
         assert (await _open(client, elsewhere_slug)).status_code == 200
 
 
