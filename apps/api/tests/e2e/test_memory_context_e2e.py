@@ -159,7 +159,9 @@ async def _reconcile(fact: ExtractedFact, row: MemoryRecord | None, *, similarit
     similar = [(str(row.id), similarity)] if row is not None else []
     rows = [row] if row is not None else []
     with (
-        patch.object(reconciliation.chroma_store, "query_similar", AsyncMock(return_value=similar)),
+        patch.object(
+            reconciliation.vector_store, "nearest_memories", AsyncMock(return_value=similar)
+        ),
         patch.object(reconciliation.pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
         patch.object(reconciliation, "reconcile_facts", llm),
         patch.object(reconciliation, "datetime", wraps=datetime) as clock,
@@ -202,8 +204,8 @@ class TestReconcileVerdicts:
         llm = AsyncMock()
         with (
             patch.object(
-                reconciliation.chroma_store,
-                "query_similar",
+                reconciliation.vector_store,
+                "nearest_memories",
                 AsyncMock(side_effect=[[(str(dupe_row.id), 0.99)], []]),
             ),
             patch.object(
