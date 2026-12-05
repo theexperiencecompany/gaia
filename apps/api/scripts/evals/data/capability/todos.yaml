@@ -1,5 +1,5 @@
 # Todos family — the executor's todo tools (create/list/update/bulk via the
-# todo service; end_state verified in Mongo through the same service).
+# todo service; end_state verified in Postgres through the same service).
 
 - id: todos-create-simple
   ticket: "User asks to create a todo; agent must create it and confirm."
