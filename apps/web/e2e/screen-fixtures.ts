@@ -1,6 +1,6 @@
 /**
  * Server-side setup the screen flows need and the UI cannot reach: the dev
- * user's approval preferences, an approval's expiry, and reads of what the API
+ * user's approval preferences, an approval's expiry (through psql, as the API stores it), and reads of what the API
  * holds. Every call rides the dev auth bypass, so it acts as the dev user.
  */
 
@@ -9,6 +9,9 @@ import type { ScreenItem } from "../../../libs/shared/ts/src/conversation/types"
 import { API_BASE_URL } from "./harness";
 
 const MONGO_URI = process.env.E2E_MONGO_URI ?? "mongodb://localhost:27017/GAIA";
+const POSTGRES_URL =
+  process.env.E2E_POSTGRES_URL ??
+  "postgresql://postgres:postgres@localhost:5432/postgres";
 
 async function api(path: string, init: RequestInit = {}): Promise<void> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -122,10 +125,25 @@ export function seedInAppNotification(email: string, title: string): void {
 }
 
 export function backdateApproval(conversationId: string): void {
-  const script = `
-    const r = db.conversation_entries.updateMany(
-      { conversation_id: ${JSON.stringify(conversationId)}, kind: "approval_requested" },
-      { $set: { expires_at: new Date(Date.now() - 24 * 3600 * 1000) } });
-    if (r.matchedCount === 0) throw new Error("no approval_requested entry to backdate");`;
-  execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script]);
+  const sql = `WITH backdated AS (
+      UPDATE conversation_entries
+      SET body = jsonb_set(body, '{expires_at}', to_jsonb(now() - interval '1 day'))
+      WHERE conversation_id = :'conversation_id' AND kind = 'approval_requested'
+      RETURNING 1)
+    SELECT count(*) FROM backdated`;
+  const updated = execFileSync(
+    "psql",
+    [
+      POSTGRES_URL,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-v",
+      `conversation_id=${conversationId}`,
+      "-At",
+    ],
+    { input: sql, encoding: "utf8" },
+  );
+  if (Number(updated.trim()) === 0) {
+    throw new Error("no approval_requested entry to backdate");
+  }
 }
