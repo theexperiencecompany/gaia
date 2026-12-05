@@ -2,19 +2,15 @@
 
 import asyncio
 from collections.abc import Mapping
-from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
+from typing import NotRequired, TypedDict, TypeVar, Unpack, cast
 
-from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pydantic import BaseModel
 from pymongo.errors import OperationFailure
 
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
-from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
-from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.log_tags import LogTag
-from app.constants.scouts import SIGNAL_MEMORY_RETENTION
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.mongodb.collections import get_async_collection
 from app.db.repositories.approval_ledger import LIVE_ROW_FILTER, LIVE_ROW_INDEX_NAME
@@ -43,11 +39,9 @@ IndexKeys = str | list[tuple[str, int | str]]
 # Mongo's IndexNotFound error code.
 _INDEX_NOT_FOUND = 27
 
-# Unique keys that enforce correctness, not speed: without them a brief, scout, signal memory or
-# briefing state write adds a second row instead of replacing the first.
-INTEGRITY_CRITICAL_COLLECTIONS = frozenset(
-    {"briefings", "scouts", "signal_memory", "briefing_state"}
-)
+# Unique keys that enforce correctness, not speed: without them a brief, scout or briefing state
+# write adds a second row instead of replacing the first.
+INTEGRITY_CRITICAL_COLLECTIONS = frozenset({"briefings", "scouts", "briefing_state"})
 # The index helpers never read a document, so they take a collection of any document type.
 DocumentT = TypeVar("DocumentT", bound=Mapping[str, object])
 
@@ -59,12 +53,6 @@ class IndexOptions(TypedDict, total=False):
     unique: bool
     sparse: bool
     partialFilterExpression: Mapping[str, object]
-
-
-class _DuplicateShapeGroup(TypedDict):
-    """One $group row of _dedupe_tool_output_shapes: the _ids sharing a (scope, tool_name)."""
-
-    ids: list[ObjectId]
 
 
 class _McpConfigProjection(BaseModel):
@@ -115,12 +103,8 @@ async def create_all_indexes() -> None:
             create_award_indexes(),
             create_approval_ledger_indexes(),
             create_playbook_indexes(),
-            create_tool_output_shapes_indexes(),
             create_pending_brief_item_indexes(),
             create_scout_indexes(),
-            create_signal_memory_indexes(),
-            create_tool_read_only_verdict_indexes(),
-            create_email_verdict_indexes(),
             create_wait_indexes(),
             create_briefing_state_indexes(),
         ]
@@ -146,12 +130,8 @@ async def create_all_indexes() -> None:
             "awards",
             "approval_ledger",
             "playbooks",
-            "tool_output_shapes",
             "pending_brief_items",
             "scouts",
-            "signal_memory",
-            "tool_read_only_verdicts",
-            "email_verdicts",
             "waits",
             "briefing_state",
         ]
@@ -768,52 +748,6 @@ async def create_scout_indexes() -> None:
         raise
 
 
-async def create_signal_memory_indexes() -> None:
-    """Index signal_memory on its unique per-user key, and expire what no brief has seen lately."""
-    signal_memory = get_async_collection("signal_memory")
-    try:
-        await asyncio.gather(
-            signal_memory.create_index(
-                [("user_id", 1), ("integration_id", 1), ("external_id", 1)], unique=True
-            ),
-            signal_memory.create_index(
-                "last_seen",
-                expireAfterSeconds=int(SIGNAL_MEMORY_RETENTION.total_seconds()),
-                name="last_seen_ttl",
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating signal memory indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_tool_read_only_verdict_indexes() -> None:
-    """Index tool_read_only_verdicts: one verdict per tool shape and classifier, each expiring."""
-    verdicts = get_async_collection("tool_read_only_verdicts")
-    try:
-        # The tool_hash-only key could hold one verdict per shape, whatever judged it.
-        await _drop_index_if_present(verdicts, "tool_hash_1")
-        await asyncio.gather(
-            verdicts.create_index([("tool_hash", 1), ("classifier", 1)], unique=True),
-            verdicts.create_index(
-                "classified_at",
-                expireAfterSeconds=int(TOOL_READ_ONLY_VERDICT_TTL.total_seconds()),
-                name="classified_at_ttl",
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating tool_read_only_verdicts indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
 async def create_playbook_indexes() -> None:
     """Create indexes for the playbooks collection.
 
@@ -828,80 +762,6 @@ async def create_playbook_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating playbook indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def _dedupe_tool_output_shapes(
-    collection: AsyncIOMotorCollection[DocumentT],
-) -> None:
-    """Collapse pre-existing (scope, tool_name) duplicates before the unique index build.
-
-    A DB that raced under the pre-index code can hold duplicates, which would
-    make the unique index build fail (swallowed) and leave record()'s retry
-    without its guarantee. Observed shapes are regenerable, so keep the
-    most-observed record per key ($push preserves the $sort) and drop the rest.
-    """
-    pipeline: list[dict[str, Any]] = [
-        {"$sort": {"call_count": -1}},
-        {
-            "$group": {
-                "_id": {"scope": "$scope", "tool_name": "$tool_name"},
-                "ids": {"$push": "$_id"},
-            }
-        },
-        {"$match": {"ids.1": {"$exists": True}}},
-    ]
-    async for row in collection.aggregate(pipeline):
-        group: _DuplicateShapeGroup = cast(_DuplicateShapeGroup, row)
-        losers = group["ids"][1:]
-        await collection.delete_many({"_id": {"$in": losers}})
-
-
-async def create_tool_output_shapes_indexes() -> None:
-    """Create indexes for the tool_output_shapes collection.
-
-    Unique on (scope, tool_name): the observed-shape upsert is keyed on this
-    pair, so the index makes "one record per scoped tool" a property of the
-    data, not of timing — it rejects a concurrent insert's loser with
-    DuplicateKeyError, which record() retries into the winner.
-    """
-    tool_output_shapes_collection = get_async_collection("tool_output_shapes")
-    try:
-        await _dedupe_tool_output_shapes(tool_output_shapes_collection)
-        await tool_output_shapes_collection.create_index(
-            [("scope", 1), ("tool_name", 1)], unique=True
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating tool_output_shapes indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_email_verdict_indexes() -> None:
-    """Create indexes for the email_verdicts collection.
-
-    Unique on (user_id, message_id), the key every read and keep uses; a TTL on
-    created_at drops a verdict once the sweep after its email can no longer need it.
-    """
-    email_verdicts_collection = get_async_collection("email_verdicts")
-    try:
-        await asyncio.gather(
-            email_verdicts_collection.create_index(
-                [("user_id", 1), ("message_id", 1)], unique=True
-            ),
-            email_verdicts_collection.create_index(
-                "created_at", expireAfterSeconds=EMAIL_VERDICT_TTL_SECONDS
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating email_verdicts indexes",
             error=str(e),
             error_type=type(e).__name__,
         )

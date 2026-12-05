@@ -505,13 +505,13 @@ class TestCreateAllIndexes:
 
     @pytest.mark.parametrize(
         "creator",
-        ["create_briefing_indexes", "create_scout_indexes", "create_signal_memory_indexes"],
+        ["create_briefing_indexes", "create_scout_indexes"],
     )
     @patch("app.db.mongodb.indexes.log")
     async def test_a_failed_brief_store_index_build_stops_startup(
         self, mock_log: MagicMock, creator: str
     ) -> None:
-        """Their unique keys are what make a rerun replace a brief, scout or memory, not add one."""
+        """Their unique keys are what make a rerun replace a brief or scout, not add one."""
         patches = {
             name: patch(f"app.db.mongodb.indexes.{name}", new_callable=AsyncMock)
             for name in _INDEX_CREATORS
