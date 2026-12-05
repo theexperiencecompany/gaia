@@ -38,6 +38,11 @@ SWEEP_DUE = (
 )
 #: An entry still holding tool cards the retention sweep has not cut: its index's predicate.
 OUTPUTS_TO_DROP = "NOT outputs_dropped AND jsonb_array_length(tool_data) > 0"
+#: An approval that still holds its call: undecided, or approved and not yet started. The live
+#: unique index's predicate, and the ON CONFLICT target that infers it, so both are this one text.
+APPROVAL_LIVE = sql_text(
+    f"outcome IS NULL OR (outcome = '{ApprovalOutcome.APPROVED.value}' AND action IS NULL)"
+)
 
 
 class ConversationRow(Base):
@@ -293,10 +298,7 @@ class ApprovalLedgerRow(Base):
             "conversation_id",
             "fingerprint",
             unique=True,
-            postgresql_where=sql_text(
-                f"outcome IS NULL OR (outcome = '{ApprovalOutcome.APPROVED.value}'"
-                " AND action IS NULL)"
-            ),
+            postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
         Index(

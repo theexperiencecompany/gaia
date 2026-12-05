@@ -187,7 +187,7 @@ class ApprovalLedgerDocument(MongoDocument, ApprovalProposal):
     # Set while a decision is being written and handed to the work, cleared once it was;
     # one older than the lease is a hand-off that failed, and the sweeper carries it out.
     delivering_since: datetime | None = None
-    # None while pending; written explicitly so the live partial index can match null.
+    # None while pending.
     outcome: ApprovalOutcome | None = None
     # What became of an approved action; None until it starts.
     action: ActionResult | None = None

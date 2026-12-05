@@ -10,7 +10,6 @@ the contract conftest's autouse fixture.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import UTC, datetime
 import hashlib
 import os
 from pathlib import Path
@@ -22,15 +21,13 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
-from tests.helpers import ensure_postgres_user
+from tests.helpers import ensure_postgres_conversation, ensure_postgres_user
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
-from app.db.repositories.conversations import ConversationRepository
 from app.db.tables import metadata
-from app.models.conversation_models import ConversationDocument
 from app.services.conversation.log_store import ConversationLogStore
 
 _migrated: set[str] = set()
@@ -99,26 +96,11 @@ def make_user(pg_engine: AsyncEngine) -> MakeUser:
     return insert
 
 
-async def create_conversation_head(engine: AsyncEngine, conversation_id: str, user_id: str) -> None:
-    """Create the conversations head a log writes to, with its users row, no state and no runner yet."""
-    await ensure_postgres_user(engine, user_id)
-    await ConversationRepository().create(
-        ConversationDocument.model_validate(
-            {
-                "user_id": user_id,
-                "conversation_id": conversation_id,
-                "source": "web",
-                "createdAt": datetime.now(UTC).isoformat(),
-            }
-        )
-    )
-
-
 @pytest.fixture
 async def conversation(pg_engine: AsyncEngine) -> str:
     """Return the id of a fresh conversation head owned by UID."""
     conversation_id = f"c-{uuid.uuid4().hex}"
-    await create_conversation_head(pg_engine, conversation_id, UID)
+    await ensure_postgres_conversation(pg_engine, conversation_id, UID)
     return conversation_id
 
 
