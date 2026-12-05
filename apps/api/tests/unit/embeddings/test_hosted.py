@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+import tiktoken
 
+from app.constants import memory as memory_constants
 from app.constants.memory import HOSTED_EMBEDDING_RETRIES, MEMORY_VECTOR_MODEL
 from app.embeddings import hosted
 
@@ -132,3 +134,50 @@ async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:
         await hosted.embed_query("hi")
 
     assert str(raised.value).endswith(" " + "x" * 300)
+
+
+@pytest.mark.regression
+async def test_an_input_past_the_models_token_limit_is_cut_to_it() -> None:
+    """Regression: a long document reached OpenAI whole and the 400 failed the prod release step."""
+    sent: list[list[str]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["input"]
+        sent.append(texts)
+        return _reply([[1.0] for _ in texts])
+
+    long_text = "word " * (memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS + 500)
+    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
+        await hosted.embed_documents([long_text, "short"])
+
+    encoding = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
+    (texts,) = sent
+    assert len(encoding.encode(texts[0])) == memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+    assert texts[1] == "short"
+
+
+async def test_a_batch_never_carries_more_tokens_than_one_request_allows() -> None:
+    sent: list[list[str]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["input"]
+        sent.append(texts)
+        return _reply([[float(i)] for i, _ in enumerate(texts)])
+
+    text = "word " * memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+    count = (
+        memory_constants.HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
+        // memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+        + 2
+    )
+    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
+        vectors = await hosted.embed_documents([text] * count)
+
+    encoding = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
+    assert len(vectors) == count
+    assert len(sent) > 1
+    assert all(
+        sum(len(encoding.encode(t)) for t in batch)
+        <= memory_constants.HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
+        for batch in sent
+    )

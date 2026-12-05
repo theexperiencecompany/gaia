@@ -8,13 +8,17 @@ p50 / 306ms p95 for one query from the prod host.
 
 import asyncio
 from collections.abc import Sequence
+from functools import cache
 from typing import Final
 
 import httpx
 from pydantic import BaseModel
+import tiktoken
 
 from app.constants.memory import (
     HOSTED_EMBEDDING_BATCH_TEXTS,
+    HOSTED_EMBEDDING_MAX_INPUT_TOKENS,
+    HOSTED_EMBEDDING_MAX_REQUEST_TOKENS,
     HOSTED_EMBEDDING_RETRIES,
     HOSTED_EMBEDDING_TIMEOUT_SECONDS,
     MEMORY_VECTOR_MODEL,
@@ -64,6 +68,40 @@ def _client() -> httpx.AsyncClient:
     return client
 
 
+@cache
+def _encoding() -> tiktoken.Encoding:
+    return tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
+
+
+def _fit(text: str) -> tuple[str, int]:
+    """Cut a text to the model's input limit, returning it with its token count."""
+    tokens = _encoding().encode(text, disallowed_special=())
+    if len(tokens) <= HOSTED_EMBEDDING_MAX_INPUT_TOKENS:
+        return text, len(tokens)
+    return _encoding().decode(
+        tokens[:HOSTED_EMBEDDING_MAX_INPUT_TOKENS]
+    ), HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+
+
+def _batches(texts: Sequence[str]) -> list[list[str]]:
+    """Group fitted texts in order, each batch under both the text and token caps of one request."""
+    batches: list[list[str]] = []
+    batch: list[str] = []
+    batch_tokens = 0
+    for text, tokens in map(_fit, texts):
+        if batch and (
+            len(batch) == HOSTED_EMBEDDING_BATCH_TEXTS
+            or batch_tokens + tokens > HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
+        ):
+            batches.append(batch)
+            batch, batch_tokens = [], 0
+        batch.append(text)
+        batch_tokens += tokens
+    if batch:
+        batches.append(batch)
+    return batches
+
+
 async def _post(texts: list[str]) -> httpx.Response:
     return await _client().post(
         _EMBEDDINGS_URL, json={"model": MEMORY_VECTOR_MODEL, "input": texts}
@@ -99,17 +137,13 @@ async def _embed(texts: list[str], *, retries: int) -> list[list[float]]:
 
 async def embed_documents(texts: Sequence[str]) -> list[list[float]]:
     """Embed memory contents for storage, retried, in the input's order."""
-    batches = [
-        list(texts[i : i + HOSTED_EMBEDDING_BATCH_TEXTS])
-        for i in range(0, len(texts), HOSTED_EMBEDDING_BATCH_TEXTS)
-    ]
     results = await asyncio.gather(
-        *(_embed(batch, retries=HOSTED_EMBEDDING_RETRIES) for batch in batches)
+        *(_embed(batch, retries=HOSTED_EMBEDDING_RETRIES) for batch in _batches(texts))
     )
     return [vector for result in results for vector in result]
 
 
 async def embed_query(text: str) -> list[float]:
     """Embed one query on the reply path: no retry, the caller's budget bounds it."""
-    (vector,) = await _embed([text], retries=0)
+    (vector,) = await _embed([_fit(text)[0]], retries=0)
     return vector
