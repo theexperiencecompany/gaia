@@ -1012,7 +1012,6 @@ def upgrade() -> None:
     op.create_index('ix_workflows_user_id_last_executed_at', 'workflows', ['user_id', 'last_executed_at'], unique=False)
     op.create_index('ix_workflows_user_id_successful_executions', 'workflows', ['user_id', 'successful_executions'], unique=False)
     op.create_index('ix_workflows_user_id_system_workflow_key', 'workflows', ['user_id', 'system_workflow_key'], unique=True, postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
-    op.create_index('ix_workflows_user_id_title', 'workflows', ['user_id', 'title'], unique=False)
     op.create_index('ix_workflows_user_id_total_executions', 'workflows', ['user_id', 'total_executions'], unique=False)
     op.create_index('ix_workflows_user_id_updated_at', 'workflows', ['user_id', sa.literal_column('updated_at DESC')], unique=False)
     op.create_table('approval_ledger',
@@ -1679,7 +1678,6 @@ def downgrade() -> None:
     op.drop_table('approval_ledger')
     op.drop_index('ix_workflows_user_id_updated_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_total_executions', table_name='workflows')
-    op.drop_index('ix_workflows_user_id_title', table_name='workflows')
     op.drop_index('ix_workflows_user_id_system_workflow_key', table_name='workflows', postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
     op.drop_index('ix_workflows_user_id_successful_executions', table_name='workflows')
     op.drop_index('ix_workflows_user_id_last_executed_at', table_name='workflows')
