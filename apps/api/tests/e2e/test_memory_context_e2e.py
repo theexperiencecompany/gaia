@@ -25,7 +25,7 @@ from app.agents.context import fetchers
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
 from app.constants.memory import MemoryKind, MemoryShelfLife, ReconcileOutcome
-from app.memory import reconciliation
+from app.memory import pg_store, reconciliation, vector_store
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.memory.schemas import ExtractedFact
 from app.models.memory_db_models import MemoryRecord
@@ -47,10 +47,8 @@ CORE_DOC = (
 )
 
 
-def _ctx(**overrides) -> SectionContext:
-    data = {"tier": AgentTier.COMMS, "user_id": USER_ID, "query": "standup time"}
-    data.update(overrides)
-    return SectionContext(**data)
+def _ctx() -> SectionContext:
+    return SectionContext(tier=AgentTier.COMMS, user_id=USER_ID, query="standup time")
 
 
 def _engine_double(core: str = CORE_DOC, memories: list[MemoryEntry] | None = None):
@@ -159,10 +157,8 @@ async def _reconcile(fact: ExtractedFact, row: MemoryRecord | None, *, similarit
     similar = [(str(row.id), similarity)] if row is not None else []
     rows = [row] if row is not None else []
     with (
-        patch.object(
-            reconciliation.vector_store, "nearest_memories", AsyncMock(return_value=similar)
-        ),
-        patch.object(reconciliation.pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
+        patch.object(vector_store, "nearest_memories", AsyncMock(return_value=similar)),
+        patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
         patch.object(reconciliation, "reconcile_facts", llm),
         patch.object(reconciliation, "datetime", wraps=datetime) as clock,
     ):
@@ -204,12 +200,12 @@ class TestReconcileVerdicts:
         llm = AsyncMock()
         with (
             patch.object(
-                reconciliation.vector_store,
+                vector_store,
                 "nearest_memories",
                 AsyncMock(side_effect=[[(str(dupe_row.id), 0.99)], []]),
             ),
             patch.object(
-                reconciliation.pg_store,
+                pg_store,
                 "get_memories_by_ids",
                 AsyncMock(return_value=[dupe_row]),
             ),
