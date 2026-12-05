@@ -1,0 +1,121 @@
+"""The leaf collections: one table each, rows straight from the repository's own mapping."""
+
+from app.db.repositories.browser_profiles import browser_profile_repository
+from app.db.repositories.browser_tasks import browser_task_repository
+from app.db.repositories.checkout_sessions import checkout_session_repository
+from app.db.repositories.composio_toolkits import composio_toolkits_repository
+from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
+from app.db.repositories.email_verdicts import email_verdict_repository
+from app.db.repositories.files import file_repository
+from app.db.repositories.hil import hil_tool_risk_repository, tool_read_only_verdict_repository
+from app.db.repositories.link_reports import link_report_repository
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.db.repositories.openui_artifacts import openui_artifact_repository
+from app.db.repositories.pending_brief_items import pending_brief_items_repository
+from app.db.repositories.plans import plan_repository
+from app.db.repositories.processed_webhooks import processed_webhook_repository
+from app.db.repositories.provider_credentials import provider_credentials_repository
+from app.db.repositories.search_urls import search_url_repository
+from app.db.repositories.signal_memory import signal_memory_repository
+from app.db.repositories.subscriptions import subscription_repository
+from app.db.repositories.support_requests import support_request_repository
+from app.db.repositories.tool_shapes import tool_shapes_repository
+from app.db.repositories.usage_daily import usage_daily_repository
+from app.db.repositories.usage_snapshots import usage_snapshot_repository
+from app.models.llm_call_models import carries_usage
+from gaia_db_migration.build import Rules, collection
+from gaia_db_migration.mapping.keys import CONVERSATIONS, SHORT_LINKS, USERS
+from gaia_db_migration.normalise import drop_fields, iso_dates
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Reference
+
+OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
+OK = "ok"
+ERROR = "error"
+NO_USAGE = "no_usage"
+OF_CONVERSATION = Reference(("conversation_id",), CONVERSATIONS, OnMissing.DROP)
+
+
+def file_type_from_content_type(document: RawDocument) -> RawDocument:
+    """Move a legacy content_type to type (migrate_file_type_field, deleted)."""
+    if "content_type" not in document:
+        return document
+    moved = {key: value for key, value in document.items() if key != "content_type"}
+    if moved.get("type") is None:
+        moved["type"] = document["content_type"]
+    return moved
+
+
+def llm_call_without_usage_failed(document: RawDocument) -> RawDocument:
+    """Record an ok call that reported no tokens and no cost as failed no_usage, as the writer now does.
+
+    The model refuses an ok row without usage (it would book a lost cost as free); rows stored
+    before that rule keep their counts and become the no_usage failure they were.
+    """
+    if document.get("status", OK) != OK or carries_usage(
+        document.get("input_tokens") or 0,
+        document.get("output_tokens") or 0,
+        document.get("cost_usd"),
+    ):
+        return document
+    return {**document, "status": ERROR, "error_family": NO_USAGE}
+
+
+LEAF_SPECS: tuple[CollectionSpec, ...] = (
+    collection("subscription_plans", plan_repository),
+    collection(
+        "subscriptions",
+        subscription_repository,
+        Rules(normalisers=(iso_dates("created_at", "updated_at"),), references=(OWNED,)),
+    ),
+    collection("checkout_sessions", checkout_session_repository, Rules(references=(OWNED,))),
+    collection("processed_webhooks", processed_webhook_repository),
+    collection(
+        "llm_calls",
+        llm_calls_repository,
+        Rules(normalisers=(llm_call_without_usage_failed,), references=(OWNED,)),
+    ),
+    collection("usage_daily", usage_daily_repository, Rules(references=(OWNED,))),
+    collection("usage_snapshots", usage_snapshot_repository, Rules(references=(OWNED,))),
+    collection(
+        "files",
+        file_repository,
+        Rules(
+            normalisers=(drop_fields("embedding"), file_type_from_content_type),
+            references=(OWNED, OF_CONVERSATION),
+        ),
+    ),
+    collection("artifacts", openui_artifact_repository, Rules(references=(OWNED, OF_CONVERSATION))),
+    collection("support_requests", support_request_repository, Rules(references=(OWNED,))),
+    collection(
+        "search_urls", search_url_repository, Rules(dedupe=Dedupe(keys=("url",), newest_by="_id"))
+    ),
+    collection(
+        "hil_tool_risk",
+        hil_tool_risk_repository,
+        Rules(dedupe=Dedupe(keys=("tool_name", "description_hash"), newest_by="classified_at")),
+    ),
+    collection("tool_read_only_verdicts", tool_read_only_verdict_repository),
+    collection("tool_output_shapes", tool_shapes_repository),
+    collection("email_verdicts", email_verdict_repository, Rules(references=(OWNED,))),
+    collection("signal_memory", signal_memory_repository, Rules(references=(OWNED,))),
+    collection("browser_profiles", browser_profile_repository, Rules(references=(OWNED,))),
+    collection("browser_tasks", browser_task_repository, Rules(references=(OWNED,))),
+    collection("e2b_sandboxes", e2b_sandbox_repository, Rules(references=(OWNED,))),
+    collection(
+        "pending_brief_items",
+        pending_brief_items_repository,
+        Rules(references=(OWNED, OF_CONVERSATION)),
+    ),
+    collection(
+        "composio_toolkits",
+        composio_toolkits_repository,
+        Rules(references=(Reference(("created_by",), USERS, OnMissing.NULL),)),
+    ),
+    collection("provider_credentials", provider_credentials_repository),
+    collection(
+        "link_reports",
+        link_report_repository,
+        Rules(references=(Reference(("slug",), SHORT_LINKS, OnMissing.DROP),)),
+    ),
+)

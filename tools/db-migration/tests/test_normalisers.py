@@ -1,0 +1,388 @@
+from datetime import UTC, datetime
+
+from bson import ObjectId
+from gaia_db_migration.mapping.automation import (
+    playbook_steps_today,
+    retired_trigger_to_successor,
+    skill_updated_at,
+    trace_without_subagent,
+    workflow_delivery_from_notify_flag,
+    workflow_prompt_from_description,
+    workflow_steps_today,
+    workflow_trigger_today,
+)
+from gaia_db_migration.mapping.briefings import (
+    refuse_legacy_schedule,
+    scout_watch_leftovers,
+    wind_down_cleared,
+)
+from gaia_db_migration.mapping.content import (
+    details_from_metadata,
+    notification_channels_unique,
+    notification_request_today,
+    notification_status_derived,
+    snapshot_published_at,
+)
+from gaia_db_migration.mapping.conversations import (
+    conversation_created_at,
+    conversation_metadata,
+    refuse_unflushed_outbox,
+    tool_data_empty_as_null,
+)
+from gaia_db_migration.mapping.identity import (
+    canonical_user_email,
+    global_instructions,
+    onboarding_today,
+    platform_link_times,
+    platform_links_as_records,
+)
+from gaia_db_migration.mapping.integrations import (
+    refuse_legacy_connected_account,
+    refuse_public_without_slug,
+)
+from gaia_db_migration.mapping.leaf import (
+    file_type_from_content_type,
+    llm_call_without_usage_failed,
+)
+from gaia_db_migration.mapping.productivity import (
+    asana_project_gid,
+    todo_activity_at,
+    todo_delivery_from_notify_flag,
+    todo_watch_asana,
+)
+from gaia_db_migration.normalise import (
+    backfill_updated_at,
+    default_fields,
+    drop_fields,
+    iso_dates,
+    parse_iso,
+)
+from gaia_db_migration.spec import Quarantined
+import pytest
+
+T0 = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+OID = ObjectId("694d0b9fbfd9a1b7237e7e8f")
+
+
+# ---- generic ----
+
+
+def test_backfill_updated_at_takes_created_at_then_the_id_time() -> None:
+    assert backfill_updated_at({"_id": OID, "created_at": T0})["updated_at"] == T0
+    assert backfill_updated_at({"_id": OID})["updated_at"] == OID.generation_time
+    assert (
+        backfill_updated_at({"_id": OID, "updated_at": T0, "created_at": None})["updated_at"] == T0
+    )
+
+
+def test_backfill_updated_at_refuses_an_undatable_document() -> None:
+    with pytest.raises(Quarantined):
+        backfill_updated_at({"_id": "uuid-not-an-object-id"})
+
+
+def test_parse_iso_reads_z_and_offsets_as_aware_utc() -> None:
+    assert parse_iso("2025-12-25T09:35:21.000Z", "f") == datetime(
+        2025, 12, 25, 9, 35, 21, tzinfo=UTC
+    )
+    assert parse_iso("2025-12-25T09:35:21", "f") == datetime(2025, 12, 25, 9, 35, 21, tzinfo=UTC)
+    assert parse_iso(T0, "f") is T0
+    assert parse_iso(None, "f") is None
+
+
+def test_parse_iso_refuses_text_that_is_no_timestamp() -> None:
+    with pytest.raises(Quarantined, match="f: not an ISO-8601"):
+        parse_iso("tomorrow", "f")
+    with pytest.raises(Quarantined, match="f: neither"):
+        parse_iso(3, "f")
+
+
+def test_iso_dates_parses_only_the_named_fields_present() -> None:
+    parsed = iso_dates("a", "b")({"a": "2026-01-02T03:04:05+00:00", "c": "x"})
+    assert parsed == {"a": T0, "c": "x"}
+
+
+def test_drop_and_default_fields() -> None:
+    assert drop_fields("x")({"x": 1, "y": 2}) == {"y": 2}
+    assert default_fields(n=0)({"n": None}) == {"n": 0}
+    assert default_fields(n=0)({"n": 5}) == {"n": 5}
+
+
+# ---- users ----
+
+
+def test_canonical_user_email_lowercases_and_trims() -> None:
+    assert canonical_user_email({"email": " Ana@Example.COM "}) == {"email": "ana@example.com"}
+
+
+def test_platform_links_bare_ids_become_records() -> None:
+    links = platform_links_as_records({"platform_links": {"slack": "U1", "discord": {"id": "D1"}}})
+    assert links["platform_links"] == {"slack": {"id": "U1"}, "discord": {"id": "D1"}}
+
+
+def test_platform_link_times_parse() -> None:
+    parsed = platform_link_times({"platform_links_connected_at": {"slack": "2026-01-02T03:04:05Z"}})
+    assert parsed["platform_links_connected_at"] == {"slack": T0}
+
+
+def test_onboarding_today_clears_what_todays_rules_refuse() -> None:
+    document = {
+        "onboarding": {
+            "focus": "x",
+            "pipeline_mode": "y",
+            "phase": "retired_phase",
+            "bio_status": "completed",
+            "preferences": {
+                "country": "IN",
+                "custom_instructions": "be brief",
+                "language": "de-DE",
+                "other_need": "   ",
+                "needs": ["retired_need"],
+                "heard_from": "not_a_source",
+            },
+        }
+    }
+    onboarding = onboarding_today(document)["onboarding"]
+    assert "focus" not in onboarding and "pipeline_mode" not in onboarding
+    assert onboarding["phase"] is None
+    assert onboarding["bio_status"] == "completed"
+    assert onboarding["preferences"] == {
+        "language": "de",
+        "other_need": None,
+        "needs": [],
+        "heard_from": None,
+    }
+
+
+def test_global_instructions_carries_the_trimmed_text_at_revision_one() -> None:
+    record = global_instructions(
+        {
+            "_id": OID,
+            "created_at": T0,
+            "onboarding": {"preferences": {"custom_instructions": " be brief "}},
+        }
+    )
+    assert record["user_id"] == str(OID)
+    assert (record["scope"], record["content"], record["revision"]) == ("global", "be brief", 1)
+    assert record["updated_at"] == T0
+
+
+# ---- todos ----
+
+
+def test_todo_notify_flag_maps_to_delivery() -> None:
+    assert todo_delivery_from_notify_flag({"notify_on_run": False}) == {"delivery": "silent"}
+    assert todo_delivery_from_notify_flag({"notify_on_run": True}) == {"delivery": "now"}
+    assert (
+        todo_delivery_from_notify_flag({"notify_on_run": True, "inbox_desk": {}})["delivery"]
+        == "brief"
+    )
+    assert todo_delivery_from_notify_flag({"notify_on_run": False, "delivery": "now"}) == {
+        "delivery": "now"
+    }
+
+
+def test_asana_project_id_moves_to_gid_only_on_the_asana_trigger() -> None:
+    assert asana_project_gid({"trigger_name": "asana_task_trigger", "project_id": "p"}) == {
+        "trigger_name": "asana_task_trigger",
+        "project_gid": "p",
+    }
+    kept = {"trigger_name": "asana_task_trigger", "project_id": "p", "project_gid": "g"}
+    assert asana_project_gid(kept)["project_gid"] == "g"
+    assert asana_project_gid({"trigger_name": "other", "project_id": "p"}) == {
+        "trigger_name": "other",
+        "project_id": "p",
+    }
+    watches = todo_watch_asana(
+        {
+            "trigger_subscriptions": [
+                {"trigger_data": {"trigger_name": "asana_task_trigger", "project_id": "p"}}
+            ]
+        }
+    )
+    assert watches["trigger_subscriptions"][0]["trigger_data"]["project_gid"] == "p"
+
+
+def test_todo_activity_starts_at_the_last_update() -> None:
+    assert todo_activity_at({"updated_at": T0})["activity_at"] == T0
+    assert todo_activity_at({"created_at": T0})["activity_at"] == T0
+
+
+# ---- workflows, runs, playbooks, skills ----
+
+
+def test_workflow_trigger_today() -> None:
+    trigger = workflow_trigger_today(
+        {
+            "trigger_config": {
+                "type": "schedule",
+                "trigger_slug": "x",
+                "next_run": "2026-01-02T03:04:05Z",
+            }
+        }
+    )["trigger_config"]
+    assert trigger == {"type": "schedule", "next_run": T0}
+
+
+def test_a_retired_trigger_moves_to_its_successor_switched_off() -> None:
+    moved = retired_trigger_to_successor({"activated": True, "trigger_config": {"type": "email"}})
+    assert moved["activated"] is False
+    assert moved["deactivated_reason"] == "trigger_retired"
+    assert moved["trigger_config"]["type"] == "integration"
+    assert moved["trigger_config"]["trigger_name"] == "gmail_new_message"
+    off = retired_trigger_to_successor({"activated": False, "trigger_config": {"type": "calendar"}})
+    assert "deactivated_reason" not in off
+
+
+def test_workflow_delivery_prompt_and_steps() -> None:
+    assert workflow_delivery_from_notify_flag({"notify_on_completion": False}) == {
+        "delivery": "silent"
+    }
+    assert workflow_delivery_from_notify_flag({}) == {"delivery": "now"}
+    assert workflow_prompt_from_description({"description": "d"})["prompt"] == "d"
+    assert workflow_prompt_from_description({"prompt": "p", "description": "d"})["prompt"] == "p"
+    steps = workflow_steps_today({"steps": [{"title": "t", "tool_name": "x", "order": 0}]})
+    assert steps["steps"] == [{"title": "t"}]
+
+
+def test_trace_without_subagent() -> None:
+    assert trace_without_subagent({}) == {"trace": []}
+    assert trace_without_subagent({"trace": [{"tool_name": "a", "subagent": "s"}]}) == {
+        "trace": [{"tool_name": "a"}]
+    }
+
+
+def test_playbook_steps_strip_the_old_call_defaults_at_any_depth() -> None:
+    document = {
+        "steps": [
+            {"tool": {"name": "a", "handoff": None, "steps": []}},
+            {"for_each": {"steps": [{"tool": {"name": "b", "handoff": None, "steps": []}}]}},
+            {"tool": {"name": "c", "handoff": "kept"}},
+        ]
+    }
+    assert playbook_steps_today(document)["steps"] == [
+        {"tool": {"name": "a"}},
+        {"for_each": {"steps": [{"tool": {"name": "b"}}]}},
+        {"tool": {"name": "c", "handoff": "kept"}},
+    ]
+
+
+def test_skill_updated_at_falls_back_to_installed_at() -> None:
+    assert skill_updated_at({"installed_at": T0})["updated_at"] == T0
+
+
+# ---- briefings and scouts ----
+
+
+def test_briefing_state_rules() -> None:
+    assert wind_down_cleared({"wind_down": {}}) == {"wind_down": None}
+    assert wind_down_cleared({"wind_down": {"idle_days": 1}}) == {"wind_down": {"idle_days": 1}}
+    with pytest.raises(Quarantined, match="schedule"):
+        refuse_legacy_schedule({"schedule": {"frequency": "daily"}})
+
+
+def test_scout_leftovers_drop_unless_the_watch_has_no_recipe() -> None:
+    assert scout_watch_leftovers({"recipe_id": "r", "playbook": {}, "criteria": "c"}) == {
+        "recipe_id": "r"
+    }
+    with pytest.raises(Quarantined, match="watch"):
+        scout_watch_leftovers({"status": "watching", "playbook": {}})
+
+
+# ---- integrations, files ----
+
+
+def test_integration_refusals() -> None:
+    with pytest.raises(Quarantined, match="slug"):
+        refuse_public_without_slug({"is_public": True})
+    assert refuse_public_without_slug({"is_public": True, "slug": "s"})
+    with pytest.raises(Quarantined, match="connected_account_id"):
+        refuse_legacy_connected_account({"connected_account_id": "c"})
+
+
+def test_file_content_type_moves_to_type() -> None:
+    assert file_type_from_content_type({"content_type": "image/png"}) == {"type": "image/png"}
+    assert file_type_from_content_type({"content_type": "a", "type": "b"}) == {"type": "b"}
+
+
+# ---- notifications and links ----
+
+
+def test_metadata_becomes_details_by_its_key_set() -> None:
+    assert details_from_metadata({"todo_id": "t1"}, "todo")["kind"] == "todo"
+    assert details_from_metadata({"source": "memory_backfill"}, None) == {"kind": "memory_ready"}
+    assert details_from_metadata({"nobody": "wrote this"}, None) is None
+    assert details_from_metadata({}, None) is None
+
+
+def test_notification_request_takes_the_rows_id_user_and_time() -> None:
+    document = {
+        "id": "n1",
+        "user_id": "u1",
+        "created_at": T0,
+        "original_request": {
+            "id": "stale",
+            "user_id": "u1",
+            "metadata": {"todo_id": "t1"},
+            "source": "todo",
+        },
+    }
+    request = notification_request_today(document)["original_request"]
+    assert (request["id"], request["user_id"], request["created_at"]) == ("n1", "u1", T0)
+    assert "metadata" not in request
+    assert request["details"]["kind"] == "todo"
+
+
+def test_a_null_notification_status_is_derived() -> None:
+    assert notification_status_derived({"status": None, "read_at": T0})["status"] == "read"
+    delivered = {"status": None, "channels": [{"status": "delivered"}]}
+    assert notification_status_derived(delivered)["status"] == "delivered"
+    assert notification_status_derived({"status": None})["status"] == "failed"
+
+
+def test_notification_channels_keep_the_last_per_type() -> None:
+    document = {"channels": [{"channel_type": "email", "n": 1}, {"channel_type": "email", "n": 2}]}
+    assert notification_channels_unique(document)["channels"] == [{"channel_type": "email", "n": 2}]
+
+
+def test_snapshot_published_at_defaults_to_the_links_creation() -> None:
+    assert (
+        snapshot_published_at({"created_at": T0, "snapshot": {}})["snapshot"]["published_at"] == T0
+    )
+
+
+# ---- conversations ----
+
+
+def test_conversation_created_at_is_the_instant_the_repository_reads_back() -> None:
+    assert conversation_created_at({"createdAt": "2026-01-02T03:04:05.000Z"})["createdAt"] == (
+        "2026-01-02T03:04:05+00:00"
+    )
+
+
+def test_conversation_metadata_keeps_only_the_workflow_binding() -> None:
+    kept = conversation_metadata(
+        {"metadata": {"workflow_id": "w", "workflow_title": "t", "created_by": "x"}}
+    )
+    assert kept["metadata"] == {"workflow_id": "w"}
+    with pytest.raises(Quarantined, match="unknown keys"):
+        conversation_metadata({"metadata": {"surprise": 1}})
+
+
+def test_an_unflushed_outbox_is_refused_and_empty_cards_are_dropped() -> None:
+    with pytest.raises(Quarantined, match="outbox"):
+        refuse_unflushed_outbox({"outbox": {"4": {}}})
+    assert refuse_unflushed_outbox({"outbox": {}}) == {"outbox": {}}
+    assert tool_data_empty_as_null({"tool_data": [], "text": "t"}) == {"text": "t"}
+
+
+def test_an_ok_call_without_usage_is_the_no_usage_failure_it_was() -> None:
+    empty = {"status": "ok", "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+    assert llm_call_without_usage_failed(empty) == {
+        **empty,
+        "status": "error",
+        "error_family": "no_usage",
+    }
+    priced = {"status": "ok", "input_tokens": 3, "output_tokens": 0, "cost_usd": 0.0}
+    assert llm_call_without_usage_failed(priced) == priced
+    failed = {"status": "error", "error_family": "timeout"}
+    assert llm_call_without_usage_failed(failed) == failed

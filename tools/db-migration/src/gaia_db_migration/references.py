@@ -1,0 +1,95 @@
+"""Resolve each document's references against the keys the target holds.
+
+The transfer learns keys as it loads each table; the verifier reads them from the target. Both
+resolve a document through apply_references, so a reference the transfer nulled is the one the
+verifier expects null, and a document the transfer dropped is one the verifier expects missing.
+"""
+
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
+
+KeyTuple = tuple[str, ...]
+
+
+@dataclass
+class KeyIndex:
+    """The keys each referenced table holds, filled as tables load (or read from the target)."""
+
+    keys: dict[KeySet, set[KeyTuple]] = field(default_factory=dict)
+    #: How often each reference was nulled or pruned, by reference name.
+    resolved: Counter[str] = field(default_factory=Counter)
+
+    def holds(self, target: KeySet, key: KeyTuple) -> bool:
+        known = self.keys.get(target)
+        if known is None:
+            raise KeyError(f"{target.table}{target.columns} is not loaded yet")
+        return key in known
+
+    def add(self, target: KeySet, keys: Iterable[KeyTuple]) -> None:
+        self.keys.setdefault(target, set()).update(keys)
+
+
+def get_path(document: Mapping[str, object], path: str) -> object:
+    """Return the value at a dotted path, None when any step is missing."""
+    value: object = document
+    for part in path.split("."):
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(part)
+    return value
+
+
+def set_path(document: RawDocument, path: str, value: object) -> None:
+    """Set the value at a dotted path whose parents exist."""
+    *parents, last = path.split(".")
+    node = document
+    for part in parents:
+        node = node[part]
+    node[last] = value
+
+
+def apply_references(
+    document: RawDocument,
+    references: Iterable[Reference],
+    index: KeyIndex,
+    *,
+    include_deferred: bool = False,
+) -> RawDocument:
+    """Null, prune or refuse each dangling reference, as its foreign key's ON DELETE would.
+
+    A deferred reference's target loads after its document, so the transfer resolves it in the
+    link pass instead; the verifier, reading a fully loaded target, resolves it here.
+    """
+    for reference in references:
+        if reference.deferred is not None and not include_deferred:
+            continue
+        resolve(document, reference, index)
+    return document
+
+
+def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> None:
+    """Resolve one reference in place."""
+    if reference.on_missing is OnMissing.PRUNE:
+        (path,) = reference.paths
+        ids = get_path(document, path)
+        if isinstance(ids, list):
+            kept = [i for i in ids if index.holds(reference.target, (str(i),))]
+            if len(kept) != len(ids):
+                index.resolved[reference.name] += len(ids) - len(kept)
+                set_path(document, path, kept)
+        return
+    values = [get_path(document, path) for path in reference.paths]
+    if any(value is None for value in values):
+        return
+    key = tuple(str(value) for value in values)
+    if key[0] in reference.exempt or index.holds(reference.target, key):
+        return
+    if reference.on_missing is OnMissing.DROP:
+        raise Quarantined(f"orphan: {reference.name} names no row")
+    index.resolved[reference.name] += 1
+    for path in reference.paths:
+        set_path(document, path, None)

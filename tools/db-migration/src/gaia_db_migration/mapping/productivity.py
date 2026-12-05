@@ -1,0 +1,152 @@
+"""Productivity: projects, todos (with subtasks and watches), notes, reminders, calendar, waits."""
+
+from collections.abc import Mapping
+
+from sqlalchemy.engine import RowMapping
+
+from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.calendar import calendar_repository
+from app.db.repositories.notes import note_repository
+from app.db.repositories.projects import project_repository
+from app.db.repositories.reminders import reminder_repository
+from app.db.repositories.todo_sql import watch_values
+from app.db.repositories.todos import todo_repository
+from app.db.repositories.waits import wait_repository
+from app.models.todo_models import TodoDocument
+from gaia_db_migration.build import Rules, Shape, collection
+from gaia_db_migration.mapping.keys import CONVERSATIONS, PROJECTS, TODOS, USERS, WORKFLOWS
+from gaia_db_migration.normalise import drop_fields, parse_iso
+from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
+
+OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
+ASANA_TRIGGER = "asana_task_trigger"
+#: Todo fields no code reads or writes (design note, todos: dropped).
+DEAD_TODO_FIELDS = ("source_email", "workflow", "workflow_status")
+
+
+def asana_project_gid(trigger_data: Mapping[str, object]) -> dict[str, object]:
+    """Move an Asana trigger's legacy project_id to project_gid (the read shim is gone)."""
+    data = dict(trigger_data)
+    if data.get("trigger_name") != ASANA_TRIGGER or "project_id" not in data:
+        return data
+    legacy = data.pop("project_id")
+    if not data.get("project_gid"):
+        data["project_gid"] = legacy
+    return data
+
+
+def todo_watch_asana(document: RawDocument) -> RawDocument:
+    """Apply asana_project_gid to every watch's trigger_data."""
+    watches = document.get("trigger_subscriptions")
+    if not isinstance(watches, list):
+        return document
+    moved = [
+        {**watch, "trigger_data": asana_project_gid(watch["trigger_data"])}
+        if isinstance(watch, Mapping) and isinstance(watch.get("trigger_data"), Mapping)
+        else watch
+        for watch in watches
+    ]
+    return {**document, "trigger_subscriptions": moved}
+
+
+def todo_delivery_from_notify_flag(document: RawDocument) -> RawDocument:
+    """Map the pre-delivery notify_on_run flag to delivery, then drop it (migrate_todo_delivery).
+
+    A todo that already has delivery keeps it: the expand step already wrote it.
+    """
+    if "notify_on_run" not in document:
+        return document
+    moved = {key: value for key, value in document.items() if key != "notify_on_run"}
+    if moved.get("delivery") is None:
+        if not document["notify_on_run"]:
+            moved["delivery"] = WorkflowDelivery.SILENT.value
+        elif document.get("inbox_desk") is not None:
+            moved["delivery"] = WorkflowDelivery.BRIEF.value
+        else:
+            moved["delivery"] = WorkflowDelivery.NOW.value
+    return moved
+
+
+def todo_activity_at(document: RawDocument) -> RawDocument:
+    """Start activity_at (the dormancy clock, new in Postgres) at the todo's last Mongo update."""
+    if document.get("activity_at") is not None:
+        return document
+    return {**document, "activity_at": document.get("updated_at") or document.get("created_at")}
+
+
+def todo_children(doc: TodoDocument, row: Row) -> TableRows:
+    """Return a todo's subtasks (in their order) and watches as their rows."""
+    todo_id = str(row["id"])
+    return {
+        "todo_subtasks": [
+            {"todo_id": todo_id, "position": position, **subtask.model_dump()}
+            for position, subtask in enumerate(doc.subtasks)
+        ],
+        "todo_trigger_subscriptions": [
+            watch_values(todo_id, watch) for watch in doc.trigger_subscriptions
+        ],
+    }
+
+
+def waits_lease(document: RawDocument) -> Row:
+    """Carry the resume lease, which WaitsRepository keeps in columns no model declares."""
+    return {
+        "claimed_by": document.get("claimed_by"),
+        "claimed_at": parse_iso(document.get("claimed_at"), "claimed_at"),
+    }
+
+
+def waits_lease_back(document: RawDocument, row: RowMapping) -> RawDocument:
+    """Put a held resume lease back into the wait's Mongo shape."""
+    if row["claimed_by"] is None:
+        return document
+    return {**document, "claimed_by": row["claimed_by"], "claimed_at": row["claimed_at"]}
+
+
+PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
+    collection("projects", project_repository, Rules(references=(OWNED,))),
+    collection("calendar", calendar_repository, Rules(references=(OWNED,))),
+    collection(
+        "notes",
+        note_repository,
+        Rules(normalisers=(drop_fields("title", "description", "vector"),), references=(OWNED,)),
+    ),
+    collection(
+        "reminders",
+        reminder_repository,
+        Rules(
+            normalisers=(drop_fields("conversation_id"),),
+            references=(
+                OWNED,
+                Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
+            ),
+        ),
+    ),
+    collection(
+        "waits",
+        wait_repository,
+        Rules(references=(OWNED,), dropped=frozenset({"claimed_by", "claimed_at"})),
+        Shape(extra_columns=waits_lease, back=waits_lease_back),
+    ),
+    collection(
+        "todos",
+        todo_repository,
+        Rules(
+            normalisers=(
+                drop_fields(*DEAD_TODO_FIELDS),
+                todo_delivery_from_notify_flag,
+                todo_watch_asana,
+                todo_activity_at,
+            ),
+            references=(
+                OWNED,
+                Reference(("project_id",), PROJECTS, OnMissing.DROP),
+                Reference(("workflow_id",), WORKFLOWS, OnMissing.NULL),
+                Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
+                Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
+            ),
+        ),
+        Shape(children=todo_children, child_tables=("todo_subtasks", "todo_trigger_subscriptions")),
+    ),
+)
