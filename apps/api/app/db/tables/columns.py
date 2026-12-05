@@ -17,6 +17,9 @@ from sqlalchemy.orm import MappedColumn, mapped_column
 
 from shared.py.ids import OBJECT_ID_PATTERN
 
+#: The conversation key every table naming a conversation references.
+CONVERSATION_ID = "conversations.conversation_id"
+
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
 
