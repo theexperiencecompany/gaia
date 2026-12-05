@@ -3,7 +3,7 @@
 # dev auth bypass, on this worktree's own ports, database, Redis and RabbitMQ vhost.
 #
 #   sim-stack.sh up [--no-web] [--no-seed]   start detached; return once every process is ready
-#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Mongo database)
+#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Postgres database)
 #   sim-stack.sh status                      each process, its pid, port and log
 #   sim-stack.sh logs [name]                 log paths, or the last 100 lines of one
 #
@@ -158,13 +158,13 @@ cmd_up() {
   {
     echo "commit=$(git -C "$root" rev-parse --short HEAD)"
     echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "slot=${GAIA_WT_SLOT:-0} mongo_db=${MONGO_DB_NAME:-GAIA} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
+    echo "slot=${GAIA_WT_SLOT:-0} postgres_db=${POSTGRES_URL##*/} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
     echo "user=$DEV_AUTH_BYPASS_EMAIL api=$api web=http://localhost:$(ports_of web) stub=$OPENROUTER_BASE_URL"
   } >"$state_dir/state"
 
   echo "sim stack starting (logs in $state_dir/):"
   wait_for stub "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$LLM_STUB_PORT/health"
-  # /health/ready, not /health: it answers only once Mongo, Postgres, Redis, RabbitMQ and Chroma do.
+  # /health/ready, not /health: it answers only once Postgres, Redis, RabbitMQ and Chroma do.
   wait_for api "curl -sf --max-time $probe_timeout_s -o /dev/null $api/health/ready"
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     wait_for worker worker_registered
@@ -187,11 +187,11 @@ cmd_down() {
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     worktree_redis down >/dev/null 2>&1
     if [ -n "$purge" ]; then
-      docker exec mongo mongosh --quiet --eval "db.getSiblingDB('$MONGO_DB_NAME').dropDatabase()" >/dev/null
-      echo "dropped Mongo database $MONGO_DB_NAME"
+      docker exec postgres dropdb -U postgres --force --if-exists "${POSTGRES_URL##*/}"
+      echo "dropped Postgres database ${POSTGRES_URL##*/}"
     fi
   elif [ -n "$purge" ]; then
-    echo "ERROR: --purge refuses the main checkout, whose database is the shared GAIA one." >&2
+    echo "ERROR: --purge refuses the main checkout, whose database is the shared one." >&2
     exit 1
   fi
   echo "sim stack down"

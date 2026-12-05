@@ -24,6 +24,6 @@ cd "$repo_root/apps/api"
 # -c pins the config: pytest picks its rootdir from the paths' common ancestor, so one
 # path outside apps/api dropped pytest.ini (asyncio_mode=auto) and failed every async test.
 # The real uv: under `test-services.sh exec` a shim sent every services test to the
-# dev stack's Redis and Mongo instead of the lane's.
+# dev stack's Redis and Postgres instead of the lane's.
 uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
 exec "$uv_bin" run --group backend --group dev pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}
