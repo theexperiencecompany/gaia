@@ -7,7 +7,7 @@ string in a collection with no model, is overwritten.
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import importlib
 import pkgutil
@@ -17,9 +17,13 @@ from typing import Annotated, Literal, Protocol, TypeAlias, Union, get_args, get
 from pydantic import BaseModel, EmailStr
 
 from app.db import repositories
-from app.db.repositories.base import _BaseRepository
-from app.models.conversation_models import ConversationHead, StoredEntry
+from app.db.repositories.postgres_base import _PostgresBase
 from gaia_db_migration.paths import ARRAY_MARKER
+from gaia_db_migration.stored_models import (
+    ENTRY_VARIANTS,
+    StoredConversationHead,
+    StoredEntryEnvelope,
+)
 
 #: Field names whose string values are opaque identifiers, never personal data.
 IDENTIFIER_FIELDS = frozenset({"_id", "id"})
@@ -44,15 +48,23 @@ Rule: TypeAlias = StringRule | Members
 class CollectionPolicy(Protocol):
     def rule(self, path: str) -> Rule | None: ...
 
+    def declares(self, path: str) -> bool:
+        """Whether a model declares a field at path, which makes its key schema, never personal data."""
+        ...
+
 
 @dataclass(frozen=True)
 class ModelPolicy:
-    """Rules read off a document model, by stored path."""
+    """Rules read off a document model, by stored path, and every path it declares a field at."""
 
     rules: dict[str, Rule]
+    declared: frozenset[str]
 
     def rule(self, path: str) -> Rule | None:
         return self.rules.get(path)
+
+    def declares(self, path: str) -> bool:
+        return path in self.declared
 
 
 @dataclass(frozen=True)
@@ -63,15 +75,29 @@ class IdentifierPolicy:
         last = path.rsplit(".", 1)[-1].removesuffix(ARRAY_MARKER)
         return StringRule.IDENTIFIER if is_identifier(last) else None
 
+    def declares(self, path: str) -> bool:
+        return path in ALWAYS_KEPT_PATHS
+
+
+@dataclass
+class _Walk:
+    """What a walk over a collection's models collects, and the models it is inside."""
+
+    rules: dict[str, Rule]
+    declared: set[str] = field(default_factory=set)
+    visiting: set[type] = field(default_factory=set)
+
 
 def is_identifier(field_name: str) -> bool:
     return field_name in IDENTIFIER_FIELDS or field_name.endswith(IDENTIFIER_SUFFIXES)
 
 
-#: Models the conversation log stores beside the repository's client-facing document model.
+#: Models the conversation log stores beside the repository's document model. An entry is its
+#: envelope plus one Entry variant, so every variant's rules apply: kind keeps the union of the
+#: variants' kind Literals, and each variant's own enums keep their members.
 STORED_MODELS: dict[str, tuple[type[BaseModel], ...]] = {
-    "conversations": (ConversationHead,),
-    "conversation_entries": (StoredEntry,),
+    "conversations": (StoredConversationHead,),
+    "conversation_entries": (StoredEntryEnvelope, *ENTRY_VARIANTS),
 }
 
 
@@ -80,8 +106,9 @@ def collection_models() -> dict[str, tuple[type[BaseModel], ...]]:
     for module in pkgutil.iter_modules(repositories.__path__):
         importlib.import_module(f"{repositories.__name__}.{module.name}")
     models: dict[str, type[BaseModel]] = {}
-    for repository in _subclasses(_BaseRepository):
-        name = getattr(repository, "collection_name", None)
+    for repository in _subclasses(_PostgresBase):
+        table = getattr(repository, "table", None)
+        name = getattr(table, "__tablename__", None)
         model = getattr(repository, "document_model", None)
         if isinstance(name, str) and isinstance(model, type) and issubclass(model, BaseModel):
             if models.setdefault(name, model) is not model:
@@ -104,64 +131,59 @@ def policy_for(models: tuple[type[BaseModel], ...]) -> CollectionPolicy:
     """Return the collection's string rules: from all its models, or identifiers only without one."""
     if not models:
         return IdentifierPolicy()
-    rules: dict[str, Rule] = dict.fromkeys(ALWAYS_KEPT_PATHS, StringRule.IDENTIFIER)
+    walk = _Walk(rules=dict.fromkeys(ALWAYS_KEPT_PATHS, StringRule.IDENTIFIER))
     for model in models:
-        _collect_model(model, "", rules, set())
-    return ModelPolicy(rules)
+        _collect_model(model, "", walk)
+    return ModelPolicy(walk.rules, frozenset(walk.declared))
 
 
-def _collect_model(
-    model: type[BaseModel], prefix: str, policy: dict[str, Rule], visiting: set[type]
-) -> None:
-    if model in visiting:
+def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
+    if model in walk.visiting:
         return
-    visiting.add(model)
-    for name, field in model.model_fields.items():
-        stored = field.alias or name
+    walk.visiting.add(model)
+    for name, info in model.model_fields.items():
+        stored = info.alias or name
         path = f"{prefix}{stored}"
-        if any(getattr(constraint, "pattern", None) for constraint in field.metadata):
-            policy[path] = StringRule.KEEP
+        walk.declared.add(path)
+        if any(getattr(constraint, "pattern", None) for constraint in info.metadata):
+            walk.rules[path] = StringRule.KEEP
         else:
-            _collect(field.annotation, path, stored, policy, visiting)
-    visiting.discard(model)
+            _collect(info.annotation, path, stored, walk)
+    walk.visiting.discard(model)
 
 
-def _collect(
-    annotation: object, path: str, name: str, policy: dict[str, Rule], visiting: set[type]
-) -> None:
+def _collect(annotation: object, path: str, name: str, walk: _Walk) -> None:
     origin = get_origin(annotation)
     args = get_args(annotation)
     if origin is Annotated:
-        _collect(args[0], path, name, policy, visiting)
+        _collect(args[0], path, name, walk)
     elif origin in (Union, types.UnionType):
         for arg in args:
-            _collect(arg, path, name, policy, visiting)
+            _collect(arg, path, name, walk)
     elif origin in (list, set, frozenset, tuple):
         for arg in args:
             if arg is not Ellipsis:
-                _collect(arg, f"{path}{ARRAY_MARKER}", name, policy, visiting)
+                _collect(arg, f"{path}{ARRAY_MARKER}", name, walk)
     elif origin is Literal:
-        _add_members(policy, path, frozenset(str(arg) for arg in args))
+        _add_members(walk.rules, path, frozenset(str(arg) for arg in args))
     elif origin is None:
-        _collect_leaf(annotation, path, name, policy, visiting)
+        _collect_leaf(annotation, path, name, walk)
 
 
-def _collect_leaf(
-    annotation: object, path: str, name: str, policy: dict[str, Rule], visiting: set[type]
-) -> None:
+def _collect_leaf(annotation: object, path: str, name: str, walk: _Walk) -> None:
     if annotation is EmailStr:
-        policy[path] = StringRule.FAKE_EMAIL
+        walk.rules[path] = StringRule.FAKE_EMAIL
     elif annotation is str:
         if is_identifier(name):
-            policy[path] = StringRule.IDENTIFIER
+            walk.rules[path] = StringRule.IDENTIFIER
     elif not isinstance(annotation, type) or annotation in (object, type(None)):
         return
     elif issubclass(annotation, Enum):
-        _add_members(policy, path, frozenset(str(member.value) for member in annotation))
+        _add_members(walk.rules, path, frozenset(str(member.value) for member in annotation))
     elif issubclass(annotation, BaseModel):
-        _collect_model(annotation, f"{path}.", policy, visiting)
+        _collect_model(annotation, f"{path}.", walk)
     else:
-        policy[path] = StringRule.KEEP
+        walk.rules[path] = StringRule.KEEP
 
 
 def _add_members(policy: dict[str, Rule], path: str, members: Members) -> None:

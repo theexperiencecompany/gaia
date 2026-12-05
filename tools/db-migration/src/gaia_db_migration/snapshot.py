@@ -8,7 +8,7 @@ document valid before and invalid after is an anonymiser defect and fails the ru
 
 import argparse
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -24,6 +24,7 @@ from gaia_db_migration.anonymise import Anonymiser, schema_keys
 from gaia_db_migration.model_policy import CollectionPolicy, collection_models, policy_for
 from gaia_db_migration.pii import PiiGuard
 from gaia_db_migration.source import RawDocument, connect_read_only
+from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS
 
 DECISIONS_PATH = Path(__file__).resolve().parents[2] / "decisions.yaml"
 DEFAULT_INVENTORY = Path(".agents/db-migration/inventory.json")
@@ -82,15 +83,26 @@ def _source_documents(source: Collection[RawDocument]) -> Iterator[RawDocument]:
     )
 
 
+def _validators(
+    models: tuple[type[BaseModel], ...],
+) -> list[tuple[str, Callable[[object], object]]]:
+    """Name each check a document must pass: one per model, the Entry variants as their one union."""
+    checks: list[tuple[str, Callable[[object], object]]] = [
+        (model.__name__, model.model_validate) for model in models if model not in ENTRY_VARIANTS
+    ]
+    if any(model in ENTRY_VARIANTS for model in models):
+        checks.append(("Entry", ENTRY_ADAPTER.validate_python))
+    return checks
+
+
 def _invalid_paths(models: tuple[type[BaseModel], ...], document: RawDocument) -> list[str]:
     invalid: list[str] = []
-    for model in models:
+    for name, validate in _validators(models):
         try:
-            model.model_validate({**document, "id": str(document["_id"])})
+            validate({**document, "id": str(document["_id"])})
         except ValidationError as error:
             invalid += [
-                f"{model.__name__}:{'.'.join(str(part) for part in issue['loc'])}"
-                for issue in error.errors()
+                f"{name}:{'.'.join(str(part) for part in issue['loc'])}" for issue in error.errors()
             ]
     return invalid
 
