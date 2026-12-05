@@ -21,6 +21,8 @@ import pytest
 from app.constants import hil as hil_constants
 from app.constants.hil import (
     ASK_CREDENTIAL,
+    ASK_NO_MATCH,
+    ASK_NOT_CONFIDENT,
     ASK_OBJECTION,
     ASK_RECENTLY_DENIED,
     ASK_TARGET_UNTRACED,
@@ -1278,7 +1280,37 @@ def _verdict_case(
     )
 
 
+def _place_order_case(choice: str, confidence: float) -> IntentDecision:
+    return decide_from_verdict(
+        _verdict(choice=choice, confidence=confidence, contained=0.02),
+        JevCase(
+            call=_call(
+                tool_name="browser_submit",
+                description="Click a final step on the page.",
+                args={"element": 12, "label": "Finish"},
+                summary="Click Finish to place the order",
+            ),
+            user_messages=["log in, check out, place the order"],
+            prior_calls=[],
+            history=AutoHistory(),
+        ),
+    )
+
+
 class TestWhatTheUserIsTold:
+    async def test_an_authorized_call_below_the_line_says_gaia_was_not_sure_enough(self) -> None:
+        """The order the user asked for (authorized 0.68) was carded "doesn't clearly match what you asked for"."""
+        decision = _place_order_case("authorized", 0.68)
+
+        assert decision.outcome == "ask"
+        assert decision.user_reason == ASK_NOT_CONFIDENT
+
+    async def test_a_call_jev_reads_as_unclear_says_it_does_not_match(self) -> None:
+        decision = _place_order_case("unclear", 0.68)
+
+        assert decision.outcome == "ask"
+        assert decision.user_reason == ASK_NO_MATCH
+
     async def test_a_history_hold_says_how_many_denials(self) -> None:
         decision = _verdict_case(
             {"to": "bob@example.com"},

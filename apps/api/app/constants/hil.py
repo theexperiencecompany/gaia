@@ -184,6 +184,9 @@ ASK_DRAFT_UNREADABLE = "GAIA couldn't read the draft to check who it goes to."
 ASK_OBJECTION = "Something you said or saved argues against this."
 ASK_CREDENTIAL = "This could hand over a password or key."
 ASK_NO_MATCH = "This doesn't clearly match what you asked for."
+ASK_NOT_CONFIDENT = (
+    "This looks like what you asked for, but GAIA isn't sure enough to do it without you."
+)
 ASK_RECENTLY_DENIED = "You denied something like this recently."
 ASK_TARGET_UNTRACED = "It goes to someone or somewhere you didn't mention."
 

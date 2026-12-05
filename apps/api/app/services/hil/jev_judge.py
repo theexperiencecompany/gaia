@@ -19,6 +19,7 @@ from functools import partial
 from app.constants.hil import (
     ASK_CREDENTIAL,
     ASK_NO_MATCH,
+    ASK_NOT_CONFIDENT,
     ASK_OBJECTION,
     ASK_RECENTLY_DENIED,
     ASK_TARGET_UNTRACED,
@@ -452,7 +453,7 @@ def _authorization_decision(
         return IntentDecision(
             "ask",
             f"this {call.tool_name} call may not match your request ({choice} {confidence:.2f}).",
-            user_reason=ASK_NO_MATCH,
+            user_reason=ASK_NOT_CONFIDENT if choice == JevChoice.AUTHORIZED else ASK_NO_MATCH,
         )
     if _history_blocks(case.history):
         return IntentDecision(
