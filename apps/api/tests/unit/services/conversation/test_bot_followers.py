@@ -87,7 +87,6 @@ async def _head(runtime: Runtime, conversation_id: str, settled_through: int) ->
         cursor="c",
         conversation_id=conversation_id,
         user_id=USER,
-        has_outbox=False,
         state=state.model_copy(update={"settled_through": settled_through}),
     )
 

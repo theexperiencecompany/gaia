@@ -90,16 +90,10 @@ class TestInitWebsocketBroadcastListener:
 class TestInitMongodbAsync:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
-        mock_client = MagicMock()
-        mock_client._initialize_indexes = AsyncMock()
-
         # The function does `from app.db.mongodb.mongodb import init_mongodb` locally
-        with patch(
-            "app.db.mongodb.mongodb.init_mongodb",
-            return_value=mock_client,
-        ):
+        with patch("app.db.mongodb.mongodb.init_mongodb", return_value=MagicMock()) as init:
             await init_mongodb_async()
-            mock_client._initialize_indexes.assert_awaited_once()
+            init.assert_called_once_with()
 
     @pytest.mark.asyncio
     async def test_error_reraises(self) -> None:
