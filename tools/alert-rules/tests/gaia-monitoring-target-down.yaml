@@ -16,8 +16,6 @@ tests:
         values: '1x30'
       - series: 'up{job="gaia-api",instance="gaia-backend:80"}'
         values: '0x30'
-      - series: 'up{job="arq_worker",instance="arq_worker:9100"}'
-        values: '0x30'
       - series: 'up{job="jfs_meta_redis",instance="jfs_redis_exporter:9121"}'
         values: '0x30'
       - series: 'up{job="voice_agent",instance="voice-agent-worker:9102"}'

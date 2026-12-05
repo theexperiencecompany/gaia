@@ -3,22 +3,20 @@
 import contextlib
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import TypeAdapter
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.oauth_config import all_integrations
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.db.chroma.public_integrations_store import search_public_integrations
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.integration_helpers import (
     format_public_integration_response,
     parse_integration_slug,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.integration_models import PublicIntegrationSearchHit
 from app.models.workflow_models import (
     PublicWorkflowCard,
     PublicWorkflowsResponse,
@@ -46,10 +44,6 @@ from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
 
 router = APIRouter()
-
-# The search-hit service hands back plain dicts; the route validates them into
-# their model once, where they enter the handler.
-_SEARCH_HITS = TypeAdapter(list[PublicIntegrationSearchHit])
 
 
 @router.get("/public/{identifier}", response_model=PublicIntegrationDetailResponse)
@@ -238,9 +232,7 @@ async def search_integrations(q: str) -> SearchIntegrationsResponse:
             log.set(outcome="success")
             return SearchIntegrationsResponse(integrations=[], query=q)
 
-        results = _SEARCH_HITS.validate_python(
-            await search_public_integrations(query=q.strip(), limit=20)
-        )
+        results = await search_public_integrations(query=q.strip(), limit=20)
         if not results:
             log.set(result_count=0)
             log.set(outcome="success")

@@ -14,13 +14,19 @@ real connection patched into redis_cache the same way.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncGenerator
 from datetime import UTC
 import os
 
 from motor.motor_asyncio import AsyncIOMotorClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.config.settings import settings
+import app.db.postgresql as postgresql_module
 from tests.helpers import worker_mongo_db_name, worker_redis_url
 
 # ---------------------------------------------------------------------------
@@ -106,3 +112,29 @@ async def real_redis(redis_url: str, monkeypatch):
 
     await client.flushdb()
     await client.aclose()
+
+
+_schema_ready = False
+
+
+@pytest.fixture
+async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngine, None]:
+    """Per-test Postgres engine patched into the production session accessor."""
+    global _schema_ready
+    assert settings.POSTGRES_URL, "POSTGRES_URL must be configured for the Postgres suites"
+    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
+    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+
+    if not _schema_ready:
+        async with engine.begin() as conn:
+            await postgresql_module.bootstrap_schema(conn)
+        _schema_ready = True
+
+    async def _get_engine() -> AsyncEngine:
+        # Must be async: replaces get_postgresql_engine which is awaited by callers.
+        await asyncio.sleep(0)
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
+    yield engine
+    await engine.dispose()

@@ -253,17 +253,16 @@ async def _fails_outright(ctx: Mapping[str, object]) -> str:
 
 
 @pytest.fixture
-def _as_the_worker_process(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Identify as the ARQ worker process does (app.workers.lifecycle.startup)."""
-    monkeypatch.setenv("GAIA_SERVICE_NAME", "arq_worker")
+def _as_the_api_process(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Identify as the API process does; its jobs run in it."""
+    monkeypatch.setenv("GAIA_SERVICE_NAME", "gaia-backend")
     env_context.cache_clear()
     yield
     env_context.cache_clear()
 
 
-@pytest.mark.regression
-@pytest.mark.usefixtures("_as_the_worker_process")
-async def test_a_failing_job_reaches_sentry_once_tagged_as_the_worker(
+@pytest.mark.usefixtures("_as_the_api_process")
+async def test_a_failing_job_reaches_sentry_once_tagged_as_the_api(
     sentry_events: list[Event],
 ) -> None:
     redis = ArqRedis(connection_pool=fakeredis.aioredis.FakeRedis().connection_pool)
@@ -284,7 +283,7 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_worker(
     assert [
         (event["exception"]["values"][-1]["type"], event["tags"]["service"])
         for event in sentry_events
-    ] == [("RuntimeError", "arq_worker")]
+    ] == [("RuntimeError", "gaia-backend")]
 
 
 @pytest.mark.regression

@@ -308,11 +308,10 @@ def offline_todo_seams() -> Iterator[None]:
     """Double the todo's ChromaDB embeddings and VFS projection: off this path, never asserted on."""
     with (
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
+        patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
     ):
         yield
@@ -360,7 +359,7 @@ def open_stack(
         async with AsyncExitStack() as stack:
             for patcher in (
                 patch.object(
-                    build_graph_module, "get_tools_store", AsyncMock(return_value=InMemoryStore())
+                    build_graph_module, "get_catalog_store", AsyncMock(return_value=InMemoryStore())
                 ),
                 patch.object(build_graph_module, "get_checkpointer_manager", the_checkpointer),
                 patch(f"{RESET_MODULE}.get_checkpointer_manager", the_checkpointer),

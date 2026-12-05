@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import uuid4
 
 from bson import ObjectId
+from prometheus_client import REGISTRY
 import pytest
 
 from app.api.v1.middleware.tiered_rate_limiter import (
@@ -77,7 +78,6 @@ from app.utils import auth_utils
 from app.utils.errors import AppError
 from app.utils.notification.orchestrator import Notified
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
-from app.workers.metrics import REGISTRY as WORKER_METRICS
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import (
@@ -334,7 +334,7 @@ class TestExecuteWorkflowById:
         mock_execution.execution_id = str(uuid4())
         _, p_scheduler = _patch_scheduler(workflow)
         failed = {"task_name": execute_workflow_by_id.__name__, "status": "error"}
-        before = WORKER_METRICS.get_sample_value("arq_task_total", failed) or 0.0
+        before = REGISTRY.get_sample_value("arq_task_total", failed) or 0.0
 
         with (
             p_scheduler,
@@ -354,7 +354,7 @@ class TestExecuteWorkflowById:
             with pytest.raises(RuntimeError, match="^LLM timeout$"):
                 await arq_task(execute_workflow_by_id)(ctx, workflow.id)
 
-        assert WORKER_METRICS.get_sample_value("arq_task_total", failed) == before + 1
+        assert REGISTRY.get_sample_value("arq_task_total", failed) == before + 1
 
     @pytest.mark.parametrize(
         "context,expected_trigger_type",

@@ -1,6 +1,6 @@
 """Document processing and summarization.
 
-PDF/DOCX/XLSX/PPTX/CSV are extracted locally (no network call) via local_document_parser; scanned/image-based PDFs fall back to LlamaParse, which is the only path here that can OCR them. The default LLM summarizes images, text, and every extracted chunk, and summaries are embedded into ChromaDB for retrieval.
+PDF/DOCX/XLSX/PPTX/CSV are extracted locally (no network call) via local_document_parser; scanned/image-based PDFs fall back to LlamaParse, which is the only path here that can OCR them. The default LLM summarizes images, text, and every extracted chunk, and summaries are embedded into Postgres (pgvector) for retrieval.
 """
 
 import asyncio

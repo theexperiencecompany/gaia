@@ -62,7 +62,6 @@ class Allocation:
             "API_PORT": 8000 + o,
             "WEB_PORT": 3000 + o,
             "LLM_STUB_PORT": 9797 + o,
-            "ARQ_METRICS_PORT": 9100 if self.slot == 0 else 8005 + o,
         }
         for index, bot in enumerate(_BOTS):
             ports[f"BOT_{bot}_PORT"] = 3200 + index if self.slot == 0 else 3001 + o + index

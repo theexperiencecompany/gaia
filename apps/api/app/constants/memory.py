@@ -1,22 +1,52 @@
 """Constants for the GAIA memory engine."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 import os
 
-from app.constants.chroma import CHROMA_COLLECTION_SUFFIX
 
-# Local ONNX models (fastembed) — must stay offline, do NOT swap for cloud models.
-# mxbai-embed-large (1024-dim, ~0.7GB) ranks gold facts top-3 on 6/6 hard implicit
-# probes vs 3/6 for bge-small; changing it requires re-embedding via scripts/reembed_memories.py.
-EMBEDDING_MODEL_NAME = os.getenv("GAIA_EMBEDDING_MODEL", "mixedbread-ai/mxbai-embed-large-v1")
-EMBEDDING_DIM = int(os.getenv("GAIA_EMBEDDING_DIM", "1024"))
-# Appended to Chroma collection names so different embedding dims — and
-# concurrent CI lanes sharing one Chroma — never collide (empty = prod default).
-_COLLECTION_SUFFIX = CHROMA_COLLECTION_SUFFIX
-# jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
-# implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
-RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"
+@dataclass(frozen=True)
+class EmbeddingModel:
+    """A memory embedder and the cosine thresholds calibrated to its vectors."""
+
+    name: str
+    dims: int
+    #: Byte-identical text at or above this collapses without an LLM call.
+    duplicate_similarity: float
+    #: At or above this a fact goes to the LLM as a possible update/extend/duplicate.
+    reconcile_similarity: float
+    #: At or above this a recall candidate is confident on dense similarity alone.
+    confident_cosine: float
+
+
+# Self-host: fastembed ONNX, offline. mxbai ranks gold facts top-3 on 6/6 hard implicit
+# probes vs 3/6 for bge-small; paraphrase dupes ~0.96, contradictions 0.75-0.89.
+LOCAL_EMBEDDING_MODEL = EmbeddingModel(
+    name=os.getenv("GAIA_EMBEDDING_MODEL", "mixedbread-ai/mxbai-embed-large-v1"),
+    dims=int(os.getenv("GAIA_EMBEDDING_DIM", "1024")),
+    duplicate_similarity=0.92,
+    reconcile_similarity=0.70,
+    confident_cosine=0.515,
+)
+# GAIA Cloud. Quantile-mapped from the local model's thresholds on 178k prod memory
+# pairs (2026-12-04, correlation 0.83).
+HOSTED_EMBEDDING_MODEL = EmbeddingModel(
+    name="text-embedding-3-small",
+    dims=1536,
+    duplicate_similarity=0.92,
+    # 0.55 keeps 98.3% of facts the local 0.70 reconciled (0.60 kept 94.7%); 5.4k prod facts
+    reconcile_similarity=0.55,
+    confident_cosine=0.38,
+)
+
+EMBEDDING_MODELS: dict[str, EmbeddingModel] = {
+    model.name: model for model in (LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL)
+}
+# Memory search walks a per-model HNSW index; relaxed_order keeps scanning past rows the
+# user/liveness filters drop, so a filtered search still fills its limit.
+HNSW_EF_SEARCH = 100
+HNSW_ITERATIVE_SCAN = "relaxed_order"
 
 # ONNX CPU mem arena retains buffers to fill RAM (~5GB for ~2GB of weights); off
 # keeps RSS near model size. Thread cap bounds per-thread arenas. Vectors unchanged.
@@ -25,83 +55,25 @@ try:
     ONNX_INTRA_OP_THREADS = max(1, int(os.getenv("MEMORY_ONNX_THREADS", "4")))
 except ValueError:
     ONNX_INTRA_OP_THREADS = 4
+# jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
+# implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
+RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"
+# fastembed's default 256 texts per ONNX pass materialized multi-GB activations (#918).
+LOCAL_EMBEDDING_BATCH_TEXTS = 32
+# Recall on a user's turn stops waiting on the embedder or reranker after this and degrades.
+INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS = 5.0
 
-# Optional embedding/reranking sidecar. When this env var holds the sidecar's
-# base URL, embed/rerank become HTTP calls so the ~1.8GB of model weights load
-# ONCE for the deployment instead of in every process. Unset = load locally.
-EMBEDDING_SIDECAR_URL_ENV = "MEMORY_EMBEDDING_SIDECAR_URL"
-EMBEDDING_SIDECAR_TIMEOUT_SECONDS = 30.0
-# Recall on the user's turn fails fast into retrieval-order ranking rather than
-# holding the turn for the 30s client timeout plus retry backoff; ingestion keeps
-# the long budget above because a dropped memory save is worse than a slow one.
-EMBEDDING_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS = max(
-    0.1, float(os.getenv("MEMORY_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS", "5"))
-)
-
-# Max in-flight sidecar inferences: more than (cores / ONNX_INTRA_OP_THREADS)
-# concurrent calls oversubscribes the CPU past the client timeout above.
-# Defaults to that ratio (>= 1); env-overridable per host's core/thread budget.
-_default_sidecar_concurrency = max(
-    1, (os.cpu_count() or ONNX_INTRA_OP_THREADS) // ONNX_INTRA_OP_THREADS
-)
-try:
-    EMBEDDING_SIDECAR_MAX_CONCURRENCY = max(
-        1, int(os.getenv("MEMORY_EMBEDDING_SIDECAR_CONCURRENCY", str(_default_sidecar_concurrency)))
-    )
-except ValueError:
-    EMBEDDING_SIDECAR_MAX_CONCURRENCY = _default_sidecar_concurrency
-
-# Background (ingestion) sidecar calls one process keeps in flight; the rest queue in
-# the process. Unbounded, a nightly burst of ~110 memory saves overran the sidecar's
-# two slots and 83% of them failed with 503. Interactive recall never waits on it.
-EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY = max(
-    1, int(os.getenv("MEMORY_SIDECAR_BACKGROUND_CONCURRENCY", "1"))
-)
-
-# Request bounds (#918): a 32-text request of ~1600-char passages measured
-# pushing RSS past the prod container limit. Texts beyond MAX_TEXT_CHARS are
-# rejected outright (past the model's 512-token window).
-EMBEDDING_SIDECAR_MAX_BATCH_TEXTS = int(os.getenv("MEMORY_SIDECAR_MAX_BATCH_TEXTS", "16"))
-EMBEDDING_SIDECAR_MAX_BATCH_CHARS = int(os.getenv("MEMORY_SIDECAR_MAX_BATCH_CHARS", "64_000"))
-EMBEDDING_SIDECAR_MAX_TEXT_CHARS = int(os.getenv("MEMORY_SIDECAR_MAX_TEXT_CHARS", "65_000"))
-
-# Retries for a transiently-failing sidecar call (503/429/connection reset)
-# before giving up, so a brief overload window doesn't drop the save. Clamped
-# at the floor — a negative budget would otherwise retry forever.
-EMBEDDING_SIDECAR_RETRIES = max(0, int(os.getenv("MEMORY_SIDECAR_RETRIES", "2")))
-# Fixed backoff between retry attempts.
-EMBEDDING_SIDECAR_RETRY_MAX_WAIT_SECONDS = max(
-    0.0, float(os.getenv("MEMORY_SIDECAR_RETRY_MAX_WAIT_SECONDS", "5"))
-)
-
-# A 503 (overloaded) or 429 (rate-limited) is transient — the sidecar already
-# waited out its own slot budget — so it is worth another attempt; any other
-# status is the caller's answer.
-EMBEDDING_SIDECAR_RETRYABLE_STATUS_CODES = frozenset({429, 503})
-
-# How long a sidecar request may wait for a free inference slot before failing
-# with 503 instead of queueing invisibly until the client's own timeout.
-EMBEDDING_SIDECAR_SLOT_WAIT_SECONDS = max(
-    0.0, float(os.getenv("MEMORY_SIDECAR_SLOT_WAIT_SECONDS", "20"))
-)
-
-# Retry hint on that 503. Short, because saturation clears as in-flight batches
-# finish rather than needing anything to be fixed.
-EMBEDDING_SIDECAR_RETRY_AFTER_SECONDS = 5
-
-# Persistent on-disk cache for fastembed model weights. Set in prod to a
-# mounted volume so the ~1.85GB download happens ONCE, not every redeploy
-# (measured ~148s cold-load). Unset falls back to fastembed's ephemeral default.
 MODEL_CACHE_DIR = os.getenv("MEMORY_MODEL_CACHE_DIR") or None
 # Read-only models baked into the API image at build time, one dir per HF repo id
 # (<dir>/<org>/<name>), so first boot never downloads them. A model not baked there
 # (a GAIA_EMBEDDING_MODEL override) still goes through MODEL_CACHE_DIR.
 BAKED_MODELS_DIR = os.getenv("MEMORY_BAKED_MODELS_DIR") or None
 
-# ChromaDB collections holding memory, episode, and conversation vectors.
-CHROMA_MEMORIES_COLLECTION = "gaia_memories" + _COLLECTION_SUFFIX
-CHROMA_MEMORY_EPISODES_COLLECTION = "gaia_memory_episodes" + _COLLECTION_SUFFIX
-CHROMA_CONVERSATION_CHUNKS_COLLECTION = "gaia_conversation_chunks" + _COLLECTION_SUFFIX
+# The Chroma collections memory used before pgvector: read once by
+# scripts/reembed_memories.py (chunks have no other copy), then dropped.
+LEGACY_CHROMA_MEMORIES_COLLECTION = "gaia_memories"
+LEGACY_CHROMA_MEMORY_EPISODES_COLLECTION = "gaia_memory_episodes"
+LEGACY_CHROMA_CONVERSATION_CHUNKS_COLLECTION = "gaia_conversation_chunks"
 
 # Raw-conversation retention: extracted facts lose verbatim micro-details, so
 # each transcript is also chunked and embedded to keep them searchable verbatim.
@@ -112,12 +84,6 @@ TRANSCRIPT_CHUNK_MAX_CHARS = 1_600
 TRANSCRIPT_CHUNK_OVERLAP_CHARS = 200
 TRANSCRIPT_CHUNKS_PER_SESSION_CAP = 40
 TRANSCRIPT_RECALL_LIMIT = 3
-
-# Reconciliation (cosine similarity): >= RECONCILE sends a fact to the LLM as a
-# possible update/extend/duplicate; byte-identical text at >= DUPLICATE collapses
-# without an LLM call. Calibrated: paraphrase dupes ~0.96, contradictions 0.75-0.89.
-DUPLICATE_SIMILARITY_THRESHOLD = 0.92
-RECONCILE_SIMILARITY_THRESHOLD = 0.70
 
 # Hybrid recall pipeline: candidate counts per retriever and the RRF
 # fusion constant (k=60). Rerank pool capped at 16 -- never below the
@@ -135,10 +101,8 @@ MEMORY_RECALL_BLOCK_LIMIT = 5
 # the two fail on different query shapes, and the blend rescues both.
 RERANK_BLEND_WEIGHT = 0.6
 
-# Confidence tiering: CONFIDENT means any absolute signal vouches (dense
-# similarity, cross-encoder logit, or FTS anchor); weak results are capped.
-# Calibrated to mxbai-embed-large: real matches ~0.50-0.55, unrelated below 0.51.
-CONFIDENT_COSINE = 0.515
+# Confidence tiering: CONFIDENT means any absolute signal vouches (cosine over the
+# model's confident_cosine, cross-encoder logit, or FTS anchor); weak results are capped.
 CONFIDENT_RERANK_LOGIT = -2.5
 MAX_WEAK_RESULTS = 4
 
@@ -188,25 +152,15 @@ FAST_RECALL_SEMANTIC_BUDGET_SECONDS = FAST_RECALL_BUDGET_SECONDS - FAST_RECALL_R
 # in prod, so this only cuts off a hung store, never a slow-but-working recall.
 MEMORY_RECALL_BUDGET_SECONDS = 10.0
 FAST_RECALL_SEMANTIC_K = 5
+# Hosted model whose vectors live in memory_vectors; changing it means a backfill.
 # Noise floor only: gold scored p50 0.47 but abstention probes reached 0.36
 # (text-embedding-3-small, 2026-11-15); 0.20 keeps 98%+ of gold on both sets.
 FAST_RECALL_MIN_SIMILARITY = 0.20
-# Hosted model whose vectors live in memory_vectors; changing it means a backfill.
-MEMORY_VECTOR_MODEL = "text-embedding-3-small"
+MEMORY_VECTOR_MODEL = HOSTED_EMBEDDING_MODEL.name
 HOSTED_EMBEDDING_TIMEOUT_SECONDS = 30.0
 HOSTED_EMBEDDING_RETRIES = 2
 # Memory facts are short; 256 stays far inside OpenAI's 300k-token request cap.
 HOSTED_EMBEDDING_BATCH_TEXTS = 256
-# A process holds each active user's vectors; Redis carries the version that
-# every memory write bumps, so the API and the worker never serve a stale set.
-MEMORY_VECTORS_VERSION_KEY = "user:{user_id}:memory:vectors_version"
-# Held vectors per process, by size: one 1536-dim float32 vector is 6 KiB, so
-# 256 MiB holds ~43k memories across the most recently active users.
-VECTOR_CACHE_MAX_BYTES = 256 * 1024 * 1024
-# A write refreshes a held set by delta; the window overlaps the last read so a
-# write committed just after it is still seen. The full read drops hard deletes.
-VECTOR_DELTA_OVERLAP_SECONDS = 60
-VECTOR_FULL_RELOAD_SECONDS = 600
 QUERY_EMBEDDING_TTL_SECONDS = 60
 FAST_RECALL_MAX_TOKENS = 32
 PRECOMPUTED_RECALL_LIMIT = 8

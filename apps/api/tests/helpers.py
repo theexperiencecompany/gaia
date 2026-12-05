@@ -44,6 +44,7 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
 from motor.motor_asyncio import AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
@@ -1170,3 +1171,15 @@ async def log_history(
         )
         await log.append(conversation_id, user_id, settle)
         asked = []
+
+
+def search_store(answer: Callable[[SearchOp], list[Any]]) -> MagicMock:
+    """Build a BaseStore double whose abatch answers each SearchOp with answer(op), in order."""
+    store = MagicMock()
+    store.abatch = AsyncMock(side_effect=lambda ops: [answer(op) for op in ops])
+    return store
+
+
+def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
+    """Return the namespace of every search the double's abatch received."""
+    return [op.namespace_prefix for call in store.abatch.await_args_list for op in call.args[0]]

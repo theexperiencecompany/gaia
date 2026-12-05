@@ -11,7 +11,6 @@ Find out what a GAIA process did, starting from its structured JSON logs.
 | Run mode | Where | Read with |
 | -------- | ----- | --------- |
 | `mise dev` | terminal and `apps/api/logs/structured-<date>.json` | `rg` |
-| `nx worker api` | `apps/api/logs/worker/structured-<date>.json` | `rg` |
 | `nx dev voice-agent` | `apps/voice-agent/logs/structured-<date>.json` | `rg` |
 | `nx dev bot-<platform>` | `apps/bots/<platform>/logs/structured-<date>.json` | `rg` |
 | `mise dev:vm` or Docker | container stdout | `docker logs -f gaia-backend` |
@@ -99,7 +98,7 @@ Logs are searched in Grafana with LogQL. Only `service`, `container`, `level`, a
   Failed units of work by name:
 
   ```logql
-  sum by (task) (count_over_time({service=~"arq_worker|gaia-backend|.*-bot"} | json | outcome = "failed" [5m]))
+  sum by (task) (count_over_time({service=~"gaia-backend|.*-bot"} | json | outcome = "failed" [5m]))
   ```
 
   Audit trail:

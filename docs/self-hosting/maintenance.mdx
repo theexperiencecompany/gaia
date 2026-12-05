@@ -89,7 +89,7 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
   install -m 600 ../../apps/api/.env backups/api-env-$STAMP.env
   ```
 
-  For a fully consistent Mongo snapshot, run `stop gaia-backend arq_worker` before the dump and `start gaia-backend arq_worker` after. `pg_dump` is safe on a live stack.
+  For a fully consistent Mongo snapshot, run `stop gaia-backend` before the dump and `start gaia-backend` after. `pg_dump` is safe on a live stack.
 
   To restore MongoDB, then PostgreSQL (restart the app containers afterwards):
 
@@ -104,9 +104,9 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
   ChromaDB's vectors can be rebuilt from your content, but a backup saves the re-embedding. Stop the writers first:
 
   ```bash
-  docker compose -f docker-compose.selfhost.yml stop gaia-backend arq_worker
+  docker compose -f docker-compose.selfhost.yml stop gaia-backend
   docker compose -f docker-compose.selfhost.yml exec chromadb tar czf - -C /chroma/chroma . > backups/chroma_data-$STAMP.tar.gz
-  docker compose -f docker-compose.selfhost.yml start gaia-backend arq_worker
+  docker compose -f docker-compose.selfhost.yml start gaia-backend
   ```
 
   To restore, untar into a fresh volume before starting GAIA:
@@ -125,7 +125,7 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
 
 ## Memory sizing
 
-GAIA needs **8 GB of RAM**. It starts in less, but the embedding model loads about 1.8 GB into both `gaia-backend` and `arq_worker`, on top of the databases. On smaller machines the system kills processes the first time memory features run, not at boot.
+GAIA needs **8 GB of RAM**. It starts in less, but the embedding model loads about 1.8 GB into `gaia-backend`, on top of the databases. On smaller machines the system kills processes the first time memory features run, not at boot.
 
 ## Upgrades
 
@@ -161,7 +161,7 @@ This moves you to the GAIA release your CLI ships. Your data, `.env` files and `
   After an update that changes the embedding model, old vectors can go stale. Failures are logged and flagged for reindexing instead of stopping writes. Watch for them:
 
   ```bash
-  docker compose -f docker-compose.selfhost.yml logs -f gaia-backend arq_worker | grep -Ei 'index_failed|memory_embedding_failed'
+  docker compose -f docker-compose.selfhost.yml logs -f gaia-backend | grep -Ei 'index_failed|memory_embedding_failed'
   ```
 </Accordion>
 
@@ -203,7 +203,7 @@ It asks before removing anything, and asks separately about your data. Keeping d
 
 <AccordionGroup>
   <Accordion icon="triangle-exclamation" title="Logs show JuiceFSUnavailable">
-    The backend can't see the workspace volume. Run `gaia update` to get the latest Compose file, or check that `gaia-backend` and `arq_worker` both mount `workspace:/mnt/jfs`. Test it with `docker compose -f docker-compose.selfhost.yml exec gaia-backend mountpoint /mnt/jfs`.
+    The backend can't see the workspace volume. Run `gaia update` to get the latest Compose file, or check that `gaia-backend` mounts `workspace:/mnt/jfs`. Test it with `docker compose -f docker-compose.selfhost.yml exec gaia-backend mountpoint /mnt/jfs`.
   </Accordion>
   <Accordion icon="plug" title="Ollama connection test fails">
     Check that Ollama runs: `curl http://localhost:11434/api/tags`. On Linux, start it with `OLLAMA_HOST=0.0.0.0 ollama serve` so containers can reach it. GAIA connects through `http://host.docker.internal:11434`.

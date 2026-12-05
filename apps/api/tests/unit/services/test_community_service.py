@@ -9,8 +9,11 @@ import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.db.repositories.integrations import IntegrationsRepository
+from app.models.integration_models import PublicIntegrationSearchHit
 from app.schemas.integrations.responses import CommunityIntegrationItem
 from app.services.integrations import community_service
 from tests.unit.services.regex_helpers import collect_regex_values
@@ -53,8 +56,8 @@ def _as_items(rows: list[SimpleNamespace]) -> list[CommunityIntegrationItem]:
 async def test_semantic_search_results_respect_the_category_filter() -> None:
     """A category filter must constrain semantic-search hits too, not just the fallback: ChromaDB indexes no category."""
     hits = [
-        {"integration_id": "int-a", "relevance_score": 0.9},
-        {"integration_id": "int-b", "relevance_score": 0.9},
+        PublicIntegrationSearchHit(integration_id="int-a", relevance_score=0.9),
+        PublicIntegrationSearchHit(integration_id="int-b", relevance_score=0.9),
     ]
     hydrated = [_hit("int-a", "productivity"), _hit("int-b", "developer")]
 
@@ -77,13 +80,14 @@ async def test_semantic_search_results_respect_the_category_filter() -> None:
 async def test_semantic_search_category_all_keeps_every_hit() -> None:
     """The "all" category is the no-filter sentinel, matching _community_search_filter."""
     hits = [
-        {"integration_id": "int-a", "relevance_score": 0.9},
-        {"integration_id": "int-b", "relevance_score": 0.9},
+        PublicIntegrationSearchHit(integration_id="int-a", relevance_score=0.9),
+        PublicIntegrationSearchHit(integration_id="int-b", relevance_score=0.9),
     ]
     hydrated = [_hit("int-a", "productivity"), _hit("int-b", "developer")]
+    search = AsyncMock(return_value=hits)
 
     with (
-        patch(f"{_SVC}.search_public_integrations", new=AsyncMock(return_value=hits)),
+        patch(f"{_SVC}.search_public_integrations", new=search),
         patch(
             f"{_SVC}.integration_repository.community_by_ids",
             new=AsyncMock(return_value=hydrated),
@@ -95,11 +99,12 @@ async def test_semantic_search_category_all_keeps_every_hit() -> None:
         )
 
     assert [r.integration_id for r in result.integrations] == ["int-a", "int-b"]
+    search.assert_awaited_once_with(query="notes", limit=20)
 
 
 async def test_semantic_hits_all_filtered_out_falls_back_to_mongo() -> None:
     """Every hit filtered out falls back to the Mongo path, which can surface rows the vector search ranked below the cut."""
-    hits = [{"integration_id": "int-b", "relevance_score": 0.9}]
+    hits = [PublicIntegrationSearchHit(integration_id="int-b", relevance_score=0.9)]
     hydrated = [_hit("int-b", "developer")]
     fallback = [_hit("int-c", "productivity")]
 
@@ -124,6 +129,23 @@ async def test_semantic_hits_all_filtered_out_falls_back_to_mongo() -> None:
         )
 
     assert [r.integration_id for r in result.integrations] == ["int-c"]
+
+
+async def test_vector_search_failure_propagates_instead_of_falling_back_to_mongo() -> None:
+    mongo = AsyncMock(return_value=[])
+    with (
+        patch(
+            f"{_SVC}.search_public_integrations",
+            new=AsyncMock(side_effect=RuntimeError("pgvector down")),
+        ),
+        patch(f"{_SVC}.integration_repository.community_search", new=mongo),
+    ):
+        with pytest.raises(RuntimeError, match="pgvector down"):
+            await community_service._search_community_integrations(
+                "notes", "all", limit=20, offset=0
+            )
+
+    mongo.assert_not_awaited()
 
 
 def test_community_search_filter_applies_category() -> None:

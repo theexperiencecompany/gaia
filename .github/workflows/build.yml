@@ -82,6 +82,10 @@ on:
         required: false
         type: string
         default: ""
+      postgres_image_tag:
+        required: false
+        type: string
+        default: ""
       docker_release_result:
         required: false
         type: string
@@ -101,6 +105,8 @@ on:
         value: ${{ jobs.docker-grafana.result == 'success' && github.sha || '' }}
       web_tag:
         value: ${{ jobs.docker-web.result == 'success' && jobs.docker-web.outputs.web_sha || '' }}
+      postgres_tag:
+        value: ${{ jobs.docker-postgres.result == 'success' && jobs.docker-postgres.outputs.postgres_sha || '' }}
       docker_release_result:
         value: ${{ jobs.docker-release.result }}
 
@@ -137,6 +143,7 @@ jobs:
       # the backend.
       api_image: ${{ steps.affected.outputs.api_image }}
       web_image: ${{ steps.affected.outputs.web_image }}
+      postgres_image: ${{ steps.affected.outputs.postgres_image }}
       bots_image: ${{ steps.affected.outputs.bots_image }}
       # A CLI release commit; only it builds the self-host bots' arm64 half.
       cli_release: ${{ steps.cli-release.outputs.required }}
@@ -198,11 +205,13 @@ jobs:
           API: ${{ contains(fromJSON(steps.nx.outputs.release_groups), 'apps') }}
           BOTS: ${{ contains(fromJSON(steps.nx.outputs.release_groups), 'bots') }}
           WEB: ${{ contains(fromJSON(steps.nx.outputs.tasks), 'web:docker:build') }}
+          POSTGRES: ${{ contains(fromJSON(steps.nx.outputs.tasks), 'postgres-image:docker:build') }}
         run: |
           set -euo pipefail
           api=$API
           bots=$BOTS
           web=$WEB
+          postgres=$POSTGRES
 
           # Force a group's build when one of its images has no :latest in GHCR
           # yet (first-time bootstrap); the repos come from lib/image-repos.sh.
@@ -221,11 +230,13 @@ jobs:
           api_image=$api
           web_image=$web
           bots_image=$bots
+          postgres_image=$postgres
           if [ "${CLI_RELEASE:-false}" = "true" ]; then
-            echo "CLI release commit: publishing the gaia, gaia-web and bot images it pins"
+            echo "CLI release commit: publishing the gaia, gaia-web, gaia-postgres and bot images it pins"
             api_image=true
             web_image=true
             bots_image=true
+            postgres_image=true
           fi
 
           echo "api=$api" >> "$GITHUB_OUTPUT"
@@ -233,6 +244,7 @@ jobs:
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "api_image=$api_image" >> "$GITHUB_OUTPUT"
           echo "web_image=$web_image" >> "$GITHUB_OUTPUT"
+          echo "postgres_image=$postgres_image" >> "$GITHUB_OUTPUT"
           echo "bots_image=$bots_image" >> "$GITHUB_OUTPUT"
 
   docker-release:
@@ -379,7 +391,7 @@ jobs:
         if: needs.affected.outputs.api_image != 'true' && needs.affected.outputs.bots_image != 'true'
         run: echo "No affected API/bot Docker projects, skipping build"
 
-  # Self-hosters run the API image (gaia, also the ARQ worker) on arm64 too.
+  # Self-hosters run the API image (gaia) on arm64 too.
   # docker-release publishes the amd64 image through nx release; this builds
   # the arm64 half on a native arm runner (the Dockerfile compiles Rust, far
   # too slow under QEMU) and pushes it by digest, untagged.
@@ -688,6 +700,67 @@ jobs:
             "$IMAGE@sha256:${digests[0]}" "$IMAGE@sha256:${digests[1]}"
           docker buildx imagetools inspect "$IMAGE:$GIT_SHA"
 
+  # GAIA's Postgres (postgres:18-alpine + pgvector), consumed by the self-host
+  # stack and production. Both platforms build in one job under QEMU: pgvector is
+  # a ~30 s compile, and the layer cache in GHCR keeps a rebuild to the layers
+  # that changed. Phase rules as docker-web: phase=build pushes only :<sha>, and
+  # promote-latest re-points :latest once the gate has passed.
+  docker-postgres:
+    needs: [affected]
+    if: needs.affected.outputs.postgres_image == 'true'
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      postgres_sha: ${{ github.sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Determine image tag
+        id: tag
+        env:
+          PHASE: ${{ inputs.phase }}
+          GIT_REF: ${{ github.ref }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$PHASE" = "build" ]; then
+            echo "tag=$GIT_SHA" >> "$GITHUB_OUTPUT"
+          elif [ "$GIT_REF" = "refs/heads/master" ]; then
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=dev-$(printf '%s' "$GIT_SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push Postgres image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/docker/postgres
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/gaia-postgres:${{ steps.tag.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/gaia-postgres:${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
+
   # Grafana provisioning (dashboards/datasources/alerting) is baked into a custom
   # image so production needs no host bind mount; alert-rules.yaml is copied in
   # from this repo, the rest comes from gaia-infra. Built unconditionally — it's a
@@ -779,7 +852,7 @@ jobs:
     # Never in phase=build: that invocation runs BEFORE the quality gate, and
     # its GATE_RESULT would fall through to the legacy 'success' default —
     # planning there would deploy ungated code in parallel with the gate.
-    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana]
+    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana, docker-postgres]
     if: always() && inputs.phase != 'build'
     runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     outputs:
@@ -795,6 +868,7 @@ jobs:
       # docker-grafana pushes :<full sha> unconditionally every run; pin it
       # only when that lane actually succeeded this run.
       grafana_image_tag: ${{ inputs.phase == 'deploy' && inputs.grafana_image_tag || (needs.docker-grafana.result == 'success' && github.sha) || '' }}
+      postgres_image_tag: ${{ inputs.phase == 'deploy' && inputs.postgres_image_tag || (needs.docker-postgres.result == 'success' && github.sha) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -880,6 +954,7 @@ jobs:
       apps_image_tag: ${{ needs.deployment-plan.outputs.apps_image_tag }}
       bots_image_tag: ${{ needs.deployment-plan.outputs.bots_image_tag }}
       grafana_image_tag: ${{ needs.deployment-plan.outputs.grafana_image_tag }}
+      postgres_image_tag: ${{ needs.deployment-plan.outputs.postgres_image_tag }}
       manual_deploy: ${{ inputs.deployment_mode == 'deploy' }}
     secrets: inherit
 
@@ -892,7 +967,7 @@ jobs:
   # A run master moved past skips: the tip promotes its own images right after,
   # and a superseded run must not point :latest at images prod never ran.
   promote-latest:
-    if: github.ref == 'refs/heads/master' && inputs.phase == 'deploy' && inputs.gate_result == 'success' && (inputs.web_image_tag != '' || inputs.grafana_image_tag != '')
+    if: github.ref == 'refs/heads/master' && inputs.phase == 'deploy' && inputs.gate_result == 'success' && (inputs.web_image_tag != '' || inputs.grafana_image_tag != '' || inputs.postgres_image_tag != '')
     runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
@@ -919,5 +994,6 @@ jobs:
         if: steps.freshness.outputs.stale != 'true'
         env:
           WEB_IMAGE_TAG: ${{ inputs.web_image_tag }}
+          POSTGRES_IMAGE_TAG: ${{ inputs.postgres_image_tag }}
           GRAFANA_IMAGE_TAG: ${{ inputs.grafana_image_tag }}
         run: bash scripts/ci/release.sh promote-latest

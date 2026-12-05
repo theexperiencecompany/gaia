@@ -139,7 +139,7 @@ def _registry_keys(registry: ToolRegistry, keys: Iterable[str]) -> dict[str, str
 
 
 async def main(apply: bool) -> None:
-    boot_process("main_app")
+    boot_process()
     registry = await get_tool_registry()
 
     planned: list[tuple[dict[str, object], HILPreferences, KeyPlan]] = []

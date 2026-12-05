@@ -13,8 +13,9 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 4. MongoDB       — every collection with a matching ``user_id`` (+ GridFS,
                    ``support_requests`` by email, ``bot_sessions`` by platform
                    link, ``link_reports`` by reporter, ``users`` doc last)
-5. PostgreSQL    — memory graph, OAuth/MCP credentials, bridge devices, and the
-                   LangGraph checkpoint threads of the user's conversations
+5. PostgreSQL    — memory graph, OAuth/MCP credentials, bridge devices, the
+                   todo, canvas and document vectors, and the LangGraph
+                   checkpoint threads of the user's conversations
 6. ChromaDB      — every collection, ``where={"user_id": ...}``
 7. JuiceFS       — the user's workspace directory (propagates to R2)
 8. Redis         — keys containing the uid (rate limits, caches, budgets)
@@ -72,6 +73,7 @@ from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
+from app.models.vector_db_models import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from app.services.briefing.edition_image import delete_edition
 from app.services.links.content import delete_snapshot
 from app.services.platform_link_service import linked_platforms_of
@@ -80,9 +82,8 @@ from app.utils.email_utils import canonical_email
 UID_RE = re.compile(r"^[0-9a-f]{24}$")
 JFS_USERS_ROOT = Path("/mnt/jfs/users")
 
-# Postgres tables owned per-user. Order matters only for readability: the
-# memory_* FKs cascade (see app/models/memory_db_models.py), but deleting
-# edges/entities before memories keeps the reported counts exact.
+# Per-user Postgres tables. memory_* FKs cascade, but edges/entities first keeps counts exact;
+# the vector tables have no FK, so each is deleted by name.
 PG_USER_TABLES = (
     "memory_graph_edges",
     "memory_entities",
@@ -93,6 +94,9 @@ PG_USER_TABLES = (
     "mcp_credentials",
     "bridge_device_mcp_servers",
     "bridge_devices",
+    TodoEmbedding.__tablename__,
+    CanvasEmbedding.__tablename__,
+    DocumentEmbedding.__tablename__,
 )
 
 MongoDatabase: TypeAlias = Database[dict[str, Any]]

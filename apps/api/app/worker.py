@@ -1,14 +1,10 @@
 from typing import cast
 
 from arq import cron
-from arq.typing import WorkerCoroutine
-from arq.worker import func
-import stackprinter
+from arq.typing import WorkerCoroutine, WorkerSettingsBase
+import arq.worker
+from arq.worker import Worker, func
 
-# Needs the same monkey-patches as the API process (main.py) — without this,
-# custom tools 500 with "Missing user_id in auth_credentials" because the
-# CustomTool user_id-injection patch never loads here.
-from app.config.sentry import init_sentry
 from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
@@ -30,10 +26,8 @@ from app.constants.todos import (
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
-import app.patches  # noqa: F401 -- applies monkeypatches on import; must run before the patched SDKs are used
 from app.workers.browser_worker import browser_reaper_cron
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
-from app.workers.lifecycle import shutdown, startup
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import (
     backfill_active_users,
@@ -43,6 +37,7 @@ from app.workers.tasks import (
     cleanup_stuck_personalization,
     deliver_signup_emails,
     execute_workflow_by_id,
+    fill_missing_vectors,
     generate_workflow_steps,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -98,15 +93,6 @@ from app.workers.tasks.trigger_expiry_tasks import (
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
 from app.workers.tasks.workflow_tasks import continue_workflow_fire
-
-# Rich tracebacks for anything that escapes to the top of this process, the same
-# way main.py sets them for the API process. Process policy, so it lives in the
-# entrypoint and not in app/__init__.py.
-stackprinter.set_excepthook(style="darkbg2")
-
-# At import, not on_startup: ArqIntegration wraps job functions inside arq's
-# create_worker, which runs before on_startup, so a later init reports no job.
-init_sentry()
 
 # Wraps every task in the standard envelope (wide event + Prometheus histogram)
 # so arq-worker.json shows real p50/p95/p99 latency and each run emits one
@@ -165,6 +151,7 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -206,11 +193,10 @@ _refresh_delivery_incident = func(
     arq_task(refresh_delivery_incident_task), name=REFRESH_DELIVERY_INCIDENT_TASK
 )
 
-# The arq entry point (arq app.worker.WorkerSettings) and the task list it registers.
-__all__ = ["TASK_FUNCTIONS", "WorkerSettings"]
+__all__ = ["TASK_FUNCTIONS", "build_main_worker"]
 
 # Every job on the default queue. Browser jobs, brief fires and scout refreshes have their
-# own queue workers (app.workers.queue_workers), started from the worker lifecycle.
+# own queue workers (app.workers.queue_workers), started beside this one by the API lifespan.
 TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_step_conversations,
     _process_reminder,
@@ -244,6 +230,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _fill_missing_vectors,
     _sweep_expired_briefings,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
@@ -371,6 +358,13 @@ WorkerSettings.cron_jobs = [
         minute=0,
         second=0,
     ),
+    # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
+    # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
+    cron(
+        cast(WorkerCoroutine, _fill_missing_vectors),
+        minute=50,
+        second=0,
+    ),
     # Briefs past their year of retention, each with its edition image (a TTL index
     # would strand the image). Daily, off the other 02:00 sweep's minute.
     cron(
@@ -389,5 +383,11 @@ WorkerSettings.cron_jobs = [
     ),
 ]
 
-WorkerSettings.on_startup = startup
-WorkerSettings.on_shutdown = shutdown
+
+def build_main_worker() -> Worker:
+    """Build the arq Worker for the shared queue and every cron; signals stay with uvicorn."""
+    # Looked up at call time: init_sentry swaps arq.worker.create_worker for its ArqIntegration.
+    # arq reads the settings class attribute by attribute; its Protocol also names the
+    # on_startup/on_shutdown hooks this process has no use for.
+    settings_cls = cast("type[WorkerSettingsBase]", WorkerSettings)
+    return arq.worker.create_worker(settings_cls, handle_signals=False)

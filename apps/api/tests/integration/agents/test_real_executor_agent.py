@@ -82,7 +82,7 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
             new=AsyncMock(return_value=_make_mock_tool_registry()),
         ),
         patch(
-            "app.agents.core.graph_builder.build_graph.get_tools_store",
+            "app.agents.core.graph_builder.build_graph.get_catalog_store",
             new=AsyncMock(return_value=_make_mock_store()),
         ),
         patch(

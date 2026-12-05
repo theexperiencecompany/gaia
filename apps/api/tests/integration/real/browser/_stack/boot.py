@@ -15,13 +15,11 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import Literal
 
 from arq.worker import Worker
 from fastapi import FastAPI
 import uvicorn
 
-from app.config.settings import settings
 from app.core.app_factory import create_app
 from app.core.provider_registration import boot_process
 from app.db.rabbitmq import declare_outbound_topology_on_startup
@@ -38,10 +36,9 @@ from tests.integration.real.browser._stack.processes import (
 )
 
 
-async def start_app_services(context: Literal["main_app", "arq_worker"]) -> None:
+async def start_app_services() -> None:
     """Register the providers, bring up the stores a browser task runs on, and install the conversation runtime."""
-    settings.WORKER_TYPE = context
-    boot_process(context)
+    boot_process()
     await init_mongodb_async()
     await redis_cache.verify_connection()
     await declare_outbound_topology_on_startup()
@@ -49,14 +46,14 @@ async def start_app_services(context: Literal["main_app", "arq_worker"]) -> None
 
 
 async def serve_browser_queue() -> None:
-    """Boot the worker's services, then serve the browser queue and the main worker's two liveness sweeps until killed.
+    """Boot the app's services, then serve the browser queue and the shared queue's two liveness sweeps until killed.
 
-    Production runs the browser reaper and the conversation sweep as main-worker crons; here a
+    Production runs the browser reaper and the conversation sweep as shared-queue crons; here a
     main-queue worker with those two stands in for it, so a killed worker is made good: the
     reaper tells the result it left, and the sweep logs the run it killed as lost.
     Each worker refreshes its ARQ health key once it polls: the stack's readiness signal.
     """
-    await start_app_services("arq_worker")
+    await start_app_services()
     worker = build_browser_worker()
     reaper = Worker(
         functions=[],
@@ -74,7 +71,7 @@ async def serve_browser_queue() -> None:
 
 @asynccontextmanager
 async def _api_lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    await start_app_services("main_app")
+    await start_app_services()
     yield
 
 
