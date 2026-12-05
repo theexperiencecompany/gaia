@@ -130,13 +130,8 @@ class Row:
 
 
 def _decision(observation: Observation, store: Store) -> str:
-    execution = store.db["workflow_executions"].find_one(
-        {"execution_id": observation.execution.execution_id}
-    )
     names = [
-        str(call.get("tool_name"))
-        for call in (execution or {}).get("trace") or []
-        if "playbook" in str(call.get("tool_name"))
+        name for name in store.tool_names(observation.execution.execution_id) if "playbook" in name
     ]
     kinds = [reason for reason in observation.reasons if reason not in ("no_playbook", "heal")]
     return ",".join(dict.fromkeys(names)) + (f" [{','.join(kinds)}]" if kinds else "")

@@ -27,6 +27,7 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX, RATE_LIMIT_KEY_PREFIX
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.repositories.playbooks import playbook_repository
+from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.playbook_models import ForEachStep
@@ -109,9 +110,9 @@ class WorkerLog:
 class Store:
     """Direct reads of the rows a fire writes, for one user; the drive changes state through the API.
 
-    Workflows, playbooks and runs are read through their repositories on one event loop the
-    store owns, so the Postgres engine stays on the loop it connected from. Todos and
-    notifications are still read from Mongo.
+    Workflows, playbooks, runs and todos are read through their repositories on one event loop
+    the store owns, so the Postgres engine stays on the loop it connected from. Notifications
+    are still read from Mongo.
     """
 
     def __init__(self, user_id: str) -> None:
@@ -226,9 +227,13 @@ class Store:
         return [Execution.model_validate(execution.model_dump()) for execution in stored]
 
     def count_todos(self, user_id: str, title_regex: str) -> int:
-        return self.db["todos"].count_documents(
-            {"user_id": user_id, "title": {"$regex": title_regex}}
-        )
+        pattern = re.compile(title_regex)
+        todos = self._run(todo_repository.list_for_user(user_id))
+        return sum(1 for todo in todos if pattern.search(todo.title))
+
+    def tool_names(self, execution_id: str) -> list[str]:
+        """The tools the fire called, in order, from its recorded trace."""
+        return [call.tool_name for call in self._trace(execution_id)]
 
     def count_notifications(self, user_id: str, since: datetime, title_regex: str) -> int:
         return self.db["notifications"].count_documents(
