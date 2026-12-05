@@ -40,6 +40,7 @@ vi.mock("../../src/lib/service-starter.js", async (importOriginal) => ({
     typeof import("../../src/lib/service-starter.js")
   >()),
   startServices: async () => ({ startedServices: 0 }),
+  installedReleaseImages: async () => ["gaia", "gaia-web"],
 }));
 vi.mock("../../src/lib/prerequisite-install.js", async (importOriginal) => ({
   ...(await importOriginal<

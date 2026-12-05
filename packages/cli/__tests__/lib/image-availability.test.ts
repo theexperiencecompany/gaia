@@ -92,6 +92,16 @@ describe("findReleaseImageGap", () => {
     });
   });
 
+  it("checks only the images an installed release's own compose runs", async () => {
+    stubRegistry({
+      "gaia:v0.9.0": index("arm64"),
+      "gaia-web:v0.9.0": index("arm64"),
+    });
+    expect(
+      await findReleaseImageGap("v0.9.0", [], "arm64", ["gaia", "gaia-web"]),
+    ).toBeNull();
+  });
+
   it("names an unpublished release", async () => {
     stubRegistry({});
     expect(await findReleaseImageGap("v0.6.0", [], "arm64")).toEqual({
