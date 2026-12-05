@@ -167,7 +167,7 @@ def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transitio
         }
     )
     cancel: tuple[Effect, ...] = (
-        (CancelWork(task_ids=cancelled, approval_ids=approvals),) if cancelled else ()
+        (CancelWork(task_ids=cancelled, approval_ids=approvals, by=entry.by),) if cancelled else ()
     )
     return Transition(state=stopped, effects=(Preempt(stop_through=covers), *cancel))
 

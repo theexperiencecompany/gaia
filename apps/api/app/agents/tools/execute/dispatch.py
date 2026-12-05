@@ -19,10 +19,12 @@ from typing import Any, TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
+from langgraph.errors import GraphBubbleUp
 from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
+from app.agents.tools.execute.effect_claims import EffectClaim, EffectInterrupted, StoredEffect
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -34,6 +36,7 @@ from app.constants.execute import (
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS, TOOL_TIMEOUT_EXEMPT_TOOLS
 from app.constants.log_tags import LogTag
+from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
 from app.services.analytics_service import capture
@@ -152,27 +155,42 @@ def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
     return None
 
 
+@dataclass(frozen=True)
+class _Call:
+    """One proxied call as dispatch admits it: who asks, for what, as which account, under which claim."""
+
+    user_id: str | None
+    resolved: ResolvedTool
+    data: dict[str, object]
+    account: str | None
+    space: ToolSpace
+    claim: EffectClaim | None
+
+
 async def _admit(
-    user_id: str | None,
-    resolved: ResolvedTool,
-    data: dict[str, object],
-    account: str | None,
-    space: ToolSpace,
-) -> tuple[dict[str, object], AccountChoice | None] | DispatchError:
-    """Return the validated args and the account to act as, or why the call may not run."""
-    refusal = _refusal(resolved, space)
+    call: _Call,
+) -> tuple[dict[str, object], AccountChoice | None] | ToolExecutionResult:
+    """Return the validated args and the account to act as, or the call's answer without running it.
+
+    An earlier run's result answers before the account is chosen: that account may have
+    expired since, and the call it answers already ran.
+    """
+    name = call.resolved.name
+    refusal = _refusal(call.resolved, call.space)
     if refusal is not None:
-        return refusal
-    validated = _validate_args(resolved.tool, data)
+        return _failure(call.user_id, name, refusal)
+    validated = _validate_args(call.resolved.tool, call.data)
     if isinstance(validated, DispatchError):
-        log.warning(
-            f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
-        )
-        return validated
-    choice = await choose_account(user_id, resolved.name, account)
+        log.warning(f"{LogTag.TOOL} execute: args failed schema validation", tool_name=name)
+        return _failure(call.user_id, name, validated)
+    if call.claim is not None and (earlier := await _earlier_run(call.claim, call.user_id, name)):
+        return earlier
+    choice = await choose_account(call.user_id, name, call.account)
     if isinstance(choice, DispatchError):
-        log.warning(f"{LogTag.TOOL} execute: account not usable", tool_name=resolved.name)
-        return choice
+        log.warning(f"{LogTag.TOOL} execute: account not usable", tool_name=name)
+        if call.claim is not None:
+            await call.claim.release()
+        return _failure(call.user_id, name, choice)
     return validated, choice
 
 
@@ -229,10 +247,11 @@ async def dispatch_tool(
                 ),
             ),
         )
-    resolved_name, tool = resolved.name, resolved.tool
-    admitted = await _admit(user_id, resolved, data, account, space)
-    if isinstance(admitted, DispatchError):
-        return _failure(user_id, resolved_name, admitted)
+    resolved_name = resolved.name
+    claim = _effect_claim(config)
+    admitted = await _admit(_Call(user_id, resolved, data, account, space, claim))
+    if isinstance(admitted, ToolExecutionResult):
+        return admitted
     validated, choice = admitted
 
     # Named before the run so a propagated infrastructure failure still says
@@ -245,18 +264,8 @@ async def dispatch_tool(
             connected_account_id=choice.selection.connected_account_id,
             account_is_primary=choice.is_primary,
         )
-    # Long-running orchestration tools manage their own lifecycles — the same
-    # exemption the in-graph node applies, read from the same constant so a
-    # proxied call is never bounded more tightly than a direct one.
-    bound = None if resolved_name in TOOL_TIMEOUT_EXEMPT_TOOLS else TOOL_EXECUTION_TIMEOUT_SECONDS
     try:
-        async with asyncio.timeout(bound):
-            output = await invoke_tool(
-                tool,
-                validated,
-                with_account(config, choice),
-                via=ViaExecute(choice.account_id if choice is not None else None),
-            )
+        output = await _invoke_bounded(resolved, validated, config, choice, claim)
     except TimeoutError:
         # The only failure whose effect is unknown — the provider may have
         # applied it after we stopped waiting. Bounded here so the model gets
@@ -294,7 +303,74 @@ async def dispatch_tool(
         capture(UserId(user_id), tool_used(resolved_name, choice))
 
     account = choice.display_name if choice is not None and choice.account_count > 1 else None
+    if claim is not None:
+        await claim.keep(StoredEffect.of(resolved_name, output, account))
     return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+
+
+async def _invoke_bounded(
+    resolved: ResolvedTool,
+    validated: dict[str, object],
+    config: RunnableConfig,
+    choice: AccountChoice | None,
+    claim: EffectClaim | None,
+) -> object:
+    """Run the tool within the execution bound; raises TimeoutError past it."""
+    # Long-running orchestration tools manage their own lifecycles — the same
+    # exemption the in-graph node applies, read from the same constant so a
+    # proxied call is never bounded more tightly than a direct one.
+    bound = None if resolved.name in TOOL_TIMEOUT_EXEMPT_TOOLS else TOOL_EXECUTION_TIMEOUT_SECONDS
+    try:
+        async with asyncio.timeout(bound):
+            return await invoke_tool(
+                resolved.tool,
+                validated,
+                with_account(config, choice),
+                via=ViaExecute(choice.account_id if choice is not None else None),
+            )
+    except GraphBubbleUp:
+        # Paused (an approval) before acting: the resumed call runs it for real.
+        if claim is not None:
+            await claim.release()
+        raise
+
+
+async def _earlier_run(
+    claim: EffectClaim, user_id: str | None, resolved_name: str
+) -> ToolExecutionResult | None:
+    """Claim the call; return what an earlier run of it left, or None when this run is its first."""
+    try:
+        earlier = await claim.take()
+    except EffectInterrupted:
+        return _failure(user_id, resolved_name, _interrupted(resolved_name))
+    if earlier is None:
+        return None
+    log.set_ns("execute", tool=resolved_name, outcome="replayed")
+    return ToolExecutionResult(
+        ok=True,
+        resolved_name=earlier.resolved_name,
+        output=earlier.output,
+        account=earlier.account,
+    )
+
+
+def _effect_claim(config: RunnableConfig) -> EffectClaim | None:
+    """Return the claim an in-graph call makes on its tool call id; None off the graph (the sandbox route)."""
+    configurable = read_agent_configurable(config)
+    if configurable.thread_id is None or configurable.execute_call_id is None:
+        return None
+    return EffectClaim(thread_id=configurable.thread_id, call_id=configurable.execute_call_id)
+
+
+def _interrupted(resolved_name: str) -> DispatchError:
+    return DispatchError(
+        kind=DispatchErrorKind.INTERRUPTED,
+        detail=f"'{resolved_name}' was sent before this run restarted, and its result was lost.",
+        hint=(
+            "It may or may not have taken effect. Check its effect with a read before "
+            "running it again: an identical retry can duplicate it."
+        ),
+    )
 
 
 async def _dispatch_ticket(

@@ -11,13 +11,19 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
+from langgraph.errors import GraphRecursionError
 from pydantic import ValidationError
 import pytest
 
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
-from app.constants.agents import PLAYBOOK_CHECK_TAG, PLAYBOOK_DECISION_NUDGE_MESSAGE
+from app.constants.agents import (
+    PLAYBOOK_CHECK_TAG,
+    PLAYBOOK_DECISION_NUDGE_MESSAGE,
+    TODO_WAKES_AGAIN_TAG,
+    AgentTag,
+    leading_agent_tag,
+)
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.llm import COMPLETION_NUDGE_MESSAGE, MAX_COMPLETION_NUDGES
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -328,15 +334,19 @@ class TestShouldContinueBehavior:
         )
 
 
-class TestCompletionNudgeWiring:
-    """The executor's harness-owned completion, from the graph's side.
+#: A run for a todo that wakes GAIA again on its own: it may finish on schedule with no work.
+_WAKES_AGAIN_TASK = f"triage my inbox\n\n{TODO_WAKES_AGAIN_TAG}"
 
-    tests/unit/agents/middleware/test_completion.py proves the predicates and
-    tests/integration/agents/test_harness_completion.py proves the end-to-end
-    journey. Neither pins the wiring in create_agent that connects them: that a
-    nudge_continue node exists, that its edge loops back to the agent, and that
-    the nudge is only reachable for an executor with work left. A rename or a
-    dropped edge here leaves the guard inert while every other tier stays green.
+
+class TestFinishGateWiring:
+    """The executor's finish gate, from the graph's side.
+
+    tests/unit/agents/middleware/test_completion.py proves the gate's predicate and
+    tests/integration/agents/test_harness_completion.py the journey. Neither pins the
+    wiring in create_agent: that a refused plain stop goes through nudge_continue back
+    to the agent, that a refused finish_task is a tool error that loops back, and that
+    only an executor is gated. The gate has no count: the runner's stuck signals bound
+    a run that keeps trying, so a graph driven alone is cut by its recursion limit.
     """
 
     def _compile_executor(self, llm, *, require_finish_to_end: bool = True):
@@ -355,65 +365,21 @@ class TestCompletionNudgeWiring:
         return builder.compile(checkpointer=MemorySaver())
 
     @staticmethod
-    def _nudges(result) -> list[str]:
-        """Collect the completion-nudge messages the harness injected into this run."""
-        return [
-            m.content
-            for m in result["messages"]
-            if isinstance(m, HumanMessage)
-            and isinstance(m.content, str)
-            and m.content == COMPLETION_NUDGE_MESSAGE
-        ]
-
-    @pytest.mark.asyncio
-    async def test_an_executor_stopping_with_no_work_done_is_nudged_back_to_the_agent(self):
-        """The guard refuses a plain-text stop after zero tool calls only if the node's edge loops back."""
-        graph = self._compile_executor(
-            BindableToolsFakeModel(
-                responses=[AIMessage(content="All done."), AIMessage(content="Actually done.")]
-            )
-        )
-
-        result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
-            config={"configurable": {"thread_id": "nudge-1"}},
-        )
-
-        assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
-        assert result["messages"][-1].content == "Actually done."
-
-    @pytest.mark.asyncio
-    async def test_the_nudge_is_bounded_so_a_tool_free_answer_cannot_loop(self):
-        """MAX_COMPLETION_NUDGES bounds an infinite agent/nudge cycle for a genuinely tool-free answer."""
-        graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[AIMessage(content=f"Reply {i}.") for i in range(6)])
-        )
-
-        result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="what is 2 + 2?")]},
-            config={"configurable": {"thread_id": "nudge-2"}},
-        )
-
-        assert len(self._nudges(result)) == MAX_COMPLETION_NUDGES
-
-    @pytest.mark.asyncio
-    async def test_an_agent_that_did_not_opt_in_is_never_nudged(self):
-        """require_finish_to_end=False (comms) must end on plain text; the guard is executor-only."""
-        graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[AIMessage(content="Here you go.")]),
-            require_finish_to_end=False,
-        )
-
-        result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="say hi")]},
-            config={"configurable": {"thread_id": "nudge-3"}},
-        )
-
-        assert self._nudges(result) == []
-        assert result["messages"][-1].content == "Here you go."
+    def _refusals(result) -> list[str]:
+        """Collect what the gate said each time it sent a stop back: notices and refused finishes."""
+        refused: list[str] = []
+        for m in result["messages"]:
+            text = m.content if isinstance(m.content, str) else ""
+            if (
+                isinstance(m, HumanMessage) and leading_agent_tag(text) is AgentTag.FINISH_GATE
+            ) or (
+                isinstance(m, ToolMessage) and m.name == FINISH_TASK_NAME and m.status == "error"
+            ):
+                refused.append(text)
+        return refused
 
     @staticmethod
-    def _finish(outcome: str | None = "blocked") -> AIMessage:
+    def _finish(outcome: str | None = "schedule") -> AIMessage:
         args: dict[str, str] = {"result": "ok"}
         if outcome is not None:
             args["outcome"] = outcome
@@ -431,15 +397,61 @@ class TestCompletionNudgeWiring:
         ]
 
     @pytest.mark.asyncio
+    async def test_a_plain_stop_with_no_work_done_is_sent_back_until_it_finishes(self):
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[AIMessage(content="All done."), self._finish()])
+        )
+
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
+            config={"configurable": {"thread_id": "gate-1"}},
+        )
+
+        [refusal] = self._refusals(result)
+        assert "Not finished: no work call succeeded" in refusal
+        assert result["messages"][-1].name == FINISH_TASK_NAME
+
+    @pytest.mark.asyncio
+    async def test_the_gate_has_no_count_of_its_own(self):
+        """A run that keeps stopping in plain text is sent back every time; the runner bounds it."""
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[AIMessage(content=f"Reply {i}.") for i in range(6)])
+        )
+        config = {"configurable": {"thread_id": "gate-2"}, "recursion_limit": 9}
+
+        with pytest.raises(GraphRecursionError):
+            await graph.ainvoke({"messages": [HumanMessage(content="what is 2 + 2?")]}, config)
+
+        state = await graph.aget_state(config)
+        assert len(self._refusals(state.values)) >= 3
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_did_not_opt_in_is_never_gated(self):
+        """require_finish_to_end=False (comms) must end on plain text; the gate is executor-only."""
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[AIMessage(content="Here you go.")]),
+            require_finish_to_end=False,
+        )
+
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="say hi")]},
+            config={"configurable": {"thread_id": "gate-3"}},
+        )
+
+        assert self._refusals(result) == []
+        assert result["messages"][-1].content == "Here you go."
+
+    @pytest.mark.asyncio
     async def test_finishing_a_briefed_run_without_deciding_is_nudged_once(self):
         """Seen live: a briefed run finished via finish_task with no playbook decision, since the gate only watched plain-text stops."""
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[self._finish(), self._finish()])
         )
+        brief = f"run the workflow\n\n{TODO_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content=f"run the workflow\n\n{PLAYBOOK_CHECK_TAG}\n...")]},
-            config={"configurable": {"thread_id": "nudge-finish-1"}},
+            {"messages": [HumanMessage(content=brief)]},
+            config={"configurable": {"thread_id": "gate-finish-1"}},
         )
 
         nudges = [
@@ -462,8 +474,8 @@ class TestCompletionNudgeWiring:
         graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish()]))
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
-            config={"configurable": {"thread_id": "nudge-finish-2"}},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
+            config={"configurable": {"thread_id": "gate-finish-2"}},
         )
 
         assert [m for m in result["messages"] if isinstance(m, HumanMessage)] == [
@@ -472,16 +484,16 @@ class TestCompletionNudgeWiring:
         assert result["messages"][-1].name == FINISH_TASK_NAME
 
     @pytest.mark.asyncio
-    async def test_a_finished_run_is_not_taxed_with_a_nudge(self):
+    async def test_a_finished_run_is_not_taxed(self):
         """Done work declared done must end on the first finish, not pay an extra call."""
         graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish("done")]))
 
         result = await graph.ainvoke(
             {"messages": self._worked_thread(), "todos": []},
-            config={"configurable": {"thread_id": "nudge-4"}},
+            config={"configurable": {"thread_id": "gate-4"}},
         )
 
-        assert self._nudges(result) == []
+        assert self._refusals(result) == []
         assert result["messages"][-1].name == FINISH_TASK_NAME
 
     @pytest.mark.asyncio
@@ -493,14 +505,14 @@ class TestCompletionNudgeWiring:
 
         result = await graph.ainvoke(
             {"messages": self._worked_thread(), "todos": []},
-            config={"configurable": {"thread_id": "nudge-5"}},
+            config={"configurable": {"thread_id": "gate-5"}},
         )
 
-        assert self._nudges(result) == []
+        assert self._refusals(result) == []
         assert result["messages"][-1].content == "Finished."
 
     @pytest.mark.asyncio
-    async def test_a_plain_text_stop_that_strands_a_tracked_todo_is_nudged_once(self):
+    async def test_a_plain_text_stop_that_strands_a_tracked_todo_is_sent_back(self):
         """A scheduled run spends the check that woke it; stopping without closing or re-checking is the forever-open todo."""
         thread = [
             HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}"),
@@ -508,20 +520,18 @@ class TestCompletionNudgeWiring:
             ToolMessage(content="canvas", tool_call_id="c1", name="read"),
         ]
         graph = self._compile_executor(
-            BindableToolsFakeModel(
-                responses=[AIMessage(content="Still waiting."), AIMessage(content="Still waiting.")]
-            )
+            BindableToolsFakeModel(responses=[AIMessage(content="Still waiting.")])
         )
+        config = {"configurable": {"thread_id": "gate-asleep"}, "recursion_limit": 3}
 
-        result = await graph.ainvoke(
-            {"messages": thread, "todos": []},
-            config={"configurable": {"thread_id": "nudge-asleep"}},
-        )
+        with pytest.raises(GraphRecursionError):
+            await graph.ainvoke({"messages": thread, "todos": []}, config)
 
-        assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
+        state = await graph.aget_state(config)
+        assert "nothing will look at it again" in self._refusals(state.values)[0]
 
     @pytest.mark.asyncio
-    async def test_a_scheduled_run_that_sets_its_next_check_is_not_nudged(self):
+    async def test_a_scheduled_run_that_sets_its_next_check_is_not_sent_back(self):
         thread = [
             HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}"),
             AIMessage(
@@ -542,56 +552,57 @@ class TestCompletionNudgeWiring:
 
         result = await graph.ainvoke(
             {"messages": thread, "todos": []},
-            config={"configurable": {"thread_id": "no-nudge-armed"}},
+            config={"configurable": {"thread_id": "no-gate-armed"}},
         )
 
-        assert self._nudges(result) == []
+        assert self._refusals(result) == []
 
     @pytest.mark.asyncio
-    async def test_done_declared_with_no_work_is_nudged_once(self):
-        """The run grading itself is the failure: done with nothing run is sent back once."""
+    async def test_done_declared_with_no_work_is_refused_as_a_tool_error(self):
+        """The run grading itself is the failure: done with nothing run goes back to the agent."""
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish("done"), self._finish("done")])
+            BindableToolsFakeModel(responses=[self._finish("done"), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
-            config={"configurable": {"thread_id": "nudge-6"}},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
+            config={"configurable": {"thread_id": "gate-6"}},
         )
 
-        assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
+        [refused] = self._refusals(result)
+        assert "done was declared but no work call succeeded" in refused
+        assert result["messages"][-1].status == "success"
 
     @pytest.mark.asyncio
-    async def test_a_finish_without_an_outcome_is_nudged_once(self):
+    async def test_a_finish_without_an_outcome_is_refused(self):
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish(None), self._finish("blocked")])
+            BindableToolsFakeModel(responses=[self._finish(None), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
-            config={"configurable": {"thread_id": "nudge-7"}},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
+            config={"configurable": {"thread_id": "gate-7"}},
         )
 
-        assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
+        [refused] = self._refusals(result)
+        assert "finish_task declared no valid outcome" in refused
 
-    def test_the_sync_graph_path_nudges_too(self):
-        """Sync invoke uses the nudge node's sync twin; an async-only wiring leaves dev/script callers unguarded."""
+    def test_the_sync_graph_path_is_gated_too(self):
+        """Sync invoke uses the gate node's sync callable; an async-only wiring leaves dev/script callers unguarded."""
         graph = self._compile_executor(
-            BindableToolsFakeModel(
-                responses=[AIMessage(content="All done."), AIMessage(content="Actually done.")]
-            )
+            BindableToolsFakeModel(responses=[AIMessage(content="All done."), self._finish()])
         )
 
         result = graph.invoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
-            config={"configurable": {"thread_id": "nudge-sync"}},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
+            config={"configurable": {"thread_id": "gate-sync"}},
         )
 
-        assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
+        assert len(self._refusals(result)) == 1
 
     @pytest.mark.asyncio
-    async def test_the_guard_is_off_unless_an_agent_opts_in(self):
-        """require_finish_to_end defaults to off, or every comms turn would hit the completion check."""
+    async def test_the_gate_is_off_unless_an_agent_opts_in(self):
+        """require_finish_to_end defaults to off, or every comms turn would hit the gate."""
         from langgraph.checkpoint.memory import MemorySaver
 
         builder = create_agent(
@@ -607,10 +618,10 @@ class TestCompletionNudgeWiring:
 
         result = await graph.ainvoke(
             {"messages": [HumanMessage(content="say hi")]},
-            config={"configurable": {"thread_id": "nudge-default"}},
+            config={"configurable": {"thread_id": "gate-default"}},
         )
 
-        assert self._nudges(result) == []
+        assert self._refusals(result) == []
 
     @pytest.mark.asyncio
     async def test_the_agent_call_is_not_metered_twice(self):

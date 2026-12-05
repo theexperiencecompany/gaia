@@ -6,7 +6,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
@@ -15,7 +15,9 @@ import pytest
 from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
 from app.agents.templates.agent_template import get_executor_prompt
 from app.agents.tools.todo_tools import create_todo_tools
-from tests.helpers import create_fake_llm
+from app.constants.agents import AgentTag, leading_agent_tag
+from app.constants.general import ASK_USER_TOOL_NAME
+from tests.helpers import create_fake_llm_with_tool_calls
 
 # ---------------------------------------------------------------------------
 # Helpers / shared patches
@@ -65,9 +67,13 @@ def _make_mock_store():
     return InMemoryStore()
 
 
+#: What the executor answers when asked what it can do.
+_CAPABILITIES = "I can search your mail, draft replies and schedule follow-ups."
+
+
 @pytest.mark.integration
 async def test_the_built_executor_graph_answers_a_turn() -> None:
-    """build_executor_graph, with only its tool registry, store and checkpointer faked, runs a turn to the reply."""
+    """build_executor_graph, with only its tool registry, store and checkpointer faked, runs a turn through its finish gate."""
     from app.agents.core.graph_builder.build_graph import build_executor_graph
 
     with (
@@ -83,20 +89,45 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
             "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
             new=AsyncMock(return_value=None),
         ),
+        # Its question is kept in Mongo and told to the user: both off this test's path.
+        patch(
+            "app.agents.tools.ask_user_tool.ask_question",
+            new=AsyncMock(return_value="conversation-1"),
+        ),
+        patch("app.agents.tools.ask_user_tool.notify_question_pending", new=AsyncMock()),
     ):
         async with build_executor_graph(
-            chat_llm=create_fake_llm(["I am the executor", "Confirmed: nothing else to do"]),
+            chat_llm=create_fake_llm_with_tool_calls(
+                [
+                    "I am the executor",
+                    {
+                        "name": ASK_USER_TOOL_NAME,
+                        "args": {"question": _CAPABILITIES},
+                        "id": "ask-1",
+                    },
+                ]
+            ),
             in_memory_checkpointer=True,
         ) as graph:
             result = await graph.ainvoke(
                 {"messages": [HumanMessage(content="what can you do?")]},
-                config={"configurable": {"thread_id": str(uuid4())}},
+                config={"configurable": {"thread_id": str(uuid4()), "user_id": "user-1"}},
             )
 
-    # The completion check asks once more before the executor may finish; the second reply ends the turn.
-    replies = [m.content for m in result["messages"] if isinstance(m, AIMessage)]
-    assert replies == ["I am the executor", "Confirmed: nothing else to do"]
-    assert isinstance(result["messages"][-1], AIMessage)
+    # A plain stop with no work done is sent back by the gate; asking the user ends the turn.
+    refusals = [
+        m
+        for m in result["messages"]
+        if isinstance(m, HumanMessage) and leading_agent_tag(str(m.content)) is AgentTag.FINISH_GATE
+    ]
+    finished = result["messages"][-1]
+    assert len(refusals) == 1
+    assert isinstance(finished, ToolMessage)
+    assert (finished.name, finished.status, finished.content) == (
+        ASK_USER_TOOL_NAME,
+        "success",
+        _CAPABILITIES,
+    )
 
 
 @pytest.mark.integration

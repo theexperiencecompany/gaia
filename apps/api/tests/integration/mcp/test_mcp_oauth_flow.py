@@ -1091,6 +1091,9 @@ class TestErrorHandling:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
         client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.oauth_token_unavailable_reason = AsyncMock(
+            return_value="never_connected"
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(requires_auth=True)

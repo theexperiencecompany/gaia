@@ -6,6 +6,8 @@ Handles token refresh and revocation.
 
 from urllib.parse import urlparse
 
+from pydantic import ValidationError
+
 from app.constants.log_tags import LogTag
 from app.models.mcp_config import (
     MCPConfig,
@@ -26,6 +28,13 @@ from mcp.shared.auth import OAuthToken
 from shared.py.wide_events import log
 
 
+def _loggable_error(exc: Exception) -> str:
+    """Return an exception's message; a validation error's names its fields, never the input it quotes."""
+    if isinstance(exc, ValidationError):
+        return exc.json(include_input=False, include_url=False)
+    return str(exc)
+
+
 def _endpoint_host(url: str | None) -> str | None:
     """Return scheme://host of an endpoint URL for safe logging."""
     if not url:
@@ -41,13 +50,7 @@ async def try_refresh_token(
     oauth_config: OAuthDiscovery,
 ) -> bool:
     """Attempt to refresh OAuth token using stored refresh_token."""
-    log.set(
-        token_refresh={
-            "integration_id": integration_id,
-            "user_id": token_store.user_id,
-            "phase": "start",
-        }
-    )
+    log.set_ns("oauth", operation="refresh", integration_id=integration_id, success=False)
 
     refresh_token = await token_store.get_refresh_token(integration_id)
     if not refresh_token:
@@ -97,6 +100,7 @@ async def try_refresh_token(
 
             if response.status_code != 200:
                 error_info: OAuthErrorResponse = parse_oauth_error_response(response)
+                log.set_ns("oauth", oauth_error=error_info["error"])
                 log.warning(
                     f"{LogTag.MCP} try_refresh_token: token endpoint returned an error",
                     status_code=response.status_code,
@@ -141,6 +145,13 @@ async def try_refresh_token(
                 expires_at=expires_at,
             )
 
+            log.set_ns(
+                "oauth",
+                success=True,
+                scope_granted=token.scope,
+                has_refresh_token=token.refresh_token is not None,
+                expires_in_s=token.expires_in,
+            )
             log.info(
                 f"{LogTag.MCP} try_refresh_token: refreshed token",
                 integration_id=integration_id,
@@ -152,11 +163,14 @@ async def try_refresh_token(
             return True
 
     except Exception as e:
+        log.set_ns("oauth", error_type=type(e).__name__)
+        # The message, not just the type: MissingGreenlet hid behind its type for a week.
         log.warning(
             f"{LogTag.MCP} try_refresh_token: exception during refresh",
             integration_id=integration_id,
             user_id=token_store.user_id,
             error_type=type(e).__name__,
+            error=_loggable_error(e),
         )
         return False
 

@@ -71,6 +71,7 @@ from app.workers.tasks.delivery_alert_tasks import (
     refresh_delivery_incident_task,
 )
 from app.workers.tasks.device_tasks import warm_device_servers
+from app.workers.tasks.executor_tasks import continue_executor_run
 from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
@@ -83,6 +84,7 @@ from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
 from app.workers.tasks.tracked_todo_tasks import (
+    continue_tracked_todo,
     execute_tracked_todo,
     finish_tracked_todo_run,
     resume_tracked_todo,
@@ -95,6 +97,7 @@ from app.workers.tasks.trigger_expiry_tasks import (
 )
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
+from app.workers.tasks.workflow_tasks import continue_workflow_fire
 
 # Rich tracebacks for anything that escapes to the top of this process, the same
 # way main.py sets them for the API process. Process policy, so it lives in the
@@ -146,6 +149,9 @@ _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
 _resume_tracked_todo = arq_task(resume_tracked_todo)
+_continue_executor_run = arq_task(continue_executor_run)
+_continue_tracked_todo = arq_task(continue_tracked_todo)
+_continue_workflow_fire = arq_task(continue_workflow_fire)
 _dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
 # keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
 _expire_trigger_subscription = func(
@@ -225,6 +231,9 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _prune_checkpoint_versions,
     _execute_tracked_todo,
     _resume_tracked_todo,
+    _continue_executor_run,
+    _continue_tracked_todo,
+    _continue_workflow_fire,
     _finish_tracked_todo_run,
     _deliver_deferred_chat_message,
     _dispatch_todo_subscriptions,
