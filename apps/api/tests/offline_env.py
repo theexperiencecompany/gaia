@@ -75,7 +75,8 @@ if os.environ.setdefault("POSTGRES_URL", os.environ["DATABASE_URL"]) != os.envir
 os.environ.setdefault("RABBITMQ_URL", "amqp://localhost:5672")
 os.environ.setdefault("E2B_DOMAIN", "e2b.local")
 os.environ.setdefault("BOT_SESSION_TOKEN_SECRET", "test-bot-session-secret-" + "x" * 16)
-os.environ.setdefault("BROWSER_TAKEOVER_TOKEN_SECRET", "test-browser-takeover-secret-" + "x" * 16)
+# Forced: a shell that exports it blank or short would fail Settings at import, before any fixture.
+os.environ["BROWSER_TAKEOVER_TOKEN_SECRET"] = "test-browser-takeover-secret-" + "x" * 16
 
 # LangChain ships every graph run to LangSmith when these are truthy (a dev .env sets
 # them): runs get rate-limited (429s), the exporter retries on shutdown, and every

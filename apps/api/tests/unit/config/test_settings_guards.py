@@ -240,6 +240,10 @@ def test_init_openrouter_base_url_enforcement_is_the_boot_guard(monkeypatch):
     assert captured["base_url"] == "http://localhost:9797"
 
 
+#: A required key's stand-in, long enough for every key with a minimum length (a signing secret).
+_STUB = "x" * 64
+
+
 def _prod_settings(**overrides):
     """Build production settings with every required key stubbed.
 
@@ -248,7 +252,7 @@ def _prod_settings(**overrides):
     """
     dummies: dict[str, object] = {"ENV": DeploymentKind.PRODUCTION}
     for name in required_keys(baseline_profile(DeploymentKind.PRODUCTION)):
-        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else "x"
+        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else _STUB
     dummies.update(overrides)
     return Settings(**dummies)
 
@@ -405,9 +409,10 @@ def test_a_blank_sandbox_execute_secret_reads_as_unset():
     assert _prod_settings(SANDBOX_EXECUTE_TOKEN_SECRET="").SANDBOX_EXECUTE_TOKEN_SECRET is None
 
 
-@pytest.mark.parametrize("blank", [None, ""])
+@pytest.mark.regression
+@pytest.mark.parametrize("blank", [None, "", "x" * 31], ids=["unset", "empty", "too-short"])
 def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank):
-    """A takeover link is minted per handoff, so a missing signing secret would only fail mid-conversation, after the browser already ran."""
+    """A takeover link is minted per handoff, so a missing or short signing secret would only fail mid-conversation, after the browser already ran."""
     with pytest.raises(
         RuntimeError,
         match=(
