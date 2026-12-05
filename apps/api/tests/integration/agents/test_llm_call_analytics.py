@@ -14,7 +14,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage
 import pytest
 
@@ -28,6 +27,7 @@ from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
+from shared.py.ids import new_object_id
 from tests.helpers import BindableToolsFakeModel
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
@@ -58,7 +58,7 @@ def _posthog_or(real: Callable[[str], Any], posthog_answer: object) -> Callable[
 
 async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
     """Run one comms turn whose single model call is answered by _reply."""
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     patches = _common_patches(_make_chroma_store_mock())
     with (
         patches[0],

@@ -17,7 +17,6 @@ from typing import Any, Protocol, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 import httpx
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.messages import (
@@ -285,6 +284,7 @@ from shared.py.conversation_wire import (
     TimelineStepKind,
     ToolDataEntry,
 )
+from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.helpers import item_text, shown_items
@@ -3097,7 +3097,7 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):
-        await _submit(rig.conversation_id, str(ObjectId()), "x1")
+        await _submit(rig.conversation_id, new_object_id(), "x1")
     heads = await conversation_repository.owners_of([rig.conversation_id])
     assert heads == {rig.conversation_id: rig.user_id}
 

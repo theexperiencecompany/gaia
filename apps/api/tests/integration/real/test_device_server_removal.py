@@ -56,7 +56,7 @@ async def _server_keys(device_id: str) -> set[str]:
 @pytest.mark.service
 class TestDeviceServerRemoval:
     async def test_deregister_removes_postgres_and_mongo(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-dereg"
         await _seed_device(user_id, device_id)
@@ -75,14 +75,12 @@ class TestDeviceServerRemoval:
         assert await integration_repository.get(iid) is None
         assert await user_integration_repository.get_for_user(user_id, iid) is None
 
-    async def test_deregister_missing_server_is_a_noop(
-        self, clean_bridge_tables, mongo_db, real_redis
-    ):
+    async def test_deregister_missing_server_is_a_noop(self, clean_bridge_tables, real_redis):
         removed = await deregister_device_server("u-none", "dev-none", "ghost", notify_device=False)
         assert removed is False
 
     async def test_deregister_notifies_device_when_requested(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-notify"
         await _seed_device(user_id, device_id)
@@ -105,7 +103,7 @@ class TestDeviceServerRemoval:
                 await pubsub.aclose()
 
     async def test_reconcile_prunes_only_dropped_servers(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-recon"
         await _seed_device(user_id, device_id)
@@ -120,7 +118,7 @@ class TestDeviceServerRemoval:
         assert await integration_repository.get(drop.integration_id) is None
 
     async def test_reconcile_empty_list_prunes_everything(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-recon-empty"
         await _seed_device(user_id, device_id)
@@ -132,7 +130,7 @@ class TestDeviceServerRemoval:
         assert await _server_keys(device_id) == set()
 
     async def test_delete_custom_integration_removes_the_postgres_row(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         # The reported bug: deleting a device integration from the integrations
         # page left the Postgres row, so the server kept showing in Devices.
@@ -147,7 +145,7 @@ class TestDeviceServerRemoval:
         assert await integration_repository.get(server.integration_id) is None
 
     async def test_revoke_device_clears_its_server_rows(
-        self, clean_bridge_tables, mongo_db, real_redis, make_user
+        self, clean_bridge_tables, real_redis, make_user
     ):
         user_id, device_id = await make_user(), "dev-revoke"
         await _seed_device(user_id, device_id)

@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import uuid4
 
-from bson import ObjectId
 import pytest
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
@@ -23,6 +22,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_log_models import StopBy, StopRequested, UserMessage
 from app.models.conversation_models import ConversationDocument
 from app.services.conversation.log_store import ConversationLogStore
+from shared.py.ids import new_object_id
 from tests.helpers import published_broadcasts
 from tests.integration.real.conftest import ConversationOwners
 
@@ -61,7 +61,7 @@ def _list_changed(user_id: str, conversation_id: str) -> dict[str, object]:
 async def test_a_new_message_pushes_one_list_change(
     owners: ConversationOwners, log: ConversationLogStore, broadcast_channel: PubSub
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     conversation_id = await _conversation(owners, user_id)
 
     await log.append(
@@ -76,7 +76,7 @@ async def test_a_new_message_pushes_one_list_change(
 async def test_an_entry_the_list_does_not_show_pushes_nothing(
     owners: ConversationOwners, log: ConversationLogStore, broadcast_channel: PubSub
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     conversation_id = await _conversation(owners, user_id)
 
     await log.append(conversation_id, user_id, StopRequested(id="s1", by=StopBy.USER))
@@ -87,7 +87,7 @@ async def test_an_entry_the_list_does_not_show_pushes_nothing(
 async def test_each_row_field_write_pushes_once(
     owners: ConversationOwners, log: ConversationLogStore, broadcast_channel: PubSub
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     conversation_id = await _conversation(owners, user_id)
 
     await conversation_repository.set_starred(conversation_id, user_id=user_id, starred=True)
@@ -105,7 +105,7 @@ async def test_each_row_field_write_pushes_once(
 async def test_a_write_that_matched_no_conversation_pushes_nothing(
     owners: ConversationOwners, log: ConversationLogStore, broadcast_channel: PubSub
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     await conversation_repository.set_starred("c-missing", user_id=user_id, starred=True)
 
     assert await published_broadcasts(broadcast_channel, user_id) == []

@@ -72,7 +72,7 @@ def test_the_conversation_core_imports_without_settings() -> None:
         "import app.services.conversation.reducer, app.services.conversation.verdict\n"
         "import app.services.conversation.ports, app.services.conversation.log\n"
         "import app.services.conversation.step\n"
-        "banned = ('app.config.settings', 'langgraph', 'pymongo', 'motor', 'redis')\n"
+        "banned = ('app.config.settings', 'langgraph', 'sqlalchemy', 'asyncpg', 'redis')\n"
         "loaded = [name for name in banned if name in sys.modules]\n"
         "sys.exit(f'imported {loaded}' if loaded else 0)\n"
     )

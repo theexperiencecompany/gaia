@@ -235,6 +235,12 @@ class UserIntegrationsRepository(
         """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
         return await self._distinct("user_id", UserIntegrationRow.integration_id == integration_id)
 
+    async def user_ids_with_a_connection(self) -> list[str]:
+        """Every user_id with at least one connected integration."""
+        return await self._distinct(
+            "user_id", UserIntegrationRow.status == IntegrationStatus.CONNECTED
+        )
+
     # ------------------------------------------------- writes
 
     async def set_status(

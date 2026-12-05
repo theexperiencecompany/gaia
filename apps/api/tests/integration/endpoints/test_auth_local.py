@@ -19,7 +19,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import bcrypt as bcrypt_lib
-from bson import ObjectId
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 import httpx
@@ -52,6 +51,7 @@ from app.utils.local_auth_utils import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import InstanceMemberJoined
+from shared.py.ids import new_object_id
 from tests.helpers import (
     captured_wide_event,
     forge_jwt,
@@ -114,7 +114,7 @@ class UserDirectory:
 
     async def create(self, doc: UserDocument) -> UserDocument:
         await asyncio.sleep(0)
-        stored = doc.model_copy(update={"id": str(ObjectId())})
+        stored = doc.model_copy(update={"id": new_object_id()})
         # Mirror the real repository: base._insert stamps timestamps on the
         # persisted document, so consumers see created_at on the returned doc.
         now = datetime.now(UTC)
@@ -175,7 +175,7 @@ def credential_store():
 
     async def create(doc: LocalCredentialDocument) -> LocalCredentialDocument:
         await asyncio.sleep(0)
-        stored = doc.model_copy(update={"id": str(ObjectId())})
+        stored = doc.model_copy(update={"id": new_object_id()})
         store[doc.user_id] = stored
         return stored
 
@@ -230,7 +230,7 @@ class InviteStore:
 
     def add(self, token: str, *, expires_in: timedelta = timedelta(days=7)) -> LocalInviteDocument:
         invite = LocalInviteDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             token_hash=hashlib.sha256(token.encode()).hexdigest(),
             created_by="admin",
             expires_at=datetime.now(UTC) + expires_in,
@@ -337,11 +337,11 @@ def seed_account(
 ) -> UserDocument:
     """Insert an existing account (user + bcrypt credential) into both stores."""
     user = UserDocument.model_validate(
-        {"id": str(ObjectId()), "email": email, "name": "Account", "role": role}
+        {"id": new_object_id(), "email": email, "name": "Account", "role": role}
     )
     directory.by_email[email] = user
     credential_store.store[user.id] = LocalCredentialDocument(
-        id=str(ObjectId()),
+        id=new_object_id(),
         user_id=user.id,
         password_hash=bcrypt_lib.hashpw(TEST_PASSWORD.encode(), bcrypt_lib.gensalt()).decode(),
         slot=ADMIN_CREDENTIAL_SLOT if role is InstanceRole.ADMIN else None,
@@ -519,7 +519,7 @@ class TestSignup:
         self, patched_repos, credential_store, _instance_secret
     ):
         """Refuse signup claiming a pre-existing user row; no credential is attached."""
-        existing = UserDocument.model_validate({"id": str(ObjectId()), "email": "adopted@gaia.dev"})
+        existing = UserDocument.model_validate({"id": new_object_id(), "email": "adopted@gaia.dev"})
         patched_repos.by_email["adopted@gaia.dev"] = existing
 
         app = _build_router_app()
@@ -778,7 +778,7 @@ class TestLogin:
     async def test_user_without_credential_is_401(self, patched_repos, _instance_secret):
         """Refuse password auth for a user row with no local credential."""
         patched_repos.by_email["hollow@gaia.dev"] = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "hollow@gaia.dev"}
+            {"id": new_object_id(), "email": "hollow@gaia.dev"}
         )
 
         app = _build_router_app()
@@ -1325,7 +1325,7 @@ class TestLocalMiddlewareDispatch:
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
         expired = forge_jwt(
             {
-                "sub": str(ObjectId()),
+                "sub": new_object_id(),
                 "exp": int((datetime.now(UTC) - timedelta(minutes=1)).timestamp()),
             },
             TEST_SECRET,
@@ -1354,7 +1354,7 @@ class TestLocalMiddlewareDispatch:
     ):
         """Authenticate nobody for a token naming a deleted user, same as the WorkOS path."""
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
-        ghost_token = await issue_session_token(str(ObjectId()), 0)
+        ghost_token = await issue_session_token(new_object_id(), 0)
 
         app = _build_middleware_app()
         client = await _client(app)
@@ -1531,7 +1531,7 @@ class TestSignupTrail:
         self, patched_repos, credential_store, _instance_secret
     ):
         patched_repos.by_email["adopted@gaia.dev"] = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "adopted@gaia.dev"}
+            {"id": new_object_id(), "email": "adopted@gaia.dev"}
         )
 
         response, event = await _post_as_router(

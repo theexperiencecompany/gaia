@@ -16,12 +16,12 @@ from operator import attrgetter
 from typing import Any
 from unittest.mock import _Call, call
 
-from pymongo.errors import DuplicateKeyError
 import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
 from app.constants.integrations import IntegrationStatus
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.briefing_state_models import (
@@ -209,7 +209,7 @@ class InMemoryBriefings(Store):
         """Set the payload, link, edition and delivery; a new row starts undelivered and unopened."""
         twin = self._find(brief.user_id, brief.date, brief.kind)
         if twin is not None and twin.id != brief.id:
-            raise DuplicateKeyError("E11000 duplicate key error (user_id, date, kind)")
+            raise AlreadyExistsError("another brief holds (user_id, date, kind)")
         before = self.rows.get(brief.id)
         stored = brief.model_copy(
             update={

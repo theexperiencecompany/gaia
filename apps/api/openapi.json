@@ -26167,7 +26167,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",

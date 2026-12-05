@@ -1,7 +1,7 @@
 """Every runnable API script boots through boot_process, never by hand.
 
 A script has no app lifespan. boot_process is the one bootstrap: it captures the running loop
-(worker threads reach Mongo and Redis on it) and registers the lazy providers. A script that
+(worker threads reach Postgres and Redis on it) and registers the lazy providers. A script that
 registered providers by hand skipped the loop capture, and one that skipped both failed in prod
 on its first Composio call while printing success.
 """

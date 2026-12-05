@@ -9,13 +9,13 @@ dev, where the disk projection does not exist.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.agents.tools.coding import edit_tool, read_tool, write_tool
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.models.todo_models import TodoDocument
 from app.services import gaia_task_files
+from shared.py.ids import is_object_id
 
 CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 TODO_ID = "66f838cc8829054e5f10e407"
@@ -53,7 +53,7 @@ def repo():
     with patch(f"{_FILES}.todo_repository") as m:
         m.get = AsyncMock(return_value=None)
         m.find_tracked_by_short_id = AsyncMock(return_value=[_doc()])
-        m.is_valid_id = ObjectId.is_valid
+        m.is_valid_id = is_object_id
         yield m
 
 

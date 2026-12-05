@@ -7,7 +7,6 @@ base revision — the regression-proof lane runs its marked tests there.
 import asyncio
 from unittest.mock import patch
 
-from bson import ObjectId
 from tests.helpers import captured_wide_event
 
 from app.constants.log_tags import LogTag
@@ -19,6 +18,7 @@ from app.services.oauth.oauth_service import (
     _returning_user_profile,
     _run_signup_side_effects,
 )
+from shared.py.ids import new_object_id
 
 
 class LoguruErrorSpy:
@@ -59,7 +59,7 @@ class TestReturningUserProfile:
     def test_a_blank_stored_name_is_filled_from_the_login_name(self):
         """The filled name is also what analytics must report, not a placeholder."""
         existing_user = UserDocument(
-            id=str(ObjectId()), email="alice@test.com", name=None, picture="https://p/x.jpg"
+            id=new_object_id(), email="alice@test.com", name=None, picture="https://p/x.jpg"
         )
 
         update_fields, stored_name = _returning_user_profile(existing_user, "Alice", None)
@@ -87,7 +87,7 @@ class TestRunSignupSideEffects:
         mock_redis_pool_manager,
     ):
         """In-process delivery was undrained on shutdown, so a restart mid-send lost both emails."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
 
         await _run_signup_side_effects(user_id, "bob@test.com", "Bob", "GoogleOAuth")
 
@@ -108,7 +108,7 @@ class TestRunSignupSideEffects:
         mock_redis_pool_manager,
     ):
         """The loss is visible only in the wide event; a blank entry means nobody can find it."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         mock_redis_pool_manager.enqueue_job.side_effect = RuntimeError("Redis down")
 
         async with captured_wide_event() as event:
@@ -131,7 +131,7 @@ class TestRunSignupSideEffects:
         mock_redis_pool_manager,
     ):
         """A hung enqueue is bounded; the unstamped row lets the sweep deliver it later."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
 
         async def _never_returns(*_args: object, **_kwargs: object) -> None:
             await asyncio.Event().wait()
@@ -152,7 +152,7 @@ class TestRunSignupSideEffects:
         mock_schedule_user_provision,
         mock_redis_pool_manager,
     ):
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         mock_track_signup.side_effect = RuntimeError("PostHog unavailable")
 
         async with captured_wide_event() as event:

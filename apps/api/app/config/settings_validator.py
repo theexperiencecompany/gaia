@@ -50,16 +50,6 @@ class SettingsValidator:
         # Database connections
         self.register_group(
             SettingsGroup(
-                name="MongoDB Connection",
-                keys=["MONGO_DB"],
-                description="MongoDB database connection",
-                affected_features="All database operations, user data, and application state",
-                docs_url="https://www.mongodb.com/docs/manual/reference/connection-string/",
-            )
-        )
-
-        self.register_group(
-            SettingsGroup(
                 name="Redis Connection",
                 keys=["REDIS_URL"],
                 description="Redis cache and queue service",
@@ -73,7 +63,7 @@ class SettingsValidator:
                 name="PostgreSQL Connection",
                 keys=["POSTGRES_URL"],
                 description="PostgreSQL database connection",
-                affected_features="Relational data storage and queries",
+                affected_features="All database operations, user data, and application state",
                 docs_url="https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING",
             )
         )

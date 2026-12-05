@@ -19,7 +19,7 @@ from pydantic import (
 )
 
 from app.constants.workflows import WorkflowDelivery
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -776,14 +776,14 @@ class PlaybookDiscard(BaseModel):
     details: dict[str, str] = Field(default_factory=dict)
 
 
-class WorkflowDocument(Workflow, MongoDocument):
+class WorkflowDocument(Workflow, StoredDocument):
     """A stored workflow; extends Workflow so it doubles as the read model.
 
     Identity is the string business key id (wf_...). The service wraps it in
     WorkflowWithIntegrations only to attach computed integration fields.
     """
 
-    # Resolves the Workflow.id vs MongoDocument.id diamond: a stored workflow always has its wf_ id.
+    # Resolves the Workflow.id vs StoredDocument.id diamond: a stored workflow always has its wf_ id.
     id: str = Field(default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}")
 
     #: What a blocked run named as missing when it paused this workflow —

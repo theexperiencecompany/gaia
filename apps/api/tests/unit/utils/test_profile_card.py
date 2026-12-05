@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 import random
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.agents.prompts.onboarding_prompts import HOLO_CARD_PROMPT
@@ -28,7 +27,7 @@ from app.utils.profile_card import (
 # The account_number is now derived from the ObjectId creation timestamp,
 # not from a count_documents query. Pre-compute for the test ObjectId.
 _TEST_OID = "507f1f77bcf86cd799439011"  # pragma: allowlist secret
-_EXPECTED_ACCOUNT_NUMBER = int(ObjectId(_TEST_OID).generation_time.timestamp()) % 1_000_000
+_EXPECTED_ACCOUNT_NUMBER = int(_TEST_OID[:8], 16) % 1_000_000
 
 
 def _today() -> str:

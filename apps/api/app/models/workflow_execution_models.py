@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY, TOOL_RESULT_NOTE_SEPARATOR
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
 #: How much of a tool's result is kept on the record. Enough to tell the next run
@@ -363,7 +363,7 @@ class WorkflowExecutionsResponse(ResponseModel):
     has_more: bool = Field(default=False, description="Whether there are more executions to load")
 
 
-class WorkflowExecutionDocument(WorkflowExecution, MongoDocument):
+class WorkflowExecutionDocument(WorkflowExecution, StoredDocument):
     """A workflow execution as stored in MongoDB.
 
     Identity is the business key ``execution_id``; Mongo's ``_id`` is an

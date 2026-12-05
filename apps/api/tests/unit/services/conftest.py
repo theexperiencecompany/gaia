@@ -12,19 +12,19 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.models.payment_models import SubscriptionDocument
 from app.models.user_models import UserDocument
 from app.services.payments.payment_webhook_service import PaymentWebhookService
+from shared.py.ids import new_object_id
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_EMAIL = "alice@example.com"
 NOW = datetime.now(UTC)
 
 SAMPLE_SUBSCRIPTION_DOC: dict[str, Any] = {
-    "_id": ObjectId(),
+    "_id": new_object_id(),
     "dodo_subscription_id": "sub_xyz789",
     "user_id": FAKE_USER_ID,
     "product_id": "prod_abc123",
@@ -46,7 +46,7 @@ SAMPLE_SUBSCRIPTION = SubscriptionDocument.model_validate(
 )
 
 SAMPLE_USER_DOC: dict[str, Any] = {
-    "_id": ObjectId(FAKE_USER_ID),
+    "_id": FAKE_USER_ID,
     "email": FAKE_EMAIL,
     "name": "Alice Smith",
 }

@@ -8,7 +8,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.constants import todos as todo_constants
@@ -26,6 +25,7 @@ from app.services.gaia_task_files import (
     write_file,
 )
 from app.services.gaia_tasks_fs import project_gaia_task
+from shared.py.ids import is_object_id
 
 _MOD = "app.services.gaia_task_files"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -78,7 +78,7 @@ def mock_repo():
         m.get = AsyncMock(return_value=None)
         m.find_tracked_by_short_id = AsyncMock(return_value=[])
         m.list_active_gaia_tracked_since = AsyncMock(return_value=[])
-        m.is_valid_id = ObjectId.is_valid
+        m.is_valid_id = is_object_id
         yield m
 
 

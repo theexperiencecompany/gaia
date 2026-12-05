@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 import itertools
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import fakeredis
 from fakeredis.aioredis import FakeConnection
@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.db import store_timing
-from app.db.store_timing import MongoTurnListener, TimedRedis, instrument_postgres
+from app.db.store_timing import TimedRedis, instrument_postgres
 from app.services import turn_timings
 from app.services.turn_timings import (
     Store,
@@ -56,17 +56,6 @@ def _timed_redis() -> TimedRedis:
         connection_class=FakeConnection, server=fakeredis.FakeServer(), decode_responses=True
     )
     return TimedRedis(connection_pool=pool)
-
-
-def test_a_mongo_command_reports_the_drivers_duration_whether_it_succeeds_or_fails() -> None:
-    timings = begin_turn_timings()
-    listener = MongoTurnListener()
-
-    listener.started(MagicMock())
-    listener.succeeded(MagicMock(duration_micros=7_000))
-    assert _calls(timings, Store.MONGO) == StoreTally(calls=1, seconds=0.007)
-    listener.failed(MagicMock(duration_micros=3_000))
-    assert _calls(timings, Store.MONGO) == StoreTally(calls=2, seconds=0.007 + 0.003)
 
 
 async def test_each_postgres_statement_is_one_round_trip() -> None:
@@ -140,7 +129,6 @@ async def test_store_calls_outside_a_request_are_not_recorded() -> None:
     client = _timed_redis()
 
     await client.set("k", "v")
-    MongoTurnListener().succeeded(MagicMock(duration_micros=1_000))
 
     assert turn_timings._turn.get() is None
 

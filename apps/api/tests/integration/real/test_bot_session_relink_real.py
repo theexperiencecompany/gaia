@@ -7,7 +7,6 @@ put the second user on the first user's agent state.
 
 from __future__ import annotations
 
-from bson import ObjectId
 import pytest
 
 from app.db.repositories.bot_sessions import bot_session_repository
@@ -25,9 +24,9 @@ PLATFORM = "telegram"
 PLATFORM_USER_ID = "tg-relink-1"
 GROUP_CHANNEL_ID = "-100777"
 OTHER_PLATFORM_USER_ID = "tg-bystander-2"
-FIRST_OID = ObjectId("6acc0dac0cc0a00000000101")
-SECOND_OID = ObjectId("6acc0dac0cc0a00000000102")
-BYSTANDER_OID = ObjectId("6acc0dac0cc0a00000000103")
+FIRST_OID = "6acc0dac0cc0a00000000101"
+SECOND_OID = "6acc0dac0cc0a00000000102"
+BYSTANDER_OID = "6acc0dac0cc0a00000000103"
 
 
 @pytest.fixture(autouse=True)

@@ -1,25 +1,5 @@
 [
   {
-    "name": "MongoDB Connection",
-    "description": "MongoDB database connection",
-    "affectedFeatures": "All database operations, user data, and application state",
-    "requiredInProd": true,
-    "allRequired": true,
-    "docsUrl": "https://www.mongodb.com/docs/manual/reference/connection-string/",
-    "alternativeGroup": null,
-    "selfhostSetup": true,
-    "variables": [
-      {
-        "name": "MONGO_DB",
-        "required": true,
-        "category": "MongoDB Connection",
-        "description": "MongoDB database connection",
-        "affectedFeatures": "All database operations, user data, and application state",
-        "docsUrl": "https://www.mongodb.com/docs/manual/reference/connection-string/"
-      }
-    ]
-  },
-  {
     "name": "Redis Connection",
     "description": "Redis cache and queue service",
     "affectedFeatures": "Caching, rate limiting, and task scheduling",
@@ -42,7 +22,7 @@
   {
     "name": "PostgreSQL Connection",
     "description": "PostgreSQL database connection",
-    "affectedFeatures": "Relational data storage and queries",
+    "affectedFeatures": "All database operations, user data, and application state",
     "requiredInProd": true,
     "allRequired": true,
     "docsUrl": "https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING",
@@ -51,10 +31,10 @@
     "variables": [
       {
         "name": "POSTGRES_URL",
-        "required": false,
+        "required": true,
         "category": "PostgreSQL Connection",
         "description": "PostgreSQL database connection",
-        "affectedFeatures": "Relational data storage and queries",
+        "affectedFeatures": "All database operations, user data, and application state",
         "docsUrl": "https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING"
       }
     ]

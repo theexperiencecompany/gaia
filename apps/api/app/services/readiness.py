@@ -13,7 +13,6 @@ from sqlalchemy import text
 
 from app.constants.log_tags import LogTag
 from app.db.chroma.chromadb import ChromaClient
-from app.db.mongodb.health import ping_mongodb
 from app.db.postgresql import get_postgresql_engine
 from app.db.rabbitmq import get_rabbitmq_publisher
 from app.db.redis import redis_cache
@@ -49,7 +48,6 @@ async def _ping_chroma() -> None:
 
 
 DEPENDENCY_CHECKS: dict[str, Callable[[], Awaitable[None]]] = {
-    "mongodb": ping_mongodb,
     "postgres": _ping_postgres,
     "redis": _ping_redis,
     "rabbitmq": _ping_rabbitmq,

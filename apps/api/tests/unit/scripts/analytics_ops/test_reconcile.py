@@ -102,7 +102,7 @@ class TestPostHogSide:
         assert values["event"] == "chat:message_submitted"
         assert signals.messages_by_source == {"web+desktop": 306, "telegram": 88}
 
-    def test_web_and_desktop_messages_are_one_bucket_as_mongo_cannot_tell_them_apart(
+    def test_web_and_desktop_messages_are_one_bucket(
         self,
     ) -> None:
         reader = _reader()

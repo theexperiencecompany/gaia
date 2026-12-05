@@ -8,7 +8,6 @@ from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 import zipfile
 
-from bson import ObjectId
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -38,6 +37,7 @@ from app.services import dev_service
 from app.services.briefing.errors import BriefingGenerationError
 from app.services.platform_link_service import PlatformLinkService
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 DEV_EMAIL = "dev@gaia.local"
@@ -142,7 +142,7 @@ def _ingestion_edges_stubbed(capture_metadata=None):
     the JuiceFS mirror, and the summarization LLM are the process boundaries a
     CI run cannot reach.
     """
-    user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL, "name": "dev"})
+    user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL, "name": "dev"})
 
     async def summarize(inputs, config=None):
         del config
@@ -377,7 +377,7 @@ class TestDevServiceLogic:
         """Repeated mints return the same user id (find-or-create delegated)."""
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL, "name": "dev"})
 
         with (
@@ -402,7 +402,7 @@ class TestDevServiceLogic:
         created: list[UserDocument] = []
 
         async def capture_create(document: UserDocument) -> UserDocument:
-            stored = document.model_copy(update={"id": str(ObjectId())})
+            stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
             return stored
 
@@ -431,7 +431,7 @@ class TestDevServiceLogic:
         created: list[UserDocument] = []
 
         async def capture_create(document: UserDocument) -> UserDocument:
-            stored = document.model_copy(update={"id": str(ObjectId())})
+            stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
             return stored
 
@@ -457,7 +457,7 @@ class TestDevServiceLogic:
         """Seed calls the real create paths exactly N times each."""
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL})
         mock_complete = AsyncMock()
         with (
@@ -528,7 +528,7 @@ class TestDevServiceLogic:
     ):
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL})
         existing = MagicMock() if already_active else None
         with (
@@ -619,7 +619,7 @@ class TestDevServiceLogic:
             )
 
     async def test_seed_links_the_seeded_identity_the_harness_injects_as(self):
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         linked: dict[tuple[str, str], dict[str, object]] = {}
 
         result = await self._seed_telegram(user_id, linked)
@@ -633,7 +633,7 @@ class TestDevServiceLogic:
 
     async def test_seed_replaces_a_different_account_already_linked_on_that_platform(self):
         """A real Telegram account and the harness's synthetic one cannot share the slot; the seed wins."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         linked: dict[tuple[str, str], dict[str, object]] = {
             (user_id, "telegram"): {"platform_user_id": "tg-real", "profile": {"username": "me"}}
         }
@@ -649,7 +649,7 @@ class TestDevServiceLogic:
 
     async def test_reseeding_keeps_the_seeded_link_without_unlinking_it(self):
         """Only a different account is replaced: the harness's own id, already linked, stays put."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         seeded = {"platform_user_id": f"dev-telegram-{user_id}", "profile": {"username": "x"}}
         linked: dict[tuple[str, str], dict[str, object]] = {(user_id, "telegram"): seeded}
         unlinks: list[str] = []
@@ -663,7 +663,7 @@ class TestDevServiceLogic:
         from app.services import dev_service
         from app.utils.errors import AppError
 
-        user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL})
+        user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL})
         with (
             patch.object(
                 user_repository,
@@ -692,7 +692,7 @@ class TestDevServiceLogic:
         from app.services.platform_link_service import PlatformAccountTakenError
         from app.utils.errors import AppError
 
-        user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL})
+        user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL})
         with (
             patch.object(
                 user_repository,
@@ -731,10 +731,10 @@ class TestDevServiceLogic:
         from app.services import dev_service, platform_link_service
         from app.utils.errors import AppError
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": oid, "email": DEV_EMAIL})
         other_user = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "other@gaia.local"}
+            {"id": new_object_id(), "email": "other@gaia.local"}
         )
 
         async def holder(platform: str, _platform_user_id: str):
@@ -782,7 +782,7 @@ class TestDevServiceLogic:
         assert DEV_USER_MISSING_HINT in exc.value.fix
 
     async def test_deleting_a_dev_user_removes_its_brief_state_and_reports_the_counts(self):
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         user = UserDocument.model_validate({"id": user_id, "email": DEV_EMAIL})
         with (
             patch.object(
@@ -840,7 +840,7 @@ class TestDevUserImpersonation:
     def bypass_users(self):
         return {
             email: UserDocument.model_validate(
-                {"id": str(ObjectId()), "email": email, "name": name}
+                {"id": new_object_id(), "email": email, "name": name}
             )
             for email, name in ((DEV_EMAIL, "Dev"), ("other@gaia.local", "Other"))
         }

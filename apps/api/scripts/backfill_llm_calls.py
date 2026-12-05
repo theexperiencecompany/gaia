@@ -81,7 +81,6 @@ import httpx
 from pydantic import BaseModel
 
 from app.config.model_pricing import MODEL_PRICING, calculate_token_cost
-from app.db.mongodb.mongodb import init_mongodb
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
 from app.models.llm_call_models import LLMCallDocument, carries_usage
@@ -423,9 +422,6 @@ async def backfill(days: int, cache_dir: Path, apply: bool) -> None:
         # lookups are skipped and nothing is verified against OpenRouter —
         # printed loudly since that changes what the dollar column means.
         print("NO OPENROUTER_API_KEY — generation lookups skipped; costs are unverified\n")
-
-    if apply:
-        init_mongodb()
 
     summaries: list[DaySummary] = []
     anomalies = Anomalies()

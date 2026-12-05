@@ -28,7 +28,6 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 from e2b import AsyncSandbox, CommandExitException, NotFoundException, SandboxState
 import pytest
 from tests.helpers import captured_wide_event
@@ -52,6 +51,7 @@ from app.services.sandbox.errors import SandboxAcquisitionError, SandboxRateLimi
 from app.services.sandbox.pool import PooledSandbox, SandboxPool, get_sandbox_pool
 from app.services.sandbox.shard_router import shard_for
 from app.services.storage import JuiceFSUnavailable
+from shared.py.ids import new_object_id
 
 # A Pro team's agent-lab lifetime; the dev default (1h) equals the regular one.
 LAB_LIFETIME = 12 * 3600
@@ -60,7 +60,7 @@ NOW = datetime(2099, 1, 1, tzinfo=UTC)
 
 
 def _uid() -> str:
-    return str(ObjectId())
+    return new_object_id()
 
 
 def _cmd_result(exit_code: int = 0, stdout: str = "", stderr: str = "") -> SimpleNamespace:

@@ -490,7 +490,7 @@ def _make_multi_step_workflow(user_id: str) -> Workflow:
 @pytest.mark.e2e
 # The fire's reservation renews its liveness in Redis: a per-test one, never the ambient client.
 # The run's link is a real short link, written through this test's own Mongo client.
-@pytest.mark.usefixtures("fake_redis", "mongo_db")
+@pytest.mark.usefixtures("fake_redis", "pg_engine")
 class TestWorkflowExecutionFailurePropagation:
     """E2E tests for the real workflow-execution path.
 

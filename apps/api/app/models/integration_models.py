@@ -22,7 +22,7 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import StoredDocument, UserScopedDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
 
@@ -135,7 +135,7 @@ class ComposioConfigDoc(BaseModel):
     toolkit: str
 
 
-class Integration(MongoDocument):
+class Integration(StoredDocument):
     """A row of the integrations table: a custom or published integration, addressed by integration_id.
 
     Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.

@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 
 CostSource = Literal["provider", "table"]
 CallStatus = Literal["ok", "error"]
@@ -25,7 +25,7 @@ def carries_usage(input_tokens: int, output_tokens: int, cost_usd: float | None)
     return bool(input_tokens or output_tokens or cost_usd)
 
 
-class LLMCallDocument(MongoDocument):
+class LLMCallDocument(StoredDocument):
     """One priced model call, as it lands in the ledger.
 
     Every field is a count, a flag, a timestamp or an identifier. Adding a field

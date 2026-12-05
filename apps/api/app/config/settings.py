@@ -119,7 +119,7 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database Connections
     # ----------------------------------------------
-    MONGO_DB: str
+    POSTGRES_URL: str
     REDIS_URL: str
 
     # WorkOS credentials only required in workos mode (see the AUTH_MODE
@@ -139,7 +139,7 @@ class Settings(BrowserHostSettings):
         return v
 
     # Instance-wide secret. Env wins; otherwise generated once and persisted in
-    # Mongo by the secrets store (survives container recreation). Signs local
+    # Postgres by the secrets store (survives container recreation). Signs local
     # sessions and derives Fernet keys for stored provider credentials.
     INSTANCE_SECRET: str | None = None
 
@@ -325,7 +325,7 @@ class Settings(BrowserHostSettings):
     BROWSER_FALLBACK_HOST_URL: str | None = None
 
     # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
-    # login (storage_state) at rest in Mongo. Infisical-provided in production;
+    # login (storage_state) at rest in Postgres. Infisical-provided in production;
     # persistence fails loud if a save/load is attempted while it's unset.
     BROWSER_STATE_ENCRYPTION_KEY: str | None = None
     # HMAC secret (>=32 chars) for the short-lived live-view takeover JWT handed
@@ -460,7 +460,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     CHROMADB_HOST: str | None = None
     CHROMADB_PORT: int | None = None
-    POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 
     # ----------------------------------------------
@@ -829,7 +828,7 @@ def get_settings() -> Settings:
     log.info(f"{LogTag.STARTUP} Starting settings initialization...")
     _ensure_infisical_loaded()
     try:
-        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills MONGO_DB/REDIS_URL from env; mypy sees only the init signature
+        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills POSTGRES_URL/REDIS_URL from env; mypy sees only the init signature
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error initializing settings",

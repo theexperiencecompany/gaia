@@ -21,7 +21,7 @@ from app.db.repositories.plans import PlansRepository
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.tables.billing import ProcessedWebhookRow, SubscriptionPlanRow
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.payment_models import (
     CheckoutSessionDocument,
     PlanDocument,
@@ -227,7 +227,7 @@ class TestOneStatementPerRead:
 
 class TestMisconfiguration:
     def test_a_document_field_with_no_column_is_refused_at_class_creation(self) -> None:
-        class Stray(MongoDocument):
+        class Stray(StoredDocument):
             webhook_id: str
             not_a_column: str = ""
 
@@ -240,7 +240,7 @@ class TestMisconfiguration:
                 uses_object_id = True
 
     def test_a_document_that_allows_extra_fields_is_refused(self) -> None:
-        class Loose(MongoDocument, extra="allow"):
+        class Loose(StoredDocument, extra="allow"):
             name: str
 
         with pytest.raises(RepositoryMisconfiguredError, match="allows extra fields"):

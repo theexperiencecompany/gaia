@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from langchain_core.documents import Document
 import pytest
 
@@ -19,6 +18,7 @@ from app.utils.todo_vector_utils import (
     store_todo_embedding,
     update_todo_embedding,
 )
+from shared.py.ids import new_object_id
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -419,7 +419,7 @@ class TestSemanticSearchTodos:
         return (Document(page_content="", metadata={"todo_id": todo_id}), score)
 
     async def test_results_found_returns_todo_response_list(self) -> None:
-        oid = ObjectId()
+        oid = new_object_id()
         self.mock_collection.similarity_search_with_score.return_value = [
             self._make_search_result(str(oid), 0.95),
         ]
@@ -448,7 +448,7 @@ class TestSemanticSearchTodos:
         assert results == []
 
     async def test_mongodb_returns_none_for_id_skipped(self) -> None:
-        oid = ObjectId()
+        oid = new_object_id()
         self.mock_collection.similarity_search_with_score.return_value = [
             self._make_search_result(str(oid), 0.9),
         ]
@@ -527,8 +527,8 @@ class TestSemanticSearchTodos:
         assert results == []
 
     async def test_multiple_results_preserve_order(self) -> None:
-        oid1 = ObjectId()
-        oid2 = ObjectId()
+        oid1 = new_object_id()
+        oid2 = new_object_id()
         self.mock_collection.similarity_search_with_score.return_value = [
             self._make_search_result(str(oid1), 0.95),
             self._make_search_result(str(oid2), 0.80),

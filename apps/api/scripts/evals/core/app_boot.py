@@ -10,7 +10,7 @@ _registered = False
 
 
 async def ensure_app_registered() -> None:
-    """Register the lazy providers and connect Mongo + Redis, once per process.
+    """Register the lazy providers and verify Redis, once per process (Postgres opens lazily on first use).
 
     Imports are deferred: importing app.* at suite-registration time caches
     settings and providers from before the run's own environment is loaded.
@@ -21,8 +21,7 @@ async def ensure_app_registered() -> None:
             return
         from app.core.provider_registration import boot_process
         from app.db.redis import redis_cache
-        from app.helpers.lifespan_helpers import init_mongodb_async
 
         boot_process("arq_worker")
-        await asyncio.gather(init_mongodb_async(), redis_cache.verify_connection())
+        await redis_cache.verify_connection()
         _registered = True

@@ -8,18 +8,18 @@ from tenacity import (
 )
 
 from app.constants.db import (
-    MONGO_TRANSIENT_RETRY_ATTEMPTS,
-    MONGO_TRANSIENT_RETRY_INITIAL_SECONDS,
-    MONGO_TRANSIENT_RETRY_MAX_SECONDS,
+    TRANSIENT_STORE_RETRY_ATTEMPTS,
+    TRANSIENT_STORE_RETRY_INITIAL_SECONDS,
+    TRANSIENT_STORE_RETRY_MAX_SECONDS,
 )
 from app.db.repositories.errors import RepositoryError
 
 # Iterate a .copy() per call: a tenacity controller carries per-call state.
 # Re-raises the last RepositoryError once the attempts run out.
-TRANSIENT_MONGO_RETRY = AsyncRetrying(
-    stop=stop_after_attempt(MONGO_TRANSIENT_RETRY_ATTEMPTS),
+TRANSIENT_STORE_RETRY = AsyncRetrying(
+    stop=stop_after_attempt(TRANSIENT_STORE_RETRY_ATTEMPTS),
     wait=wait_exponential_jitter(
-        initial=MONGO_TRANSIENT_RETRY_INITIAL_SECONDS, max=MONGO_TRANSIENT_RETRY_MAX_SECONDS
+        initial=TRANSIENT_STORE_RETRY_INITIAL_SECONDS, max=TRANSIENT_STORE_RETRY_MAX_SECONDS
     ),
     retry=retry_if_exception_type(RepositoryError),
     reraise=True,

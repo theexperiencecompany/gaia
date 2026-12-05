@@ -1,4 +1,4 @@
-"""The real-services gate: run against live Mongo + Redis, fail loud when opted in but unreachable, else skip once."""
+"""The real-services gate: run against live Postgres + Redis, fail loud when opted in but unreachable, else skip once."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ _SUITE = """
 import pytest
 
 @pytest.mark.real_services
-def test_reads_mongo():
+def test_reads_postgres():
     pass
 
 @pytest.mark.real_services
@@ -50,7 +50,7 @@ def _run(pytester: pytest.Pytester) -> pytest.RunResult:
     return pytester.runpytest("-p", "tests.real_services", "-q")
 
 
-def test_opted_in_with_mongo_unreachable_fails_naming_the_service(
+def test_opted_in_with_postgres_unreachable_fails_naming_the_service(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
     listening_port: int,
@@ -58,19 +58,21 @@ def test_opted_in_with_mongo_unreachable_fails_naming_the_service(
 ) -> None:
     monkeypatch.setenv("CI", "true")
     monkeypatch.setenv("USE_REAL_SERVICES", "1")
-    monkeypatch.setenv("MONGO_DB", f"mongodb://user:secret@127.0.0.1:{closed_port}/gaia_test")
+    monkeypatch.setenv(
+        "DATABASE_URL", f"postgresql://user:secret@127.0.0.1:{closed_port}/gaia_test"
+    )
     monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{listening_port}/0")
 
     result = _run(pytester)
 
     result.assert_outcomes(passed=1, errors=2)
     output = result.stdout.str()
-    assert f"Mongo at 127.0.0.1:{closed_port} (MONGO_DB) is unreachable" in output
+    assert f"Postgres at 127.0.0.1:{closed_port} (DATABASE_URL) is unreachable" in output
     assert "Redis at" not in output
     assert "secret" not in output
 
 
-def test_a_mongo_seed_list_is_reachable_when_any_host_answers(
+def test_a_multi_host_url_is_reachable_when_any_host_answers(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
     listening_port: int,
@@ -78,15 +80,15 @@ def test_a_mongo_seed_list_is_reachable_when_any_host_answers(
 ) -> None:
     monkeypatch.setenv("USE_REAL_SERVICES", "1")
     monkeypatch.setenv(
-        "MONGO_DB",
-        f"mongodb://user:secret@127.0.0.1:{closed_port},127.0.0.1:{listening_port}/gaia_test?replicaSet=rs0",
+        "DATABASE_URL",
+        f"postgresql://user:secret@127.0.0.1:{closed_port},127.0.0.1:{listening_port}/gaia_test",
     )
     monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{listening_port}/0")
 
     _run(pytester).assert_outcomes(passed=3)
 
 
-def test_a_mongo_seed_list_with_no_answering_host_names_every_host(
+def test_a_multi_host_url_with_no_answering_host_names_every_host(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
     listening_port: int,
@@ -94,14 +96,16 @@ def test_a_mongo_seed_list_with_no_answering_host_names_every_host(
 ) -> None:
     monkeypatch.setenv("CI", "true")
     monkeypatch.setenv("USE_REAL_SERVICES", "1")
-    monkeypatch.setenv("MONGO_DB", f"mongodb://127.0.0.1:{closed_port},127.0.0.1:1/gaia_test")
+    monkeypatch.setenv(
+        "DATABASE_URL", f"postgresql://127.0.0.1:{closed_port},127.0.0.1:1/gaia_test"
+    )
     monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{listening_port}/0")
 
     result = _run(pytester)
 
     result.assert_outcomes(passed=1, errors=2)
     assert (
-        f"Mongo at 127.0.0.1:{closed_port}, 127.0.0.1:1 (MONGO_DB) is unreachable"
+        f"Postgres at 127.0.0.1:{closed_port}, 127.0.0.1:1 (DATABASE_URL) is unreachable"
         in result.stdout.str()
     )
 
@@ -110,7 +114,7 @@ def test_opted_in_with_both_services_up_runs_the_tier(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, listening_port: int
 ) -> None:
     monkeypatch.setenv("USE_REAL_SERVICES", "1")
-    monkeypatch.setenv("MONGO_DB", f"mongodb://127.0.0.1:{listening_port}/gaia_test")
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://127.0.0.1:{listening_port}/gaia_test")
     monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{listening_port}/0")
 
     _run(pytester).assert_outcomes(passed=3)
@@ -127,5 +131,5 @@ def test_not_opted_in_skips_with_one_summary_line(
     summary = [line for line in result.outlines if "real-services tests skipped" in line]
     assert summary == [
         "2 real-services tests skipped: USE_REAL_SERVICES is unset. Run `mise run "
-        "test:python:real`, or set USE_REAL_SERVICES=1 with Mongo + Redis up."
+        "test:python:real`, or set USE_REAL_SERVICES=1 with Postgres + Redis up."
     ]

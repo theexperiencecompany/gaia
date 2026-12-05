@@ -1,12 +1,9 @@
 """Real-service fixtures for the repository contract suite.
 
-The contract suite runs against real Mongo + real Redis (never mocks) — that is
-what makes it a backend-agnostic certificate: the same contract classes will one
-day run against a Postgres repository and green-on-both proves equivalence.
+The contract suite runs against real Postgres + real Redis, never mocks.
 
 Isolation, so the default -n 4 xdist run is safe:
-- Mongo: a fresh Motor client per test on a uniquely-named collection in
-  gaia_test, wired into the repository accessor and dropped on teardown.
+- Postgres: each worker has its own migrated database (tests/contracts/postgres/conftest.py).
 - Redis: the app's redis_cache singleton is repointed at a per-worker Redis
   DB and flushed per test.
 """
@@ -15,18 +12,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC
 import os
 from pathlib import Path
 import time
-import uuid
 
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 import pytest
 from redis.asyncio import Redis
 
 from shared.py.wide_events import _spawned_tasks
-from tests.helpers import worker_mongo_db_name, worker_redis_url
+from tests.helpers import worker_redis_url
 from tests.integration.real.db_fixtures import pg_engine, postgres_url
 from tests.real_services import mark_real_services
 
@@ -40,49 +34,8 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="session")
-def mongodb_url() -> str:
-    # The URL the app itself connects with, so contracts hit the same Mongo.
-    return os.environ.get("MONGO_DB", "mongodb://localhost:27017/gaia_test")
-
-
-@pytest.fixture(scope="session")
 def redis_url() -> str:
     return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-
-
-@pytest.fixture
-async def raw_collection(
-    mongodb_url: str, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[AsyncIOMotorCollection]:
-    """Return a fresh, uniquely-named Motor collection wired into the repository accessor.
-
-    Fresh client per test avoids event-loop cross-contamination; the unique name
-    keeps parallel xdist workers from colliding. Every repository under test
-    resolves its handle through the patched accessor, so it reads/writes here.
-    Tests also use this handle to mutate Mongo behind a repository's back.
-    """
-    client: AsyncIOMotorClient = AsyncIOMotorClient(
-        mongodb_url, tz_aware=True, tzinfo=UTC, serverSelectionTimeoutMS=5000
-    )
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    # Namespaced like every other test database (worker_mongo_db_name) so a
-    # lane sharing one mongod owns — and can drop — everything it creates.
-    coll = client[worker_mongo_db_name()][f"contract_fixture_{worker}_{uuid.uuid4().hex}"]
-
-    # The base owns every repository's path to its collection.
-    def accessor(name: str) -> AsyncIOMotorCollection:
-        # pymongo refuses a non-str name, so a repository that lost its name fails here too.
-        if not isinstance(name, str):
-            raise TypeError("name must be an instance of str")
-        return coll
-
-    monkeypatch.setattr("app.db.repositories.base.get_async_collection", accessor)
-
-    yield coll
-
-    await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    await coll.drop()
-    client.close()
 
 
 @pytest.fixture(autouse=True)
@@ -100,6 +53,7 @@ async def redis(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
     yield client
 
+    await asyncio.gather(*_spawned_tasks, return_exceptions=True)
     await client.flushdb()
     await client.aclose()
 

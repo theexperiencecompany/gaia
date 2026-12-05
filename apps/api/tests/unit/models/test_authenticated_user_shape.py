@@ -29,7 +29,7 @@ AUTH_CONTEXT_ONLY_KEYS = {
     "dev_bypass",
 }
 
-# `id` exists on MongoDocument; build_user_context carries it as `user_id`.
+# `id` exists on StoredDocument; build_user_context carries it as `user_id`.
 DOCUMENT_KEYS_NOT_PROPAGATED = {"id"}
 
 

@@ -425,7 +425,7 @@ def test_an_event_on_another_distinct_id_fails() -> None:
 
     e2e.judge(e2e.build_journeys(Path("/dev/null")), events, [], stack, verdict)
 
-    assert "distinct_id 'someone-else', expected the user's Mongo id" in verdict.failures[0]
+    assert "distinct_id 'someone-else', expected the user's GAIA id" in verdict.failures[0]
 
 
 def test_an_unexpected_catalog_event_on_the_user_fails() -> None:

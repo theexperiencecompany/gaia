@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from freezegun import freeze_time as _freeze_time
 import pytest
 
@@ -36,6 +35,7 @@ from app.workers.tasks.workflow_tasks import (
     execute_workflow_by_id,
     process_workflow_generation_task,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
 
@@ -56,7 +56,7 @@ def freeze_time(*args, **kwargs):
 # ---------------------------------------------------------------------------
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
-FAKE_REMINDER_ID = str(ObjectId())
+FAKE_REMINDER_ID = new_object_id()
 ARQ_CTX: dict = {}
 
 # ---------------------------------------------------------------------------
@@ -197,7 +197,7 @@ class TestCleanupTaskSafety:
     async def test_cleanup_requeues_stuck_users(self):
         """Stuck users at PERSONALIZATION_PENDING phase should be re-queued."""
 
-        stuck_user_id = str(ObjectId())
+        stuck_user_id = new_object_id()
         stuck_user = UserDocument(
             id=stuck_user_id,
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
@@ -245,7 +245,7 @@ class TestCleanupTaskSafety:
         """If enqueue_gmail_personalization returns None for a user, count it as an error."""
 
         stuck_user = UserDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
             updated_at=datetime(2026, 3, 30, tzinfo=UTC),
         )
@@ -603,7 +603,7 @@ class TestUserTasks:
         """Inactive users older than 7 days should receive an email."""
 
         inactive_user = UserDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             email="inactive@example.com",
             name="Inactive User",
             last_active_at=datetime(2026, 3, 20, tzinfo=UTC).replace(tzinfo=None),
@@ -650,13 +650,13 @@ class TestUserTasks:
 
         users = [
             UserDocument(
-                id=str(ObjectId()),
+                id=new_object_id(),
                 email="fail@example.com",
                 name="Fail User",
                 last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),
             ),
             UserDocument(
-                id=str(ObjectId()),
+                id=new_object_id(),
                 email="ok@example.com",
                 name="OK User",
                 last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),

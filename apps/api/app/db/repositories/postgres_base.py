@@ -37,11 +37,11 @@ from app.db.postgresql import Base
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.translation import translate_public_methods
 from app.db.unit_of_work import unit_of_work
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import StoredDocument, UserScopedDocument
 from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
 from shared.py.ids import is_object_id, new_object_id
 
-TDoc = TypeVar("TDoc", bound=MongoDocument)
+TDoc = TypeVar("TDoc", bound=StoredDocument)
 TUserDoc = TypeVar("TUserDoc", bound=UserScopedDocument)
 TUpdate = TypeVar("TUpdate", bound=BaseModel)
 

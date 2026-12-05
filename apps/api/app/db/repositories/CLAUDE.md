@@ -54,7 +54,7 @@ translates, so a repository body still catches `DuplicateKeyError` from its own
 nested calls. The translation stamps `repository_error.cause_type` (the driver class)
 on the wide event. A public async generator or static/class coroutine is refused at
 class creation, because the wrapper cannot cover it. Callers catch the repository
-types; `TRANSIENT_MONGO_RETRY` retries `RepositoryError`.
+types; `TRANSIENT_STORE_RETRY` retries `RepositoryError`.
 
 ## Caching (automatic — do not reimplement)
 

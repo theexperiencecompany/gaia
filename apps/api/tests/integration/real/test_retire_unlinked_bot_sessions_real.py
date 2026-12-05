@@ -6,7 +6,6 @@ import argparse
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
-from bson import ObjectId
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -19,15 +18,15 @@ from tests.helpers import ensure_postgres_conversation, pg_advisory_lock
 
 pytestmark = pytest.mark.service
 
-HEALTHY_OID = ObjectId("6acc0dac0cc0a00000000201")
-FOREIGN_OID = ObjectId("6acc0dac0cc0a00000000202")
-PREVIOUS_OID = ObjectId("6acc0dac0cc0a00000000204")
+HEALTHY_OID = "6acc0dac0cc0a00000000201"
+FOREIGN_OID = "6acc0dac0cc0a00000000202"
+PREVIOUS_OID = "6acc0dac0cc0a00000000204"
 OIDS = (HEALTHY_OID, FOREIGN_OID, PREVIOUS_OID)
 PREVIOUS = str(PREVIOUS_OID)
 BOT_SESSIONS_LOCK_ID = 743_002_001
 
 
-async def _user(oid: ObjectId, telegram_id: str | None) -> None:
+async def _user(oid: str, telegram_id: str | None) -> None:
     await user_repository.create(UserDocument(id=str(oid), email=f"{oid}@gaia.local"))
     if telegram_id is not None:
         await user_repository.link_platform(
