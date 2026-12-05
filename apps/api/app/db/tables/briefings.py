@@ -21,6 +21,7 @@ from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, Brie
 from app.constants.desk_buckets import DeskBucket
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    CONVERSATION_ID,
     USERS_ID,
     each_one_of,
     literal_members,
@@ -175,8 +176,9 @@ class PendingBriefItemRow(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
-    # References conversations once they live in Postgres; the conversation port adds the key.
-    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
+    )
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

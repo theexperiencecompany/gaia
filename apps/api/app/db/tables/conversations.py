@@ -20,12 +20,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
-from app.db.tables.columns import members, object_id, one_of, updated_at_column, user_id_column
+from app.db.tables.columns import (
+    CONVERSATION_ID,
+    members,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
 from app.models.chat_models import SystemPurpose
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
-#: The conversation key every other table references.
-CONVERSATION_ID = "conversations.conversation_id"
 #: A head the sweep must visit: inputs no reply answered, or live work. The sweep index's predicate,
 #: so the sweep's query states it word for word.
 SWEEP_DUE = (
@@ -188,8 +193,9 @@ class BotSessionRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
-    # References conversations once they live in Postgres; the conversation port adds the key.
-    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
+    )
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
     channel_id: Mapped[str | None] = mapped_column(Text)

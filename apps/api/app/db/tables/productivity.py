@@ -22,6 +22,7 @@ from app.constants.todos import NoReplyPlan, TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    CONVERSATION_ID,
     members,
     object_id,
     one_of,
@@ -116,8 +117,9 @@ class TodoRow(Base):
         JSONB,
         comment="Inbox desk: the ISO day each one-time question was first asked, kept per key",
     )
-    # References conversations once they live in Postgres; the conversation port adds the key.
-    source_conversation_id: Mapped[str | None] = mapped_column(Text)
+    source_conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
+    )
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text)
     external_ref_account: Mapped[str | None] = mapped_column(Text)
@@ -345,8 +347,9 @@ class ReminderRow(Base):
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
     stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # References conversations once they live in Postgres; the conversation port adds the key.
-    source_conversation_id: Mapped[str | None] = mapped_column(Text)
+    source_conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
+    )
     timezone: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,

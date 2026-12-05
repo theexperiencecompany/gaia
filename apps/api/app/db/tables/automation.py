@@ -24,6 +24,7 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    CONVERSATION_ID,
     USERS_ID,
     literal_members,
     members,
@@ -223,8 +224,9 @@ class WorkflowExecutionRow(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_seconds: Mapped[float | None] = mapped_column(Float)
-    # References conversations once they live in Postgres; the conversation port adds the key.
-    conversation_id: Mapped[str | None] = mapped_column(Text)
+    conversation_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
+    )
     summary: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(Text)
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
