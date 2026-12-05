@@ -14,6 +14,7 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.openui_artifacts import openui_artifact_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import (
     BatchSyncRequest,
     ConversationModel,
@@ -133,17 +134,19 @@ async def create_conversation_service(
         artifacts_unseeded=artifacts_unseeded,
     )
 
-    await conversation_repository.create(document)
+    async def captured() -> None:
+        capture(
+            UserId(user_id),
+            ChatConversationCreated(
+                is_system_generated=document.is_system_generated,
+                is_onboarding_demo=document.is_onboarding_demo,
+            ),
+        )
 
-    # Runs from the conversations endpoint, the chat stream's background init,
-    # bot message handling, and seeding — always with an explicit user_id.
-    capture(
-        UserId(user_id),
-        ChatConversationCreated(
-            is_system_generated=document.is_system_generated,
-            is_onboarding_demo=document.is_onboarding_demo,
-        ),
-    )
+    # Counted once the create commits: a bot's racing first message discards its own.
+    async with unit_of_work() as uow:
+        await conversation_repository.create(document)
+        uow.after_commit(captured)
 
     return CreateConversationResponse(
         conversation_id=conversation.conversation_id,
