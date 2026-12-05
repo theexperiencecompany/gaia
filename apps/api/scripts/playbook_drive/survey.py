@@ -14,14 +14,18 @@ endpoint, with the data changed between fires.
 from __future__ import annotations
 
 import argparse
+import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 import math
 from pathlib import Path
 import sys
 import time
 from typing import Any
+
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.llm_calls import llm_calls_repository
 
 from .client import DEFAULT_API, GaiaClient, add_user_argument
 from .observe import Observation, Store, WorkerLog, fire_and_observe
@@ -152,9 +156,10 @@ def _playbook(observation: Observation) -> str:
     return shape
 
 
-def _cost(store: Store, user_id: str, since: datetime) -> float:
-    rows = store.db["llm_calls"].find({"user_id": user_id, "created_at": {"$gte": since}})
-    return float(sum(row.get("cost_usd") or 0.0 for row in rows))
+def _cost(user_id: str, since: datetime) -> float:
+    """Sum the ledger since since; Mongo hands the drive naive UTC times."""
+    aware = since if since.tzinfo else since.replace(tzinfo=UTC)
+    return asyncio.run(run_with_postgres(llm_calls_repository.cost_since(user_id, aware)))
 
 
 def _lifecycle(observation: Observation) -> str:
@@ -186,7 +191,7 @@ def _row(
         playbook=_playbook(observation),
         lifecycle=_lifecycle(observation),
         paused=_paused(observation),
-        cost_usd=_cost(store, user_id, observation.execution.started_at),
+        cost_usd=_cost(user_id, observation.execution.started_at),
         seconds=time.monotonic() - started,
     )
 

@@ -8,6 +8,7 @@ stays in usage_daily.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 import re
 from typing import NamedTuple
 
@@ -87,6 +88,15 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             ).where(LLMCallRow.user_id == user_id)
         )
         return int(totals["input"]), int(totals["output"])
+
+    async def cost_since(self, user_id: str, since: datetime) -> float:
+        """Return what one user's calls since since cost, charged and background alike."""
+        [total] = await self._scalars(
+            select(func.coalesce(func.sum(LLMCallRow.cost_usd), 0.0)).where(
+                LLMCallRow.user_id == user_id, LLMCallRow.created_at >= since
+            )
+        )
+        return float(str(total))
 
 
 llm_calls_repository = LLMCallsRepository()

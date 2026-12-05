@@ -18,7 +18,9 @@ from unittest.mock import AsyncMock, patch
 
 from bson import ObjectId
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDocument
 from app.models.trigger_subscription_models import (
@@ -31,6 +33,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
 )
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
+from tests.helpers import ensure_postgres_user
 
 pytestmark = pytest.mark.e2e
 
@@ -239,8 +242,9 @@ class TestTriggerDispatchAgainstRealInfra:
         assert drain.await_args.args[1:3] == ("execute_tracked_todo", todo_id)
 
     async def test_notify_writes_a_notification_and_leaves_the_todo_open(
-        self, _new_user, mongo_db
+        self, _new_user, mongo_db, pg_engine: AsyncEngine
     ) -> None:
+        await ensure_postgres_user(pg_engine, _new_user)
         todo_id, sub = await _seed_watch(
             _new_user,
             action=SubscriptionAction.NOTIFY,
@@ -251,8 +255,8 @@ class TestTriggerDispatchAgainstRealInfra:
             fired = await dispatch_to_subscribed_todos(GMAIL, None, _new_user, {"thread_id": "t-1"})
 
         assert fired == 1
-        note = await mongo_db["notifications"].find_one({"user_id": _new_user})
-        assert note is not None, "notify action did not persist a notification"
+        notes = await notification_repository.list_for_user(_new_user)
+        assert notes, "notify action did not persist a notification"
         # notify changes no todo state — that is the whole point of the action.
         after = await todo_repository.get(todo_id, user_id=_new_user)
         assert after is not None and after.completed is False
