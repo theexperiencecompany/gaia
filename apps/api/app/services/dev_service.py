@@ -15,6 +15,7 @@ from fastapi import UploadFile
 
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.log_tags import LogTag
+from app.constants.notifications import DEV_SEED_NOTIFICATION_KIND, NotificationChannel
 from app.constants.payments import (
     DEV_PRO_PRODUCT_ID,
     DEV_PRO_TERM_DAYS,
@@ -28,6 +29,13 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.files_models import FileDocument
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationContent,
+    NotificationRequest,
+    NotificationSourceEnum,
+    notification_id,
+)
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.todo_models import TodoModel
 from app.models.user_models import (
@@ -46,6 +54,7 @@ from app.schemas.dev_schemas import (
 from app.services.conversation_service import create_conversation_service
 from app.services.dev_postmarks_seed import seed_dev_editions, seed_dev_postmarks
 from app.services.files import FileService
+from app.services.notification_service import notification_service
 from app.services.oauth.oauth_service import store_user_info
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.platform_link_service import (
@@ -213,6 +222,8 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     )
     await seed_dev_postmarks(user, request.postmarks)
     await seed_dev_editions(user, request.editions)
+    for title in request.notifications:
+        await _notify_in_app(user_id, title)
 
     log.info(
         f"{LogTag.DEV} seeded dev data",
@@ -223,6 +234,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         postmarks=request.postmarks,
         editions=request.editions,
         platforms=request.platform_links,
+        notifications=len(request.notifications),
     )
     return SeedDevDataResponse(
         email=request.email,
@@ -234,6 +246,20 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         platforms_linked=request.platform_links,
         platform_user_ids=platform_user_ids,
         pro=request.pro,
+        notifications_created=len(request.notifications),
+    )
+
+
+async def _notify_in_app(user_id: str, title: str) -> None:
+    """Deliver an in-app notification through the real delivery path, keyed by its title."""
+    await notification_service.notify(
+        NotificationRequest(
+            id=notification_id(user_id, DEV_SEED_NOTIFICATION_KIND, title),
+            user_id=user_id,
+            source=NotificationSourceEnum.WORKFLOW_COMPLETED,
+            channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)],
+            content=NotificationContent(title=title, body="Seeded for a dev run"),
+        )
     )
 
 
