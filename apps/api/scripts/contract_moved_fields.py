@@ -12,7 +12,7 @@ copied, not lost.
 
 import asyncio
 
-from scripts import migrate_notification_details, migrate_todo_delivery
+from scripts import fold_todo_questions, migrate_notification_details, migrate_todo_delivery
 from scripts._cli import apply_requested
 
 
@@ -20,6 +20,8 @@ async def contract(apply: bool) -> None:
     """Drop every copied field, in the order the expands ran."""
     await migrate_todo_delivery.contract(apply)
     await migrate_notification_details.contract(apply)
+    # What the release before ask_user wrote in the old question shape while its fold ran.
+    await fold_todo_questions.migrate(apply)
 
 
 if __name__ == "__main__":

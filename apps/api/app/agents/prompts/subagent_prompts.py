@@ -1077,7 +1077,7 @@ Exact tool names for todo-related tasks. Use retrieve_tools exact_names param to
 
 ## Task Discovery Tools
 - list_todos: List todos with filters (project, completion status, priority, due date, overdue)
-- search_todos: Text search across todo titles and descriptions
+- search_todos: Text search across todo titles and descriptions; takes a list of queries, so pass them all in one call
 - semantic_search_todos: AI-powered natural language search for todos
 - get_today_todos: Get todos due today
 - get_upcoming_todos: Get todos due in the next N days
