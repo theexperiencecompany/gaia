@@ -12,7 +12,7 @@ The mode SHALL be derived inside `_acquire_or_create` from the branch actually t
 - **AND** `fs.sbx_create.count` is 0 for that request
 
 #### Scenario: Cold create records mode=cold_create
-- **WHEN** an `acquire_sandbox(user_id)` call has no pooled entry and no resumable Mongo record
+- **WHEN** an `acquire_sandbox(user_id)` call has no pooled entry and no resumable `e2b_sandboxes` row
 - **THEN** the wide event field `fs.sbx_acquire.labels.mode` equals `cold_create`
 - **AND** `fs.sbx_create.count` is at least 1 for that request
 

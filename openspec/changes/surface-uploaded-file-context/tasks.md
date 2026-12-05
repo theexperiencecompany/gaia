@@ -1,6 +1,6 @@
 ## 1. Verify current data flow
 
-- [ ] 1.1 Confirm whether the `apps/web` upload flow round-trips `description` and `sandbox_path` from the upload response into `MessageRequestWithHistory.fileData`; record the finding (decides whether the Mongo fallback in 3.3 is needed)
+- [ ] 1.1 Confirm whether the `apps/web` upload flow round-trips `description` and `sandbox_path` from the upload response into `MessageRequestWithHistory.fileData`; record the finding (decides whether the database fallback in 3.3 is needed)
 - [ ] 1.2 Confirm `files_collection` reliably holds `description` and `page_wise_summary` for uploaded files, keyed by `file_id`
 
 ## 2. Write the full summary to a VFS file

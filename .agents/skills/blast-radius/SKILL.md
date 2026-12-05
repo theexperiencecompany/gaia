@@ -57,7 +57,7 @@ A diff can break a surface it never touched. Check these before calling the chan
 - `libs/shared/ts/src` and `libs/shared/py` are consumed by web, mobile, desktop, and the bots. A shape change there is a five-surface change.
 - API request and response types are generated from `apps/api/openapi.json` into `@gaia/shared/api/generated`. A Pydantic change that was not regenerated with `mise api:types` is a break, not a diff.
 - SSE event shapes and tool-card payloads are read by web and mobile. A renamed field renders an empty card, not a type error.
-- Mongo documents, Redis keys, and ARQ job payloads outlive the deploy that wrote them. Check the readers in the worker, not only the API.
+- Postgres rows (JSONB columns especially), Redis keys, and ARQ job payloads outlive the deploy that wrote them. Check the readers in the worker, not only the API.
 - Bot adapters (Discord, Slack, Telegram, WhatsApp, iMessage) normalize the same message shape. One adapter's assumption is not the contract.
 - `config/design.tokens.json` is generated from `DESIGN.md`; a token rename breaks every app that consumes it.
 
