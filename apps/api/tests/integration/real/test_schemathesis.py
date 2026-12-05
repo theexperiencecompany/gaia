@@ -98,6 +98,8 @@ def _server_env(redis_url: str) -> dict[str, str]:
             "REDIS_URL": redis_url,
             "PYTHONUNBUFFERED": "1",
             "PYTHONPATH": str(API_ROOT),
+            # The unit-test fake key would make the real server embed its catalog with Gemini at boot.
+            "GOOGLE_API_KEY": "",
         }
     )
     return env
