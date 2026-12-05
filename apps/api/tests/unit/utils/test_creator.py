@@ -1,18 +1,18 @@
 """Unit tests for app.utils.creator."""
 
-import pytest
-
 from app.constants.vfs import SYSTEM_USER_ID
 from app.models.workflow_models import PublicWorkflowRow, WorkflowCreatorInfo
 from app.utils.creator import SYSTEM_CREATOR_NAME, UNKNOWN_CREATOR_NAME, format_creator
 
+_A_USER = "64abc123def4567890abcdef"
+
 
 def _row(
-    created_by: str, creator_info: list[WorkflowCreatorInfo] | None = None
+    user_id: str, created_by: str | None, creator_info: WorkflowCreatorInfo | None = None
 ) -> PublicWorkflowRow:
     return PublicWorkflowRow.model_validate(
         {
-            "user_id": created_by,
+            "user_id": user_id,
             "created_by": created_by,
             "title": "Morning briefing",
             "description": "d",
@@ -20,20 +20,32 @@ def _row(
             "steps": [{"title": "step", "category": "gmail", "description": "d"}],
             "trigger_config": {"type": "manual"},
             "delivery": "now",
-            "creator_info": creator_info or [],
+            "creator_info": creator_info,
         }
     )
 
 
-@pytest.mark.parametrize(
-    ("created_by", "name"),
-    [(SYSTEM_USER_ID, SYSTEM_CREATOR_NAME), ("64abc123def4567890abcdef", UNKNOWN_CREATOR_NAME)],
-    ids=["template-owner", "deleted-user"],
-)
-def test_a_creator_with_no_user_row_falls_back_by_who_owns_it(created_by: str, name: str) -> None:
-    assert format_creator(_row(created_by)) == {"id": created_by, "name": name, "avatar": None}
+def test_a_system_owned_template_is_gaias_whoever_is_recorded_as_creator() -> None:
+    """A template stores no creator; the card names GAIA under the id the web app recognises."""
+    assert format_creator(_row(SYSTEM_USER_ID, None)) == {
+        "id": SYSTEM_USER_ID,
+        "name": SYSTEM_CREATOR_NAME,
+        "avatar": None,
+    }
+
+
+def test_a_creator_with_no_user_row_is_unknown() -> None:
+    assert format_creator(_row(_A_USER, None)) == {
+        "id": None,
+        "name": UNKNOWN_CREATOR_NAME,
+        "avatar": None,
+    }
 
 
 def test_a_joined_user_row_names_the_creator() -> None:
     info = WorkflowCreatorInfo(name="Ada", picture="https://example.com/a.png")
-    assert format_creator(_row("64abc123def4567890abcdef", [info]))["name"] == "Ada"
+    assert format_creator(_row(_A_USER, _A_USER, info)) == {
+        "id": _A_USER,
+        "name": "Ada",
+        "avatar": "https://example.com/a.png",
+    }

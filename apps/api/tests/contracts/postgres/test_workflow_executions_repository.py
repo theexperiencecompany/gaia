@@ -1,0 +1,282 @@
+"""WorkflowExecutionsRepository on real Postgres: completion, the trace a next run reads, history pages."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+
+from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
+from app.db.repositories.workflows import workflow_repository
+from app.models.workflow_execution_models import (
+    RecordedCall,
+    WorkflowExecutionDocument,
+    WorkflowExecutionStatus,
+)
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
+
+OWNER = "6812f0b3c9a14e2b7d5a9d01"
+OTHER = "6812f0b3c9a14e2b7d5a9d02"
+SINCE = datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
+_CALL = RecordedCall(tool_name="GMAIL_FETCH", result_digest="12 messages")
+
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+async def _workflow_of(user_id: str) -> str:
+    stored = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=user_id,
+            title="Digest",
+            prompt="p",
+            steps=[],
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+            delivery=WorkflowDelivery.NOW,
+        )
+    )
+    return stored.id
+
+
+@pytest.fixture
+async def repo(make_user: MakeUser) -> WorkflowExecutionsRepository:
+    for user in (OWNER, OTHER):
+        await make_user(user)
+    return WorkflowExecutionsRepository()
+
+
+@pytest.fixture
+async def workflow_id(repo: WorkflowExecutionsRepository) -> str:
+    return await _workflow_of(OWNER)
+
+
+_counter = iter(range(10**6))
+
+
+def _execution(
+    workflow_id: str,
+    *,
+    user_id: str = OWNER,
+    started_at: datetime = SINCE,
+    status: WorkflowExecutionStatus = "running",
+    trace: list[RecordedCall] | None = None,
+) -> WorkflowExecutionDocument:
+    return WorkflowExecutionDocument(
+        execution_id=f"exec_{next(_counter)}",
+        workflow_id=workflow_id,
+        user_id=user_id,
+        status=status,
+        started_at=started_at,
+        trace=trace or [],
+    )
+
+
+class TestCore:
+    async def test_create_reads_back_by_execution_id_under_an_object_id(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, pg_engine: AsyncEngine
+    ) -> None:
+        created = await repo.create(_execution(workflow_id, trace=[_CALL]))
+
+        assert await repo.get(created.execution_id) == created
+        assert created.trace == [_CALL]
+        async with pg_engine.begin() as connection:
+            stored_id = (
+                await connection.execute(
+                    text("SELECT id FROM workflow_executions WHERE execution_id = :e"),
+                    {"e": created.execution_id},
+                )
+            ).scalar_one()
+        assert len(stored_id) == 24 and stored_id != created.execution_id
+
+    async def test_a_run_of_no_stored_workflow_is_refused(
+        self, repo: WorkflowExecutionsRepository
+    ) -> None:
+        with pytest.raises(RepositoryError):
+            await repo.create(_execution("wf_missing"))
+
+    async def test_get_for_user_reads_only_the_owners_execution(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        created = await repo.create(_execution(workflow_id))
+        assert await repo.get_for_user(created.execution_id, OWNER) == created
+        assert await repo.get_for_user(created.execution_id, OTHER) is None
+
+    async def test_complete_writes_the_outcome_and_the_duration_from_the_start(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        started = datetime.now(UTC) - timedelta(seconds=90)
+        created = await repo.create(_execution(workflow_id, started_at=started))
+
+        updated = await repo.complete(
+            created.execution_id,
+            status="success",
+            summary="done",
+            conversation_id="conv_1",
+            trace=[_CALL],
+        )
+
+        assert updated is not None
+        assert (updated.status, updated.summary, updated.conversation_id, updated.trace) == (
+            "success",
+            "done",
+            "conv_1",
+            [_CALL],
+        )
+        assert updated.completed_at is not None and updated.duration_seconds is not None
+        assert updated.duration_seconds == pytest.approx(
+            (updated.completed_at - started).total_seconds()
+        )
+        assert updated.duration_seconds >= 90
+        assert await repo.get(created.execution_id) == updated
+
+    async def test_an_empty_completion_field_keeps_what_was_stored(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        created = await repo.create(_execution(workflow_id, trace=[_CALL]))
+        await repo.complete(created.execution_id, status="failed", error_message="boom")
+
+        updated = await repo.complete(created.execution_id, status="failed", error_message="")
+
+        assert updated is not None
+        assert (updated.error_message, updated.trace) == ("boom", [_CALL])
+
+    async def test_complete_of_a_missing_execution_is_none(
+        self, repo: WorkflowExecutionsRepository
+    ) -> None:
+        assert await repo.complete("exec_missing", status="success") is None
+
+
+class TestTraceReads:
+    async def test_find_recent_with_trace_is_the_newest_finished_runs_that_recorded_one(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        older = await repo.create(
+            _execution(workflow_id, started_at=SINCE, status="success", trace=[_CALL])
+        )
+        await repo.create(
+            _execution(workflow_id, started_at=SINCE + timedelta(hours=1), status="success")
+        )
+        failed = await repo.create(
+            _execution(
+                workflow_id, started_at=SINCE + timedelta(hours=2), status="failed", trace=[_CALL]
+            )
+        )
+        await repo.create(
+            _execution(
+                workflow_id, started_at=SINCE + timedelta(hours=3), status="running", trace=[_CALL]
+            )
+        )
+        await repo.create(
+            _execution(
+                workflow_id, started_at=SINCE + timedelta(hours=4), status="skipped", trace=[_CALL]
+            )
+        )
+        other_workflow = await _workflow_of(OTHER)
+        await repo.create(
+            _execution(other_workflow, user_id=OTHER, status="success", trace=[_CALL])
+        )
+
+        newest = await repo.find_recent_with_trace(workflow_id, OWNER, limit=1)
+        window = await repo.find_recent_with_trace(workflow_id, OWNER, limit=5)
+
+        assert [e.execution_id for e in newest] == [failed.execution_id]
+        assert [e.execution_id for e in window] == [failed.execution_id, older.execution_id]
+        assert await repo.find_recent_with_trace(workflow_id, OTHER, limit=5) == []
+
+    async def test_find_calling_since_reads_every_users_runs_that_called_the_tool(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        write = RecordedCall(tool_name="write_playbook", args={"steps": []})
+        first = await repo.create(_execution(workflow_id, started_at=SINCE, trace=[_CALL, write]))
+        other_workflow = await _workflow_of(OTHER)
+        second = await repo.create(
+            _execution(
+                other_workflow, user_id=OTHER, started_at=SINCE + timedelta(hours=1), trace=[write]
+            )
+        )
+        await repo.create(_execution(workflow_id, started_at=SINCE, trace=[_CALL]))
+        await repo.create(
+            _execution(workflow_id, started_at=SINCE - timedelta(seconds=1), trace=[write])
+        )
+
+        found = await repo.find_calling_since("write_playbook", SINCE)
+
+        assert [e.execution_id for e in found] == [first.execution_id, second.execution_id]
+
+
+class TestHistory:
+    async def test_list_for_workflow_pages_newest_first_with_the_total(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        older = await repo.create(_execution(workflow_id, started_at=SINCE))
+        newer = await repo.create(_execution(workflow_id, started_at=SINCE + timedelta(hours=1)))
+        await repo.create(_execution(await _workflow_of(OWNER)))
+        await repo.create(_execution(workflow_id, user_id=OTHER))
+
+        page, total = await repo.list_for_workflow(workflow_id, OWNER, limit=10, offset=0)
+        first, _ = await repo.list_for_workflow(workflow_id, OWNER, limit=1, offset=0)
+        second, _ = await repo.list_for_workflow(workflow_id, OWNER, limit=1, offset=1)
+        everything, _ = await repo.list_for_workflow(workflow_id, OWNER, limit=0, offset=0)
+
+        assert (total, [e.execution_id for e in page]) == (
+            2,
+            [newer.execution_id, older.execution_id],
+        )
+        assert page == [newer, older]
+        assert [e.execution_id for e in first] == [newer.execution_id]
+        assert [e.execution_id for e in second] == [older.execution_id]
+        assert everything == page
+
+    async def test_a_page_past_the_end_still_reports_the_total(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        await repo.create(_execution(workflow_id))
+        await repo.create(_execution(workflow_id))
+
+        assert await repo.list_for_workflow(workflow_id, OWNER, limit=10, offset=5) == ([], 2)
+        assert await repo.list_for_workflow("wf_none", OWNER, limit=10, offset=0) == ([], 0)
+
+    async def test_list_since_is_the_users_runs_from_the_cutoff_newest_first(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        at_cutoff = await repo.create(_execution(workflow_id, started_at=SINCE, status="failed"))
+        later = await repo.create(
+            _execution(workflow_id, started_at=SINCE + timedelta(hours=1), status="success")
+        )
+        await repo.create(_execution(workflow_id, started_at=SINCE - timedelta(seconds=1)))
+        await repo.create(_execution(await _workflow_of(OTHER), user_id=OTHER))
+        briefing = await _workflow_of(OWNER)
+        await repo.create(_execution(briefing, started_at=SINCE + timedelta(hours=2)))
+
+        found = await repo.list_since(OWNER, SINCE, exclude_workflow_ids=[briefing], limit=10)
+        newest = await repo.list_since(OWNER, SINCE, exclude_workflow_ids=[], limit=1)
+        failed = await repo.list_since(
+            OWNER, SINCE, exclude_workflow_ids=[], limit=10, status="failed"
+        )
+
+        assert [e.execution_id for e in found] == [later.execution_id, at_cutoff.execution_id]
+        assert len(newest) == 1 and newest[0].workflow_id == briefing
+        assert [e.execution_id for e in failed] == [at_cutoff.execution_id]
+
+    async def test_list_run_moments_since_is_every_run_uncapped(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        left_out = await _workflow_of(OWNER)
+        for minute in range(120):
+            await repo.create(_execution(workflow_id, started_at=SINCE + timedelta(minutes=minute)))
+        await repo.complete(
+            (await repo.list_since(OWNER, SINCE, exclude_workflow_ids=[], limit=1))[0].execution_id,
+            status="success",
+        )
+        await repo.create(_execution(workflow_id, started_at=SINCE - timedelta(seconds=1)))
+        await repo.create(_execution(left_out, started_at=SINCE))
+
+        moments = await repo.list_run_moments_since(OWNER, SINCE, exclude_workflow_ids=[left_out])
+
+        assert len(moments) == 120
+        assert min(m.started_at for m in moments) == SINCE
+        assert sorted(m.status for m in moments).count("success") == 1

@@ -132,7 +132,7 @@ class TestFormatWorkflowExecutionMessage:
     ) -> None:
         """The stored workflow's mode wins over the trigger context's, which defaults to now."""
         selected = SelectedWorkflowData(id="wf1", title="Digest", description="d", steps=[])
-        stored = MagicMock(title="Digest", effective_prompt="p", steps=[], delivery=delivery)
+        stored = MagicMock(title="Digest", prompt="p", steps=[], delivery=delivery)
         with patch(
             "app.helpers.message_helpers.WorkflowService.get_workflow",
             new_callable=AsyncMock,
@@ -189,7 +189,7 @@ class TestFormatWorkflowExecutionMessage:
         )
         mock_wf = MagicMock()
         mock_wf.title = "DB Workflow"
-        mock_wf.effective_prompt = "DB prompt"
+        mock_wf.prompt = "DB prompt"
         step = MagicMock()
         step.title = "DB Step"
         step.category = "automation"

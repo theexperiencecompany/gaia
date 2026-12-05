@@ -6,12 +6,14 @@ import hashlib
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
-import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.factories import make_user_id
+from tests.helpers import ensure_postgres_user
 
 from app.constants.integrations import IntegrationStatus
+from app.constants.workflows import WorkflowDelivery
 from app.core.lazy_loader import providers
 from app.core.provider_registration import boot_process
 from app.db.repositories.todos import todo_repository
@@ -25,9 +27,8 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscription,
 )
+from app.models.workflow_models import WorkflowDocument
 from app.scripts.reregister_calendar_starting_soon import TRIGGER_NAME, _run
-from tests.factories import make_user_id
-from tests.helpers import ensure_postgres_user
 
 
 class _FakeComposio:
@@ -85,30 +86,30 @@ async def _connect_calendar(engine: AsyncEngine, user_id: str) -> None:
     )
 
 
-def _workflow(user_id: str, lead: int) -> dict[str, object]:
-    return {
-        "_id": f"wf_{uuid.uuid4().hex[:12]}",
-        "user_id": user_id,
-        "title": "Meeting Prep",
-        "description": "Brief me before meetings",
-        "steps": [{"id": "s1", "title": "Brief", "category": "gaia", "description": "brief"}],
-        "trigger_config": {
-            "type": "integration",
-            "enabled": True,
-            "trigger_name": TRIGGER_NAME,
-            "trigger_data": {
+def _workflow(user_id: str, lead: int) -> WorkflowDocument:
+    return WorkflowDocument.model_validate(
+        {
+            "user_id": user_id,
+            "title": "Meeting Prep",
+            "description": "Brief me before meetings",
+            "steps": [{"id": "s1", "title": "Brief", "category": "gaia", "description": "brief"}],
+            "trigger_config": {
+                "type": "integration",
+                "enabled": True,
                 "trigger_name": TRIGGER_NAME,
-                "calendar_ids": ["primary"],
-                "minutes_before_start": lead,
-                "include_all_day": False,
+                "trigger_data": {
+                    "trigger_name": TRIGGER_NAME,
+                    "calendar_ids": ["primary"],
+                    "minutes_before_start": lead,
+                    "include_all_day": False,
+                },
+                "composio_trigger_ids": ["ti_old_workflow"],
             },
-            "composio_trigger_ids": ["ti_old_workflow"],
-        },
-        "activated": True,
-        "status": "scheduled",
-        "created_at": datetime(2026, 11, 1, tzinfo=UTC),
-        "updated_at": datetime(2026, 11, 1, tzinfo=UTC),
-    }
+            "activated": True,
+            "delivery": WorkflowDelivery.NOW,
+            "created_at": datetime(2026, 11, 1, tzinfo=UTC),
+        }
+    )
 
 
 def _watched_todo(user_id: str, lead: int) -> TodoDocument:
@@ -129,10 +130,9 @@ def _watched_todo(user_id: str, lead: int) -> TodoDocument:
 async def _seed(raw_collection, engine: AsyncEngine) -> tuple[str, str, str]:
     user_id = make_user_id()
     await _connect_calendar(engine, user_id)
-    workflow = _workflow(user_id, lead=60)
-    await raw_collection.insert_one(workflow)
+    workflow = await workflow_repository.create(_workflow(user_id, lead=60))
     todo = await todo_repository.create(_watched_todo(user_id, lead=30))
-    return user_id, str(workflow["_id"]), todo.id
+    return user_id, workflow.id, todo.id
 
 
 def _fire_threshold(config: dict[str, object]) -> int:
@@ -217,8 +217,11 @@ async def test_an_owner_who_cannot_register_is_reported_and_fails_the_run(
     raw_collection, pg_engine, composio, capsys
 ) -> None:
     user_id, workflow_id, _todo_id = await _seed(raw_collection, pg_engine)
-    unconnected = [_workflow(make_user_id(), lead=60) for _ in range(2)]
-    await raw_collection.insert_many(unconnected)
+    unconnected = []
+    for _ in range(2):
+        owner = make_user_id()
+        await ensure_postgres_user(pg_engine, owner)
+        unconnected.append(await workflow_repository.create(_workflow(owner, lead=60)))
 
     assert await _run(apply=True) == 1
 
@@ -226,7 +229,7 @@ async def test_an_owner_who_cannot_register_is_reported_and_fails_the_run(
     assert "workflows: moved=1 unchanged=0 failed=2" in out
     (failed,) = [line for line in out if line.startswith("  failed workflows: ")]
     assert sorted(failed.removeprefix("  failed workflows: ").split(" ")) == sorted(
-        str(w["_id"]) for w in unconnected
+        w.id for w in unconnected
     )
     moved = await workflow_repository.get_for_user(workflow_id, user_id)
     assert moved is not None

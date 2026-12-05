@@ -28,18 +28,14 @@ from scripts.backfill_last_active_at import backfill as backfill_last_active_at
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.migrate_conversation_entries.contract import contract as drop_embedded_arrays
 from scripts.migrate_notification_details import migrate as migrate_notification_details
-from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
-from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
 
 #: Order matters: shapes are migrated before anything reads them, and activity is backfilled
 #: before dormancy reads it.
 #: A migration reads only the fields it rewrites, never a whole old document.
 POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
-    ("retire_legacy_triggers", retire_legacy_triggers),
     ("backfill_last_active_at", backfill_last_active_at),
     ("provision_daily_briefings", provision_daily_briefings),
-    ("migrate_workflow_delivery", migrate_workflow_delivery),
     ("clear_email_derived_names", clear_email_derived_names),
     ("migrate_notification_details", migrate_notification_details),
     ("drop_embedded_arrays", drop_embedded_arrays),

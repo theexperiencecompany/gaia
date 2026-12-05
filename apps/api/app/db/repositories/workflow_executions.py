@@ -1,14 +1,17 @@
-"""Repository for the workflow_executions collection.
+"""Repository for the workflow_executions table.
 
-Identity is the business key execution_id (Mongo's _id is an incidental
-ObjectId). A global repository: completion is keyed by execution_id alone
-with no user in context, while history listing filters by workflow + user.
+Identity is the business key execution_id; the id column is an incidental ObjectId. Global:
+completion is keyed by execution_id alone with no user in context, while history listing filters
+by workflow and user. A workflow's runs are deleted with it (ON DELETE CASCADE).
 """
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from app.db.repositories.base import MongoRepository
+from sqlalchemy import ColumnElement, extract, func, select, true, update as sql_update
+
+from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.tables.automation import WorkflowExecutionRow
 from app.models.workflow_execution_models import (
     RecordedCall,
     RunMoment,
@@ -17,11 +20,31 @@ from app.models.workflow_execution_models import (
     WorkflowExecutionUpdate,
 )
 
+_Run = WorkflowExecutionRow
+_NEWEST_FIRST = [("started_at", DESCENDING)]
+_TOTAL = "total"
+#: The finished runs a later run may learn from: a failed run still ran steps with side effects.
+_FINISHED: tuple[WorkflowExecutionStatus, ...] = ("success", "failed")
+
+
+def _of_workflow(workflow_id: str, user_id: str) -> tuple[ColumnElement[bool], ...]:
+    return (_Run.workflow_id == workflow_id, _Run.user_id == user_id)
+
+
+def _since(
+    user_id: str, since: datetime, exclude_workflow_ids: Sequence[str]
+) -> tuple[ColumnElement[bool], ...]:
+    return (
+        _Run.user_id == user_id,
+        _Run.started_at >= since,
+        _Run.workflow_id.not_in(list(exclude_workflow_ids)),
+    )
+
 
 class WorkflowExecutionsRepository(
-    MongoRepository[WorkflowExecutionDocument, WorkflowExecutionUpdate]
+    PostgresRepository[WorkflowExecutionDocument, WorkflowExecutionUpdate]
 ):
-    collection_name = "workflow_executions"
+    table = WorkflowExecutionRow
     document_model = WorkflowExecutionDocument
     update_model = WorkflowExecutionUpdate
     uses_object_id = True
@@ -37,63 +60,83 @@ class WorkflowExecutionsRepository(
         conversation_id: str | None = None,
         trace: list[RecordedCall] | None = None,
     ) -> WorkflowExecutionDocument | None:
-        """Mark an execution finished, computing its duration from started_at; None if not found."""
-        execution = await self.get(execution_id)
-        if execution is None:
-            return None
+        """Mark an execution finished, its duration measured from started_at; None if not found.
 
+        An empty summary, error, conversation or trace leaves the stored value as it is.
+        """
         completed_at = datetime.now(UTC)
-        fields: dict[str, object] = {
+        values: dict[str, object] = {
             "status": status,
             "completed_at": completed_at,
-            "duration_seconds": (completed_at - execution.started_at).total_seconds(),
+            "duration_seconds": extract("epoch", completed_at - _Run.started_at),
+            "updated_at": completed_at,
         }
         if summary:
-            fields["summary"] = summary
+            values["summary"] = summary
         if error_message:
-            fields["error_message"] = error_message
+            values["error_message"] = error_message
         if conversation_id:
-            fields["conversation_id"] = conversation_id
+            values["conversation_id"] = conversation_id
         if trace:
-            fields["trace"] = trace
-
-        return await self.update(execution_id, WorkflowExecutionUpdate.model_validate(fields))
+            values["trace"] = [call.model_dump(mode="json") for call in trace]
+        statement = (
+            sql_update(_Run)
+            .where(self._identity_is(execution_id))
+            .values(values)
+            .returning(*self._document_columns())
+        )
+        return await self._one(statement)
 
     async def get_for_user(
         self, execution_id: str, user_id: str
     ) -> WorkflowExecutionDocument | None:
         """One execution, only when user_id owns it."""
-        return await self._find_one({"execution_id": execution_id, "user_id": user_id})
+        return await self._fetch(execution_id, _Run.user_id == user_id)
 
     async def find_recent_with_trace(
         self, workflow_id: str, user_id: str, *, limit: int
     ) -> list[WorkflowExecutionDocument]:
         """Return the workflow's most recent finished runs that recorded a trace, newest first.
 
-        Runs with no trace are skipped, since an empty one would hide the last
-        run that had something to say. A FAILED run still counts: it ran steps
-        with side effects, and hiding it would repeat them on the next fire.
+        Runs with no trace are skipped, since an empty one would hide the last run that had
+        something to say. A FAILED run still counts: hiding it would repeat its side effects.
         """
-        rows = await self._find(
-            {
-                "workflow_id": workflow_id,
-                "user_id": user_id,
-                "status": {"$in": ["success", "failed"]},
-                "trace.0": {"$exists": True},
-            },
-            sort=[("started_at", -1)],
+        return await self._find(
+            *_of_workflow(workflow_id, user_id),
+            _Run.status.in_(_FINISHED),
+            func.jsonb_array_length(_Run.trace) > 0,
+            sort=_NEWEST_FIRST,
             limit=limit,
         )
-        return rows
 
     async def list_for_workflow(
         self, workflow_id: str, user_id: str, *, limit: int, offset: int
     ) -> tuple[list[WorkflowExecutionDocument], int]:
-        """Return a page of a workflow's executions (most recent first) plus the total."""
-        filter_: dict[str, object] = {"workflow_id": workflow_id, "user_id": user_id}
-        total = await self._count(filter_)
-        executions = await self._find(filter_, sort=[("started_at", -1)], limit=limit, skip=offset)
-        return executions, total
+        """Return a page of a workflow's executions (most recent first) plus the total, in one statement.
+
+        limit=0 reads every execution. A page past the end still reports the total: the count is
+        joined to the page, not read from it.
+        """
+        where = _of_workflow(workflow_id, user_id)
+        total = select(func.count().label(_TOTAL)).where(*where).subquery()
+        page_select = (
+            self._document_select()
+            .where(*where)
+            .order_by(*self._order_by(_NEWEST_FIRST))
+            .offset(offset)
+        )
+        page = (page_select.limit(limit) if limit else page_select).lateral()
+        rows = await self._rows(
+            select(total.c[_TOTAL], page).select_from(total.outerjoin(page, true()))
+        )
+        executions = [
+            WorkflowExecutionDocument.model_validate(
+                {name: row[page.c[name]] for name in WorkflowExecutionDocument.model_fields}
+            )
+            for row in rows
+            if row[page.c.execution_id] is not None
+        ]
+        return executions, int(rows[0][_TOTAL])
 
     async def list_since(
         self,
@@ -104,41 +147,36 @@ class WorkflowExecutionsRepository(
         limit: int,
         status: WorkflowExecutionStatus | None = None,
     ) -> list[WorkflowExecutionDocument]:
-        """Return a user's executions started at/after since, newest first, only of status when given.
+        """Return a user's executions started at or after since, newest first, only of status when given.
 
-        Used as the briefing engine's look-back read, which leaves out the
-        briefing workflows' own runs via exclude_workflow_ids.
+        The briefing engine's look-back read, which leaves out the briefing workflows' own runs
+        via exclude_workflow_ids.
         """
-        filter_: dict[str, object] = {
-            "user_id": user_id,
-            "started_at": {"$gte": since},
-            "workflow_id": {"$nin": list(exclude_workflow_ids)},
-        }
+        where = list(_since(user_id, since, exclude_workflow_ids))
         if status is not None:
-            filter_["status"] = status
+            where.append(_Run.status == status)
+        return await self._find(*where, sort=_NEWEST_FIRST, limit=limit)
+
+    async def find_calling_since(
+        self, tool_name: str, since: datetime
+    ) -> list[WorkflowExecutionDocument]:
+        """Return every user's executions started at or after since whose trace calls tool_name, oldest first."""
         return await self._find(
-            filter_,
-            sort=[("started_at", -1)],
-            limit=limit,
+            _Run.started_at >= since,
+            _Run.trace.contains([{"tool_name": tool_name}]),
+            sort=[("started_at", 1)],
         )
 
     async def list_run_moments_since(
         self, user_id: str, since: datetime, *, exclude_workflow_ids: Sequence[str]
     ) -> list[RunMoment]:
         """Return when each of the user's executions since started, and how it ended; every one, no cap."""
-        return await self._aggregate(
-            [
-                {
-                    "$match": {
-                        "user_id": user_id,
-                        "started_at": {"$gte": since},
-                        "workflow_id": {"$nin": list(exclude_workflow_ids)},
-                    }
-                },
-                {"$project": {"started_at": 1, "status": 1}},
-            ],
-            RunMoment,
+        rows = await self._rows(
+            select(_Run.started_at, _Run.status).where(
+                *_since(user_id, since, exclude_workflow_ids)
+            )
         )
+        return [RunMoment.model_validate(dict(row)) for row in rows]
 
 
 workflow_executions_repository = WorkflowExecutionsRepository()

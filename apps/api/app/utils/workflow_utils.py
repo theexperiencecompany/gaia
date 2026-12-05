@@ -300,7 +300,7 @@ Current workflow:
 - Description: {workflow.description}
 - Trigger: {trigger_desc}
 {gate_line}- Prompt:
-{workflow.effective_prompt}
+{workflow.prompt}
 
 The user wants to change:
 "{user_request}"
@@ -346,7 +346,7 @@ async def _edited_fields(
     if draft.description and draft.description != (workflow.description or ""):
         update_fields["description"] = draft.description
     new_prompt = draft.prompt or draft.description
-    if new_prompt and new_prompt != workflow.effective_prompt:
+    if new_prompt and new_prompt != workflow.prompt:
         update_fields["prompt"] = new_prompt
     # An empty list means "the draft omitted the field", not "clear them" — a
     # draft that forgot to re-emit integration_ids must not silently strip

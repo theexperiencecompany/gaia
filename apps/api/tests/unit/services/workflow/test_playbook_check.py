@@ -209,6 +209,7 @@ async def test_a_workflow_is_asked_on_every_run_until_it_has_a_playbook():
             "trigger_config": TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
             "playbook_declines": 3,
             "playbook_declined_hash": workflow_hash(prompt, []),
+            "delivery": "now",
         }
     )
     with (
