@@ -2090,7 +2090,7 @@ wheels = [
 
 [[package]]
 name = "gaia"
-version = "0.25.0"
+version = "0.26.0"
 source = { virtual = "apps/api" }
 default-groups = ["backend", "dev"]
 dependencies = [
@@ -2204,6 +2204,7 @@ backend = [
     { name = "starlette" },
     { name = "tavily-python" },
     { name = "tenacity" },
+    { name = "tiktoken" },
     { name = "tldextract" },
     { name = "tomli" },
     { name = "uvicorn" },
@@ -2382,6 +2383,7 @@ backend = [
     { name = "starlette", specifier = ">=0.49.1" },
     { name = "tavily-python", specifier = ">=0.7.12" },
     { name = "tenacity", specifier = ">=9.1.2" },
+    { name = "tiktoken", specifier = ">=0.12.0" },
     { name = "tldextract", specifier = ">=5.1.3" },
     { name = "tomli", specifier = ">=2.2.1" },
     { name = "uvicorn", specifier = ">=0.34.1" },
