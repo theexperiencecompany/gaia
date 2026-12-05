@@ -116,18 +116,18 @@ def test_a_compose_change_reaches_both_templates(
     compose: dict[str, Any], secrets: list[str]
 ) -> None:
     changed = copy.deepcopy(compose)
-    changed["services"]["mongo"]["image"] = "mongo:9"
-    changed["services"]["mongo"]["environment"]["MONGO_NEW_FLAG"] = "1"
+    changed["services"]["rabbitmq"]["image"] = "rabbitmq:5"
+    changed["services"]["rabbitmq"]["environment"] = {"RABBITMQ_NEW_FLAG": "1"}
 
-    coolify_mongo = _coolify(changed, secrets)["services"]["mongo"]
-    render_mongo = next(
-        s for s in _render(changed, secrets)["services"] if s["name"] == "gaia-mongo"
+    coolify_rabbitmq = _coolify(changed, secrets)["services"]["rabbitmq"]
+    render_rabbitmq = next(
+        s for s in _render(changed, secrets)["services"] if s["name"] == "gaia-rabbitmq"
     )
 
-    assert coolify_mongo["image"] == "mongo:9"
-    assert "MONGO_NEW_FLAG=1" in coolify_mongo["environment"]
-    assert render_mongo["image"]["url"] == "docker.io/library/mongo:9"
-    assert {"key": "MONGO_NEW_FLAG", "value": "1"} in render_mongo["envVars"]
+    assert coolify_rabbitmq["image"] == "rabbitmq:5"
+    assert "RABBITMQ_NEW_FLAG=1" in coolify_rabbitmq["environment"]
+    assert render_rabbitmq["image"]["url"] == "docker.io/library/rabbitmq:5"
+    assert {"key": "RABBITMQ_NEW_FLAG", "value": "1"} in render_rabbitmq["envVars"]
 
 
 def test_both_templates_run_the_migrations_before_the_api_and_worker(
@@ -180,7 +180,7 @@ def test_a_share_domain_block_split_across_paragraphs_fails_loud() -> None:
 @pytest.mark.parametrize(
     ("image", "full"),
     [
-        ("mongo:8", "docker.io/library/mongo:8"),
+        ("redis:8", "docker.io/library/redis:8"),
         ("chromadb/chroma:1.5.1", "docker.io/chromadb/chroma:1.5.1"),
         ("ghcr.io/theexperiencecompany/gaia:latest", "ghcr.io/theexperiencecompany/gaia:latest"),
     ],

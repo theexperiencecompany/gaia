@@ -77,7 +77,6 @@ services:
       # form makes psycopg fail with: missing "=" after "postgresql+asyncpg://".
       POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/langgraph
       REDIS_URL: redis://redis:6379/0
-      MONGO_DB: mongodb://mongo:27017/
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       CHROMADB_HOST: chromadb
       CHROMADB_PORT: "8000"
@@ -134,8 +133,6 @@ services:
       redis:
         condition: service_healthy
       jfs-meta-redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -255,36 +252,6 @@ services:
     networks:
       - gaia_network
 
-  # MongoDB Service
-  mongo:
-    image: mongo:8.3.13
-    container_name: mongo
-    volumes:
-      - mongo_data:/data/db
-    restart: on-failure
-    environment:
-      # Required for Linux kernel 7.x (6.19+): disables glibc rseq registration
-      # so TCMalloc's per-CPU caches don't conflict with the kernel's rseq ABI.
-      GLIBC_TUNABLES: glibc.pthread.rseq=0
-    security_opt:
-      # Required for Linux kernel 7.x: block rseq (ENOSYS) so TCMalloc falls
-      # back from per-CPU caches to a safe path. Using rseq on kernel 7.x causes
-      # a SIGSEGV in mongo:8's TCMalloc ~30s after startup (SERVER-121912).
-      - seccomp:../../packages/cli/selfhost/seccomp-mongo.json
-    ports:
-      - "${MONGO_HOST_PORT:-27017}:27017"
-    healthcheck:
-      # A TCP probe, not mongosh: each mongosh run boots a Node.js shell (3-5s of
-      # CPU, past the timeout under load). mongod only listens once it is ready.
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/27017"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   # RabbitMQ Service
   rabbitmq:
     image: rabbitmq:4.1.8-management
@@ -324,7 +291,6 @@ services:
       - UV_NO_SYNC=1
       - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
       - REDIS_URL=redis://redis:6379/0
-      - MONGO_DB=mongodb://mongo:27017/
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
       - CHROMADB_HOST=chromadb
       - CHROMADB_PORT=8000
@@ -335,8 +301,6 @@ services:
       - ../../apps/api/scripts:/app/apps/api/scripts
     depends_on:
       redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       postgres:
         condition: service_healthy
@@ -370,7 +334,6 @@ services:
       # libpq form, as gaia-backend: the checkpointer's psycopg pool rejects +asyncpg.
       - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
       - REDIS_URL=redis://redis:6379/0
-      - MONGO_DB=mongodb://mongo:27017/
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
       - CHROMADB_HOST=chromadb
       - CHROMADB_PORT=8000
@@ -398,8 +361,6 @@ services:
       redis:
         condition: service_healthy
       jfs-meta-redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       postgres:
         condition: service_healthy
@@ -462,23 +423,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 120s
-    networks:
-      - gaia_network
-
-  # Mongo Express Service
-  mongo_express:
-    image: mongo-express:1.0.2-20-alpine3.19
-    container_name: mongo_express
-    environment:
-      ME_CONFIG_MONGODB_SERVER: mongo
-      ME_CONFIG_MONGODB_PORT: 27017
-      ME_CONFIG_BASICAUTH_USERNAME: admin
-      ME_CONFIG_BASICAUTH_PASSWORD: password # pragma: allowlist secret
-    ports:
-      - "${MONGO_EXPRESS_HOST_PORT:-8083}:8081"
-    depends_on:
-      mongo:
-        condition: service_healthy
     networks:
       - gaia_network
 
@@ -801,7 +745,7 @@ services:
   #
   # SECURITY. The agent renders attacker-influenced pages, so these containers are
   # treated as hostile and kept off the data plane: they join ONLY gaia_browser_net,
-  # never gaia_network, so mongo/redis/postgres do not resolve here at all.
+  # never gaia_network, so redis/postgres do not resolve here at all.
   # Downloads are denied per browser context; the CDP proxy allowlists
   # navigation to explicit http(s) URLs and resolves every explicit navigation
   # target, refusing loopback, private, link-local (169.254.169.254) and other
@@ -910,7 +854,6 @@ volumes:
   pgdata:
   redis_data:
   jfs_meta_data:
-  mongo_data:
   rabbitmq_data:
   voice_agent_models:
   embedding_models:

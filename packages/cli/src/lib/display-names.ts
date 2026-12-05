@@ -11,7 +11,6 @@ const SERVICE_NAMES: Record<string, string> = {
   "gaia-backend": "server",
   arq_worker: "background jobs",
   migrate: "data update",
-  mongo: "MongoDB",
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",
@@ -26,7 +25,6 @@ const IMAGE_NAMES: Record<string, string> = {
   gaia: "server",
   "gaia-web": "web app",
   caddy: "proxy",
-  mongo: "MongoDB",
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",
@@ -37,7 +35,6 @@ const IMAGE_NAMES: Record<string, string> = {
 };
 
 const DEPENDENCY_NAMES: Record<string, string> = {
-  mongodb: "MongoDB",
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",

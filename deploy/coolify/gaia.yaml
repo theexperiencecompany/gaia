@@ -18,7 +18,6 @@ x-backend-environment: &backend_environment
   WEB_INTERNAL_URL: http://gaia-web:3000
   ENV: selfhost
   AUTH_MODE: local
-  MONGO_DB: mongodb://mongo:27017/gaia
   REDIS_URL: redis://redis:6379
   POSTGRES_URL: postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph
   CHROMADB_HOST: chromadb
@@ -131,8 +130,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      mongo:
-        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       migrate:
@@ -159,8 +156,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      mongo:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -185,8 +180,6 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -232,20 +225,6 @@ services:
       timeout: 10s
       retries: 5
 
-  mongo:
-    image: mongo:8.3.13
-    environment:
-      - GLIBC_TUNABLES=glibc.pthread.rseq=0
-    volumes:
-      - mongo-data:/data/db
-    healthcheck:
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/27017"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-
   rabbitmq:
     image: rabbitmq:4.1.8-management
     environment:
@@ -268,5 +247,4 @@ volumes:
   chroma-data:
   pgdata:
   redis-data:
-  mongo-data:
   rabbitmq-data:

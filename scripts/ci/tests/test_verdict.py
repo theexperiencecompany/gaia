@@ -35,7 +35,7 @@ def _junit(tmp_path: Path, name: str, inner: str) -> str:
 
 
 def test_a_skipped_test_is_not_proof(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    junit = _junit(tmp_path, "test_bug", '<skipped message="needs real Mongo"/>')
+    junit = _junit(tmp_path, "test_bug", '<skipped message="needs real Postgres"/>')
 
     assert verdict.cmd_regression_proof_verdict([junit, "--out", str(tmp_path / "v")]) == 1
 

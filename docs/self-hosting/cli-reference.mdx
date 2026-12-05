@@ -13,6 +13,7 @@ Every `gaia` command for running your own GAIA. Contributor commands (`gaia init
 | [`gaia status`](#gaia-status) | Shows services and every dependency, with latency |
 | [`gaia doctor`](#gaia-doctor) | Finds problems and prints a fix for each |
 | `gaia backup` / `gaia restore` | Saves and restores your data. See [Backups](/self-hosting/maintenance#backups) |
+| [`gaia db migrate`](#moving-data-from-mongodb) | Copies an older install's MongoDB data into PostgreSQL |
 | `gaia start` / `gaia stop` | Starts and stops GAIA |
 | `gaia logs` | Streams logs |
 | `gaia bots` | Adds, lists and removes chat bots. See [Chat bots](/self-hosting/bots) |
@@ -183,7 +184,7 @@ Check health and latency of GAIA services and of every backing service the API d
 gaia status
 ```
 
-It also calls the API's `GET /health/ready` and lists MongoDB, PostgreSQL, Redis, RabbitMQ and ChromaDB with latency and, on failure, the error and a command to inspect it.
+It also calls the API's `GET /health/ready` and lists PostgreSQL, Redis, RabbitMQ and ChromaDB with latency and, on failure, the error and a command to inspect it.
 
 ---
 
@@ -216,9 +217,8 @@ $ gaia doctor
   ✓ Checked ~/gaia (self-host)                1s
     ✓ Docker          running
     ✓ Ports           no conflicts
-    ✓ Containers      9 services running
+    ✓ Containers      8 services running
     ✓ API             answering at http://localhost:3000/api/v1
-    ✓ MongoDB         3 ms
     ✓ PostgreSQL      5 ms
     ✓ Redis           1 ms
     ✓ RabbitMQ        0 ms
@@ -253,6 +253,14 @@ gaia update --git           # contributors: pull your branch and rebuild from so
 Each CLI version ships one tested GAIA release. `gaia update` downloads and checks that release, pulls its images, swaps in its setup files, pins `GAIA_VERSION` in `packages/cli/selfhost/.env` and restarts. If the download or pull fails, nothing changes. Volumes, `.env` files and `backups/` stay. To get a newer GAIA, update the CLI first, then run `gaia update`.
 
 Installs from an older `gaia up` are converted on their next update. See [Upgrades](/self-hosting/maintenance#upgrades).
+
+### Moving data from MongoDB
+
+```bash
+gaia db migrate
+```
+
+Releases before PostgreSQL became GAIA's only database kept their data in MongoDB. After updating such an install, run `gaia db migrate` once. It starts a temporary MongoDB container on the install's old `mongo_data` volume, copies the data into the stack's PostgreSQL, then removes the container. Any failed step stops the command with its error.
 
 ### Updating the CLI
 

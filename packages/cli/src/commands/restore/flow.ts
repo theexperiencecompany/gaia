@@ -1,6 +1,7 @@
 /**
  * Restore flow — put back apps/api/.env (the key the stored credentials are
- * encrypted under), then re-load the MongoDB and PostgreSQL dumps and volumes.
+ * encrypted under), then re-load the PostgreSQL dump and volumes. A backup
+ * taken before GAIA moved to PostgreSQL holds a MongoDB dump and is refused.
  *
  * Mirrors `backup/flow.ts`: validates the files, then runs the container commands.
  *
@@ -10,7 +11,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execa } from "execa";
-import { backupFileSet, latestBackupStamp } from "../../lib/backup-files.js";
+import {
+  backupFileSet,
+  latestBackupStamp,
+  legacyMongoDump,
+} from "../../lib/backup-files.js";
 import type { ComposePhase } from "../../lib/compose-progress.types.js";
 import {
   describeDockerProblem,
@@ -33,19 +38,27 @@ import {
 } from "../../lib/volume-backups.js";
 
 export interface RestoreOptions {
-  mongoFile?: string;
   postgresFile?: string;
-  /** The backup's apps/api/.env; its INSTANCE_SECRET decrypts the Mongo dump's credentials. */
+  /** The backup's apps/api/.env; its INSTANCE_SECRET decrypts the dump's credentials. */
   apiEnvFile?: string;
   fromDir?: string;
   dryRun?: boolean;
 }
 
 export interface ResolvedRestoreFiles {
-  mongoFile?: string;
   postgresFile?: string;
   apiEnvFile?: string;
   volumeFiles: VolumeFile[];
+  /** The run's MongoDB dump: the backup predates PostgreSQL and cannot be restored. */
+  legacyMongoDump?: string;
+}
+
+/** Why a backup taken before GAIA moved to PostgreSQL is refused, and the way through. */
+export function legacyBackupMessage(mongoDump: string): string {
+  return (
+    `This backup is from before GAIA moved to PostgreSQL: its data is a MongoDB dump (${path.basename(mongoDump)}) this version can't load.\n` +
+    "Restore it with the GAIA release that took it, then update and run 'gaia db migrate' to move its data into PostgreSQL."
+  );
 }
 
 export function resolveRestoreFiles(
@@ -61,14 +74,13 @@ export function resolveRestoreFiles(
     const present = (file: string): string | undefined =>
       fs.existsSync(file) ? file : undefined;
     return {
-      mongoFile: options.mongoFile ?? present(files.mongoFile),
       postgresFile: options.postgresFile ?? present(files.postgresFile),
       apiEnvFile: options.apiEnvFile ?? present(files.apiEnvFile),
       volumeFiles: files.volumeFiles.filter((v) => fs.existsSync(v.file)),
+      legacyMongoDump: legacyMongoDump(dir, stamp),
     };
   }
   return {
-    mongoFile: options.mongoFile,
     postgresFile: options.postgresFile,
     apiEnvFile: options.apiEnvFile,
     volumeFiles: [],
@@ -77,23 +89,18 @@ export function resolveRestoreFiles(
 
 /** What a restore of these files cannot guarantee, said before it runs. */
 export function restoreWarnings(files: ResolvedRestoreFiles): string[] {
-  if (!files.mongoFile || files.apiEnvFile) return [];
+  if (!files.postgresFile || files.apiEnvFile) return [];
   return [
-    "Restoring MongoDB without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
+    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
       "If this install's apps/api/.env is not the one the dump was taken with, they will not decrypt. Pass the backup's api-env-<stamp>.env with --env, or restore with --from <dir>.",
   ];
 }
 
 export function getRestoreCommands(files: ResolvedRestoreFiles): string[] {
-  const { mongoFile, postgresFile, apiEnvFile, volumeFiles } = files;
+  const { postgresFile, apiEnvFile, volumeFiles } = files;
   const cmds: string[] = [];
   if (apiEnvFile) {
     cmds.push(`install -m 600 ${apiEnvFile} ../../apps/api/.env`);
-  }
-  if (mongoFile) {
-    cmds.push(
-      `docker compose -f docker-compose.selfhost.yml exec -T mongo mongorestore --archive --gzip --drop < ${mongoFile}`,
-    );
   }
   if (postgresFile) {
     cmds.push(
@@ -117,7 +124,6 @@ export function restoreParts(
 ): { id: string; label: string }[] {
   return [
     ...(files.apiEnvFile ? [{ id: "settings", label: "Settings" }] : []),
-    ...(files.mongoFile ? [{ id: "mongo", label: "MongoDB" }] : []),
     ...(files.postgresFile ? [{ id: "postgres", label: "PostgreSQL" }] : []),
     ...files.volumeFiles.map((v) => ({ id: v.volume, label: v.label })),
   ];
@@ -154,9 +160,13 @@ export async function runRestore(
   }
 
   const resolved = resolveRestoreFiles(options);
-  const { mongoFile, postgresFile, apiEnvFile, volumeFiles } = resolved;
+  const { postgresFile, apiEnvFile, volumeFiles } = resolved;
 
-  if (!mongoFile && !postgresFile && !apiEnvFile && volumeFiles.length === 0) {
+  if (resolved.legacyMongoDump) {
+    throw new Error(legacyBackupMessage(resolved.legacyMongoDump));
+  }
+
+  if (!postgresFile && !apiEnvFile && volumeFiles.length === 0) {
     throw new Error(
       "No backup to restore was given.\nPoint at the folder 'gaia backup' saved to: gaia restore --from <folder>",
     );
@@ -164,8 +174,6 @@ export async function runRestore(
 
   if (apiEnvFile && !fs.existsSync(apiEnvFile))
     throw new Error(`apps/api/.env backup not found: ${apiEnvFile}`);
-  if (mongoFile && !fs.existsSync(mongoFile))
-    throw new Error(`Mongo backup not found: ${mongoFile}`);
   if (postgresFile && !fs.existsSync(postgresFile))
     throw new Error(`Postgres backup not found: ${postgresFile}`);
   for (const { label, file } of volumeFiles) {
@@ -186,34 +194,6 @@ export async function runRestore(
   if (apiEnvFile) {
     report.onPart("settings");
     restoreApiEnv(apiEnvFile, repoPath);
-  }
-
-  if (mongoFile) {
-    report.onPart("mongo");
-    try {
-      const proc = execa(
-        "docker",
-        [
-          "compose",
-          "-f",
-          SELFHOST_COMPOSE_FILE,
-          "exec",
-          "-T",
-          "mongo",
-          "mongorestore",
-          "--archive",
-          "--gzip",
-          "--drop",
-        ],
-        { cwd: dockerDir, stdin: "pipe", stderr: "pipe" },
-      );
-      const read = fs.createReadStream(mongoFile);
-      if (!proc.stdin) throw new Error("Failed to pipe mongo restore stdin");
-      read.pipe(proc.stdin);
-      await proc;
-    } catch (e) {
-      throw new Error(`MongoDB wasn't restored: ${(e as Error).message}`);
-    }
   }
 
   if (postgresFile) {

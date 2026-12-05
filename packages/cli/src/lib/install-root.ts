@@ -15,10 +15,10 @@ import { BUNDLE_MANIFEST } from "./selfhost-bundle.js";
 /** The file whose presence marks a directory as a GAIA checkout. */
 const CHECKOUT_MARKER = "apps/api/app/config/settings_validator.py";
 
-/** MONGO_DB's host per mode, for an apps/api/.env written before SETUP_MODE existed. */
-const MONGO_URI_PREFIX_BY_MODE: Record<SetupMode, string> = {
-  selfhost: "mongodb://mongo:",
-  developer: "mongodb://localhost:",
+/** POSTGRES_URL's host per mode, for an apps/api/.env written before SETUP_MODE existed. */
+const POSTGRES_HOST_BY_MODE: Record<SetupMode, string> = {
+  selfhost: "@postgres:",
+  developer: "@localhost:",
 };
 
 const SETUP_MODES: readonly SetupMode[] = ["selfhost", "developer"];
@@ -57,10 +57,10 @@ export async function detectSetupMode(
   const recorded = values.SETUP_MODE;
   const recordedMode = SETUP_MODES.find((mode) => mode === recorded);
   if (recordedMode) return recordedMode;
-  const mongoUri = values.MONGO_DB ?? "";
+  const postgresUrl = values.POSTGRES_URL ?? "";
   return (
     SETUP_MODES.find((mode) =>
-      mongoUri.startsWith(MONGO_URI_PREFIX_BY_MODE[mode]),
+      postgresUrl.includes(POSTGRES_HOST_BY_MODE[mode]),
     ) ?? null
   );
 }
