@@ -33,11 +33,11 @@ from gaia_db_migration.normalise import drop_fields, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
-    KeySet,
     Normaliser,
     OnMissing,
     Reference,
     Row,
+    Superseded,
     TableRows,
 )
 
@@ -83,10 +83,12 @@ def canonical_user_email(document: RawDocument) -> RawDocument:
 
 
 def platform_links_as_records(document: RawDocument) -> RawDocument:
-    """Turn a link stored as a bare platform id into the {id} record the model requires."""
+    """Turn a link stored as a bare platform id into the {id} record the model requires; none is None."""
     links = document.get("platform_links")
     if not isinstance(links, Mapping):
         return document
+    if not links:
+        return {**document, "platform_links": None}
     records = {
         platform: {"id": link} if isinstance(link, str) else link
         for platform, link in links.items()
@@ -95,10 +97,12 @@ def platform_links_as_records(document: RawDocument) -> RawDocument:
 
 
 def platform_link_times(document: RawDocument) -> RawDocument:
-    """platform_links_connected_at holds ISO strings; the table holds timestamps."""
+    """Parse platform_links_connected_at's ISO strings to the timestamps the table holds."""
     connected = document.get("platform_links_connected_at")
     if not isinstance(connected, Mapping):
         return document
+    if not connected:
+        return {**document, "platform_links_connected_at": None}
     parsed = {
         platform: parse_iso(value, f"platform_links_connected_at.{platform}")
         for platform, value in connected.items()
@@ -232,6 +236,21 @@ def without_children(doc: UserDocument) -> UserDocument:
     return doc.model_copy(update={"onboarding": None, "platform_links": None})
 
 
+def unless_recorded_in_user_instructions(source: Database[RawDocument]) -> Normaliser:
+    """Skip a user whose global scope user_instructions already holds: an edit there wins."""
+    recorded = {
+        str(doc["user_id"])
+        for doc in source["user_instructions"].find({"scope": GLOBAL_INSTRUCTIONS_SCOPE})
+    }
+
+    def unless_recorded(document: RawDocument) -> RawDocument:
+        if document["user_id"] in recorded:
+            raise Superseded("user_instructions already holds the global scope")
+        return document
+
+    return unless_recorded
+
+
 def global_instructions(document: RawDocument) -> RawDocument:
     """Turn a user's onboarding custom_instructions into their global user_instructions record."""
     content = str(document[ONBOARDING][PREFERENCES]["custom_instructions"]).strip()
@@ -292,12 +311,8 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
             label="users.custom_instructions",
             selects={CUSTOM_INSTRUCTIONS: {"$nin": [None, ""]}},
             normalisers=(global_instructions,),
+            context=unless_recorded_in_user_instructions,
             references=(Reference(("user_id",), USERS, OnMissing.DROP),),
-            superseded_by=Reference(
-                ("user_id", "scope"),
-                KeySet("user_instructions", ("user_id", "scope")),
-                OnMissing.DROP,
-            ),
         ),
     ),
     collection(

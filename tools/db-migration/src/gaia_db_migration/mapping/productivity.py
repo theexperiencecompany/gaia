@@ -68,6 +68,20 @@ def todo_delivery_from_notify_flag(document: RawDocument) -> RawDocument:
     return moved
 
 
+def todo_watches_in_read_order(document: RawDocument) -> RawDocument:
+    """Order a todo's watches as the table reads them back: by created_at, then id.
+
+    Watches are matched by id, never by position, so the stored order carries nothing.
+    """
+    watches = document.get("trigger_subscriptions")
+    if not isinstance(watches, list) or not all(isinstance(w, Mapping) for w in watches):
+        return document
+    ordered = sorted(
+        watches, key=lambda watch: (str(watch.get("created_at")), str(watch.get("id")))
+    )
+    return {**document, "trigger_subscriptions": ordered}
+
+
 def todo_activity_at(document: RawDocument) -> RawDocument:
     """Start activity_at (the dormancy clock, new in Postgres) at the todo's last Mongo update."""
     if document.get("activity_at") is not None:
@@ -137,6 +151,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 drop_fields(*DEAD_TODO_FIELDS),
                 todo_delivery_from_notify_flag,
                 todo_watch_asana,
+                todo_watches_in_read_order,
                 todo_activity_at,
             ),
             references=(

@@ -63,7 +63,6 @@ class Rules:
     selects: Mapping[str, object] = field(default_factory=dict)
     label: str = ""
     context: Callable[[Database[RawDocument]], Normaliser] | None = None
-    superseded_by: Reference | None = None
 
 
 @dataclass(frozen=True)
@@ -187,7 +186,6 @@ def collection(
         selects=dict(rules.selects),
         label=rules.label,
         context=rules.context,
-        superseded_by=rules.superseded_by,
         export=moving.export,
     )
 

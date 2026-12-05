@@ -49,6 +49,7 @@ from gaia_db_migration.mapping.productivity import (
     todo_activity_at,
     todo_delivery_from_notify_flag,
     todo_watch_asana,
+    todo_watches_in_read_order,
 )
 from gaia_db_migration.normalise import (
     backfill_updated_at,
@@ -386,3 +387,26 @@ def test_an_ok_call_without_usage_is_the_no_usage_failure_it_was() -> None:
     assert llm_call_without_usage_failed(priced) == priced
     failed = {"status": "error", "error_family": "timeout"}
     assert llm_call_without_usage_failed(failed) == failed
+
+
+def test_todo_watches_take_the_order_the_table_reads_them_in() -> None:
+    later = {"id": "a", "created_at": T0.replace(hour=5)}
+    earlier_b = {"id": "b", "created_at": T0}
+    earlier_a = {"id": "a2", "created_at": T0}
+    ordered = todo_watches_in_read_order({"trigger_subscriptions": [later, earlier_b, earlier_a]})
+    assert [w["id"] for w in ordered["trigger_subscriptions"]] == ["a2", "b", "a"]
+
+
+def test_notification_channels_take_channel_type_order() -> None:
+    document = {"channels": [{"channel_type": "telegram"}, {"channel_type": "email"}]}
+    assert [c["channel_type"] for c in notification_channels_unique(document)["channels"]] == [
+        "email",
+        "telegram",
+    ]
+
+
+def test_no_platform_links_is_none() -> None:
+    assert platform_links_as_records({"platform_links": {}}) == {"platform_links": None}
+    assert platform_link_times({"platform_links_connected_at": {}}) == {
+        "platform_links_connected_at": None
+    }
