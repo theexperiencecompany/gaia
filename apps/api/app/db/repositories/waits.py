@@ -1,20 +1,42 @@
-"""Repository for the waits collection: who to pick back up once the user does what GAIA asked.
+"""Repository for the waits table: who to pick back up once the user does what GAIA asked.
 
-Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique index; a TTL
-index on created_at drops an ask nobody answered within 7 days.
+Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique constraint; an ask
+nobody answered within 7 days of created_at is no longer live, and purge_expired drops it.
+A resume job holds its wait through the claimed_by / claimed_at lease until it settles it.
 """
 
 from datetime import UTC, datetime, timedelta
 
-from pymongo.errors import DuplicateKeyError
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import or_, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL_SECONDS, WaitCondition
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.tables.automation import WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
+from shared.py.ids import new_object_id
+
+_KEY_COLUMNS = [
+    WaitRow.user_id,
+    WaitRow.condition,
+    WaitRow.subject_id,
+    WaitRow.waiter,
+    WaitRow.waiter_id,
+]
 
 
-class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
-    collection_name = "waits"
+class _Lease(BaseModel):
+    """The resume lease a claim takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claimed_by: str
+    claimed_at: datetime
+
+
+class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
+    table = WaitRow
     document_model = WaitDocument
     update_model = WaitUpdate
     uses_object_id = True
@@ -22,30 +44,30 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
     async def keep(self, key: WaitKey, update: WaitUpdate) -> None:
         """Keep the waiter on the condition; a repeat ask restarts its 7 days.
 
-        Two first asks can both miss and insert; the unique index rejects the loser,
-        and its retry overwrites the winner.
+        One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
+        repeat ask clears the lease: the resume holding the old ask then settles nothing.
         """
-        write = {
-            "$set": {**update.model_dump(), "created_at": datetime.now(UTC)},
-            # A fresh ask outlives the resume holding the old one: that job's settle won't match.
-            "$unset": _LEASE_CLEARED,
-        }
-        try:
-            await self._apply_raw_update(key.model_dump(), write, upsert=True)
-        except DuplicateKeyError:
-            await self._apply_raw_update(key.model_dump(), write, upsert=True)
+        now = datetime.now(UTC)
+        asked = {**update.model_dump(), "created_at": now, "updated_at": now}
+        statement = (
+            pg_insert(WaitRow)
+            .values(id=new_object_id(), **key.model_dump(mode="json"), **asked)
+            .on_conflict_do_update(
+                index_elements=_KEY_COLUMNS,
+                set_={**asked, "claimed_by": None, "claimed_at": None},
+            )
+        )
+        await self._rowcount(statement)
 
     async def find_met(
         self, user_id: str, condition: WaitCondition, subject_id: str
     ) -> list[WaitDocument]:
         """Return the live waits on the subject without taking them; claim() hands each one out."""
         return await self._find(
-            {
-                "user_id": user_id,
-                "condition": condition.value,
-                "subject_id": subject_id,
-                "created_at": {"$gte": _oldest_live()},
-            }
+            WaitRow.user_id == user_id,
+            WaitRow.condition == condition.value,
+            WaitRow.subject_id == subject_id,
+            WaitRow.created_at >= _oldest_live(),
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:
@@ -56,39 +78,33 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         RESUME_WAITER_LEASE goes to whichever job asks next.
         """
         now = datetime.now(UTC)
-        return await self._apply_raw_update(
-            {
-                **self._identity_filter(wait_id),
-                "user_id": user_id,
-                "created_at": {"$gte": _oldest_live()},
-                "$or": [
-                    {"claimed_by": None},
-                    {"claimed_by": job_id},
-                    {"claimed_at": {"$lt": now - RESUME_WAITER_LEASE}},
-                ],
-            },
-            {"$set": {"claimed_by": job_id, "claimed_at": now}},
+        return await self._update_one(
+            _Lease(claimed_by=job_id, claimed_at=now),
+            self._identity_is(wait_id),
+            WaitRow.user_id == user_id,
+            WaitRow.created_at >= _oldest_live(),
+            or_(
+                WaitRow.claimed_by.is_(None),
+                WaitRow.claimed_by == job_id,
+                WaitRow.claimed_at < now - RESUME_WAITER_LEASE,
+            ),
         )
 
     async def settle(self, wait_id: str, *, job_id: str) -> None:
         """Drop the wait the job resumed; a newer ask on the same waiter cleared the lease and stays."""
-        await self._raw_collection().delete_one(
-            {**self._identity_filter(wait_id), "claimed_by": job_id}
-        )
+        await self._delete_where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
 
     async def release(self, wait_id: str, *, job_id: str) -> None:
         """Give up the job's lease, so the next report of the condition can resume the waiter."""
-        await self._raw_collection().update_one(
-            {**self._identity_filter(wait_id), "claimed_by": job_id},
-            {"$unset": _LEASE_CLEARED},
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
+            .values(claimed_by=None, claimed_at=None, updated_at=datetime.now(UTC))
         )
 
 
-_LEASE_CLEARED: dict[str, object] = {"claimed_by": "", "claimed_at": ""}
-
-
 def _oldest_live() -> datetime:
-    # The TTL monitor sweeps about once a minute, so an expired wait can still be on disk.
+    # purge_expired runs hourly, so an expired wait can still be on disk.
     return datetime.now(UTC) - timedelta(seconds=WAIT_TTL_SECONDS)
 
 
