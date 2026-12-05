@@ -19,6 +19,14 @@ QUERY_JSON_TOOL_NAME = "query_json"
 GREP_TOOL_NAME = "grep"
 OFFLOAD_JSON_FORMATS = frozenset({"json", "jsonl"})
 
+# Leads every spill message: bulk work over an offloaded file is one code-mode
+# script (the code-mode-scripting skill), never a call per item or per page.
+OFFLOAD_BULK_SCRIPT_INSTRUCTION = (
+    "To process the whole file, write ONE `bash` script (skill: code-mode-scripting) "
+    "that loads {path}, filters it, acts on each match through `gaia.execute`, and "
+    "prints counts; never one tool call per item or one query per page"
+)
+
 # In-process bounds for `query_json`: cap how much of an offloaded file we read,
 # how many records we parse, and how many queries run at once — so a huge file
 # (or many concurrent queries) can't exhaust the API process memory.

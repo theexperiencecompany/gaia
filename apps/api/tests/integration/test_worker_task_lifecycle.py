@@ -19,6 +19,7 @@ from bson import ObjectId
 from freezegun import freeze_time as _freeze_time
 import pytest
 
+from app.constants.waits import WaiterKind
 from app.models.todo_models import TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPhase, UserDocument
@@ -352,6 +353,19 @@ class TestWorkflowTaskExecution:
             yield
 
     @pytest.fixture(autouse=True)
+    def closed_question(self) -> Iterator[AsyncMock]:
+        """Stand in for the waits store: the workflow's last run asked nothing, so no fire waits."""
+        with (
+            patch(
+                "app.workers.tasks.workflow_tasks.open_question_of", AsyncMock(return_value=None)
+            ),
+            patch(
+                "app.workers.tasks.workflow_tasks.take_question_of", AsyncMock(return_value=None)
+            ) as take,
+        ):
+            yield take
+
+    @pytest.fixture(autouse=True)
     def _owners_are_users(self):
         """Answer the owner check the way the real users collection does: a user seen just now."""
         seen = UserActivityDates(last_active_at=datetime.now(UTC))
@@ -378,7 +392,7 @@ class TestWorkflowTaskExecution:
 
             assert "not found" in result
 
-    async def test_execute_workflow_success_increments_count(self):
+    async def test_execute_workflow_success_increments_count(self, closed_question: AsyncMock):
         """Successful execution should increment execution count and create execution record."""
 
         mock_workflow = MagicMock()
@@ -459,6 +473,10 @@ class TestWorkflowTaskExecution:
             assert complete_kwargs["status"] == "success"
             assert complete_kwargs["execution_id"] == "exec-456"
             assert complete_kwargs["conversation_id"] == "conv-789"
+            # The run that started is the one any open question would have waited on.
+            closed_question.assert_awaited_once_with(
+                FAKE_USER_ID, WaiterKind.WORKFLOW, "wf-123", "new_run"
+            )
 
             assert "successfully" in result
 

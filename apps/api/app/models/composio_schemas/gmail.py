@@ -202,7 +202,8 @@ class FetchThreadInput(BaseModel):
         ...,
         min_length=1,
         description=(
-            "Gmail thread IDs to reconstruct, as a batch. Get them from the "
+            "Gmail thread IDs to reconstruct, as a batch: pass EVERY id you need in "
+            "this one call, never one call per thread. Get them from the "
             "`threadId` on GMAIL_FETCH_MESSAGES results. Each thread is returned "
             "with its full message list in conversation order."
         ),

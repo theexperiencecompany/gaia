@@ -10,6 +10,8 @@ __all__ = [
     "AgentRunFailed",
     "AgentRunStarted",
     "AiLlmCallCompleted",
+    "QuestionAnswered",
+    "QuestionAsked",
     "ToolExecuteFailed",
     "ToolUsed",
     "WaitResumed",
@@ -125,4 +127,27 @@ class WaitResumed(ServerEvent):
     # A WaiterKind value: what was picked back up.
     waiter: Identifier
     # Minutes between the latest ask and the user doing it.
+    waited_minutes: int
+
+
+class QuestionAsked(ServerEvent):
+    """A run ended waiting on the user's answer to one question (ask_user)."""
+
+    event: ClassVar[str] = "agent:question_asked"
+    budget_per_user_day: ClassVar[int] = 50
+
+    # A WaiterKind value: what the answer continues.
+    waiter: Identifier
+
+
+class QuestionAnswered(ServerEvent):
+    """A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it."""
+
+    event: ClassVar[str] = "agent:question_answered"
+    budget_per_user_day: ClassVar[int] = 50
+
+    via: Literal["reply", "event", "new_run"]
+    # A WaiterKind value: what the answer continued.
+    waiter: Identifier
+    # Minutes between the ask and its answer.
     waited_minutes: int

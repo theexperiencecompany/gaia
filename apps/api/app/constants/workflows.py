@@ -22,3 +22,6 @@ class WorkflowDelivery(StrEnum):
 
 #: The ARQ task every workflow fire runs as, on whichever queue the workflow's fires take.
 EXECUTE_WORKFLOW_TASK = "execute_workflow_by_id"
+
+# The job that waits on a chat fire whose run outlived its first job, then closes it out.
+CONTINUE_WORKFLOW_FIRE_TASK = "continue_workflow_fire"

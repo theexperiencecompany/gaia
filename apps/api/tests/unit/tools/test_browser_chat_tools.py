@@ -36,7 +36,6 @@ from app.schemas.browser_job import (
 from app.services.browser import job_stop
 from app.services.browser.handoff import (
     await_handoff,
-    bot_chat_address,
     create_pending_handoff,
     get_handoff,
 )
@@ -48,6 +47,7 @@ from app.services.browser.jobs import (
     set_latest_job,
     take_job_messages,
 )
+from app.services.delivery.chat_channel import bot_chat_address
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved

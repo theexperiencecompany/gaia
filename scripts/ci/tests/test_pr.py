@@ -7,6 +7,7 @@ a rename in either breaks here instead of in a PR.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 from pathlib import Path
 import subprocess
@@ -192,3 +193,42 @@ def test_sync_labels_creates_every_declared_label_and_deletes_none(tmp_path: Pat
     assert len(lines) == len(yaml.safe_load(LABELS.read_text()))
     assert all(line.startswith("label create ") and line.endswith("--force") for line in lines)
     assert "label create ready: 60% --repo o/r --color FBCA04" in lines[3]
+
+
+def _local_check(
+    tmp_path: Path, args: list[str], pull: Mapping[str, object] | None
+) -> subprocess.CompletedProcess[str]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    payload = tmp_path / "pull.json"
+    payload.write_text(json.dumps(pull))
+    gh.write_text(f'#!/bin/sh\ncat "{payload}"\n')
+    gh.chmod(0o755)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "check", *args],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_pr_flag_reads_the_pull_through_gh_and_runs_the_same_check(tmp_path: Path) -> None:
+    pull = {"body": _body(3), "labels": [{"name": n} for n in ("ready: 60%", "size: S", "api")]}
+
+    assert _local_check(tmp_path, ["--pr", "7"], pull).returncode == 0
+
+    pull["labels"] = [{"name": n} for n in ("ready: 20%", "size: S", "api")]
+    result = _local_check(tmp_path, ["--pr", "7"], pull)
+    assert result.returncode == 1
+    assert 'gh pr edit 7 --add-label "ready: 60%"' in result.stdout
+
+
+def test_no_event_and_no_pr_flag_fails_in_one_line_naming_both_options(tmp_path: Path) -> None:
+    result = _local_check(tmp_path, [], None)
+
+    assert result.returncode == 2
+    assert "GITHUB_EVENT_PATH" in result.stderr
+    assert "--pr" in result.stderr
+    assert "Traceback" not in result.stderr

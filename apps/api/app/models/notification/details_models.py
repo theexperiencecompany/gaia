@@ -132,6 +132,15 @@ class ApprovalNotification(BaseModel):
     approval_id: str
 
 
+class QuestionNotification(BaseModel):
+    """A run waiting on the user's answer, in the conversation it asked in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.QUESTION]
+    conversation_id: str
+
+
 #: A notification's details, told apart by their kind.
 NotificationDetails = Annotated[
     BriefEditionNotification
@@ -148,6 +157,7 @@ NotificationDetails = Annotated[
     | SystemWorkflowsProvisionedNotification
     | MemoryReadyNotification
     | GmailPersonalizedNotification
-    | ApprovalNotification,
+    | ApprovalNotification
+    | QuestionNotification,
     Field(discriminator="kind"),
 ]

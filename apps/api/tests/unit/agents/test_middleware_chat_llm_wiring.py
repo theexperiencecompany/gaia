@@ -24,7 +24,6 @@ from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
-    CODING_TOOL_NAMES,
     RECORD_LIMITED_TOOLS,
     SPAWN_SUBAGENT_TOOL,
     AccountingOptions,
@@ -46,7 +45,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.llm import EXECUTOR_SEGMENT_STEPS
+from app.constants.llm import CODING_TOOL_NAMES, EXECUTOR_SEGMENT_STEPS
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
     COMMS_SUMMARIZATION_KEEP_TOKENS,
@@ -57,7 +56,7 @@ from app.constants.summarization import (
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, tool_call_request
 
-COMPACTION_EXCLUSIONS = CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL
+COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
 
 
 def _fake_llm() -> BaseChatModel:
