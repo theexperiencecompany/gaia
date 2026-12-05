@@ -97,7 +97,7 @@ MUTATION_WAVE = 6
 # limit (a matrix over it is refused, and a skipped lane counts as a pass).
 MAX_SHARDS = 24
 POOLS = ("unit", "services")
-# The one test tier that needs live Mongo and Redis: `plan` groups by it and
+# The one test tier that needs live Postgres and Redis: `plan` groups by it and
 # `shard` re-derives its own pool from it, through `needs_services`.
 SERVICES_TIER = "tests/contracts/"
 
@@ -627,7 +627,7 @@ def parse_group(raw: str) -> list[ModuleWork]:
 
 def unreachable_service() -> str | None:
     """Return why the contract tier's services cannot be reached, or None when both answer."""
-    for name, fallback in (("MONGO_DB", 27017), ("REDIS_URL", 6379)):
+    for name, fallback in (("POSTGRES_URL", 5432), ("REDIS_URL", 6379)):
         url = os.environ.get(name, "")
         if not url:
             return f"{name} is unset — nothing published this lane service endpoints"
@@ -644,8 +644,8 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
     """Return why this shard must not run, or None; drops an inherited flag a unit shard must not see.
 
     A contract test without services SKIPS, so its mutants read as uncovered
-    (a false green); USE_REAL_SERVICES on a unit shard swaps the global mongodb
-    mock for a real client, so every mutant dies of a connection error.
+    (a false green); USE_REAL_SERVICES on a unit shard swaps the unit tier's
+    fakes for real clients, so every mutant dies of a connection error.
     """
     if any(w.needs_services for w in work):
         if os.environ.get("USE_REAL_SERVICES") != "1":

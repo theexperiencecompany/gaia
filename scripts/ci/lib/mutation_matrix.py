@@ -387,7 +387,7 @@ def _test_files_for(
 
     Ordered rather than filtered here: ``with_unit_mirror`` decides which
     tiers the lane runs. Unit sorts first because it is hermetic; the contract
-    tier needs USE_REAL_SERVICES=1 and live Mongo/Redis, which the lane now
+    tier needs USE_REAL_SERVICES=1 and live Postgres/Redis, which the lane now
     inherits from its job the way every other lane does.
     """
     module = f"app.{module_rel.replace('/', '.')}"
@@ -460,7 +460,7 @@ def with_unit_mirror(
     # false-green this function exists to prevent — so every unit file stays.
     #
     # The contract tier stays too. It is the ONLY tier that exercises a
-    # repository's query shapes against real Mongo, it runs in ~2s per
+    # repository's query shapes against real Postgres, it runs in ~2s per
     # repository, and dropping it was how every changed repository method
     # reported "no covering test" while the gate passed (users.py, 19 lines,
     # on one PR). The cost this filter guards against is e2e graph compilation,

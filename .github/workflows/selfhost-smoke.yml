@@ -97,7 +97,6 @@ jobs:
           # Minimal infra dummies so SelfHostSettings bootstraps (see
           # _SELFHOST_INFRA_FIELDS in test_prod_isolation.py). Real services
           # aren't needed — the setup suite drives the router over fakes.
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
           CHROMADB_HOST: localhost
           CHROMADB_PORT: "8000"
@@ -125,7 +124,6 @@ jobs:
         env:
           ENV: selfhost
           AUTH_MODE: local
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
           CHROMADB_HOST: localhost
           CHROMADB_PORT: "8000"
@@ -152,7 +150,6 @@ jobs:
         env:
           ENV: selfhost
           AUTH_MODE: local
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
           CHROMADB_HOST: localhost
           CHROMADB_PORT: "8000"
