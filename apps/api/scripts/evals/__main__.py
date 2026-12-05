@@ -51,6 +51,7 @@ def _load_suites() -> None:
         "ownership",
         "hil_judge",
         "hil_reply",
+        "question_answer",
         "trigger_gate",
         "reaction_ack",
         "longmemeval",
