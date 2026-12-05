@@ -181,10 +181,10 @@ cmd_pip() {
 
   # Every package uv.lock resolves, so no image's group (the api's backend) goes unaudited.
   (cd "$ROOT" && uv export --frozen --all-packages --all-groups --no-emit-workspace -o "$tmp/requirements.txt" > /dev/null)
-  for id in "${PIP_AUDIT_IGNORED[@]}"; do ignore+=(--ignore-vuln "$id"); done
+  for id in ${PIP_AUDIT_IGNORED[@]+"${PIP_AUDIT_IGNORED[@]}"}; do ignore+=(--ignore-vuln "$id"); done
   # pip-audit exits 1 whenever it found anything; the verdict is decided below.
   set +e
-  uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip "${ignore[@]}" \
+  uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip ${ignore[@]+"${ignore[@]}"} \
     -r "$tmp/requirements.txt" -f json -o "$tmp/audit.json" 2> "$tmp/audit.err"
   pip_exit=$?
   set -e
