@@ -1,16 +1,34 @@
 """The OpenAI embedding client: order across batches, retries, and loud failures."""
 
 import asyncio
+from collections.abc import Iterator
 import json
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
-import tiktoken
 
 from app.constants import memory as memory_constants
 from app.constants.memory import HOSTED_EMBEDDING_RETRIES, MEMORY_VECTOR_MODEL
 from app.embeddings import hosted
+
+
+class _WordEncoding:
+    """One token per word, valued at the word's length, so tests stay offline and readable."""
+
+    def encode_ordinary(self, text: str) -> list[int]:
+        return [len(word) for word in text.split()]
+
+
+def _word_encoding(model: str) -> _WordEncoding:
+    assert model == MEMORY_VECTOR_MODEL
+    return _WordEncoding()
+
+
+@pytest.fixture(autouse=True)
+def _offline_tokenizer() -> Iterator[None]:
+    with patch("tiktoken.encoding_for_model", _word_encoding):
+        yield
 
 
 def _client(handler: httpx.MockTransport) -> httpx.AsyncClient:
@@ -26,7 +44,7 @@ async def test_documents_come_back_in_input_order_across_batches() -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         texts = json.loads(request.content)["input"]
         # OpenAI does not promise data in input order; the index field is the contract.
-        return _reply([[float(len(t))] for t in texts], reverse=True)
+        return _reply([[float(t[0])] for t in texts], reverse=True)
 
     texts = ["x" * n for n in (9, 3, 8, 4, 7)]
     with (
@@ -83,7 +101,7 @@ async def test_documents_retry_a_retryable_status_with_exponential_backoff() -> 
 
     assert vectors == [[1.0], [2.0]]
     assert [call.args[0] for call in sleep.await_args_list] == [1, 2]
-    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": ["a", "b"]}] * 3
+    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": [[1], [1]]}] * 3
 
 
 async def test_documents_retry_a_dropped_connection_then_raise_the_last_one() -> None:
@@ -121,7 +139,7 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
     ):
         await hosted.embed_query("hi")
 
-    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": ["hi"]}]
+    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": [[2]]}]
     sleep.assert_not_awaited()
 
 
@@ -136,64 +154,30 @@ async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:
     assert str(raised.value).endswith(" " + "x" * 300)
 
 
-@pytest.mark.regression
-async def test_an_input_past_the_models_token_limit_is_cut_to_it() -> None:
-    """Regression: a long document reached OpenAI whole and the 400 failed the prod release step."""
-    sent: list[list[str]] = []
+def _recorded() -> tuple[httpx.AsyncClient, list[list[list[int]]]]:
+    sent: list[list[list[int]]] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
-        texts = json.loads(request.content)["input"]
-        sent.append(texts)
-        return _reply([[1.0] for _ in texts])
-
-    long_text = "word " * (memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS + 500)
-    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
-        await hosted.embed_documents([long_text, "short"])
-
-    encoding = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
-    (texts,) = sent
-    assert len(encoding.encode(texts[0])) == memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
-    assert texts[1] == "short"
-
-
-async def test_a_batch_never_carries_more_tokens_than_one_request_allows() -> None:
-    sent: list[list[str]] = []
-
-    def respond(request: httpx.Request) -> httpx.Response:
-        texts = json.loads(request.content)["input"]
-        sent.append(texts)
-        return _reply([[float(i)] for i, _ in enumerate(texts)])
-
-    text = "word " * memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
-    count = (
-        memory_constants.HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
-        // memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
-        + 2
-    )
-    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
-        vectors = await hosted.embed_documents([text] * count)
-
-    encoding = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
-    assert len(vectors) == count
-    assert len(sent) > 1
-    assert all(
-        sum(len(encoding.encode(t)) for t in batch)
-        <= memory_constants.HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
-        for batch in sent
-    )
-
-
-def _recorded() -> tuple[httpx.AsyncClient, list[list[str]]]:
-    sent: list[list[str]] = []
-
-    def respond(request: httpx.Request) -> httpx.Response:
-        texts = json.loads(request.content)["input"]
-        sent.append(texts)
-        return _reply([[1.0] for _ in texts])
+        inputs = json.loads(request.content)["input"]
+        sent.append(inputs)
+        return _reply([[1.0] for _ in inputs])
 
     return _client(httpx.MockTransport(respond)), sent
 
 
+@pytest.mark.regression
+async def test_an_input_past_the_models_token_limit_is_cut_to_it() -> None:
+    """Regression: a long document reached OpenAI whole and the 400 failed the prod release step."""
+    client, sent = _recorded()
+    limit = memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+    with patch.object(hosted, "_client", return_value=client):
+        await hosted.embed_documents(["word " * (limit + 500), "short"])
+        await hosted.embed_query("word " * (limit + 500))
+
+    assert sent == [[[4] * limit, [5]], [[4] * limit]]
+
+
+@pytest.mark.regression
 async def test_batches_fill_the_request_token_budget_exactly_then_start_fresh() -> None:
     client, sent = _recorded()
     with (
@@ -203,11 +187,3 @@ async def test_batches_fill_the_request_token_budget_exactly_then_start_fresh() 
         await hosted.embed_documents(["hello"] * 9)
 
     assert [len(batch) for batch in sent] == [4, 4, 1]
-
-
-async def test_a_special_token_in_user_text_is_embedded_as_plain_text() -> None:
-    client, sent = _recorded()
-    with patch.object(hosted, "_client", return_value=client):
-        await hosted.embed_documents(["notes <|endoftext|> more"])
-
-    assert sent == [["notes <|endoftext|> more"]]
