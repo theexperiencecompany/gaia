@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Protocol, TypeAlias, Union, get_args, get
 from pydantic import BaseModel, EmailStr
 
 from app.db import repositories
-from app.db.repositories.base import _BaseRepository
+from app.db.repositories.postgres_base import _PostgresBase
 from app.models.conversation_models import ConversationHead, StoredEntry
 from gaia_db_migration.paths import ARRAY_MARKER
 
@@ -80,8 +80,9 @@ def collection_models() -> dict[str, tuple[type[BaseModel], ...]]:
     for module in pkgutil.iter_modules(repositories.__path__):
         importlib.import_module(f"{repositories.__name__}.{module.name}")
     models: dict[str, type[BaseModel]] = {}
-    for repository in _subclasses(_BaseRepository):
-        name = getattr(repository, "collection_name", None)
+    for repository in _subclasses(_PostgresBase):
+        table = getattr(repository, "table", None)
+        name = getattr(table, "__tablename__", None)
         model = getattr(repository, "document_model", None)
         if isinstance(name, str) and isinstance(model, type) and issubclass(model, BaseModel):
             if models.setdefault(name, model) is not model:

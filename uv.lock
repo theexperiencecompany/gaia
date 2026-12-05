@@ -2423,7 +2423,6 @@ backend = [
     { name = "mcp-use" },
     { name = "mdurl" },
     { name = "more-itertools" },
-    { name = "motor" },
     { name = "openai" },
     { name = "pdf417gen" },
     { name = "pillow" },
@@ -2435,7 +2434,6 @@ backend = [
     { name = "psycopg2-binary" },
     { name = "pyinstrument" },
     { name = "pyjwt" },
-    { name = "pymongo" },
     { name = "pymupdf" },
     { name = "python-barcode" },
     { name = "redis" },
@@ -2603,7 +2601,6 @@ backend = [
     { name = "mcp-use", specifier = ">=1.5.1" },
     { name = "mdurl", specifier = "==0.1.2" },
     { name = "more-itertools", specifier = "==10.6.0" },
-    { name = "motor", specifier = "==3.7.1" },
     { name = "openai", specifier = ">=1.69.0" },
     { name = "pdf417gen", specifier = ">=0.8.1" },
     { name = "pillow", specifier = "==13.0.0" },
@@ -2615,7 +2612,6 @@ backend = [
     { name = "psycopg2-binary", specifier = ">=2.9.10" },
     { name = "pyinstrument", specifier = ">=5.1.1" },
     { name = "pyjwt", specifier = ">=2.15.0" },
-    { name = "pymongo", specifier = "==4.18.3" },
     { name = "pymupdf", specifier = ">=1.25.5" },
     { name = "python-barcode", specifier = ">=0.16.1" },
     { name = "redis", specifier = "==5.2.1" },
@@ -4980,18 +4976,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/88/3b/7fa1fe835e2e93fd6d7b52b2f95ae810cf5ba133e1845f726f5a992d62c2/more-itertools-10.6.0.tar.gz", hash = "sha256:2cd7fad1009c31cc9fb6a035108509e6547547a7a738374f10bd49a09eb3ee3b", size = 125009, upload-time = "2025-01-14T16:22:47.626Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/23/62/0fe302c6d1be1c777cab0616e6302478251dfbf9055ad426f5d0def75c89/more_itertools-10.6.0-py3-none-any.whl", hash = "sha256:6eb054cb4b6db1473f6e15fcc676a08e4732548acd47c708f0e179c2c7c01e89", size = 63038, upload-time = "2025-01-14T16:22:46.014Z" },
-]
-
-[[package]]
-name = "motor"
-version = "3.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pymongo" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/93/ae/96b88362d6a84cb372f7977750ac2a8aed7b2053eed260615df08d5c84f4/motor-3.7.1.tar.gz", hash = "sha256:27b4d46625c87928f331a6ca9d7c51c2f518ba0e270939d395bc1ddc89d64526", size = 280997, upload-time = "2025-05-14T18:56:33.653Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/9a/35e053d4f442addf751ed20e0e922476508ee580786546d699b0567c4c67/motor-3.7.1-py3-none-any.whl", hash = "sha256:8a63b9049e38eeeb56b4fdd57c3312a6d1f25d01db717fe7d82222393c410298", size = 74996, upload-time = "2025-05-14T18:56:31.665Z" },
 ]
 
 [[package]]

@@ -16,16 +16,16 @@ from scripts.reset_local_onboarding import (
 )
 
 MODULE = "scripts.reset_local_onboarding"
-LOCAL_MONGO = "mongodb://localhost:27017/gaia"
+LOCAL_POSTGRES = "postgresql://postgres:postgres@localhost:5432/gaia"
 LOCAL_REDIS = "redis://localhost:6379"
 
 
 @pytest.mark.parametrize(
     "url",
     [
-        LOCAL_MONGO,
-        "mongodb://user:pw@127.0.0.1:27017/gaia?authSource=admin",
-        "mongodb://localhost:27017,127.0.0.1:27018/gaia",
+        LOCAL_POSTGRES,
+        "postgresql://user:pw@127.0.0.1:5432/gaia?sslmode=disable",
+        "postgresql://localhost:5432,127.0.0.1:5433/gaia",
         "redis://[::1]:6379/0",
     ],
 )
@@ -36,9 +36,8 @@ def test_loopback_urls_are_local(url: str) -> None:
 @pytest.mark.parametrize(
     "url",
     [
-        "mongodb+srv://user:pw@cluster0.example.mongodb.net/gaia",
-        "mongodb://user:pw@mongo.internal:27017/gaia",
-        "mongodb://localhost:27017,mongo.internal:27017/gaia",
+        "postgresql://user:pw@db.internal:5432/gaia",
+        "postgresql://localhost:5432,db.internal:5432/gaia",
         "redis://redis:6379",
         "",
     ],
@@ -49,25 +48,25 @@ def test_remote_urls_are_not_local(url: str) -> None:
 
 class TestAssertLocalStack:
     def test_accepts_a_dev_loopback_stack(self) -> None:
-        assert_local_stack("development", LOCAL_MONGO, LOCAL_REDIS)
+        assert_local_stack("development", LOCAL_POSTGRES, LOCAL_REDIS)
 
     @pytest.mark.parametrize(
-        ("env", "mongo", "redis"),
+        ("env", "postgres", "redis"),
         [
-            ("production", LOCAL_MONGO, LOCAL_REDIS),
-            ("development", "mongodb://user:pw@mongo.internal:27017/gaia", LOCAL_REDIS),
-            ("development", LOCAL_MONGO, "redis://redis:6379"),
+            ("production", LOCAL_POSTGRES, LOCAL_REDIS),
+            ("development", "postgresql://user:pw@db.internal:5432/gaia", LOCAL_REDIS),
+            ("development", LOCAL_POSTGRES, "redis://redis:6379"),
         ],
     )
-    def test_refuses_anything_that_is_not_local(self, env: str, mongo: str, redis: str) -> None:
+    def test_refuses_anything_that_is_not_local(self, env: str, postgres: str, redis: str) -> None:
         with pytest.raises(NotALocalStackError):
-            assert_local_stack(env, mongo, redis)
+            assert_local_stack(env, postgres, redis)
 
 
 def _dev_settings() -> MagicMock:
     s = MagicMock()
     s.ENV = "development"
-    s.MONGO_DB = LOCAL_MONGO
+    s.POSTGRES_URL = LOCAL_POSTGRES
     s.REDIS_URL = LOCAL_REDIS
     return s
 
@@ -131,7 +130,7 @@ class TestRunReset:
 
     async def test_refuses_a_remote_stack_before_reading_any_user(self) -> None:
         prod = _dev_settings()
-        prod.MONGO_DB = "mongodb+srv://user:pw@cluster0.example.mongodb.net/gaia"
+        prod.POSTGRES_URL = "postgresql://user:pw@db.example.com:5432/gaia"
         repo = MagicMock()
         repo.list_all_ids = AsyncMock(return_value=["u1"])
         with (

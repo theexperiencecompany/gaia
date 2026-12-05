@@ -28,11 +28,12 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
 from arq.jobs import JobDef
-from bson import ObjectId
+import asyncpg
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -50,7 +51,8 @@ from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
 import respx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -67,6 +69,7 @@ from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
+import app.db.postgresql as postgresql_module
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
@@ -86,7 +89,7 @@ from app.utils.file_links import FileLinks
 from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
-from shared.py.ids import new_object_id
+from shared.py.ids import is_object_id, new_object_id
 from shared.py.wide_events import log, log_context
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
@@ -98,7 +101,7 @@ UNKNOWN_USER_ID = "6a387b78347776fca38bbd99"
 
 async def users_get(user_id: str) -> UserDocument | None:
     """Stand in for user_repository.get: a non-ObjectId and UNKNOWN_USER_ID name no row."""
-    if not ObjectId.is_valid(user_id) or user_id == UNKNOWN_USER_ID:
+    if not is_object_id(user_id) or user_id == UNKNOWN_USER_ID:
         return None
     return UserDocument.model_validate({"id": user_id, "onboarding": {"completed": True}})
 
@@ -251,6 +254,38 @@ def worker_redis_url(base_url: str) -> str:
     if match:
         return re.sub(r"/\d+$", f"/{db}", base_url)
     return base_url.rstrip("/") + f"/{db}"
+
+
+#: Which checkout runs the suite: two worktrees' runs on one lane would wipe each other's rows.
+_CHECKOUT = hashlib.sha256(str(Path(__file__).resolve().parents[3]).encode()).hexdigest()[:8]
+_migrated_databases: set[str] = set()
+
+
+def worker_database_url(purpose: str) -> str:
+    """Return a database beside DATABASE_URL's that only this checkout's xdist worker uses for purpose."""
+    parts = urlsplit(os.environ["DATABASE_URL"])
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    return urlunsplit(parts._replace(path=f"{parts.path}_{purpose}_{_CHECKOUT}_{worker}"))
+
+
+async def ensure_migrated_database(url: str) -> None:
+    """Create url's database when it is missing and migrate it to head, once per process."""
+    if url in _migrated_databases:
+        return
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+            await admin.execute(f'CREATE DATABASE "{name}"')
+    finally:
+        await admin.close()
+    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
+    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    async with engine.begin() as connection:
+        await postgresql_module.bootstrap_schema(connection)
+    await engine.dispose()
+    _migrated_databases.add(url)
 
 
 @contextmanager
@@ -470,19 +505,6 @@ def item_cards(item: ScreenItem) -> tuple[ToolDataEntry, ...]:
             return cards
         case _:
             return ()
-
-
-def worker_mongo_db_name(base_name: str | None = None) -> str:
-    """Return a per-xdist-worker MongoDB database name.
-
-    Same reason as worker_redis_url: fixtures wipe collections with
-    delete_many({}) on setup/teardown, so a shared database lets one worker
-    clear another's in-flight documents. Base defaults to GAIA_MONGO_DB_BASE
-    (default gaia_test) so CI lanes can share one mongod without colliding.
-    """
-    base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    return f"{base}_{worker}"
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):
@@ -1145,7 +1167,7 @@ async def log_history(
     log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     asked: list[LoggedEntry] = []
     for message in messages:
-        message_id = message.get("message_id") or f"m-{ObjectId()}"
+        message_id = message.get("message_id") or f"m-{new_object_id()}"
         if message["type"] == "user":
             said = UserMessage(
                 id=message_id, text=message["response"], surface=ConversationSource.WEB

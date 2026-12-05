@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 from dodopayments.types import Subscription
 from fastapi import HTTPException
 import pytest
@@ -50,6 +49,7 @@ from app.services.payments.subscription_events import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import SubscriptionActivated
+from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 from tests.unit.services.conftest import (
@@ -74,7 +74,7 @@ OTHER_USER_ID = "507f1f77bcf86cd799439012"
 # ---------------------------------------------------------------------------
 
 SAMPLE_PLAN_DOC: dict[str, Any] = {
-    "_id": ObjectId(),
+    "_id": new_object_id(),
     "dodo_product_id": "prod_abc123",
     "name": "Pro Monthly",
     "plan_type": "pro",
@@ -312,7 +312,7 @@ class TestGetPlans:
     ):
         """Plans missing optional fields (description, max_users) still parse."""
         minimal_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             name="Basic",
             plan_type=PlanTier.PRO,
             amount=0,
@@ -339,7 +339,7 @@ class TestGetPlans:
     ):
         """GAIA is paid-only — a $0 'Free' row must never render as a card, even if the repository still returns it."""
         free_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             dodo_product_id="",
             name="Free",
             plan_type=PlanTier.FREE,
@@ -426,7 +426,7 @@ class TestGetPlans:
     ):
         """Enterprise is also $0 (contact-sales) — amount alone must not be the filter, or its card would vanish too."""
         enterprise_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             dodo_product_id="",
             name="Enterprise",
             plan_type=PlanTier.ENTERPRISE,

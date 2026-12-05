@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 from starlette.requests import Request
 from starlette.responses import Response
@@ -37,6 +36,7 @@ from app.utils.auth_utils import (
     with_local_onboarding_completed,
 )
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
+from shared.py.ids import new_object_id
 from tests.helpers import (
     UNKNOWN_USER_ID,
     session_hint_set_cookie,
@@ -977,7 +977,7 @@ class TestLoadUserContext:
         with patch(_PATCH_USER_REPO) as repo:
             repo.get = AsyncMock(return_value=None)
 
-            assert await load_user_context(str(ObjectId())) is None
+            assert await load_user_context(new_object_id()) is None
 
     @pytest.mark.regression
     @pytest.mark.parametrize("user_id", [SYSTEM_USER_ID, "", "user-1"])

@@ -57,23 +57,6 @@ async def init_websocket_broadcast_listener() -> None:
         raise
 
 
-async def init_mongodb_async() -> None:
-    """Initialize MongoDB."""
-    try:
-        # Deferred import: deferred import kept out of module load path
-        from app.db.mongodb.mongodb import init_mongodb  # noqa: PLC0415 -- deferred
-
-        init_mongodb()
-        log.info("MongoDB initialized")
-    except Exception as e:
-        log.error(
-            "Failed to initialize MongoDB",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
 # Shutdown methods
 async def close_postgresql_async() -> None:
     """Close PostgreSQL database connection."""

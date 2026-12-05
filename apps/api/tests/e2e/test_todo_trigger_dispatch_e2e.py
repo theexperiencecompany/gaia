@@ -16,7 +16,6 @@ elsewhere) — only the hand-off, so enqueue_worker_job is spied not executed.
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -35,6 +34,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
+from shared.py.ids import new_object_id
 from tests.helpers import ensure_postgres_user
 
 pytestmark = pytest.mark.e2e
@@ -91,12 +91,12 @@ async def _seed_watch(
 @pytest.fixture
 async def _new_user(pg_engine: AsyncEngine) -> AsyncIterator[str]:
     """Yield a fresh users row's id; deleting it takes its todos and watches with it."""
-    user = await user_repository.create(UserDocument(email=f"{ObjectId()}@example.com"))
+    user = await user_repository.create(UserDocument(email=f"{new_object_id()}@example.com"))
     yield user.id
     await user_repository.delete(user.id)
 
 
-@pytest.mark.usefixtures("mongo_db", "real_redis")
+@pytest.mark.usefixtures("real_redis")
 class TestTriggerDispatchAgainstRealInfra:
     async def test_a_matching_event_enqueues_execute_with_its_origin(self, _new_user) -> None:
         todo_id, sub = await _seed_watch(
@@ -181,7 +181,7 @@ class TestTriggerDispatchAgainstRealInfra:
     ) -> None:
         # Unique per run: the lookup spans users, and the test database is not
         # wiped, so a fixed id also matched every earlier run's todo.
-        trigger_id = f"ti-{ObjectId()}"
+        trigger_id = f"ti-{new_object_id()}"
         todo_id, _ = await _seed_watch(
             _new_user,
             trigger_name=SLACK,
@@ -250,7 +250,7 @@ class TestTriggerDispatchAgainstRealInfra:
         assert drain.await_args.args[1:3] == ("execute_tracked_todo", todo_id)
 
     async def test_notify_writes_a_notification_and_leaves_the_todo_open(
-        self, _new_user, mongo_db, pg_engine: AsyncEngine
+        self, _new_user, pg_engine: AsyncEngine
     ) -> None:
         await ensure_postgres_user(pg_engine, _new_user)
         todo_id, sub = await _seed_watch(

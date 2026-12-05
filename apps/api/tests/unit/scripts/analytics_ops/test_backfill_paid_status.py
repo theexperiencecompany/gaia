@@ -1,4 +1,4 @@
-"""Paid-state person properties from Mongo subscriptions: the projection, the newest row, the idempotent resend."""
+"""Paid-state person properties from stored subscriptions: the projection, the newest row, the idempotent resend."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from scripts.analytics_ops.backfill_paid_status import (
 )
 from scripts.analytics_ops.posthog_api import Sender
 
+from app.models.payment_models import SubscriptionDocument
 from tests.unit.scripts.analytics_ops.conftest import FakeReader
 
 ALICE = "6ac74a19fa5dfaf1f5770471"
@@ -25,16 +26,18 @@ BOB = "6ac74a19fa5dfaf1f5770472"
 
 def _row(
     user_id: str, status: str, *, updated: int = 1, amount: int = 2000, **extra: object
-) -> dict[str, object]:
-    return {
-        "dodo_subscription_id": f"sub_{user_id}_{updated}",
-        "user_id": user_id,
-        "status": status,
-        "recurring_pre_tax_amount": amount,
-        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
-        "updated_at": datetime(2026, 1, updated, tzinfo=UTC),
-        **extra,
-    }
+) -> SubscriptionDocument:
+    return SubscriptionDocument.model_validate(
+        {
+            "dodo_subscription_id": f"sub_{user_id}_{updated}",
+            "user_id": user_id,
+            "status": status,
+            "recurring_pre_tax_amount": amount,
+            "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+            "updated_at": datetime(2026, 1, updated, tzinfo=UTC),
+            **extra,
+        }
+    )
 
 
 class TestProjection:
@@ -71,7 +74,7 @@ class TestProjection:
         assert state.properties["is_subscribed"] is True
         assert state.properties["subscription_cancel_at_period_end"] is True
 
-    def test_the_newest_row_per_user_wins_whatever_order_mongo_returns(self) -> None:
+    def test_the_newest_row_per_user_wins_whatever_order_the_rows_come_in(self) -> None:
         rows = [_row(ALICE, "active", updated=5), _row(ALICE, "expired", updated=2)]
 
         [state] = latest_states(rows)
@@ -121,7 +124,7 @@ class TestResend:
 
         assert stale_states(FakeReader({PERSON_STATE_HOGQL: []}), states) == states
 
-    def test_apply_sets_the_projection_on_the_mongo_id(
+    def test_apply_sets_the_projection_on_the_user_id(
         self, recording_sender: Sender, sent: list[dict[str, object]]
     ) -> None:
         states = latest_states([_row(ALICE, "active", amount=0)])
@@ -156,7 +159,7 @@ class TestSettle:
 
         assert len(sent) == 1
 
-    def test_each_send_is_delivered_before_mongo_is_read_again(
+    def test_each_send_is_delivered_before_the_rows_are_read_again(
         self, recording_sender: Sender
     ) -> None:
         """A re-read before the queued $set lands misses a billing write that lands after it."""
@@ -179,7 +182,7 @@ class TestSettle:
 
         assert order == ["set", "flush", "reread"]
 
-    def test_a_failed_upload_stops_the_run_before_mongo_is_read_again(
+    def test_a_failed_upload_stops_the_run_before_the_rows_are_read_again(
         self, recording_sender: Sender
     ) -> None:
         reread = MagicMock()

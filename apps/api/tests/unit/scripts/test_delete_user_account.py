@@ -16,7 +16,6 @@ from chromadb.api import ClientAPI
 import pytest
 
 from app.config.settings import settings
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
@@ -26,12 +25,10 @@ from app.scripts.delete_user_account import (
     _chroma_inventory,
     _delete_link_content,
     _delete_local_stores,
-    _delete_mongo_data,
     _delete_postgres_data,
     _delete_workos_identity,
     _failures,
     _Footprint,
-    _mongo_inventory,
     _remove_resend_contact,
     _revoke_external_access,
     _run,
@@ -136,22 +133,6 @@ class TestChromaInventory:
         assert _chroma_inventory(_client(NoIds("memories", [])), UID) == {}
 
 
-@pytest.mark.unit
-class TestMongoInventory:
-    def test_every_collection_still_in_mongo_is_counted_by_user_id(self) -> None:
-        db = MagicMock()
-        db.list_collection_names.return_value = ["todos", "empty_one", "fs.files"]
-        per_collection = {"todos": MagicMock(), "empty_one": MagicMock()}
-        db.__getitem__.side_effect = per_collection.__getitem__
-        per_collection["todos"].count_documents.return_value = 3
-        per_collection["empty_one"].count_documents.return_value = 0
-
-        counts = _mongo_inventory(db, UID)
-
-        assert counts == {"todos": 3}
-        per_collection["todos"].count_documents.assert_called_once_with({"user_id": UID})
-
-
 # ---------------------------------------------------------------------------
 # Teardown helpers (the execute-mode phases)
 # ---------------------------------------------------------------------------
@@ -167,7 +148,6 @@ def _footprint(**overrides: Any) -> Any:
     workos.user_management.list_users = AsyncMock(return_value=list_users_result)
 
     defaults: dict[str, Any] = {
-        "db": MagicMock(),
         "pg": MagicMock(),
         "chroma": MagicMock(),
         "redis_client": MagicMock(),
@@ -236,43 +216,6 @@ class TestRevokeExternalAccess:
 
         assert len(_failures) == 1
         assert "e2b:sbx-boom" in _failures[0]
-
-
-@pytest.mark.unit
-class TestDeleteMongoData:
-    def test_every_collection_is_swept_by_user_id(self, capsys: Any) -> None:
-        d = _footprint()
-        todos = MagicMock()
-        todos.delete_many.return_value.deleted_count = 3
-        d.db.__getitem__.side_effect = {"todos": todos}.__getitem__
-        d.db.list_collection_names.return_value = ["todos"]
-
-        _delete_mongo_data(d)
-
-        todos.delete_many.assert_called_once_with({"user_id": UID})
-        assert "[mongo] todos: deleted 3" in capsys.readouterr().out
-
-    def test_zero_count_deletions_are_not_reported_as_steps(self, capsys: Any) -> None:
-        d = _footprint()
-        notes = MagicMock()
-        notes.delete_many.return_value.deleted_count = 0
-        d.db.__getitem__.side_effect = lambda _name: notes
-        d.db.list_collection_names.return_value = ["notes"]
-
-        _delete_mongo_data(d)
-
-        notes.delete_many.assert_called_once_with({"user_id": UID})
-        out = capsys.readouterr().out
-        assert "[mongo] notes" not in out
-
-    def test_an_exception_is_recorded_as_a_failed_step(self) -> None:
-        d = _footprint()
-        d.db.list_collection_names.side_effect = RuntimeError("mongo down")
-
-        _delete_mongo_data(d)
-
-        assert len(_failures) == 1
-        assert _failures[0].startswith("mongo:")
 
 
 class TestDeleteNewStores:
@@ -511,12 +454,7 @@ class TestRunGuards:
         args = argparse.Namespace(
             email="User@Example.com ", execute=True, uid="0" * 24, confirm_email="user@example.com"
         )
-        db = MagicMock()
         with (
-            patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
             patch("app.scripts.delete_user_account._build_footprint", new_callable=AsyncMock),
         ):
             with pytest.raises(SystemExit, match="does not match resolved uid"):
@@ -528,11 +466,9 @@ class TestRunGuards:
         args = argparse.Namespace(
             email="user@example.com", execute=False, uid=None, confirm_email=None
         )
-        db = MagicMock()
         footprint = _footprint()
         phase_names = [
             "_revoke_external_access",
-            "_delete_mongo_data",
             "_delete_postgres_data",
             "_delete_local_stores",
             "_remove_resend_contact",
@@ -544,12 +480,7 @@ class TestRunGuards:
             patch(f"app.scripts.delete_user_account.{name}", new=phase_mocks[name])
             for name in phase_names
         ]
-        fake_client = MagicMock()
-        fake_client.__getitem__.return_value = db
         with ExitStack() as stack:
-            mongo_client = stack.enter_context(
-                patch("app.scripts.delete_user_account.MongoClient", return_value=fake_client)
-            )
             stack.enter_context(
                 patch(
                     "app.scripts.delete_user_account._build_footprint",
@@ -561,8 +492,6 @@ class TestRunGuards:
                 stack.enter_context(ph)
             rc = await _run(args)
 
-        mongo_client.assert_called_once_with(settings.MONGO_DB)
-        fake_client.__getitem__.assert_called_once_with(MONGO_DATABASE_NAME)
         # The resolve step sees the normalized email.
         resolved_users.assert_awaited_once_with("user@example.com")
         for mock in phase_mocks.values():
@@ -623,7 +552,6 @@ class TestVerifyRemoval:
         self,
         d: Any,
         *,
-        mongo: dict[str, int] | None = None,
         pg: dict[str, int] | None = None,
         chroma: dict[str, int] | None = None,
         redis_keys: list[str] | None = None,
@@ -633,10 +561,6 @@ class TestVerifyRemoval:
         jfs.exists.return_value = jfs_exists
         d.jfs_path = jfs
         with (
-            patch(
-                "app.scripts.delete_user_account._mongo_inventory",
-                return_value=mongo or {},
-            ) as mongo_inv,
             patch(
                 "app.scripts.delete_user_account._pg_inventory",
                 new_callable=AsyncMock,
@@ -655,7 +579,6 @@ class TestVerifyRemoval:
 
         # The sweep re-inventories the SAME stores the footprint opened, scoped
         # to this user — a drifted argument would verify someone else.
-        mongo_inv.assert_called_once_with(d.db, d.uid)
         pg_inv.assert_awaited_once_with(d.uid)
         chroma_inv.assert_called_once_with(d.chroma, d.uid)
         redis_inv.assert_called_once_with(d.redis_client, d.uid)
@@ -668,7 +591,6 @@ class TestVerifyRemoval:
 
         assert rc == 0
         out = capsys.readouterr().out
-        assert "mongo: CLEAN" in out
         assert "postgres: CLEAN" in out
         assert "chroma: CLEAN" in out
         assert "redis: CLEAN" in out
@@ -682,11 +604,11 @@ class TestVerifyRemoval:
     async def test_a_surviving_remnant_returns_one(self, capsys: Any) -> None:
         d = _footprint()
 
-        rc = await self._verify(d, mongo={"todos": 2})
+        rc = await self._verify(d, pg={"todos": 2})
 
         assert rc == 1
         out = capsys.readouterr().out
-        assert "mongo: REMNANT {'todos': 2}" in out
+        assert "postgres: REMNANT {'todos': 2}" in out
 
     async def test_each_store_remnant_is_reported_verbatim(self, capsys: Any) -> None:
         d = _footprint()
@@ -765,7 +687,6 @@ class TestVerifyRemoval:
 
 
 async def _run_build_footprint(
-    db: Any,
     user: UserDocument,
     *,
     uid: str = UID,
@@ -809,10 +730,6 @@ async def _run_build_footprint(
             "app.scripts.delete_user_account.AsyncWorkOSClient", return_value=workos
         ) as mock_workos_cls,
         patch(
-            "app.scripts.delete_user_account._mongo_inventory",
-            return_value={"todos": 5},
-        ) as mock_mongo_inv,
-        patch(
             "app.scripts.delete_user_account._pg_inventory",
             new_callable=AsyncMock,
             return_value={"memories": 1} if pg_counts is None else pg_counts,
@@ -835,8 +752,18 @@ async def _run_build_footprint(
             new_callable=AsyncMock,
             return_value=[PINNED],
         ) as mock_pinned_snapshots,
+        patch(
+            "app.scripts.delete_user_account.conversation_repository.ids_for_user",
+            new_callable=AsyncMock,
+            return_value=["conv-1"],
+        ) as mock_conversation_ids,
+        patch(
+            "app.scripts.delete_user_account.briefing_repository.edition_keys_of",
+            new_callable=AsyncMock,
+            return_value=["k-1"],
+        ) as mock_edition_keys,
     ):
-        d = await _build_footprint(args, db, user, uid)
+        d = await _build_footprint(args, user, uid)
 
     mocks: dict[str, Any] = {
         "pg_connect": mock_pg_connect,
@@ -848,12 +775,13 @@ async def _run_build_footprint(
         "workos": workos,
         "conn": conn,
         "redis_client": redis_client,
-        "mongo_inv": mock_mongo_inv,
         "pg_inv": mock_pg_inv,
         "chroma_inv": mock_chroma_inv,
         "redis_inv": mock_redis_inv,
         "sandbox_ids": mock_sandbox_ids,
         "pinned_snapshots": mock_pinned_snapshots,
+        "conversation_ids": mock_conversation_ids,
+        "edition_keys": mock_edition_keys,
     }
     return d, mocks
 
@@ -861,7 +789,7 @@ async def _run_build_footprint(
 @pytest.mark.unit
 class TestBuildFootprint:
     async def test_opens_every_client_with_the_configured_settings(self) -> None:
-        d, mocks = await _run_build_footprint(MagicMock(), _user_doc())
+        d, mocks = await _run_build_footprint(_user_doc())
 
         mocks["pg_connect"].assert_called_once_with(settings.POSTGRES_URL)
         mocks["chroma_cls"].assert_called_once_with(
@@ -879,17 +807,13 @@ class TestBuildFootprint:
         workos_user = MagicMock()
         workos_user.id = "wus-1"
 
-        db = MagicMock()
-        db.conversations.distinct.return_value = ["conv-1"]
-        db.briefings.distinct.return_value = ["k-1"]
         user = _user_doc(platform_links={"telegram": {"id": "tg-1"}})
 
         d, mocks = await _run_build_footprint(
-            db, user, composio_items=[account], workos_users=[workos_user]
+            user, composio_items=[account], workos_users=[workos_user]
         )
 
         # The footprint carries the exact client objects that were opened...
-        assert d.db is db
         assert d.pg is mocks["conn"]
         assert d.chroma is mocks["chroma_cls"].return_value
         assert d.redis_client is mocks["redis_client"]
@@ -897,7 +821,6 @@ class TestBuildFootprint:
         assert d.workos is mocks["workos"]
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
-        mocks["mongo_inv"].assert_called_once_with(db, UID)
         mocks["pg_inv"].assert_awaited_once_with(UID)
         mocks["chroma_inv"].assert_called_once_with(mocks["chroma_cls"].return_value, UID)
         mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
@@ -915,15 +838,12 @@ class TestBuildFootprint:
         assert d.edition_keys == ["k-1"]
         assert [(p.filename, p.content_id) for p in d.link_snapshots] == [("a.pdf", "c-1")]
         mocks["pinned_snapshots"].assert_awaited_once_with(UID)
-        db.briefings.distinct.assert_called_once_with(
-            "edition.key", {"user_id": UID, "edition.key": {"$ne": None}}
-        )
+        mocks["edition_keys"].assert_awaited_once_with(UID)
         mocks["sandbox_ids"].assert_awaited_once_with(UID)
-        db.conversations.distinct.assert_called_once_with("conversation_id", {"user_id": UID})
+        mocks["conversation_ids"].assert_awaited_once_with(UID)
         mocks["composio"].connected_accounts.list.assert_called_once_with(user_ids=[UID])
         mocks["workos"].user_management.list_users.assert_awaited_once_with(email=RAW_EMAIL)
         out = capsys.readouterr().out
-        assert "mongo: {'todos': 5}" in out
         assert "postgres: {'memories': 1}" in out
         assert "chroma: {'vectors': 9}" in out
         assert "redis: 1 keys" in out
@@ -937,19 +857,19 @@ class TestBuildFootprint:
         self, capsys: Any
     ) -> None:
         """An empty postgres inventory must print "postgres: none", not "postgres: {}"."""
-        await _run_build_footprint(MagicMock(), _user_doc(), pg_counts={})
+        await _run_build_footprint(_user_doc(), pg_counts={})
 
         assert "postgres: none" in capsys.readouterr().out.splitlines()
 
     @pytest.mark.parametrize("links", [None, {}])
     async def test_a_user_with_no_links_has_no_bot_sessions_to_erase(self, links: Any) -> None:
-        d, _ = await _run_build_footprint(MagicMock(), _user_doc(platform_links=links))
+        d, _ = await _run_build_footprint(_user_doc(platform_links=links))
 
         assert d.platform_links == {}
 
     async def test_aborts_when_the_jfs_path_escapes_the_users_root(self) -> None:
         with pytest.raises(SystemExit, match="refusing to touch"):
-            await _run_build_footprint(MagicMock(), _user_doc(), uid="../escape")
+            await _run_build_footprint(_user_doc(), uid="../escape")
 
 
 @pytest.mark.unit
@@ -958,14 +878,9 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
         )
-        db = MagicMock()
         resolved_users.return_value = [_user_doc(uid="not-a-hex-id")]
 
         with (
-            patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
             pytest.raises(SystemExit, match="not a 24-hex ObjectId"),
         ):
             await _run(args)
@@ -976,13 +891,8 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="other@example.com"
         )
-        db = MagicMock()
 
         with (
-            patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
         ):
             await _run(args)
@@ -992,14 +902,9 @@ class TestRunExecuteMode:
     ) -> None:
         """Must abort even when the fallback string would coincidentally compare equal to the email."""
         args = argparse.Namespace(email="xxxx", execute=True, uid=UID, confirm_email=None)
-        db = MagicMock()
         resolved_users.return_value = [_user_doc(email="xxxx")]
 
         with (
-            patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
         ):
             await _run(args)
@@ -1010,17 +915,11 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
         )
-        db = MagicMock()
         jfs = MagicMock()
         jfs.exists.return_value = False
         footprint = _footprint(jfs_path=jfs)
-        footprint.db.list_collection_names.return_value = []
 
         with (
-            patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
             patch(
                 "app.scripts.delete_user_account._build_footprint",
                 new_callable=AsyncMock,
@@ -1043,7 +942,6 @@ class TestRunExecuteMode:
                 return_value=0,
             ),
             patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
-            patch("app.scripts.delete_user_account._mongo_inventory", return_value={}),
             patch(
                 "app.scripts.delete_user_account._pg_inventory",
                 new_callable=AsyncMock,
@@ -1071,7 +969,6 @@ class TestRunExecuteMode:
             uid=UID,
             confirm_email="  USER@Example.COM ",
         )
-        db = MagicMock()
         jfs = MagicMock()
         jfs.exists.return_value = False
         footprint = _footprint(jfs_path=jfs)
@@ -1080,9 +977,6 @@ class TestRunExecuteMode:
 
         async def revoke(d: Any) -> None:
             order.append(("revoke", d))
-
-        def mongo_phase(d: Any) -> None:
-            order.append(("mongo", d))
 
         async def postgres_phase(d: Any) -> None:
             order.append(("postgres", d))
@@ -1102,16 +996,11 @@ class TestRunExecuteMode:
 
         with (
             patch(
-                "app.scripts.delete_user_account.MongoClient",
-                return_value={MONGO_DATABASE_NAME: db},
-            ),
-            patch(
                 "app.scripts.delete_user_account._build_footprint",
                 new_callable=AsyncMock,
                 return_value=footprint,
             ) as build_footprint,
             patch("app.scripts.delete_user_account._revoke_external_access", revoke),
-            patch("app.scripts.delete_user_account._delete_mongo_data", mongo_phase),
             patch("app.scripts.delete_user_account._delete_postgres_data", postgres_phase),
             patch("app.scripts.delete_user_account._delete_local_stores", local_phase),
             patch("app.scripts.delete_user_account._remove_resend_contact", resend_phase),
@@ -1122,11 +1011,10 @@ class TestRunExecuteMode:
 
         assert rc == 7
         # Every phase operates on the SAME footprint, built from this run's
-        # args, db handle, resolved user and uid.
-        build_footprint.assert_awaited_once_with(args, db, resolved_users.return_value[0], UID)
+        # args, resolved user and uid.
+        build_footprint.assert_awaited_once_with(args, resolved_users.return_value[0], UID)
         assert [name for name, _ in order] == [
             "revoke",
-            "mongo",
             "postgres",
             "local",
             "resend",

@@ -21,7 +21,6 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
@@ -50,6 +49,7 @@ from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -62,9 +62,6 @@ from tests.e2e._harness.step_stack import (
 )
 from tests.helpers import BindableToolsFakeModel, pg_advisory_lock
 from tests.integration.real.db_fixtures import (
-    hil_approvals_collection,
-    mongo_db,
-    mongodb_url,
     pg_engine,
     postgres_url,
     real_redis,
@@ -75,9 +72,6 @@ from tests.real_services import mark_real_services
 # Imported to register the fixtures for this directory; `__all__` marks them as
 # a deliberate re-export (same pattern as tests/integration/real/conftest.py).
 __all__ = [
-    "hil_approvals_collection",
-    "mongo_db",
-    "mongodb_url",
     "pg_engine",
     "postgres_url",
     "real_redis",
@@ -89,7 +83,7 @@ _POSTGRES_URL = os.environ.get("DATABASE_URL", "")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Put the e2e files that need real Mongo/Redis behind the real-services gate.
+    """Put the e2e files that need real Postgres/Redis behind the real-services gate.
 
     These are the only e2e files that request the real-infra fixtures from
     tests/integration/real/db_fixtures (verified by grep): the HIL journeys and
@@ -213,7 +207,7 @@ def thread_config() -> dict[str, Any]:
     return {
         "configurable": {
             "thread_id": str(uuid4()),
-            "user_id": str(ObjectId()),
+            "user_id": new_object_id(),
         }
     }
 

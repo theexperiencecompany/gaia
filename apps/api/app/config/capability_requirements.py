@@ -25,7 +25,7 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
     CapabilityRequirement(
         capability="every deployment",
         applies=lambda _profile: True,
-        keys=("MONGO_DB", "REDIS_URL"),
+        keys=("POSTGRES_URL", "REDIS_URL"),
     ),
     CapabilityRequirement(
         capability="fail_fast: the full infrastructure and the machine secrets",
@@ -33,7 +33,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         keys=(
             "CHROMADB_HOST",
             "CHROMADB_PORT",
-            "POSTGRES_URL",
             "RABBITMQ_URL",
             "AGENT_SECRET",
             "BOT_SESSION_TOKEN_SECRET",

@@ -18,7 +18,6 @@ replaced, so the run is deterministic and offline. They prove wiring unit tests 
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool as lc_tool
 from langgraph.store.memory import InMemoryStore
@@ -33,6 +32,7 @@ from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.models.hil_models import HILPreferences
+from shared.py.ids import new_object_id
 from tests.helpers import BindableToolsFakeModel
 
 _ACTIVATION_MOD = "app.agents.core.subagents.integration_activation"
@@ -48,7 +48,7 @@ def _run_identity() -> dict[str, str]:
         "thread_id": conversation_id,
         "conversation_id": conversation_id,
         "stream_id": str(uuid4()),
-        "user_id": str(ObjectId()),
+        "user_id": new_object_id(),
     }
 
 

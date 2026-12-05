@@ -3,7 +3,6 @@
 from datetime import UTC
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 from tests.factories import make_integration_config
@@ -29,6 +28,7 @@ from app.services.workflow.integration_pause import (
     resume_workflows_for_reconnected_integration,
 )
 from shared.py.analytics import UserId
+from shared.py.ids import new_object_id
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -136,7 +136,7 @@ class TestStoreUserInfo:
         assert exc_info.value.status_code == 400
 
     async def test_updates_existing_user_with_picture(self, mock_user_repo, mock_track_login):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -162,7 +162,7 @@ class TestStoreUserInfo:
         self, mock_user_repo, mock_track_login
     ):
         """Keyed on the user ID (the field dashboards group by) and carries no email address."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -187,7 +187,7 @@ class TestStoreUserInfo:
     @pytest.mark.regression
     async def test_login_never_overwrites_a_stored_name(self, mock_user_repo, mock_track_login):
         """Regression: WorkOS's login-time name guess used to clobber a user's settings correction."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -204,7 +204,7 @@ class TestStoreUserInfo:
         assert mock_track_login.call_args.kwargs["name"] == "Alice Wonderland"
 
     async def test_login_fills_an_empty_stored_name(self, mock_user_repo, mock_track_login):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -221,7 +221,7 @@ class TestStoreUserInfo:
     async def test_updates_existing_user_without_picture_keeps_existing(
         self, mock_user_repo, mock_track_login
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -239,7 +239,7 @@ class TestStoreUserInfo:
     async def test_updates_existing_user_without_picture_sets_empty_when_no_existing(
         self, mock_user_repo, mock_track_login
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -257,7 +257,7 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(
             id=uid, name="Bob", email="bob@test.com", picture="https://pic.example.com/bob.jpg"
@@ -279,7 +279,7 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
 
@@ -292,7 +292,7 @@ class TestStoreUserInfo:
         self, mock_user_repo, mock_track_login
     ):
         mock_user_repo.get_by_email.return_value = UserDocument(
-            id=str(ObjectId()), name="Alice", email="alice@test.com"
+            id=new_object_id(), name="Alice", email="alice@test.com"
         )
 
         await store_user_info("Alice", "alice@test.com", None, auth_method="MagicAuth")
@@ -304,7 +304,7 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
 
@@ -321,7 +321,7 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """WorkOS sends no name for email-code signups; a name guessed from the address got greeted as theirs."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid)
 
@@ -346,7 +346,7 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=str(ObjectId()))
+        mock_user_repo.create.return_value = UserDocument(id=new_object_id())
 
         await store_user_info("Bob Vance", "bob.vance@test.com", None, auth_method=None)
 
@@ -358,7 +358,7 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        created = UserDocument(id=str(ObjectId()))
+        created = UserDocument(id=new_object_id())
         mock_user_repo.create.return_value = created
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="Password")
@@ -377,7 +377,7 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """Queues the ESP round-trip on the worker; in-process it was undrained and lost on restart."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid)
 
@@ -406,7 +406,7 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """The sweep selects on a missing delivery stamp; the stamp rides in the insert itself."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid)
 
@@ -429,7 +429,7 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid)
         mock_track_signup.side_effect = Exception("PostHog unavailable")
@@ -445,7 +445,7 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """Redis being unreachable costs the signup emails, not a registration that already succeeded."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
         mock_user_repo.create.return_value = UserDocument(id=uid)
         mock_redis_pool_manager.enqueue_job.side_effect = Exception("Redis down")

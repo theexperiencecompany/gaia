@@ -519,10 +519,6 @@ unfixable = [
 # keyword arguments (tests/unit/services/test_trigger_service.py), so every
 # concrete handler must keep the full parameter list even when it only
 # branches on a subset -- verified per-file against body + test call sites.
-# ANN401: passes through unchanged to pymongo.Collection.create_index(**kwargs),
-# whose own upstream signature is Any (heterogeneous index options: unique,
-# name, expireAfterSeconds, partialFilterExpression, ...). Verified against
-# the installed pymongo source.
 # ARG001: LangGraph injects `store: BaseStore` positionally into these
 # functions at graph-execution time (verified against LangGraph's call
 # convention) -- confirmed unused-but-required, not dead code.

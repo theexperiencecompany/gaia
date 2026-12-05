@@ -72,7 +72,7 @@ class ContextSources:
 #: section's call graph; fenced rather than stubbed so a section that grows
 #: a new read fails loudly instead of silently hitting a real store.
 _FENCED_CLIENTS = (
-    "app.db.mongodb.collections.get_async_collection",
+    "app.db.postgresql.get_postgresql_engine",
     "app.db.redis.get_cache",
     "app.db.redis.set_cache",
     "app.db.chroma.chromadb.ChromaClient.get_langchain_client",

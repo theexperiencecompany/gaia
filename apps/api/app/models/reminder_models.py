@@ -17,7 +17,7 @@ from pydantic import (
 
 from app.constants.reminders import REMINDER_DEFAULT_LIFETIME
 from app.constants.scheduling import ScheduleRejection
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -435,10 +435,10 @@ class ReminderCreation(NamedTuple):
 # Repository persistence models
 
 
-class ReminderDocument(ReminderModel, MongoDocument):
+class ReminderDocument(ReminderModel, StoredDocument):
     """A stored reminder; extends ReminderModel so it doubles as the read model."""
 
-    # Resolve the ReminderModel.id (str | None) vs MongoDocument.id (str) diamond:
+    # Resolve the ReminderModel.id (str | None) vs StoredDocument.id (str) diamond:
     # a stored reminder always carries its id.
     id: str = ""
 

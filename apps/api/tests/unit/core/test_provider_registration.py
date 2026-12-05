@@ -38,7 +38,6 @@ _MOD = "app.core.provider_registration"
 # succeed so the only variable under test is the auto-initializer itself.
 _EAGER_ENTRYPOINTS = (
     "register_lazy_providers",
-    "init_mongodb_async",
     "init_reminder_service",
     "init_workflow_service",
     "init_system_subtree",
@@ -132,7 +131,7 @@ class TestBootRequiresTheInstanceToolkits:
         monkeypatch.setattr(
             provider_registration,
             "load_instance_toolkits",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         )
 
         with pytest.raises(RuntimeError, match="arq_worker startup failed") as raised:
@@ -150,7 +149,7 @@ class TestBootRequiresTheUserToolkits:
         monkeypatch.setattr(
             provider_registration,
             "load_user_toolkits",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         )
 
         with pytest.raises(RuntimeError, match="arq_worker startup failed") as raised:

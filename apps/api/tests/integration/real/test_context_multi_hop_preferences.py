@@ -36,7 +36,7 @@ MULTI_HOP_EMAIL = "prefs-multi-hop@gaia.local"
 
 @pytest.mark.service
 class TestPreferencesSurviveTheRealMultiHopChain:
-    async def test_root_to_executor_to_subagent(self, mongo_db, real_redis) -> None:
+    async def test_root_to_executor_to_subagent(self, real_redis) -> None:
         """Confirm onboarding preferences carry from Postgres through two real comms -> executor -> subagent inheritance calls, not a hand-built stand-in."""
         for stale in await user_repository.find_by_email_ignoring_case(MULTI_HOP_EMAIL):
             await user_repository.delete(stale.id)

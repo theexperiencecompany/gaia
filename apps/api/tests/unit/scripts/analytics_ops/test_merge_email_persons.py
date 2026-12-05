@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Coroutine
 from pathlib import Path
 
 import pytest
 from scripts.analytics_ops import __main__ as cli
+from scripts.analytics_ops.ground_truth import POSTGRES_URL_ENV
 from scripts.analytics_ops.merge_email_persons import (
     EMAIL_PERSONS_HOGQL,
     MERGE_EVENT,
@@ -20,15 +22,15 @@ from scripts.analytics_ops.merge_email_persons import (
     users_by_email,
     write_snapshot,
 )
-from scripts.analytics_ops.mongo import MONGO_URI_ENV
 from scripts.analytics_ops.posthog_api import Sender, TargetName
 
+from app.db.repositories.analytics_ground_truth import UserEmail
 from tests.unit.scripts.analytics_ops.conftest import FakeReader
 
 ALICE = "6ac74a19fa5dfaf1f5770471"
 BOB = "6ac74a19fa5dfaf1f5770472"
 CAROL = "6ac74a19fa5dfaf1f5770473"
-LOCAL_MONGO = "mongodb://localhost:27017"
+LOCAL_POSTGRES = "postgresql://postgres:postgres@localhost:5432/langgraph"
 
 
 def _person(
@@ -38,7 +40,7 @@ def _person(
 
 
 def _owners(*users: tuple[str, str]) -> dict[str, set[str]]:
-    return users_by_email({"_id": user_id, "email": email} for user_id, email in users)
+    return users_by_email(UserEmail(user_id, email) for user_id, email in users)
 
 
 class TestMatching:
@@ -47,7 +49,7 @@ class TestMatching:
 
         assert [(m.person_id, m.user_id.distinct_id) for m in plan.merges] == [("p1", ALICE)]
 
-    def test_case_differences_between_posthog_and_mongo_still_match(self) -> None:
+    def test_case_differences_between_posthog_and_postgres_still_match(self) -> None:
         plan = match([_person("p1", "Alice@X.com")], _owners((ALICE, "alice@x.COM")))
 
         assert [m.user_id.distinct_id for m in plan.merges] == [ALICE]
@@ -76,7 +78,7 @@ class TestMatching:
 
         assert (plan.merges, plan.ambiguous) == ([], ["p1"])
 
-    def test_a_person_already_holding_a_mongo_id_is_skipped(self) -> None:
+    def test_a_person_already_holding_a_gaia_id_is_skipped(self) -> None:
         plan = match([_person("p1", "alice@x.com", ALICE)], _owners((ALICE, "alice@x.com")))
 
         assert (plan.merges, plan.already_merged) == ([], ["p1"])
@@ -190,9 +192,9 @@ class TestCommand:
     @pytest.fixture
     def opened(self, monkeypatch: pytest.MonkeyPatch, recording_sender: Sender) -> list[Sender]:
         users = [
-            {"_id": ALICE, "email": "alice@x.com"},
-            {"_id": BOB, "email": "bob@x.com"},
-            {"_id": CAROL, "email": "carol@x.com"},
+            UserEmail(ALICE, "alice@x.com"),
+            UserEmail(BOB, "bob@x.com"),
+            UserEmail(CAROL, "carol@x.com"),
         ]
         persons = {
             "p1": ("alice@x.com", "2025-10-01 00:00:00"),
@@ -208,12 +210,9 @@ class TestCommand:
             }
         )
 
-        class _Users:
-            def find(self, *_args: object) -> list[dict[str, str]]:
-                return users
-
-        class _Db:
-            users = _Users()
+        def read_users(work: Coroutine[object, object, object]) -> list[UserEmail]:
+            work.close()
+            return users
 
         opens: list[Sender] = []
 
@@ -221,8 +220,8 @@ class TestCommand:
             opens.append(recording_sender)
             return recording_sender
 
-        monkeypatch.setattr(cli, "ground_truth_db", _Db)
-        monkeypatch.setenv(MONGO_URI_ENV, LOCAL_MONGO)
+        monkeypatch.setattr(cli, "read_truth", read_users)
+        monkeypatch.setenv(POSTGRES_URL_ENV, LOCAL_POSTGRES)
         monkeypatch.setattr(cli, "reader", lambda *_args: reader)
         monkeypatch.setattr(Sender, "open", open_sender)
         return opens
@@ -239,7 +238,7 @@ class TestCommand:
             argparse.Namespace(project=project, pilot=pilot, apply=apply, snapshot_dir=tmp_path)
         )
 
-    def test_a_prod_merge_from_a_local_mongo_is_refused_before_anything_is_written(
+    def test_a_prod_merge_from_a_local_postgres_is_refused_before_anything_is_written(
         self, opened: list[Sender], sent: list[dict[str, object]], tmp_path: Path
     ) -> None:
         with pytest.raises(SystemExit, match="prod"):

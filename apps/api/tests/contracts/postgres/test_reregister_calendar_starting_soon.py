@@ -127,7 +127,7 @@ def _watched_todo(user_id: str, lead: int) -> TodoDocument:
     )
 
 
-async def _seed(raw_collection, engine: AsyncEngine) -> tuple[str, str, str]:
+async def _seed(engine: AsyncEngine) -> tuple[str, str, str]:
     user_id = make_user_id()
     await _connect_calendar(engine, user_id)
     workflow = await workflow_repository.create(_workflow(user_id, lead=60))
@@ -139,10 +139,8 @@ def _fire_threshold(config: dict[str, object]) -> int:
     return GoogleCalendarEventStartingSoonTriggerConfig.model_validate(config).minutes_before_start
 
 
-async def test_a_dry_run_counts_and_writes_nothing(
-    raw_collection, pg_engine, composio, boot, capsys
-) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
+async def test_a_dry_run_counts_and_writes_nothing(pg_engine, composio, boot, capsys) -> None:
+    user_id, workflow_id, todo_id = await _seed(pg_engine)
 
     assert await _run(apply=False) == 0
 
@@ -161,9 +159,9 @@ async def test_a_dry_run_counts_and_writes_nothing(
 
 
 async def test_apply_moves_each_trigger_onto_its_stored_lead_and_releases_the_old_one(
-    raw_collection, pg_engine, composio, boot, capsys
+    pg_engine, composio, boot, capsys
 ) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
+    user_id, workflow_id, todo_id = await _seed(pg_engine)
     second_owner = make_user_id()
     await _connect_calendar(pg_engine, second_owner)
     await todo_repository.create(_watched_todo(second_owner, lead=15))
@@ -190,8 +188,8 @@ async def test_apply_moves_each_trigger_onto_its_stored_lead_and_releases_the_ol
     assert todo.trigger_subscriptions[0].composio_trigger_ids not in ([], ["ti_old_todo"])
 
 
-async def test_a_second_apply_keeps_every_instance(raw_collection, pg_engine, composio) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
+async def test_a_second_apply_keeps_every_instance(pg_engine, composio) -> None:
+    user_id, workflow_id, todo_id = await _seed(pg_engine)
     await _run(apply=True)
     workflow = await workflow_repository.get_for_user(workflow_id, user_id)
     todo = await todo_repository.get_by_id(todo_id)
@@ -214,9 +212,9 @@ async def test_a_second_apply_keeps_every_instance(raw_collection, pg_engine, co
 
 
 async def test_an_owner_who_cannot_register_is_reported_and_fails_the_run(
-    raw_collection, pg_engine, composio, capsys
+    pg_engine, composio, capsys
 ) -> None:
-    user_id, workflow_id, _todo_id = await _seed(raw_collection, pg_engine)
+    user_id, workflow_id, _todo_id = await _seed(pg_engine)
     unconnected = []
     for _ in range(2):
         owner = make_user_id()

@@ -15,7 +15,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
 
@@ -114,10 +114,10 @@ class SkillMetadata(BaseModel):
         return _validate_skill_description(v)
 
 
-class Skill(MongoDocument, ResponseModel):
+class Skill(StoredDocument, ResponseModel):
     """An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
 
-    A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.
+    A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.
     """
 
     # Ownership

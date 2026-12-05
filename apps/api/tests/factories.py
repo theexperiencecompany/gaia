@@ -6,7 +6,6 @@ from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from bson import ObjectId
 from composio.types import Tool
 import composio_client
 from composio_client.types.tool_list_response import ItemDeprecated, ItemToolkit
@@ -20,6 +19,7 @@ from app.models.oauth_models import OAuthIntegration
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
+from shared.py.ids import new_object_id
 
 #: The conversation a unit test projects its screen for.
 CONVERSATION_ID = "c1"
@@ -27,7 +27,7 @@ CONVERSATION_ID = "c1"
 
 def make_user_id() -> str:
     """Return a fresh GAIA user id: a real ObjectId, as UserId and every capture require."""
-    return str(ObjectId())
+    return new_object_id()
 
 
 def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:

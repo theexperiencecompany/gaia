@@ -41,7 +41,7 @@ def _comms() -> list[Any]:
     return [call("call_executor", {"task": ASK}, call_id="tc_exec"), "On it.", "Done."]
 
 
-@pytest.mark.usefixtures("mongo_db")
+@pytest.mark.usefixtures("pg_engine")
 class TestSavedInstructionsOnAStepTurn:
     async def test_they_reach_both_models_and_the_gate_still_asks(
         self,

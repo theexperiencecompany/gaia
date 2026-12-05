@@ -19,7 +19,6 @@ import time
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, patch
 
-from bson import ObjectId
 import httpx
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
@@ -131,6 +130,7 @@ from app.core.lazy_loader import ProviderRegistry
 from app.services.llm_metering import LLMCallContext
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
+from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 from tests.helpers import (
     SilentAfterStream,
@@ -2218,7 +2218,7 @@ class TestRecordAuxiliaryUsage:
             await _record_auxiliary_usage(
                 handler,
                 "memory:extract",
-                str(ObjectId()),
+                new_object_id(),
                 context=replace(_AUX_CONTEXT, agent_name="memory:extract"),
                 facts=ResponseFacts(cost=0.0042, generation_id="gen-aux-1"),
             )

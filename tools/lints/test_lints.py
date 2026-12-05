@@ -157,11 +157,9 @@ def test_allowlisted_service_is_clean(tmp_path: Path) -> None:
     assert no_service_classes.check([path]) == []
 
 
-def test_service_class_with_an_injected_mongo_handle_is_flagged(tmp_path: Path) -> None:
+def test_service_class_with_an_injected_engine_is_flagged(tmp_path: Path) -> None:
     src = (
-        "class DeviceTokenService:\n"
-        "    def __init__(self, mongodb):\n"
-        "        self.collection = mongodb.database.get_collection('device_tokens')\n"
+        "class DeviceTokenService:\n    def __init__(self, engine):\n        self.engine = engine\n"
     )
     path = _write(tmp_path, f"{_SERVICES_DIR}/device_token_service.py", src)
     violations = no_service_classes.check([path])
@@ -255,126 +253,6 @@ def test_unit_of_work_and_startup_hooks_are_not_sql(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # repository-boundaries
 # --------------------------------------------------------------------------- #
-
-
-def test_collections_import_outside_repository_is_flagged(tmp_path: Path) -> None:
-    src = "from app.db.mongodb.collections import todos_collection\n"
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "collections outside the repository layer" in violations[0].detail
-
-
-def test_collections_import_inside_repositories_is_clean(tmp_path: Path) -> None:
-    src = "from app.db.mongodb.collections import get_async_collection\n"
-    path = _write(tmp_path, "app/db/repositories/notes.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-@pytest.mark.parametrize(
-    "src",
-    [
-        "from app.db.mongodb.mongodb import MongoDB\n",
-        "from app.db.mongodb import mongodb\n",
-        "import app.db.mongodb.mongodb\n",
-        # The lazy-singleton shape: a function-scope import is still an import.
-        "def get_service():\n    from app.db.mongodb.mongodb import init_mongodb\n",
-    ],
-)
-def test_mongo_client_import_outside_db_is_flagged(tmp_path: Path, src: str) -> None:
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "imports the Mongo client outside app/db/" in violations[0].detail
-
-
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "app/db/mongodb/collections.py",
-        "app/scripts/one_shot_migration.py",
-        # Startup is the one caller outside app/db/ that opens the connection.
-        "app/helpers/lifespan_helpers.py",
-    ],
-)
-def test_mongo_client_import_in_its_allowed_homes_is_clean(tmp_path: Path, rel: str) -> None:
-    path = _write(tmp_path, rel, "from app.db.mongodb.mongodb import init_mongodb\n")
-    assert repository_boundaries.check([path]) == []
-
-
-def test_get_collection_call_outside_db_is_flagged(tmp_path: Path) -> None:
-    src = (
-        "class Tokens:\n"
-        "    def __init__(self, mongodb):\n"
-        "        self.collection = mongodb.database.get_collection('device_tokens')\n"
-    )
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert [v.line for v in violations] == [3]
-    assert "calls .get_collection() outside app/db/" in violations[0].detail
-
-
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "app/db/mongodb/mongodb.py",
-        "app/scripts/reset_admin_password.py",
-        # A Chroma client's get_collection, which the AST cannot tell from Mongo's.
-        "app/memory/chroma_store.py",
-    ],
-)
-def test_get_collection_call_in_its_allowed_homes_is_clean(tmp_path: Path, rel: str) -> None:
-    path = _write(tmp_path, rel, "handle = client.get_collection('name')\n")
-    assert repository_boundaries.check([path]) == []
-
-
-def test_bson_import_outside_db_is_flagged(tmp_path: Path) -> None:
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "bson/ObjectId outside app/db/" in violations[0].detail
-
-
-def test_bson_import_inside_db_is_clean(tmp_path: Path) -> None:
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/db/repositories/base.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-def test_bson_import_in_scripts_is_exempt(tmp_path: Path) -> None:
-    # Operational one-shot scripts work on raw documents across every store by
-    # design (run manually, never on a request path) — the boundary is exempt.
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/scripts/delete_user_account.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-@pytest.mark.parametrize(
-    "src",
-    [
-        "from pymongo.errors import PyMongoError\n",
-        "import pymongo.errors\n",
-        "from motor.motor_asyncio import AsyncIOMotorCollection\n",
-    ],
-)
-def test_driver_import_outside_db_is_flagged(tmp_path: Path, src: str) -> None:
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "pymongo/motor outside app/db/" in violations[0].detail
-
-
-def test_driver_import_inside_repositories_is_clean(tmp_path: Path) -> None:
-    src = "from pymongo.errors import DuplicateKeyError\n"
-    path = _write(tmp_path, "app/db/repositories/hil.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-def test_driver_import_in_scripts_is_exempt(tmp_path: Path) -> None:
-    src = "from pymongo import UpdateOne\n"
-    path = _write(tmp_path, "app/scripts/delete_user_account.py", src)
-    assert repository_boundaries.check([path]) == []
 
 
 def test_repository_public_method_returning_any_is_flagged(tmp_path: Path) -> None:
@@ -547,7 +425,7 @@ def test_rule_crash_reports_rule_and_file_and_remaining_rules_still_run(
     _write(
         tmp_path,
         "app/services/leaky.py",
-        "from app.db.mongodb.collections import todos_collection\n",
+        "from app.db.redis import get_cache\n",
     )  # repository-boundaries violation — a rule that runs AFTER the crash
     _write(
         tmp_path,
@@ -627,7 +505,7 @@ def test_dynamic_mode_kwargs_in_tool_is_flagged(tmp_path: Path) -> None:
 
 
 def test_bare_model_dump_outside_tools_scope_is_clean(tmp_path: Path) -> None:
-    # Service/repository dumps persist as BSON dates — python mode is correct there.
+    # Service/repository dumps persist as timestamptz values — python mode is correct there.
     src = "async def create(doc):\n    return await repo.insert(doc.model_dump())\n"
     path = _write(tmp_path, "app/services/reminders/service.py", src)
     assert tool_dump_boundary.check([path]) == []
@@ -913,7 +791,7 @@ def test_summary_restating_the_name_is_ds5(tmp_path: Path) -> None:
 
 
 def test_summary_saying_more_than_the_name_is_clean(tmp_path: Path) -> None:
-    src = 'def get_user_profile(user_id):\n    """Read the profile through the per-user cache; misses hit Mongo."""\n'
+    src = 'def get_user_profile(user_id):\n    """Read the profile through the per-user cache; misses hit Postgres."""\n'
     assert _docstring_codes(tmp_path, "app/x.py", src) == []
 
 
@@ -1192,7 +1070,7 @@ def test_runner_hands_test_files_only_to_rules_that_opt_in(
     _write(
         tmp_path,
         "tests/unit/test_y.py",
-        "from app.db.mongodb.collections import todos_collection\n",
+        "from app.db.redis import get_cache\n",
     )
     code = lint_runner.main([str(tmp_path)])
     err = capsys.readouterr().err

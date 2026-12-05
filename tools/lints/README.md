@@ -138,7 +138,7 @@ inside `app/db/` and `app/scripts/`, and so may `app.db.postgresql`'s connection
 accessors (`get_db_session`, `get_postgresql_engine`).
 
 **Why:** the Postgres repositories and the unit of work (`app/db/unit_of_work.py`)
-are the only path to Postgres, as the Mongo repositories were to Mongo. A service
+are the only path to Postgres. A service
 that builds a statement or holds a session splits a table's rules across two
 layers and escapes the transaction its caller opened.
 
@@ -153,48 +153,33 @@ An entry leaves when its domain moves behind a repository; none is added.
 
 ## repository-boundaries
 
-**Rule:** the repository layer is the only path to MongoDB. Six checks:
+**Rule:** the repository layer is the only path to the database. Two checks
+(`sql-boundary` holds the third: SQL and connections stay in `app/db/`):
 
-1. `app.db.mongodb.collections` is imported only inside `app/db/repositories/`
-   and `app/db/mongodb/`.
-2. `bson` / `ObjectId` is imported only inside `app/db/`.
-3. Public methods of classes in `app/db/repositories/` are fully annotated with
+1. Public methods of classes in `app/db/repositories/` are fully annotated with
    no `Any` / `dict[str, Any]`. Underscore-prefixed methods are exempt.
-4. The entity-cache helpers (`get_cache` / `set_cache` / `delete_cache` /
+2. The entity-cache helpers (`get_cache` / `set_cache` / `delete_cache` /
    `delete_cache_by_pattern` / `get_and_delete_cache`) are imported only inside
    `app/db/` (the repository `CachePolicy`) and `app/decorators/` (the
    `@Cacheable` / `@CacheInvalidator` machinery). The raw `redis_cache` client
    (locks / rate-limits) is not banned.
-5. The Mongo client — `app.db.mongodb.mongodb` (`MongoDB` / `init_mongodb`) and
-   any `.get_collection(...)` call — stays inside `app/db/` and `app/scripts/`.
-   Check 1 alone misses a service that is handed a `MongoDB` and builds its own
-   collection handle: it never imports `collections`.
-6. `pymongo` / `motor` is imported only inside `app/db/` (and `app/scripts/`).
-   A repository call raises `RepositoryError` / `AlreadyExistsError` from
-   `app/db/repositories/errors.py`; the base translates the driver's errors.
 
-**Why:** services reach Mongo through typed domain repositories
-(`app/db/repositories/CLAUDE.md`). Raw collection handles, `ObjectId`, Mongo
-filters, and dict-shaped documents must not cross that boundary — that is what
-keeps ids `str` above the layer, invalidation automatic, and every returned value
-a typed model. mypy strictness cannot catch all of this (a strict module can
-still hand a `dict[str, Any]` outward), so the boundary is held mechanically here.
+**Why:** services reach Postgres through typed domain repositories
+(`app/db/repositories/CLAUDE.md`). Rows and dict-shaped documents must not cross
+that boundary: that is what keeps ids `str` above the layer, invalidation
+automatic, and every returned value a typed model. mypy strictness cannot catch
+all of this (a strict module can still hand a `dict[str, Any]` outward), so the
+boundary is held mechanically here.
 
-**Fix:** call the domain repository (`todo_repository.get(...)`) instead of the
-collection; keep `ObjectId` conversion inside the repository; catch the
-repository's error types, never `PyMongoError` / `DuplicateKeyError`; annotate public
-repository methods with the domain's typed models.
+**Fix:** call the domain repository (`todo_repository.get(...)`); catch the
+repository's error types (`RepositoryError` / `AlreadyExistsError` from
+`app/db/repositories/errors.py`), never a driver's; annotate public repository
+methods with the domain's typed models.
 
-**Allowlist:** checks 1, 2 and 4 each carry a ratchet `ALLOWLIST` of the call
-sites that predate the repository layer (grouped by reason). Entries are removed
-as each remaining reader migrates — never added; a new violation must be fixed,
-not allowlisted. Check 4's allowlist is the legitimate NON-entity caches
-(aggregate rollups, tokens, external-data / derived-display caches) — the ban is
-only on hand-caching a repository-managed *entity* behind the repo's back. Check 3
-has no allowlist (the layer is new — it starts clean). Check 5's two allowlists
-are not debt: `CLIENT_IMPORT_ALLOWLIST` names the startup caller that opens the
-connection, and `GET_COLLECTION_CALL_ALLOWLIST` names the Chroma call sites the
-AST cannot tell from Mongo's. A Mongo call site is never added to either.
+**Allowlist:** check 2 carries a ratchet `ALLOWLIST`: the legitimate NON-entity
+caches (aggregate rollups, tokens, external-data / derived-display caches). The
+ban is only on hand-caching a repository-managed *entity* behind the repo's back.
+Entries are removed as caches retire, never added. Check 1 has no allowlist.
 
 ---
 
@@ -441,7 +426,7 @@ attribute everywhere else; mypy then owns every read.
 validation boundary (a document, a provider payload, a request) or a
 `TypedDict`/dataclass for an in-process record — and read its attribute. The
 `BOUNDARY_MODULES` map in the script names the few files that *are* the
-boundary (the Mongo base repository, the vendored library patches); string
+boundary (the error-body parser, the vendored library patches); string
 keys are the point there and nowhere else. A new entry there needs a reason
 and a review, not a convenience.
 
@@ -552,12 +537,12 @@ months because one tool used a bare dump while the rest of the tree used
 saw it.
 
 **Scope** is deliberately the tools tree only. Service- and repository-layer
-dumps legitimately stay in python mode: those dicts persist to MongoDB as BSON
-dates, which the scheduler's `$lte` recovery scans match on — converting them to
-ISO strings would break scheduling silently.
+dumps legitimately stay in python mode: those dicts persist to Postgres as
+timestamptz values, which the scheduler's recovery scans compare on; converting
+them to ISO strings would break scheduling silently.
 
 **Fix:** pass `mode="json"`. If a dump under `tools/` genuinely feeds a
-Mongo write rather than the model/stream boundary, that logic belongs in the
+database write rather than the model/stream boundary, that logic belongs in the
 service/repository layer anyway (see `repository-boundaries`).
 
 **Allowlist:** keyed `<path>::<enclosing function>` with an **audited call

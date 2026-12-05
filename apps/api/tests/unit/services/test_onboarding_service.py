@@ -19,7 +19,6 @@ from arq.constants import (
     result_key_prefix,
 )
 from arq.jobs import Job, JobStatus
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 
@@ -65,6 +64,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStarted,
     OnboardingStep,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 SERVICE = "app.services.onboarding.onboarding_service"
@@ -83,7 +83,7 @@ def mock_repo() -> Iterator[MagicMock]:
 
 @pytest.fixture
 def sample_user_id() -> str:
-    return str(ObjectId())
+    return new_object_id()
 
 
 @pytest.fixture

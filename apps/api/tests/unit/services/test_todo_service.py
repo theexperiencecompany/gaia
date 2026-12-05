@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 from fastapi import HTTPException
 from pydantic import ValidationError
 import pytest
@@ -97,18 +96,19 @@ from shared.py.analytics.catalog.todos import (
     TodosToggled,
     TodosUpdated,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
-FAKE_TODO_ID = str(ObjectId())
-FAKE_PROJECT_ID = str(ObjectId())
-FAKE_INBOX_ID = str(ObjectId())
+FAKE_TODO_ID = new_object_id()
+FAKE_PROJECT_ID = new_object_id()
+FAKE_INBOX_ID = new_object_id()
 _WINDOW = TodoDayWindow.for_timezone(
     Timezone.parse("Asia/Kolkata"), datetime(2026, 11, 17, 19, 30, tzinfo=UTC)
 )
 NOW = datetime.now(UTC)
-_PARENT = str(ObjectId())
-_CHILD = str(ObjectId())
+_PARENT = new_object_id()
+_CHILD = new_object_id()
 _COMPLETED_AT = datetime(2026, 3, 4, 9, 30, tzinfo=UTC)
 
 
@@ -176,7 +176,7 @@ def _make_todo_doc(
 ) -> TodoDocument:
     return TodoDocument.model_validate(
         {
-            "id": todo_id or str(ObjectId()),
+            "id": todo_id or new_object_id(),
             "user_id": user_id,
             "title": title,
             "description": f"Description for {title}",
@@ -203,7 +203,7 @@ def _make_project_doc(
     todo_count: int | None = None,
 ) -> ProjectDocument:
     data = {
-        "id": project_id or str(ObjectId()),
+        "id": project_id or new_object_id(),
         "user_id": user_id,
         "name": name,
         "description": f"Description for {name}",

@@ -11,7 +11,6 @@ import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, call, patch
 
-from bson import ObjectId
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -35,6 +34,7 @@ from app.services.platform_link_service import (
 from app.utils.errors import AppError, create_error
 from app.workers.queue import TRACE_ID_KWARG
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
+from shared.py.ids import new_object_id
 from shared.py.wide_events import get_trace_id, log, log_context
 
 
@@ -55,7 +55,7 @@ def mock_repo():
 
 @pytest.fixture
 def sample_user_id():
-    return str(ObjectId())
+    return new_object_id()
 
 
 class _FakeArqPool:
@@ -219,7 +219,7 @@ class TestLinkAccount:
             await PlatformLinkService.link_account(sample_user_id, "discord", "  ")
 
     async def test_raises_when_linked_to_other_user(self, mock_repo, sample_user_id):
-        mock_repo.get_by_platform_id.return_value = _user(id=str(ObjectId()))
+        mock_repo.get_by_platform_id.return_value = _user(id=new_object_id())
 
         with pytest.raises(ValueError, match="already linked to another GAIA user"):
             await PlatformLinkService.link_account(sample_user_id, "discord", "discord123")
@@ -936,7 +936,7 @@ class TestGetLinkedPlatforms:
 
     async def test_returns_empty_when_user_not_found(self, mock_repo):
         mock_repo.get.return_value = None
-        assert await PlatformLinkService.get_linked_platforms(str(ObjectId())) == {}
+        assert await PlatformLinkService.get_linked_platforms(new_object_id()) == {}
 
     async def test_skips_an_empty_id(self, mock_repo, sample_user_id):
         mock_repo.get.return_value = _user(

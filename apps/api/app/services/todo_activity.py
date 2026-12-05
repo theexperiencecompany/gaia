@@ -12,7 +12,7 @@ from typing import Protocol
 
 from app.constants.todos import NoReplyPlan, TodoActivityEvent, WaitingOn
 from app.constants.workflows import WorkflowDelivery
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
+from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.services.todo_canvas_storage import append_activity
 from shared.py.wide_events import log
 
@@ -66,7 +66,7 @@ async def record_run_finished(todo_id: str, user_id: str, run_id: str, detail: s
     meanwhile has nowhere to keep the entry, and append_activity says so.
     """
     line = activity_line(TodoActivityEvent.RUN_FINISHED, f"run {run_id}: {detail}")
-    async for attempt in TRANSIENT_MONGO_RETRY.copy():
+    async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
             await append_activity(todo_id, user_id, line, once=run_finished_marker(run_id))
 

@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import uuid4
 
-from bson import ObjectId
 import pytest
 
 from app.api.v1.middleware.tiered_rate_limiter import (
@@ -95,6 +94,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
 )
 from shared.py.conversation_wire import ReplyOutcome
+from shared.py.ids import new_object_id
 from tests.helpers import UNKNOWN_USER_ID, users_get
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -863,7 +863,7 @@ class TestProcessWorkflowGenerationTask:
         mock_wf_svc.delete_workflow.assert_awaited_once_with(workflow.id, user_id)
 
     async def test_websocket_failure_event_sent_on_exception(self, ctx):
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
 
         mock_ws = AsyncMock()
@@ -1843,7 +1843,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
     async def test_workflow_created_with_no_steps_raises_app_error(self, ctx):
         """If workflow is created but has zero steps, an AppError is raised."""
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
         workflow = _make_workflow(user_id=user_id)
         # Override steps to empty list directly (the helper uses `or` which
@@ -1869,7 +1869,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
     async def test_workflow_created_no_steps_error_message_none(self, ctx):
         """If workflow has no steps and error_message is None, 'unknown error' is used."""
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
         workflow = _make_workflow(user_id=user_id)
         workflow.steps = []
@@ -1924,7 +1924,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
     async def test_clear_flag_failure_on_exception_does_not_mask_error(self, ctx):
         """When clear_workflow_generating_flag fails during exception handling, the original exception is still raised."""
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
 
         with (
@@ -1945,7 +1945,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
     async def test_websocket_failure_event_broadcast_fails_gracefully(self, ctx):
         """When the failure websocket broadcast itself fails, the original exception is still raised."""
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
 
         mock_ws = MagicMock()
@@ -2010,7 +2010,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
     async def test_workflow_with_no_id_raises(self, ctx):
         """If workflow.id is falsy after creation, it raises AppError."""
-        todo_id = str(ObjectId())
+        todo_id = new_object_id()
         user_id = USER_ID
         workflow = MagicMock()
         workflow.id = None

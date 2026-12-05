@@ -18080,7 +18080,7 @@ export interface components {
          * Skill
          * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.
+         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.
          */
         Skill: {
             /**

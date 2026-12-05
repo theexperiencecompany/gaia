@@ -3,7 +3,7 @@ from typing import Union
 from pydantic import BaseModel, ConfigDict
 
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.notes_models import NoteSearchHit
 from app.models.web_search_models import WebSearchResult
 
@@ -54,7 +54,7 @@ class MultiURLResponse(BaseModel):
     results: dict[str, URLResponse]  # URL -> metadata mapping
 
 
-class SearchUrlDocument(MongoDocument):
+class SearchUrlDocument(StoredDocument):
     """A scraped URL's metadata as cached in the ``search_urls`` collection.
 
     Global, keyed by ``url`` (the incidental Mongo ``_id`` is unused above the
