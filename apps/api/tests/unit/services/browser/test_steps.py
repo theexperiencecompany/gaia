@@ -280,18 +280,23 @@ def test_filling_a_secret_field_names_the_field_never_the_secret() -> None:
 @pytest.mark.parametrize(
     ("page", "tense", "shown"),
     [
-        (PageContext(url="https://www.github.com/session"), Tense.PAST, "Signed in to github.com"),
+        (
+            PageContext(url="https://www.github.com/session"),
+            Tense.PAST,
+            "Started signing in to github.com",
+        ),
         (
             PageContext(url="https://github.com/", site_name="GitHub"),
             Tense.PRESENT,
             "Signing in to GitHub",
         ),
-        (PageContext(), Tense.PAST, "Signed in"),
+        (PageContext(), Tense.PAST, "Started signing in"),
     ],
 )
-def test_clicking_sign_in_reads_as_signing_in_to_the_site(
+def test_clicking_sign_in_reads_as_an_attempt_never_as_signed_in(
     page: PageContext, tense: Tense, shown: str
 ) -> None:
+    """A Sign in click may only open the form: the caption must not claim the sign-in worked."""
     assert caption([_act("click", "Sign in")], tense, page) == shown
 
 

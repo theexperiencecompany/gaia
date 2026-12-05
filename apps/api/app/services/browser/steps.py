@@ -9,6 +9,7 @@ controls a step touched and the page it was on, as the page names itself
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Annotated, ClassVar, Literal, assert_never
@@ -77,7 +78,7 @@ class _Verb:
 
 
 _MOVING_ON = _Verb(present="Moving to", past="Moved to")
-_SIGNING_IN = _Verb(present="Signing in", past="Signed in")
+_SIGNING_IN = _Verb(present="Signing in", past="Started signing in")
 
 
 def _one_line(text: str) -> str:
@@ -127,6 +128,17 @@ class PageContext(BaseModel):
     #: The "step N of M" the page states; 0 when it states none.
     step: int = 0
     steps: int = 0
+
+    def redacted(self, redact: Callable[[str], str]) -> PageContext:
+        """Return this page with every held value masked out of its text, before any of it is clipped."""
+        return self.model_copy(
+            update={
+                "title": redact(_one_line(self.title)),
+                "headings": tuple(redact(_one_line(heading)) for heading in self.headings),
+                "site_name": redact(_one_line(self.site_name)),
+                "url": redact(self.url),
+            }
+        )
 
     def name(self) -> str:
         """Return what the page calls itself: its title, else its first heading; "" for neither."""
