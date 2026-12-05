@@ -2,13 +2,12 @@
 
 import asyncio
 from collections.abc import Mapping
-from typing import Any, TypedDict, TypeVar, Unpack, cast
+from typing import Any, TypedDict, TypeVar, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo.errors import OperationFailure
 
-from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
@@ -16,7 +15,6 @@ from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NOTIFICATION_RETENTION
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
-from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.mongodb.collections import get_async_collection
 from app.db.repositories.approval_ledger import LIVE_ROW_FILTER, LIVE_ROW_INDEX_NAME
 from app.db.repositories.conversation_entries import OUTPUTS_DROPPED_FIELD
@@ -49,10 +47,8 @@ IndexKeys = str | list[tuple[str, int | str]]
 _INDEX_NOT_FOUND = 27
 
 # Unique keys that enforce correctness, not speed: without them short_links mints duplicates
-# and a brief, scout, signal memory or briefing state write adds a second row instead of replacing the first.
-INTEGRITY_CRITICAL_COLLECTIONS = frozenset(
-    {"short_links", "briefings", "scouts", "signal_memory", "briefing_state"}
-)
+# and a signal memory write adds a second row instead of replacing the first.
+INTEGRITY_CRITICAL_COLLECTIONS = frozenset({"short_links", "signal_memory"})
 # The index helpers never read a document, so they take a collection of any document type.
 DocumentT = TypeVar("DocumentT", bound=Mapping[str, object])
 
@@ -81,18 +77,9 @@ async def create_all_indexes() -> None:
         # Create all indexes concurrently for better performance
         index_tasks = [
             create_conversation_indexes(),
-            create_todo_indexes(),
-            create_project_indexes(),
-            create_note_indexes(),
             create_file_indexes(),
-            create_calendar_indexes(),
             create_notification_indexes(),
-            create_reminder_indexes(),
-            create_workflow_indexes(),
             create_usage_indexes(),
-            create_installed_skills_indexes(),
-            create_workflow_execution_indexes(),
-            create_briefing_indexes(),
             create_award_indexes(),
             create_e2b_sandbox_indexes(),
             create_short_link_indexes(),
@@ -101,15 +88,10 @@ async def create_all_indexes() -> None:
             create_browser_profiles_indexes(),
             create_browser_tasks_indexes(),
             create_llm_call_indexes(),
-            create_playbook_indexes(),
             create_tool_output_shapes_indexes(),
-            create_pending_brief_item_indexes(),
-            create_scout_indexes(),
             create_signal_memory_indexes(),
             create_tool_read_only_verdict_indexes(),
             create_email_verdict_indexes(),
-            create_wait_indexes(),
-            create_briefing_state_indexes(),
         ]
 
         # Execute all index creation tasks concurrently
@@ -117,18 +99,9 @@ async def create_all_indexes() -> None:
 
         collection_names = [
             "conversations",
-            "todos",
-            "projects",
-            "notes",
             "files",
-            "calendar",
             "notifications",
-            "reminders",
-            "workflows",
             "usage",
-            "skills",
-            "workflow_executions",
-            "briefings",
             "awards",
             "e2b_sandboxes",
             "short_links",
@@ -137,15 +110,10 @@ async def create_all_indexes() -> None:
             "browser_profiles",
             "browser_tasks",
             "llm_calls",
-            "playbooks",
             "tool_output_shapes",
-            "pending_brief_items",
-            "scouts",
             "signal_memory",
             "tool_read_only_verdicts",
             "email_verdicts",
-            "waits",
-            "briefing_state",
         ]
 
         index_results = {}
@@ -348,175 +316,6 @@ async def create_conversation_indexes() -> None:
         raise
 
 
-# One open todo per user per outside object (a Gmail thread): the atomic backstop that
-# makes a racing second create fail. Completing a todo drops it out of the filter, so the
-# object can be tracked again. Shared with the contract suite, which builds this exact spec.
-TODO_OPEN_EXTERNAL_REF_KEYS: IndexKeys = [
-    ("user_id", 1),
-    ("external_ref.source", 1),
-    ("external_ref.id", 1),
-]
-TODO_OPEN_EXTERNAL_REF_OPTIONS: IndexOptions = {
-    "unique": True,
-    "name": "user_open_external_ref_unique",
-    "partialFilterExpression": {"external_ref.id": {"$type": "string"}, "completed": False},
-}
-
-
-async def create_todo_indexes() -> None:
-    """Create indexes for todos collection."""
-    todos_collection = get_async_collection("todos")
-    try:
-        # Create all todo indexes concurrently
-        await asyncio.gather(
-            # Primary compound index for user todos with sorting
-            todos_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            # Project-based queries
-            todos_collection.create_index([("user_id", 1), ("project_id", 1)]),
-            # Enhanced compound indexes for complex filtering
-            todos_collection.create_index([("user_id", 1), ("completed", 1), ("created_at", -1)]),
-            todos_collection.create_index([("user_id", 1), ("priority", 1), ("created_at", -1)]),
-            todos_collection.create_index([("user_id", 1), ("due_date", 1)]),
-            # For overdue queries (critical for performance) - sparse for due_date
-            todos_collection.create_index(
-                [("user_id", 1), ("due_date", 1), ("completed", 1)], sparse=True
-            ),
-            # For project + completion status queries
-            todos_collection.create_index([("user_id", 1), ("project_id", 1), ("completed", 1)]),
-            # For label-based filtering (sparse since not all todos have labels)
-            todos_collection.create_index([("user_id", 1), ("labels", 1)], sparse=True),
-            # Text search index for title and description
-            todos_collection.create_index([("title", "text"), ("description", "text")]),
-            # For subtask operations (sparse since not all todos have subtasks)
-            todos_collection.create_index([("user_id", 1), ("subtasks.id", 1)], sparse=True),
-            # For workflow_id lookups (sparse — most todos won't have workflow_id)
-            todos_collection.create_index(
-                [("user_id", 1), ("workflow_id", 1)], sparse=True, name="user_workflow"
-            ),
-            # For date range + created_at sort queries
-            todos_collection.create_index(
-                [("user_id", 1), ("due_date", 1), ("created_at", -1)],
-                sparse=True,
-                name="user_due_created",
-            ),
-            # For completed + due_date queries (overdue/today filters)
-            todos_collection.create_index(
-                [("user_id", 1), ("completed", 1), ("due_date", 1)],
-                name="user_completed_due",
-            ),
-            # For project + due_date queries
-            todos_collection.create_index(
-                [("user_id", 1), ("project_id", 1), ("due_date", 1)],
-                name="user_project_due",
-            ),
-            # For tracked-todo cron sweeps: ESR ordering, equality (labels, completed) then
-            # range (scheduled_at, gaia_retry_count).
-            todos_collection.create_index(
-                [
-                    ("labels", 1),
-                    ("completed", 1),
-                    ("scheduled_at", 1),
-                    ("gaia_retry_count", 1),
-                ],
-                name="tracked_sweep",
-            ),
-            # Per-resource triggers are found by Composio instance id (cross-user); account-level
-            # triggers (Gmail) carry no instance id and are found by user + trigger name instead.
-            todos_collection.create_index(
-                "trigger_subscriptions.composio_trigger_ids",
-                name="subscription_trigger_ids",
-                sparse=True,
-            ),
-            todos_collection.create_index(
-                [("user_id", 1), ("trigger_subscriptions.trigger_name", 1)],
-                name="user_subscription_trigger_name",
-                sparse=True,
-            ),
-            # The expiry safety net's cross-user sweep for subscriptions past their deadline.
-            todos_collection.create_index(
-                "trigger_subscriptions.expires_at",
-                name="subscription_expires_at",
-                sparse=True,
-            ),
-            todos_collection.create_index(
-                TODO_OPEN_EXTERNAL_REF_KEYS, **TODO_OPEN_EXTERNAL_REF_OPTIONS
-            ),
-            # The brief's look-back: a user's todos completed since a moment, newest first.
-            todos_collection.create_index(
-                [("user_id", 1), ("completed", 1), ("completed_at", 1)],
-                name="user_completed_at",
-            ),
-            # A user's todos about one kind of outside object opened or completed since a
-            # moment: one index per branch of that read's $or.
-            todos_collection.create_index(
-                [("user_id", 1), ("external_ref.source", 1), ("created_at", 1)],
-                name="user_external_ref_created",
-            ),
-            todos_collection.create_index(
-                [("user_id", 1), ("external_ref.source", 1), ("completed_at", 1)],
-                name="user_external_ref_completed",
-            ),
-            # A parent's sub-todos: listing, open counts, and completion/deletion cascades.
-            todos_collection.create_index(
-                [("user_id", 1), ("parent_todo_id", 1), ("completed", 1)],
-                name="user_parent_todo",
-                partialFilterExpression={"parent_todo_id": {"$type": "string"}},
-            ),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating todo indexes", error=str(e), error_type=type(e).__name__
-        )
-        raise
-
-
-async def create_project_indexes() -> None:
-    """Create indexes for projects collection."""
-    projects_collection = get_async_collection("projects")
-    try:
-        # Create all project indexes concurrently
-        await asyncio.gather(
-            # Primary compound index for user projects
-            projects_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            # For default project lookup
-            projects_collection.create_index([("user_id", 1), ("is_default", 1)]),
-            # For project name searches
-            projects_collection.create_index([("user_id", 1), ("name", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating project indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_note_indexes() -> None:
-    """Create indexes for notes collection."""
-    notes_collection = get_async_collection("notes")
-    try:
-        # Create all note indexes concurrently
-        await asyncio.gather(
-            # For user-specific note queries
-            notes_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            # For individual note lookups
-            notes_collection.create_index([("user_id", 1), ("_id", 1)]),
-            # For auto-created notes filtering (sparse since not all notes have this field)
-            notes_collection.create_index([("user_id", 1), ("auto_created", 1)], sparse=True),
-            # Text search index for content search
-            notes_collection.create_index([("plaintext", "text"), ("title", "text")]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating note indexes", error=str(e), error_type=type(e).__name__
-        )
-        raise
-
-
 async def create_file_indexes() -> None:
     """Create indexes for files collection."""
     files_collection = get_async_collection("files")
@@ -536,29 +335,6 @@ async def create_file_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating file indexes", error=str(e), error_type=type(e).__name__
-        )
-        raise
-
-
-async def create_calendar_indexes() -> None:
-    """Create indexes for calendar collection."""
-    calendars_collection = get_async_collection("calendar")
-    try:
-        # Create all calendar indexes concurrently
-        await asyncio.gather(
-            # For user calendar preferences
-            calendars_collection.create_index("user_id"),
-            # For event queries
-            calendars_collection.create_index([("user_id", 1), ("event_date", 1)]),
-            # For calendar selection queries
-            calendars_collection.create_index([("user_id", 1), ("selected_calendars", 1)]),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating calendar indexes",
-            error=str(e),
-            error_type=type(e).__name__,
         )
         raise
 
@@ -595,171 +371,6 @@ async def create_notification_indexes() -> None:
         raise
 
 
-async def create_reminder_indexes() -> None:
-    """Create indexes for the reminders collection."""
-    reminders_collection = get_async_collection("reminders")
-    try:
-        await asyncio.gather(
-            reminders_collection.create_index([("user_id", 1)]),
-            reminders_collection.create_index([("status", 1)]),
-            reminders_collection.create_index([("scheduled_at", 1)]),
-            reminders_collection.create_index([("type", 1)]),
-            reminders_collection.create_index([("user_id", 1), ("status", 1)]),
-            reminders_collection.create_index([("status", 1), ("scheduled_at", 1)]),
-            reminders_collection.create_index([("user_id", 1), ("type", 1)]),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating reminder indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_workflow_indexes() -> None:
-    """Create indexes for workflows collection for optimal query performance."""
-    workflows_collection = get_async_collection("workflows")
-    try:
-        # The old non-unique slug index goes so the partial-unique replacement below can take over.
-        await _drop_index_if_present(workflows_collection, "slug_public_idx")
-
-        # Create all workflow indexes concurrently
-        await asyncio.gather(
-            # Primary compound index for user workflows with sorting (most critical)
-            workflows_collection.create_index([("user_id", 1), ("created_at", -1)]),
-            # For activation status queries
-            workflows_collection.create_index([("user_id", 1), ("activated", 1)]),
-            # For workflow listing with status and sorting
-            workflows_collection.create_index(
-                [("user_id", 1), ("activated", 1), ("created_at", -1)]
-            ),
-            # For execution history and monitoring queries
-            workflows_collection.create_index([("user_id", 1), ("last_executed_at", 1)]),
-            # For scheduled workflow queries (critical for scheduler)
-            workflows_collection.create_index(
-                [
-                    ("activated", 1),
-                    ("trigger_config.type", 1),
-                    ("trigger_config.enabled", 1),
-                ]
-            ),
-            workflows_collection.create_index(
-                [
-                    ("user_id", 1),
-                    ("activated", 1),
-                    ("trigger_config.type", 1),
-                    ("trigger_config.enabled", 1),
-                ]
-            ),
-            # Compound index for scheduled workflows with next run time
-            workflows_collection.create_index(
-                [
-                    ("activated", 1),
-                    ("trigger_config.type", 1),
-                    ("trigger_config.enabled", 1),
-                    ("trigger_config.next_run", 1),
-                ]
-            ),
-            # For workflow execution status queries
-            workflows_collection.create_index([("user_id", 1), ("total_executions", 1)]),
-            workflows_collection.create_index([("user_id", 1), ("successful_executions", 1)]),
-            # For workflow search and filtering by title
-            workflows_collection.create_index([("user_id", 1), ("title", 1)]),
-            # For performance monitoring queries
-            workflows_collection.create_index([("user_id", 1), ("updated_at", -1)]),
-            # Text search index for workflow content
-            workflows_collection.create_index(
-                [("title", "text"), ("description", "text"), ("goal", "text")]
-            ),
-            # For source-based queries (where workflows were created from)
-            workflows_collection.create_index([("user_id", 1), ("source", 1)]),
-            # Sparse index for workflow steps (only workflows with steps)
-            workflows_collection.create_index("steps", sparse=True),
-            # Sparse index for composio trigger IDs (for efficient webhook routing)
-            workflows_collection.create_index("trigger_config.composio_trigger_ids", sparse=True),
-            # Community workflows indexes
-            workflows_collection.create_index([("is_public", 1), ("created_at", -1)]),
-            workflows_collection.create_index([("created_by", 1)]),
-            # Partial unique index to prevent duplicate system workflows per user
-            # Only applies to documents where system_workflow_key is set
-            workflows_collection.create_index(
-                [("user_id", 1), ("system_workflow_key", 1)],
-                unique=True,
-                partialFilterExpression={"system_workflow_key": {"$type": 2}},
-            ),
-        )
-
-        # Built outside the gather so a pre-existing duplicate slug only logs a warning
-        # instead of crashing startup.
-        try:
-            await workflows_collection.create_index(
-                [("slug", 1)],
-                unique=True,
-                partialFilterExpression={"is_public": True, "slug": {"$type": 2}},
-                name="slug_public_unique_idx",
-            )
-        except OperationFailure as e:
-            log.warning(
-                f"{LogTag.MONGO} Failed to create slug_public_unique_idx: . Likely duplicate public slugs in workflows; de-dup and restart.",
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating workflow indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_workflow_execution_indexes() -> None:
-    """Create indexes for workflow_executions collection."""
-    workflow_executions_collection = get_async_collection("workflow_executions")
-    try:
-        await asyncio.gather(
-            workflow_executions_collection.create_index(
-                [("workflow_id", 1), ("user_id", 1), ("started_at", -1)]
-            ),
-            workflow_executions_collection.create_index([("user_id", 1), ("started_at", -1)]),
-            workflow_executions_collection.create_index("execution_id", unique=True),
-            workflow_executions_collection.create_index([("workflow_id", 1), ("status", 1)]),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating workflow execution indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_briefing_indexes() -> None:
-    """Create indexes for briefings collection: one payload per user/date/kind, found by age to expire."""
-    briefings_collection = get_async_collection("briefings")
-    try:
-        await briefings_collection.create_index(
-            [("user_id", 1), ("date", 1), ("kind", 1)],
-            unique=True,
-            name="user_date_kind_unique",
-        )
-        # A signed edition URL names only its key: the image route finds the brief by it.
-        await briefings_collection.create_index(
-            [("edition.key", 1)], unique=True, sparse=True, name="edition_key_unique"
-        )
-        # Not a TTL index: the retention sweep deletes each brief's edition image with it.
-        await briefings_collection.create_index("created_at")
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating briefing indexes",
-            error_type=type(e).__name__,
-            error=str(e),
-        )
-        raise
-
-
 async def create_award_indexes() -> None:
     """Create indexes for awards collection (each badge earnable once per user)."""
     awards_collection = get_async_collection("awards")
@@ -774,43 +385,6 @@ async def create_award_indexes() -> None:
             f"{LogTag.MONGO} Error creating award indexes",
             error_type=type(e).__name__,
             error=str(e),
-        )
-        raise
-
-
-async def create_pending_brief_item_indexes() -> None:
-    """Index pending_brief_items for the brief's per-user, oldest-first read; drop a month-old one."""
-    try:
-        pending = get_async_collection("pending_brief_items")
-        await pending.create_index([("user_id", 1), ("created_at", 1)])
-        await pending.create_index(
-            "created_at", expireAfterSeconds=PENDING_BRIEF_ITEM_RETENTION_SECONDS
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating pending brief item indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_scout_indexes() -> None:
-    """Index scouts on their per-user business key, unique, and on the recipe each replays; recipes on theirs."""
-    scouts = get_async_collection("scouts")
-    try:
-        await asyncio.gather(
-            scouts.create_index([("user_id", 1), ("integration_id", 1)], unique=True),
-            scouts.create_index("recipe_id", sparse=True),
-            get_async_collection("scout_recipes").create_index(
-                [("integration_id", 1), ("tool_fingerprint", 1), ("user_id", 1)], unique=True
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating scout indexes",
-            error=str(e),
-            error_type=type(e).__name__,
         )
         raise
 
@@ -855,26 +429,6 @@ async def create_tool_read_only_verdict_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating tool_read_only_verdicts indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_playbook_indexes() -> None:
-    """Create indexes for the playbooks collection.
-
-    Unique on (workflow_id, user_id): "one active playbook per workflow" is the
-    invariant the replay path rests on, and the repository's upsert relies on
-    the index to reject the loser of two concurrent first authorings. The same
-    index serves the per-run lookup.
-    """
-    playbooks_collection = get_async_collection("playbooks")
-    try:
-        await playbooks_collection.create_index([("workflow_id", 1), ("user_id", 1)], unique=True)
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating playbook indexes",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -949,37 +503,6 @@ async def create_email_verdict_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating email_verdicts indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_wait_indexes() -> None:
-    """Create indexes for the waits collection.
-
-    Unique on (user_id, condition, subject_id, waiter, waiter_id), the key every ask writes
-    and every met condition takes by its prefix; a TTL on created_at drops an ask unanswered
-    for 7 days.
-    """
-    waits_collection = get_async_collection("waits")
-    try:
-        await asyncio.gather(
-            waits_collection.create_index(
-                [
-                    ("user_id", 1),
-                    ("condition", 1),
-                    ("subject_id", 1),
-                    ("waiter", 1),
-                    ("waiter_id", 1),
-                ],
-                unique=True,
-            ),
-            waits_collection.create_index("created_at", expireAfterSeconds=WAIT_TTL_SECONDS),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating waits indexes",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -1063,79 +586,6 @@ async def create_usage_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating usage indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def _create_index_safe(
-    collection: AsyncIOMotorCollection[DocumentT],
-    keys: IndexKeys,
-    **kwargs: Unpack[IndexOptions],
-) -> None:
-    """
-    Create an index safely, handling IndexOptionsConflict gracefully.
-
-    MongoDB raises IndexOptionsConflict (code 85) when an index with the same
-    key pattern already exists but with a different name. This is fine - the
-    index functionality exists, so we skip silently.
-    """
-    try:
-        await collection.create_index(keys, **kwargs)
-    except Exception as e:
-        error_str = str(e)
-        # IndexOptionsConflict (code 85) - index exists with different name
-        if "IndexOptionsConflict" in error_str or "'code': 85" in error_str:
-            return  # Silently skip - equivalent index already exists
-        raise
-
-
-async def create_installed_skills_indexes() -> None:
-    """
-    Create indexes for skills collection (flat schema).
-
-    Query patterns:
-    - Duplicate detection: user_id + name + target (unique)
-    - Agent skills: enabled + target + $or[user_id, "system"] (get_skills_for_agent)
-    - User listing: user_id + installed_at (list_skills)
-    """
-    skills_collection = get_async_collection("skills")
-    try:
-        await asyncio.gather(
-            # Unique: one skill per name per target per user
-            _create_index_safe(
-                skills_collection,
-                [
-                    ("user_id", 1),
-                    ("name", 1),
-                    ("target", 1),
-                ],
-                unique=True,
-                name="user_skill_name_target_unique",
-            ),
-            # Skills for an agent: target + enabled + user_id
-            # Supports the unified $or query in get_skills_for_agent
-            _create_index_safe(
-                skills_collection,
-                [
-                    ("target", 1),
-                    ("enabled", 1),
-                    ("user_id", 1),
-                ],
-                name="target_enabled_user",
-            ),
-            # List all user skills sorted by install date
-            _create_index_safe(
-                skills_collection,
-                [("user_id", 1), ("installed_at", -1)],
-                name="user_installed_at",
-            ),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating installed_skills indexes",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -1331,19 +781,6 @@ async def create_llm_call_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Failed to create llm_calls indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_briefing_state_indexes() -> None:
-    """Index briefing_state on user_id, unique: every write upserts the user's one row."""
-    try:
-        await get_async_collection("briefing_state").create_index("user_id", unique=True)
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating briefing state indexes",
             error=str(e),
             error_type=type(e).__name__,
         )

@@ -15,7 +15,6 @@ import pytest
 from app.db.mongodb import indexes as indexes_module
 from app.db.mongodb.indexes import (
     create_conversation_indexes,
-    create_playbook_indexes,
     create_short_link_indexes,
 )
 from app.db.mongodb.mongodb import MongoDB, init_mongodb
@@ -376,25 +375,6 @@ _INDEX_CREATORS = [
 ]
 
 
-class TestCreateWaitIndexes:
-    @patch("app.db.mongodb.indexes.get_async_collection")
-    async def test_one_wait_per_waiter_and_an_unanswered_ask_expires(
-        self, mock_get_collection: MagicMock
-    ) -> None:
-        collection = MagicMock()
-        collection.create_index = AsyncMock()
-        mock_get_collection.return_value = collection
-
-        await indexes_module.create_wait_indexes()
-
-        mock_get_collection.assert_called_once_with("waits")
-        collection.create_index.assert_any_await(
-            [("user_id", 1), ("condition", 1), ("subject_id", 1), ("waiter", 1), ("waiter_id", 1)],
-            unique=True,
-        )
-        collection.create_index.assert_any_await("created_at", expireAfterSeconds=7 * 24 * 3600)
-
-
 class TestCreateBrowserTasksIndexes:
     @patch("app.db.mongodb.indexes.get_async_collection")
     async def test_history_and_a_domains_newest_handoff_each_have_an_index(
@@ -412,24 +392,6 @@ class TestCreateBrowserTasksIndexes:
             call([("user_id", 1), ("created_at", -1)]),
             call([("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]),
         ]
-
-
-class TestCreatePlaybookIndexes:
-    @patch("app.db.mongodb.indexes.get_async_collection")
-    async def test_one_playbook_per_workflow_is_a_unique_index(
-        self, mock_get_collection: MagicMock
-    ) -> None:
-        """The repository's atomic upsert relies on the (workflow_id, user_id) unique index to reject the loser of a concurrent race."""
-        collection = MagicMock()
-        collection.create_index = AsyncMock()
-        mock_get_collection.return_value = collection
-
-        await create_playbook_indexes()
-
-        mock_get_collection.assert_called_once_with("playbooks")
-        collection.create_index.assert_awaited_once_with(
-            [("workflow_id", 1), ("user_id", 1)], unique=True
-        )
 
 
 class TestCreateShortLinkIndexes:
@@ -576,7 +538,7 @@ class TestCreateAllIndexes:
 
     @pytest.mark.parametrize(
         "creator",
-        ["create_briefing_indexes", "create_scout_indexes", "create_signal_memory_indexes"],
+        ["create_signal_memory_indexes"],
     )
     @patch("app.db.mongodb.indexes.log")
     async def test_a_failed_brief_store_index_build_stops_startup(
@@ -647,22 +609,22 @@ class TestCreateAllIndexes:
             mocks[name] = p.start()
 
         # Make the first creator raise
-        mocks["create_todo_indexes"].side_effect = RuntimeError("todo index fail")
+        mocks["create_award_indexes"].side_effect = RuntimeError("award index fail")
 
         try:
             from app.db.mongodb.indexes import create_all_indexes
 
             await create_all_indexes()
 
-            # Should log the failure for todos
+            # Should log the failure for awards
             failed_collections = [
                 c.kwargs["collection_name"] for c in mock_log.error.call_args_list
             ]
-            assert failed_collections == ["todos"]
+            assert failed_collections == ["awards"]
 
             # Should also log a warning summarising every failed collection
             mock_log.warning.assert_called_once()
-            assert mock_log.warning.call_args.kwargs["failed_collections"] == ["todos"]
+            assert mock_log.warning.call_args.kwargs["failed_collections"] == ["awards"]
         finally:
             for p in patches_dict.values():
                 p.stop()
@@ -727,7 +689,7 @@ class TestCreateAllIndexes:
         for name, p in patches_dict.items():
             mocks[name] = p.start()
 
-        mocks["create_todo_indexes"].side_effect = RuntimeError("todo index fail")
+        mocks["create_award_indexes"].side_effect = RuntimeError("award index fail")
         mocks["create_conversation_indexes"].side_effect = RuntimeError("seq duplicate")
 
         try:
@@ -745,7 +707,7 @@ class TestCreateAllIndexes:
             for c in mock_log.error.call_args_list
             if "collection_name" in c.kwargs
         ]
-        assert set(logged_collections) == {"todos", "conversations"}
+        assert set(logged_collections) == {"awards", "conversations"}
         assert "conversations" in str(exc_info.value)
 
     @patch("app.db.mongodb.indexes.log")
@@ -765,84 +727,3 @@ class TestCreateAllIndexes:
 
             with pytest.raises(RuntimeError, match="gather exploded"):
                 await create_all_indexes()
-
-
-# ---------------------------------------------------------------------------
-# Indexes — _create_index_safe
-# ---------------------------------------------------------------------------
-
-
-class TestCreateIndexSafe:
-    """Tests for _create_index_safe helper."""
-
-    async def test_creates_index_normally(self) -> None:
-        """Should delegate to collection.create_index on success."""
-        from app.db.mongodb.indexes import _create_index_safe
-
-        mock_collection = AsyncMock()
-        await _create_index_safe(mock_collection, "field_name", unique=True)
-
-        mock_collection.create_index.assert_awaited_once_with("field_name", unique=True)
-
-    async def test_silently_skips_index_options_conflict(self) -> None:
-        """IndexOptionsConflict errors should be silently swallowed."""
-        from app.db.mongodb.indexes import _create_index_safe
-
-        mock_collection = AsyncMock()
-        mock_collection.create_index.side_effect = Exception(
-            "IndexOptionsConflict: index already exists with different name"
-        )
-
-        # Should not raise
-        await _create_index_safe(mock_collection, "field_name")
-
-    async def test_silently_skips_code_85(self) -> None:
-        """Errors containing code 85 should be silently swallowed."""
-        from app.db.mongodb.indexes import _create_index_safe
-
-        mock_collection = AsyncMock()
-        mock_collection.create_index.side_effect = Exception(
-            "{'code': 85, 'errmsg': 'index options conflict'}"
-        )
-
-        # Should not raise
-        await _create_index_safe(mock_collection, [("a", 1)])
-
-    async def test_reraises_other_exceptions(self) -> None:
-        """Non-conflict exceptions should be re-raised."""
-        from app.db.mongodb.indexes import _create_index_safe
-
-        mock_collection = AsyncMock()
-        mock_collection.create_index.side_effect = RuntimeError("network error")
-
-        with pytest.raises(RuntimeError, match="network error"):
-            await _create_index_safe(mock_collection, "field_name")
-
-
-# ---------------------------------------------------------------------------
-# Indexes — individual index creator functions
-# ---------------------------------------------------------------------------
-
-
-class TestIndividualIndexCreators:
-    """Spot-check a few representative index creator functions."""
-
-    async def test_create_todo_indexes_includes_text_index(self) -> None:
-        """create_todo_indexes should include a text search index."""
-        mock_collection = AsyncMock()
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            from app.db.mongodb.indexes import create_todo_indexes
-
-            await create_todo_indexes()
-
-            # Check that at least one call includes "text" index type
-            text_calls = [
-                c
-                for c in mock_collection.create_index.call_args_list
-                if any(isinstance(arg, list) and any(t == "text" for _, t in arg) for arg in c.args)
-            ]
-            assert len(text_calls) >= 1

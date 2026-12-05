@@ -20,9 +20,7 @@ from app.db.mongodb import indexes
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.hil import ToolReadOnlyVerdictRepository
-from app.db.repositories.todos import TodosRepository
 from app.models.conversation_log_models import EntryKind
-from app.models.todo_models import ExternalRefSource
 from tests.contracts.conftest import QueryPlans, fixture_sibling
 
 USER_ID = "user-reading"
@@ -65,58 +63,6 @@ async def test_pending_ledger_approvals_are_read_by_user_outcome_and_age(
     plans = await query_plans(ApprovalLedgerRepository().list_pending_for_user(USER_ID))
 
     assert _served_by(plans, "IXSCAN { user_id: 1, outcome: 1, created_at: 1 }"), plans
-
-
-async def test_todos_completed_since_are_read_by_user_completion_and_time(
-    raw_collection, query_plans: QueryPlans
-) -> None:
-    await indexes.create_todo_indexes()
-    await raw_collection.insert_many(
-        [
-            {
-                "user_id": USER_ID,
-                "completed": i % 2 == 0,
-                "completed_at": _NOW - timedelta(days=i),
-                "created_at": _NOW - timedelta(days=i),
-            }
-            for i in range(_NOISE)
-        ]
-    )
-
-    plans = await query_plans(
-        TodosRepository().list_completed_since(USER_ID, since=_NOW + timedelta(days=1))
-    )
-
-    assert _served_by(plans, "IXSCAN { user_id: 1, completed: 1, completed_at: 1 }"), plans
-
-
-async def test_external_ref_activity_is_read_by_user_source_and_each_time(
-    raw_collection, query_plans: QueryPlans
-) -> None:
-    await indexes.create_todo_indexes()
-    await raw_collection.insert_many(
-        [
-            {
-                "user_id": USER_ID,
-                "external_ref": {"source": ExternalRefSource.GMAIL_THREAD.value, "id": f"t{i}"},
-                "completed": False,
-                "created_at": _NOW - timedelta(days=i),
-            }
-            for i in range(_NOISE)
-        ]
-    )
-
-    plans = await query_plans(
-        TodosRepository().list_external_ref_activity_since(
-            USER_ID, ExternalRefSource.GMAIL_THREAD, since=_NOW + timedelta(days=1)
-        )
-    )
-
-    assert _served_by(
-        plans,
-        "IXSCAN { user_id: 1, external_ref.source: 1, created_at: 1 }",
-        "IXSCAN { user_id: 1, external_ref.source: 1, completed_at: 1 }",
-    ), plans
 
 
 async def test_bot_replies_read_only_the_users_messages_since_the_cutoff(

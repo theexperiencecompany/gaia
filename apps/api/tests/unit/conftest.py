@@ -144,40 +144,6 @@ def fake_llm_with_tool_calls() -> FakeMessagesListChatModel:
 
 
 @pytest.fixture
-def mock_mongodb():
-    collections = [
-        "conversations_collection",
-        "todos_collection",
-        "integrations_collection",
-        "user_integrations_collection",
-        "workflows_collection",
-        "reminders_collection",
-        "notes_collection",
-        "calendars_collection",
-        "files_collection",
-        "notifications_collection",
-        "feedback_collection",
-        "support_collection",
-        "payments_collection",
-        "subscriptions_collection",
-        "plans_collection",
-        "skills_collection",
-        "projects_collection",
-        "workflow_executions_collection",
-        "processed_webhooks_collection",
-    ]
-    mocks = {}
-    for col in collections:
-        mock = AsyncMock()
-        mocks[col] = mock
-
-    with patch("app.db.mongodb.collections._get_collection") as mock_get_collection:
-        collection_mocks = {col: AsyncMock() for col in collections}
-        mock_get_collection.side_effect = lambda name: collection_mocks.get(name, AsyncMock())
-        yield collection_mocks
-
-
-@pytest.fixture
 def mock_redis():
     with patch("app.db.redis.redis_cache") as mock_cache:
         mock_cache.get = AsyncMock(return_value=None)
