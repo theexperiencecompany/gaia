@@ -12,7 +12,9 @@ from datetime import UTC, datetime, timedelta
 import uuid
 
 import pytest
+from tests.helpers import ensure_postgres_conversation
 
+from app.db import postgresql
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.models.bot_models import BotDelivery, MessageReaction, OwedReaction, PartialReply
 
@@ -22,6 +24,16 @@ repo = BotSessionsRepository()
 SEEN_AT = datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
 OWED_AT = datetime(2026, 8, 16, 9, 30, tzinfo=UTC)
 THUMBS = MessageReaction(message_id="m1", emoji="+1")
+OWNER = "6acc0dac0cc0a00000000301"
+
+
+async def _conversation() -> str:
+    """Insert a conversation a session can name; a session's key to it is checked at commit."""
+    conversation_id = str(uuid.uuid4())
+    await ensure_postgres_conversation(
+        await postgresql.get_postgresql_engine(), conversation_id, OWNER
+    )
+    return conversation_id
 
 
 async def _claim(
@@ -38,9 +50,10 @@ async def _claim(
         platform=platform,
         platform_user_id=platform_user_id,
         channel_id=channel_id,
-        candidate_conversation_id=conversation_id or str(uuid.uuid4()),
+        candidate_conversation_id=conversation_id or await _conversation(),
         timestamp=at,
     )
+    assert session.conversation_id is not None
     return session.conversation_id
 
 
@@ -50,7 +63,7 @@ def _key(platform: str = "telegram") -> str:
 
 class TestClaim:
     async def test_the_first_claim_creates_with_the_candidate_and_stamps_its_time(self) -> None:
-        key, candidate = _key(), str(uuid.uuid4())
+        key, candidate = _key(), await _conversation()
 
         session = await repo.claim_session(
             session_key=key,
@@ -86,7 +99,7 @@ class TestClaim:
             platform="telegram",
             platform_user_id="u1",
             channel_id=None,
-            candidate_conversation_id=str(uuid.uuid4()),
+            candidate_conversation_id=await _conversation(),
             timestamp=later,
         )
 
@@ -157,7 +170,7 @@ class TestLegacyDmSessionRepair:
             channel_id=user,
         )
         assert not await repo.repoint_conversation(
-            session_key=f"telegram:{user}:{user}", conversation_id=str(uuid.uuid4())
+            session_key=f"telegram:{user}:{user}", conversation_id=await _conversation()
         )
 
     async def test_repoint_swaps_the_conversation_and_forgets_what_was_owed(self) -> None:
@@ -166,7 +179,7 @@ class TestLegacyDmSessionRepair:
         await repo.owe_reaction(
             old, seq=4, reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)
         )
-        winner = str(uuid.uuid4())
+        winner = await _conversation()
 
         assert await repo.repoint_conversation(session_key=key, conversation_id=winner)
 

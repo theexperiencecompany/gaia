@@ -1079,7 +1079,7 @@ def upgrade() -> None:
     op.create_table('bot_sessions',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('session_key', sa.Text(), nullable=False),
-    sa.Column('conversation_id', sa.Text(), nullable=False),
+    sa.Column('conversation_id', sa.Text(), nullable=True),
     sa.Column('platform', sa.Text(), nullable=False),
     sa.Column('platform_user_id', sa.Text(), nullable=False),
     sa.Column('channel_id', sa.Text(), nullable=True),

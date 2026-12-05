@@ -215,8 +215,11 @@ class BotSessionRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
-    conversation_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
+    # NULL once its chat is deleted: the platform thread outlives it and gets a fresh one. Deferred,
+    # so a new session and the conversation it names are inserted in one transaction, either order.
+    conversation_id: Mapped[str | None] = mapped_column(
+        Text,
+        ForeignKey(CONVERSATION_ID, ondelete="SET NULL", deferrable=True, initially="DEFERRED"),
     )
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)

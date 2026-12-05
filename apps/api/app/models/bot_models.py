@@ -335,7 +335,8 @@ class BotSessionDocument(MongoDocument):
     """
 
     session_key: str
-    conversation_id: str
+    # None once its chat was deleted: the next message starts a fresh one on this session.
+    conversation_id: str | None
     platform: str
     platform_user_id: str
     channel_id: str | None = None
