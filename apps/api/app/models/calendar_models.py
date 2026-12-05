@@ -631,8 +631,7 @@ class EventUpdateRequest(BaseModel):
 
 
 class CalendarPreferencesDocument(MongoDocument):
-    """A user's calendar preferences as stored in the ``calendar`` collection —
-    the ids of the calendars they have selected. Global, keyed by ``user_id``."""
+    """A user's calendar preferences: the ids of the calendars they have selected. One per user."""
 
     user_id: str
     selected_calendars: list[str] = Field(default_factory=list)
