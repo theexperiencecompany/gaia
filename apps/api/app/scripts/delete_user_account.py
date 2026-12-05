@@ -70,6 +70,7 @@ from app.config.settings import settings
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import bot_session_repository
+from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
@@ -194,7 +195,7 @@ async def _build_footprint(
         sys.exit(f"ABORT: refusing to touch path {jfs_path}")
 
     composio_accounts = list(getattr(composio.connected_accounts.list(user_ids=[uid]), "items", []))
-    sandbox_ids = [str(i) for i in db.e2b_sandboxes.distinct("sandbox_id", {"user_id": uid})]
+    sandbox_ids = await e2b_sandbox_repository.sandbox_ids_for_user(uid)
     conversation_ids = [
         str(i) for i in db.conversations.distinct("conversation_id", {"user_id": uid})
     ]

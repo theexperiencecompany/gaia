@@ -878,6 +878,11 @@ async def _run_build_footprint(
             "app.scripts.delete_user_account._redis_user_keys",
             return_value=["cache:k1"],
         ) as mock_redis_inv,
+        patch(
+            "app.scripts.delete_user_account.e2b_sandbox_repository.sandbox_ids_for_user",
+            new_callable=AsyncMock,
+            return_value=["sbx-1"],
+        ) as mock_sandbox_ids,
     ):
         d = await _build_footprint(args, db, user, uid)
 
@@ -895,6 +900,7 @@ async def _run_build_footprint(
         "pg_inv": mock_pg_inv,
         "chroma_inv": mock_chroma_inv,
         "redis_inv": mock_redis_inv,
+        "sandbox_ids": mock_sandbox_ids,
     }
     return d, mocks
 
@@ -921,7 +927,6 @@ class TestBuildFootprint:
         workos_user.id = "wus-1"
 
         db = MagicMock()
-        db.e2b_sandboxes.distinct.return_value = ["sbx-1"]
         db.conversations.distinct.return_value = ["conv-1"]
         db.briefings.distinct.return_value = ["k-1"]
         snapshot = {"filename": "a.pdf", "mime": "application/pdf", "size_bytes": 3}
@@ -966,7 +971,7 @@ class TestBuildFootprint:
         db.briefings.distinct.assert_called_once_with(
             "edition.key", {"user_id": UID, "edition.key": {"$ne": None}}
         )
-        db.e2b_sandboxes.distinct.assert_called_once_with("sandbox_id", {"user_id": UID})
+        mocks["sandbox_ids"].assert_awaited_once_with(UID)
         db.conversations.distinct.assert_called_once_with("conversation_id", {"user_id": UID})
         mocks["composio"].connected_accounts.list.assert_called_once_with(user_ids=[UID])
         mocks["workos"].user_management.list_users.assert_awaited_once_with(email=RAW_EMAIL)
