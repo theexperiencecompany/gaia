@@ -11,17 +11,22 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dodopayments.types import Subscription
+from pydantic import JsonValue
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.subscriptions import subscription_repository
-from app.models.webhook_models import DodoWebhookProcessingResult, WebhookProcessingStatus
+from app.db.repositories.users import user_repository
+from app.models.webhook_models import (
+    DodoWebhookPayload,
+    DodoWebhookProcessingResult,
+    WebhookProcessingStatus,
+)
 from app.services.payments import subscription_events
 from app.services.payments.payment_service import payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
@@ -30,29 +35,40 @@ from shared.py.ids import new_object_id
 DODO_ID = "sub_claim_regression"
 
 
-def _delivery(user_id: str, webhook_type: str = "subscription.active") -> dict[str, Any]:
+def _subscription(
+    user_id: str, metadata: dict[str, JsonValue] | None = None
+) -> dict[str, JsonValue]:
+    return {
+        "subscription_id": DODO_ID,
+        "product_id": "pdt_pro",
+        "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "P"},
+        "billing": {"country": "US"},
+        "status": "active",
+        "currency": "USD",
+        "quantity": 1,
+        "recurring_pre_tax_amount": 3000,
+        "payment_frequency_count": 1,
+        "payment_frequency_interval": "Month",
+        "subscription_period_count": 10,
+        "subscription_period_interval": "Year",
+        "next_billing_date": "2027-01-05T00:00:00Z",
+        "previous_billing_date": "2026-12-05T00:00:00Z",
+        "created_at": "2026-12-05T00:00:00Z",
+        "metadata": {"user_id": user_id} if metadata is None else metadata,
+    }
+
+
+def _delivery(
+    user_id: str,
+    webhook_type: str = "subscription.active",
+    *,
+    metadata: dict[str, JsonValue] | None = None,
+) -> DodoWebhookPayload:
     return {
         "business_id": "biz_1",
         "type": webhook_type,
         "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "data": {
-            "subscription_id": DODO_ID,
-            "product_id": "pdt_pro",
-            "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "P"},
-            "billing": {"country": "US"},
-            "status": "active",
-            "currency": "USD",
-            "quantity": 1,
-            "recurring_pre_tax_amount": 3000,
-            "payment_frequency_count": 1,
-            "payment_frequency_interval": "Month",
-            "subscription_period_count": 10,
-            "subscription_period_interval": "Year",
-            "next_billing_date": "2027-01-05T00:00:00Z",
-            "previous_billing_date": "2026-12-05T00:00:00Z",
-            "created_at": "2026-12-05T00:00:00Z",
-            "metadata": {"user_id": user_id},
-        },
+        "data": _subscription(user_id, metadata),
     }
 
 
@@ -166,12 +182,9 @@ async def test_a_renewal_before_its_activation_is_deferred_and_keeps_no_claim(
 async def test_an_activation_for_no_known_user_is_abandoned_and_keeps_no_claim(
     pg_engine: AsyncEngine, effects: dict[str, MagicMock]
 ) -> None:
-    delivery = _delivery(new_object_id())
-    delivery["data"]["metadata"] = {}
+    delivery = _delivery(new_object_id(), metadata={})
 
-    with patch.object(
-        subscription_events.user_repository, "get_by_email", AsyncMock(return_value=None)
-    ):
+    with patch.object(user_repository, "get_by_email", AsyncMock(return_value=None)):
         result = await payment_webhook_service.process_webhook(delivery, "wh_nobody")
 
     assert result.status == WebhookProcessingStatus.ABANDONED
@@ -188,7 +201,7 @@ async def test_the_cancel_path_keeps_every_timestamp_a_timestamp(
     assert activated is not None and activated.updated_at is not None
     remote = Subscription.model_validate(
         {
-            **_delivery(user_id)["data"],
+            **_subscription(user_id),
             "cancel_at_next_billing_date": True,
             "cancelled_at": "2026-12-06T10:00:00Z",
             "addons": [],

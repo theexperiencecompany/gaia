@@ -1,6 +1,7 @@
 """Unit tests for BotService."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import HTTPException
@@ -368,7 +369,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     DM_CHANNEL = "9876543210"
 
     @staticmethod
-    def _row(session_key: str, conversation_id: str, updated_at: str) -> BotSessionDocument:
+    def _row(session_key: str, conversation_id: str, updated_at: datetime) -> BotSessionDocument:
         return BotSessionDocument(
             session_key=session_key,
             conversation_id=conversation_id,
@@ -420,7 +421,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """The whole history sits under the channel-keyed row; the row moves and the conversation continues."""
         legacy = self._row(
-            f"discord:user123:{self.DM_CHANNEL}", "conv-history", "2026-08-20T00:00:00+00:00"
+            f"discord:user123:{self.DM_CHANNEL}", "conv-history", datetime(2026, 8, 20, tzinfo=UTC)
         )
         mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, None])
         mock_merge_repo.rename_session_key = AsyncMock(return_value=True)
@@ -447,9 +448,11 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """Both rows exist; the more recently used one wins and the stale row is dropped."""
         legacy = self._row(
-            f"slack:user123:{self.DM_CHANNEL}", "conv-chat", "2026-08-25T00:00:00+00:00"
+            f"slack:user123:{self.DM_CHANNEL}", "conv-chat", datetime(2026, 8, 25, tzinfo=UTC)
         )
-        canonical = self._row("slack:user123:user123", "conv-delivery", "2026-08-01T00:00:00+00:00")
+        canonical = self._row(
+            "slack:user123:user123", "conv-delivery", datetime(2026, 8, 1, tzinfo=UTC)
+        )
         mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, canonical])
         mock_merge_repo.repoint_conversation = AsyncMock()
         mock_merge_repo.delete_by_session_key = AsyncMock(return_value=1)
@@ -476,10 +479,10 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """The two lookups must hit the exact legacy and canonical keys, in that order, or silently miss the row."""
         legacy = self._row(
-            f"discord:user123:{self.DM_CHANNEL}", "conv-history", "2026-08-20T00:00:00+00:00"
+            f"discord:user123:{self.DM_CHANNEL}", "conv-history", datetime(2026, 8, 20, tzinfo=UTC)
         )
         canonical = self._row(
-            "discord:user123:user123", "conv-delivery", "2026-08-01T00:00:00+00:00"
+            "discord:user123:user123", "conv-delivery", datetime(2026, 8, 1, tzinfo=UTC)
         )
         mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, canonical])
         mock_merge_repo.repoint_conversation = AsyncMock()

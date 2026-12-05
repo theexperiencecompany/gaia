@@ -32,7 +32,7 @@ validate_startup_requirements = startup_validation.validate_startup_requirements
 class TestValidateStartupRequirements:
     async def test_passes_when_payment_is_set_up(self) -> None:
         with patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=True)):
-            assert await validate_startup_requirements() is None
+            await validate_startup_requirements()
 
     async def test_raises_when_payment_is_not_set_up(self) -> None:
         with (
@@ -47,7 +47,7 @@ class TestValidateStartupRequirements:
             patch(f"{MODULE}.settings", MagicMock(deployment=MagicMock(bills=False))),
             patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=False)),
         ):
-            assert await validate_startup_requirements() is None
+            await validate_startup_requirements()
 
     async def test_remediation_names_a_script_that_actually_exists(self) -> None:
         # The guidance is the whole value of this check — it previously pointed at

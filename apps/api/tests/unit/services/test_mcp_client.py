@@ -36,6 +36,7 @@ from mcp.types import (
 )
 from pydantic import AnyUrl, BaseModel, ValidationError
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import time_machine
 
@@ -1691,6 +1692,13 @@ class TestMCPTokenStoreIsConnected:
             assert await store.is_connected(INTEGRATION_ID) is False
 
 
+def _credentials_table() -> Table:
+    """Return the mcp_credentials table, which SQLite can build alone."""
+    table = MCPCredential.__table__
+    assert isinstance(table, Table)
+    return table
+
+
 async def _sqlite_session_factory() -> tuple[Any, Any]:
     """Real in-memory SQLite session for tests that must observe SQL filtering.
 
@@ -1701,7 +1709,7 @@ async def _sqlite_session_factory() -> tuple[Any, Any]:
     async with engine.begin() as conn:
         # Only the credentials table: the shared Base metadata holds
         # Postgres-only column types (JSONB) that SQLite cannot create.
-        await conn.run_sync(lambda sync_conn: MCPCredential.__table__.create(sync_conn))
+        await conn.run_sync(lambda sync_conn: _credentials_table().create(sync_conn))
     session = AsyncSession(engine, expire_on_commit=False)
     return session, engine
 
