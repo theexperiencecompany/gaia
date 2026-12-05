@@ -2,7 +2,7 @@
 Integration Resolver Service.
 
 Single point of truth for integration lookups from any source.
-Eliminates duplicate "check platform config, then MongoDB" pattern
+Eliminates duplicate "check platform config, then the integrations table" pattern
 across mcp_client.py, integrations.py, and integration_service.py.
 """
 
@@ -18,7 +18,7 @@ from shared.py.wide_events import log
 
 @dataclass
 class ResolvedIntegration:
-    """Unified integration data from either platform config or MongoDB."""
+    """Unified integration data from either platform config or the integrations table."""
 
     integration_id: str
     name: str
@@ -40,12 +40,12 @@ class IntegrationResolver:
     Single point of truth for integration lookups.
 
     Checks platform integrations first (from OAUTH_INTEGRATIONS in code),
-    then falls back to custom integrations in MongoDB.
+    then falls back to custom integrations in the integrations table.
     """
 
     @staticmethod
     async def resolve(integration_id: str) -> ResolvedIntegration | None:
-        """Resolve an integration from either platform config or MongoDB."""
+        """Resolve an integration from either platform config or the integrations table."""
         log.set(integration={"provider": integration_id, "action": "resolve"})
         # Try platform integration first (from code)
         platform_integration = get_integration_by_id(integration_id)
@@ -66,7 +66,7 @@ class IntegrationResolver:
                 icon_url=platform_integration.icon_url,
             )
 
-        # Custom only: a tools-only stub (store_tools upserts one per platform id) is not an Integration.
+        # Custom only: a platform id's stored tools have no integrations row.
         integration = await integration_repository.get_custom(integration_id)
 
         if integration:
@@ -88,7 +88,7 @@ class IntegrationResolver:
                         doc_requires_auth=doc_requires_auth,
                         mcp_requires_auth=mcp_requires_auth,
                     )
-                    # Sync MongoDB document to match authoritative mcp_config
+                    # Sync the stored row to match the authoritative mcp_config
                     try:
                         await integration_repository.heal_top_level_auth(
                             integration_id, mcp_requires_auth, mcp_auth_type

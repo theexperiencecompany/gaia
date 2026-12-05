@@ -1,0 +1,583 @@
+"""IntegrationsRepository on real Postgres: the catalogue row, its stored tools, and the creator join."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+import uuid
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.integrations import IntegrationsRepository
+from app.db.repositories.users import user_repository
+from app.models.integration_models import (
+    ComposioConfigDoc,
+    Integration,
+    IntegrationUpdate,
+    StoredIntegrationTool,
+)
+from app.models.mcp_config import MCPConfig
+from app.models.oauth_models import IntegrationContent
+from app.services.integrations.integration_resolver import IntegrationResolver
+from shared.py.ids import new_object_id
+
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+repo = IntegrationsRepository()
+
+
+def _integration(integration_id: str, name: str, **overrides: object) -> Integration:
+    data: dict[str, object] = {
+        "integration_id": integration_id,
+        "name": name,
+        "description": "desc",
+        "category": "custom",
+        "managed_by": "mcp",
+        "source": "custom",
+        "mcp_config": MCPConfig(server_url="https://mcp.example.com", requires_auth=False),
+    }
+    data.update(overrides)
+    return Integration.model_validate(data)
+
+
+def _iid(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex}"
+
+
+async def _scalar(engine: AsyncEngine, sql: str, **params: object) -> object:
+    async with engine.connect() as connection:
+        return (await connection.execute(text(sql), params)).scalar()
+
+
+class TestDocumentRoundTrip:
+    async def test_a_created_integration_reads_back_whole(self) -> None:
+        iid = _iid("full")
+        mcp = MCPConfig(
+            server_url="https://mcp.example.com/mcp",
+            server_url_normalized="https://mcp.example.com/mcp",
+            requires_auth=True,
+            auth_type="oauth",
+            oauth_scopes=["read", "write"],
+            oauth_metadata={"token_endpoint": "https://mcp.example.com/token"},
+        )
+        content = IntegrationContent(use_cases=["triage the inbox"])
+
+        created = await repo.create(
+            _integration(
+                iid,
+                "Notion",
+                mcp_config=mcp,
+                content=content,
+                tools=[StoredIntegrationTool(name="search", description="find pages")],
+            )
+        )
+        got = await repo.get(iid)
+
+        assert got is not None
+        assert got == created
+        assert len(got.id) == 24
+        assert got.mcp_config == mcp
+        assert got.composio_config is None
+        assert got.content == content
+        assert got.tools == [StoredIntegrationTool(name="search", description="find pages")]
+        assert got.updated_at is not None
+
+    async def test_a_composio_config_round_trips_and_an_absent_mcp_config_stays_absent(
+        self,
+    ) -> None:
+        iid = _iid("cmp")
+        await repo.create(
+            _integration(
+                iid,
+                "Linear",
+                managed_by="composio",
+                mcp_config=None,
+                composio_config=ComposioConfigDoc(auth_config_id="ac_1", toolkit="linear"),
+            )
+        )
+
+        got = await repo.get(iid)
+
+        assert got is not None
+        assert got.mcp_config is None
+        assert got.composio_config == ComposioConfigDoc(auth_config_id="ac_1", toolkit="linear")
+
+    async def test_get_missing_returns_none(self) -> None:
+        assert await repo.get(_iid("absent")) is None
+
+    async def test_an_update_rewrites_the_mcp_config_columns(self) -> None:
+        iid = _iid("upd")
+        await repo.create(_integration(iid, "Before"))
+
+        updated = await repo.update(
+            iid,
+            IntegrationUpdate(
+                name="After", mcp_config=MCPConfig(server_url="https://new.example.com")
+            ),
+        )
+
+        assert updated is not None
+        assert updated.name == "After"
+        assert updated.mcp_config == MCPConfig(server_url="https://new.example.com")
+
+
+class TestFinders:
+    async def test_find_by_id_prefix_or_name(self) -> None:
+        iid = _iid("pref")
+        name = f"Exact {uuid.uuid4().hex}"
+        await repo.create(_integration(iid, name))
+
+        by_prefix = await repo.find_by_id_prefix_or_name(iid[:8].upper())
+        by_name = await repo.find_by_id_prefix_or_name(name.lower())
+
+        assert by_prefix is not None and by_prefix.integration_id == iid
+        assert by_name is not None and by_name.integration_id == iid
+        assert await repo.find_by_id_prefix_or_name(_iid("missing")) is None
+
+    async def test_a_prefix_is_matched_literally(self) -> None:
+        await repo.create(_integration("plain-id", "Plain"))
+
+        assert await repo.find_by_id_prefix_or_name("p%") is None
+        assert await repo.find_by_id_prefix_or_name("p_ain") is None
+
+    async def test_the_cached_find_is_served_from_redis(self, pg_engine: AsyncEngine) -> None:
+        iid = _iid("cached")
+        await repo.create(_integration(iid, "Before"))
+        found = await repo.find_by_id_prefix_or_name(iid)
+        assert found is not None and found.name == "Before"
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("UPDATE integrations SET name = 'Behind' WHERE integration_id = :i"),
+                {"i": iid},
+            )
+
+        cached = await repo.find_by_id_prefix_or_name(iid)
+
+        assert cached is not None and cached.name == "Before"
+
+    async def test_a_repository_write_invalidates_the_cached_find(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        iid = _iid("inval")
+        await repo.create(_integration(iid, "Doomed", created_by=owner))
+        assert await repo.find_by_id_prefix_or_name(iid) is not None
+
+        assert await repo.delete_custom(iid, owner)
+
+        assert await repo.find_by_id_prefix_or_name(iid) is None
+
+    async def test_get_custom_and_for_user_guards(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        iid, platform = _iid("cc"), _iid("pl")
+        await repo.create(_integration(iid, "Owned", created_by=owner))
+        await repo.create(_integration(platform, "Platform", source="platform", created_by=owner))
+
+        custom = await repo.get_custom(iid)
+        owned = await repo.get_custom_for_user(iid, owner)
+
+        assert custom is not None and custom.integration_id == iid
+        assert await repo.get_custom(platform) is None
+        assert owned is not None and owned.integration_id == iid
+        assert await repo.get_custom_for_user(iid, new_object_id()) is None
+
+    async def test_get_public_and_by_creator(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        pub, priv = _iid("gp"), _iid("gpp")
+        await repo.create(_integration(pub, "Pub", is_public=True, created_by=owner))
+        await repo.create(_integration(priv, "Priv", created_by=owner))
+
+        assert (await repo.get_public(pub)) is not None
+        assert await repo.get_public(priv) is None
+        assert (await repo.get_by_creator(pub, owner)) is not None
+        assert await repo.get_by_creator(pub, new_object_id()) is None
+
+    async def test_find_by_ids_and_public_by_ids(self) -> None:
+        a, b, stub = _iid("a"), _iid("b"), _iid("stub")
+        await repo.create(_integration(a, "A"))
+        await repo.create(_integration(b, "B", source="platform", is_public=True))
+        await repo.store_tools(stub, [StoredIntegrationTool(name="t1")])
+
+        found = await repo.find_by_ids([a, b, stub, _iid("missing")])
+        public = await repo.find_public_by_ids([a, b])
+
+        assert {i.integration_id for i in found} == {a, b}
+        assert [i.integration_id for i in public] == [b]
+
+    async def test_list_public_custom_newest_first_and_by_category(self) -> None:
+        await repo.create(
+            _integration(
+                _iid("old"),
+                "Old",
+                is_public=True,
+                category="dev",
+                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            )
+        )
+        await repo.create(
+            _integration(
+                _iid("new"),
+                "New",
+                is_public=True,
+                category="dev",
+                created_at=datetime(2026, 2, 1, tzinfo=UTC),
+            )
+        )
+        await repo.create(_integration(_iid("priv"), "Priv"))
+        await repo.create(_integration(_iid("other"), "Other", is_public=True, category="comms"))
+
+        assert [i.name for i in await repo.list_public_custom("dev")] == ["New", "Old"]
+        assert {i.name for i in await repo.list_public_custom("all")} == {"New", "Old", "Other"}
+
+
+class TestWrites:
+    async def test_increment_clone_count(self) -> None:
+        iid = _iid("cl")
+        await repo.create(_integration(iid, "Cloney"))
+
+        await repo.increment_clone_count(iid)
+        await repo.increment_clone_count(iid)
+
+        got = await repo.get(iid)
+        assert got is not None and got.clone_count == 2
+
+    async def test_set_mcp_auth_needs_an_mcp_config(self) -> None:
+        iid, composio = _iid("auth"), _iid("cmp")
+        await repo.create(_integration(iid, "Auther"))
+        await repo.create(
+            _integration(
+                composio,
+                "Composio",
+                managed_by="composio",
+                mcp_config=None,
+                composio_config=ComposioConfigDoc(auth_config_id="ac", toolkit="x"),
+            )
+        )
+
+        assert await repo.set_mcp_auth(iid, True, "oauth") is True
+        assert await repo.set_mcp_auth(composio, True, "oauth") is False
+        assert await repo.set_mcp_auth(_iid("absent"), True, "oauth") is False
+        got = await repo.get(iid)
+        assert got is not None and got.mcp_config is not None
+        assert (got.mcp_config.requires_auth, got.mcp_config.auth_type) == (True, "oauth")
+
+    async def test_heal_top_level_auth(self) -> None:
+        iid = _iid("heal")
+        await repo.create(_integration(iid, "Heal"))
+
+        await repo.heal_top_level_auth(iid, True, "oauth")
+
+        got = await repo.get(iid)
+        assert got is not None and (got.requires_auth, got.auth_type) == (True, "oauth")
+
+    async def test_ensure_unique_slug_appends_a_suffix(self) -> None:
+        token = uuid.uuid4().hex
+        first = await repo.ensure_unique_slug("My Tool", token, _iid("a"))
+        holder = _iid("s")
+        await repo.create(_integration(holder, "My Tool", is_public=True, slug=first))
+
+        second = await repo.ensure_unique_slug("My Tool", token, _iid("b"))
+
+        assert second == f"{first}-2"
+        assert await repo.ensure_unique_slug("My Tool", token, holder) == first
+
+    async def test_publish_and_unpublish(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        iid, other = _iid("pb"), _iid("pb2")
+        await repo.create(_integration(iid, "Publishable", created_by=owner))
+        await repo.create(_integration(other, "Other", created_by=owner))
+        content = IntegrationContent(use_cases=["a"])
+
+        published = await repo.publish(
+            iid, created_by=owner, category="dev", slug="slug-1", content=content, clone_count=3
+        )
+        republished = await repo.publish(
+            iid, created_by=owner, category="dev", slug="x", content=None, clone_count=3
+        )
+        intruded = await repo.publish(
+            other,
+            created_by=new_object_id(),
+            category="dev",
+            slug="y",
+            content=None,
+            clone_count=0,
+        )
+
+        assert (published, republished, intruded) == (True, False, False)
+        got = await repo.get(iid)
+        assert got is not None
+        assert (got.is_public, got.slug, got.category, got.clone_count, got.content) == (
+            True,
+            "slug-1",
+            "dev",
+            3,
+            content,
+        )
+        assert got.published_at is not None
+        assert await repo.unpublish(iid) is True
+        after = await repo.get(iid)
+        assert after is not None and (after.is_public, after.published_at) == (False, None)
+
+    async def test_a_republish_without_content_clears_the_old_copy(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        owner = await make_user(new_object_id())
+        iid = _iid("rp")
+        await repo.create(_integration(iid, "Republished", created_by=owner))
+        await repo.publish(
+            iid,
+            created_by=owner,
+            category="dev",
+            slug="rp",
+            content=IntegrationContent(use_cases=["old"]),
+            clone_count=0,
+        )
+        await repo.unpublish(iid)
+
+        await repo.publish(
+            iid, created_by=owner, category="dev", slug="rp", content=None, clone_count=0
+        )
+
+        assert (
+            await _scalar(
+                pg_engine,
+                "SELECT content IS NULL FROM integrations WHERE integration_id = :i",
+                i=iid,
+            )
+            is True
+        )
+
+    async def test_delete_custom_is_owner_scoped(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        iid = _iid("cd")
+        await repo.create(_integration(iid, "ToDelete", created_by=owner))
+
+        assert await repo.delete_custom(iid, new_object_id()) is False
+        assert await repo.get(iid) is not None
+        assert await repo.delete_custom(iid, owner) is True
+        assert await repo.get(iid) is None
+
+
+class TestCreatorJoin:
+    async def test_a_published_integration_carries_its_creators_name_and_picture(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        creator = await make_user(new_object_id())
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("UPDATE users SET name = 'Ada', picture = 'https://p/ada.png' WHERE id = :u"),
+                {"u": creator},
+            )
+        slug = f"hydrated-{uuid.uuid4().hex}"
+        await repo.create(
+            _integration(_iid("h"), "Hydrated", is_public=True, slug=slug, created_by=creator)
+        )
+        await repo.create(_integration(_iid("p"), "Private twin", slug=slug, created_by=creator))
+
+        got = await repo.get_public_by_slug(slug)
+
+        assert got is not None and got.name == "Hydrated"
+        assert got.creator is not None
+        assert (got.creator.name, got.creator.picture) == ("Ada", "https://p/ada.png")
+
+    async def test_deleting_the_creator_keeps_the_integration_with_no_creator(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        creator = await make_user(new_object_id())
+        iid, slug = _iid("kept"), f"kept-{uuid.uuid4().hex}"
+        await repo.create(_integration(iid, "Kept", is_public=True, slug=slug, created_by=creator))
+
+        assert await user_repository.delete(creator) is True
+
+        got = await repo.get_public_by_slug(slug)
+        assert got is not None
+        assert (got.created_by, got.creator) == (None, None)
+        assert (
+            await _scalar(
+                pg_engine, "SELECT created_by FROM integrations WHERE integration_id = :i", i=iid
+            )
+            is None
+        )
+
+    async def test_get_public_by_id_prefix_and_community_by_ids(self) -> None:
+        a, b = f"AbCdEf-{uuid.uuid4().hex}", _iid("b")
+        await repo.create(_integration(a, "A", is_public=True))
+        await repo.create(_integration(b, "B", is_public=True))
+
+        by_prefix = await repo.get_public_by_id_prefix(a[:6].lower())
+        hits = await repo.community_by_ids([b, a])
+
+        assert by_prefix is not None and by_prefix.integration_id == a
+        assert {i.integration_id for i in hits} == {a, b}
+        assert all(i.creator is None for i in hits)
+
+    async def test_community_search_matches_names_and_tools(self) -> None:
+        token = uuid.uuid4().hex
+        for n in range(3):
+            await repo.create(
+                _integration(
+                    _iid(f"cs{n}"),
+                    f"Searchable {token}",
+                    is_public=True,
+                    clone_count=n,
+                    published_at=datetime(2026, 1, n + 1, tzinfo=UTC),
+                )
+            )
+        by_tool = _iid("tool")
+        await repo.create(
+            _integration(
+                by_tool,
+                "Unrelated",
+                is_public=True,
+                tools=[StoredIntegrationTool(name="x", description=f"does {token.upper()}")],
+            )
+        )
+        await repo.create(_integration(_iid("priv"), f"Private {token}"))
+
+        total = await repo.count_community_search(token, "all")
+        page = await repo.community_search(token, "all", offset=0, limit=2)
+
+        assert total == 4
+        assert [i.clone_count for i in page] == [2, 1]
+        assert await repo.count_community_search("100%", "all") == 0
+
+    async def test_community_browse_sorts_and_counts_published_rows(self) -> None:
+        cat = f"cat-{uuid.uuid4().hex}"
+        for name, month, clones in (("Alpha", 1, 1), ("Bravo", 2, 9)):
+            await repo.create(
+                _integration(
+                    _iid(name),
+                    name,
+                    is_public=True,
+                    category=cat,
+                    published_at=datetime(2026, month, 1, tzinfo=UTC),
+                    clone_count=clones,
+                )
+            )
+        await repo.create(_integration(_iid("c"), "Charlie", is_public=True, category=cat))
+
+        assert await repo.count_community_browse(cat) == 2
+        by_name = await repo.community_browse("name", cat, offset=0, limit=10)
+        by_recent = await repo.community_browse("recent", cat, offset=0, limit=10)
+        by_popular = await repo.community_browse("popular", cat, offset=1, limit=10)
+        assert [i.name for i in by_name] == ["Alpha", "Bravo"]
+        assert [i.name for i in by_recent] == ["Bravo", "Alpha"]
+        assert [i.name for i in by_popular] == ["Alpha"]
+
+
+class TestStoredTools:
+    async def test_store_tools_replaces_and_keeps_order(self) -> None:
+        iid = _iid("tools")
+        many = [StoredIntegrationTool(name=f"tool_{n:03d}") for n in range(790)]
+
+        await repo.store_tools(iid, [StoredIntegrationTool(name="old")])
+        await repo.store_tools(iid, many)
+
+        assert await repo.get_tools(iid) == many
+        assert await repo.get_tools(_iid("absent")) == []
+
+    async def test_storing_tools_refreshes_the_cached_integration(self) -> None:
+        iid = _iid("refresh")
+        await repo.create(_integration(iid, "Refreshed"))
+        assert (await repo.get(iid)) is not None
+
+        await repo.store_tools(iid, [StoredIntegrationTool(name="fresh")])
+
+        got = await repo.get(iid)
+        assert got is not None and [t.name for t in got.tools] == ["fresh"]
+
+    async def test_all_with_tools_and_tools_by_ids(self) -> None:
+        a, b, empty = _iid("ba"), _iid("bb"), _iid("empty")
+        await repo.create(_integration(a, "Aname", icon_url="https://a.png"))
+        await repo.create(_integration(empty, "Empty"))
+        await repo.store_tools_batch(
+            [(a, [StoredIntegrationTool(name="ta")]), (b, [StoredIntegrationTool(name="tb")])]
+        )
+
+        records = {r.integration_id: r for r in await repo.all_with_tools()}
+        [asked] = await repo.tools_by_ids([a, empty])
+
+        assert set(records) == {a, b}
+        assert (records[a].name, records[a].icon_url) == ("Aname", "https://a.png")
+        assert (records[b].name, [t.name for t in records[b].tools]) == (None, ["tb"])
+        assert (asked.integration_id, [t.name for t in asked.tools]) == (a, ["ta"])
+
+    async def test_stub_ids_are_tools_with_no_integration_row(self) -> None:
+        full, stub = _iid("full"), _iid("stub")
+        await repo.create(_integration(full, "Full", tools=[StoredIntegrationTool(name="f")]))
+        await repo.store_tools(stub, [StoredIntegrationTool(name="s")])
+
+        assert await repo.tools_stub_ids() == [stub]
+        assert await repo.full_document_ids([full, stub]) == [full]
+        assert await repo.delete_tools_stub(full) is False
+        assert await repo.delete_tools_stub(stub) is True
+        assert await repo.get_tools(full) == [StoredIntegrationTool(name="f")]
+        assert await repo.get_tools(stub) == []
+
+    async def test_deleting_an_integration_deletes_its_tools(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        owner = await make_user(new_object_id())
+        iid = _iid("gone")
+        await repo.create(
+            _integration(iid, "Gone", created_by=owner, tools=[StoredIntegrationTool(name="t")])
+        )
+
+        assert await repo.delete_custom(iid, owner) is True
+
+        assert (
+            await _scalar(
+                pg_engine, "SELECT count(*) FROM integration_tools WHERE integration_id = :i", i=iid
+            )
+            == 0
+        )
+
+    async def test_a_tools_only_id_does_not_resolve_as_an_integration(self) -> None:
+        stub, custom = _iid("stub"), _iid("custom")
+        await repo.store_tools(stub, [StoredIntegrationTool(name="t1")])
+        await repo.create(_integration(custom, "Mine"))
+
+        resolved = await IntegrationResolver.resolve(custom)
+
+        assert await IntegrationResolver.resolve(stub) is None
+        assert resolved is not None and (resolved.source, resolved.name) == ("custom", "Mine")
+
+
+class TestCustomServerUrlDedup:
+    async def test_find_matches_spelling_variants(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        iid = _iid("sp")
+        await repo.create(
+            _integration(
+                iid,
+                "Spelled",
+                created_by=owner,
+                mcp_config=MCPConfig(
+                    server_url="https://host/mcp", server_url_normalized="https://host/mcp"
+                ),
+            )
+        )
+
+        for spelling in ("https://host/mcp/", "HTTPS://HOST/mcp", "https://host/mcp#frag"):
+            found = await repo.find_custom_by_server_url(spelling, owner)
+            assert found is not None and found.integration_id == iid
+        assert await repo.find_custom_by_server_url("https://host/other", owner) is None
+        assert await repo.find_custom_by_server_url("https://host/mcp", new_object_id()) is None
+
+    async def test_the_unique_index_refuses_a_creators_second_row_at_one_url(
+        self, make_user: MakeUser
+    ) -> None:
+        owner, other = await make_user(new_object_id()), await make_user(new_object_id())
+        keyed = MCPConfig(server_url="https://host/mcp", server_url_normalized="https://host/mcp")
+        await repo.create(_integration(_iid("d1"), "First", created_by=owner, mcp_config=keyed))
+        await repo.create(_integration(_iid("k1"), "Keyless", created_by=owner))
+        await repo.create(_integration(_iid("k2"), "Keyless", created_by=owner))
+
+        with pytest.raises(AlreadyExistsError):
+            await repo.create(
+                _integration(_iid("d2"), "Second", created_by=owner, mcp_config=keyed)
+            )
+        await repo.create(_integration(_iid("d3"), "Third", created_by=other, mcp_config=keyed))

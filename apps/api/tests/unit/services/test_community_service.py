@@ -1,35 +1,13 @@
-"""Regex-injection hardening for the community-integration search fallback.
+"""The community-integration search and browse service; the repository's own matching is proven on Postgres."""
 
-The escaping now lives in the repository's filter builder — a raw metacharacter
-query must be fed to $regex as a *literal* (escaped) pattern, never run as an
-attacker-controlled pattern against the public collection.
-"""
-
-import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
-from app.db.repositories.integrations import IntegrationsRepository
 from app.schemas.integrations.responses import CommunityIntegrationItem
 from app.services.integrations import community_service
-from tests.unit.services.regex_helpers import collect_regex_values
 
 _SVC = "app.services.integrations.community_service"
-
-
-def test_community_search_filter_escapes_regex_metacharacters() -> None:
-    raw_query = "a.*(b|c)+[x]$"
-    escaped = re.escape(raw_query)
-    assert escaped != raw_query
-
-    mongo_query = IntegrationsRepository._community_search_filter(raw_query, "all")
-    regex_values = collect_regex_values(mongo_query)
-
-    assert regex_values, "expected the $regex fallback to build regex conditions"
-    for value in regex_values:
-        assert value == escaped
-        assert value != raw_query
 
 
 def _hit(integration_id: str, category: str) -> SimpleNamespace:
@@ -75,7 +53,7 @@ async def test_semantic_search_results_respect_the_category_filter() -> None:
 
 
 async def test_semantic_search_category_all_keeps_every_hit() -> None:
-    """The "all" category is the no-filter sentinel, matching _community_search_filter."""
+    """The "all" category is the no-filter sentinel."""
     hits = [
         {"integration_id": "int-a", "relevance_score": 0.9},
         {"integration_id": "int-b", "relevance_score": 0.9},
@@ -124,13 +102,6 @@ async def test_semantic_hits_all_filtered_out_falls_back_to_mongo() -> None:
         )
 
     assert [r.integration_id for r in result.integrations] == ["int-c"]
-
-
-def test_community_search_filter_applies_category() -> None:
-    with_category = IntegrationsRepository._community_search_filter("q", "developer")
-    assert with_category["category"] == "developer"
-    # "all" means no category constraint
-    assert "category" not in IntegrationsRepository._community_search_filter("q", "all")
 
 
 async def test_the_browse_list_is_cached_under_the_prefix_an_integration_change_clears() -> None:

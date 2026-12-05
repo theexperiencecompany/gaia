@@ -17,6 +17,7 @@ from app.db.postgresql import get_db_session
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.db_oauth import MCPCredential
@@ -70,12 +71,11 @@ async def create_custom_integration(
     request: CreateCustomIntegrationRequest,
     icon_url: str | None = None,
 ) -> Integration:
-    """Create a custom MCP integration.
+    """Create a custom MCP integration and its creator's user_integrations row in one unit.
 
-    The stored server_url keeps the exact user-provided path (some servers
-    distinguish /mcp from /mcp/); dedup runs on the normalized key. Two
-    concurrent creates for the same URL both pass the caller's pre-check — the
-    per-creator unique index rejects the loser, which then returns the winner.
+    server_url keeps the exact user-provided path (servers differ on /mcp vs /mcp/); dedup
+    runs on the normalized key. Of two concurrent creates for one URL, the per-creator
+    unique index rejects the loser, which then returns the winner.
     """
     log.set(integration={"provider": request.name, "action": "create_custom_integration"})
     # uuid4 collision probability is negligible (~10^-36); no orphan check needed.
@@ -105,7 +105,11 @@ async def create_custom_integration(
     )
 
     try:
-        await integration_repository.create(integration)
+        async with unit_of_work():
+            await integration_repository.create(integration)
+            await add_user_integration(
+                user_id, integration_id, initial_status=IntegrationStatus.CREATED
+            )
     except AlreadyExistsError:
         winner = await integration_repository.find_custom_by_server_url(request.server_url, user_id)
         if winner is None:
@@ -116,20 +120,6 @@ async def create_custom_integration(
             integration_id=winner.integration_id,
         )
         return winner
-
-    try:
-        await add_user_integration(
-            user_id, integration_id, initial_status=IntegrationStatus.CREATED
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.INTEGRATION} Failed to add user_integration, rolling back",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-        await integration_repository.delete(integration_id)
-        raise
 
     return integration
 
@@ -191,7 +181,7 @@ async def update_custom_integration(
     if not doc:
         return None
 
-    changes: dict[str, object] = {"updated_at": datetime.now(UTC)}
+    changes: dict[str, object] = {}
     if request.name is not None:
         changes["name"] = request.name
     if request.description is not None:
@@ -203,6 +193,8 @@ async def update_custom_integration(
     if mcp_config is not None:
         changes["mcp_config"] = mcp_config
 
+    if not changes:
+        return doc
     update = IntegrationUpdate.model_validate(changes)
     updated = await integration_repository.update(integration_id, update)
     if updated is not None and (doc.is_public or updated.is_public):
@@ -243,7 +235,7 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         # Only once the row is gone: a marketplace read before that would cache it again.
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
-    # A device MCP server has an authoritative Postgres row that the Mongo
+    # A device MCP server has an authoritative device row that the integration
     # delete above leaves behind (and which would resurrect the doc on the
     # daemon's next register). Drop it and tell the device to forget it.
     if doc.category == DEVICE_CATEGORY:

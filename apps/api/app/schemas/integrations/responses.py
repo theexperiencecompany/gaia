@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import IntegrationStatus, ToolsSetup
@@ -19,16 +19,6 @@ class CamelModel(BaseModel):
         populate_by_name=True,
         alias_generator=to_camel,
     )
-
-
-class CloneCountMixin(BaseModel):
-    """Mixin to handle clone_count None -> 0 coercion."""
-
-    @field_validator("clone_count", mode="before", check_fields=False)
-    @classmethod
-    def coerce_clone_count(cls, v: object) -> object:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
 
 
 class IntegrationConfigItem(CamelModel):
@@ -111,7 +101,7 @@ class IntegrationToolApproval(IntegrationTool):
     )
 
 
-class IntegrationResponse(CamelModel, CloneCountMixin):
+class IntegrationResponse(CamelModel):
     """Integration details for API responses."""
 
     integration_id: str
@@ -149,7 +139,7 @@ class MarketplaceResponse(BaseModel):
 MyIntegrationStatus = IntegrationStatus | Literal["not_connected"]
 
 
-class MyIntegrationItem(CamelModel, CloneCountMixin):
+class MyIntegrationItem(CamelModel):
     """One integration as it pertains to the current user: catalog metadata plus
     their connection `status`, without the heavy per-tool schemas (only `tool_count`).
     Fetch full tools on demand from `GET /integrations/{id}/tools`.
@@ -232,7 +222,7 @@ class CommunityIntegrationCreator(CamelModel):
     picture: str | None = None
 
 
-class CommunityIntegrationItem(ResponseModel, CamelModel, CloneCountMixin):
+class CommunityIntegrationItem(ResponseModel, CamelModel):
     """Integration item for community marketplace listing."""
 
     integration_id: str
@@ -264,7 +254,7 @@ class MCPConfigDetail(CamelModel):
     auth_type: Literal["none", "oauth", "bearer"] | None = None
 
 
-class PublicIntegrationDetailResponse(CamelModel, CloneCountMixin):
+class PublicIntegrationDetailResponse(CamelModel):
     """Full public integration details for public pages (SEO/sharing)."""
 
     integration_id: str
@@ -307,7 +297,7 @@ class AddIntegrationResponse(ResponseModel, CamelModel):
     error: str | None = None
 
 
-class SearchIntegrationItem(CamelModel, CloneCountMixin):
+class SearchIntegrationItem(CamelModel):
     """Integration item in search results."""
 
     integration_id: str

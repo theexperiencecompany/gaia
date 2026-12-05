@@ -1,107 +1,259 @@
-"""Repository for the integrations collection.
+"""Repository for the integrations table and its integration_tools rows.
 
-Global (non-user-scoped) catalog of custom + community MCP integrations. Identity
-is the business key integration_id (unique index); the Mongo _id (ObjectId)
-is incidental and dropped on read. Timestamps are not auto-stamped — the collection
-leaves updated_at unset on insert and only update_custom writes it, so the
-repository mirrors that on-disk reality rather than stamping every write.
+Global, addressed by the business key integration_id. An integration is read in one statement:
+its columns, the mcp_* and composio_* columns composed back into mcp_config and composio_config,
+and its stored tools as an ordered JSON subquery. integration_tools is keyed by integration id
+with no foreign key, because a code-defined platform integration (OAUTH_INTEGRATIONS) has stored
+tools but no integrations row; those tools are what the Mongo collection kept as tools-only stubs.
+
+The marketplace reads join the creator's users row, so a listing is one query, and a deleted
+creator (created_by NULL, or no such user) reads as creator None.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
-import re
+from typing import ClassVar
+
+from pydantic import BaseModel
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    Select,
+    Text,
+    delete,
+    exists,
+    func,
+    insert,
+    literal_column,
+    null,
+    or_,
+    select,
+    update as sql_update,
+)
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
+from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
 from app.db.repositories.cache import CachePolicy, cached_query
-from app.db.repositories.cached_base import CachedMongoRepository
-from app.db.repositories.users import user_repository
+from app.db.repositories.postgres_base import DESCENDING
+from app.db.repositories.postgres_cached_base import CachedPostgresRepository
+from app.db.tables.identity import UserRow
+from app.db.tables.integrations import IntegrationRow, IntegrationToolRow
+from app.db.unit_of_work import unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.integration_models import (
+    ComposioConfigDoc,
     CreatorInfo,
     Integration,
     IntegrationToolsRecord,
-    IntegrationToolsSlice,
     IntegrationUpdate,
     IntegrationWithCreator,
     StoredIntegrationTool,
 )
+from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import IntegrationContent
 
-# Community browse sort options → Mongo sort spec. "popular" is the default.
-_POPULAR_COMMUNITY_SORT: list[tuple[str, int]] = [("clone_count", -1), ("published_at", -1)]
+# Community browse sort options; "popular" is the default.
+_POPULAR_COMMUNITY_SORT: list[tuple[str, int]] = [
+    ("clone_count", DESCENDING),
+    ("published_at", DESCENDING),
+]
 _COMMUNITY_SORT: dict[str, list[tuple[str, int]]] = {
     "popular": _POPULAR_COMMUNITY_SORT,
-    "recent": [("published_at", -1)],
+    "recent": [("published_at", DESCENDING)],
     "name": [("name", 1)],
 }
+_ALL_CATEGORIES = "all"
+_SLUG_SUFFIX_LIMIT = 100
+
+_MCP_CONFIG = "mcp_config"
+_COMPOSIO_CONFIG = "composio_config"
+_TOOLS = "tools"
+_MCP_PREFIX = "mcp_"
+_COMPOSIO_PREFIX = "composio_"
+_Tool = IntegrationToolRow
+#: The enclosing statement's integrations.integration_id, named outright: a child subquery in an
+#: INSERT's or UPDATE's RETURNING list is not auto-correlated.
+_OUTER_INTEGRATION_ID: ColumnClause[str] = literal_column(
+    f"{IntegrationRow.__tablename__}.integration_id", Text
+)
+_CREATOR_ID = "creator_id"
+_CREATOR_NAME = "creator_name"
+_CREATOR_PICTURE = "creator_picture"
 
 
-# store_tools upserts {integration_id, tools} for an id that has no catalog document,
-# so a stub is exactly a document with tools and none of the Integration identity fields.
-_IDENTITY_FIELDS = ("name", "description", "category", "managed_by")
-_TOOLS_STUB_FILTER: dict[str, object] = {
-    "tools": {"$exists": True},
-    **{field: {"$exists": False} for field in _IDENTITY_FIELDS},
-}
-_FULL_DOCUMENT_FILTER: dict[str, object] = {field: {"$exists": True} for field in _IDENTITY_FIELDS}
-_HAS_TOOLS_FILTER: dict[str, object] = {"tools": {"$exists": True, "$ne": []}}
-_TOOLS_RECORD_PROJECTION: dict[str, object] = {
-    "integration_id": 1,
-    "tools": 1,
-    "name": 1,
-    "icon_url": 1,
-}
+def _prefixed_values(
+    model_class: type[BaseModel], prefix: str, value: BaseModel | None
+) -> dict[str, object]:
+    """Flatten a nested config into its prefixed columns; every column NULL when the config is absent."""
+    dumped = {} if value is None else value.model_dump()
+    return {f"{prefix}{name}": dumped.get(name) for name in model_class.model_fields}
 
 
-async def _with_creators(rows: list[IntegrationWithCreator]) -> list[IntegrationWithCreator]:
-    """Hydrate each integration's creator from its creator's user; none for a deleted or absent creator."""
-    creator_ids = {row.created_by for row in rows if row.created_by}
-    creators = {user.id: user for user in await user_repository.find_by_ids(creator_ids)}
-
-    def creator(row: IntegrationWithCreator) -> CreatorInfo | None:
-        user = creators.get(row.created_by or "")
-        return None if user is None else CreatorInfo(name=user.name, picture=user.picture)
-
-    return [row.model_copy(update={"creator": creator(row)}) for row in rows]
+def _tools_json() -> ColumnElement[object]:
+    """Aggregate the grouped or correlated id's stored tools in stored order; [] when it has none."""
+    tool = func.jsonb_build_object("name", _Tool.name, "description", _Tool.description)
+    ordered = aggregate_order_by(tool, _Tool.position)
+    return func.coalesce(func.jsonb_agg(ordered, type_=JSONB), literal_column("'[]'::jsonb", JSONB))
 
 
-class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdate]):
-    collection_name = "integrations"
+def _tools_subquery() -> ColumnElement[object]:
+    return (
+        select(_tools_json())
+        .where(_Tool.integration_id == _OUTER_INTEGRATION_ID)
+        .scalar_subquery()
+        .label(_TOOLS)
+    )
+
+
+def _tools_without_row() -> ColumnElement[bool]:
+    """Match stored tools whose id has no integrations row: a tools-only stub."""
+    return ~exists().where(IntegrationRow.integration_id == _Tool.integration_id)
+
+
+def _in_category(category: str | None) -> tuple[ColumnElement[bool], ...]:
+    if not category or category == _ALL_CATEGORIES:
+        return ()
+    return (IntegrationRow.category == category,)
+
+
+class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUpdate]):
+    table = IntegrationRow
     document_model = Integration
     update_model = IntegrationUpdate
-    uses_object_id = False
+    uses_object_id = True
     identity_field = "integration_id"
-    auto_stamp_timestamps = False
     # Resolved on every custom-MCP tool lookup; every write here goes through the base.
     cache_policy = CachePolicy(prefix=INTEGRATION_CACHE_PREFIX)
+    composed_fields: ClassVar[frozenset[str]] = frozenset({_MCP_CONFIG, _COMPOSIO_CONFIG, _TOOLS})
+
+    # ------------------------------------------------- row <-> document mapping
+
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        return [
+            *super()._document_columns(),
+            *(self._column(f"{_MCP_PREFIX}{name}") for name in MCPConfig.model_fields),
+            *(self._column(f"{_COMPOSIO_PREFIX}{name}") for name in ComposioConfigDoc.model_fields),
+            _tools_subquery(),
+        ]
+
+    def _to_model(self, row: RowMapping) -> Integration:
+        fields: dict[str, object] = {
+            name: row[self._column(name)]
+            for name in Integration.model_fields
+            if name not in self.composed_fields
+        }
+        if row[self._column("mcp_server_url")] is not None:
+            fields[_MCP_CONFIG] = {
+                name: row[self._column(f"{_MCP_PREFIX}{name}")] for name in MCPConfig.model_fields
+            }
+        if row[self._column("composio_auth_config_id")] is not None:
+            fields[_COMPOSIO_CONFIG] = {
+                name: row[self._column(f"{_COMPOSIO_PREFIX}{name}")]
+                for name in ComposioConfigDoc.model_fields
+            }
+        fields[_TOOLS] = row[_TOOLS]
+        return Integration.model_validate(fields)
+
+    def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
+        """Add the mcp_* and composio_* columns a document or an update carries as nested configs."""
+        values = super()._dump(model, exclude_unset=exclude_unset)
+        sets = model.model_fields_set
+        if isinstance(model, Integration | IntegrationUpdate) and (
+            not exclude_unset or _MCP_CONFIG in sets
+        ):
+            mcp = _prefixed_values(MCPConfig, _MCP_PREFIX, model.mcp_config)
+            if mcp["mcp_oauth_metadata"] is None:
+                mcp["mcp_oauth_metadata"] = null()
+            values.update(mcp)
+        if isinstance(model, Integration) and (not exclude_unset or _COMPOSIO_CONFIG in sets):
+            values.update(
+                _prefixed_values(ComposioConfigDoc, _COMPOSIO_PREFIX, model.composio_config)
+            )
+        return values
+
+    # ------------------------------------------------- write primitives
+
+    async def create(self, doc: Integration) -> Integration:
+        """Insert the integration with its tools in one unit; the tools land first so RETURNING reads them."""
+        async with unit_of_work():
+            if doc.tools:
+                await self._replace_tools(doc.integration_id, doc.tools)
+            return await super().create(doc)
+
+    async def _set(
+        self, values: dict[str, object], *where: ColumnElement[bool]
+    ) -> Integration | None:
+        """UPDATE the columns in values where every clause holds; None when no integration qualified."""
+        statement = (
+            sql_update(IntegrationRow)
+            .where(*where)
+            .values({**values, "updated_at": datetime.now(UTC)})
+            .returning(*self._document_columns())
+        )
+        async with unit_of_work():
+            stored = await self._one(statement)
+            if stored is not None:
+                await self._after_write([stored], [])
+        return stored
+
+    async def _delete_returning(self, *where: ColumnElement[bool]) -> list[Integration]:
+        """Delete the integrations and, in the same unit, the tools stored under their ids."""
+        async with unit_of_work():
+            removed = await super()._delete_returning(*where)
+            if removed:
+                await self._rowcount(
+                    delete(_Tool).where(
+                        _Tool.integration_id.in_([doc.integration_id for doc in removed])
+                    )
+                )
+        return removed
+
+    async def _replace_tools(
+        self, integration_id: str, tools: Sequence[StoredIntegrationTool]
+    ) -> None:
+        await self._rowcount(delete(_Tool).where(_Tool.integration_id == integration_id))
+        if tools:
+            await self._rowcount(
+                insert(_Tool).values(
+                    [
+                        {
+                            "integration_id": integration_id,
+                            "position": position,
+                            "name": tool.name,
+                            "description": tool.description,
+                        }
+                        for position, tool in enumerate(tools)
+                    ]
+                )
+            )
+
+    # ------------------------------------------------- reads
 
     @cached_query(Integration)
     async def find_by_id_prefix_or_name(self, search: str) -> Integration | None:
         """Resolve a partial id or exact name to an integration.
 
-        Matches integration_id by case-insensitive prefix, or name by
-        case-insensitive exact match — the disambiguation used by integration
-        activation and metadata lookups where the caller may hold either a short id or a name.
+        Matches integration_id by case-insensitive prefix, or name by case-insensitive exact
+        match: the caller may hold either a short id or a name.
         """
-        escaped = re.escape(search)
         return await self._find_one(
-            {
-                "$or": [
-                    {"integration_id": {"$regex": f"^{escaped}", "$options": "i"}},
-                    {"name": {"$regex": f"^{escaped}$", "$options": "i"}},
-                ]
-            }
+            or_(
+                IntegrationRow.integration_id.istartswith(search, autoescape=True),
+                func.lower(IntegrationRow.name) == search.lower(),
+            ),
+            sort=[("created_at", 1)],
         )
 
     async def get_custom(self, integration_id: str) -> Integration | None:
         """Return a custom-source integration by id (the delete-ownership check reads this)."""
-        return await self._find_one({"integration_id": integration_id, "source": "custom"})
+        return await self._find_one(self._identity_is(integration_id), _is_custom())
 
     async def get_custom_for_user(self, integration_id: str, user_id: str) -> Integration | None:
-        """Return a custom integration owned by user_id — the creator-only edit guard."""
+        """Return a custom integration owned by user_id: the creator-only edit guard."""
         return await self._find_one(
-            {"integration_id": integration_id, "source": "custom", "created_by": user_id}
+            self._identity_is(integration_id), _is_custom(), IntegrationRow.created_by == user_id
         )
 
     async def find_custom_by_server_url(
@@ -109,207 +261,214 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
     ) -> Integration | None:
         """Find a user's custom integration at this server URL, normalization-insensitive.
 
-        Matches on the stored server_url_normalized dedup key; an unusable URL matches nothing rather than raising.
+        Matches on the stored dedup key; an unusable URL matches nothing rather than raising.
         """
         key = dedup_server_url_key(server_url)
         if key is None:
             return None
         return await self._find_one(
-            {
-                "source": "custom",
-                "created_by": created_by,
-                "mcp_config.server_url_normalized": key,
-            }
+            _is_custom(),
+            IntegrationRow.created_by == created_by,
+            IntegrationRow.mcp_server_url_normalized == key,
         )
 
     async def delete_custom(self, integration_id: str, created_by: str) -> bool:
         """Delete a custom integration only if created_by owns it (creator-only)."""
-        return await self._remove(integration_id, {"source": "custom", "created_by": created_by})
+        return await self._remove(
+            integration_id, _is_custom(), IntegrationRow.created_by == created_by
+        )
 
     async def list_public_custom(self, category: str | None = None) -> list[Integration]:
-        """Public custom integrations for the marketplace, newest first, optionally by category.
-
-        Lenient: a single corrupt legacy doc is skipped, not fatal to the whole listing.
-        """
-        filter_: dict[str, object] = {"source": "custom", "is_public": True}
-        if category and category != "all":
-            filter_["category"] = category
-        return await self._find_lenient(filter_, sort=[("created_at", -1)])
+        """Public custom integrations for the marketplace, newest first, optionally by category."""
+        return await self._find(
+            _is_custom(),
+            IntegrationRow.is_public.is_(True),
+            *_in_category(category),
+            sort=[("created_at", DESCENDING)],
+        )
 
     async def find_public_by_ids(self, integration_ids: list[str]) -> list[Integration]:
         """Public integrations among the given ids (semantic-search hydration)."""
-        return await self._find({"integration_id": {"$in": integration_ids}, "is_public": True})
-
-    async def find_by_ids(self, integration_ids: list[str]) -> list[Integration]:
-        """Integrations for the given ids, any source/visibility (workspace hydration).
-
-        Lenient: a single corrupt legacy document is skipped and logged rather than
-        blanking a user's whole integration list. A tools-only stub is not an integration."""
-        return await self._find_lenient(
-            {"integration_id": {"$in": integration_ids}, **_FULL_DOCUMENT_FILTER}
+        return await self._find(
+            IntegrationRow.integration_id.in_(integration_ids), IntegrationRow.is_public.is_(True)
         )
 
-    async def heal_top_level_auth(
-        self, integration_id: str, requires_auth: bool, auth_type: str
-    ) -> None:
-        """Sync the legacy top-level auth mirror to match the authoritative mcp_config.
+    async def find_by_ids(self, integration_ids: Collection[str]) -> list[Integration]:
+        """Integrations for the given ids, any source or visibility (workspace hydration)."""
+        return await self._find(IntegrationRow.integration_id.in_(list(integration_ids)))
 
-        Writes the ad-hoc requires_auth / auth_type document-root fields that
-        predate mcp_config; kept as a raw $set because they are not part of the
-        typed update surface."""
-        await self._apply_raw_update_unfetched(
-            {"integration_id": integration_id},
-            {"$set": {"requires_auth": requires_auth, "auth_type": auth_type}},
+    async def get_public(self, integration_id: str) -> Integration | None:
+        """Return a published integration by id (the public add-to-workspace read)."""
+        return await self._find_one(
+            self._identity_is(integration_id), IntegrationRow.is_public.is_(True)
         )
 
-    # ---- marketplace reads, each with its creator hydrated (detail + community) ----
+    async def get_by_creator(self, integration_id: str, created_by: str) -> Integration | None:
+        """Return an integration by id constrained to its creator (publish conflict check)."""
+        return await self._find_one(
+            self._identity_is(integration_id), IntegrationRow.created_by == created_by
+        )
+
+    # ---- marketplace reads, each with its creator joined (detail + community) ----
+
+    def _with_creator_select(self) -> Select[tuple[object, ...]]:
+        return select(
+            *self._document_columns(),
+            UserRow.id.label(_CREATOR_ID),
+            UserRow.name.label(_CREATOR_NAME),
+            UserRow.picture.label(_CREATOR_PICTURE),
+        ).select_from(
+            IntegrationRow.__table__.outerjoin(UserRow, UserRow.id == IntegrationRow.created_by)
+        )
+
+    def _with_creator(self, row: RowMapping) -> IntegrationWithCreator:
+        integration = self._to_model(row)
+        creator = (
+            None
+            if row[_CREATOR_ID] is None
+            else CreatorInfo(name=row[_CREATOR_NAME], picture=row[_CREATOR_PICTURE])
+        )
+        return IntegrationWithCreator.model_validate({**dict(integration), "creator": creator})
+
+    async def _find_with_creators(
+        self,
+        *where: ColumnElement[bool],
+        sort: Sequence[tuple[str, int]] = (),
+        offset: int = 0,
+        limit: int = 0,
+    ) -> list[IntegrationWithCreator]:
+        statement = self._with_creator_select().where(*where).order_by(*self._order_by(sort))
+        if offset:
+            statement = statement.offset(offset)
+        if limit:
+            statement = statement.limit(limit)
+        return [self._with_creator(row) for row in await self._rows(statement)]
 
     async def get_public_by_slug(self, slug: str) -> IntegrationWithCreator | None:
-        """Return a published integration by exact slug, with creator info joined."""
-        results = await self._aggregate(
-            [{"$match": {"slug": slug, "is_public": True}}], IntegrationWithCreator
+        """Return a published integration by exact slug, with its creator."""
+        found = await self._find_with_creators(
+            IntegrationRow.slug == slug, IntegrationRow.is_public.is_(True), limit=1
         )
-        return (await _with_creators(results))[0] if results else None
+        return found[0] if found else None
 
     async def get_public_by_id_prefix(self, short_id: str) -> IntegrationWithCreator | None:
-        """Return a published integration by integration_id prefix (legacy hash slugs), with creator joined."""
-        escaped = re.escape(short_id)
-        results = await self._aggregate(
-            [
-                {
-                    "$match": {
-                        "integration_id": {"$regex": f"^{escaped}", "$options": "i"},
-                        "is_public": True,
-                    }
-                },
-            ],
-            IntegrationWithCreator,
+        """Return a published integration by integration_id prefix (legacy hash slugs), with its creator."""
+        found = await self._find_with_creators(
+            IntegrationRow.integration_id.istartswith(short_id, autoescape=True),
+            IntegrationRow.is_public.is_(True),
+            sort=[("created_at", 1)],
+            limit=1,
         )
-        return (await _with_creators(results))[0] if results else None
+        return found[0] if found else None
 
     async def community_by_ids(self, integration_ids: list[str]) -> list[IntegrationWithCreator]:
-        """Return published integrations among the given ids, creator joined (semantic-search hits).
+        """Return published integrations among the given ids, with creators (semantic-search hits).
 
         Caller reorders to match the search ranking.
         """
-        rows = await self._aggregate(
-            [
-                {"$match": {"integration_id": {"$in": integration_ids}, "is_public": True}},
-            ],
-            IntegrationWithCreator,
+        return await self._find_with_creators(
+            IntegrationRow.integration_id.in_(integration_ids), IntegrationRow.is_public.is_(True)
         )
-        return await _with_creators(rows)
 
     @staticmethod
-    def _community_search_filter(query: str, category: str) -> dict[str, object]:
-        search_regex = {"$regex": re.escape(query), "$options": "i"}
-        filter_: dict[str, object] = {
-            "is_public": True,
-            "$or": [
-                {"name": search_regex},
-                {"description": search_regex},
-                {"tools.name": search_regex},
-                {"tools.description": search_regex},
-            ],
-        }
-        if category and category != "all":
-            filter_["category"] = category
-        return filter_
+    def _community_search_where(query: str, category: str) -> tuple[ColumnElement[bool], ...]:
+        tool_matches = exists().where(
+            _Tool.integration_id == IntegrationRow.integration_id,
+            or_(
+                _Tool.name.icontains(query, autoescape=True),
+                _Tool.description.icontains(query, autoescape=True),
+            ),
+        )
+        return (
+            IntegrationRow.is_public.is_(True),
+            or_(
+                IntegrationRow.name.icontains(query, autoescape=True),
+                IntegrationRow.description.icontains(query, autoescape=True),
+                tool_matches,
+            ),
+            *_in_category(category),
+        )
 
     async def count_community_search(self, query: str, category: str) -> int:
-        return await self._count(self._community_search_filter(query, category))
+        return await self._count(*self._community_search_where(query, category))
 
     async def community_search(
         self, query: str, category: str, *, offset: int, limit: int
     ) -> list[IntegrationWithCreator]:
-        """Regex fallback search over published integrations, popular first."""
-        rows = await self._aggregate(
-            [
-                {"$match": self._community_search_filter(query, category)},
-                {"$sort": {"clone_count": -1, "published_at": -1}},
-                {"$skip": offset},
-                {"$limit": limit},
-            ],
-            IntegrationWithCreator,
+        """Substring fallback search over published integrations and their tools, popular first."""
+        return await self._find_with_creators(
+            *self._community_search_where(query, category),
+            sort=_POPULAR_COMMUNITY_SORT,
+            offset=offset,
+            limit=limit,
         )
-        return await _with_creators(rows)
 
     @staticmethod
-    def _community_browse_filter(category: str) -> dict[str, object]:
-        filter_: dict[str, object] = {"is_public": True, "published_at": {"$ne": None}}
-        if category and category != "all":
-            filter_["category"] = category
-        return filter_
+    def _community_browse_where(category: str) -> tuple[ColumnElement[bool], ...]:
+        return (
+            IntegrationRow.is_public.is_(True),
+            IntegrationRow.published_at.is_not(None),
+            *_in_category(category),
+        )
 
     async def count_community_browse(self, category: str) -> int:
-        return await self._count(self._community_browse_filter(category))
+        return await self._count(*self._community_browse_where(category))
 
     async def community_browse(
         self, sort: str, category: str, *, offset: int, limit: int
     ) -> list[IntegrationWithCreator]:
         """Browse published integrations by the given sort (popular/recent/name)."""
-        sort_spec = _COMMUNITY_SORT.get(sort, _POPULAR_COMMUNITY_SORT)
-        rows = await self._aggregate(
-            [
-                {"$match": self._community_browse_filter(category)},
-                {"$sort": dict(sort_spec)},
-                {"$skip": offset},
-                {"$limit": limit},
-            ],
-            IntegrationWithCreator,
+        return await self._find_with_creators(
+            *self._community_browse_where(category),
+            sort=_COMMUNITY_SORT.get(sort, _POPULAR_COMMUNITY_SORT),
+            offset=offset,
+            limit=limit,
         )
-        return await _with_creators(rows)
 
     # ---- publish / connection-status writes ----
 
-    async def get_public(self, integration_id: str) -> Integration | None:
-        """Return a published integration by id (the public add-to-workspace read)."""
-        return await self._find_one({"integration_id": integration_id, "is_public": True})
-
-    async def get_by_creator(self, integration_id: str, created_by: str) -> Integration | None:
-        """Return an integration by id constrained to its creator (publish conflict check)."""
-        return await self._find_one({"integration_id": integration_id, "created_by": created_by})
+    async def heal_top_level_auth(
+        self, integration_id: str, requires_auth: bool, auth_type: str
+    ) -> None:
+        """Sync the legacy top-level auth mirror to the authoritative mcp_config."""
+        await self._set(
+            {"requires_auth": requires_auth, "auth_type": auth_type},
+            self._identity_is(integration_id),
+        )
 
     async def increment_clone_count(self, integration_id: str) -> None:
         """Bump the clone counter when a user adds a public integration."""
-        await self._increment(integration_id, "clone_count", 1)
+        await self._set(
+            {"clone_count": IntegrationRow.clone_count + 1}, self._identity_is(integration_id)
+        )
 
     async def set_mcp_auth(self, integration_id: str, requires_auth: bool, auth_type: str) -> bool:
         """Sync the stored mcp_config auth flags after server probe discovery.
 
-        Returns whether a matching integration was updated.
+        Returns whether an integration with an MCP config was updated.
         """
-        matched = await self._apply_raw_update_unfetched(
-            {"integration_id": integration_id},
-            {
-                "$set": {
-                    "mcp_config.requires_auth": requires_auth,
-                    "mcp_config.auth_type": auth_type,
-                }
-            },
+        stored = await self._set(
+            {"mcp_requires_auth": requires_auth, "mcp_auth_type": auth_type},
+            self._identity_is(integration_id),
+            IntegrationRow.mcp_server_url.is_not(None),
         )
-        return matched > 0
+        return stored is not None
 
     async def ensure_unique_slug(self, name: str, category: str, integration_id: str) -> str:
-        """Return a marketplace slug unique across published integrations.
-
-        Appends -2, -3, … to the canonical slug until a free one is found (the
-        slug-uniqueness probe, folded in from generate_unique_integration_slug).
-        """
+        """Return a marketplace slug unique across integrations, appending -2, -3, ... when taken."""
         base_slug = generate_integration_slug(name, category)
         if await self._slug_free(base_slug, integration_id):
             return base_slug
-        suffix = 2
-        while suffix <= 100:
+        for suffix in range(2, _SLUG_SUFFIX_LIMIT + 1):
             candidate = f"{base_slug}-{suffix}"
             if await self._slug_free(candidate, integration_id):
                 return candidate
-            suffix += 1
         return f"{base_slug}-{integration_id[:6]}"
 
     async def _slug_free(self, slug: str, integration_id: str) -> bool:
-        taken = await self._find_one({"slug": slug, "integration_id": {"$ne": integration_id}})
-        return taken is None
+        return not await self._exists(
+            IntegrationRow.slug == slug, IntegrationRow.integration_id != integration_id
+        )
 
     async def publish(
         self,
@@ -323,100 +482,119 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
     ) -> bool:
         """Publish a creator's unpublished custom integration.
 
-        Returns False when the guarded filter matches nothing (already
-        public, or not the creator's custom).
+        False when nothing qualified (already public, or not the creator's custom). content is
+        written even when None, so a republish never serves copy from an earlier publish.
         """
-        matched = await self._apply_raw_update_unfetched(
+        stored = await self._set(
             {
-                "integration_id": integration_id,
-                "created_by": created_by,
-                "source": "custom",
-                "is_public": {"$ne": True},
+                "is_public": True,
+                "published_at": datetime.now(UTC),
+                "category": category,
+                "clone_count": clone_count,
+                "slug": slug,
+                "content": null() if content is None else content.model_dump(mode="json"),
             },
-            {
-                "$set": {
-                    "is_public": True,
-                    "published_at": datetime.now(UTC),
-                    "category": category,
-                    "clone_count": clone_count,
-                    "slug": slug,
-                    # Explicitly null on regeneration failure so a republish never
-                    # serves stale copy from a previous publish.
-                    "content": content.model_dump() if content is not None else None,
-                }
-            },
+            self._identity_is(integration_id),
+            IntegrationRow.created_by == created_by,
+            _is_custom(),
+            IntegrationRow.is_public.is_(False),
         )
-        return matched > 0
+        return stored is not None
 
     async def unpublish(self, integration_id: str) -> bool:
         """Take a published integration private. Returns whether it was updated."""
-        matched = await self._apply_raw_update_unfetched(
-            {"integration_id": integration_id},
-            {"$set": {"is_public": False}, "$unset": {"published_at": ""}},
+        stored = await self._set(
+            {"is_public": False, "published_at": None}, self._identity_is(integration_id)
         )
-        return matched > 0
+        return stored is not None
 
-    # ---- global MCP tool metadata (frontend display) ----
+    # ---- stored MCP tool metadata (frontend display), for catalogue rows and platform ids alike ----
 
     async def store_tools(self, integration_id: str, tools: list[StoredIntegrationTool]) -> None:
-        """Upsert the stored tool metadata for an integration, creating a tools-only stub if needed.
-
-        Uses the unfetched upsert: a tools-only stub is not a full Integration,
-        so it must never be read back through model validation.
-        """
-        await self._apply_raw_update_unfetched(
-            {"integration_id": integration_id},
-            {
-                "$set": {
-                    "tools": [t.model_dump() for t in tools],
-                    "integration_id": integration_id,
-                }
-            },
-            upsert=True,
-        )
+        """Replace the stored tools for an integration id, refreshing its integration when it has a row."""
+        async with unit_of_work():
+            await self._replace_tools(integration_id, tools)
+            stored = await self._fetch(integration_id)
+            if stored is not None:
+                await self._after_write([stored], [])
 
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:
-        """Upsert tool metadata for several integrations (catalog metadata population)."""
-        for integration_id, tools in items:
-            await self.store_tools(integration_id, tools)
+        """Replace the stored tools of several integrations (catalogue metadata population)."""
+        async with unit_of_work():
+            for integration_id, tools in items:
+                await self.store_tools(integration_id, tools)
 
     async def get_tools(self, integration_id: str) -> list[StoredIntegrationTool]:
-        """Return the stored tool metadata for an integration (empty when none stored)."""
-        slice_ = await self._find_one_projected(
-            {"integration_id": integration_id}, {"tools": 1}, IntegrationToolsSlice
+        """Return the stored tools for an integration id, in stored order (empty when none)."""
+        rows = await self._rows(
+            select(_Tool.name, _Tool.description)
+            .where(_Tool.integration_id == integration_id)
+            .order_by(_Tool.position)
         )
-        return slice_.tools if slice_ is not None else []
+        return [
+            StoredIntegrationTool(name=row["name"], description=row["description"]) for row in rows
+        ]
 
     async def tools_stub_ids(self) -> list[str]:
-        """Ids whose only document is a tools-only stub (never a full Integration)."""
-        return await self._distinct("integration_id", _TOOLS_STUB_FILTER)
+        """Ids with stored tools and no integrations row: a platform id's, or a retired one's."""
+        return await self._stored_tool_ids(_tools_without_row())
+
+    async def _stored_tool_ids(self, *where: ColumnElement[bool]) -> list[str]:
+        ids = await self._scalars(select(_Tool.integration_id).where(*where).distinct())
+        return [str(integration_id) for integration_id in ids]
 
     async def full_document_ids(self, integration_ids: list[str]) -> list[str]:
-        """Those of integration_ids that have a full Integration document (not just a tools stub)."""
+        """Those of integration_ids that have an integrations row (not just stored tools)."""
         return await self._distinct(
-            "integration_id", {"integration_id": {"$in": integration_ids}, **_FULL_DOCUMENT_FILTER}
+            self.identity_field, IntegrationRow.integration_id.in_(integration_ids)
         )
 
     async def delete_tools_stub(self, integration_id: str) -> bool:
-        """Delete the tools-only stub for an id; a full Integration document is never matched."""
-        return await self._remove(integration_id, _TOOLS_STUB_FILTER)
+        """Delete the stored tools of an id with no integrations row; an integration's tools are never touched."""
+        deleted = await self._rowcount(
+            delete(_Tool).where(_Tool.integration_id == integration_id, _tools_without_row())
+        )
+        return deleted > 0
+
+    def _tools_records_select(self) -> Select[tuple[str, str, str, object]]:
+        return (
+            select(
+                _Tool.integration_id,
+                IntegrationRow.name,
+                IntegrationRow.icon_url,
+                _tools_json().label(_TOOLS),
+            )
+            .select_from(
+                _Tool.__table__.outerjoin(
+                    IntegrationRow, IntegrationRow.integration_id == _Tool.integration_id
+                )
+            )
+            .group_by(_Tool.integration_id, IntegrationRow.name, IntegrationRow.icon_url)
+        )
+
+    async def _tools_records(self, *where: ColumnElement[bool]) -> list[IntegrationToolsRecord]:
+        rows = await self._rows(self._tools_records_select().where(*where))
+        return [
+            IntegrationToolsRecord(
+                integration_id=row["integration_id"],
+                name=row["name"],
+                icon_url=row["icon_url"],
+                tools=row[_TOOLS],
+            )
+            for row in rows
+        ]
 
     async def all_with_tools(self) -> list[IntegrationToolsRecord]:
-        """Every integration that has stored tools, projected for the global roll-up."""
-        return await self._aggregate(
-            [{"$match": _HAS_TOOLS_FILTER}, {"$project": _TOOLS_RECORD_PROJECTION}],
-            IntegrationToolsRecord,
-        )
+        """Every integration id that has stored tools, with its name and icon when it has a row."""
+        return await self._tools_records()
 
     async def tools_by_ids(self, integration_ids: Collection[str]) -> list[IntegrationToolsRecord]:
-        """Those of integration_ids that have stored tools, projected like all_with_tools."""
-        return await self._aggregate(
-            [
-                {"$match": {"integration_id": {"$in": list(integration_ids)}, **_HAS_TOOLS_FILTER}},
-                {"$project": _TOOLS_RECORD_PROJECTION},
-            ],
-            IntegrationToolsRecord,
-        )
+        """Those of integration_ids that have stored tools, shaped like all_with_tools."""
+        return await self._tools_records(_Tool.integration_id.in_(list(integration_ids)))
+
+
+def _is_custom() -> ColumnElement[bool]:
+    return IntegrationRow.source == "custom"
 
 
 integration_repository = IntegrationsRepository()

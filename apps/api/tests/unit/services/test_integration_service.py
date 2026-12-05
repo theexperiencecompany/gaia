@@ -1472,23 +1472,6 @@ class TestCreateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_create_rolls_back_on_user_integration_failure(self, mock_repo, mock_add_user):
-        mock_repo.create = AsyncMock()
-        mock_repo.delete = AsyncMock()
-        mock_add_user.side_effect = Exception("User integration failed")
-
-        request = CreateCustomIntegrationRequest(name="Fail MCP", server_url=SERVER_URL)
-
-        with pytest.raises(Exception, match="User integration failed"):
-            await create_custom_integration(USER_ID, request)
-
-        mock_repo.delete.assert_awaited_once()
-
-    @patch(
-        "app.services.integrations.custom_crud.add_user_integration",
-        new_callable=AsyncMock,
-    )
-    @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_create_with_auth_requirements(self, mock_repo, mock_add_user):
         mock_repo.create = AsyncMock()
         mock_add_user.return_value = MagicMock()

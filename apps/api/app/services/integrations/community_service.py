@@ -32,11 +32,11 @@ async def list_community_integrations(
     )
     limit = min(limit, 100)
 
-    # Search path - semantic search first, fallback to MongoDB
+    # Search path - semantic search first, fallback to a database search
     if search and search.strip():
         return await _search_community_integrations(search.strip(), category, limit, offset)
 
-    # Browse path - cached MongoDB query
+    # Browse path - cached database query
     return await _browse_community_integrations(sort, category, limit, offset)
 
 
@@ -46,8 +46,8 @@ async def _search_community_integrations(
     limit: int,
     offset: int,
 ) -> CommunityListResponse:
-    """Search community integrations with semantic search + MongoDB fallback."""
-    # ChromaDB semantic search first; falls back to MongoDB on infra errors since
+    """Search community integrations with semantic search + database fallback."""
+    # ChromaDB semantic search first; falls back to the database on infra errors since
     # search_public_integrations raises rather than returning an empty list.
     try:
         search_results = await search_public_integrations(
@@ -56,7 +56,7 @@ async def _search_community_integrations(
         )
     except Exception as e:
         log.warning(
-            f"{LogTag.INTEGRATION} Semantic search unavailable, using MongoDB fallback",
+            f"{LogTag.INTEGRATION} Semantic search unavailable, using database fallback",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -75,7 +75,7 @@ async def _search_community_integrations(
         if category and category != "all":
             ordered = [i for i in ordered if i.category == category]
 
-        # An empty result here falls through to the Mongo path (as a no-hit
+        # An empty result here falls through to the database path (as a no-hit
         # search does), which filters by category and may reach lower-ranked rows.
         if ordered:
             return CommunityListResponse(
@@ -84,8 +84,8 @@ async def _search_community_integrations(
                 has_more=False,
             )
 
-    # Fallback to MongoDB regex search
-    log.info(f"{LogTag.INTEGRATION} ChromaDB returned no results, falling back to MongoDB")
+    # Fallback to the database substring search
+    log.info(f"{LogTag.INTEGRATION} ChromaDB returned no results, falling back to the database")
     total = await integration_repository.count_community_search(query, category)
     integrations = await integration_repository.community_search(
         query, category, offset=offset, limit=limit

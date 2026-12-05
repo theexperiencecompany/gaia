@@ -12,7 +12,7 @@ from enum import StrEnum
 import secrets
 from typing import Literal, TypedDict, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import (
@@ -117,14 +117,6 @@ class PublicIntegrationSearchHit(BaseModel):
     name: str | None = None
 
 
-class IntegrationToolsSlice(BaseModel):
-    """Projected read of just an integration's stored tools."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    tools: list[StoredIntegrationTool] = Field(default_factory=list)
-
-
 class IntegrationToolsRecord(BaseModel):
     """Projected {integration_id, name, icon_url, tools} for the global MCP tool roll-up."""
 
@@ -137,21 +129,16 @@ class IntegrationToolsRecord(BaseModel):
 
 
 class ComposioConfigDoc(BaseModel):
-    """Composio configuration stored in MongoDB."""
+    """The Composio auth config and toolkit a stored integration runs on."""
 
     auth_config_id: str
     toolkit: str
 
 
 class Integration(MongoDocument):
-    """
-    Integration document model for MongoDB 'integrations' collection.
+    """A row of the integrations table: a custom or published integration, addressed by integration_id.
 
-    Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime.
-    Custom integrations created by users are stored here.
-
-    Identity is the business key ``integration_id`` (unique index); the Mongo
-    ``_id`` (ObjectId) is incidental and dropped on read.
+    Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.
     """
 
     integration_id: str = Field(..., description="Unique identifier for the integration")
@@ -167,16 +154,17 @@ class Integration(MongoDocument):
 
     # Visibility and ownership
     is_public: bool = Field(False, description="Visible in public marketplace")
-    created_by: str | None = Field(None, description="User ID for custom integrations")
+    created_by: str | None = Field(
+        None, description="The creating user's id; None once that account is deleted"
+    )
 
     # Publishing metadata
     published_at: datetime | None = Field(
         None, description="When integration was published to marketplace"
     )
     clone_count: int = Field(0, description="Number of times this integration was cloned")
-    # Human-readable unique slug, written at publish time (and by the slug backfill);
-    # absent until published. Creator info (name/picture) is not stored here — it is
-    # joined from the users collection at read time (see IntegrationWithCreator).
+    # Human-readable unique slug, written at publish time; absent until published. Creator
+    # info (name/picture) is not stored here: it is joined from users at read time.
     slug: str | None = None
 
     # Configuration (one of these based on managed_by)
@@ -205,21 +193,11 @@ class Integration(MongoDocument):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
-    @field_validator("clone_count", mode="before")
-    @classmethod
-    def coerce_clone_count(cls, v: int | None) -> int:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
-
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
 
 
 class IntegrationUpdate(BaseModel):
-    """Typed ``$set`` surface for a custom integration edit.
-
-    Mirrors exactly the fields ``update_custom_integration`` writes; ``updated_at``
-    is passed explicitly because the repository does not auto-stamp this collection.
-    """
+    """The fields a custom integration edit sets (update_custom_integration); updated_at is stamped."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -227,19 +205,17 @@ class IntegrationUpdate(BaseModel):
     description: str | None = None
     is_public: bool | None = None
     mcp_config: MCPConfig | None = None
-    updated_at: datetime | None = None
 
 
 class CreatorInfo(BaseModel):
-    """Creator name/picture joined from the users collection in marketplace aggregations."""
+    """Creator name and picture joined from users in the marketplace reads."""
 
     name: str | None = None
     picture: str | None = None
 
 
 class IntegrationWithCreator(Integration):
-    """An integration enriched with joined creator info — the typed result of the
-    creator-lookup aggregations (public detail + community listings)."""
+    """An integration with its creator joined (public detail and community listings); None for a deleted creator."""
 
     creator: CreatorInfo | None = None
 
@@ -414,12 +390,6 @@ class IntegrationResponse(BaseModel):
     # Creator info (populated via aggregation from users collection)
     creator: dict[str, str | None] | None = None
 
-    @field_validator("clone_count", mode="before")
-    @classmethod
-    def coerce_clone_count(cls, v: int | None) -> int:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
-
     @classmethod
     def from_integration(cls, integration: Integration) -> "IntegrationResponse":
         """Convert Integration model to response."""
@@ -452,7 +422,7 @@ class IntegrationResponse(BaseModel):
             is_public=integration.is_public,
             created_by=integration.created_by,
             published_at=integration.published_at,
-            clone_count=integration.clone_count or 0,
+            clone_count=integration.clone_count,
             slug=slug,
         )
 

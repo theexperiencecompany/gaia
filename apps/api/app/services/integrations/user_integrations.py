@@ -48,7 +48,7 @@ class _StoredIntegrationDoc(TypedDict, total=False):
 async def get_custom_auth_mcp_ids(candidate_ids: list[str]) -> list[str]:
     """Return custom MCP ids (absent from the platform catalog) that require auth.
 
-    Custom integrations live in Mongo, so platform-only filters never see
+    Custom integrations live in the integrations table, so platform-only filters never see
     them — without this, a custom MCP whose credential died keeps reading as
     connected. One batched catalog read; empty in the common case.
     """
