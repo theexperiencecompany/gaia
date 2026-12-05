@@ -1,4 +1,4 @@
-"""POST /conversations/{id}/messages accepts into the step at once, checked against real MongoDB."""
+"""POST /conversations/{id}/messages accepts into the step at once, checked against real Postgres."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterator
@@ -9,9 +9,10 @@ from uuid import uuid4
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
@@ -41,11 +42,12 @@ from app.services.bot_service import BotService
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.event_stream import RedisStreamFrames
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports, runtime_ports
 from app.services.conversation.send import submit_bot_message
 from app.services.conversation_service import delete_conversation
+from app.services.files.sandbox import UploadMirror
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.notification.channels.conversation import (
     ConversationChannelAdapter,
@@ -55,7 +57,7 @@ from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ConversationUpdatedFrame, ReplyOutcome
 from shared.py.wide_events import _spawned_tasks
 from tests.conftest import FAKE_USER
-from tests.helpers import ensure_postgres_user, log_history
+from tests.helpers import log_history
 from tests.unit.services.conversation.runtime_doubles import (
     EffectCall,
     RecordingAnalytics,
@@ -84,13 +86,13 @@ class Sends:
 
 @pytest.fixture
 def sends(conversations_collection: object, real_redis: Redis) -> Iterator[Sends]:
-    """Install the real Mongo log behind recording effects, and clear the gates the route charges."""
+    """Install the real Postgres log behind recording effects, and clear the gates the route charges."""
     recorded = RecordingEffects()
     frames = RecordingFrames()
     ticks = TickGate()
     install_runtime_ports(
         RuntimePorts(
-            log=MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC)),
+            log=ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC)),
             runner=ScriptedRunner(ticks),
             frames=frames,
             effects=recorded,
@@ -447,7 +449,7 @@ async def test_a_reaction_the_bot_has_not_placed_stays_owed_past_its_cursor_unti
 
     # The chat model answers with a reaction alone, and the bot dies before placing it.
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     reacted = await log.react_once(
         bot_chat, user.user_id, sent.message_id, Reaction(emoji="👍", by=ReactionBy.CHAT_MODEL)
     )
@@ -522,27 +524,30 @@ async def test_deleting_a_bot_conversation_drops_what_its_bot_was_owed(sends: Se
     await bot_session_repository.owe_reaction(bot_chat, seq=1, reaction=owed)
     await delete_conversation(bot_chat, user)
 
-    session = await bot_session_repository.get_by_conversation_id(bot_chat)
-    assert session is not None
-    assert session.delivery is None
+    session_key = BotService.build_session_key("telegram", platform_user_id, None)
+    orphaned = await bot_session_repository.get_by_session_key(session_key)
+    assert orphaned is not None and orphaned.conversation_id is None
     assert [
         a for a in await list_active_bot_conversations("telegram") if a.conversation_id == bot_chat
     ] == []
+    # The next message starts a fresh conversation on the session, owing it nothing.
+    fresh = await BotService.get_or_create_session(
+        "telegram", platform_user_id, None, user, is_dm=True
+    )
+    restarted = await bot_session_repository.get_by_session_key(session_key)
+    assert fresh != bot_chat
+    assert restarted is not None and restarted.delivery is None
 
 
-async def test_a_sent_messages_files_are_stored_on_its_entry_for_every_device(
-    client: AsyncClient,
-    sends: Sends,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
-    pg_engine: AsyncEngine,
+async def test_a_new_chats_first_message_carries_its_upload_onto_its_entry(
+    client: AsyncClient, sends: Sends
 ) -> None:
+    """A file uploaded before the chat exists is attached by its first message, not refused."""
     conversation_id = f"convrt-{uuid4().hex[:10]}"
-    await ensure_postgres_user(pg_engine, FAKE_USER.user_id)
     await file_repository.create(
         FileDocument(
             file_id="f-1",
             user_id=FAKE_USER.user_id,
-            conversation_id=conversation_id,
             filename="invoice-march.pdf",
             type="application/pdf",
             size=10,
@@ -550,17 +555,75 @@ async def test_a_sent_messages_files_are_stored_on_its_entry_for_every_device(
             created_at=datetime.now(UTC),
         )
     )
-    with patch("app.services.conversation.send.FileService.attach_uploads", new_callable=AsyncMock):
-        response = await client.post(
-            f"/api/v1/conversations/{conversation_id}/messages",
-            json={**_send("m1"), "file_ids": ["f-1"]},
-        )
+
+    response = await client.post(
+        f"/api/v1/conversations/{conversation_id}/messages",
+        json={**_send("m1"), "file_ids": ["f-1"]},
+    )
+
+    assert response.status_code == 202, response.text
     entries = await conversation_log_repository.read_log(conversation_id, user_id=FAKE_USER.user_id)
     [message] = [e.entry for e in entries or [] if isinstance(e.entry, UserMessage)]
-    assert response.status_code == 202, response.text
     assert [(f.fileId, f.filename, f.type, f.url) for f in message.files] == [
         ("f-1", "invoice-march.pdf", "application/pdf", "https://files.example/f-1")
     ]
+    stored = await file_repository.get_by_file_id("f-1", FAKE_USER.user_id)
+    assert stored is not None and stored.conversation_id == conversation_id
+
+
+async def test_an_upload_is_mirrored_after_its_message_commits_with_the_chat_unlocked(
+    client: AsyncClient, sends: Sends, pg_engine: AsyncEngine
+) -> None:
+    """The mirror is network and disk I/O: it must never run while the chat's head is row-locked."""
+    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    await file_repository.create(
+        FileDocument(
+            file_id="f-2",
+            user_id=FAKE_USER.user_id,
+            filename="photo.png",
+            type="image/png",
+            size=3,
+            url="https://files.example/f-2",
+            public_id="pub-f-2",
+            created_at=datetime.now(UTC),
+        )
+    )
+    head_free_while_mirroring: list[bool] = []
+
+    async def mirror(*, user_id: str, conversation_id: str, upload: UploadMirror) -> str:
+        async with pg_engine.connect() as connection:
+            try:
+                await connection.execute(
+                    text(
+                        "SELECT 1 FROM conversations WHERE conversation_id = :c FOR UPDATE NOWAIT"
+                    ),
+                    {"c": conversation_id},
+                )
+            except DBAPIError:
+                head_free_while_mirroring.append(False)
+            else:
+                head_free_while_mirroring.append(True)
+            await connection.rollback()
+        return f"/workspace/sessions/{conversation_id}/user-uploaded/{upload.file_id}"
+
+    store = MagicMock(read=AsyncMock(return_value=b"png"))
+    with (
+        patch("app.services.files.service.blob_store", return_value=store),
+        patch("app.services.files.service.mirror_upload", side_effect=mirror),
+    ):
+        response = await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={**_send("m1"), "file_ids": ["f-2"]},
+        )
+
+    assert response.status_code == 202, response.text
+    assert head_free_while_mirroring == [True]
+    stored = await file_repository.get_by_file_id("f-2", FAKE_USER.user_id)
+    assert stored is not None
+    assert (stored.conversation_id, stored.sandbox_path) == (
+        conversation_id,
+        f"/workspace/sessions/{conversation_id}/user-uploaded/f-2",
+    )
 
 
 async def test_a_new_conversation_is_titled_and_its_title_streamed(
@@ -595,7 +658,7 @@ async def test_a_retry_reanswers_its_message_in_place_without_a_second_user_item
     conversation_id = await make_conversation(FAKE_USER.user_id, messages=_HISTORY)
     url = f"/api/v1/conversations/{conversation_id}"
     response = await client.post(f"{url}/retry", json={"message_id": "r1", "target": "old-u"})
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     await log.append(
         conversation_id,
         FAKE_USER.user_id,

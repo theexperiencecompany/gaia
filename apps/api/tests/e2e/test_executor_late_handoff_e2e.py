@@ -36,7 +36,7 @@ from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
 from tests.helpers import WideEventRecorder
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("conversation_indexes")]
+pytestmark = pytest.mark.e2e
 
 ASK = "clean my inbox"
 LATE_ASK = "also check the spam folder"

@@ -12,21 +12,14 @@ from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import Entry
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from tests.e2e._harness.graph_run import StreamingScriptedModel
 
 FOLLOW_UP_NODE = "app.agents.core.nodes.follow_up_actions_node"
 RESET_MODULE = "app.services.checkpoint_thread_reset"
 CONVERSATIONS_MODULE = "app.services.conversation_service"
-
-OWNED_COLLECTIONS = (
-    "conversations",
-    CONVERSATION_ENTRIES_COLLECTION,
-    "notifications",
-)
 
 
 @dataclass
@@ -66,7 +59,7 @@ _E = TypeVar("_E")
 
 async def replayed(conversation_id: str, user_id: str) -> list[Entry]:
     """Return what a device connecting to the conversation's events receives: the log's replay."""
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     return [logged.entry for logged in await log.read_after(conversation_id, user_id, 0)]
 
 

@@ -40,7 +40,7 @@ from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("conversation_indexes")]
+pytestmark = pytest.mark.e2e
 
 REPORT = "Overnight: 2 invoices due, 1 meeting moved to 3pm."
 NARRATED = "Your morning digest: 2 invoices are due and a meeting moved to 3pm."

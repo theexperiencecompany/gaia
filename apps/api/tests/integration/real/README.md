@@ -1,6 +1,6 @@
 # Real-Infra Tests (`integration/real/`)
 
-Real-database tests. Production functions run unmodified against a real Redis (via the `real_redis` fixture in `db_fixtures.py` / `conftest.py`) or real MongoDB (`conversations_collection`, `mongo_db`) — no mocking of GAIA's own code. These catch bugs that only show up against real pub/sub timing, real key expiry, or real query semantics, which pure-mock unit tests can't see.
+Real-database tests. Production functions run unmodified against a real Redis (via the `real_redis` fixture in `db_fixtures.py` / `conftest.py`), real Postgres (`pg_engine`; conversations through `conversations_collection` and `make_conversation`) or real MongoDB (`mongo_db`) — no mocking of GAIA's own code. These catch bugs that only show up against real pub/sub timing, real key expiry, or real query semantics, which pure-mock unit tests can't see.
 
 Requires the local infra containers (`nx run docker:up` from the repo root, or `mise dev`) plus `USE_REAL_SERVICES=1` — without the env var the root conftest mocks Mongo away. Run with:
 

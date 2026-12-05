@@ -1,4 +1,4 @@
-"""Every writer of a chat message appends a log entry, and what a client then reads, on real Mongo."""
+"""Every writer of a chat message appends a log entry, and what a client then reads, on real Postgres."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from bson import ObjectId
 from httpx import AsyncClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.background.folded_stream import close_folded_stream, open_folded_stream
 from app.agents.core.background.run_stop import stop_requested
@@ -45,7 +47,7 @@ from app.models.playbook_models import PlaybookDocument, ToolStep
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.briefing.conversation import post_brief_message
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports, runtime_ports
 from app.services.conversation.screen import project_screen
@@ -60,8 +62,10 @@ from app.utils.seeding_utils import seed_first_conversation
 from app.workers.tasks.workflow_tasks import execute_workflow_as_playbook
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolDataEntry
+from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
 from tests.helpers import item_cards, item_text, shown_items
+from tests.integration.real.conftest import ConversationOwners
 from tests.unit.services.conversation.log_helpers import asked, finished, started
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
@@ -80,10 +84,10 @@ async def _no_tick() -> None:
 
 
 @pytest.fixture
-def mongo_log(
-    conversations_collection: object, real_redis: Redis
-) -> Iterator[MongoConversationLog]:
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+def log(
+    conversations_collection: ConversationOwners, real_redis: Redis
+) -> Iterator[ConversationLogStore]:
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     install_runtime_ports(
         RuntimePorts(
             log=log,
@@ -135,9 +139,10 @@ async def _messages(user_id: str, conversation_id: str) -> list[tuple[object, ..
 
 
 async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and_chips(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     composed = FirstConversation(
         opening=["Hi", "I keep your day"],
         question="What first?",
@@ -161,14 +166,15 @@ async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and
         (False, ("Plan my day",)),
     ]
     assert item_text(items[2]) == "What first?"
-    state = await mongo_log.state(conversation_id, user_id)
+    state = await log.state(conversation_id, user_id)
     assert state.unsettled_waking == ()
 
 
 async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefings_conversation(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     card = BriefCard(
         briefing_id="brief_1",
         date="2026-10-23",
@@ -198,14 +204,15 @@ async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefi
         ("briefing_data", card.model_dump())
     ]
     assert item_cards(items[1]) == ()
-    state = await mongo_log.state(conversation_id, user_id)
+    state = await log.state(conversation_id, user_id)
     assert state.unsettled_waking == ()
 
 
 async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     conversation_id = await _chat(user_id, [])
     body = RedeemLinkCodeRequest(
         platform="telegram", platform_user_id="42", code="c", first_message="hey gaia"
@@ -221,17 +228,17 @@ async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
         ("user", f"first-contact:{conversation_id}:user", "hey gaia"),
         ("notice", f"first-contact:{conversation_id}:intro", "Hi!<NEW_MESSAGE_BREAK>I'm GAIA"),
     ]
-    state = await mongo_log.state(conversation_id, user_id)
+    state = await log.state(conversation_id, user_id)
     assert (state.unsettled_waking, state.head) == ((), 2)
 
 
-async def test_put_messages_is_gone(client: AsyncClient, mongo_log: MongoConversationLog) -> None:
+async def test_put_messages_is_gone(client: AsyncClient, log: ConversationLogStore) -> None:
     response = await client.put("/api/v1/conversations/c1/messages", json={"messages": []})
     assert response.status_code == 405
 
 
 async def test_a_pin_survives_reload_and_lists_until_unpinned(
-    client: AsyncClient, mongo_log: MongoConversationLog
+    client: AsyncClient, log: ConversationLogStore
 ) -> None:
     conversation_id = await _chat(FAKE_USER.user_id, _turn("book it"))
     pin = f"/api/v1/conversations/{conversation_id}/messages/r1/pin"
@@ -250,16 +257,18 @@ async def test_a_pin_survives_reload_and_lists_until_unpinned(
 
 
 async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_that_work(
-    mongo_log: MongoConversationLog, monkeypatch: pytest.MonkeyPatch
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     conversation_id = await _chat(user_id, _turn("look it up"))
     cards: list[ToolDataEntry] = [{"tool_name": "browser", "data": {"step": 1}}]
     assert await open_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
     deltas = WorkDeltas(conversation_id, "job-1")
     deltas({"tool_data": cards[0]})
     await deltas.drain()
-    await mongo_log.append(
+    await log.append(
         conversation_id, user_id, UserMessage(id="u2", text="later", surface=ConversationSource.WEB)
     )
     await close_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
@@ -270,20 +279,21 @@ async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_
         ("work:job-1", tuple(cards)),
         ("u2", ()),
     ]
-    state = await mongo_log.state(conversation_id, user_id)
+    state = await log.state(conversation_id, user_id)
     assert (state.work, state.finished_work) == ((), ())
 
 
 async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_it_runs(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
     """Regression: a background browser run's work was logged lost by the first sweep after its turn ended."""
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     conversation_id = await _chat(user_id, _turn("look it up"))
     assert await open_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
     try:
         report = await sweep_conversations()
-        state = await mongo_log.state(conversation_id, user_id)
+        state = await log.state(conversation_id, user_id)
     finally:
         await close_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
 
@@ -296,9 +306,10 @@ async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_
 
 
 async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     conversation_id = await _chat(user_id, _turn("research it"))
     stream_id = f"subagent_{uuid4().hex}"
     subagent = RunningSubagent(
@@ -326,9 +337,10 @@ async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
 
 
 async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_cancelled(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     conversation_id = await _chat(user_id, _turn("research it"))
     stream_id = f"subagent_{uuid4().hex}"
     assert await RunningSubagents(conversation_id).claim(
@@ -375,13 +387,24 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
 
 @pytest.mark.regression
 async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_shows_done(
-    mongo_log: MongoConversationLog,
+    conversations_collection: ConversationOwners,
+    pg_engine: AsyncEngine,
+    log: ConversationLogStore,
 ) -> None:
     """Regression for Sentry GAIA-BACKEND-49K: the replay's WorkStarted failed validation in an empty log."""
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
+    workflow_id = new_object_id()
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at)"
+                " VALUES (:id, :u, 'Daily agenda', 'manual', 'now', now())"
+            ),
+            {"id": workflow_id, "u": user_id},
+        )
     workflow = Workflow(
         delivery=WorkflowDelivery.NOW,
-        id=f"wf_{uuid4().hex}",
+        id=workflow_id,
         user_id=user_id,
         title="Daily agenda",
         description="Mail the agenda",
@@ -423,7 +446,7 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
         if isinstance(item, WorkItem)
     ]
     assert work.status is WorkStatus.DONE
-    assert (await mongo_log.state(conversation_id, user_id)).work == ()
+    assert (await log.state(conversation_id, user_id)).work == ()
 
 
 async def _card_status(user_id: str, conversation_id: str) -> object:
@@ -457,15 +480,18 @@ def _ended(outcome: ApprovalOutcome, decider: ApprovalDecider | None = None) -> 
     ],
 )
 async def test_an_approval_cards_outcome_follows_the_log(
-    mongo_log: MongoConversationLog, ending: Entry, label: tuple[str, str | None]
+    conversations_collection: ConversationOwners,
+    log: ConversationLogStore,
+    ending: Entry,
+    label: tuple[str, str | None],
 ) -> None:
-    user_id = str(ObjectId())
+    user_id = await conversations_collection.own(str(ObjectId()))
     work: list[Entry] = [started("work:t1", "t1", 1), asked("approval:ap1", "t1", "ap1")]
     turn = _turn("send the mail")
     conversation_id = await _chat(user_id, [turn[0], *work, *turn[1:]])
 
     assert await _card_status(user_id, conversation_id) == ("waiting", None)
-    await mongo_log.append(conversation_id, user_id, ending)
+    await log.append(conversation_id, user_id, ending)
     assert await _card_status(user_id, conversation_id) == label
 
 

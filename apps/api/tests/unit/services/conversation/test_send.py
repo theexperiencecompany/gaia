@@ -114,11 +114,17 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
     runtime = Runtime(effects=effects, make_log=make_log)
     log = holder[0]
 
+    def assert_opened(conversation_id: str) -> None:
+        assert conversation_id in log.opened, "an upload was attached to a missing conversation"
+
     async def create(model: ConversationModel, _user: AuthenticatedUser, **_: object) -> None:
         log.opened.add(model.conversation_id)
 
     files = MagicMock()
-    files.attach_uploads = AsyncMock()
+    # An upload is attached only to a conversation that exists, so record whether it did.
+    files.attach_uploads = AsyncMock(
+        side_effect=lambda _ids, _user, conversation_id: assert_opened(conversation_id)
+    )
     files.get_uploads = AsyncMock(return_value=[UPLOAD])
     bots = MagicMock()
     bots.get_or_create_session = AsyncMock(return_value=CONVERSATION)
@@ -225,10 +231,11 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         artifacts_unseeded=True,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
-    # Once on the send that found no conversation, once on the retry after opening it.
-    uploads = [call(["f1"], USER, CONVERSATION)] * 2
-    assert world.files.attach_uploads.await_args_list == uploads
-    assert world.files.get_uploads.await_args_list == uploads
+    # Read on the send that found no conversation and on the retry after opening it; attached
+    # only by the append that landed, since an upload names a conversation that must exist.
+    upload = call(["f1"], USER, CONVERSATION)
+    assert world.files.get_uploads.await_args_list == [upload] * 2
+    assert world.files.attach_uploads.await_args_list == [upload]
     world.title.assert_called_once_with(CONVERSATION, world.user, message)
     world.spawn.assert_called_once_with("title-coroutine", name="conversation-title")
     world.capture.assert_called_once_with(
