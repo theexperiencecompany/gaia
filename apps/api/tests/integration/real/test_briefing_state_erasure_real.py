@@ -60,10 +60,10 @@ async def test_erasure_counts_and_deletes_the_users_briefing_state(
         )
     await briefing_state_repository.mark_day_zero_hello_sent(uid, "telegram")
 
-    assert _mongo_inventory(sync_db, uid, _EMAIL)["briefing_state"] == 1
+    assert _mongo_inventory(sync_db, uid)["briefing_state"] == 1
     _delete_mongo_data(_footprint(sync_db, uid))
 
-    assert "briefing_state" not in _mongo_inventory(sync_db, uid, _EMAIL)
+    assert "briefing_state" not in _mongo_inventory(sync_db, uid)
     assert await briefing_state_repository.get(uid) is None
     assert await briefing_state_repository.get(kept) is not None
     await mongo_db["briefing_state"].delete_many({"user_id": kept})

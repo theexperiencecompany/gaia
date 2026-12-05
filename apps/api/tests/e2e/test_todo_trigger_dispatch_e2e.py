@@ -138,7 +138,10 @@ class TestTriggerDispatchAgainstRealInfra:
             trigger_name=GMAIL_SENT,
             conditions=[_condition("thread_id", ConditionOperator.EQUALS, "t-1")],
         )
-        reply = {"thread_id": "t-1", "recipients": "alice@acme.com, bob@acme.com"}
+        reply: dict[str, object] = {
+            "thread_id": "t-1",
+            "recipients": "alice@acme.com, bob@acme.com",
+        }
 
         with patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue:
             with patch(f"{_MOD}.capture"):
