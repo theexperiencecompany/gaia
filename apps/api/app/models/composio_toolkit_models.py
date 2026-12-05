@@ -27,7 +27,8 @@ class ComposioToolkitDoc(ToolkitRecord, MongoDocument):
     model_config = ConfigDict(extra="ignore")
 
     auth_config_id: str
-    created_by: str
+    # The adding user; None once that account is deleted, since the definition is the instance's.
+    created_by: str | None
     created_at: datetime
 
 

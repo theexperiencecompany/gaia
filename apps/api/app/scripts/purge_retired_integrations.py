@@ -5,15 +5,14 @@ Deleting an integration from OAUTH_INTEGRATIONS (browserbase, PR #876) does not
 touch the data written while it existed:
 
 - user_integrations rows, which keep listing it as connected;
-- a tools-only stub in integrations, written by store_tools, holding only
-  {integration_id, tools}. Resolving the id no longer finds a catalog entry, so
-  it falls through to that stub, which fails strict Integration validation.
+- its tools-only stub: the integration_tools rows store_tools wrote under an id
+  that has no integrations row.
 
 For each retired id this deletes both, then busts the per-user integration caches
 and the global MCP tool roll-up so nothing keeps serving the old state. Only a
-tools-only stub is ever deleted from integrations: a full Integration document
-with the same id is left alone. An id still in OAUTH_INTEGRATIONS, or still backed by a full integration
-document, is refused before anything is read or deleted.
+tools-only stub is ever deleted: the tools of an id with an integrations row are
+left alone. An id still in OAUTH_INTEGRATIONS, or still backed by an integrations
+row, is refused before anything is read or deleted.
 
 The dry run also lists every tools-only stub whose id is not in OAUTH_INTEGRATIONS
 at all, with the user rows pointing at it, so every retirement leftover shows up in
@@ -68,16 +67,14 @@ class OrphanStub:
 async def require_retired(integration_ids: Sequence[str]) -> None:
     """Refuse an id that is still live, since deleting its user rows would disconnect users.
 
-    Live means still in OAUTH_INTEGRATIONS, or still backed by a full integration document.
+    Live means still in OAUTH_INTEGRATIONS, or still backed by an integrations row.
     """
     in_catalog = [i for i in integration_ids if get_integration_by_id(i) is not None]
     if in_catalog:
         raise ValueError(f"still in OAUTH_INTEGRATIONS, not retired: {', '.join(in_catalog)}")
     documented = await integration_repository.full_document_ids(list(integration_ids))
     if documented:
-        raise ValueError(
-            f"still have a full integration document, not retired: {', '.join(documented)}"
-        )
+        raise ValueError(f"still have an integrations row, not retired: {', '.join(documented)}")
 
 
 async def plan_retired(integration_id: str) -> RetiredIntegration:
