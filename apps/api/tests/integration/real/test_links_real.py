@@ -17,6 +17,8 @@ from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from PIL import Image
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.workspace.paths import detect_content_type
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
@@ -59,6 +61,7 @@ from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
 from shared.py.analytics import UserId
 from tests.conftest import FAKE_USER
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 
 pytestmark = pytest.mark.service
 
@@ -101,18 +104,20 @@ def viewer(test_app: FastAPI) -> Iterator[Viewer]:
     test_app.dependency_overrides.pop(get_optional_user, None)
 
 
-_COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversations", "briefings")
+_COLLECTIONS = ("todos", "artifacts", "conversations", "briefings")
 
 
 @pytest.fixture(autouse=True)
-async def _clean(mongo_db, real_redis) -> AsyncIterator[None]:
+async def _clean(mongo_db, real_redis, pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Start from no links: each user's row is fresh, and dropping it takes their links and reports."""
     for name in _COLLECTIONS:
         await mongo_db[name].delete_many({})
-    from app.db.mongodb import indexes
-
-    with patch.object(indexes, "get_async_collection", lambda name: mongo_db[name]):
-        await indexes.create_short_link_indexes()
+    for user in (OWNER, RECIPIENT, STRANGER):
+        await drop_postgres_user(pg_engine, user.user_id)
+        await ensure_postgres_user(pg_engine, user.user_id)
     yield
+    for user in (OWNER, RECIPIENT, STRANGER):
+        await drop_postgres_user(pg_engine, user.user_id)
     for name in _COLLECTIONS:
         await mongo_db[name].delete_many({})
 
@@ -232,6 +237,20 @@ async def _open(client: AsyncClient, slug: str, **headers: str) -> Response:
     return await client.get(f"/api/v1/l/{slug}", headers={"user-agent": BROWSER, **headers})
 
 
+#: The columns a test sets behind the service's back, each as its own fixed statement.
+_SET_LINK_COLUMN = {
+    "user_id": text("UPDATE short_links SET user_id = :value WHERE slug = :slug"),
+    "expires_at": text("UPDATE short_links SET expires_at = :value WHERE slug = :slug"),
+    "suspended": text("UPDATE short_links SET suspended = :value WHERE slug = :slug"),
+}
+
+
+async def _set_link(engine: AsyncEngine, slug: str, column: str, value: object) -> None:
+    """Set one column of a stored link behind the service's back."""
+    async with engine.begin() as connection:
+        await connection.execute(_SET_LINK_COLUMN[column], {"value": value, "slug": slug})
+
+
 async def _stored(slug: str) -> ShortLink:
     link = await short_link_repository.get_by_slug(slug)
     assert link is not None
@@ -300,12 +319,10 @@ class TestAccessLevels:
         assert (access_changed[0].from_access, access_changed[0].to_access) == ("unlisted", "owner")
 
     async def test_someone_elses_link_cannot_be_changed(
-        self, client: AsyncClient, mongo_db
+        self, client: AsyncClient, pg_engine: AsyncEngine
     ) -> None:
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
-        await mongo_db["short_links"].update_one(
-            {"slug": slug}, {"$set": {"user_id": STRANGER.user_id}}
-        )
+        await _set_link(pg_engine, slug, "user_id", STRANGER.user_id)
 
         response = await client.patch(f"/api/v1/l/{slug}", json={"access": "public"})
 
@@ -393,13 +410,11 @@ class TestRevokeRotateExpire:
         assert attached is not None and attached.slug == new["slug"]
 
     async def test_an_expired_link_is_dead_and_sharing_again_mints_a_fresh_one(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _todo()
         slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
-        await mongo_db["short_links"].update_one(
-            {"slug": slug}, {"$set": {"expires_at": datetime.now(UTC) - timedelta(minutes=1)}}
-        )
+        await _set_link(pg_engine, slug, "expires_at", datetime.now(UTC) - timedelta(minutes=1))
 
         expired = await _open(client, slug)
         assert (expired.status_code, expired.json()["code"]) == (410, "link_expired")
@@ -881,10 +896,10 @@ class TestReportsAndTakedown:
         assert await attach_link(OWNER.user_id, link.target) is None
 
     async def test_restore_lifts_a_report_suspension(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
-        await mongo_db["short_links"].update_one({"slug": slug}, {"$set": {"suspended": True}})
+        await _set_link(pg_engine, slug, "suspended", True)
         assert (await _open(client, slug)).status_code == 410
 
         await abuse.restore(await _stored(slug))

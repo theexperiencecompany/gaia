@@ -1,34 +1,36 @@
-"""Repository for the link_reports collection: who reported which heygaia.link, once each."""
+"""Repository for the link_reports table: who reported which heygaia.link, once each (UNIQUE (slug, reporter_key))."""
 
-from pymongo.errors import DuplicateKeyError
-
-from app.db.repositories.base import MongoRepository
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.content import LinkReportRow
 from app.models.short_link_models import LinkReport, LinkReportUpdate
 
-#: One report per reporter per link; a second from the same viewer changes nothing.
-REPORTER_UNIQUE_INDEX = "slug_reporter_unique"
 
-
-class LinkReportsRepository(MongoRepository[LinkReport, LinkReportUpdate]):
-    collection_name = "link_reports"
+class LinkReportsRepository(PostgresRepository[LinkReport, LinkReportUpdate]):
+    table = LinkReportRow
     document_model = LinkReport
     update_model = LinkReportUpdate
     uses_object_id = True
-    cache_policy = None
 
     async def add(self, report: LinkReport) -> bool:
         """Record a report; False when this reporter already reported this link."""
-        try:
-            await self.create(report)
-        except DuplicateKeyError:
-            return False
-        return True
+        statement = (
+            self._insert_statement(report)
+            .on_conflict_do_nothing(index_elements=[LinkReportRow.slug, LinkReportRow.reporter_key])
+            .returning(LinkReportRow.id)
+        )
+        return bool(await self._scalars(statement))
 
     async def signed_in_reporters(self, slug: str) -> int:
-        return await self._count({"slug": slug, "signed_in": True})
+        """Count the signed-in viewers who reported the link."""
+        return await self._count(LinkReportRow.slug == slug, LinkReportRow.signed_in.is_(True))
 
     async def trusted_reporters(self, slug: str) -> int:
-        return await self._count({"slug": slug, "trusted": True})
+        """Count the reporters whose accounts are old enough to count toward suspension."""
+        return await self._count(LinkReportRow.slug == slug, LinkReportRow.trusted.is_(True))
+
+    async def delete_by_reporter(self, reporter_key: str) -> int:
+        """Delete every report one reporter filed (account erasure); returns the count."""
+        return await self._delete_where(LinkReportRow.reporter_key == reporter_key)
 
 
 link_report_repository = LinkReportsRepository()

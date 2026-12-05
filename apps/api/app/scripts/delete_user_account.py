@@ -11,11 +11,11 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 3. Link content  — the bytes of every snapshot the user's shared links pinned,
                    and every brief's edition image
 4. MongoDB       — every collection not yet moved to Postgres with a matching
-                   ``user_id`` (``support_requests`` by email, ``link_reports``
-                   by reporter)
+                   ``user_id`` (``support_requests`` by email)
 5. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
-                   LangGraph checkpoint threads of the user's conversations, then
-                   the users row, whose deletion cascades to every row it owns
+                   link reports they filed, the LangGraph checkpoint threads of the
+                   user's conversations, then the users row, whose deletion
+                   cascades to every row it owns
 6. ChromaDB      — every collection, ``where={"user_id": ...}``
 7. JuiceFS       — the user's workspace directory (propagates to R2)
 8. Redis         — keys containing the uid (rate limits, caches, budgets)
@@ -59,7 +59,6 @@ from composio_client import Composio
 from e2b import AsyncSandbox
 import psycopg
 from psycopg.rows import TupleRow
-from pydantic import BaseModel
 from pymongo import MongoClient
 from pymongo.database import Database
 import redis as redislib
@@ -71,6 +70,8 @@ from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
+from app.db.repositories.link_reports import link_report_repository
+from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
@@ -112,8 +113,6 @@ def _mongo_inventory(db: MongoDatabase, uid: str, email: str) -> dict[str, int]:
         n = db[name].count_documents({"user_id": uid})
         if name == "support_requests":
             n = db[name].count_documents({"$or": [{"user_id": uid}, {"user_email": email}]})
-        if name == "link_reports":
-            n = db[name].count_documents({"$or": [{"user_id": uid}, {"reporter_key": uid}]})
         if n:
             counts[name] = n
     return counts
@@ -145,12 +144,6 @@ def _redis_user_keys(client: redislib.Redis, uid: str) -> list[str]:
 
 def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
-
-
-class _PinnedLink(BaseModel):
-    """A short link read only for the snapshot whose bytes it pinned."""
-
-    snapshot: LinkSnapshot
 
 
 @dataclass
@@ -200,12 +193,7 @@ async def _build_footprint(
         str(i) for i in db.conversations.distinct("conversation_id", {"user_id": uid})
     ]
     platform_links = linked_platforms_of(user)
-    link_snapshots = [
-        _PinnedLink.model_validate(link).snapshot
-        for link in db.short_links.find(
-            {"user_id": uid, "snapshot.content_id": {"$ne": None}}, {"snapshot": 1}
-        )
-    ]
+    link_snapshots = await short_link_repository.pinned_snapshots(uid)
     edition_keys = [
         str(key)
         for key in db.briefings.distinct(
@@ -291,8 +279,6 @@ def _delete_mongo_data(d: _Footprint) -> None:
             n = d.db[name].delete_many({"user_id": d.uid}).deleted_count
             if name == "support_requests":
                 n += d.db[name].delete_many({"user_email": d.email}).deleted_count
-            if name == "link_reports":
-                n += d.db[name].delete_many({"reporter_key": d.uid}).deleted_count
             if n:
                 _step("mongo", f"{name}: deleted {n}")
     except Exception as e:
@@ -314,6 +300,9 @@ async def _delete_postgres_data(d: _Footprint) -> None:
             )
             if n:
                 _step("postgres", f"bot_sessions[{platform}]: deleted {n}")
+        reports = await link_report_repository.delete_by_reporter(d.uid)
+        if reports:
+            _step("postgres", f"link_reports[reporter]: deleted {reports}")
         with d.pg.cursor() as cur:
             for conversation_id in d.conversation_ids:
                 pattern = f"%{_like_escape(conversation_id)}%"

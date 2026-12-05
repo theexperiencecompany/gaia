@@ -18,12 +18,8 @@ from datetime import UTC, datetime
 import secrets
 from types import MappingProxyType
 
-from app.db.repositories.errors import AlreadyExistsError, RepositoryError
-from app.db.repositories.short_links import (
-    LIVE_TARGET_UNIQUE_INDEX,
-    SLUG_UNIQUE_INDEX,
-    short_link_repository,
-)
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.short_links import short_link_repository
 from app.models.short_link_models import (
     LinkAccess,
     LinkDenial,
@@ -139,17 +135,15 @@ async def _release_snapshot(user_id: str, snapshot: LinkSnapshot | None) -> None
 async def _insert(link_fields: ShortLink) -> ShortLink | None:
     """Insert under a fresh slug; None when a concurrent mint already made the target's live link."""
     for _ in range(MAX_SLUG_ATTEMPTS):
-        try:
-            minted = await short_link_repository.create(
-                link_fields.model_copy(update={"slug": _random_slug()})
-            )
-        except AlreadyExistsError as e:
-            violated = str(e)
-            if f"index: {SLUG_UNIQUE_INDEX}" in violated:
-                continue
-            if f"index: {LIVE_TARGET_UNIQUE_INDEX}" in violated:
+        minted = await short_link_repository.insert_unless_taken(
+            link_fields.model_copy(update={"slug": _random_slug()})
+        )
+        if minted is None:
+            if await short_link_repository.get_live_for_target(
+                link_fields.user_id, link_fields.target
+            ):
                 return None
-            raise
+            continue
         LINK_MINT_TOTAL.labels(LinkMintOutcome.MINTED).inc()
         return minted
     log.error("short_link.slug_exhausted", user_id=link_fields.user_id)

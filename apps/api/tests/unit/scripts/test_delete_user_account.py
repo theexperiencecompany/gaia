@@ -18,7 +18,7 @@ import pytest
 from app.config.settings import settings
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.models.platform_models import PlatformLinkEntry
-from app.models.short_link_models import LinkSnapshot
+from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
 from app.scripts.delete_user_account import (
     JFS_USERS_ROOT,
@@ -41,6 +41,9 @@ from app.scripts.delete_user_account import (
 UID = "67689b80006f6eec3f6f6df8"
 # Deliberately unnormalized: the footprint must lowercase and strip it.
 RAW_EMAIL = "User@Example.COM "
+PINNED = LinkSnapshot(
+    filename="a.pdf", mime="application/pdf", size_bytes=3, render=RenderMode.PDF, content_id="c-1"
+)
 
 
 def _user_doc(uid: str = UID, email: str = "user@example.com", **fields: Any) -> UserDocument:
@@ -156,20 +159,6 @@ class TestMongoInventory:
         per_collection["todos"].count_documents.assert_called_once_with({"user_id": UID})
         per_collection["support_requests"].count_documents.assert_called_with(
             {"$or": [{"user_id": UID}, {"user_email": email}]}
-        )
-
-    def test_link_reports_are_counted_by_the_user_and_by_what_they_reported(self) -> None:
-        db = MagicMock()
-        db.list_collection_names.return_value = ["link_reports"]
-        reports = MagicMock()
-        reports.count_documents.side_effect = [0, 2]
-        db.__getitem__.side_effect = {"link_reports": reports}.__getitem__
-
-        counts = _mongo_inventory(db, UID, "user@example.com")
-
-        assert counts == {"link_reports": 2}
-        assert reports.count_documents.call_args_list[-1] == call(
-            {"$or": [{"user_id": UID}, {"reporter_key": UID}]}
         )
 
 
@@ -317,24 +306,6 @@ class TestDeleteMongoData:
 class TestDeleteNewStores:
     """The stores the briefing and links work added, which a user_id sweep alone misses."""
 
-    def test_link_reports_the_user_filed_are_deleted_by_reporter(self, capsys: Any) -> None:
-        d = _footprint()
-        reports = MagicMock()
-        reports.delete_many.side_effect = [
-            MagicMock(deleted_count=1),
-            MagicMock(deleted_count=2),
-        ]
-        d.db.__getitem__.side_effect = lambda _name: reports
-        d.db.list_collection_names.return_value = ["link_reports"]
-
-        _delete_mongo_data(d)
-
-        assert [c.args[0] for c in reports.delete_many.call_args_list] == [
-            {"user_id": UID},
-            {"reporter_key": UID},
-        ]
-        assert "[mongo] link_reports: deleted 3" in capsys.readouterr().out.splitlines()
-
     async def test_every_pinned_snapshots_bytes_are_deleted(self, capsys: Any) -> None:
         snapshots = [
             LinkSnapshot.model_construct(content_id="c-1"),
@@ -399,7 +370,9 @@ class TestDeletePostgresData:
         with (
             patch("app.scripts.delete_user_account.user_repository") as users,
             patch("app.scripts.delete_user_account.bot_session_repository") as sessions,
+            patch("app.scripts.delete_user_account.link_report_repository") as reports,
         ):
+            reports.delete_by_reporter = AsyncMock(return_value=0)
             users.delete = AsyncMock(return_value=True)
             users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
             sessions.delete_for_platform_user = AsyncMock(return_value=0)
@@ -883,6 +856,11 @@ async def _run_build_footprint(
             new_callable=AsyncMock,
             return_value=["sbx-1"],
         ) as mock_sandbox_ids,
+        patch(
+            "app.scripts.delete_user_account.short_link_repository.pinned_snapshots",
+            new_callable=AsyncMock,
+            return_value=[PINNED],
+        ) as mock_pinned_snapshots,
     ):
         d = await _build_footprint(args, db, user, uid)
 
@@ -901,6 +879,7 @@ async def _run_build_footprint(
         "chroma_inv": mock_chroma_inv,
         "redis_inv": mock_redis_inv,
         "sandbox_ids": mock_sandbox_ids,
+        "pinned_snapshots": mock_pinned_snapshots,
     }
     return d, mocks
 
@@ -929,10 +908,6 @@ class TestBuildFootprint:
         db = MagicMock()
         db.conversations.distinct.return_value = ["conv-1"]
         db.briefings.distinct.return_value = ["k-1"]
-        snapshot = {"filename": "a.pdf", "mime": "application/pdf", "size_bytes": 3}
-        db.short_links.find.return_value = [
-            {"snapshot": {**snapshot, "render": "pdf", "content_id": "c-1"}}
-        ]
         user = _user_doc(platform_links={"telegram": {"id": "tg-1"}})
 
         d, mocks = await _run_build_footprint(
@@ -965,9 +940,7 @@ class TestBuildFootprint:
         assert d.jfs_path == JFS_USERS_ROOT / UID
         assert d.edition_keys == ["k-1"]
         assert [(p.filename, p.content_id) for p in d.link_snapshots] == [("a.pdf", "c-1")]
-        db.short_links.find.assert_called_once_with(
-            {"user_id": UID, "snapshot.content_id": {"$ne": None}}, {"snapshot": 1}
-        )
+        mocks["pinned_snapshots"].assert_awaited_once_with(UID)
         db.briefings.distinct.assert_called_once_with(
             "edition.key", {"user_id": UID, "edition.key": {"$ne": None}}
         )
@@ -1084,6 +1057,11 @@ class TestRunExecuteMode:
                 "app.scripts.delete_user_account.user_repository.delete",
                 new_callable=AsyncMock,
                 return_value=True,
+            ),
+            patch(
+                "app.scripts.delete_user_account.link_report_repository.delete_by_reporter",
+                new_callable=AsyncMock,
+                return_value=0,
             ),
             patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
             patch("app.scripts.delete_user_account._mongo_inventory", return_value={}),
