@@ -1,6 +1,6 @@
 """Unit tests for app.agents.tools.skill_tools."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,6 +12,10 @@ from app.agents.skills.models import SkillAuthor
 from app.agents.tools.skill_tools import (
     LearnedSkillSpec,
     _compose_learned_skill_md,
+    create_skill,
+    install_skill_from_github,
+    list_installed_skills,
+    manage_skill,
     save_learned_skill,
     update_skill,
 )
@@ -19,6 +23,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import RunUserMissingError
 from app.utils.errors import AppError
 from shared.py.wide_events import log
+from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -97,9 +102,7 @@ class TestInstallSkillFromGithub:
     async def test_happy_path(self, mock_install: AsyncMock) -> None:
         mock_install.return_value = _installed_skill()
 
-        from app.agents.tools.skill_tools import install_skill_from_github
-
-        result = await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(install_skill_from_github, str)(
             config=_cfg(), repo_url="owner/repo", skill_path="skills/pdf"
         )
         assert "Installed skill 'pdf-processing'" in result
@@ -109,9 +112,7 @@ class TestInstallSkillFromGithub:
     async def test_multiple_files(self, mock_install: AsyncMock) -> None:
         mock_install.return_value = _installed_skill(files=["SKILL.md", "script.py", "data.json"])
 
-        from app.agents.tools.skill_tools import install_skill_from_github
-
-        result = await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(install_skill_from_github, str)(
             config=_cfg(), repo_url="owner/repo"
         )
         assert "3 files" in result
@@ -122,11 +123,7 @@ class TestInstallSkillFromGithub:
         side_effect=ValueError("Bad URL"),
     )
     async def test_validation_error(self, mock_install: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import install_skill_from_github
-
-        result = await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg(), repo_url="bad"
-        )
+        result = await tool_coroutine(install_skill_from_github, str)(config=_cfg(), repo_url="bad")
         assert "Failed to install skill" in result
         assert "Bad URL" in result
 
@@ -136,18 +133,14 @@ class TestInstallSkillFromGithub:
         side_effect=RuntimeError("Network"),
     )
     async def test_general_error(self, mock_install: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import install_skill_from_github
-
-        result = await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(install_skill_from_github, str)(
             config=_cfg(), repo_url="owner/repo"
         )
         assert "Error installing skill from GitHub" in result
 
     async def test_no_user_id(self) -> None:
-        from app.agents.tools.skill_tools import install_skill_from_github
-
         with pytest.raises(RunUserMissingError):
-            await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(install_skill_from_github, str)(
                 config=_cfg_no_user(), repo_url="owner/repo"
             )
 
@@ -155,9 +148,7 @@ class TestInstallSkillFromGithub:
     async def test_empty_skill_path_and_target(self, mock_install: AsyncMock) -> None:
         mock_install.return_value = _installed_skill()
 
-        from app.agents.tools.skill_tools import install_skill_from_github
-
-        await install_skill_from_github.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(install_skill_from_github, str)(
             config=_cfg(), repo_url="owner/repo", skill_path="", target=""
         )
         # Should pass None for empty strings
@@ -176,9 +167,7 @@ class TestCreateSkill:
     async def test_happy_path(self, mock_install: AsyncMock) -> None:
         mock_install.return_value = _installed_skill(name="standup-format")
 
-        from app.agents.tools.skill_tools import create_skill
-
-        result = await create_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_skill, str)(
             config=_cfg(),
             name="standup-format",
             description="Format standups",
@@ -195,9 +184,7 @@ class TestCreateSkill:
         side_effect=ValueError("Bad name"),
     )
     async def test_validation_error(self, mock_install: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import create_skill
-
-        result = await create_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_skill, str)(
             config=_cfg(), name="bad!", description="d", instructions="i"
         )
         assert "Failed to create skill" in result
@@ -208,18 +195,14 @@ class TestCreateSkill:
         side_effect=RuntimeError("Disk"),
     )
     async def test_general_error(self, mock_install: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import create_skill
-
-        result = await create_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_skill, str)(
             config=_cfg(), name="test", description="d", instructions="i"
         )
         assert "Error creating skill" in result
 
     async def test_no_user_id(self) -> None:
-        from app.agents.tools.skill_tools import create_skill
-
         with pytest.raises(RunUserMissingError):
-            await create_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(create_skill, str)(
                 config=_cfg_no_user(), name="test", description="d", instructions="i"
             )
 
@@ -237,25 +220,19 @@ class TestListInstalledSkills:
             _skill_record(name="email-templates"),
         ]
 
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg())
         assert "Installed skills (2)" in result
         assert "pdf-processing" in result
         assert "email-templates" in result
 
     @patch(f"{MODULE}.list_skills", new_callable=AsyncMock, return_value=[])
     async def test_empty(self, mock_list: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg())
         assert "No skills installed" in result
 
     @patch(f"{MODULE}.list_skills", new_callable=AsyncMock, return_value=[])
     async def test_filter_by_target(self, mock_list: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg(), target="executor")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg(), target="executor")
         mock_list.assert_awaited_once_with(user_id=FAKE_USER_ID, target="executor")
         assert "for target 'executor'" in result
 
@@ -264,9 +241,7 @@ class TestListInstalledSkills:
         skill = _skill_record(source_url="https://github.com/owner/repo")
         mock_list.return_value = [skill]
 
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg())
         assert "Source URL" in result
 
     @patch(f"{MODULE}.list_skills", new_callable=AsyncMock)
@@ -274,23 +249,17 @@ class TestListInstalledSkills:
         skill = _skill_record(enabled=False, source_url=None)
         mock_list.return_value = [skill]
 
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg())
         assert "disabled" in result
 
     @patch(f"{MODULE}.list_skills", new_callable=AsyncMock, side_effect=RuntimeError("err"))
     async def test_error(self, mock_list: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import list_installed_skills
-
-        result = await list_installed_skills.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_installed_skills, str)(config=_cfg())
         assert "Error listing skills" in result
 
     async def test_no_user_id(self) -> None:
-        from app.agents.tools.skill_tools import list_installed_skills
-
         with pytest.raises(RunUserMissingError):
-            await list_installed_skills.coroutine(config=_cfg_no_user())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(list_installed_skills, str)(config=_cfg_no_user())
 
 
 # ---------------------------------------------------------------------------
@@ -304,9 +273,7 @@ class TestManageSkill:
     async def test_enable(self, mock_get: AsyncMock, mock_enable: AsyncMock) -> None:
         mock_get.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="enable"
         )
         assert "enabled" in result
@@ -317,9 +284,7 @@ class TestManageSkill:
     async def test_disable(self, mock_get: AsyncMock, mock_disable: AsyncMock) -> None:
         mock_get.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="disable"
         )
         assert "disabled" in result
@@ -330,9 +295,7 @@ class TestManageSkill:
         mock_get.return_value = _skill_record()
         mock_uninstall.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="uninstall"
         )
         assert "uninstalled" in result
@@ -346,18 +309,14 @@ class TestManageSkill:
     async def test_uninstall_failed(self, mock_get: AsyncMock, mock_uninstall: AsyncMock) -> None:
         mock_get.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="uninstall"
         )
         assert "Failed to uninstall" in result
 
     @patch(f"{MODULE}.get_skill_by_name", new_callable=AsyncMock, return_value=None)
     async def test_skill_not_found(self, mock_get: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="nonexistent", action="enable"
         )
         assert "not found" in result
@@ -366,9 +325,7 @@ class TestManageSkill:
     async def test_unknown_action(self, mock_get: AsyncMock) -> None:
         mock_get.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="restart"
         )
         assert "Unknown action" in result
@@ -379,18 +336,14 @@ class TestManageSkill:
         side_effect=RuntimeError("err"),
     )
     async def test_error(self, mock_get: AsyncMock) -> None:
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="enable"
         )
         assert "Error managing skill" in result
 
     async def test_no_user_id(self) -> None:
-        from app.agents.tools.skill_tools import manage_skill
-
         with pytest.raises(RunUserMissingError):
-            await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(manage_skill, str)(
                 config=_cfg_no_user(), skill_name="test", action="enable"
             )
 
@@ -399,9 +352,7 @@ class TestManageSkill:
     async def test_already_enabled(self, mock_get: AsyncMock, mock_enable: AsyncMock) -> None:
         mock_get.return_value = _skill_record()
 
-        from app.agents.tools.skill_tools import manage_skill
-
-        result = await manage_skill.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(manage_skill, str)(
             config=_cfg(), skill_name="pdf-processing", action="enable"
         )
         assert "already enabled" in result
@@ -412,10 +363,9 @@ class TestManageSkill:
 # ---------------------------------------------------------------------------
 
 
-def _invoke_save_learned_skill(config: dict[str, Any], spec: dict[str, Any]) -> Any:
-    """Call the decorated tool's coroutine with its config, typed at the seam."""
-    coroutine = cast("Callable[..., Awaitable[Any]]", save_learned_skill.coroutine)
-    return coroutine(config=config, spec=LearnedSkillSpec(**spec))
+def _invoke_save_learned_skill(config: dict[str, Any], spec: dict[str, Any]) -> Awaitable[str]:
+    """Call the decorated tool's coroutine with its config."""
+    return tool_coroutine(save_learned_skill, str)(config=config, spec=LearnedSkillSpec(**spec))
 
 
 def _learned_spec(**overrides: Any) -> dict[str, Any]:
@@ -835,9 +785,7 @@ class TestSaveLearnedSkillRecordsTheRun:
 @pytest.mark.usefixtures("fresh_wide_event")
 class TestUpdateSkill:
     async def _invoke(self, **kwargs: Any) -> str:
-        return cast(
-            str, await update_skill.ainvoke({**kwargs}, config=cast(RunnableConfig, _cfg()))
-        )
+        return cast(str, await update_skill.ainvoke(kwargs, config=cast(RunnableConfig, _cfg())))
 
     @patch(f"{MODULE}.update_skill_inline", new_callable=AsyncMock)
     @patch(f"{MODULE}.list_skills", new_callable=AsyncMock)

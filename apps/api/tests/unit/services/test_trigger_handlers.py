@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.models.trigger_config import TriggerOptionsQuery
+from app.models.trigger_config import TriggerOption, TriggerOptionGroup, TriggerOptionsQuery
 from tests.helpers import captured_wide_event
 
 # Break the cycle triggers -> handlers -> base -> workflow -> triggers by pre-seeding
@@ -119,9 +119,12 @@ class TestGetConfigOptionsSpreadsheets:
         )
 
         assert len(result) == 2
-        assert result[0].value == "sp1"
-        assert result[0].label == "My Sheet"
-        assert "(Shared)" in result[1].label
+        first, second = result
+        assert isinstance(first, TriggerOption)
+        assert isinstance(second, TriggerOption)
+        assert first.value == "sp1"
+        assert first.label == "My Sheet"
+        assert "(Shared)" in second.label
 
     @patch("app.services.triggers.handlers.google_sheets.get_composio_service")
     async def test_returns_empty_on_tool_not_found(self, mock_get_svc: MagicMock) -> None:
@@ -196,7 +199,9 @@ class TestGetConfigOptionsSpreadsheets:
             )
         )
         assert len(result) == 1
-        assert result[0].value == "sp2"
+        option = result[0]
+        assert isinstance(option, TriggerOption)
+        assert option.value == "sp2"
 
     async def test_unknown_field_returns_empty(self) -> None:
         result = await self.handler.get_config_options(
@@ -285,8 +290,10 @@ class TestGetConfigOptionsSheetNames:
         )
 
         assert len(result) == 1
-        assert result[0].group == "sp1"
-        assert len(result[0].options) == 2
+        group = result[0]
+        assert isinstance(group, TriggerOptionGroup)
+        assert group.group == "sp1"
+        assert len(group.options) == 2
 
     @patch("app.services.triggers.handlers.google_sheets.get_composio_service")
     async def test_sheet_names_without_parent_ids_returns_empty(

@@ -13,14 +13,16 @@ failure injection; these functions take a Path and touch no network or DB.
 
 from __future__ import annotations
 
+from datetime import datetime
 import os
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, Unpack
 
 import pytest
+from tests.factories import make_gaia_task_meta, make_user_todo_meta
 
 from app.services.storage import gaia_tasks_vfs as gtv
-from app.services.storage._vfs_common import remove_tree
+from app.services.storage._vfs_common import remove_tree, write_readonly_body
 from app.services.storage.gaia_tasks_vfs import (
     GaiaTaskProjection,
     cleanup_legacy_todos_dir,
@@ -43,23 +45,31 @@ SAME_SECOND_A = "6a70ad554e0de79bddbe0001"
 SAME_SECOND_B = "6a70ad554e0de79bddbe0002"
 
 
+class _TaskFields(TypedDict, total=False):
+    canvas: str
+    activity: str
+    observations: str
+    log: str
+    completed: bool
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
 def task(
-    doc_id: str,
-    title: str | None = "Ship the release",
-    *,
-    canvas: str = "# canvas\n",
-    activity: str = "- 2026-01-01T00:00:00+00:00 started\n",
-    observations: str = "## Senders\n",
-    log: str = "- did a thing\n",
-    **meta: Any,
+    doc_id: str, title: str = "Ship the release", **fields: Unpack[_TaskFields]
 ) -> GaiaTaskProjection:
     return {
         "id": doc_id,
-        "canvas": canvas,
-        "activity": activity,
-        "observations": observations,
-        "log": log,
-        "meta": {"title": title, **meta},
+        "canvas": fields.get("canvas", "# canvas\n"),
+        "activity": fields.get("activity", "- 2026-01-01T00:00:00+00:00 started\n"),
+        "observations": fields.get("observations", "## Senders\n"),
+        "log": fields.get("log", "- did a thing\n"),
+        "meta": {
+            **make_gaia_task_meta(title),
+            "completed": fields.get("completed", False),
+            "created_at": fields.get("created_at"),
+            "updated_at": fields.get("updated_at"),
+        },
     }
 
 
@@ -134,7 +144,9 @@ def test_syncing_gaia_tasks_does_not_delete_the_users_live_todos_projection(
     # so cleanup takes that live tree too.
     (tmp_path / gtv.LEGACY_TODOS_MARKER).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / gtv.LEGACY_TODOS_MARKER).write_text("prior-release-sig\n")
-    materialize_user_todos(tmp_path, [{"id": ID_B, "meta": {"title": "Buy milk"}}], "todo guide")
+    materialize_user_todos(
+        tmp_path, [{"id": ID_B, "meta": make_user_todo_meta("Buy milk")}], "todo guide"
+    )
     assert (tmp_path / "todos" / "buy-milk-00000002" / "meta.json").exists()
 
     materialize_gaia_tasks(tmp_path, [task(ID_A)], GUIDE)
@@ -349,23 +361,31 @@ def test_re_running_a_sync_with_unchanged_tasks_rewrites_nothing(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "edited"),
     [
-        ("canvas", "# rewritten\n"),
-        ("activity", "- 2026-01-02T00:00:00+00:00 finished\n"),
-        ("observations", "## Senders\n### a@example.com\n"),
-        ("log", "- newer entry\n"),
+        ("canvas", "# rewritten\n", task(ID_A, "Alpha", canvas="# rewritten\n")),
+        (
+            "activity",
+            "- 2026-01-02T00:00:00+00:00 finished\n",
+            task(ID_A, "Alpha", activity="- 2026-01-02T00:00:00+00:00 finished\n"),
+        ),
+        (
+            "observations",
+            "## Senders\n### a@example.com\n",
+            task(ID_A, "Alpha", observations="## Senders\n### a@example.com\n"),
+        ),
+        ("log", "- newer entry\n", task(ID_A, "Alpha", log="- newer entry\n")),
     ],
 )
 def test_editing_only_one_body_still_rewrites_the_folder(
-    tmp_path: Path, field: str, value: str
+    tmp_path: Path, field: str, value: str, edited: GaiaTaskProjection
 ) -> None:
     # The folder name is unchanged by a body edit, so the hash gate is the only
     # thing that can notice — if it hashes the wrong fields the agent reads its
     # own stale notes back forever.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
 
-    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", **{field: value})], GUIDE)
+    written = materialize_gaia_tasks(tmp_path, [edited], GUIDE)
 
     assert written == 1
     assert (
@@ -405,19 +425,18 @@ def test_a_task_that_fails_mid_write_is_not_stamped_as_synced(
     # log.md fails after canvas.md landed. Stamping the marker before the body
     # is fully on disk would freeze a half-written task in place — the gate
     # would report it clean on every subsequent sync.
-    real_write = gtv.write_readonly_body
 
     def flaky(target: Path, content: str) -> None:
         if target.name == "log.md":
             raise OSError("ENOSPC")
-        real_write(target, content)
+        write_readonly_body(target, content)
 
     monkeypatch.setattr(gtv, "write_readonly_body", flaky)
     with pytest.raises(OSError, match="ENOSPC"):
         materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
     assert markers(tmp_path) == set()
 
-    monkeypatch.setattr(gtv, "write_readonly_body", real_write)
+    monkeypatch.setattr(gtv, "write_readonly_body", write_readonly_body)
     assert materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE) == 1
     assert (tmp_path / gtv.GAIA_TASKS_DIRNAME / "alpha-00000001" / "log.md").exists()
 
@@ -483,10 +502,10 @@ def test_an_absurdly_long_title_is_truncated_to_a_bounded_folder_name(tmp_path: 
     assert name.endswith("-00000001")
 
 
-def test_a_title_that_is_missing_entirely_is_projected_rather_than_skipped(
+def test_an_empty_title_is_projected_rather_than_skipped(
     tmp_path: Path,
 ) -> None:
-    written = materialize_gaia_tasks(tmp_path, [task(ID_A, None)], GUIDE)
+    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "")], GUIDE)
 
     assert written == 1
     assert folders(tmp_path) == {"untitled-00000001"}
@@ -500,8 +519,8 @@ def test_the_index_lists_the_most_recently_updated_task_first(tmp_path: Path) ->
     # This is the agent's entry point into the tree; wrong order buries the task
     # the user just touched under months of finished ones.
     docs = [
-        task(ID_A, "Older", updated_at="2026-01-01T00:00:00"),
-        task(ID_B, "Newer", updated_at="2026-06-01T00:00:00"),
+        task(ID_A, "Older", updated_at=datetime(2026, 1, 1)),
+        task(ID_B, "Newer", updated_at=datetime(2026, 6, 1)),
     ]
 
     materialize_gaia_tasks(tmp_path, docs, GUIDE)
@@ -513,8 +532,8 @@ def test_the_index_lists_the_most_recently_updated_task_first(tmp_path: Path) ->
 
 def test_a_task_with_no_updated_at_is_ordered_by_when_it_was_created(tmp_path: Path) -> None:
     docs = [
-        task(ID_A, "Created early", created_at="2026-01-01T00:00:00"),
-        task(ID_B, "Created late", created_at="2026-06-01T00:00:00"),
+        task(ID_A, "Created early", created_at=datetime(2026, 1, 1)),
+        task(ID_B, "Created late", created_at=datetime(2026, 6, 1)),
     ]
 
     materialize_gaia_tasks(tmp_path, docs, GUIDE)

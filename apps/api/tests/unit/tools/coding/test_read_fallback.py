@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from e2b import NotFoundException
+from langchain_core.runnables import RunnableConfig
 
 from app.agents.tools.coding.read_tool import (
     MAX_SANDBOX_READ_BYTES,
@@ -25,7 +26,7 @@ from app.agents.tools.coding.read_tool import (
 from app.services.storage import JuiceFSUnavailable
 
 MODULE = "app.agents.tools.coding.read_tool"
-CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 
 
 def _sbx(*, info=None, info_error=None, read_bytes=b"") -> AsyncMock:

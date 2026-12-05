@@ -291,7 +291,7 @@ class TestStatus:
         monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
         local_credentials_repo.admin_user_id = FAKE_USER_ID if admin_exists else None
         if llm_configured:
-            provider_service.configs["openrouter"] = ProviderConfig(
+            provider_service.configs[CredentialProviderName.OPENROUTER] = ProviderConfig(
                 api_key=SECRET_KEY,
             )
         resp = await client.get(f"{API}/status")
@@ -301,14 +301,14 @@ class TestStatus:
         self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
-        provider_service.configs["openai"] = ProviderConfig(
+        provider_service.configs[CredentialProviderName.OPENAI] = ProviderConfig(
             api_key=SECRET_KEY,
         )
         resp = await client.get(f"{API}/status")
         assert resp.json()["needs_setup"] is False
 
     async def test_tavily_alone_does_not_satisfy_llm_requirement(self, client: AsyncClient) -> None:
-        provider_service.configs["tavily"] = ProviderConfig(
+        provider_service.configs[CredentialProviderName.TAVILY] = ProviderConfig(
             api_key="tvly-key",
         )
         body = (await client.get(f"{API}/status")).json()
@@ -330,7 +330,7 @@ class TestStatus:
         self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "GOOGLE_API_KEY", "env-key")
-        provider_service.configs["gemini"] = ProviderConfig(
+        provider_service.configs[CredentialProviderName.GEMINI] = ProviderConfig(
             api_key="saved-key",
         )
         body = (await client.get(f"{API}/status")).json()
@@ -506,7 +506,9 @@ class TestProviderCatalog:
 
 class TestProvidersMaskedView:
     async def test_masked_output_never_contains_full_key(self, client: AsyncClient) -> None:
-        await provider_service.upsert("openrouter", ProviderConfig(api_key=SECRET_KEY))
+        await provider_service.upsert(
+            CredentialProviderName.OPENROUTER, ProviderConfig(api_key=SECRET_KEY)
+        )
         resp = await client.get(f"{API}/providers")
         assert resp.status_code == 200
         text = resp.text
@@ -524,7 +526,7 @@ class TestProvidersMaskedView:
 
     async def test_a_second_secret_is_masked_like_the_key(self, client: AsyncClient) -> None:
         await provider_service.upsert(
-            "cloudinary",
+            CredentialProviderName.CLOUDINARY,
             ProviderConfig(api_key="cl-key", account_id="my-cloud", api_secret=SECRET_KEY),
         )
 
@@ -540,7 +542,7 @@ class TestProvidersMaskedView:
 
     async def test_an_endpoint_and_model_are_shown_unmasked(self, client: AsyncClient) -> None:
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(api_key=SECRET_KEY, base_url="https://gw.test/v1", model="m-1"),
         )
 
@@ -556,7 +558,8 @@ class TestProvidersMaskedView:
         self, client: AsyncClient
     ) -> None:
         await provider_service.upsert(
-            "custom", ProviderConfig(api_key=SECRET_KEY, base_url="https://gw.test/v1")
+            CredentialProviderName.CUSTOM,
+            ProviderConfig(api_key=SECRET_KEY, base_url="https://gw.test/v1"),
         )
 
         entry = (await client.get(f"{API}/providers")).json()["providers"]["custom"]
@@ -572,7 +575,7 @@ class TestUpsertProvider:
         )
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
-        assert provider_service.configs["custom"] == ProviderConfig(
+        assert provider_service.configs[CredentialProviderName.CUSTOM] == ProviderConfig(
             api_key=SECRET_KEY,
             base_url="https://opencode.ai/zen/go/v1",
             model="deepseek-v4-flash",
@@ -584,14 +587,17 @@ class TestUpsertProvider:
             f"{API}/providers/custom",
             json={"preset": "opencode", "api_key": "k", "base_url": "https://proxy.internal/v1"},
         )
-        assert provider_service.configs["custom"].base_url == "https://proxy.internal/v1"
+        assert (
+            provider_service.configs[CredentialProviderName.CUSTOM].base_url
+            == "https://proxy.internal/v1"
+        )
 
     async def test_an_explicit_model_wins_over_the_presets(self, client: AsyncClient) -> None:
         await client.put(
             f"{API}/providers/custom",
             json={"preset": "opencode", "api_key": "k", "model": "kimi-k3"},
         )
-        assert provider_service.configs["custom"] == ProviderConfig(
+        assert provider_service.configs[CredentialProviderName.CUSTOM] == ProviderConfig(
             api_key="k",
             base_url="https://opencode.ai/zen/go/v1",
             model="kimi-k3",
@@ -601,11 +607,13 @@ class TestUpsertProvider:
     async def test_a_save_without_a_preset_stores_the_model_it_names(
         self, client: AsyncClient
     ) -> None:
-        await provider_service.upsert("gemini", ProviderConfig(api_key=SECRET_KEY))
+        await provider_service.upsert(
+            CredentialProviderName.GEMINI, ProviderConfig(api_key=SECRET_KEY)
+        )
 
         await client.put(f"{API}/providers/gemini", json={"model": "gemini-2.5-pro"})
 
-        assert provider_service.configs["gemini"] == ProviderConfig(
+        assert provider_service.configs[CredentialProviderName.GEMINI] == ProviderConfig(
             api_key=SECRET_KEY, model="gemini-2.5-pro"
         )
 
@@ -629,7 +637,7 @@ class TestUpsertProvider:
         self, client: AsyncClient
     ) -> None:
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(
                 api_key=STORED_KEY,
                 base_url="https://gw.test/v1",
@@ -643,7 +651,7 @@ class TestUpsertProvider:
         resp = await client.put(f"{API}/providers/custom", json={"model": "m-2"})
 
         assert resp.status_code == 200
-        assert provider_service.configs["custom"] == ProviderConfig(
+        assert provider_service.configs[CredentialProviderName.CUSTOM] == ProviderConfig(
             api_key=STORED_KEY,
             base_url="https://gw.test/v1",
             model="m-2",
@@ -654,18 +662,18 @@ class TestUpsertProvider:
 
     async def test_rotating_the_key_keeps_the_stored_model(self, client: AsyncClient) -> None:
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(api_key=STORED_KEY, base_url="https://gw.test/v1", model="m-1"),
         )
 
         await client.put(f"{API}/providers/custom", json={"api_key": "rotated-key"})
 
-        stored = provider_service.configs["custom"]
+        stored = provider_service.configs[CredentialProviderName.CUSTOM]
         assert (stored.api_key, stored.model) == ("rotated-key", "m-1")
 
     async def test_a_given_field_replaces_the_stored_one(self, client: AsyncClient) -> None:
         await provider_service.upsert(
-            "cloudinary",
+            CredentialProviderName.CLOUDINARY,
             ProviderConfig(api_key="old-key", account_id="old-cloud", api_secret="old-secret"),
         )
 
@@ -674,7 +682,7 @@ class TestUpsertProvider:
             json={"api_key": "new-key", "account_id": "new-cloud", "api_secret": "new-secret"},
         )
 
-        stored = provider_service.configs["cloudinary"]
+        stored = provider_service.configs[CredentialProviderName.CLOUDINARY]
         assert (stored.api_key, stored.account_id, stored.api_secret) == (
             "new-key",
             "new-cloud",
@@ -720,7 +728,9 @@ class TestProviderAudit:
     async def test_an_update_without_a_key_is_audited_as_keeping_it(
         self, client: AsyncClient
     ) -> None:
-        await provider_service.upsert("gemini", ProviderConfig(api_key=SECRET_KEY))
+        await provider_service.upsert(
+            CredentialProviderName.GEMINI, ProviderConfig(api_key=SECRET_KEY)
+        )
         async with captured_wide_event() as event:
             await client.put(f"{API}/providers/gemini", json={"model": "gemini-2.5-pro"})
 
@@ -730,7 +740,9 @@ class TestProviderAudit:
 
 class TestDeleteProvider:
     async def test_delete_removes_credential_and_invalidates(self, client: AsyncClient) -> None:
-        await provider_service.upsert("ollama", ProviderConfig(base_url="http://localhost:11434"))
+        await provider_service.upsert(
+            CredentialProviderName.OLLAMA, ProviderConfig(base_url="http://localhost:11434")
+        )
         resp = await client.delete(f"{API}/providers/ollama")
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
@@ -888,7 +900,7 @@ class TestProviderProbe:
     ) -> None:
         """Hit the stored endpoint with the stored key, never the attacker URL."""
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(api_key=STORED_KEY, base_url="https://good.test/v1", model="m-1"),
         )
         with respx.mock(assert_all_called=False) as mock:
@@ -911,7 +923,9 @@ class TestProviderProbe:
         self, client: AsyncClient
     ) -> None:
         """Use the canonical chat URL with a stored key; a body base_url is never honored."""
-        await provider_service.upsert("openrouter", ProviderConfig(api_key=STORED_KEY))
+        await provider_service.upsert(
+            CredentialProviderName.OPENROUTER, ProviderConfig(api_key=STORED_KEY)
+        )
         with respx.mock(assert_all_called=False) as mock:
             canonical = mock.post("https://openrouter.ai/api/v1/chat/completions").mock(
                 return_value=httpx.Response(200, json=CHAT_COMPLETION)
@@ -1012,7 +1026,7 @@ class TestProviderProbe:
     async def test_stored_config_used_exclusively_when_present(self, client: AsyncClient) -> None:
         """Use stored base_url plus key exclusively; caller base_url never pairs with a held key."""
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(api_key=STORED_KEY, base_url="https://old.test/v1", model="m-1"),
         )
         with respx.mock:
@@ -1314,7 +1328,10 @@ class TestSsrfGuard:
             json={"base_url": "http://localhost:11434", "model": "llama3.2"},
         )
         assert resp.status_code == 200
-        assert provider_service.configs["ollama"].base_url == "http://localhost:11434"
+        assert (
+            provider_service.configs[CredentialProviderName.OLLAMA].base_url
+            == "http://localhost:11434"
+        )
 
     async def test_probe_allows_a_local_ollama_endpoint(
         self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
@@ -1342,7 +1359,7 @@ class TestSsrfGuard:
     async def test_probe_refuses_legacy_stored_private_endpoint(self, client: AsyncClient) -> None:
         """Refuse legacy private-endpoint configs at probe time too, not just save time."""
         await provider_service.upsert(
-            "custom",
+            CredentialProviderName.CUSTOM,
             ProviderConfig(api_key=STORED_KEY, base_url="http://169.254.169.254/latest"),
         )
         with respx.mock(assert_all_called=False) as mock:
@@ -1367,7 +1384,10 @@ class TestPrivateEndpointsOffProduction:
             json={"api_key": SECRET_KEY, "base_url": "http://192.168.1.10:8000/v1", "model": "m"},
         )
         assert resp.status_code == 200
-        assert provider_service.configs["custom"].base_url == "http://192.168.1.10:8000/v1"
+        assert (
+            provider_service.configs[CredentialProviderName.CUSTOM].base_url
+            == "http://192.168.1.10:8000/v1"
+        )
 
     @pytest.mark.parametrize("provider", ["custom", "ollama"])
     @pytest.mark.parametrize("host", ["169.254.10.10", "[fe80::1]"])
@@ -1394,10 +1414,12 @@ class TestInstanceAdminGuard:
         assert provider_service.configs == {}
 
     async def test_delete_denied_for_non_admin(self, nonadmin_client: AsyncClient) -> None:
-        await provider_service.upsert("openrouter", ProviderConfig(api_key=STORED_KEY))
+        await provider_service.upsert(
+            CredentialProviderName.OPENROUTER, ProviderConfig(api_key=STORED_KEY)
+        )
         resp = await nonadmin_client.delete(f"{API}/providers/openrouter")
         assert resp.status_code == 403
-        assert provider_service.configs["openrouter"].api_key == STORED_KEY
+        assert provider_service.configs[CredentialProviderName.OPENROUTER].api_key == STORED_KEY
 
     async def test_probe_denied_for_non_admin_and_never_fires(
         self, nonadmin_client: AsyncClient
@@ -1414,7 +1436,8 @@ class TestInstanceAdminGuard:
 
     async def test_list_providers_denied_for_non_admin(self, nonadmin_client: AsyncClient) -> None:
         await provider_service.upsert(
-            "custom", ProviderConfig(api_key=STORED_KEY, base_url="https://internal.test/v1")
+            CredentialProviderName.CUSTOM,
+            ProviderConfig(api_key=STORED_KEY, base_url="https://internal.test/v1"),
         )
         resp = await nonadmin_client.get(f"{API}/providers")
         assert resp.status_code == 403

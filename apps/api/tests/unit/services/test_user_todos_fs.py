@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.todos import GAIA_TRACKED_LABEL
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import SubTask, TodoDocument
 from app.services.user_todos_fs import ACTIVE_WINDOW_DAYS, _fetch_active_projections
 
 pytestmark = pytest.mark.unit
@@ -21,17 +21,16 @@ USER_ID = "507f1f77bcf86cd799439011"
 TODO_ID = "66f838cc8829054e5f10e407"
 
 
-def _doc(**overrides: object) -> TodoDocument:
-    data: dict[str, object] = {
-        "id": TODO_ID,
-        "user_id": USER_ID,
-        "title": "Book the flights",
-        "subtasks": [{"id": "s1", "title": "Compare fares", "completed": True}],
-        "created_at": datetime(2026, 9, 1, tzinfo=UTC),
-        "updated_at": datetime(2026, 9, 2, tzinfo=UTC),
-    }
-    data.update(overrides)
-    return TodoDocument(**data)
+def _doc(*, labels: list[str] | None = None) -> TodoDocument:
+    return TodoDocument(
+        id=TODO_ID,
+        user_id=USER_ID,
+        title="Book the flights",
+        subtasks=[SubTask(id="s1", title="Compare fares", completed=True)],
+        labels=labels or [],
+        created_at=datetime(2026, 9, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 9, 2, tzinfo=UTC),
+    )
 
 
 def _finder_returning(*docs: TodoDocument) -> tuple[AsyncMock, dict[str, object]]:

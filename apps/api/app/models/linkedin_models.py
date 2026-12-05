@@ -90,7 +90,7 @@ class AddCommentInput(BaseModel):
         max_length=1250,
     )
     parent_comment_urn: str | None = Field(
-        None,
+        default=None,
         description="URN of parent comment for nested replies (e.g., 'urn:li:comment:12345')",
     )
 

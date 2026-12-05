@@ -20,7 +20,9 @@ def _doc(
     *,
     user_id: str = "u1",
     updated_at: datetime = datetime(2026, 1, 1, tzinfo=UTC),
-    **provenance: str | None,
+    source: str | None = None,
+    source_browser: str | None = None,
+    source_ip: str | None = None,
 ) -> BrowserProfileDocument:
     return BrowserProfileDocument(
         id="000000000000000000000000",
@@ -28,7 +30,9 @@ def _doc(
         domain=domain,
         storage_state_blob="blob",
         updated_at=updated_at,
-        **provenance,
+        source=source,
+        source_browser=source_browser,
+        source_ip=source_ip,
     )
 
 

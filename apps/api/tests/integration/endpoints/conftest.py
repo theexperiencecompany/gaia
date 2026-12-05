@@ -9,6 +9,8 @@ namespace, so no test touches Postgres or Redis. Fakes mirror the real APIs
 HTTP probes use respx, the repo-wide pattern for mocking httpx.
 """
 
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -20,7 +22,12 @@ from app.api.v1.endpoints.setup_composio import router as setup_composio_router
 from app.api.v1.endpoints.setup_composio_toolkits import router as setup_composio_toolkits_router
 from app.config.settings import settings
 from app.constants.auth import InstanceRole, RegistrationPolicy
-from app.constants.providers import PROVIDER_FEATURES, CredentialSource, ProviderFeature
+from app.constants.providers import (
+    PROVIDER_FEATURES,
+    CredentialProviderName,
+    CredentialSource,
+    ProviderFeature,
+)
 from app.core.exception_handlers import register_exception_handlers
 from app.db.repositories.instance_settings import instance_settings_repository
 from app.models.auth_models import LocalCredentialDocument
@@ -46,13 +53,13 @@ class FakeProviderService:
         self.reset()
 
     def reset(self) -> None:
-        self.configs: dict[str, ProviderConfig] = {}
-        self.invalidated: list[str] = []
+        self.configs: dict[CredentialProviderName, ProviderConfig] = {}
+        self.invalidated: list[CredentialProviderName] = []
 
-    async def resolve(self, provider: str) -> ProviderConfig | None:
+    async def resolve(self, provider: CredentialProviderName) -> ProviderConfig | None:
         return self.configs.get(provider)
 
-    async def inspect(self, provider: str) -> CredentialResolution:
+    async def inspect(self, provider: CredentialProviderName) -> CredentialResolution:
         """Mirrors the real precedence: a saved config wins over the environment."""
         from_env = env_config(provider)
         if stored := self.configs.get(provider):
@@ -61,13 +68,13 @@ class FakeProviderService:
         source = CredentialSource.UNSET if from_env is None else CredentialSource.ENV
         return CredentialResolution(from_env, source, shadows_env=False)
 
-    async def upsert(self, provider: str, config: ProviderConfig) -> None:
+    async def upsert(self, provider: CredentialProviderName, config: ProviderConfig) -> None:
         self.configs[provider] = config
 
-    async def delete(self, provider: str) -> None:
+    async def delete(self, provider: CredentialProviderName) -> None:
         self.configs.pop(provider, None)
 
-    async def invalidate(self, provider: str) -> None:
+    async def invalidate(self, provider: CredentialProviderName) -> None:
         self.invalidated.append(provider)
 
 
@@ -201,14 +208,14 @@ def _client(
 
 
 @pytest.fixture
-async def client() -> AsyncClient:
+async def client() -> AsyncIterator[AsyncClient]:
     """Authed as the instance admin against a minimal app mounting the router."""
     async with _client(authenticated=True) as c:
         yield c
 
 
 @pytest.fixture
-async def nonadmin_client() -> AsyncClient:
+async def nonadmin_client() -> AsyncIterator[AsyncClient]:
     """Authed as a member account, which may not administer the instance."""
     async with _client(
         authenticated=True, user_id=NON_ADMIN_USER_ID, role=InstanceRole.MEMBER
@@ -217,7 +224,7 @@ async def nonadmin_client() -> AsyncClient:
 
 
 @pytest.fixture
-async def anon_client() -> AsyncClient:
+async def anon_client() -> AsyncIterator[AsyncClient]:
     """Client with no auth override — proves which routes are public."""
     async with _client(authenticated=False) as c:
         yield c

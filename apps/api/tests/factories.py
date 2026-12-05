@@ -16,8 +16,11 @@ from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_log_models import DisplayState, Entry
 from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import Priority, TodoDocument
 from app.models.user_models import AuthenticatedUser
+from app.services.storage._vfs_common import TodoProjectionMeta
+from app.services.storage.gaia_tasks_vfs import GaiaTaskMeta
+from app.services.storage.user_todos_vfs import UserTodoMeta
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
 from shared.py.ids import new_object_id
 
@@ -41,6 +44,43 @@ def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: An
             **fields,
         }
     )
+
+
+def make_todo_projection_meta(title: str) -> TodoProjectionMeta:
+    """Build the meta.json every todo projection carries: an open, undated, unlabelled todo."""
+    return {
+        "title": title,
+        "completed": False,
+        "completed_at": None,
+        "priority": Priority.NONE.value,
+        "due_date": None,
+        "due_date_timezone": None,
+        "labels": [],
+        "project_id": None,
+        "created_at": None,
+        "updated_at": None,
+    }
+
+
+def make_user_todo_meta(title: str) -> UserTodoMeta:
+    """Build a user todo's projected meta: no description, subtasks or workflow."""
+    return {
+        **make_todo_projection_meta(title),
+        "description": None,
+        "subtasks": [],
+        "workflow_id": None,
+    }
+
+
+def make_gaia_task_meta(title: str) -> GaiaTaskMeta:
+    """Build a gaia task's projected meta: unscheduled, one-off, with no references."""
+    return {
+        **make_todo_projection_meta(title),
+        "references": [],
+        "scheduled_at": None,
+        "recurrence": None,
+        "expires_at": None,
+    }
 
 
 def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:

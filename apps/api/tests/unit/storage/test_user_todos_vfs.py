@@ -15,13 +15,15 @@ Nothing is mocked except one deliberate mid-write failure injection.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, Unpack
 
 import pytest
+from tests.factories import make_user_todo_meta
 
 from app.services.storage import user_todos_vfs as utv
-from app.services.storage._vfs_common import remove_tree
+from app.services.storage._vfs_common import remove_tree, write_readonly_body
 from app.services.storage.gaia_tasks_vfs import LEGACY_TODOS_MARKER, gaia_tasks_marker_path
 from app.services.storage.user_todos_vfs import (
     UserTodoProjection,
@@ -38,8 +40,17 @@ ID_A = "6a70ad010000000000000001"
 ID_B = "6a70ad020000000000000002"
 
 
-def todo(doc_id: str, title: str | None = "Buy milk", **meta: Any) -> UserTodoProjection:
-    return {"id": doc_id, "meta": {"title": title, **meta}}
+class _TodoFields(TypedDict, total=False):
+    completed: bool
+    priority: str
+    description: str | None
+    due_date: datetime | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+def todo(doc_id: str, title: str = "Buy milk", **fields: Unpack[_TodoFields]) -> UserTodoProjection:
+    return {"id": doc_id, "meta": {**make_user_todo_meta(title), **fields}}
 
 
 def folders(root: Path) -> set[str]:
@@ -81,13 +92,13 @@ def test_every_field_the_projection_carries_survives_the_round_trip_to_disk(
     # simply cannot see, with nothing else on disk to recover it from.
     materialize_user_todos(
         tmp_path,
-        [todo(ID_A, "Buy milk", description="2%", due_date="2026-08-09", subtasks=[])],
+        [todo(ID_A, "Buy milk", description="2%", due_date=datetime(2026, 8, 9))],
         GUIDE,
     )
 
     body = (tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001" / "meta.json").read_text()
     assert '"description": "2%"' in body
-    assert '"due_date": "2026-08-09"' in body
+    assert '"due_date": "2026-08-09' in body
 
 
 def test_the_guide_and_index_are_writable_because_every_sync_rewrites_them(
@@ -193,18 +204,22 @@ def test_re_running_a_sync_with_unchanged_todos_rewrites_nothing(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [("completed", True), ("priority", "high"), ("due_date", "2026-09-01")],
+    ("field", "edited"),
+    [
+        ("completed", todo(ID_A, completed=True)),
+        ("priority", todo(ID_A, priority="high")),
+        ("due_date", todo(ID_A, due_date=datetime(2026, 9, 1))),
+    ],
 )
 def test_editing_a_single_meta_field_rewrites_the_body(
-    tmp_path: Path, field: str, value: Any
+    tmp_path: Path, field: str, edited: UserTodoProjection
 ) -> None:
     # The folder name does not change when only meta does, so the hash gate is
     # the only thing that can notice — a gate over the wrong fields freezes the
     # todo in its old state permanently.
-    materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(tmp_path, [todo(ID_A)], GUIDE)
 
-    written = materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk", **{field: value})], GUIDE)
+    written = materialize_user_todos(tmp_path, [edited], GUIDE)
 
     assert written == 1
     body = (tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001" / "meta.json").read_text()
@@ -229,8 +244,6 @@ def test_a_todo_that_fails_mid_write_is_not_stamped_as_synced(
 ) -> None:
     # Stamping the marker before the body lands would freeze a missing todo in
     # place — the gate would report it clean on every subsequent sync.
-    real_write = utv.write_readonly_body
-
     def flaky(target: Path, content: str) -> None:
         raise OSError("ENOSPC")
 
@@ -239,7 +252,7 @@ def test_a_todo_that_fails_mid_write_is_not_stamped_as_synced(
         materialize_user_todos(tmp_path, [todo(ID_A)], GUIDE)
     assert markers(tmp_path) == set()
 
-    monkeypatch.setattr(utv, "write_readonly_body", real_write)
+    monkeypatch.setattr(utv, "write_readonly_body", write_readonly_body)
     assert materialize_user_todos(tmp_path, [todo(ID_A)], GUIDE) == 1
 
 
@@ -253,8 +266,9 @@ def test_the_signature_moves_with_the_meta_and_is_stable_when_it_does_not() -> N
 def test_a_reordered_meta_dict_is_not_treated_as_a_change() -> None:
     # The database does not promise key order. Hashing the raw dict order would rewrite
     # every todo on every sync and make the gate pointless.
-    a: UserTodoProjection = {"id": ID_A, "meta": {"title": "Buy milk", "completed": False}}
-    b: UserTodoProjection = {"id": ID_A, "meta": {"completed": False, "title": "Buy milk"}}
+    a = todo(ID_A)
+    b: UserTodoProjection = {"id": ID_A, "meta": {"completed": False, **a["meta"]}}
+    assert list(a["meta"]) != list(b["meta"])
 
     assert per_doc_signature(a) == per_doc_signature(b)
 
@@ -312,8 +326,8 @@ def test_a_multi_line_title_cannot_break_the_index_into_extra_rows(tmp_path: Pat
 
 def test_the_index_lists_the_most_recently_updated_todo_first(tmp_path: Path) -> None:
     docs = [
-        todo(ID_A, "Older", updated_at="2026-01-01T00:00:00"),
-        todo(ID_B, "Newer", updated_at="2026-06-01T00:00:00"),
+        todo(ID_A, "Older", updated_at=datetime(2026, 1, 1)),
+        todo(ID_B, "Newer", updated_at=datetime(2026, 6, 1)),
     ]
 
     materialize_user_todos(tmp_path, docs, GUIDE)
@@ -325,8 +339,8 @@ def test_the_index_lists_the_most_recently_updated_todo_first(tmp_path: Path) ->
 
 def test_a_todo_with_no_updated_at_is_ordered_by_when_it_was_created(tmp_path: Path) -> None:
     docs = [
-        todo(ID_A, "Created early", created_at="2026-01-01T00:00:00"),
-        todo(ID_B, "Created late", created_at="2026-06-01T00:00:00"),
+        todo(ID_A, "Created early", created_at=datetime(2026, 1, 1)),
+        todo(ID_B, "Created late", created_at=datetime(2026, 6, 1)),
     ]
 
     materialize_user_todos(tmp_path, docs, GUIDE)
@@ -335,22 +349,22 @@ def test_a_todo_with_no_updated_at_is_ordered_by_when_it_was_created(tmp_path: P
 
 
 @pytest.mark.parametrize(
-    ("meta", "glyph"),
+    ("doc", "glyph"),
     [
-        ({"completed": True}, "DONE"),
-        ({"completed": True, "priority": "high"}, "DONE"),
-        ({"priority": "high"}, "!!  "),
-        ({"priority": "low"}, "OPEN"),
-        ({}, "OPEN"),
+        (todo(ID_A, completed=True), "DONE"),
+        (todo(ID_A, completed=True, priority="high"), "DONE"),
+        (todo(ID_A, priority="high"), "!!  "),
+        (todo(ID_A, priority="low"), "OPEN"),
+        (todo(ID_A), "OPEN"),
     ],
     ids=["done", "done beats urgent", "urgent", "low", "no priority"],
 )
 def test_the_index_glyph_says_done_before_it_says_urgent(
-    tmp_path: Path, meta: dict[str, Any], glyph: str
+    tmp_path: Path, doc: UserTodoProjection, glyph: str
 ) -> None:
     # A finished high-priority todo flagged `!!` reads as outstanding urgent
     # work — the agent would chase something the user already closed.
-    materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk", **meta)], GUIDE)
+    materialize_user_todos(tmp_path, [doc], GUIDE)
 
     (item,) = index_items(tmp_path)
     assert item.startswith(f"- [{glyph}]")
@@ -359,7 +373,7 @@ def test_the_index_glyph_says_done_before_it_says_urgent(
 def test_a_due_date_is_carried_into_the_index_line(tmp_path: Path) -> None:
     # This view exists so the agent can spot what is due without opening every
     # meta.json; a dropped due date makes it miss deadlines.
-    materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk", due_date="2026-08-09")], GUIDE)
+    materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk", due_date=datetime(2026, 8, 9))], GUIDE)
 
     assert "due=2026-08-09" in index_items(tmp_path)[0]
 
@@ -370,8 +384,10 @@ def test_a_todo_with_no_due_date_gets_no_empty_due_suffix(tmp_path: Path) -> Non
     assert "due=" not in index_items(tmp_path)[0]
 
 
-def test_a_todo_with_no_title_is_listed_as_untitled_rather_than_dropped(tmp_path: Path) -> None:
-    materialize_user_todos(tmp_path, [todo(ID_A, None)], GUIDE)
+def test_a_todo_with_an_empty_title_is_listed_as_untitled_rather_than_dropped(
+    tmp_path: Path,
+) -> None:
+    materialize_user_todos(tmp_path, [todo(ID_A, "")], GUIDE)
 
     assert "(untitled)" in index_items(tmp_path)[0]
 

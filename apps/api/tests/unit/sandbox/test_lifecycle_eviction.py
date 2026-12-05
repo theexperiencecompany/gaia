@@ -15,7 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 import uuid
 
-from e2b import NotFoundException, SandboxState, TimeoutException
+from e2b import AsyncSandbox, NotFoundException, SandboxState, TimeoutException
 import pytest
 
 from app.services.sandbox import lifecycle
@@ -45,7 +45,7 @@ async def _run(
 
     coll = AsyncMock()
     with (
-        patch.object(lifecycle.AsyncSandbox, "get_info", control_plane),
+        patch.object(AsyncSandbox, "get_info", control_plane),
         patch.object(lifecycle, "_acquire_or_create", side_effect=fake_acquire_or_create),
         patch.object(lifecycle, "_template_for", AsyncMock(return_value="gaia-coder")),
         patch.object(lifecycle, "e2b_sandbox_repository", coll),
