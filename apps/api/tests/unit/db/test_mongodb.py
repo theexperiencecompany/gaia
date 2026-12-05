@@ -671,7 +671,6 @@ class TestCreateAllIndexes:
     @pytest.mark.parametrize(
         ("creator", "collection"),
         [
-            ("create_composio_toolkit_indexes", "composio_toolkits"),
             ("create_conversation_indexes", "conversations"),
         ],
     )
@@ -729,7 +728,7 @@ class TestCreateAllIndexes:
             mocks[name] = p.start()
 
         mocks["create_todo_indexes"].side_effect = RuntimeError("todo index fail")
-        mocks["create_composio_toolkit_indexes"].side_effect = RuntimeError("slug duplicate")
+        mocks["create_conversation_indexes"].side_effect = RuntimeError("seq duplicate")
 
         try:
             from app.db.mongodb.indexes import create_all_indexes
@@ -746,8 +745,8 @@ class TestCreateAllIndexes:
             for c in mock_log.error.call_args_list
             if "collection_name" in c.kwargs
         ]
-        assert set(logged_collections) == {"todos", "composio_toolkits"}
-        assert "composio_toolkits" in str(exc_info.value)
+        assert set(logged_collections) == {"todos", "conversations"}
+        assert "conversations" in str(exc_info.value)
 
     @patch("app.db.mongodb.indexes.log")
     async def test_create_all_indexes_critical_error_propagates(self, mock_log: MagicMock) -> None:
@@ -847,69 +846,3 @@ class TestIndividualIndexCreators:
                 if any(isinstance(arg, list) and any(t == "text" for _, t in arg) for arg in c.args)
             ]
             assert len(text_calls) >= 1
-
-
-# ---------------------------------------------------------------------------
-
-
-class TestBackfillIntegrationSlugs:
-    """Tests for the slug backfill helper."""
-
-    async def test_backfill_no_documents(self) -> None:
-        """When no docs need backfill, should do nothing."""
-        mock_collection = MagicMock()
-        mock_collection.update_one = AsyncMock()
-        mock_cursor = MagicMock()
-        mock_cursor.to_list = AsyncMock(return_value=[])
-        mock_collection.find.return_value = mock_cursor
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            from app.db.mongodb.indexes import _backfill_integration_slugs
-
-            await _backfill_integration_slugs()
-
-        mock_collection.update_one.assert_not_awaited()
-
-    async def test_backfill_updates_documents(self) -> None:
-        """When docs exist, should generate slugs and update them."""
-        doc = {"integration_id": "int_1", "name": "My Tool", "category": "productivity"}
-
-        mock_collection = MagicMock()
-        mock_collection.update_one = AsyncMock()
-        # First call returns docs, second returns empty (loop exit)
-        mock_cursor_with_docs = MagicMock()
-        mock_cursor_with_docs.to_list = AsyncMock(return_value=[doc])
-        mock_cursor_empty = MagicMock()
-        mock_cursor_empty.to_list = AsyncMock(return_value=[])
-        mock_collection.find.side_effect = [mock_cursor_with_docs, mock_cursor_empty]
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.integration_repository") as mock_repo,
-            patch("app.db.mongodb.indexes.log"),
-        ):
-            mock_repo.ensure_unique_slug = AsyncMock(return_value="my-tool-productivity")
-            from app.db.mongodb.indexes import _backfill_integration_slugs
-
-            await _backfill_integration_slugs()
-
-        mock_collection.update_one.assert_awaited_once()
-
-    async def test_backfill_handles_exception(self) -> None:
-        """Exception during backfill should be caught (non-fatal)."""
-        mock_collection = MagicMock()
-        mock_collection.find.side_effect = RuntimeError("query failed")
-
-        with (
-            patch("app.db.mongodb.indexes.get_async_collection", return_value=mock_collection),
-            patch("app.db.mongodb.indexes.log") as mock_log,
-        ):
-            from app.db.mongodb.indexes import _backfill_integration_slugs
-
-            # Should not raise
-            await _backfill_integration_slugs()
-
-        mock_log.warning.assert_called_once()

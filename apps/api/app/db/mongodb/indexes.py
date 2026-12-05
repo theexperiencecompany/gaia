@@ -2,11 +2,10 @@
 
 import asyncio
 from collections.abc import Mapping
-from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
+from typing import Any, TypedDict, TypeVar, Unpack, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
-from pydantic import BaseModel
 from pymongo.errors import OperationFailure
 
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
@@ -24,7 +23,6 @@ from app.db.repositories.conversation_entries import OUTPUTS_DROPPED_FIELD
 from app.db.repositories.conversation_migration_guard import RENAMED_ENTRY_FIELDS
 from app.db.repositories.conversation_output_retention import HOLDS_CARDS, OUTPUTS_TO_DROP_INDEX
 from app.db.repositories.conversation_sweep import SWEEP_DUE_FILTER, SWEEP_INDEX_NAME
-from app.db.repositories.integrations import integration_repository
 from app.db.repositories.link_reports import REPORTER_UNIQUE_INDEX
 from app.db.repositories.openui_artifacts import ARTIFACT_USER_CREATED_INDEX
 from app.db.repositories.short_links import (
@@ -36,17 +34,11 @@ from app.db.repositories.short_links import (
     WORKSPACE_FILE_CONVERSATION_INDEX,
     WORKSPACE_FILE_LIVE_FILTER,
 )
-from app.helpers.integration_helpers import dedup_server_url_key
 from shared.py.wide_events import log
 
 # Unique indexes that enforce invariants (conversations: the entries' seq and id the
 # outbox flush dedupes on): a failed build aborts boot instead of warn-and-continue.
-SECURITY_CRITICAL_COLLECTIONS = frozenset(
-    {
-        "composio_toolkits",
-        "conversations",
-    }
-)
+SECURITY_CRITICAL_COLLECTIONS = frozenset({"conversations"})
 
 # Mirrors pymongo's private `_IndexKeyHint` (pymongo.operations) — the shape
 # every `create_index` call in this module actually passes: a single field
@@ -80,26 +72,6 @@ class _DuplicateShapeGroup(TypedDict):
     ids: list[ObjectId]
 
 
-class _McpConfigProjection(BaseModel):
-    server_url: str | None = None
-
-
-class _ServerUrlBackfillDoc(BaseModel):
-    """The projection _backfill_custom_server_url_keys reads."""
-
-    integration_id: str
-    created_by: str | None = None
-    mcp_config: _McpConfigProjection | None = None
-
-
-class _SlugBackfillDoc(TypedDict):
-    """The projection _backfill_integration_slugs reads."""
-
-    integration_id: str
-    name: NotRequired[str]
-    category: NotRequired[str]
-
-
 async def create_all_indexes() -> None:
     """Create all database indexes. Called during application startup."""
     try:
@@ -118,14 +90,7 @@ async def create_all_indexes() -> None:
             create_reminder_indexes(),
             create_workflow_indexes(),
             create_usage_indexes(),
-            create_integration_indexes(),
-            create_user_integration_indexes(),
-            create_user_instructions_indexes(),
             create_installed_skills_indexes(),
-            # Security-critical (see SECURITY_CRITICAL_COLLECTIONS): this unique
-            # index is what enforces the provisioning upsert key, so its creator
-            # must run with the rest.
-            create_composio_toolkit_indexes(),
             create_workflow_execution_indexes(),
             create_briefing_indexes(),
             create_award_indexes(),
@@ -161,11 +126,7 @@ async def create_all_indexes() -> None:
             "reminders",
             "workflows",
             "usage",
-            "integrations",
-            "user_integrations",
-            "user_instructions",
             "skills",
-            "composio_toolkits",
             "workflow_executions",
             "briefings",
             "awards",
@@ -1108,25 +1069,6 @@ async def create_usage_indexes() -> None:
         raise
 
 
-# Atomic backstop behind the application's check-then-create dedup. Extracted
-# (not inline) so the contract suite can build this exact spec on a bare
-# collection and prove it rejects duplicates while leaving keyless rows alone.
-CUSTOM_SERVER_URL_DEDUP_KEYS: IndexKeys = [
-    ("created_by", 1),
-    ("mcp_config.server_url_normalized", 1),
-]
-CUSTOM_SERVER_URL_DEDUP_OPTIONS: IndexOptions = {
-    "unique": True,
-    "name": "custom_url_dedup_unique",
-    # $type: string (not $exists) so explicit nulls stay out of the index too —
-    # only real keys participate, and keyless rows can never violate it.
-    "partialFilterExpression": {
-        "source": "custom",
-        "mcp_config.server_url_normalized": {"$type": "string"},
-    },
-}
-
-
 async def _create_index_safe(
     collection: AsyncIOMotorCollection[DocumentT],
     keys: IndexKeys,
@@ -1146,278 +1088,6 @@ async def _create_index_safe(
         # IndexOptionsConflict (code 85) - index exists with different name
         if "IndexOptionsConflict" in error_str or "'code': 85" in error_str:
             return  # Silently skip - equivalent index already exists
-        raise
-
-
-async def create_composio_toolkit_indexes() -> None:
-    """Create indexes for composio_toolkits collection."""
-    collection = get_async_collection("composio_toolkits")
-    try:
-        # One definition per slug; the insert race between two adders resolves on this.
-        await _create_index_safe(collection, "slug", unique=True)
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating composio toolkit indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_integration_indexes() -> None:
-    """Create integrations collection indexes for marketplace browsing and filtering."""
-    integrations_collection = get_async_collection("integrations")
-    # The dedup backfill must land before the unique index below: a legacy row
-    # without the key is invisible to the partial filter, so backfilling first
-    # (conflict losers stay keyless) keeps the index build from ever failing.
-    await _backfill_custom_server_url_keys()
-    try:
-        await asyncio.gather(
-            # Primary unique index on integration_id
-            _create_index_safe(
-                integrations_collection,
-                "integration_id",
-                unique=True,
-                name="integration_id_unique",
-            ),
-            # Source filtering (platform vs custom)
-            _create_index_safe(integrations_collection, "source", name="source_1"),
-            # Category filtering for marketplace browsing
-            _create_index_safe(integrations_collection, "category", name="category_1"),
-            # Featured integrations display
-            _create_index_safe(
-                integrations_collection,
-                [("is_featured", 1), ("display_priority", -1)],
-                name="featured_priority",
-            ),
-            # Public custom integrations for marketplace
-            _create_index_safe(
-                integrations_collection,
-                [("source", 1), ("is_public", 1), ("created_at", -1)],
-                name="source_public_created",
-            ),
-            # Creator lookup for custom integrations
-            _create_index_safe(
-                integrations_collection,
-                "created_by",
-                sparse=True,
-                name="created_by_sparse",
-            ),
-            # Text search for integration discovery
-            _create_index_safe(
-                integrations_collection,
-                [("name", "text"), ("description", "text")],
-                name="text_search",
-            ),
-            # Community marketplace listing (public integrations sorted by popularity)
-            _create_index_safe(
-                integrations_collection,
-                [("is_public", 1), ("clone_count", -1), ("published_at", -1)],
-                name="public_popular",
-            ),
-            # Slug-based lookup for public integrations (sparse: only published have slugs)
-            _create_index_safe(
-                integrations_collection,
-                "slug",
-                sparse=True,
-                name="slug_sparse",
-            ),
-            # One custom server URL per creator: the atomic backstop behind the
-            # application's check-then-create dedup (spec shared with the
-            # contract suite — see CUSTOM_SERVER_URL_DEDUP_* above).
-            _create_index_safe(
-                integrations_collection,
-                CUSTOM_SERVER_URL_DEDUP_KEYS,
-                **CUSTOM_SERVER_URL_DEDUP_OPTIONS,
-            ),
-        )
-
-        # Backfill slugs for existing public integrations that don't have one
-        await _backfill_integration_slugs()
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating integration indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def _backfill_custom_server_url_keys() -> None:
-    """Populate the dedup key on custom integrations missing it.
-
-    First writer (by created_at) wins a contested key; losers stay keyless so
-    they are excluded from the partial unique index — no data loss, and the
-    index build can never fail on legacy duplicates. Keyless rows are still
-    fully functional (found by id); only URL-dedup skips them.
-    """
-    integrations_collection = get_async_collection("integrations")
-    try:
-        total_backfilled = 0
-        # One pass: a row left keyless (a lost contest, no URL) still matches the
-        # filter, so re-running the query would return it forever.
-        docs = integrations_collection.find(
-            {
-                "source": "custom",
-                "mcp_config.server_url_normalized": {"$exists": False},
-            },
-            {
-                "integration_id": 1,
-                "created_by": 1,
-                "mcp_config.server_url": 1,
-            },
-        ).sort("created_at", 1)
-        async for raw_doc in docs:
-            doc = _ServerUrlBackfillDoc.model_validate(raw_doc)
-            raw = (doc.mcp_config.server_url if doc.mcp_config else None) or ""
-            key = dedup_server_url_key(raw)
-            if not key:
-                continue
-            claimed = await integrations_collection.find_one(
-                {
-                    "source": "custom",
-                    "created_by": doc.created_by,
-                    "mcp_config.server_url_normalized": key,
-                },
-                {"_id": 1},
-            )
-            if claimed is not None:
-                continue
-            await integrations_collection.update_one(
-                {"integration_id": doc.integration_id},
-                {"$set": {"mcp_config.server_url_normalized": key}},
-            )
-            total_backfilled += 1
-
-        if total_backfilled:
-            log.info(
-                f"{LogTag.MONGO} Server-URL dedup-key backfill complete",
-                total_backfilled=total_backfilled,
-            )
-    except Exception as e:
-        log.warning(
-            f"{LogTag.MONGO} Server-URL dedup-key backfill failed (non-fatal)",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-
-
-async def _backfill_integration_slugs() -> None:
-    """Populate slug field for public integrations missing it."""
-    integrations_collection = get_async_collection("integrations")
-    try:
-        total_backfilled = 0
-        while True:
-            cursor = integrations_collection.find(
-                {"is_public": True, "slug": {"$exists": False}},
-                {"integration_id": 1, "name": 1, "category": 1},
-            )
-            docs: list[_SlugBackfillDoc] = cast(
-                list[_SlugBackfillDoc], await cursor.to_list(length=500)
-            )
-            if not docs:
-                break
-
-            log.info(
-                f"{LogTag.MONGO} Backfilling slugs for public integrations", docs_count=len(docs)
-            )
-            for doc in docs:
-                slug = await integration_repository.ensure_unique_slug(
-                    name=doc.get("name", ""),
-                    category=doc.get("category", "custom"),
-                    integration_id=doc["integration_id"],
-                )
-                await integrations_collection.update_one(
-                    {"integration_id": doc["integration_id"]},
-                    {"$set": {"slug": slug}},
-                )
-            total_backfilled += len(docs)
-
-        if total_backfilled:
-            log.info(
-                f"{LogTag.MONGO} Slug backfill complete: integrations updated",
-                total_backfilled=total_backfilled,
-            )
-    except Exception as e:
-        log.warning(
-            f"{LogTag.MONGO} Slug backfill failed (non-fatal)",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-
-
-async def create_user_integration_indexes() -> None:
-    """
-    Create indexes for user_integrations collection.
-
-    Query patterns:
-    - Get all integrations for a user
-    - Get user's connected integrations only
-    - Check if user has added a specific integration
-    """
-    user_integrations_collection = get_async_collection("user_integrations")
-    try:
-        await asyncio.gather(
-            # Primary compound index for user's integrations
-            _create_index_safe(
-                user_integrations_collection,
-                [("user_id", 1), ("integration_id", 1)],
-                unique=True,
-                name="user_integration_unique",
-            ),
-            # User's integrations with status filtering
-            _create_index_safe(
-                user_integrations_collection,
-                [("user_id", 1), ("status", 1), ("created_at", -1)],
-                name="user_status_created",
-            ),
-            # Recent additions lookup
-            _create_index_safe(
-                user_integrations_collection,
-                [("user_id", 1), ("created_at", -1)],
-                name="user_created",
-            ),
-            # Connected integrations only (for tool loading)
-            _create_index_safe(
-                user_integrations_collection,
-                [("user_id", 1), ("status", 1)],
-                name="user_status",
-            ),
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating user integration indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def create_user_instructions_indexes() -> None:
-    """
-    Create indexes for user_instructions collection.
-
-    Query patterns:
-    - Read or write one scope: user_id + scope (unique; also the revision guard's collision)
-    - List all of a user's instructions for the prompt and the projections
-    """
-    user_instructions_collection = get_async_collection("user_instructions")
-    try:
-        await _create_index_safe(
-            user_instructions_collection,
-            [("user_id", 1), ("scope", 1)],
-            unique=True,
-            name="user_instructions_scope_unique",
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating user instructions indexes",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
         raise
 
 
