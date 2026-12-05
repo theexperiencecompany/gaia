@@ -12,12 +12,14 @@ from httpx import ASGITransport, AsyncClient
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.constants.analytics import POSTHOG_SESSION_HEADER
 from app.constants.outbound import OUTBOUND_QUEUES
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.repositories.files import file_repository
 from app.models.bot_models import BotChatRequest, MessageReaction, OwedReaction, PartialReply
 from app.models.chat_models import ConversationSource, ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame, StateFrame
@@ -31,6 +33,7 @@ from app.models.conversation_log_models import (
     UserMessage,
 )
 from app.models.conversation_send_models import ActiveBotConversation
+from app.models.files_models import FileDocument
 from app.models.notification.notification_models import NotificationStatus
 from app.models.user_models import AuthenticatedUser
 from app.schemas.outbound import OutboundMessageEnvelope
@@ -52,7 +55,7 @@ from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ConversationUpdatedFrame, ReplyOutcome
 from shared.py.wide_events import _spawned_tasks
 from tests.conftest import FAKE_USER
-from tests.helpers import log_history
+from tests.helpers import ensure_postgres_user, log_history
 from tests.unit.services.conversation.runtime_doubles import (
     EffectCall,
     RecordingAnalytics,
@@ -528,20 +531,24 @@ async def test_deleting_a_bot_conversation_drops_what_its_bot_was_owed(sends: Se
 
 
 async def test_a_sent_messages_files_are_stored_on_its_entry_for_every_device(
-    client: AsyncClient, sends: Sends, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    client: AsyncClient,
+    sends: Sends,
+    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
+    pg_engine: AsyncEngine,
 ) -> None:
     conversation_id = f"convrt-{uuid4().hex[:10]}"
-    await mongo_db["files"].insert_one(
-        {
-            "file_id": "f-1",
-            "user_id": FAKE_USER.user_id,
-            "conversation_id": conversation_id,
-            "filename": "invoice-march.pdf",
-            "type": "application/pdf",
-            "size": 10,
-            "url": "https://files.example/f-1",
-            "created_at": datetime.now(UTC),
-        }
+    await ensure_postgres_user(pg_engine, FAKE_USER.user_id)
+    await file_repository.create(
+        FileDocument(
+            file_id="f-1",
+            user_id=FAKE_USER.user_id,
+            conversation_id=conversation_id,
+            filename="invoice-march.pdf",
+            type="application/pdf",
+            size=10,
+            url="https://files.example/f-1",
+            created_at=datetime.now(UTC),
+        )
     )
     with patch("app.services.conversation.send.FileService.attach_uploads", new_callable=AsyncMock):
         response = await client.post(

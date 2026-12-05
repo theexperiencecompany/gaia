@@ -710,7 +710,7 @@ def test_a_module_with_any_logic_is_not_declarative(source: str) -> None:
 @pytest.mark.parametrize(
     "module",
     [
-        "app/scripts/migrate_file_type_field.py",
+        "app/scripts/migrate_integration_accounts.py",
         "app/scripts/backfill_public_workflow_descriptions.py",
         "app/agents/prompts/brief_check_prompts.py",
         "app/constants/waits.py",

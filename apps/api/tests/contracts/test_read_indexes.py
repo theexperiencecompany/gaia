@@ -15,11 +15,9 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
 
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
-from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.db.mongodb import indexes
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository
 from app.db.repositories.conversations import ConversationRepository
-from app.db.repositories.hil import ToolReadOnlyVerdictRepository
 from app.models.conversation_log_models import EntryKind
 from tests.contracts.conftest import QueryPlans, fixture_sibling
 
@@ -91,22 +89,3 @@ async def test_bot_replies_read_only_the_users_messages_since_the_cutoff(
 
     assert any("IXSCAN { user_id: 1, kind: 1, at: 1 }" in plan for plan in plans), plans
     assert not any("COLLSCAN" in plan for plan in plans), plans
-
-
-async def test_a_read_only_verdict_is_read_by_tool_shape_and_classifier(
-    raw_collection, query_plans: QueryPlans
-) -> None:
-    await raw_collection.create_index([("tool_hash", 1)], unique=True)
-    await indexes.create_tool_read_only_verdict_indexes()
-    await raw_collection.insert_many(
-        [
-            {"tool_hash": "shape", "classifier": f"judge-{i}", "tool_name": "t", "read_only": True}
-            for i in range(_NOISE)
-        ]
-    )
-
-    plans = await query_plans(ToolReadOnlyVerdictRepository().find_verdict("shape", "judge-7"))
-
-    assert _served_by(plans, "IXSCAN { tool_hash: 1, classifier: 1 }"), plans
-    ttl = {i["name"]: i.get("expireAfterSeconds") async for i in raw_collection.list_indexes()}
-    assert ttl["classified_at_ttl"] == TOOL_READ_ONLY_VERDICT_TTL.total_seconds()

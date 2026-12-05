@@ -3,7 +3,6 @@
 from collections.abc import AsyncIterator
 
 from bson import ObjectId
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -24,14 +23,12 @@ SEEDED = 12
 
 
 @pytest.fixture
-async def dev_user(
-    mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine
-) -> AsyncIterator[UserDocument]:
+async def dev_user(pg_engine: AsyncEngine) -> AsyncIterator[UserDocument]:
+    """Seed a users row for the dev user; dropping it takes the short links and briefings the seed minted."""
     user = UserDocument.model_validate({"id": str(ObjectId()), "email": "dev@gaia.local"})
     await ensure_postgres_user(pg_engine, user.id)
     yield user
     await drop_postgres_user(pg_engine, user.id)
-    await mongo_db["short_links"].delete_many({"user_id": user.id})
 
 
 @pytest.fixture

@@ -18,7 +18,7 @@ import pytest
 from app.config.settings import settings
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.models.platform_models import PlatformLinkEntry
-from app.models.short_link_models import LinkSnapshot
+from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
 from app.scripts.delete_user_account import (
     JFS_USERS_ROOT,
@@ -41,6 +41,9 @@ from app.scripts.delete_user_account import (
 UID = "67689b80006f6eec3f6f6df8"
 # Deliberately unnormalized: the footprint must lowercase and strip it.
 RAW_EMAIL = "User@Example.COM "
+PINNED = LinkSnapshot(
+    filename="a.pdf", mime="application/pdf", size_bytes=3, render=RenderMode.PDF, content_id="c-1"
+)
 
 
 def _user_doc(uid: str = UID, email: str = "user@example.com", **fields: Any) -> UserDocument:
@@ -135,42 +138,18 @@ class TestChromaInventory:
 
 @pytest.mark.unit
 class TestMongoInventory:
-    def test_full_inventory_shape(self) -> None:
-        """Covers plain collections by user_id and support_requests by the $or over id and email."""
-        email = "user@example.com"
+    def test_every_collection_still_in_mongo_is_counted_by_user_id(self) -> None:
         db = MagicMock()
-        db.list_collection_names.return_value = ["todos", "support_requests", "empty_one"]
-        per_collection = {
-            "todos": MagicMock(),
-            "support_requests": MagicMock(),
-            "empty_one": MagicMock(),
-        }
+        db.list_collection_names.return_value = ["todos", "empty_one", "fs.files"]
+        per_collection = {"todos": MagicMock(), "empty_one": MagicMock()}
         db.__getitem__.side_effect = per_collection.__getitem__
         per_collection["todos"].count_documents.return_value = 3
-        per_collection["support_requests"].count_documents.return_value = 2
         per_collection["empty_one"].count_documents.return_value = 0
 
-        counts = _mongo_inventory(db, UID, email)
+        counts = _mongo_inventory(db, UID)
 
-        assert counts == {"todos": 3, "support_requests": 2}
+        assert counts == {"todos": 3}
         per_collection["todos"].count_documents.assert_called_once_with({"user_id": UID})
-        per_collection["support_requests"].count_documents.assert_called_with(
-            {"$or": [{"user_id": UID}, {"user_email": email}]}
-        )
-
-    def test_link_reports_are_counted_by_the_user_and_by_what_they_reported(self) -> None:
-        db = MagicMock()
-        db.list_collection_names.return_value = ["link_reports"]
-        reports = MagicMock()
-        reports.count_documents.side_effect = [0, 2]
-        db.__getitem__.side_effect = {"link_reports": reports}.__getitem__
-
-        counts = _mongo_inventory(db, UID, "user@example.com")
-
-        assert counts == {"link_reports": 2}
-        assert reports.count_documents.call_args_list[-1] == call(
-            {"$or": [{"user_id": UID}, {"reporter_key": UID}]}
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -273,24 +252,6 @@ class TestDeleteMongoData:
         todos.delete_many.assert_called_once_with({"user_id": UID})
         assert "[mongo] todos: deleted 3" in capsys.readouterr().out
 
-    def test_support_requests_are_deleted_by_email_too(self, capsys: Any) -> None:
-        d = _footprint()
-        support = MagicMock()
-        support.delete_many.side_effect = [
-            MagicMock(deleted_count=2),
-            MagicMock(deleted_count=1),
-        ]
-        d.db.__getitem__.side_effect = lambda _name: support
-        d.db.list_collection_names.return_value = ["support_requests"]
-
-        _delete_mongo_data(d)
-
-        first, second = support.delete_many.call_args_list
-        assert first.args[0] == {"user_id": UID}
-        assert second.args[0] == {"user_email": d.email}
-        # Both counts fold into one reported step.
-        assert "[mongo] support_requests: deleted 3" in capsys.readouterr().out
-
     def test_zero_count_deletions_are_not_reported_as_steps(self, capsys: Any) -> None:
         d = _footprint()
         notes = MagicMock()
@@ -316,24 +277,6 @@ class TestDeleteMongoData:
 
 class TestDeleteNewStores:
     """The stores the briefing and links work added, which a user_id sweep alone misses."""
-
-    def test_link_reports_the_user_filed_are_deleted_by_reporter(self, capsys: Any) -> None:
-        d = _footprint()
-        reports = MagicMock()
-        reports.delete_many.side_effect = [
-            MagicMock(deleted_count=1),
-            MagicMock(deleted_count=2),
-        ]
-        d.db.__getitem__.side_effect = lambda _name: reports
-        d.db.list_collection_names.return_value = ["link_reports"]
-
-        _delete_mongo_data(d)
-
-        assert [c.args[0] for c in reports.delete_many.call_args_list] == [
-            {"user_id": UID},
-            {"reporter_key": UID},
-        ]
-        assert "[mongo] link_reports: deleted 3" in capsys.readouterr().out.splitlines()
 
     async def test_every_pinned_snapshots_bytes_are_deleted(self, capsys: Any) -> None:
         snapshots = [
@@ -399,7 +342,11 @@ class TestDeletePostgresData:
         with (
             patch("app.scripts.delete_user_account.user_repository") as users,
             patch("app.scripts.delete_user_account.bot_session_repository") as sessions,
+            patch("app.scripts.delete_user_account.link_report_repository") as reports,
+            patch("app.scripts.delete_user_account.support_request_repository") as requests,
         ):
+            reports.delete_by_reporter = AsyncMock(return_value=0)
+            requests.delete_for_requester = AsyncMock(return_value=0)
             users.delete = AsyncMock(return_value=True)
             users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
             sessions.delete_for_platform_user = AsyncMock(return_value=0)
@@ -707,8 +654,8 @@ class TestVerifyRemoval:
             rc = await _verify_removal(d)
 
         # The sweep re-inventories the SAME stores the footprint opened, scoped
-        # to this user and email — a drifted argument would verify someone else.
-        mongo_inv.assert_called_once_with(d.db, d.uid, d.email)
+        # to this user — a drifted argument would verify someone else.
+        mongo_inv.assert_called_once_with(d.db, d.uid)
         pg_inv.assert_awaited_once_with(d.uid)
         chroma_inv.assert_called_once_with(d.chroma, d.uid)
         redis_inv.assert_called_once_with(d.redis_client, d.uid)
@@ -878,6 +825,16 @@ async def _run_build_footprint(
             "app.scripts.delete_user_account._redis_user_keys",
             return_value=["cache:k1"],
         ) as mock_redis_inv,
+        patch(
+            "app.scripts.delete_user_account.e2b_sandbox_repository.sandbox_ids_for_user",
+            new_callable=AsyncMock,
+            return_value=["sbx-1"],
+        ) as mock_sandbox_ids,
+        patch(
+            "app.scripts.delete_user_account.short_link_repository.pinned_snapshots",
+            new_callable=AsyncMock,
+            return_value=[PINNED],
+        ) as mock_pinned_snapshots,
     ):
         d = await _build_footprint(args, db, user, uid)
 
@@ -895,6 +852,8 @@ async def _run_build_footprint(
         "pg_inv": mock_pg_inv,
         "chroma_inv": mock_chroma_inv,
         "redis_inv": mock_redis_inv,
+        "sandbox_ids": mock_sandbox_ids,
+        "pinned_snapshots": mock_pinned_snapshots,
     }
     return d, mocks
 
@@ -921,13 +880,8 @@ class TestBuildFootprint:
         workos_user.id = "wus-1"
 
         db = MagicMock()
-        db.e2b_sandboxes.distinct.return_value = ["sbx-1"]
         db.conversations.distinct.return_value = ["conv-1"]
         db.briefings.distinct.return_value = ["k-1"]
-        snapshot = {"filename": "a.pdf", "mime": "application/pdf", "size_bytes": 3}
-        db.short_links.find.return_value = [
-            {"snapshot": {**snapshot, "render": "pdf", "content_id": "c-1"}}
-        ]
         user = _user_doc(platform_links={"telegram": {"id": "tg-1"}})
 
         d, mocks = await _run_build_footprint(
@@ -943,7 +897,7 @@ class TestBuildFootprint:
         assert d.workos is mocks["workos"]
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
-        mocks["mongo_inv"].assert_called_once_with(db, UID, "user@example.com")
+        mocks["mongo_inv"].assert_called_once_with(db, UID)
         mocks["pg_inv"].assert_awaited_once_with(UID)
         mocks["chroma_inv"].assert_called_once_with(mocks["chroma_cls"].return_value, UID)
         mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
@@ -960,13 +914,11 @@ class TestBuildFootprint:
         assert d.jfs_path == JFS_USERS_ROOT / UID
         assert d.edition_keys == ["k-1"]
         assert [(p.filename, p.content_id) for p in d.link_snapshots] == [("a.pdf", "c-1")]
-        db.short_links.find.assert_called_once_with(
-            {"user_id": UID, "snapshot.content_id": {"$ne": None}}, {"snapshot": 1}
-        )
+        mocks["pinned_snapshots"].assert_awaited_once_with(UID)
         db.briefings.distinct.assert_called_once_with(
             "edition.key", {"user_id": UID, "edition.key": {"$ne": None}}
         )
-        db.e2b_sandboxes.distinct.assert_called_once_with("sandbox_id", {"user_id": UID})
+        mocks["sandbox_ids"].assert_awaited_once_with(UID)
         db.conversations.distinct.assert_called_once_with("conversation_id", {"user_id": UID})
         mocks["composio"].connected_accounts.list.assert_called_once_with(user_ids=[UID])
         mocks["workos"].user_management.list_users.assert_awaited_once_with(email=RAW_EMAIL)
@@ -1079,6 +1031,16 @@ class TestRunExecuteMode:
                 "app.scripts.delete_user_account.user_repository.delete",
                 new_callable=AsyncMock,
                 return_value=True,
+            ),
+            patch(
+                "app.scripts.delete_user_account.link_report_repository.delete_by_reporter",
+                new_callable=AsyncMock,
+                return_value=0,
+            ),
+            patch(
+                "app.scripts.delete_user_account.support_request_repository.delete_for_requester",
+                new_callable=AsyncMock,
+                return_value=0,
             ),
             patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
             patch("app.scripts.delete_user_account._mongo_inventory", return_value={}),

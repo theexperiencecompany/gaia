@@ -21,9 +21,15 @@ from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_log_models import TodoReportForm
+from app.models.notification.notification_models import (
+    NotificationRecord,
+    NotificationSourceEnum,
+    NotificationStatus,
+)
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument, TodoUpdate
@@ -153,8 +159,6 @@ async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
     user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
     for user_id in user_ids:
         await user_repository.delete(user_id)
-    await mongo_db["notifications"].delete_many({})
-    await mongo_db["notifications"].create_index("id", unique=True)
     await delete_bot_sessions(TELEGRAM_USER_ID)
     for user_id in user_ids:
         await user_repository.create(
@@ -169,12 +173,11 @@ async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
     yield
     for user_id in user_ids:
         await user_repository.delete(user_id)
-    await mongo_db["notifications"].delete_many({})
     await delete_bot_sessions(TELEGRAM_USER_ID)
 
 
-async def _notifications(mongo_db, user_id: str) -> list[dict[str, object]]:
-    return await mongo_db["notifications"].find({"user_id": user_id}).to_list(None)
+async def _notifications(user_id: str) -> list[NotificationRecord]:
+    return await notification_repository.list_for_user(user_id)
 
 
 async def _notices(mongo_db) -> list[_StoredNotice]:
@@ -204,8 +207,8 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     await _execute_static_reminder(reminder)
     await _execute_static_reminder(reminder)
 
-    (stored,) = await _notifications(mongo_db, str(LINKED_OID))
-    assert stored["status"] == "delivered"
+    (stored,) = await _notifications(str(LINKED_OID))
+    assert stored.status == NotificationStatus.DELIVERED
     (notice,) = await _notices(mongo_db)
     assert notice["text"] == "**Stretch**\nStand up for a minute"
     # The bot hears it as one wake to follow the DM, where its follower renders the notice.
@@ -241,8 +244,8 @@ async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
             ),
         )
 
-    (stored,) = await _notifications(mongo_db, str(oid))
-    assert stored["status"] == "delivered"
+    (stored,) = await _notifications(str(oid))
+    assert stored.status == NotificationStatus.DELIVERED
     assert [n["text"] for n in await _notices(mongo_db)] == ["Three meetings today."] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
@@ -275,8 +278,8 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     )
     await finish_todo_run(finished)
 
-    (stored,) = await _notifications(mongo_db, str(oid))
-    assert stored["status"] == "delivered"
+    (stored,) = await _notifications(str(oid))
+    assert stored.status == NotificationStatus.DELIVERED
     assert [n["text"] for n in await _notices(mongo_db)] == [
         "Fares to Lisbon dropped 12%."
     ] * bot_messages
@@ -316,7 +319,7 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     assert delivered.bot_messages == []
     assert await _notices(mongo_db) == []
     assert delivered.socket_events == []
-    assert len(await _notifications(mongo_db, str(LINKED_OID))) == 1
+    assert len(await _notifications(str(LINKED_OID))) == 1
 
 
 @pytest.mark.parametrize(
@@ -340,7 +343,7 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
         TELEGRAM_USER_ID
     ] * bot_messages
     assert len(delivered.pushes) == 1
-    assert len(await _notifications(mongo_db, str(oid))) == 1
+    assert len(await _notifications(str(oid))) == 1
 
 
 async def test_an_integration_expiry_raises_one_notification(
@@ -357,9 +360,7 @@ async def test_an_integration_expiry_raises_one_notification(
         for _ in range(2):
             await announce_account_expiry(str(LINKED_OID), "gmail", expired, [], None)
 
-    (stored,) = await _notifications(mongo_db, str(LINKED_OID))
-    request = stored["original_request"]
-    assert isinstance(request, dict)
-    assert request["source"] == "integration_expired"
+    (stored,) = await _notifications(str(LINKED_OID))
+    assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
     assert delivered.bot_messages == []
     assert len(delivered.socket_events) == 1

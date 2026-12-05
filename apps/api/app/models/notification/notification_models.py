@@ -344,7 +344,7 @@ class ActionResult(BaseModel):
     message: str | None = None
     data: dict[str, Any] | None = None
     next_actions: list[NotificationAction] | None = None
-    update_notification: dict[str, Any] | None = None
+    update_notification: NotificationUpdate | None = None
     update_action: dict[str, Any] | None = None
     error_code: str | None = None
 

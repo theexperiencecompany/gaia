@@ -1072,7 +1072,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('artifacts_id_object_id_check')),
     sa.CheckConstraint("kind IN ('comparison', 'dashboard', 'document', 'memo', 'plan', 'report')", name=op.f('artifacts_kind_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('artifacts_conversation_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('artifacts_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('artifacts_pkey'))
     )
@@ -1167,7 +1166,6 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('files_id_object_id_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('files_conversation_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('files_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('files_pkey')),
     sa.UniqueConstraint('file_id', name=op.f('files_file_id_key'))
@@ -1215,7 +1213,6 @@ def upgrade() -> None:
     sa.CheckConstraint("request_type IN ('error', 'info', 'success', 'warning')", name=op.f('notifications_request_type_check')),
     sa.CheckConstraint("status IN ('archived', 'delivered', 'failed', 'pending', 'read')", name=op.f('notifications_status_check')),
     sa.CheckConstraint('request_priority BETWEEN 1 AND 5', name=op.f('notifications_request_priority_range_check')),
-    sa.ForeignKeyConstraint(['request_conversation_id'], ['conversations.conversation_id'], name=op.f('notifications_request_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('notifications_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('notifications_pkey')),
     sa.UniqueConstraint('notification_id', name=op.f('notifications_notification_id_key'))
