@@ -8,7 +8,6 @@ p50 / 306ms p95 for one query from the prod host.
 
 import asyncio
 from collections.abc import Sequence
-from functools import cache
 from typing import Final
 
 import httpx
@@ -68,19 +67,11 @@ def _client() -> httpx.AsyncClient:
     return client
 
 
-@cache
-def _encoding() -> tiktoken.Encoding:
-    return tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
-
-
 def _fit(text: str) -> tuple[str, int]:
     """Cut a text to the model's input limit, returning it with its token count."""
-    tokens = _encoding().encode(text, disallowed_special=())
-    if len(tokens) <= HOSTED_EMBEDDING_MAX_INPUT_TOKENS:
-        return text, len(tokens)
-    return _encoding().decode(
-        tokens[:HOSTED_EMBEDDING_MAX_INPUT_TOKENS]
-    ), HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+    encoding = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL)
+    tokens = encoding.encode_ordinary(text)[:HOSTED_EMBEDDING_MAX_INPUT_TOKENS]
+    return encoding.decode(tokens), len(tokens)
 
 
 def _batches(texts: Sequence[str]) -> list[list[str]]:

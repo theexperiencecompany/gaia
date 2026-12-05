@@ -181,3 +181,33 @@ async def test_a_batch_never_carries_more_tokens_than_one_request_allows() -> No
         <= memory_constants.HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
         for batch in sent
     )
+
+
+def _recorded() -> tuple[httpx.AsyncClient, list[list[str]]]:
+    sent: list[list[str]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["input"]
+        sent.append(texts)
+        return _reply([[1.0] for _ in texts])
+
+    return _client(httpx.MockTransport(respond)), sent
+
+
+async def test_batches_fill_the_request_token_budget_exactly_then_start_fresh() -> None:
+    client, sent = _recorded()
+    with (
+        patch.object(hosted, "_client", return_value=client),
+        patch.object(hosted, "HOSTED_EMBEDDING_MAX_REQUEST_TOKENS", 4),
+    ):
+        await hosted.embed_documents(["hello"] * 9)
+
+    assert [len(batch) for batch in sent] == [4, 4, 1]
+
+
+async def test_a_special_token_in_user_text_is_embedded_as_plain_text() -> None:
+    client, sent = _recorded()
+    with patch.object(hosted, "_client", return_value=client):
+        await hosted.embed_documents(["notes <|endoftext|> more"])
+
+    assert sent == [["notes <|endoftext|> more"]]
