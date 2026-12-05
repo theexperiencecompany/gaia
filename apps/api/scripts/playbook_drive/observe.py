@@ -9,7 +9,6 @@ scenario asserts on this Observation and nothing else: never on prose.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -206,15 +205,6 @@ class Store:
     def count_todos(self, user_id: str, title_regex: str) -> int:
         return self.db["todos"].count_documents(
             {"user_id": user_id, "title": {"$regex": title_regex}}
-        )
-
-    def count_notifications(self, user_id: str, since: datetime, title_regex: str) -> int:
-        return self.db["notifications"].count_documents(
-            {
-                "user_id": user_id,
-                "created_at": {"$gte": since},
-                "original_request.content.title": {"$regex": title_regex},
-            }
         )
 
     def edit_workflow_prompt(self, workflow_id: str, prompt: str) -> None:

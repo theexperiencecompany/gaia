@@ -27,6 +27,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
+    NotificationUpdate,
     RedirectConfig,
 )
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
@@ -304,8 +305,10 @@ class TestExecuteAction:
             result = await orch.execute_action("notif-1", "act-1", "user-1", None)
 
         assert result.success is True
-        # Should have saved the updated notification
-        storage.update_notification.assert_awaited_once()
+        [(saved_id, content)] = [call.args for call in storage.record_content.await_args_list]
+        assert saved_id == "notif-1"
+        assert content.actions is not None and content.actions[0].executed is True
+        storage.update_notification.assert_not_awaited()
 
     async def test_successful_execution_with_update_notification(self) -> None:
         """When result.update_notification is set, an additional update + broadcast occurs."""
@@ -324,7 +327,7 @@ class TestExecuteAction:
             return_value=ActionResult(
                 success=True,
                 message="ok",
-                update_notification={"status": "read"},
+                update_notification=NotificationUpdate(status=NotificationStatus.READ),
             )
         )
         orch.action_handlers["redirect"] = handler
@@ -334,11 +337,17 @@ class TestExecuteAction:
             result = await orch.execute_action("notif-1", "act-1", "user-1", None)
 
         assert result.success is True
-        # Two calls: one for marking executed, one for update_notification
-        assert storage.update_notification.await_count == 2
+        storage.record_content.assert_awaited_once()
+        storage.update_notification.assert_awaited_once_with(
+            "notif-1", NotificationUpdate(status=NotificationStatus.READ)
+        )
         ws.broadcast_to_user.assert_awaited_once()
         payload = ws.broadcast_to_user.call_args[0][1]
-        assert payload["type"] == "notification.updated"
+        assert payload == {
+            "type": "notification.updated",
+            "notification_id": "notif-1",
+            "updates": {"status": "read"},
+        }
 
     async def test_modal_action_fills_template_variables_in_props(self) -> None:
         """The real modal handler substitutes the notification, action and user ids into string props only."""
@@ -420,8 +429,9 @@ class TestMarkAsRead:
 
         storage.update_notification.assert_awaited_once()
         call_args = storage.update_notification.call_args
-        assert call_args[0][1]["status"] == NotificationStatus.READ.value
-        assert "read_at" in call_args[0][1]
+        update = call_args[0][1]
+        assert update.status == NotificationStatus.READ
+        assert update.read_at is not None
 
         ws.broadcast_to_user.assert_awaited_once()
         payload = ws.broadcast_to_user.call_args[0][1]
@@ -461,8 +471,9 @@ class TestArchiveNotification:
 
         assert result is True
         call_args = storage.update_notification.call_args
-        assert call_args[0][1]["status"] == NotificationStatus.ARCHIVED.value
-        assert "archived_at" in call_args[0][1]
+        update = call_args[0][1]
+        assert update.status == NotificationStatus.ARCHIVED
+        assert update.archived_at is not None
 
     async def test_returns_false_when_not_found(self) -> None:
         """Returns False when the notification does not exist."""

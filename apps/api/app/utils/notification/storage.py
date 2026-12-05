@@ -1,16 +1,16 @@
-from collections.abc import Mapping
-
 from app.constants.log_tags import LogTag
 from app.db.repositories.notifications import notification_repository
 from app.models.notification.notification_models import (
+    NotificationContent,
     NotificationListFilters,
     NotificationRecord,
     NotificationStatus,
+    NotificationUpdate,
 )
 from shared.py.wide_events import log
 
 
-class MongoDBNotificationStorage:
+class NotificationStorage:
     """Notification storage — delegates persistence to notification_repository."""
 
     async def get_notification(
@@ -19,17 +19,19 @@ class MongoDBNotificationStorage:
         """Retrieve a notification by ID with optional user validation."""
         return await notification_repository.get_for_user(notification_id, user_id)
 
-    async def update_notification(
-        self, notification_id: str, updates: Mapping[str, object]
-    ) -> None:
-        """Update a notification's fields."""
+    async def update_notification(self, notification_id: str, update: NotificationUpdate) -> None:
+        """Set the notification's status and timestamps the update names."""
         log.set_ns("notification", notification_id=notification_id)
         log.info(
             f"{LogTag.NOTIFICATION} Updating notification with updates",
             notification_id=notification_id,
-            updates=updates,
+            updates=update.model_dump(mode="json", exclude_unset=True),
         )
-        await notification_repository.update_fields(notification_id, **updates)
+        await notification_repository.update(notification_id, update)
+
+    async def record_content(self, notification_id: str, content: NotificationContent) -> None:
+        """Store the notification's content as it now stands (an action marked executed)."""
+        await notification_repository.record_content(notification_id, content)
 
     async def get_user_notifications(
         self,
