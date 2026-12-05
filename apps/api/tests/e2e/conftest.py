@@ -21,6 +21,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
+from arq.connections import ArqRedis
 from bson import ObjectId
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -51,6 +52,7 @@ from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from app.utils.redis_utils import RedisPoolManager
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -62,7 +64,7 @@ from tests.e2e._harness.step_stack import (
     OpenStack,
     Stack,
 )
-from tests.helpers import BindableToolsFakeModel, pg_advisory_lock
+from tests.helpers import BindableToolsFakeModel, pg_advisory_lock, worker_redis_url
 from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
     mongo_db,
@@ -406,3 +408,12 @@ def open_stack(
                 await drain_background_runs()
 
     return opened
+
+
+@pytest.fixture
+async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
+    """Install a real ArqRedis on the test's Redis as the worker pool, as enqueue and the run lock reach it."""
+    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
+        yield pool
+    await pool.aclose()

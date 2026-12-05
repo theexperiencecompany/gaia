@@ -33,6 +33,10 @@ class WaitDocument(UserScopedDocument):
     waiter_id: str
     stream_id: str | None = None
     created_at: datetime
+    #: A question's short number, which a reply names when several are open.
+    number: int | None = None
+    #: The bot chat a question was sent to (bot_chat_address), where a reply answers it.
+    reply_to: str | None = None
 
 
 class WaitUpdate(BaseModel):
@@ -42,9 +46,18 @@ class WaitUpdate(BaseModel):
 
     subject_name: str
     stream_id: str | None
+    number: int | None = None
 
 
 class WaitMetPayload(BaseModel):
     """The trigger payload a todo waiter is woken with: GAIA's note on what the user did."""
 
     message: str
+
+
+class QuestionAnsweredPayload(BaseModel):
+    """The trigger payload of the run a question's answer continues: where it asked, what, and the answer."""
+
+    conversation_id: str
+    question: str
+    answer: str

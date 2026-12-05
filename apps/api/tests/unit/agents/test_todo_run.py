@@ -745,13 +745,16 @@ class TestTheFinishedRunsFields:
         )
         assert (finished.conversation_id, finished.trigger_type) == ("run-conv", RUN.trigger_type)
 
-    def test_it_carries_the_runs_own_word_that_it_is_blocked(self) -> None:
+    @pytest.mark.parametrize(("awaits", "asked"), [(True, True), (False, False)])
+    def test_it_carries_whether_the_run_waits_on_the_users_answer(
+        self, awaits: bool, asked: bool
+    ) -> None:
         done = _done("t1")
-        stuck = done.work[0].model_copy(update={"blocked": True})
+        work = done.work[0].model_copy(update={"awaits_decision": awaits})
 
-        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (stuck,)))
+        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (work,)))
 
-        assert finished.blocked is True
+        assert finished.asked is asked
 
     def test_work_that_never_finished_fails_the_run_saying_so(self) -> None:
         done = _done("t1")

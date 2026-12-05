@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.agents.context.text import BACKGROUND_EXECUTION_BANNER
 from app.agents.core.graph_builder.build_graph import EXECUTOR_INITIAL_TOOL_IDS
 from app.agents.prompts.comms_prompts import EXECUTOR_AGENT_PROMPT
 from app.agents.workspace.operational_docs import get_core
@@ -42,6 +43,17 @@ class TestExecutorPromptDoctrine:
 
     def test_handoff_is_not_bound(self) -> None:
         assert "handoff" not in EXECUTOR_INITIAL_TOOL_IDS
+
+    @pytest.mark.parametrize(
+        "text", [EXECUTOR_AGENT_PROMPT, BACKGROUND_EXECUTION_BANNER], ids=["prompt", "banner"]
+    )
+    def test_a_background_run_only_the_user_can_unblock_asks_them_with_ask_user(
+        self, text: str
+    ) -> None:
+        """Two rules once said both 'write the question into canvas.md and stop' and 'ask_user'."""
+        assert "ask_user" in text
+        assert "canvas.md and stop" not in text
+        assert "There is no user to ask" not in text
 
 
 @pytest.mark.unit

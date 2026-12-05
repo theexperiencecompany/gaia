@@ -326,7 +326,11 @@ class ApprovalAnswer:
 
 
 class ApprovalReplies(Protocol):
-    """Reads a typed reply on a button-less surface as an answer to pending approvals."""
+    """Reads a typed reply on a button-less surface as an answer to pending approvals, or to a question sent there."""
+
+    async def awaits_answer(self, conversation_id: str, user_id: str) -> bool:
+        """Return whether a question GAIA's background work sent to this bot chat is open."""
+        ...
 
     async def resolve(
         self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]

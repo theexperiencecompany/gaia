@@ -39,9 +39,9 @@ from app.override.langgraph_bigtool.utils import State
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
     ToolCall,
+    asked,
     call,
     executor_graph,
-    finished,
     scripted_model_of,
 )
 
@@ -479,7 +479,7 @@ def _prompt_texts(prompt: list[Any]) -> str:
 class TestHookPlacement:
     async def test_interjection_lands_after_tool_results(self, inbox) -> None:
         """The steered message reads as a follow-up, not a pre-emption: the tool result it responds to is already in context above it."""
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -494,7 +494,7 @@ class TestHookPlacement:
         assert tool_idx < interject_idx
 
     async def test_interjection_is_the_conversation_tail(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -510,7 +510,7 @@ class TestHookPlacement:
         )
 
     async def test_first_step_cannot_see_the_future(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -518,7 +518,7 @@ class TestHookPlacement:
         assert "also check the spam folder" in _prompt_texts(calls[1])
 
     async def test_framed_as_user_speaking(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -532,7 +532,7 @@ class TestHookPlacement:
         assert "<user_interjection>" in str(framed[0].content)
 
     async def test_two_entries_land_in_fifo_order(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = _executor_config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -551,7 +551,7 @@ class TestHookPlacement:
 
     async def test_late_arrival_still_lands_on_next_step(self, inbox) -> None:
         """Handed over after step two of three: invisible in calls 1-2, present from call 3."""
-        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), asked()]) as graph:
             config = _executor_config()
             steps = 0
             async for _mode, payload in graph.astream(
@@ -570,7 +570,7 @@ class TestHookPlacement:
         assert any("late-arriving note" in _prompt_texts(c) for c in calls[2:])
 
     async def test_committed_once_never_shown_again(self, inbox) -> None:
-        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), asked()]) as graph:
             await _run_with_handover(graph, inbox, "go")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -585,7 +585,7 @@ class TestHookPlacement:
         assert total >= 1
 
     async def test_thread_holds_exactly_one_stamped_copy(self, inbox) -> None:
-        async with executor_graph([plan("one"), plan("two"), plan("three"), finished()]) as graph:
+        async with executor_graph([plan("one"), plan("two"), plan("three"), asked()]) as graph:
             config = await _run_with_handover(graph, inbox, "go")
             state = await graph.aget_state(config)
 
@@ -598,12 +598,12 @@ class TestHookPlacement:
         assert len(stamped) == 1
 
     async def test_inbox_empty_after_commit(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done", finished()]) as graph:
+        async with executor_graph([plan("search email"), "done", asked()]) as graph:
             await _run_with_handover(graph, inbox, "find my flight email")
         assert await inbox.read() == []
 
     async def test_quiet_run_leaves_no_trace(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = _executor_config()
             async for _ in graph.astream(
                 {"messages": [HumanMessage(content="go")], "todos": []},
@@ -620,7 +620,7 @@ class TestHookPlacement:
         ]
 
     async def test_interrupted_entry_frames_as_system_report(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = _executor_config()
             handed_over = False
             async for _mode, payload in graph.astream(
@@ -641,7 +641,7 @@ class TestHookPlacement:
 
 class TestHookFailureModes:
     async def test_missing_conversation_id_leaves_state_alone(self, inbox) -> None:
-        async with executor_graph([plan("search email"), finished()]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await inbox.append("task-2", "orphan")
             config = {
                 "configurable": {"thread_id": "bare-thread", "user_id": "u-1"},
@@ -659,7 +659,7 @@ class TestHookFailureModes:
         assert all("orphan" not in _prompt_texts(c) for c in calls)
 
     async def test_redis_failure_never_breaks_the_turn(self, inbox) -> None:
-        async with executor_graph([finished()]) as graph:
+        async with executor_graph([asked()]) as graph:
             with patch.object(ExecutorInbox, "read", side_effect=RuntimeError("redis down")):
                 config = _executor_config()
                 async for _ in graph.astream(
@@ -674,7 +674,7 @@ class TestHookFailureModes:
 
     async def test_hook_error_is_contained_per_call(self, inbox) -> None:
         """One failing drain must not poison later model calls in the run."""
-        async with executor_graph([plan("a"), finished()]) as graph:
+        async with executor_graph([plan("a"), asked()]) as graph:
             real_read = ExecutorInbox.read
             calls_made = 0
 

@@ -25,6 +25,7 @@ from app.services.browser.exceptions import BrowserHandoffNotOwned, BrowserUnava
 from app.services.browser.job_lifetime import browser_job_ttl_seconds
 from app.services.browser.jobs import if_held
 from app.services.browser.live_code import revoke_handoff_live_code
+from app.services.delivery.chat_channel import bot_chat_address
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
@@ -44,11 +45,6 @@ def _settled_key(handoff_id: str) -> str:
 
 def _wake_key(handoff_id: str) -> str:
     return f"{BROWSER_HANDOFF_KEY_PREFIX}{handoff_id}:wake"
-
-
-def bot_chat_address(source: ConversationSource, user_id: str) -> str:
-    """Name the requester's own chat on a bot platform, where a bot run's prompts go whichever chat started it."""
-    return f"{source.value}:{user_id}"
 
 
 def reply_address(conversation_id: str, user_id: str, source: ConversationSource | None) -> str:
