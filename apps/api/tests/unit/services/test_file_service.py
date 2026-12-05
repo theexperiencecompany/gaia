@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import contextlib
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -18,7 +18,12 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.files import BlobKind
-from app.models.files_models import DocumentPageModel, DocumentSummaryModel, FileDocument
+from app.models.files_models import (
+    DocumentPageModel,
+    DocumentSummaryModel,
+    FileDocument,
+    FileUpdate,
+)
 from app.schemas.file import UpdateFileRequest
 from app.services.blob_store import LocalBlobMeta
 from app.services.files.sandbox import UploadMirror
@@ -1440,12 +1445,15 @@ class TestFileServiceAttachUploads:
         assert upload.content_type == "image/png"
         assert upload.description == "desc"
 
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
-        assert update.conversation_id == "conv-1"
-        assert update.sandbox_path == mirrored
-        mock_file_repo.apply_metadata_update.assert_awaited_once_with(
-            "f-1", user_id=USER_ID, update=update
-        )
+        # Scoped in the caller's transaction, then the mirror's path once it committed.
+        assert mock_file_repo.apply_metadata_update.await_args_list == [
+            call("f-1", user_id=USER_ID, update=FileUpdate(conversation_id="conv-1")),
+            call(
+                "f-1",
+                user_id=USER_ID,
+                update=FileUpdate(conversation_id="conv-1", sandbox_path=mirrored),
+            ),
+        ]
 
     async def test_is_idempotent_when_scoped_and_on_disk(self, mock_file_repo):
         document = _file_doc(
@@ -1518,8 +1526,9 @@ class TestFileServiceAttachUploads:
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
         mirror.assert_not_awaited()
-        assert mock_log.warning.call_args.args[0] == "[files] attach: download failed"
-        assert mock_log.warning.call_args.kwargs == {
+        # Nothing retries the mirror but a resend of the file, so the failure is an error.
+        assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
+        assert mock_log.error.call_args.kwargs == {
             "file_id": "f-1",
             "filename": "table.png",
             "error": "cdn down",
@@ -1545,8 +1554,8 @@ class TestFileServiceAttachUploads:
 
         store.read.assert_not_awaited()
         mirror.assert_not_awaited()
-        assert mock_log.warning.call_args.args[0] == "[files] attach: download failed"
-        assert mock_log.warning.call_args.kwargs["error"] == "file f-1 has no stored blob"
+        assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
+        assert mock_log.error.call_args.kwargs["error"] == "file f-1 has no stored blob"
         update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
         assert update.conversation_id == "conv-1"
 
@@ -1646,7 +1655,8 @@ class TestFileServiceAttachUploads:
 
         assert store.read.await_count == 1
         assert mock_file_repo.get_by_file_id.await_count == 1
-        assert mock_file_repo.apply_metadata_update.await_count == 1
+        # One scoping write, one for the mirror's path.
+        assert mock_file_repo.apply_metadata_update.await_count == 2
 
     async def test_no_ids_is_a_no_op(self, mock_file_repo):
         with patch("app.services.files.service.blob_store") as store:
@@ -1657,7 +1667,9 @@ class TestFileServiceAttachUploads:
 
 
 class TestFileServiceGetUploads:
-    async def test_omits_files_from_another_conversation(self, mock_file_repo):
+    async def test_keeps_this_conversations_and_unattached_files_and_omits_another_conversations(
+        self, mock_file_repo
+    ):
         mock_file_repo.find_by_ids_for_user.return_value = [
             _file_doc(
                 file_id="mine",
@@ -1675,7 +1687,8 @@ class TestFileServiceGetUploads:
         mock_file_repo.find_by_ids_for_user.assert_awaited_once_with(
             ["mine", "legacy", "foreign"], USER_ID
         )
-        assert [upload.fileId for upload in uploads] == ["mine"]
+        # An upload not yet attached is this turn's: its send attaches it with the message.
+        assert [upload.fileId for upload in uploads] == ["mine", "legacy"]
         assert uploads[0].type == "image/png"
         assert uploads[0].description == "a table"
         assert uploads[0].sandbox_path == "/workspace/sessions/conv-1/user-uploaded/mine.png"

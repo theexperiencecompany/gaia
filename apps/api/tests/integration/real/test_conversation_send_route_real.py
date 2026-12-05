@@ -11,6 +11,9 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.constants.analytics import POSTHOG_SESSION_HEADER
@@ -44,6 +47,7 @@ from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports, runtime_ports
 from app.services.conversation.send import submit_bot_message
 from app.services.conversation_service import delete_conversation
+from app.services.files.sandbox import UploadMirror
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.notification.channels.conversation import (
     ConversationChannelAdapter,
@@ -565,6 +569,61 @@ async def test_a_new_chats_first_message_carries_its_upload_onto_its_entry(
     ]
     stored = await file_repository.get_by_file_id("f-1", FAKE_USER.user_id)
     assert stored is not None and stored.conversation_id == conversation_id
+
+
+async def test_an_upload_is_mirrored_after_its_message_commits_with_the_chat_unlocked(
+    client: AsyncClient, sends: Sends, pg_engine: AsyncEngine
+) -> None:
+    """The mirror is network and disk I/O: it must never run while the chat's head is row-locked."""
+    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    await file_repository.create(
+        FileDocument(
+            file_id="f-2",
+            user_id=FAKE_USER.user_id,
+            filename="photo.png",
+            type="image/png",
+            size=3,
+            url="https://files.example/f-2",
+            public_id="pub-f-2",
+            created_at=datetime.now(UTC),
+        )
+    )
+    head_free_while_mirroring: list[bool] = []
+
+    async def mirror(*, user_id: str, conversation_id: str, upload: UploadMirror) -> str:
+        async with pg_engine.connect() as connection:
+            try:
+                await connection.execute(
+                    text(
+                        "SELECT 1 FROM conversations WHERE conversation_id = :c FOR UPDATE NOWAIT"
+                    ),
+                    {"c": conversation_id},
+                )
+            except DBAPIError:
+                head_free_while_mirroring.append(False)
+            else:
+                head_free_while_mirroring.append(True)
+            await connection.rollback()
+        return f"/workspace/sessions/{conversation_id}/user-uploaded/{upload.file_id}"
+
+    store = MagicMock(read=AsyncMock(return_value=b"png"))
+    with (
+        patch("app.services.files.service.blob_store", return_value=store),
+        patch("app.services.files.service.mirror_upload", side_effect=mirror),
+    ):
+        response = await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={**_send("m1"), "file_ids": ["f-2"]},
+        )
+
+    assert response.status_code == 202, response.text
+    assert head_free_while_mirroring == [True]
+    stored = await file_repository.get_by_file_id("f-2", FAKE_USER.user_id)
+    assert stored is not None
+    assert (stored.conversation_id, stored.sandbox_path) == (
+        conversation_id,
+        f"/workspace/sessions/{conversation_id}/user-uploaded/f-2",
+    )
 
 
 async def test_a_new_conversation_is_titled_and_its_title_streamed(
