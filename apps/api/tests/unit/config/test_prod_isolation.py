@@ -220,8 +220,6 @@ _SELFHOST_INFRA_FIELDS = {
     # minimal `gaia up` boot.
     "MONGO_DB",
     "REDIS_URL",
-    "CHROMADB_HOST",
-    "CHROMADB_PORT",
     "POSTGRES_URL",
     "RABBITMQ_URL",
     "AGENT_SECRET",
@@ -232,16 +230,13 @@ _SELFHOST_INFRA_FIELDS = {
 }
 
 # String form for provisioning via monkeypatch.setenv (get_settings path).
-_SELFHOST_INFRA_ENV: dict[str, str] = {
-    name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "CHROMADB_PORT"
-} | {"CHROMADB_PORT": "0"}
+_SELFHOST_INFRA_ENV: dict[str, str] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
 
 
 def test_selfhost_minimal_infra_only_construct():
     """Construct from infra material alone; SaaS integrations stay optional and disable gracefully."""
 
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     settings_obj = Settings(_env_file=None, **kwargs)
@@ -254,7 +249,6 @@ def test_selfhost_minimal_construct_with_local_auth():
     """AUTH_MODE=local needs no WorkOS credentials on the self-host profile."""
 
     kwargs = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
     kwargs["AUTH_MODE"] = "local"
 
@@ -270,7 +264,6 @@ def test_selfhost_missing_mongo_db_raises(monkeypatch):
 
     monkeypatch.delenv("MONGO_DB", raising=False)
     kwargs = {name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "MONGO_DB"}
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     with pytest.raises(ValidationError, match="MONGO_DB"):
@@ -281,7 +274,6 @@ def test_selfhost_has_no_telegram_bot_until_one_is_added(monkeypatch):
     """GAIA Cloud's @heygaia_bot never answers a self-hosted instance's users."""
     monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     assert Settings(_env_file=None, **kwargs).telegram_bot_username is None

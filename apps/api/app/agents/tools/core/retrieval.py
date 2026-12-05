@@ -75,7 +75,7 @@ from shared.py.wide_events import log
 
 WEBPAGE_TOOLS = [web_search_tool.name, fetch_webpages.name, deep_research.name]
 
-_CHROMA_PREVIEW_SIZE = 10
+_CATALOG_PREVIEW_SIZE = 10
 _INTEGRATION_PREFIX = "integration:"
 # Discovery pointer to an MCP integration (platform or custom) the model loads
 # with activate_integration; the ("subagents",) store namespace holds their docs.
@@ -276,10 +276,10 @@ async def render_preload_block(user_id: str | None, preload_names: list[str]) ->
 
 
 class _UserMcpTools(NamedTuple):
-    """The live names of the user's MCP tools, and how activated namespaces' Chroma keys map onto them."""
+    """The live names of the user's MCP tools, and how activated namespaces' catalog keys map onto them."""
 
     names: set[str]
-    # Chroma indexes a tool under one name for every user; a collision with
+    # The catalog indexes a tool under one name for every user; a collision with
     # another of this user's servers prefixes the live name per user.
     live_by_index_key: dict[str, dict[str, str]]
 
@@ -493,7 +493,7 @@ class _HitFilter:
 
     connected_integration_ids are the integrations the caller is connected to;
     a custom MCP pointer to any other never surfaces. mcp_live_names maps an
-    activated MCP namespace's Chroma keys to the user's live tool names.
+    activated MCP namespace's catalog keys to the user's live tool names.
     """
 
     include_subagents: bool
@@ -527,10 +527,10 @@ class _RankedHits(NamedTuple):
 class _SearchHitStats(NamedTuple):
     """Raw-hit counts across the search fan-out, for the wide event."""
 
-    chroma_hits: int
+    catalog_hits: int
     public_hits: int
     per_namespace_hits: dict[str, int]
-    chroma_preview: list[str]
+    catalog_preview: list[str]
 
 
 async def _resolve_connected_subagents(user_id: str) -> dict[str, str | None]:
@@ -804,13 +804,13 @@ def _is_delegated_elsewhere(
     return bool(category and category.is_delegated)
 
 
-def _process_chroma_search_result(
+def _process_catalog_search_result(
     result: list[SearchItem],
     available_tool_names: set[str],
     tool_registry: ToolRegistry,
     hit_filter: _HitFilter,
 ) -> list[ScoredToolHit]:
-    """Process Chroma store search results."""
+    """Process catalog store search results."""
     processed: list[ScoredToolHit] = []
 
     for item in result:
@@ -881,7 +881,7 @@ async def _process_search_results(
                     for item in items[:20]
                 ]
                 log.debug(
-                    f"{LogTag.TOOL} Chroma search raw hits",
+                    f"{LogTag.TOOL} Catalog search raw hits",
                     task_index=idx,
                     tool_space=hit_filter.tool_space,
                     hit_count=len(result),
@@ -889,11 +889,11 @@ async def _process_search_results(
                 )
             except Exception as e:
                 log.debug(
-                    f"{LogTag.TOOL} Chroma search raw hits log failed",
+                    f"{LogTag.TOOL} Catalog search raw hits log failed",
                     task_index=idx,
                     error_type=type(e).__name__,
                 )
-            processed = _process_chroma_search_result(
+            processed = _process_catalog_search_result(
                 items, available_tool_names, tool_registry, hit_filter
             )
 
@@ -1305,7 +1305,7 @@ def _raise_if_every_search_failed(results: list[SearchTaskResult | BaseException
         raise failures[0]
 
 
-def _chroma_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[list[SearchItem]]:
+def _catalog_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[list[SearchItem]]:
     """The non-empty store hit lists, leaving out the public-integration ones."""
     return [
         cast(list[SearchItem], result)
@@ -1317,20 +1317,22 @@ def _chroma_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[l
 
 
 def _search_hit_stats(results: list[SearchTaskResult | BaseException]) -> _SearchHitStats:
-    """Count raw Chroma and public-integration hits, per namespace, plus a short preview."""
+    """Count raw catalog and public-integration hits, per namespace, plus a short preview."""
     public_hits = sum(
         len(result)
         for result in results
         if isinstance(result, list) and result and isinstance(result[0], PublicIntegrationSearchHit)
     )
-    chroma_items = [item for hits in _chroma_hit_lists(results) for item in hits]
+    catalog_items = [item for hits in _catalog_hit_lists(results) for item in hits]
     per_namespace_hits = Counter(
-        "::".join(item.namespace) if item.namespace else "default" for item in chroma_items
+        "::".join(item.namespace) if item.namespace else "default" for item in catalog_items
     )
-    chroma_preview = [
-        f"{item.namespace}::{item.key}" for item in chroma_items[:_CHROMA_PREVIEW_SIZE]
+    catalog_preview = [
+        f"{item.namespace}::{item.key}" for item in catalog_items[:_CATALOG_PREVIEW_SIZE]
     ]
-    return _SearchHitStats(len(chroma_items), public_hits, dict(per_namespace_hits), chroma_preview)
+    return _SearchHitStats(
+        len(catalog_items), public_hits, dict(per_namespace_hits), catalog_preview
+    )
 
 
 async def _discover_tools(
@@ -1392,15 +1394,15 @@ async def _discover_tools(
             "namespaces_searched": sorted(user_namespaces),
             "active_namespaces": sorted(active_namespaces),
             "tools_discovered": len(final_tools),
-            "chroma_hits": stats.chroma_hits,
+            "catalog_hits": stats.catalog_hits,
             "public_hits": stats.public_hits,
             "per_namespace_hits": stats.per_namespace_hits,
             "candidates_after_filter": len(all_results),
-            "chroma_preview": stats.chroma_preview,
+            "catalog_preview": stats.catalog_preview,
             "not_connected": [integration.id for integration in not_connected],
         }
     )
-    if stats.chroma_hits == 0:
+    if stats.catalog_hits == 0:
         log.warning(
             f"{LogTag.TOOL} retrieve_tools: 0 catalog hits — check that index_tools_to_store actually wrote docs for this namespace",
             tool_space=tool_space,

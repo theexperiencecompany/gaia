@@ -17,7 +17,6 @@ class Tally:
 
     seen: int = 0
     present: int = 0
-    copy: int = 0
     embed: int = 0
     embed_chars: int = 0
     written: int = 0

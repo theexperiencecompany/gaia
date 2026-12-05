@@ -19,8 +19,6 @@ envVarGroups:
         value: "1"
       - key: PYTHONPATH
         value: /app/apps/api
-      - key: CHROMADB_PORT
-        value: "8000"
       # A Render disk attaches to one service, so the backend's files
       # volume cannot be shared: files go to Cloudinary instead.
       - key: BLOB_STORE
@@ -108,11 +106,6 @@ services:
           type: keyvalue
           name: gaia-redis
           property: connectionString
-      - key: CHROMADB_HOST
-        fromService:
-          type: pserv
-          name: gaia-chromadb
-          property: host
       # mongodb://<gaia-mongo internal address>/gaia — fill in after the
       # first deploy.
       - key: MONGO_DB
@@ -155,24 +148,6 @@ services:
       name: rabbitmq-data
       mountPath: /var/lib/rabbitmq
       sizeGB: 1
-
-  - type: pserv
-    name: gaia-chromadb
-    runtime: image
-    image:
-      url: docker.io/chromadb/chroma:1.5.1
-    plan: 0.5c-512mb
-    envVars:
-      - key: PERSIST_DIRECTORY
-        value: /chroma/chroma
-      - key: CHROMA_SERVER_HOST
-        value: 0.0.0.0
-      - key: CHROMA_SERVER_PORT
-        value: "8000"
-    disk:
-      name: chroma-data
-      mountPath: /chroma/chroma
-      sizeGB: 5
 
   - type: keyvalue
     name: gaia-redis

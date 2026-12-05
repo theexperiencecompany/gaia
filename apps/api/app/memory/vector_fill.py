@@ -2,8 +2,7 @@
 
 Postgres is the source: a row with no vector under the model is embedded and written, so the
 release step and the hourly catch-up share one core. Idempotent; with nothing missing it writes
-nothing. Sources the legacy stores alone hold (conversation chunks, memory_vectors) are the
-migration script's.
+nothing.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -33,14 +32,12 @@ EPISODES = "episodes"
 
 @dataclass(frozen=True)
 class Item:
-    """One vector to store: its key, the text behind it, and a vector when one can be reused."""
+    """One vector to store: its key and the text behind it."""
 
     id: str
     user_id: str
     text: str
-    vector: list[float] | None = None
     day: date | None = None
-    source_id: str = ""
 
 
 Writer = Callable[[str, list[Item], list[list[float]]], Awaitable[None]]
@@ -49,18 +46,12 @@ PresentQuery = Callable[[str, list[str]], Select[tuple[str]]]
 
 @dataclass(frozen=True)
 class Source:
-    """One kind of vector to fill: its items, how to tell what exists, how to write.
-
-    legacy_vectors returns vectors a legacy store already holds for ids (skipping their embed);
-    legacy_present names ids a legacy store counts as already filled.
-    """
+    """One kind of vector to fill: its items, how to tell what exists, how to write."""
 
     name: str
     pages: AsyncIterator[list[Item]]
     present_query: PresentQuery
     write: Writer
-    legacy_vectors: Callable[[list[str]], Awaitable[dict[str, list[float]]]] | None = None
-    legacy_present: Callable[[str, list[str]], Awaitable[set[str]]] | None = None
 
 
 def memories_present(model: str, ids: list[str]) -> Select[tuple[str]]:
@@ -171,32 +162,21 @@ async def fill_source(source: Source, *, model: str, dry_run: bool) -> Tally:
         tally.seen += len(items)
         ids = [item.id for item in items]
         present = await present_ids(source.present_query, model, ids)
-        if source.legacy_present is not None:
-            present |= await source.legacy_present(model, ids)
         missing = [item for item in items if item.id not in present and item.text]
         tally.present += len(items) - len(missing)
         if not missing:
             continue
-        reusable = {item.id: item.vector for item in missing if item.vector is not None}
-        if source.legacy_vectors is not None:
-            reusable |= await source.legacy_vectors(
-                [item.id for item in missing if item.id not in reusable]
-            )
-        to_embed = [item for item in missing if item.id not in reusable]
-        tally.copy += len(missing) - len(to_embed)
-        tally.embed += len(to_embed)
-        tally.embed_chars += sum(len(item.text) for item in to_embed)
+        tally.embed += len(missing)
+        tally.embed_chars += sum(len(item.text) for item in missing)
         if dry_run:
             continue
-        vectors = await embed_batch([item.text for item in to_embed])
-        embedded = dict(zip([item.id for item in to_embed], vectors, strict=True))
+        vectors = await embed_batch([item.text for item in missing])
+        embedded = dict(zip([item.id for item in missing], vectors, strict=True))
         by_user: dict[str, list[Item]] = {}
         for item in missing:
             by_user.setdefault(item.user_id, []).append(item)
         for owner, owned in by_user.items():
-            await source.write(
-                owner, owned, [reusable.get(item.id) or embedded[item.id] for item in owned]
-            )
+            await source.write(owner, owned, [embedded[item.id] for item in owned])
         tally.written += len(missing)
         log.info(f"{LogTag.VECTOR} fill progress", source=source.name, written=tally.written)
     return tally

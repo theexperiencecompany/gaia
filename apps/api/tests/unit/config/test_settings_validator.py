@@ -73,16 +73,6 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         None,
     ),
     _ExpectedGroup(
-        "ChromaDB Connection",
-        ["CHROMADB_HOST", "CHROMADB_PORT"],
-        "ChromaDB vector database connection",
-        "Vector storage and semantic search capabilities",
-        True,
-        True,
-        "https://docs.trychroma.com/",
-        None,
-    ),
-    _ExpectedGroup(
         "RabbitMQ Connection",
         ["RABBITMQ_URL"],
         "RabbitMQ message queue connection",

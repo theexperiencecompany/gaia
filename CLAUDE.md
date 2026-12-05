@@ -170,7 +170,7 @@ Quick map:
 
 ### Backend (API)
 
-**Database Setup**: The API depends on PostgreSQL, MongoDB, Redis, ChromaDB, and RabbitMQ. Use Docker Compose for local development.
+**Database Setup**: The API depends on PostgreSQL, MongoDB, Redis, and RabbitMQ. Use Docker Compose for local development.
 
 **Background Tasks**: Uses ARQ (Redis-based task queue) for async job processing. The jobs run inside the API process, so `nx dev api` serves them too.
 

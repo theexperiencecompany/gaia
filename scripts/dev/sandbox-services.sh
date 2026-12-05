@@ -19,7 +19,6 @@ set -euo pipefail
 
 MONGO_VERSION="8.0.4"
 MONGO_DATA="${MONGO_DATA:-/var/lib/gaia-mongo}"
-CHROMA_DATA="${CHROMA_DATA:-/var/lib/gaia-chroma}"
 REDIS_DATA="${REDIS_DATA:-/var/lib/gaia-redis}"
 RUN_DIR="${RUN_DIR:-/var/log/gaia-sandbox}"
 PG_CONF_ROOT="${PG_CONF_ROOT:-/etc/postgresql}"
@@ -81,7 +80,7 @@ install_pgvector() {
 }
 
 start_all() {
-  mkdir -p "$MONGO_DATA" "$CHROMA_DATA" "$RUN_DIR"
+  mkdir -p "$MONGO_DATA" "$RUN_DIR"
 
   port_open 27017 || {
     log "starting mongod"
@@ -116,14 +115,6 @@ start_all() {
     pg_ctlcluster "$(ls "$PG_CONF_ROOT" | head -1)" main start || true
   }
   port_open 5432 && log "postgres ready on 5432" || log "postgres NOT running (optional: only langgraph checkpointing needs it)"
-
-  # Chroma ships as a Python package in the API venv — no container needed.
-  port_open 8080 || {
-    log "starting chromadb"
-    (cd "$API_DIR" && nohup uv run chroma run --host 127.0.0.1 --port 8080 \
-       --path "$CHROMA_DATA" > "$RUN_DIR/chroma.log" 2>&1 &)
-  }
-  wait_for_port 8080 chromadb 45
 }
 
 # The API refuses to boot until subscription plans exist
@@ -158,7 +149,7 @@ PY
 }
 
 status_all() {
-  for pair in "27017 mongod" "6379 redis" "5672 rabbitmq" "5432 postgres" "8080 chromadb"; do
+  for pair in "27017 mongod" "6379 redis" "5672 rabbitmq" "5432 postgres"; do
     set -- $pair
     port_open "$1" && printf '  %-10s %-8s UP\n' "$2" "$1" || printf '  %-10s %-8s DOWN\n' "$2" "$1"
   done
@@ -181,7 +172,6 @@ case "${1:-up}" in
     pkill -x mongod || true
     redis-cli shutdown nosave 2>/dev/null || true
     su -s /bin/bash rabbitmq -c "rabbitmqctl stop" 2>/dev/null || true
-    pkill -f "chroma run" || true
     log "stopped (postgres left running — pg_ctlcluster stop it manually)"
     ;;
   *) die "usage: $0 {up|seed|status|down}" ;;

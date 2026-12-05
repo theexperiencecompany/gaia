@@ -12,8 +12,12 @@ import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
-from app.constants.catalog import CATALOG_STORE_PROVIDER, CATALOG_WRITE_CHUNK_DOCS
-from app.constants.chroma import GEMINI_EMBEDDING_MODEL, ChromaProviderKey
+from app.constants.catalog import (
+    CATALOG_EMBEDDINGS_PROVIDER,
+    CATALOG_STORE_PROVIDER,
+    CATALOG_WRITE_CHUNK_DOCS,
+    GEMINI_EMBEDDING_MODEL,
+)
 from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.vector import catalog_store
@@ -249,7 +253,7 @@ def embedder(monkeypatch: pytest.MonkeyPatch) -> _Embedder:
 
 
 class TestEmbedderLookup:
-    async def test_the_catalog_embedder_comes_from_the_chroma_embeddings_provider(
+    async def test_the_catalog_embedder_comes_from_the_catalog_embeddings_provider(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         aget = AsyncMock(return_value=MagicMock(spec=FastEmbedEmbeddings))
@@ -257,7 +261,7 @@ class TestEmbedderLookup:
 
         await catalog_embedder()
 
-        aget.assert_awaited_once_with(ChromaProviderKey.EMBEDDINGS)
+        aget.assert_awaited_once_with(CATALOG_EMBEDDINGS_PROVIDER)
 
 
 class TestBatchRouting:

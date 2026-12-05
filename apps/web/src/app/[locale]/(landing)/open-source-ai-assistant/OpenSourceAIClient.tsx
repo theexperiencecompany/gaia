@@ -123,7 +123,7 @@ const sourceAvailableFacts = [
   {
     title: "What stays on your server",
     description:
-      "PostgreSQL, MongoDB, Redis, ChromaDB, RabbitMQ and per-user file storage all run in Docker on your machine, and memory embeddings are computed locally with no external API.",
+      "PostgreSQL, MongoDB, Redis, RabbitMQ and per-user file storage all run in Docker on your machine, and memory embeddings are computed locally with no external API.",
   },
   {
     title: "What leaves your server",

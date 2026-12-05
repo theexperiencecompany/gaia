@@ -15,7 +15,7 @@
     "GAIA embeddings"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA generates embeddings for every email, task, calendar event, and document stored in your connected tools, then indexes them in ChromaDB. When you search for information or when GAIA needs context for a task, it embeds the query and retrieves the most semantically relevant stored content.",
+  "howGaiaUsesIt": "GAIA generates embeddings for every email, task, calendar event, and document stored in your connected tools, then indexes them in pgvector. When you search for information or when GAIA needs context for a task, it embeds the query and retrieves the most semantically relevant stored content.",
   "relatedTerms": [
     "embeddings",
     "vector-database",

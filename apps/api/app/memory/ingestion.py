@@ -596,7 +596,7 @@ async def _apply_reconciled(
     source_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> _ApplyResult:
-    """Write reconciled facts to Postgres + Chroma and wire up the graph.
+    """Write reconciled facts to Postgres and wire up the graph.
 
     EXTENDS supersedes its parent exactly like UPDATES: a more complete
     restatement of the same subject-attribute is a revision, not a distinct

@@ -124,7 +124,7 @@ Stops running GAIA services.
 
 ### `gaia status`
 
-Shows health and latency for the services, plus every dependency the API reports at `GET /health/ready` (MongoDB, PostgreSQL, Redis, RabbitMQ, ChromaDB) with a fix for each failing one.
+Shows health and latency for the services, plus every dependency the API reports at `GET /health/ready` (MongoDB, PostgreSQL, Redis, RabbitMQ) with a fix for each failing one.
 
 ## Setup Modes
 

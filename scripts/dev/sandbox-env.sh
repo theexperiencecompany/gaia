@@ -43,8 +43,6 @@ export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:?DEV_USER did not resolve from mise.tom
 export MONGO_DB="mongodb://localhost:27017/gaia_local?serverSelectionTimeoutMS=2000&connectTimeoutMS=2000"
 export REDIS_URL="redis://localhost:6379/0"
 export RABBITMQ_URL="amqp://guest:guest@localhost:5672/"
-export CHROMADB_HOST=127.0.0.1
-export CHROMADB_PORT=8080
 
 # Required by settings validation; all fake. WORKOS_COOKIE_PASSWORD and the
 # secrets have minimum-length constraints, hence the padding.

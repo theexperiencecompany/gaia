@@ -475,7 +475,7 @@ class TestFullDeviceLifecycle:
         """Warm-connect makes the server's tools discoverable without hitting /mcp/test.
 
         No ARQ worker runs in this harness, so the task is invoked inline —
-        this still exercises the real tunnel connect + Chroma index + DB
+        this still exercises the real tunnel connect + pgvector index + DB
         record, just not the queue hop itself.
         """
         summary = await warm_device_servers({}, device_id)

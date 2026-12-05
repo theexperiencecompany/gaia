@@ -171,10 +171,9 @@ as each remaining reader migrates — never added; a new violation must be fixed
 not allowlisted. Check 4's allowlist is the legitimate NON-entity caches
 (aggregate rollups, tokens, external-data / derived-display caches) — the ban is
 only on hand-caching a repository-managed *entity* behind the repo's back. Check 3
-has no allowlist (the layer is new — it starts clean). Check 5's two allowlists
-are not debt: `CLIENT_IMPORT_ALLOWLIST` names the startup caller that opens the
-connection, and `GET_COLLECTION_CALL_ALLOWLIST` names the Chroma call sites the
-AST cannot tell from Mongo's. A Mongo call site is never added to either.
+has no allowlist (the layer is new — it starts clean). Check 5's allowlist
+is not debt: `CLIENT_IMPORT_ALLOWLIST` names the startup caller that opens the
+connection. A Mongo call site is never added to it.
 
 ---
 

@@ -1,6 +1,6 @@
 """Unit tests for app.memory.retrieval — the hybrid recall read path.
 
-Every external boundary (Chroma, Postgres, the embedding/rerank models, Redis)
+Every external boundary (pgvector, Postgres, the embedding/rerank models, Redis)
 is mocked; the fusion, filtering, scoring and assembly logic under test is real.
 """
 
@@ -1721,7 +1721,7 @@ class TestInteractiveRecallEmbeds:
     async def test_ann_search_falls_back_to_no_hits_when_the_embed_sidecar_fails(self) -> None:
         # A slow/overloaded embedding sidecar must degrade recall to the FTS leg,
         # not fail the user's turn: _ann_search reports the skip (None) and never touches
-        # Chroma. Before the fix the raw HTTP error propagated out of recall.
+        # pgvector. Before the fix the raw HTTP error propagated out of recall.
         query_similar = AsyncMock()
         with (
             patch.object(

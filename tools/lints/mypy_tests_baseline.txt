@@ -24,7 +24,6 @@ apps/api/tests/e2e/test_webhook_fanout_e2e.py	arg-type
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	func-returns-value
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
 apps/api/tests/integration/agents/test_harness_completion.py	attr-defined
-apps/api/tests/integration/agents/test_llm_call_analytics.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
 apps/api/tests/integration/api/test_share_download_flow.py	unused-ignore
@@ -83,7 +82,6 @@ apps/api/tests/unit/decorators/test_timing.py	func-returns-value
 apps/api/tests/unit/decorators/test_timing.py	var-annotated
 apps/api/tests/unit/evals/test_capability_canvas_activity.py	arg-type
 apps/api/tests/unit/evals/test_infra_failure_not_graded.py	attr-defined
-apps/api/tests/unit/evals/test_infra_fault_classification.py	attr-defined
 apps/api/tests/unit/evals/test_token_attribution.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_any_of_gate.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_args_gate.py	arg-type

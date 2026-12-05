@@ -99,8 +99,6 @@ jobs:
           # aren't needed — the setup suite drives the router over fakes.
           MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -127,8 +125,6 @@ jobs:
           AUTH_MODE: local
           MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -154,8 +150,6 @@ jobs:
           AUTH_MODE: local
           MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke

@@ -1,6 +1,6 @@
 """Hybrid recall — the zero-LLM read path (plan F3, target <150ms P95).
 
-recall fuses dense ANN (Chroma) and weighted FTS (Postgres) with RRF,
+recall fuses dense ANN (pgvector) and weighted FTS (Postgres) with RRF,
 cross-encoder reranks the fused candidates, blends recency and importance
 boosts, and optionally expands one hop through the entity graph.
 
@@ -295,8 +295,8 @@ async def _hydrate_candidates(
     """Resolve fused ids to rows (reusing FTS rows) and apply read-time filters.
 
     The read-time filter re-checks is_latest / is_forgotten /
-    forget_after on the hydrated rows because Chroma metadata can lag
-    Postgres by one flag update.
+    forget_after on the hydrated rows because a flag can flip between
+    the vector query and the row read.
     """
     rows_by_id: dict[str, MemoryRecord] = {str(row.id): row for row, _ in fts_hits}
     missing = [memory_id for memory_id in fused_ids if memory_id not in rows_by_id]

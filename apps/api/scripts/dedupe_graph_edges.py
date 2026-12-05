@@ -16,7 +16,6 @@ import uuid
 
 from sqlalchemy import delete, select
 
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.repositories.users import user_repository
 from app.memory.pg_store._session import memory_session
@@ -83,7 +82,6 @@ async def main() -> None:
     args = parser.parse_args()
 
     init_postgresql_engine()
-    init_chroma()
 
     if args.user_id:
         user_ids = [args.user_id]

@@ -3,12 +3,12 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.config.settings import settings
-from app.constants.chroma import (
+from app.constants.catalog import (
+    CATALOG_EMBEDDINGS_PROVIDER,
     GEMINI_EMBED_QUERY_RETRIES,
     GEMINI_EMBED_QUERY_RETRY_MAX_SECONDS,
     GEMINI_EMBED_QUERY_RETRY_MIN_SECONDS,
     GEMINI_EMBEDDING_MODEL,
-    ChromaProviderKey,
 )
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
@@ -30,7 +30,7 @@ def _is_transient_embed_error(error: BaseException) -> bool:
 
 def _log_embed_retry(attempt: int, error: BaseException) -> None:
     log.warning(
-        f"{LogTag.CHROMA} Gemini query embed failed, retrying",
+        f"{LogTag.VECTOR} Gemini query embed failed, retrying",
         attempt=attempt,
         error_type=type(error).__name__,
         error=str(error),
@@ -60,16 +60,13 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
 
 
 @lazy_provider(
-    name=ChromaProviderKey.EMBEDDINGS,
+    name=CATALOG_EMBEDDINGS_PROVIDER,
     required_keys=[],
     strategy=MissingKeyStrategy.WARN,
     auto_initialize=False,
 )
 def init_embeddings() -> RetryingGeminiEmbeddings | FastEmbedEmbeddings:
-    """The embeddings backend of the ChromaDB collections not yet on Postgres.
-
-    Google Gemini embeddings when a key is configured, else the local fastembed model.
-    """
+    """The tool and trigger catalog's embeddings: Gemini with a Google key, else the local fastembed model."""
     if settings.GOOGLE_API_KEY:
         return RetryingGeminiEmbeddings(model=GEMINI_EMBEDDING_MODEL)
     return FastEmbedEmbeddings()

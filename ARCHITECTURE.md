@@ -301,7 +301,7 @@ A skill's `target:` frontmatter binds it to an integration (e.g. `target: gmail_
 
 ## 8. Memory
 
-A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/...`), with ChromaDB for retrieval and passive learning.
+A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/...`), with pgvector for retrieval and passive learning.
 
 ### Memory engine
 
