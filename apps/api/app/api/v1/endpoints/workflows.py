@@ -779,9 +779,9 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
 
         creator: WorkflowCreator = format_creator(workflow)
         await ensure_public_workflow_slug(workflow)
-        # The row IS-A Workflow; creator_info is excluded from serialization, so
-        # handing it straight back emits the plain Workflow shape plus `creator`.
-        workflow.creator = creator
+        # creator_info is excluded from serialization, so the view is the plain workflow plus `creator`.
+        view = as_read_view(workflow)
+        view.creator = creator
 
         log.set(
             public_workflow={
@@ -792,9 +792,7 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
                 "step_count": len(workflow.steps) if workflow.steps else 0,
             }
         )
-        return WorkflowResponse(
-            workflow=as_read_view(workflow), message="Workflow retrieved successfully"
-        )
+        return WorkflowResponse(workflow=view, message="Workflow retrieved successfully")
     except HTTPException:
         raise
     except Exception as e:

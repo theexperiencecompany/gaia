@@ -638,7 +638,7 @@ def _workflow_row(**overrides: object) -> PublicWorkflowRow:
         "delivery": "now",
         "total_executions": 7,
         "created_at": "2026-01-02T03:04:05+00:00",
-        "creator_info": [{"name": "Ada"}],
+        "creator_info": {"name": "Ada"},
     }
     data.update(overrides)
     return PublicWorkflowRow.model_validate(data)

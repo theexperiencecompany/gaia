@@ -20,7 +20,6 @@ from pydantic import (
 
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import MongoDocument
-from app.models.legacy_delivery import LEGACY_WORKFLOW_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -96,8 +95,9 @@ class TriggerConfig(BaseModel):
     Provider-specific data is stored in `trigger_data` field.
     """
 
-    # Allow extra fields to be stored (e.g., calendar_ids from frontend)
-    model_config = ConfigDict(extra="allow")
+    # Clients post draft-only keys (trigger_slug, integration_id, flat trigger fields) beside the
+    # config: accepted, as the schema says, and dropped, since every stored member is a column.
+    model_config = ConfigDict(extra="ignore", json_schema_extra={"additionalProperties": True})
 
     type: TriggerType = Field(description="Type of trigger")
     enabled: bool = Field(default=True, description="Whether the trigger is enabled")
@@ -315,11 +315,6 @@ class Workflow(BaseScheduledTask, ResponseModel):
         ),
     )
 
-    creator: WorkflowCreator | None = Field(
-        default=None,
-        description="Creator info hydrated for public workflow lookups.",
-    )
-
     @model_validator(mode="after")
     def gate_only_on_an_integration_trigger(self) -> "Workflow":
         """Refuse a gate on a trigger that carries no event for it to read."""
@@ -339,24 +334,6 @@ class Workflow(BaseScheduledTask, ResponseModel):
         if "repeat" not in self.model_fields_set and self.trigger_config.cron_expression:
             self.repeat = self.trigger_config.cron_expression
         return self
-
-    @field_validator("description", "prompt", mode="before")
-    @classmethod
-    def legacy_null_text_is_empty(cls, value: object) -> object:
-        """Read a legacy record's null description or prompt as empty text."""
-        return "" if value is None else value
-
-    @model_validator(mode="after")
-    def legacy_prompt_falls_back_to_description(self) -> "Workflow":
-        """Give a legacy record with no prompt its description as the prompt."""
-        if not self.prompt:
-            self.prompt = self.description
-        return self
-
-    @property
-    def effective_prompt(self) -> str:
-        """Return the execution prompt with backward-compatible fallback."""
-        return self.prompt or self.description
 
 
 # Request/Response models for API
@@ -378,6 +355,10 @@ class WorkflowWithIntegrations(Workflow):
     gate: TriggerGateView | None = Field(
         default=None,
         description="The check a fired integration event must pass before this workflow runs",
+    )
+    creator: WorkflowCreator | None = Field(
+        default=None,
+        description="Creator info hydrated for public workflow lookups.",
     )
 
 
@@ -796,35 +777,14 @@ class PlaybookDiscard(BaseModel):
 
 
 class WorkflowDocument(Workflow, MongoDocument):
-    """A workflow as stored in MongoDB.
+    """A stored workflow; extends Workflow so it doubles as the read model.
 
-    Identity is the string business key ``id`` (persisted as ``_id``; the two are
-    equal ``wf_…`` UUIDs). Extends ``Workflow`` so it doubles as the read model —
-    the service wraps it in ``WorkflowWithIntegrations`` only to attach computed
-    integration fields. ``extra="ignore"`` (from ``MongoDocument``) tolerates
-    legacy stray fields; the ISO-string ``created_at``/``scheduled_at`` values a
-    handful of legacy rows still carry are coerced to tz-aware datetimes by the
-    inherited ``BaseScheduledTask`` validators.
+    Identity is the string business key id (wf_...). The service wraps it in
+    WorkflowWithIntegrations only to attach computed integration fields.
     """
 
-    # Resolves the Workflow.id (str | None, alias _id) vs MongoDocument.id (str)
-    # diamond: a persisted workflow always has its wf_ id, so this stays
-    # non-optional with no alias — the repository keys on _id directly.
+    # Resolves the Workflow.id vs MongoDocument.id diamond: a stored workflow always has its wf_ id.
     id: str = Field(default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}")
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_notify_flag_is_a_delivery(cls, data: object) -> object:
-        """Read a record stored before delivery modes by what its flag meant then.
-
-        notify_on_completion=False ran silently; True, or the flag never written,
-        pushed the result. This maps a stored value, not a missing one, so the
-        API reads every existing workflow the way it ran until now.
-        scripts/migrate_workflow_delivery.py rewrites the records for good.
-        """
-        return delivery_from_legacy_flag(
-            data, flag_key=LEGACY_WORKFLOW_NOTIFY_KEY, delivery_key="delivery"
-        )
 
     #: What a blocked run named as missing when it paused this workflow —
     #: not always what compute_required_integrations reads off the declared
@@ -836,67 +796,36 @@ class WorkflowDocument(Workflow, MongoDocument):
 
 
 class WorkflowCreatorInfo(BaseModel):
-    """One creator row hydrated by the ``creator_lookup_stage`` ``$lookup`` — the
-    projected ``{name, email, picture}`` subset of the joined user document. All
-    optional because the join yields no match for a non-user creator (the literal
-    ``"system"``) or a legacy row whose user was deleted."""
+    """The joined creator's name and picture; absent for a system-owned or deleted creator."""
 
     name: str | None = None
-    email: str | None = None
     picture: str | None = None
 
 
 class PublicWorkflowRow(WorkflowDocument):
-    """A workflow read from a public-marketplace aggregation: the persisted
-    ``WorkflowDocument`` plus the joined ``creator_info`` array.
+    """A workflow read for the public marketplace: the stored workflow plus its joined creator.
 
-    ``creator_info`` and ``use_case_categories`` are ``exclude``d from
-    serialization so a row handed straight back as a ``WorkflowResponse.workflow``
-    (the single ``get_public`` path) emits exactly the ``Workflow`` shape — the
-    join scaffolding never leaks into the response. The list paths
-    (community/explore/related) read these attributes to hand-build their dict
-    payloads and never serialize the row itself.
+    creator_info and use_case_categories are excluded from serialization, so a row handed
+    back as a WorkflowResponse.workflow (the get_public path) emits exactly the Workflow
+    shape. The list paths read them to build their cards.
     """
 
-    creator_info: list[WorkflowCreatorInfo] = Field(default_factory=list, exclude=True)
-    # Explore-only curation field; absent on community/related rows (defaults to
-    # ``["featured"]`` there, matching the legacy ``.get(..., ["featured"])`` read).
+    creator_info: WorkflowCreatorInfo | None = Field(default=None, exclude=True)
+    # Set on explore templates only; a community or related row reads as featured.
     use_case_categories: list[str] = Field(default_factory=lambda: ["featured"], exclude=True)
 
 
-class UnstoredDeliveryRow(BaseModel):
-    """Projection of a workflow stored before delivery modes: its id and the delivery its flag meant."""
+class ExploreTemplate(BaseModel):
+    """A curated explore template as seeded: the workflow and the use-case categories it lists under."""
 
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(validation_alias="_id")
-    delivery: WorkflowDelivery
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_notify_flag_is_a_delivery(cls, data: object) -> object:
-        """Map the stored flag the way WorkflowDocument reads it."""
-        return delivery_from_legacy_flag(
-            data, flag_key=LEGACY_WORKFLOW_NOTIFY_KEY, delivery_key="delivery"
-        )
-
-
-class StoredTriggerRow(BaseModel):
-    """Projection of a workflow whose stored trigger type no TriggerType names."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(validation_alias="_id")
-    user_id: str
-    activated: bool = False
-    trigger_type: str
+    workflow: WorkflowDocument
+    categories: list[str]
 
 
 class WorkflowUpdate(BaseModel):
-    """Partial ``$set`` update for a workflow — the flat, top-level fields the
-    owned-CRUD paths mutate. Nested (``trigger_config.*``) and operator
-    (``$inc`` stats, atomic status claim) writes are named repository methods that
-    use the raw-update seam, not this model.
+    """Partial update for a workflow: the fields the owned-CRUD paths set whole.
+
+    Field-wise trigger writes, counters and the status claim are named repository methods.
     """
 
     model_config = ConfigDict(extra="forbid")

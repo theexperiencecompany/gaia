@@ -22,7 +22,6 @@ import pytest
 
 from app.constants.log_tags import LogTag
 from app.constants.user_activity import ActivityStatus
-from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.user_models import UserDocument
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.workflow.scheduler import WorkflowScheduler
@@ -145,77 +144,6 @@ class TestScheduledFireStamping:
             # Restore TZ before reloading it: glibc keeps whichever zone tzset() last read.
             monkeypatch.undo()
             time.tzset()
-
-
-@pytest.mark.unit
-class TestStaleScheduledFireRejected:
-    @pytest.mark.regression
-    async def test_stale_fire_is_not_claimed(self) -> None:
-        """A job armed for 16:00 that fires after a reschedule to 21:00 must be rejected: trigger_config.next_run no longer matches."""
-        from app.db.repositories.workflows import workflow_repository
-
-        old_fire = datetime.now(UTC).replace(microsecond=0)
-        new_fire = old_fire + timedelta(hours=5)
-
-        captured_filters: list[dict[str, Any]] = []
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            captured_filters.append(filter_)
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution(
-                "wf_1", expected_next_run=new_fire
-            )
-
-        assert claimed is False
-        # The whole atomic filter must hold together: liveness, run-state, and
-        # the occurrence pin. The pin is a one-second window, not equality —
-        # the stamp only survives at second resolution.
-        assert captured_filters[0] == {
-            "_id": "wf_1",
-            "activated": True,
-            "status": ScheduledTaskStatus.SCHEDULED.value,
-            "trigger_config.next_run": {"$gte": new_fire, "$lt": new_fire + timedelta(seconds=1)},
-        }
-
-    @pytest.mark.regression
-    async def test_fresh_fire_is_claimed(self) -> None:
-        """A job whose stamp matches the current next_run still claims fine."""
-        from app.db.repositories.workflows import workflow_repository
-
-        fire = datetime.now(UTC).replace(microsecond=0)
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            assert filter_ == {
-                "_id": "wf_1",
-                "activated": True,
-                "status": ScheduledTaskStatus.SCHEDULED.value,
-                "trigger_config.next_run": {"$gte": fire, "$lt": fire + timedelta(seconds=1)},
-            }
-            return MagicMock()
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution("wf_1", expected_next_run=fire)
-
-        assert claimed is True
-
-    async def test_legacy_job_without_stamp_claims_as_before(self) -> None:
-        """In-flight jobs enqueued before the stamp existed carry no expected time and must keep claiming, so a deploy doesn't strand schedules."""
-        from app.db.repositories.workflows import workflow_repository
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            # No expected_next_run key: the legacy path must add nothing.
-            assert filter_ == {
-                "_id": "wf_1",
-                "activated": True,
-                "status": ScheduledTaskStatus.SCHEDULED.value,
-            }
-            return MagicMock()
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution("wf_1")
-
-        assert claimed is True
 
 
 def _gate_claim(workflow: MagicMock, calls: list[tuple[str, datetime | None]]):

@@ -2,9 +2,7 @@
 """One-time backfill: open the Inbox desk for every paying user who already has Gmail.
 
 New users get their desk when they connect Gmail or start a plan; this covers the
-users whose plan and Gmail both predate the desk. Run it before
-retire_inbox_triage.py, which switches Inbox Triage off only for owners whose desk
-is open.
+users whose plan and Gmail both predate the desk.
 
 Run from the api directory (or /app inside the container):
 

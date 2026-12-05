@@ -265,13 +265,6 @@ def test_collections_import_outside_repository_is_flagged(tmp_path: Path) -> Non
     assert "collections outside the repository layer" in violations[0].detail
 
 
-def test_collections_import_allowlisted_is_clean(tmp_path: Path) -> None:
-    # The one-shot backfill script is the allowlist's last remaining entry.
-    src = "from app.db.mongodb.collections import get_async_collection\n"
-    path = _write(tmp_path, "app/scripts/backfill_public_workflow_descriptions.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
 def test_collections_import_inside_repositories_is_clean(tmp_path: Path) -> None:
     src = "from app.db.mongodb.collections import get_async_collection\n"
     path = _write(tmp_path, "app/db/repositories/notes.py", src)

@@ -44,10 +44,7 @@ from app.services.workflow.integration_requirements import (
 )
 from app.services.workflow.trigger_service import TriggerService
 from app.utils.auth_utils import require_owner
-from app.utils.creator import (
-    SYSTEM_CREATOR_NAME,
-    format_creator,
-)
+from app.utils.creator import format_creator
 from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from app.utils.schedule import validate_recurring_schedule
@@ -1159,7 +1156,7 @@ class WorkflowService:
             )
 
             steps = await WorkflowGenerationService.generate_steps_with_llm(
-                workflow.effective_prompt,
+                workflow.prompt,
                 workflow.title,
                 workflow.trigger_config,
                 description=workflow.description,
@@ -1285,7 +1282,6 @@ class WorkflowService:
     async def _format_public_workflow(
         row: PublicWorkflowRow,
         *,
-        default_creator_name: str | None = None,
         categories: list[str] | None = None,
         total_executions: int | None = None,
     ) -> PublicWorkflowCard:
@@ -1308,7 +1304,7 @@ class WorkflowService:
             trigger_config=row.trigger_config,
             steps=public_workflow_steps(row),
             created_at=row.created_at,
-            creator=format_creator(row, default_name=default_creator_name),
+            creator=format_creator(row),
             categories=categories,
             total_executions=total_executions,
         )
@@ -1325,12 +1321,10 @@ class WorkflowService:
             total = await workflow_repository.count_explore()
 
             # Explore rows carry the community card shape plus the featured-only
-            # categories/total_executions, and default the creator to the GAIA
-            # team (the plain lookup never resolves a real user — see the repo).
+            # categories/total_executions.
             formatted_workflows = [
                 await WorkflowService._format_public_workflow(
                     row,
-                    default_creator_name=SYSTEM_CREATOR_NAME,
                     categories=row.use_case_categories,
                     total_executions=row.total_executions,
                 )
@@ -1368,7 +1362,7 @@ class WorkflowService:
             # Generate steps using structured LLM output.
             # Raises RuntimeError on failure (no silent empty-list return).
             steps = await WorkflowGenerationService.generate_steps_with_llm(
-                workflow.effective_prompt,
+                workflow.prompt,
                 workflow.title,
                 workflow.trigger_config,
                 description=workflow.description,

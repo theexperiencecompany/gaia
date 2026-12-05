@@ -7,6 +7,9 @@ in test_timezone.py / test_cron_utils.py; here we assert the composition.
 
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
+import pytest
+
 from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import (
     PlaybookDiscard,
@@ -191,46 +194,38 @@ class TestWorkflowScheduleFromTrigger:
         assert (workflow.scheduled_at, workflow.repeat) == (given, "0 7 * * *")
 
 
-class TestLegacyWorkflowText:
-    def test_a_null_description_and_prompt_read_as_empty_text(self) -> None:
-        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL), description=None, prompt=None)
-
-        assert (workflow.description, workflow.prompt) == ("", "")
-
-    def test_a_record_with_no_prompt_runs_its_description(self) -> None:
-        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL), description="Sum my inbox")
-
-        assert workflow.prompt == "Sum my inbox"
-
-
-class TestLegacyWorkflowRecordsReadAsTheyRan:
-    """A record stored before delivery modes must load: the API's startup scan reads every one."""
+class TestStoredWorkflowsAreStrict:
+    """A shape only Mongo held is converted by the transfer, never coerced on read."""
 
     @staticmethod
     def _stored(**fields: object) -> dict[str, object]:
         return {
-            "_id": "wf_legacy00001",
+            "id": "wf_stored00001",
             "user_id": "user-1",
             "title": "Morning digest",
             "prompt": "Summarise my inbox",
             "trigger_config": {"type": "manual", "enabled": True},
             "steps": [],
+            "delivery": "now",
             **fields,
         }
 
-    def test_a_silent_flag_reads_as_silent(self) -> None:
-        doc = WorkflowDocument.model_validate(self._stored(notify_on_completion=False))
-        assert doc.delivery is WorkflowDelivery.SILENT
+    def test_a_null_description_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="description"):
+            WorkflowDocument.model_validate(self._stored(description=None))
 
-    def test_a_notifying_flag_reads_as_now(self) -> None:
-        doc = WorkflowDocument.model_validate(self._stored(notify_on_completion=True))
-        assert doc.delivery is WorkflowDelivery.NOW
+    def test_a_record_with_no_delivery_is_refused_whatever_its_old_flag(self) -> None:
+        stored = self._stored(notify_on_completion=False)
+        del stored["delivery"]
+        with pytest.raises(ValidationError, match="delivery"):
+            WorkflowDocument.model_validate(stored)
 
-    def test_a_flag_never_written_reads_as_the_old_default_now(self) -> None:
-        assert WorkflowDocument.model_validate(self._stored()).delivery is WorkflowDelivery.NOW
+    def test_a_missing_prompt_stays_empty_rather_than_borrowing_the_description(self) -> None:
+        stored = self._stored(description="Sum my inbox")
+        del stored["prompt"]
+        assert WorkflowDocument.model_validate(stored).prompt == ""
 
-    def test_a_stored_delivery_wins_over_a_stale_flag(self) -> None:
-        doc = WorkflowDocument.model_validate(
-            self._stored(delivery="brief", notify_on_completion=False)
-        )
-        assert doc.delivery is WorkflowDelivery.BRIEF
+    def test_a_trigger_key_no_column_holds_is_dropped(self) -> None:
+        """The editor posts draft-only keys beside the config; none of them is stored."""
+        trigger = TriggerConfig.model_validate({"type": "integration", "trigger_slug": "X"})
+        assert "trigger_slug" not in trigger.model_dump()

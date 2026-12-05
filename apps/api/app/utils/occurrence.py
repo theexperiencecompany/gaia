@@ -59,9 +59,3 @@ def occurrence_bounds(moment: datetime) -> tuple[datetime, datetime]:
     """
     start = moment.replace(microsecond=0)
     return start, start + OCCURRENCE_RESOLUTION
-
-
-def occurrence_window(moment: datetime) -> dict[str, datetime]:
-    """Return a Mongo filter matching the second moment falls in."""
-    start, end = occurrence_bounds(moment)
-    return {"$gte": start, "$lt": end}

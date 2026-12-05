@@ -4,24 +4,20 @@ import asyncio
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from unittest.mock import AsyncMock
-import uuid
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
 from redis.asyncio import Redis
-from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
-from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.settings import settings
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK, WorkflowDelivery
 from app.db.repositories.workflows import workflow_repository
-from app.models.scheduler_models import DeactivationReason
-from app.models.trigger_configs import GmailNewMessageConfig
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts import post_deploy
 from tests.factories import make_user_id
-from tests.helpers import worker_redis_url
+from tests.helpers import drop_postgres_user, ensure_postgres_user, worker_redis_url
 
 
 class _FakeClock:
@@ -180,11 +176,27 @@ async def test_a_step_running_past_the_stale_window_keeps_its_claim_from_a_secon
 
 @pytest.mark.regression
 async def test_a_workflow_a_release_step_arms_is_queued_in_arq_at_once(
-    steps: dict[str, AsyncMock], redis: Redis, redis_url: str, monkeypatch: pytest.MonkeyPatch
+    steps: dict[str, AsyncMock],
+    redis: Redis,
+    redis_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    pg_engine: AsyncEngine,
 ) -> None:
     """Regression: the release job had no ARQ pool, so every workflow it activated went unqueued."""
     monkeypatch.setattr(settings, "REDIS_URL", worker_redis_url(redis_url))
-    workflow_id = f"wf_{uuid.uuid4().hex[:12]}"
+    owner = make_user_id()
+    await ensure_postgres_user(pg_engine, owner)
+    workflow = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=owner,
+            title="Digest",
+            prompt="p",
+            steps=[],
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+            delivery=WorkflowDelivery.NOW,
+        )
+    )
+    workflow_id = workflow.id
     armed: list[bool] = []
 
     async def first(apply: bool) -> None:
@@ -193,101 +205,11 @@ async def test_a_workflow_a_release_step_arms_is_queued_in_arq_at_once(
 
     steps["first"].side_effect = first
 
-    assert await post_deploy.release(apply=True) == ["first", "second"]
+    try:
+        assert await post_deploy.release(apply=True) == ["first", "second"]
+    finally:
+        await drop_postgres_user(pg_engine, owner)
 
     assert armed == [True]
     assert await redis.keys(f"arq:job:{EXECUTE_WORKFLOW_TASK}:{workflow_id}:*") != []
     assert workflow_scheduler.arq_pool is None
-
-
-#: The workflow migrations, in the order the real release runs them.
-_WORKFLOW_STEPS = ("retire_legacy_triggers", "migrate_workflow_delivery")
-
-
-def _legacy_email_workflow(*, activated: bool) -> dict[str, object]:
-    """Build a workflow as stored before trigger types became integrations and before delivery."""
-    return {
-        "_id": f"wf_{uuid.uuid4().hex[:12]}",
-        "user_id": make_user_id(),
-        "title": "Sort my inbox",
-        "description": "Label every new email",
-        "steps": [{"id": "s1", "title": "Label", "category": "gmail", "description": "label it"}],
-        "trigger_config": {"type": "email", "enabled": activated},
-        "activated": activated,
-        "notify_on_completion": False,
-        "status": "scheduled",
-        "created_at": datetime(2025, 11, 2, tzinfo=UTC),
-        "updated_at": datetime(2025, 11, 2, tzinfo=UTC),
-    }
-
-
-def _release_of(
-    raw_collection: AsyncIOMotorCollection,
-    monkeypatch: pytest.MonkeyPatch,
-    names: tuple[str, ...],
-) -> AsyncIOMotorCollection:
-    """Run only the named real steps, over raw_collection; return the collection marking them."""
-    markers = raw_collection.database[f"{raw_collection.name}_deploy_steps"]
-    monkeypatch.setattr(post_deploy, "deploy_steps", markers)
-    monkeypatch.setattr(
-        post_deploy,
-        "POST_DEPLOY_STEPS",
-        tuple(step for step in post_deploy.POST_DEPLOY_STEPS if step[0] in names),
-    )
-    return markers
-
-
-@pytest.fixture
-async def workflow_release(raw_collection, monkeypatch: pytest.MonkeyPatch):
-    """Run only the real workflow steps, over raw_collection, marking them in a collection apart."""
-    markers = _release_of(raw_collection, monkeypatch, _WORKFLOW_STEPS)
-    yield
-    await markers.drop()
-
-
-@pytest.mark.usefixtures("workflow_release")
-class TestLegacyEmailTrigger:
-    """A workflow on the retired "email" trigger once stopped the release with a ValidationError."""
-
-    async def test_the_release_applies_and_the_workflow_reads_as_a_switched_off_gmail_trigger(
-        self, raw_collection
-    ) -> None:
-        legacy = _legacy_email_workflow(activated=True)
-        await raw_collection.insert_one(legacy)
-
-        assert await post_deploy.run_post_deploy(apply=True) == list(_WORKFLOW_STEPS)
-
-        workflow = await workflow_repository.get_for_user(
-            str(legacy["_id"]), str(legacy["user_id"])
-        )
-        assert workflow is not None
-        assert workflow.trigger_config.type is TriggerType.INTEGRATION
-        assert workflow.trigger_config.trigger_name == "gmail_new_message"
-        assert workflow.trigger_config.trigger_data == GmailNewMessageConfig()
-        assert workflow.trigger_config.enabled is False
-        assert workflow.trigger_config.composio_trigger_ids == []
-        assert workflow.activated is False
-        assert workflow.deactivated_reason is DeactivationReason.TRIGGER_RETIRED
-        assert workflow.delivery is WorkflowDelivery.SILENT
-
-    async def test_only_the_legacy_workflow_is_counted_and_a_current_one_is_left_as_stored(
-        self, raw_collection
-    ) -> None:
-        legacy = _legacy_email_workflow(activated=True)
-        await raw_collection.insert_one(legacy)
-        current = {
-            **_legacy_email_workflow(activated=True),
-            "trigger_config": {"type": "manual", "enabled": True},
-            "delivery": "brief",
-        }
-        del current["notify_on_completion"]
-        await raw_collection.insert_one(current)
-
-        assert await retire_legacy_triggers(apply=False) == 1
-        assert await migrate_workflow_delivery(apply=False) == 1
-        await post_deploy.run_post_deploy(apply=True)
-
-        assert await raw_collection.find_one({"_id": current["_id"]}) == current
-        stored = await raw_collection.find_one({"_id": legacy["_id"]})
-        assert stored is not None
-        assert (stored["delivery"], "notify_on_completion" in stored) == ("silent", False)

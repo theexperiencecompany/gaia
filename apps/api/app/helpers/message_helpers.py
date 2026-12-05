@@ -164,7 +164,7 @@ async def format_workflow_execution_message(
             for i, step in enumerate(workflow.steps, 1)
         )
         workflow_title = workflow.title
-        workflow_description = workflow.effective_prompt
+        workflow_description = workflow.prompt
     else:
         # Fallback to passed data
         steps_text = "\n".join(

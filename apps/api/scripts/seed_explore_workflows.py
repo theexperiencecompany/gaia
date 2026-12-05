@@ -9,6 +9,8 @@ curated display run counts (DISPLAY_RUN_COUNTS, not measured usage).
 Categories: Study, Email, Meetings, Home admin, Content, Focus & planning,
 Dev, Health & habits. 8 workflows are flagged featured (impact-first).
 
+Templates are GAIA's own (system-owned, no creator), written through the workflows repository.
+
 Usage: cd apps/api && uv run python scripts/seed_explore_workflows.py
 [--dry-run] [--force --prune]
 """
@@ -20,7 +22,6 @@ import json
 from pathlib import Path
 import sys
 from typing import Any
-import uuid
 
 # Add the backend directory to Python path so we can import from app
 backend_dir = Path(__file__).parent.parent
@@ -28,16 +29,17 @@ sys.path.insert(0, str(backend_dir))
 
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
-from app.db.mongodb.collections import get_async_collection
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.workflows import workflow_repository
 from app.models.workflow_models import (
+    ExploreTemplate,
     TriggerConfig,
     TriggerType,
+    WorkflowDocument,
     WorkflowStep,
 )
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_WORKFLOWS
 from shared.py.utils.slugify import slugify
-
-workflows_collection = get_async_collection("workflows")
 
 
 def create_step(
@@ -1048,63 +1050,45 @@ def get_all_workflows() -> list[dict[str, Any]]:
     return apply_display_run_counts(all_workflows)
 
 
-def create_workflow_document(config: dict[str, Any], user_id: str) -> dict[str, Any]:
-    """Create a workflow document ready for MongoDB insertion."""
-    workflow_id = f"wf_{uuid.uuid4().hex[:12]}"
-
-    trigger_type = TriggerType(config["trigger_config"]["type"])
+def create_explore_template(config: dict[str, Any]) -> ExploreTemplate:
+    """Build one system-owned explore template from its curated config."""
     trigger_config = TriggerConfig(
-        type=trigger_type,
+        type=TriggerType(config["trigger_config"]["type"]),
         enabled=config["trigger_config"].get("enabled", True),
         cron_expression=config["trigger_config"].get("cron_expression"),
         timezone=config["trigger_config"].get("timezone", "UTC"),
         trigger_name=config["trigger_config"].get("trigger_name"),
         trigger_data=config["trigger_config"].get("trigger_data"),
     )
-
     if trigger_config.type == TriggerType.SCHEDULE and trigger_config.cron_expression:
         trigger_config.update_next_run()
 
-    steps = []
-    for step_config in config["steps"]:
-        step = WorkflowStep(**step_config)
-        steps.append(step.model_dump(mode="json"))
-
-    now = datetime.now(UTC)
-
-    return {
-        "_id": workflow_id,
-        "id": workflow_id,
-        "user_id": user_id,
-        "title": config["title"],
-        "description": config["description"],
-        "icon": config["icon"],
-        "icon_color": config["icon_color"],
+    workflow = WorkflowDocument(
+        user_id=SYSTEM_USER_ID,
+        title=config["title"],
+        description=config["description"],
+        icon=config["icon"],
+        icon_color=config["icon_color"],
         # Set only on the built-in cards (see get_system_workflows). Carrying the
         # key through the explore payload is what lets "add this" resolve to the
         # workflow the user was already provisioned instead of duplicating it.
-        "is_system_workflow": config.get("is_system_workflow", False),
-        "source_integration": config.get("source_integration"),
-        "system_workflow_key": config.get("system_workflow_key"),
-        "prompt": config.get("prompt", ""),
-        "slug": slugify(config["title"]),
-        "steps": steps,
-        "trigger_config": trigger_config.model_dump(mode="json"),
-        "activated": True,
+        is_system_workflow=config.get("is_system_workflow", False),
+        source_integration=config.get("source_integration"),
+        system_workflow_key=config.get("system_workflow_key"),
+        prompt=config.get("prompt", ""),
+        slug=slugify(config["title"]),
+        steps=[WorkflowStep(**step) for step in config["steps"]],
+        trigger_config=trigger_config,
+        activated=True,
         # A template never runs for anyone; a user who adds it picks their own
         # delivery when they save their copy.
-        "delivery": WorkflowDelivery.NOW.value,
-        "is_public": True,
-        "is_explore": True,
-        "use_case_categories": config.get("categories", ["featured"]),
-        "created_by": user_id,
-        "total_executions": config.get("total_executions", 0),
-        "successful_executions": config.get("successful_executions", 0),
-        "current_step_index": 0,
-        "execution_logs": [],
-        "created_at": now,
-        "updated_at": now,
-    }
+        delivery=WorkflowDelivery.NOW,
+        is_public=True,
+        is_explore=True,
+        total_executions=config.get("total_executions", 0),
+        successful_executions=config.get("successful_executions", 0),
+    )
+    return ExploreTemplate(workflow=workflow, categories=config.get("categories", ["featured"]))
 
 
 async def create_backup() -> str:
@@ -1112,15 +1096,10 @@ async def create_backup() -> str:
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     backup_file = f"explore_workflows_backup_{timestamp}.json"
 
-    try:
-        existing = []
-        async for workflow in workflows_collection.find({"is_explore": True}):
-            workflow["_id"] = str(workflow["_id"])
-            existing.append(workflow)
-    except Exception:
-        print("⚠️  Could not read existing explore workflows, skipping backup")
-        return ""
-
+    existing = [
+        {**row.model_dump(mode="json"), "use_case_categories": row.use_case_categories}
+        for row in await workflow_repository.find_explore(limit=0, offset=0)
+    ]
     if not existing:
         print("ℹ️  No existing explore workflows to back up")
         return ""
@@ -1136,15 +1115,13 @@ def _write_backup_file(backup_file: str, existing: list[dict[str, Any]]) -> None
         json.dump(existing, f, indent=2, default=str)
 
 
-async def _print_current_state(seed_count: int) -> None:
-    """Print collection counts before seeding."""
-    existing_explore = await workflows_collection.count_documents({"is_explore": True})
-    existing_total = await workflows_collection.count_documents({})
-
-    print("\n📊 Current State:")
-    print(f"   📄 Total workflows: {existing_total}")
-    print(f"   🔍 Explore workflows: {existing_explore}")
-    print(f"   ➕ Workflows to seed: {seed_count}")
+async def _print_state(heading: str, seed_count: int | None = None) -> None:
+    """Print how many workflows and explore templates there are."""
+    print(f"\n📊 {heading}:")
+    print(f"   📄 Total workflows: {await workflow_repository.count()}")
+    print(f"   🔍 Explore workflows: {await workflow_repository.count_explore()}")
+    if seed_count is not None:
+        print(f"   ➕ Workflows to seed: {seed_count}")
 
 
 def _print_seed_plan(workflow_configs: list[dict[str, Any]]) -> None:
@@ -1168,28 +1145,29 @@ def _print_seed_plan(workflow_configs: list[dict[str, Any]]) -> None:
 
 async def _print_prune_preview(curated_slugs: set[str]) -> None:
     """Print the explore workflows a prune would remove."""
-    old_docs = await workflows_collection.find(
-        {"is_explore": True, "slug": {"$nin": list(curated_slugs)}}
-    ).to_list(length=None)
-    print(f"\n🗑️  Prune would remove {len(old_docs)} explore workflows not in the curated set:")
-    for doc in old_docs:
-        print(f"   • {doc.get('slug', '?')}")
+    old = [
+        row.slug
+        for row in await workflow_repository.find_explore(limit=0, offset=0)
+        if row.slug not in curated_slugs
+    ]
+    print(f"\n🗑️  Prune would remove {len(old)} explore workflows not in the curated set:")
+    for slug in old:
+        print(f"   • {slug}")
 
 
 async def seed_explore_workflows(
     dry_run: bool = False,
     force: bool = False,
     backup: bool = True,
-    user_id: str = SYSTEM_USER_ID,
     prune: bool = False,
 ) -> None:
-    """Seed the workflows collection with explore workflows."""
+    """Replace the explore templates with the curated set (by slug), optionally pruning the rest."""
     print("🚀 Starting explore workflows seeding...")
 
     workflow_configs = get_all_workflows()
     curated_slugs = {slugify(config["title"]) for config in workflow_configs}
 
-    await _print_current_state(len(workflow_configs))
+    await _print_state("Current State", len(workflow_configs))
     _print_seed_plan(workflow_configs)
 
     if prune:
@@ -1210,29 +1188,14 @@ async def seed_explore_workflows(
     if backup:
         await create_backup()
 
-    print("\n🔄 Upserting workflows (delete + insert by slug)...")
-
-    for config in workflow_configs:
-        slug = slugify(config["title"])
-        await workflows_collection.delete_many({"slug": slug, "is_explore": True})
-
-    docs = [create_workflow_document(config, user_id) for config in workflow_configs]
-    if docs:
-        result = await workflows_collection.insert_many(docs)
-        print(f"🎉 Seeded {len(result.inserted_ids)} workflows")
-
+    print("\n🔄 Replacing the explore templates by slug...")
+    templates = [create_explore_template(config) for config in workflow_configs]
+    pruned = await workflow_repository.replace_explore_templates(templates, prune=prune)
+    print(f"🎉 Seeded {len(templates)} workflows")
     if prune:
-        deleted = await workflows_collection.delete_many(
-            {"is_explore": True, "slug": {"$nin": list(curated_slugs)}}
-        )
-        print(f"🗑️  Pruned {deleted.deleted_count} non-curated explore workflows")
+        print(f"🗑️  Pruned {pruned} non-curated explore workflows")
 
-    final_explore = await workflows_collection.count_documents({"is_explore": True})
-    final_total = await workflows_collection.count_documents({})
-
-    print("\n📊 Final State:")
-    print(f"   📄 Total workflows: {final_total}")
-    print(f"   🔍 Explore workflows: {final_explore}")
+    await _print_state("Final State")
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -1262,12 +1225,6 @@ def parse_arguments() -> argparse.Namespace:
         action="store_true",
         help="Delete explore workflows not in the curated set",
     )
-    parser.add_argument(
-        "--user-id",
-        type=str,
-        default=SYSTEM_USER_ID,
-        help="User ID for workflows (default: system)",
-    )
 
     return parser.parse_args()
 
@@ -1277,12 +1234,13 @@ async def main() -> None:
     args = parse_arguments()
 
     try:
-        await seed_explore_workflows(
-            dry_run=args.dry_run,
-            force=args.force,
-            backup=not args.no_backup,
-            user_id=args.user_id,
-            prune=args.prune,
+        await run_with_postgres(
+            seed_explore_workflows(
+                dry_run=args.dry_run,
+                force=args.force,
+                backup=not args.no_backup,
+                prune=args.prune,
+            )
         )
     except KeyboardInterrupt:
         print("\n❌ Cancelled by user.")

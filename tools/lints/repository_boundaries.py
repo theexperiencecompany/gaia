@@ -61,20 +61,6 @@ _BSON_ALLOWED_DIRS = ("db/", "scripts/")
 _DRIVER_ALLOWED_DIRS = _BSON_ALLOWED_DIRS
 _DRIVER_ROOTS = frozenset({"pymongo", "motor"})
 
-# Ratchet allowlist: files importing app.db.mongodb.collections from outside the
-# repository layer. Every domain is migrated and the per-collection module
-# attributes have been removed, so ``get_async_collection`` is the only thing left
-# to import — this allowlist is at its final, legitimate remainder.
-# Entries are removed if a script is retired — never added.
-COLLECTIONS_IMPORT_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        # One-shot backfill script that resolves the workflows collection through
-        # the supported ``get_async_collection`` accessor; it predates the
-        # repository and is run manually, not part of any request path.
-        "scripts/backfill_public_workflow_descriptions.py",
-    }
-)
-
 # Where the Mongo client module and raw ``.get_collection(...)`` calls may live.
 _CLIENT_ALLOWED_DIRS = ("db/", "scripts/")
 
@@ -288,8 +274,6 @@ def _signature_violations(tree: ast.Module) -> list[tuple[int, str, str]]:
 
 def _collections_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
     if any(app_rel.startswith(d) for d in _COLLECTIONS_ALLOWED_DIRS):
-        return []
-    if app_rel in COLLECTIONS_IMPORT_ALLOWLIST:
         return []
     return [
         Violation(

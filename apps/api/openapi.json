@@ -35228,9 +35228,9 @@
           "source_integration",
           "system_workflow_key",
           "integration_ids",
-          "creator",
           "required_integrations",
-          "missing_integrations"
+          "missing_integrations",
+          "creator"
         ],
         "title": "WorkflowWithIntegrations",
         "type": "object"

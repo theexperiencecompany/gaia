@@ -1217,7 +1217,7 @@ class TestGetPublicWorkflow:
             **_make_workflow(
                 title="Public Workflow", is_public=True, slug="public-workflow"
             ).model_dump(),
-            creator_info=[WorkflowCreatorInfo(name="Test User")],
+            creator_info=WorkflowCreatorInfo(name="Test User"),
         )
         with (
             patch(
