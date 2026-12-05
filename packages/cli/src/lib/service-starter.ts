@@ -23,9 +23,11 @@ import { assertBuildableInstall, detectSetupMode } from "./install-root.js";
 import { DEV_DOCKER_DIR, SELFHOST_COMPOSE_FILE, selfhostDir } from "./paths.js";
 import {
   measurePull,
+  parseImageRef,
   readComposeServices,
   servicesInStartOrder,
 } from "./pull-size.js";
+import { GAIA_IMAGE_NAMESPACE } from "./version.js";
 
 /** Rebuilds an install's images from source; named when an image is missing. */
 const REBUILD_COMMAND = "gaia start --build";
@@ -48,11 +50,11 @@ export function composeDownArgs(options?: StopServicesOptions): string[] {
   ];
 }
 
-/** `--env-file .env` when the compose folder has one (compose resolves it against the run's cwd). */
+/** `--env-file` for the compose folder's `.env`, when it has one. */
 export function getEnvFileArgs(dockerDir: string): string[] {
   const envPath = path.join(dockerDir, ".env");
   if (fs.existsSync(envPath)) {
-    return ["--env-file", ".env"];
+    return ["--env-file", envPath];
   }
   return [];
 }
@@ -292,22 +294,30 @@ export async function runSelfhostOneOff(
 }
 
 /** The self-host services that run GAIA's own images (GAIA_VERSION). */
-const SELFHOST_APP_SERVICES = ["gaia-backend", "arq_worker", "gaia-web"];
+const SELFHOST_APP_SERVICES = [
+  "gaia-backend",
+  "arq_worker",
+  "gaia-web",
+  "postgres",
+];
 
 /**
  * Pull GAIA's images (enabled bots included) at one tag without touching
  * running containers, so a tag that does not exist fails before anything
- * about the install changes.
+ * about the install changes. Services come from `releaseRoot`'s compose files
+ * (the staged release, which may name images the installed one does not) and
+ * settings from the install.
  */
 export async function pullSelfhostImages(
   repoPath: string,
   version: string,
   onProgress?: StartProgress,
+  releaseRoot: string = repoPath,
 ): Promise<void> {
-  const dockerComposePath = selfhostDir(repoPath);
+  const dockerComposePath = selfhostDir(releaseRoot);
   const composeArgs = [
     ...composeFileArgs(selfhostComposeFiles()),
-    ...getEnvFileArgs(dockerComposePath),
+    ...getEnvFileArgs(selfhostDir(repoPath)),
   ];
   const services = [
     ...SELFHOST_APP_SERVICES,
@@ -325,6 +335,29 @@ export async function pullSelfhostImages(
       await readComposeServices(dockerComposePath, composeArgs, env),
       { only: services, always: true },
     ),
+  });
+}
+
+/** The GHCR repos an install's own compose runs at `tag`: what that release must publish. */
+export async function installedReleaseImages(
+  repoPath: string,
+  tag: string,
+): Promise<string[]> {
+  const dockerComposePath = selfhostDir(repoPath);
+  const services = await readComposeServices(
+    dockerComposePath,
+    [
+      ...composeFileArgs(selfhostComposeFiles()),
+      ...getEnvFileArgs(dockerComposePath),
+    ],
+    { GAIA_VERSION: tag },
+  );
+  return Object.values(services).flatMap(({ image }) => {
+    const ref = image ? parseImageRef(image) : null;
+    const repo = ref?.repository.split(`${GAIA_IMAGE_NAMESPACE}/`)[1];
+    return ref?.host === "ghcr.io" && repo && ref.reference === tag
+      ? [repo]
+      : [];
   });
 }
 

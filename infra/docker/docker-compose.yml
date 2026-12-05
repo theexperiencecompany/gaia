@@ -172,8 +172,10 @@ services:
       - gaia_network
 
   # Postgres Service
+  # postgres:18-alpine + pgvector, built from ./postgres (published as gaia-postgres).
   postgres:
-    image: postgres:18-alpine
+    build: ./postgres
+    image: gaia-postgres:local
     container_name: postgres
     environment:
       POSTGRES_USER: postgres

@@ -152,7 +152,12 @@ export async function applyReleaseUpdate(
   );
   try {
     report.onStage("download");
-    await pullSelfhostImages(plan.repoPath, plan.toVersion, report.onCompose);
+    await pullSelfhostImages(
+      plan.repoPath,
+      plan.toVersion,
+      report.onCompose,
+      staged.stagingDir,
+    );
   } catch (error) {
     await fsp.rm(staged.stagingDir, { recursive: true, force: true });
     throw error;
