@@ -18,6 +18,7 @@ from enum import StrEnum
 import re
 
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.general import ASK_USER_TOOL_NAME
 
 
 class AgentTag(StrEnum):
@@ -41,6 +42,8 @@ class AgentTag(StrEnum):
     SUBAGENT_CANCELLED = "subagent_cancelled"
     #: A worker run that stopped making progress, told in its returned result.
     RUN_STALLED = "run_stalled"
+    #: Why the executor may not end yet, told to it when it tries to.
+    FINISH_GATE = "finish_gate"
     #: What the chat's browser task is doing, told to comms each turn it can act on it.
     BROWSER_TASK = "browser_task"
     #: A background browser job's ending, told to the run that owns the conversation.
@@ -111,6 +114,8 @@ EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
         "message_subagent",
         "cancel_subagent",
         "update_user_instructions",
+        # Only the executor's run can wait on the user; a spawn reports back to it.
+        ASK_USER_TOOL_NAME,
     }
 )
 
@@ -163,8 +168,6 @@ class OutcomeState(StrEnum):
     DONE = "done"
     SCHEDULE = "schedule"
     SUBSCRIBE = "subscribe"
-    ASK = "ask"
-    BLOCKED = "blocked"
 
 
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome).
@@ -204,7 +207,7 @@ IRREVERSIBLE_APPROVED_BRIEF = (
 )
 IRREVERSIBLE_UNAPPROVED_BRIEF = (
     "Irreversible actions: NOT approved. Deleting, bulk-changing, sending or posting needs the "
-    "user's yes first: prepare it (the draft, the exact items) and finish with outcome ask."
+    "user's yes first: prepare it (the draft, the exact items), then ask_user for that yes."
 )
 
 #: What a delegator reads when a worker ended with no answer. Silence is not success:

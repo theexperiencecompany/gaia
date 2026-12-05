@@ -8,16 +8,22 @@ invitation to re-run work that may have half-landed.
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
 
 from app.agents.core.background import executor_runner as er
-from app.agents.core.background.session import ExecutorRun, RunKind
-from app.agents.core.subagents.subagent_runner import SubagentOutcome
+from app.agents.core.background.session import (
+    ExecutorRun,
+    RunKind,
+    create_session,
+    mark_executor_paused,
+)
+from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.constants import executor as executor_constants
+from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser_job import BrowserJobStatus
@@ -364,3 +370,85 @@ class TestTheOrphanCancelIsOnTheRunsRecord:
             "stream_id": "stream-1",
             "error": "down",
         }
+
+
+@pytest.mark.unit
+async def test_a_run_its_owner_cut_at_its_time_slot_is_finalized_paused() -> None:
+    run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id="conv-1",
+        user=AuthenticatedUser(user_id="6812f0b3c9a14e2b7d5a91cc"),
+        kind=RunKind.LIVE,
+        task_id="task-1",
+        user_message_id=None,
+        bot_message_id=None,
+        owner_continues=True,
+    )
+    create_session("stream-1", RunKind.LIVE)
+    mark_executor_paused("stream-1")
+    finalize = AsyncMock()
+    with (
+        patch.object(er, "keep_alive", AsyncMock(return_value=MagicMock())),
+        patch.object(er, "_execute_executor", AsyncMock(side_effect=asyncio.CancelledError)),
+        patch.object(er, "_finalize_executor_run", finalize),
+        patch("app.services.analytics_service.capture"),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await er.run_executor_background(run=run, task="do the thing", configurable={})
+
+    assert finalize.await_args.kwargs == {"cut": er.RunCut.PAUSED}
+
+
+@pytest.mark.unit
+class TestTheRunsTimeSlot:
+    """The runner gives every run a time slot, and a continuation resumes its checkpoint."""
+
+    async def _drive(self, run: ExecutorRun, outcome: SubagentOutcome) -> tuple[Any, Any]:
+        ctx = SubagentExecutionContext(
+            subagent_graph=MagicMock(),
+            agent_name="executor_agent",
+            config=cast(Any, {"configurable": {}}),
+            configurable=cast(Any, {}),
+            integration_id="executor",
+            initial_state=cast(Any, {"messages": ["the task"]}),
+        )
+        execute = AsyncMock(return_value=outcome)
+        with (
+            patch.object(er, "prepare_executor_execution", AsyncMock(return_value=(ctx, None))),
+            patch.object(er, "make_session_writer", lambda _sid: None),
+            patch.object(er, "execute_subagent_stream", execute),
+            patch(f"{er.__name__}.time.monotonic", return_value=1_000.0),
+        ):
+            result = await er._execute_executor("the task", {}, run)
+        return result, execute.await_args.kwargs["ctx"]
+
+    def _run(self, *, resumes: bool) -> ExecutorRun:
+        return ExecutorRun(
+            stream_id="stream-1",
+            conversation_id="conv-1",
+            user=AuthenticatedUser(user_id="u1"),
+            kind=RunKind.LIVE,
+            task_id="task-1",
+            user_message_id=None,
+            resumes=resumes,
+        )
+
+    async def test_a_new_run_starts_from_its_task_with_its_slot_ending_ahead(self) -> None:
+        result, ctx = await self._drive(self._run(resumes=False), SubagentOutcome(text="done"))
+
+        assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+        assert ctx.initial_state == {"messages": ["the task"]}
+        assert (result.text, result.paused) == ("done", False)
+
+    async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
+        _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))
+
+        assert ctx.initial_state is None
+        assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+
+    async def test_a_run_whose_slot_ended_says_it_paused(self) -> None:
+        result, _ = await self._drive(
+            self._run(resumes=False), SubagentOutcome(text="", paused=True)
+        )
+
+        assert (result.type, result.paused, result.stopped) == ("final", True, False)

@@ -13,7 +13,7 @@ from typing import Final, Literal
 from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.integrations import (
     DISCONNECT_INTEGRATION_TOOL,
     PUBLISH_INTEGRATION_TOOL,
@@ -220,6 +220,7 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "approve",
         "revoke",
         FINISH_TASK_NAME,
+        ASK_USER_TOOL_NAME,
         "plan_tasks",
         "update_tasks",
         "add_memory",

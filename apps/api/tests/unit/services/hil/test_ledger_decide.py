@@ -14,7 +14,7 @@ import time_machine
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
-from app.agents.middleware.completion import work_looks_unfinished
+from app.agents.core.outcome_review import finish_gate
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
@@ -1575,7 +1575,7 @@ class TestDecideLedgerOutcomes:
     async def test_a_denied_calls_report_is_taken_without_sending_the_run_back_to_work(
         self, seams: LedgerSeams
     ) -> None:
-        """Regression: the verdict read as a fresh request with no work done, so the completion nudge goaded a re-ask."""
+        """Regression: the verdict read as a fresh request with no work done, so the completion gate goaded a re-ask."""
         seams.rows["ap_1"] = _doc()
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", feedback="nope", via="card")
@@ -1591,7 +1591,7 @@ class TestDecideLedgerOutcomes:
             HumanMessage(content=verdict),
             AIMessage(content="Skipped sending it, as you declined."),
         ]
-        assert work_looks_unfinished(State(messages=thread)) is False
+        assert finish_gate(State(messages=thread)) is None
 
     async def test_a_deny_settles_the_card_and_tells_the_agent_why(
         self, seams: LedgerSeams

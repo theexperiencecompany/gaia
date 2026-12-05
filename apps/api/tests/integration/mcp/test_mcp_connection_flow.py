@@ -519,6 +519,9 @@ class TestMCPConnectionFlow:
             # Explicitly return no tokens
             client.token_store.get_bearer_token = AsyncMock(return_value=None)
             client.token_store.get_oauth_token = AsyncMock(return_value=None)
+            client.token_store.oauth_token_unavailable_reason = AsyncMock(
+                return_value="never_connected"
+            )
 
             with (
                 patch(

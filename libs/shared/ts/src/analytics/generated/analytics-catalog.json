@@ -93,6 +93,75 @@
       }
     },
     {
+      "event": "agent:question_answered",
+      "class": "QuestionAnswered",
+      "owner": "server",
+      "domain": "agent",
+      "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+        "properties": {
+          "via": {
+            "enum": [
+              "reply",
+              "event",
+              "new_run"
+            ],
+            "title": "Via",
+            "type": "string"
+          },
+          "waiter": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Waiter",
+            "type": "string"
+          },
+          "waited_minutes": {
+            "title": "Waited Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "via",
+          "waiter",
+          "waited_minutes"
+        ],
+        "title": "QuestionAnswered",
+        "type": "object"
+      }
+    },
+    {
+      "event": "agent:question_asked",
+      "class": "QuestionAsked",
+      "owner": "server",
+      "domain": "agent",
+      "description": "A run ended waiting on the user's answer to one question (ask_user).",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A run ended waiting on the user's answer to one question (ask_user).",
+        "properties": {
+          "waiter": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Waiter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waiter"
+        ],
+        "title": "QuestionAsked",
+        "type": "object"
+      }
+    },
+    {
       "event": "agent:run_completed",
       "class": "AgentRunCompleted",
       "owner": "server",

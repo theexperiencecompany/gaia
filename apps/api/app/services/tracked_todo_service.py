@@ -53,6 +53,7 @@ from app.services.canvas_markdown import (
     with_section_appended,
 )
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
+from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
     activity_line,
@@ -79,7 +80,6 @@ from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
     require_open_state,
-    with_waiting_normalized,
 )
 from app.services.todos.todo_service import (
     TodoService,
@@ -247,7 +247,11 @@ def _format_due_string(due_date: datetime | None, now: datetime) -> str:
 
 
 def _format_tracked_todo_line(
-    doc: TodoDocument, now: datetime, active_todo_id: str | None, sub_todo_counts: dict[str, int]
+    doc: TodoDocument,
+    now: datetime,
+    active_todo_id: str | None,
+    sub_todo_counts: dict[str, int],
+    questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
     age_days = (now - (doc.created_at or now)).days
@@ -260,10 +264,12 @@ def _format_tracked_todo_line(
         family = f" | sub-todo of {doc.parent_todo_id}"
     elif open_sub_todos := sub_todo_counts.get(doc.id):
         family = f" | {open_sub_todos} open sub-todos"
+    question = questions.get(doc.id)
+    asked = f' | waiting on the user\'s answer to "{question}"' if question else ""
     return (
         f'  {prefix}"{doc.title}"{labels_str}{_format_due_string(doc.due_date, now)}'
         f" ({age_days}d old, updated {last_update}d ago){family}"
-        f" | {describe_open_state(doc, now)}"
+        f" | {describe_open_state(doc, now)}{asked}"
         f" | ID: {doc.id} | files: /workspace/gaia-tasks/{folder_name(doc.id, doc.title)}/"
     )
 
@@ -303,7 +309,7 @@ class TrackedTodoService:
             await require_sub_todo_parent(user_id, parent_todo_id)
         if delivery is None:
             delivery = default_delivery(parent_todo_id=parent_todo_id, external_ref=external_ref)
-        schedule = with_waiting_normalized(None, schedule or TodoUpdate())
+        schedule = schedule or TodoUpdate()
         all_labels = list(labels or [])
         if GAIA_TRACKED_LABEL not in all_labels:
             all_labels.append(GAIA_TRACKED_LABEL)
@@ -404,9 +410,6 @@ class TrackedTodoService:
                 log_content=log_content,
                 source_conversation_id=source_conversation_id,
                 waiting_on=schedule.waiting_on,
-                question=schedule.question,
-                if_no_reply=schedule.if_no_reply,
-                default_action=schedule.default_action,
             ),
         )
 
@@ -620,7 +623,10 @@ class TrackedTodoService:
         counts = await todo_repository.count_open_sub_todos(user_id, [doc.id for doc in docs])
         now = datetime.now(UTC)
         lines = ["ACTIVE TRACKED TODOS:"]
-        lines.extend(_format_tracked_todo_line(doc, now, active_todo_id, counts) for doc in docs)
+        questions = await open_todo_questions(user_id)
+        lines.extend(
+            _format_tracked_todo_line(doc, now, active_todo_id, counts, questions) for doc in docs
+        )
         return "\n".join(lines)
 
     @staticmethod

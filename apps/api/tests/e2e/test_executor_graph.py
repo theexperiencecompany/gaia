@@ -12,6 +12,7 @@ run terminates.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -29,10 +30,10 @@ from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
-from app.constants.general import EXECUTOR_INTEGRATION_ID
+from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
-    COMPLETION_NUDGE_MESSAGE,
     EXECUTOR_SEGMENT_STEPS,
+    LOOP_GUARD_CYCLE_REPEATS,
     LOOP_GUARD_STOP_REPEAT,
 )
 from app.db.redis import redis_cache
@@ -45,12 +46,18 @@ from tests.e2e._harness.graph_run import (
     TOOLS_NODE,
     StreamingScriptedModel,
     ToolCall,
+    asked,
     call,
     executor_graph,
+    finished,
     run_graph,
+    streaming_model,
 )
 
 pytestmark = pytest.mark.e2e
+
+#: A brief whose todo wakes GAIA again on its own, so a schedule finish needs no work this run.
+_WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{todo_prompts.TODO_WAKES_AGAIN_BRIEF}"
 
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
@@ -146,7 +153,9 @@ class TestMixedTurns:
 class TestTodoState:
     async def test_planning_writes_the_todos_channel(self):
         """plan_tasks is a state-mutating tool: its whole effect is the todos channel."""
-        async with executor_graph([plan("draft the email", "send it"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "email my landlord")
 
         assert [t["content"] for t in run.todos] == ["draft the email", "send it"]
@@ -170,7 +179,9 @@ class TestTodoState:
 
     async def test_the_model_is_never_shown_a_raw_command_object(self):
         """A leaked Command(update=...) repr would read as a plan summary while the state change was lost."""
-        async with executor_graph([plan("draft the email", "send it"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "email my landlord")
 
         result = run.result_for("plan_tasks") or ""
@@ -193,7 +204,9 @@ class TestTodoState:
         assert "no changes" not in (run.result_for("update_tasks") or "")
 
     async def test_planning_reports_the_plan_back_to_the_model(self):
-        async with executor_graph([plan("draft the email", "send it"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "email my landlord")
 
         result = run.result_for("plan_tasks")
@@ -218,7 +231,9 @@ class TestPlanInTheThread:
     """
 
     async def test_the_current_plan_is_put_in_front_of_the_model(self):
-        async with executor_graph([plan("draft the email", "send it"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "email my landlord")
 
         [plan_result] = [
@@ -229,7 +244,9 @@ class TestPlanInTheThread:
 
     async def test_the_plan_appears_exactly_once(self):
         """Only the tool result states the plan; no system message carries a second copy."""
-        async with executor_graph([plan("one task", "two task"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("one task", "two task"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "do two things")
 
         holding = [m for m in run.last_prompt() if "two task" in str(m.content)]
@@ -238,10 +255,12 @@ class TestPlanInTheThread:
 
     async def test_the_next_call_extends_the_previous_request(self):
         """Every provider's prompt cache reuses only a shared prefix, so nothing may be rewritten ahead of the new tail."""
-        async with executor_graph([plan("one", "two"), "Planned."]) as graph:
+        async with executor_graph(
+            [plan("one", "two"), asked("Planned. Shall I go ahead?")]
+        ) as graph:
             run = await run_graph(graph, "do two things")
 
-        # An unfinished plan earns the run a third call, so compare each call to the last.
+        # Compare each call to the last, however many the run made.
         assert len(run.prompts) >= 2
         for earlier, later in zip(run.prompts, run.prompts[1:], strict=False):
             assert later[: len(earlier)] == earlier
@@ -250,13 +269,24 @@ class TestPlanInTheThread:
 class TestTermination:
     async def test_finish_task_ends_the_run_with_its_own_result(self):
         """finish_task's result becomes the message the parent reads, not the model's trailing prose."""
-        finish = {"result": "Which night works, Tuesday or Wednesday?", "outcome": "ask"}
+        finish = {"result": "Reminded.", "outcome": "schedule"}
         async with executor_graph(
             [call("finish_task", finish, call_id="f1"), "unreachable"]
         ) as graph:
+            run = await run_graph(graph, _WAKES_AGAIN)
+
+        assert run.results_from(FINISH_NODE) == ["Reminded."]
+        assert "unreachable" not in run.final_text()
+
+    async def test_ask_user_ends_the_run_with_its_question_and_nothing_after_it_runs(self):
+        """Asking is the run's other ending: the question is its result, and the run waits on it."""
+        async with executor_graph(
+            [asked("Which night works, Tuesday or Wednesday?"), "unreachable"]
+        ) as graph:
             run = await run_graph(graph, "book me a table")
 
-        assert run.results_from(FINISH_NODE) == ["Which night works, Tuesday or Wednesday?"]
+        assert run.nodes() == [AGENT_NODE, TOOLS_NODE]
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
     async def test_finish_task_wins_over_other_calls_in_the_same_turn(self):
@@ -269,31 +299,47 @@ class TestTermination:
                         "args": {"tasks": [{"content": "late"}]},
                         "id": "p1",
                     },
-                    {"name": "finish_task", "args": {"result": "Done."}, "id": "f1"},
+                    {
+                        "name": "finish_task",
+                        "args": {"result": "Done.", "outcome": "schedule"},
+                        "id": "f1",
+                    },
                 ],
                 "unreachable",
             ]
         ) as graph:
-            run = await run_graph(graph, "wrap up")
+            run = await run_graph(graph, _WAKES_AGAIN)
 
         assert run.results_from(FINISH_NODE) == ["Done."]
         assert TOOLS_NODE not in run.nodes(), "work ran after the task was declared finished"
         assert run.todos == []
 
-    async def test_a_plain_answer_ends_the_run(self):
-        async with executor_graph(["Here is your answer."]) as graph:
+    async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
+        # Zero tool calls on a delegated task is the "one lookup then assert a
+        # conclusion" shape the finish gate exists to catch.
+        async with executor_graph(["Here is your answer.", asked("Which account?")]) as graph:
             run = await run_graph(graph, "a question")
 
-        assert run.final_text() == "Here is your answer."
-        # Zero tool calls on a delegated task is the "one lookup then assert a
-        # conclusion" shape the completion guard exists to catch, so the run
-        # takes its one nudge and then ends in plain text.
-        assert run.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE]
+        assert run.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE]
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which account?"
+
+    @pytest.mark.parametrize("outcome", ["ask", "blocked"])
+    async def test_ask_and_blocked_no_longer_end_a_run(self, outcome: str):
+        """A run finishes, or waits on a question: these two were ways to stop with neither."""
+        stuck = call("finish_task", {"result": "Cannot tell.", "outcome": outcome}, "f1")
+        async with executor_graph([stuck, asked("Which account?")]) as graph:
+            run = await run_graph(graph, "a question")
+
+        (refused,) = run.results_from(FINISH_NODE)
+        assert "finish_task declared no valid outcome" in refused
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which account?"
 
     async def test_finish_task_without_a_result_terminates_with_no_answer(self):
         """A missing result ends the run with no answer, which is never reported as done."""
-        async with executor_graph([call("finish_task", {}, call_id="f1")]) as graph:
-            run = await run_graph(graph, "wrap up")
+        async with executor_graph(
+            [call("finish_task", {"outcome": "schedule"}, call_id="f1")]
+        ) as graph:
+            run = await run_graph(graph, _WAKES_AGAIN)
 
         assert run.results_from(FINISH_NODE) == [""]
 
@@ -313,7 +359,7 @@ class TestRecursionWrapup:
 
     async def test_a_short_run_is_not_warned(self):
         """Control: warning on every turn would waste tokens on work with plenty of budget left."""
-        async with executor_graph(["done"]) as graph:
+        async with executor_graph([asked("Which account?")]) as graph:
             run = await run_graph(graph, "a quick job", recursion_limit=50)
 
         shown = " ".join(str(m.content) for m in run.last_prompt())
@@ -438,6 +484,22 @@ async def _run_through_the_runner(model: StreamingScriptedModel) -> _ExecutorRes
 STALL_REPORT = "Report: I kept re-reading the goals manual and learned nothing new."
 
 
+class _KeepsStoppingUntilToolless(StreamingScriptedModel):
+    """Claims it is done in plain text on every call it has tools for; with none bound, it reports."""
+
+    _tools_bound: bool = PrivateAttr(default=False)
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> _KeepsStoppingUntilToolless:
+        self._tools_bound = bool(tools)
+        return self
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        self._prompts.append(list(messages))
+        bound, self._tools_bound = self._tools_bound, False
+        text = "All done, nothing else needed." if bound else STALL_REPORT
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
+
+
 class _LoopsUntilToolless(StreamingScriptedModel):
     """Re-reads one manual on every call it has tools for; with none bound, it reports."""
 
@@ -471,6 +533,17 @@ class TestALoopingRunThroughTheRunner:
         assert result.text.startswith("<run_stalled>")
         assert "reason: no_progress" in result.text
         assert STALL_REPORT in result.text
+
+    async def test_a_run_the_gate_keeps_refusing_is_wound_down_not_counted_down(self):
+        """The finish gate has no count; three refused plain stops in a row are a stuck segment."""
+        model = _KeepsStoppingUntilToolless(responses=[AIMessage(content="unused")])
+
+        result = await _run_through_the_runner(model)
+
+        assert result.text.startswith("<run_stalled>")
+        assert STALL_REPORT in result.text
+        # Two stuck segments of three refused stops each, then the tool-less report.
+        assert len(model.prompts) <= 2 * LOOP_GUARD_CYCLE_REPEATS + 2
 
 
 # The gate fails closed on a run with no identity; every real executor run carries one.
@@ -523,40 +596,48 @@ class TestARepeatedCallIsNotRerun:
         assert reads.call_count == delegations
 
 
-class TestTheCompletionGuardIsPerDelegation:
+class TestTheFinishGateIsPerDelegation:
     """The executor keeps ONE thread per conversation (executor_{thread_id}).
 
-    A guard that measures the whole thread instead of the current delegation
-    spends itself on delegation one and is never armed again.
+    A gate that measures the whole thread instead of the current delegation
+    passes every delegation after the first on the first one's work.
     """
 
-    async def test_it_fires_again_on_the_next_delegation_of_the_same_thread(self):
-        """Two zero-tool delegations on one thread. Both must be nudged."""
-        async with executor_graph(["An answer."]) as graph:
+    async def test_it_holds_again_on_the_next_delegation_of_the_same_thread(self):
+        """Two zero-tool delegations on one thread. Both must be sent back."""
+        # Every entry distinct: a cycled reply reuses its message id and replaces the first one.
+        script = [
+            "An answer.",
+            asked("Which one did you mean?", "a1"),
+            "Another.",
+            asked("And this one?", "a2"),
+        ]
+        async with executor_graph(script) as graph:
             first = await run_graph(graph, "first task", thread_id="one-thread")
             second = await run_graph(graph, "second task", thread_id="one-thread")
 
-        assert first.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE]
-        assert second.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE], (
-            "the guard spent its only nudge on the first delegation"
+        assert first.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE]
+        assert second.nodes() == [AGENT_NODE, NUDGE_NODE, AGENT_NODE, TOOLS_NODE], (
+            "the gate passed the second delegation on the first one's history"
         )
 
     async def test_a_delegation_cannot_inherit_the_previous_one_s_tool_calls(self):
-        """The tool-call floor is about THIS task; the earlier task's ToolMessages must not satisfy it."""
+        """The work check is about THIS task; the earlier task's ToolMessages must not satisfy it."""
         async with executor_graph(
             [
                 call("retrieve_tools", {"exact_tool_names": ["web_search_tool"]}, call_id="r1"),
                 call("web_search_tool", {"query": "cats"}, call_id="c1"),
                 "Did the work.",
                 "Flat answer.",
+                asked("Which source should I trust?"),
             ]
         ) as graph:
             first = await run_graph(graph, "do the research", thread_id="carry-over")
             second = await run_graph(graph, "quick follow-up", thread_id="carry-over")
 
-        assert NUDGE_NODE not in first.nodes(), "two tool calls clear the floor on their own"
+        assert NUDGE_NODE not in first.nodes(), "two tool calls clear the gate on their own"
         assert NUDGE_NODE in second.nodes(), (
-            "the second delegation cleared the floor on the first one's tool calls"
+            "the second delegation cleared the gate on the first one's tool calls"
         )
 
 
@@ -574,49 +655,42 @@ class TestARecurringTodoRunIsNotSentBack:
         async with executor_graph(self.SCRIPT) as graph:
             run = await run_graph(graph, brief)
 
-        assert NUDGE_NODE not in run.nodes(), (
+        assert run.results_from(FINISH_NODE) == ["Reminded."], (
             "the run was sent back to redo work its todo already covers"
         )
-        assert run.results_from(FINISH_NODE) == ["Reminded."]
 
     async def test_a_schedule_with_nothing_to_wake_gaia_is_still_sent_back(self):
         async with executor_graph(self.SCRIPT) as graph:
-            run = await run_graph(graph, "check on me later about calling mom")
+            run = await run_graph(graph, "check on me later about calling mom", recursion_limit=6)
 
-        assert NUDGE_NODE in run.nodes()
+        refused = run.results_from(FINISH_NODE)[0]
+        assert "schedule was declared but no tracked todo was scheduled to wake GAIA" in refused
 
 
 class TestThreadContinuity:
     async def test_a_second_run_on_the_same_thread_sees_the_first(self):
         """The executor thread is derived from the conversation so consecutive delegations share context."""
-        # Two entries per run: the answer, then the retry after the completion
-        # nudge. The script cycles, so one entry each would let run two replay
-        # run one's answer.
         async with executor_graph(
-            ["First answer.", "First answer.", "Second answer.", "Second answer."]
+            [
+                asked("First answer.", "a1"),
+                asked("Second answer.", "a2"),
+            ]
         ) as graph:
             await run_graph(graph, "remember: the code is 1234", thread_id="shared")
             second = await run_graph(graph, "what was the code?", thread_id="shared")
 
         state = await graph.aget_state({"configurable": {"thread_id": "shared", "user_id": "u-1"}})
-        # The completion nudge is delivered as a HumanMessage too, so it shows up
-        # here; the user's OWN turns are what this test is about.
-        human = [
-            m
-            for m in state.values["messages"]
-            if isinstance(m, HumanMessage) and str(m.content) != COMPLETION_NUDGE_MESSAGE
-        ]
+        human = [m for m in state.values["messages"] if isinstance(m, HumanMessage)]
         assert [str(m.content) for m in human] == [
             "remember: the code is 1234",
             "what was the code?",
         ]
-        assert second.final_text() == "Second answer."
+        assert second.result_for(ASK_USER_TOOL_NAME) == "Second answer."
 
     async def test_separate_threads_do_not_share_history(self):
         """Two conversations must not leak into each other."""
-        # Two entries per run — see the sibling test.
         async with executor_graph(
-            ["First answer.", "First answer.", "Second answer.", "Second answer."]
+            [asked("First answer.", "a1"), asked("Second answer.", "a2")]
         ) as graph:
             await run_graph(graph, "conversation one", thread_id="thread-a")
             await run_graph(graph, "conversation two", thread_id="thread-b")
@@ -624,9 +698,68 @@ class TestThreadContinuity:
         state_b = await graph.aget_state(
             {"configurable": {"thread_id": "thread-b", "user_id": "u-1"}}
         )
-        human = [
-            str(m.content)
-            for m in state_b.values["messages"]
-            if isinstance(m, HumanMessage) and str(m.content) != COMPLETION_NUDGE_MESSAGE
-        ]
+        human = [str(m.content) for m in state_b.values["messages"] if isinstance(m, HumanMessage)]
         assert human == ["conversation two"]
+
+
+class TestARunPastItsTimeSlot:
+    """Prod: runs past 25 minutes were killed, then redone or reported as stopped by the user."""
+
+    async def _slot(self, graph: Any, run: ExecutorRun, *, slot_seconds: float) -> _ExecutorResult:
+        configurable = {"thread_id": "slot-run", "user_id": "u-1", **_RUN_IDENTITY}
+        ctx = SubagentExecutionContext(
+            subagent_graph=graph,
+            agent_name="executor_agent",
+            config=cast(
+                Any,
+                {
+                    "configurable": configurable,
+                    "metadata": {"user_id": "u-1"},
+                    "recursion_limit": EXECUTOR_SEGMENT_STEPS,
+                },
+            ),
+            configurable=cast(Any, configurable),
+            integration_id=EXECUTOR_INTEGRATION_ID,
+            initial_state=cast(Any, {"messages": [HumanMessage("read both manuals")], "todos": []}),
+            stream_id=run.stream_id,
+        )
+        with (
+            patch.object(
+                executor_runner, "prepare_executor_execution", AsyncMock(return_value=(ctx, None))
+            ),
+            patch.object(executor_runner, "EXECUTOR_TIME_SLOT_SECONDS", slot_seconds),
+        ):
+            return await executor_runner._execute_executor(
+                "read both manuals", cast(Any, configurable), run
+            )
+
+    async def test_it_pauses_between_steps_and_its_continuation_redoes_none_of_them(self):
+        script: list[Any] = [
+            call("read_manual", {"topic": "goals"}, call_id="r0"),
+            call("read_manual", {"topic": "integrations"}, call_id="r1"),
+            finished("read both manuals"),
+        ]
+        model = streaming_model(script)
+        run = ExecutorRun(
+            stream_id="slot-stream",
+            conversation_id="slot-run",
+            user=AuthenticatedUser(user_id="u-1", email="u@test.local"),
+            kind=RunKind.LIVE,
+            task_id="slot-task",
+            user_message_id=None,
+        )
+        redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+        with (
+            patch.object(redis_cache, "redis", redis),
+            patch.object(manual_tool, "get_manual", wraps=manual_tool.get_manual) as reads,
+        ):
+            async with executor_graph([], model=model) as graph:
+                paused = await self._slot(graph, run, slot_seconds=0)
+                reads_when_paused = reads.call_count
+                continued = await self._slot(graph, replace(run, resumes=True), slot_seconds=3600)
+
+        assert paused.paused is True
+        assert reads_when_paused < 2, "the slot never paused the run"
+        assert continued.paused is False
+        assert continued.text == "read both manuals"
+        assert [c.args[0] for c in reads.call_args_list] == ["goals", "integrations"]

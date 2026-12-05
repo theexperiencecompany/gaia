@@ -270,9 +270,10 @@ class MCPClient:
             )
         else:
             log.warning(
-                f"{LogTag.MCP} _build_config: no stored token, but requires_auth=True for user — raising 'OAuth authorization required'",
+                f"{LogTag.MCP} _build_config: no usable OAuth token, raising 'OAuth authorization required'",
                 integration_id=integration_id,
                 user_id=self.user_id,
+                reason=await self.token_store.oauth_token_unavailable_reason(integration_id),
             )
             raise MCPAuthorizationRequiredError(integration_id)
 
