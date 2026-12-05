@@ -342,6 +342,8 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         """Return the platform's sessions whose bot has not delivered everything logged for it."""
         return await self._find(
             BotSessionRow.platform == platform,
+            # A session whose chat was deleted owes nothing until a message gives it a new one.
+            BotSessionRow.conversation_id.is_not(None),
             or_(
                 BotSessionRow.owed_seq > BotSessionRow.delivered_seq,
                 exists().where(_Reaction.session_id == BotSessionRow.id),

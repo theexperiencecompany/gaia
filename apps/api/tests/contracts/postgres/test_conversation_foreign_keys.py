@@ -91,11 +91,17 @@ async def test_deleting_a_conversation_takes_its_chat_rows_and_unlinks_the_rest(
         pg_engine,
         "SELECT (SELECT count(*) FROM conversation_entries WHERE conversation_id = :c)"
         " + (SELECT count(*) FROM files WHERE conversation_id = :c)"
-        " + (SELECT count(*) FROM bot_sessions WHERE conversation_id = :c)"
         " + (SELECT count(*) FROM pending_brief_items WHERE conversation_id = :c)",
         c=conversation,
     )
     assert left == 0
+    # The platform thread outlives its chat: its next message starts a fresh one.
+    session_kept = await _count(
+        pg_engine,
+        "SELECT conversation_id IS NULL FROM bot_sessions WHERE session_key = :k",
+        k=f"telegram:{conversation}",
+    )
+    assert session_kept is True
     kept = await _count(
         pg_engine, "SELECT source_conversation_id IS NULL FROM todos WHERE id = :t", t=todo_id
     )

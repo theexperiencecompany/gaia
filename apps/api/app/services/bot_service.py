@@ -8,12 +8,11 @@ from fastapi import HTTPException
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
-from app.db.repositories.conversations import conversation_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_cost_budget, enforce_tiered_limit
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
-from app.services.conversation.work_artifacts import adopt_existing_artifacts
 from app.services.conversation_service import create_conversation_service
 from app.services.limit_upsell import capture_limit_hit
 from shared.py.analytics import PlatformIdentity
@@ -126,55 +125,48 @@ class BotService:
             channel_id = None
         session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
         now = datetime.now(UTC)
-
-        # conversation_id is set once, on insert, via $setOnInsert, so two racing
-        # first-messages can't mint two conversations — only the inserter wins the
-        # id. Guaranteed by the unique index on session_key (mongodb/indexes.py).
         candidate_conversation_id = str(uuid4())
-        session = await bot_session_repository.claim_session(
-            session_key=session_key,
-            platform=platform,
-            platform_user_id=platform_user_id,
-            channel_id=channel_id,
-            candidate_conversation_id=candidate_conversation_id,
-            timestamp=now,
-        )
 
-        conversation_id = session.conversation_id
-        is_new_session = conversation_id == candidate_conversation_id
-
-        # The conversation doc may be missing (fresh session, or deleted from the
-        # web UI / lost to a race) — (re)create it with the SAME conversation_id
-        # stored on the session, never a new one, so the thread can't fork.
-        if await conversation_repository.exists(conversation_id, user_id=user.user_id):
-            log.set(
-                bot={
-                    "platform": platform,
-                    "session_key": session_key,
-                    "conversation_id": conversation_id,
-                    "session_status": "existing",
-                }
+        # The session and the conversation it names commit together (the key is checked at
+        # commit), and a racing first message waits on the session's row lock, then reads the
+        # conversation the winner created: two messages never fork one session.
+        async with unit_of_work():
+            session = await bot_session_repository.claim_session(
+                session_key=session_key,
+                platform=platform,
+                platform_user_id=platform_user_id,
+                channel_id=channel_id,
+                candidate_conversation_id=candidate_conversation_id,
+                timestamp=now,
             )
-            return conversation_id
-
-        conversation = ConversationModel(
-            conversation_id=conversation_id,
-            description=f"{platform.capitalize()} Chat",
-            source=ConversationSource(platform),
-        )
-        await create_conversation_service(conversation, user, artifacts_unseeded=not is_new_session)
-        if not is_new_session:
-            # Recreated doc, same session id: adopt on-disk files silently so the
-            # next work does not reconcile months-old files as new.
-            adopted = await adopt_existing_artifacts(user.user_id, conversation_id)
-            log.set(bot={"artifacts_adopted": adopted})
+            conversation_id = session.conversation_id
+            if conversation_id is None:
+                # Its chat was deleted; the platform thread starts a fresh one.
+                conversation_id = candidate_conversation_id
+                await bot_session_repository.repoint_conversation(
+                    session_key=session_key, conversation_id=conversation_id
+                )
+                status = "restarted"
+            elif conversation_id != candidate_conversation_id:
+                status = "existing"
+            else:
+                status = "new"
+            if status != "existing":
+                await create_conversation_service(
+                    ConversationModel(
+                        conversation_id=conversation_id,
+                        description=f"{platform.capitalize()} Chat",
+                        source=ConversationSource(platform),
+                    ),
+                    user,
+                )
 
         log.set(
             bot={
                 "platform": platform,
                 "session_key": session_key,
                 "conversation_id": conversation_id,
-                "session_status": "new" if is_new_session else "recreated",
+                "session_status": status,
             }
         )
         return conversation_id

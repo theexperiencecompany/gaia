@@ -1,6 +1,6 @@
 """A platform account unlinked from one GAIA user and relinked to another starts a fresh bot conversation.
 
-Runs the real link, unlink and session code against real Postgres, Mongo and Redis. The
+Runs the real link, unlink and session code against real Postgres and Redis. The
 session's conversation_id is also the LangGraph thread id, so reusing it would
 put the second user on the first user's agent state.
 """
@@ -46,7 +46,7 @@ async def _users(real_redis, arq_pool):
 
 
 @pytest.mark.regression
-async def test_relinked_account_does_not_inherit_previous_users_conversation(mongo_db):
+async def test_relinked_account_does_not_inherit_previous_users_conversation() -> None:
     first = make_authenticated_user(user_id=str(FIRST_OID))
     second = make_authenticated_user(user_id=str(SECOND_OID))
 
@@ -69,11 +69,10 @@ async def test_relinked_account_does_not_inherit_previous_users_conversation(mon
     # The first user keeps their history; only the platform session ended.
     assert await conversation_repository.exists(first_dm, user_id=first.user_id)
     assert await conversation_repository.exists(first_group, user_id=first.user_id)
-    assert await mongo_db["conversations"].count_documents({"conversation_id": first_dm}) == 1
 
 
 @pytest.mark.regression
-async def test_unlink_leaves_other_platform_accounts_sessions_alone(mongo_db):
+async def test_unlink_leaves_other_platform_accounts_sessions_alone() -> None:
     first = make_authenticated_user(user_id=str(FIRST_OID))
     bystander = make_authenticated_user(user_id=str(BYSTANDER_OID))
 
