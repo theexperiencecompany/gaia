@@ -66,7 +66,6 @@ import type { CheckResult } from "./types";
  */
 export const EXPECTED_SERVICES: Record<ComposeProject, readonly string[]> = {
   "gaia-selfhost": [
-    "chromadb",
     "postgres",
     "redis",
     "mongo",
@@ -75,7 +74,7 @@ export const EXPECTED_SERVICES: Record<ComposeProject, readonly string[]> = {
     "gaia-web",
     "proxy",
   ],
-  "gaia-dev": ["chromadb", "postgres", "redis", "mongo", "rabbitmq"],
+  "gaia-dev": ["postgres", "redis", "mongo", "rabbitmq"],
 };
 
 export function classifyContainerState(

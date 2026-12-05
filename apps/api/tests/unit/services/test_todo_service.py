@@ -1694,7 +1694,7 @@ class TestBulkDeleteClosesTriggers:
         mock_todo_repo.bulk_delete = AsyncMock(return_value=1)
         with patch(
             "app.services.todos.todo_service.delete_canvas_embedding",
-            new=AsyncMock(side_effect=RuntimeError("chroma down")),
+            new=AsyncMock(side_effect=RuntimeError("vector store down")),
         ):
             async with captured_wide_event() as event:
                 result = await TodoService.bulk_delete_todos(["a"], FAKE_USER_ID)
@@ -1702,7 +1702,11 @@ class TestBulkDeleteClosesTriggers:
         mock_todo_repo.bulk_delete.assert_awaited_once_with(FAKE_USER_ID, ["a"])
         assert result.success == ["a"]
         assert event["warnings"] == [
-            {"msg": "todo.canvas_embedding_delete_failed", "todo_id": "a", "error": "chroma down"}
+            {
+                "msg": "todo.canvas_embedding_delete_failed",
+                "todo_id": "a",
+                "error": "vector store down",
+            }
         ]
 
 

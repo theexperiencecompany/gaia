@@ -1,7 +1,7 @@
 """One chat turn recalls the user's memories once: comms recalls, the executor reuses it.
 
 Runs the real comms context build, the real prepare_executor_execution and the
-real cached recall pipeline; only the recall's stores (embedder, Chroma,
+real cached recall pipeline; only the recall's stores (embedder, pgvector,
 Postgres, reranker) and Redis are doubled. Every real recall embeds its query
 exactly once, so the embedded queries are the recalls the turn paid for.
 """

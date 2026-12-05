@@ -1,6 +1,6 @@
-"""The memory vector fill: what it embeds, what it reuses, what it writes and in what order."""
+"""The memory vector fill: what it embeds, what it writes and in what order."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 import uuid
@@ -29,10 +29,9 @@ def _item(
     text: str = "text",
     *,
     owner: str = "u1",
-    vector: list[float] | None = None,
     day: date | None = None,
 ) -> Item:
-    return Item(id=item_id, user_id=owner, text=text, vector=vector, day=day)
+    return Item(id=item_id, user_id=owner, text=text, day=day)
 
 
 @pytest.fixture
@@ -46,18 +45,9 @@ def _source(
     pages: AsyncIterator[list[Item]],
     *,
     present: set[str] | None = None,
-    legacy_present: Callable[[str, list[str]], Awaitable[set[str]]] | None = None,
-    legacy_vectors: Callable[[list[str]], Awaitable[dict[str, list[float]]]] | None = None,
 ) -> tuple[Source, AsyncMock]:
     write = AsyncMock()
-    source = Source(
-        "things",
-        pages,
-        MagicMock(),
-        write,
-        legacy_vectors=legacy_vectors,
-        legacy_present=legacy_present,
-    )
+    source = Source("things", pages, MagicMock(), write)
     return source, write
 
 
@@ -87,7 +77,7 @@ class TestFillSource:
 
         embed.assert_awaited_once_with(["alpha"])
         write.assert_awaited_once_with("u1", [_item("a", "alpha")], [[5.0]])
-        assert tally == Tally(seen=1, present=0, copy=0, embed=1, embed_chars=5, written=1)
+        assert tally == Tally(seen=1, present=0, embed=1, embed_chars=5, written=1)
 
     async def test_items_already_filled_or_without_text_are_skipped_but_counted_present(
         self, embed: AsyncMock, _present: dict[str, set[str]]
@@ -110,7 +100,7 @@ class TestFillSource:
 
         embed.assert_not_awaited()
         write.assert_not_awaited()
-        assert tally == Tally(seen=2, present=0, copy=0, embed=2, embed_chars=7, written=0)
+        assert tally == Tally(seen=2, present=0, embed=2, embed_chars=7, written=0)
 
     async def test_a_page_with_nothing_missing_embeds_nothing(self, embed: AsyncMock) -> None:
         source, write = _source(_pages([_item("a", "")]))
@@ -120,36 +110,6 @@ class TestFillSource:
         embed.assert_not_awaited()
         write.assert_not_awaited()
         assert (tally.seen, tally.present, tally.written) == (1, 1, 0)
-
-    async def test_legacy_present_ids_count_as_filled(self, embed: AsyncMock) -> None:
-        legacy = AsyncMock(return_value={"a"})
-        source, write = _source(
-            _pages([_item("a", "alpha"), _item("b", "be")]), legacy_present=legacy
-        )
-
-        tally = await vector_fill.fill_source(source, model=MODEL, dry_run=False)
-
-        legacy.assert_awaited_once_with(MODEL, ["a", "b"])
-        embed.assert_awaited_once_with(["be"])
-        assert (tally.present, tally.embed) == (1, 1)
-
-    async def test_vectors_an_item_or_the_legacy_store_already_holds_are_copied_not_embedded(
-        self, embed: AsyncMock
-    ) -> None:
-        carried = _item("carried", "c", vector=[9.0])
-        legacy = AsyncMock(return_value={"old": [7.0]})
-        source, write = _source(
-            _pages([carried, _item("old", "o"), _item("new", "nnn")]), legacy_vectors=legacy
-        )
-
-        tally = await vector_fill.fill_source(source, model=MODEL, dry_run=False)
-
-        legacy.assert_awaited_once_with(["old", "new"])
-        embed.assert_awaited_once_with(["nnn"])
-        (_, written, vectors) = write.await_args.args
-        assert [item.id for item in written] == ["carried", "old", "new"]
-        assert vectors == [[9.0], [7.0], [3.0]]
-        assert (tally.copy, tally.embed, tally.embed_chars, tally.written) == (2, 1, 3, 3)
 
     async def test_each_owner_gets_one_write_of_only_their_items(self, embed: AsyncMock) -> None:
         source, write = _source(
@@ -205,29 +165,14 @@ class TestFillSource:
             (source.present_query, MODEL, ["c"]),
         ]
 
-    async def test_stored_and_legacy_present_ids_both_count_as_filled(
-        self, embed: AsyncMock, _present: dict[str, set[str]]
-    ) -> None:
-        _present["ids"] = {"stored"}
-        legacy = AsyncMock(return_value={"legacy"})
-        source, _ = _source(
-            _pages([_item("stored", "s"), _item("legacy", "l"), _item("new", "n")]),
-            legacy_present=legacy,
-        )
-
-        tally = await vector_fill.fill_source(source, model=MODEL, dry_run=False)
-
-        embed.assert_awaited_once_with(["n"])
-        assert tally.present == 2
-
     async def test_counts_accumulate_across_pages_and_an_all_filled_page_does_not_end_the_walk(
         self, embed: AsyncMock, _present: dict[str, set[str]]
     ) -> None:
         _present["ids"] = {"p1", "p3"}
-        carried = _item("c1", "cc", vector=[4.0])
+        carried = _item("c1", "cc")
         source, write = _source(
             _pages(
-                [_item("p1", "x"), _item("n1", "ab"), _item("c0", "c", vector=[3.0])],
+                [_item("p1", "x"), _item("n1", "ab"), _item("c0", "c")],
                 [_item("p2", "")],
                 [_item("p3", "x"), carried, _item("n2", "abc")],
             )
@@ -235,7 +180,7 @@ class TestFillSource:
 
         tally = await vector_fill.fill_source(source, model=MODEL, dry_run=False)
 
-        assert tally == Tally(seen=7, present=3, copy=2, embed=2, embed_chars=5, written=4)
+        assert tally == Tally(seen=7, present=3, embed=4, embed_chars=8, written=4)
         assert write.await_count == 2
 
     async def test_a_dry_run_keeps_counting_through_every_page(self, embed: AsyncMock) -> None:

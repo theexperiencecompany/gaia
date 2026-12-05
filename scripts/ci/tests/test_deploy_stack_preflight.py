@@ -36,8 +36,8 @@ services:
     image: {NS}/gaia:2612.02.abc
   browser-host-fallback:
     image: {NS}/gaia-fortress:2612.02.abc
-  chromadb:
-    image: chromadb/chroma:1.5.1@sha256:ccc
+  redis:
+    image: redis:8@sha256:ccc
 """
 
 
@@ -105,7 +105,7 @@ def test_every_missing_image_is_named_in_one_failure(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert f"{NS}/gaia:2612.02.abc" in output
     assert f"{NS}/gaia-fortress:2612.02.abc" in output
-    assert "chromadb" not in output
+    assert "redis" not in output
     assert not deploys.exists()
 
 

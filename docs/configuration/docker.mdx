@@ -23,9 +23,8 @@ nx run docker:docker:down   # stop and remove them; data is kept
 | Service | Host port | Purpose |
 | --- | --- | --- |
 | `mongo` | 27017 | MongoDB, most app data |
-| `postgres` | 5432 | PostgreSQL (user `postgres`, password `postgres`): agent checkpoints and the memory graph |
+| `postgres` | 5432 | PostgreSQL (user `postgres`, password `postgres`): agent checkpoints, the memory graph and every vector (pgvector) |
 | `redis` | 6379 | Cache and the ARQ job queue |
-| `chromadb` | 8080 | Vector search |
 | `rabbitmq` | 5672, 15672 | Message broker, plus its management UI on 15672 |
 | `jfs-meta-redis` | 6380 | Metadata store for JuiceFS workspace files (used by `mise dev:vm`) |
 | `mongo_express` | 8083 | Browse MongoDB in the browser (user `admin`, password `password`) |
@@ -57,7 +56,7 @@ docker compose -f infra/docker/docker-compose.yml logs -f mongo   # follow one s
 docker compose -f infra/docker/docker-compose.yml exec mongo mongosh   # a MongoDB shell
 ```
 
-Data lives in named Docker volumes (`mongo_data`, `pgdata`, `redis_data`, `chroma_data`, `rabbitmq_data` and others), so it survives `docker:down` and restarts. To start from empty databases:
+Data lives in named Docker volumes (`mongo_data`, `pgdata`, `redis_data`, `rabbitmq_data` and others), so it survives `docker:down` and restarts. To start from empty databases:
 
 ```bash
 docker compose -f infra/docker/docker-compose.yml down -v

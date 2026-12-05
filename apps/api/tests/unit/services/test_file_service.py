@@ -1,7 +1,7 @@
 """Unit tests for the files service package.
 
 Covers the FileService upload/update/delete flows plus the store/summaries
-helpers they orchestrate. External boundaries (Cloudinary, Mongo, ChromaDB,
+helpers they orchestrate. External boundaries (Cloudinary, Mongo, pgvector,
 the JuiceFS sandbox mirror, the summary LLM) are mocked at the same seams the
 production code uses.
 """
@@ -818,7 +818,7 @@ class TestFileServiceDelete:
         assert result.message == "File deleted successfully"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_chromadb_fails_continues(
+    async def test_vector_index_fails_continues(
         self,
         mock_del_cache,
         mock_file_repo,
@@ -829,8 +829,8 @@ class TestFileServiceDelete:
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
         mock_cloudinary_destroy.return_value = {"result": "ok"}
 
-        _, mock_chroma_col = mock_vector_index
-        mock_chroma_col.adelete = AsyncMock(side_effect=Exception("ChromaDB error"))
+        _, mock_vector_col = mock_vector_index
+        mock_vector_col.adelete = AsyncMock(side_effect=Exception("vector index error"))
 
         result = await FileService.delete(file_id="f-1", user_id=USER_ID)
         assert result.message == "File deleted successfully"

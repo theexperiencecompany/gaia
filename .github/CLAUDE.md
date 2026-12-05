@@ -245,7 +245,7 @@ combined gate run in the merge queue (and on a dispatch or direct master push),
 before the merge — do not restore diff-cover to a PR lane.
 
 `test-python` (and `coverage`) run pytest directly on the runner
-against PostgreSQL/Redis/MongoDB/ChromaDB/RabbitMQ started by
+against PostgreSQL/Redis/MongoDB/RabbitMQ started by
 `scripts/ci/test-services.sh` via the composite action
 `actions/setup-python-test-env`. Plain `docker run`, not GitHub `services:`,
 because Redis needs a command override (`--databases 32` for xdist isolation)

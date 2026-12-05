@@ -12,7 +12,7 @@ from app.agents.tools.core import store as store_module
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import init_embeddings
 from app.config.settings import settings
-from app.constants.chroma import GEMINI_EMBEDDING_MODEL
+from app.constants.catalog import GEMINI_EMBEDDING_MODEL
 from app.constants.log_tags import LogTag
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
@@ -75,8 +75,8 @@ async def test_a_rate_limited_query_embed_is_retried_until_it_answers(
 
     assert embed_content.await_count == 3
     assert [(w["msg"], w["attempt"]) for w in event["warnings"]] == [
-        (f"{LogTag.CHROMA} Gemini query embed failed, retrying", 1),
-        (f"{LogTag.CHROMA} Gemini query embed failed, retrying", 2),
+        (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 1),
+        (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 2),
     ]
 
 

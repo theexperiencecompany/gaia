@@ -118,12 +118,12 @@ def gaia_names_by_integration(
 
 
 def index_tool_names(server: ServerToolNames, reserved: set[str]) -> dict[str, str]:
-    """Server name -> the name Chroma indexes the tool under: shared by every user, so renamed only for GAIA's reserved names."""
+    """Server name -> the name the catalog indexes the tool under: shared by every user, so renamed only for GAIA's reserved names."""
     return gaia_tool_names(server.source_name, server.server_names, reserved, shared=())
 
 
 def live_names_by_index_key(tools: list[BaseTool], reserved: set[str]) -> dict[str, str]:
-    """Map one integration's Chroma keys to this user's live names, which a collision may have prefixed."""
+    """Map one integration's catalog keys to this user's live names, which a collision may have prefixed."""
     index_names = index_tool_names(live_server_tool_names(tools), reserved)
     return {index_names[server_identity(tool)[0]]: tool.name for tool in tools}
 
@@ -131,7 +131,7 @@ def live_names_by_index_key(tools: list[BaseTool], reserved: set[str]) -> dict[s
 def shared_index_tools(
     tools: list[BaseTool], server: ServerToolNames, reserved: set[str]
 ) -> list[BaseTool]:
-    """Return the tools as Chroma sees them, named per index_tool_names."""
+    """Return the tools as the catalog sees them, named per index_tool_names."""
     index_names = index_tool_names(server, reserved)
     index_tools: list[BaseTool] = []
     for tool in tools:

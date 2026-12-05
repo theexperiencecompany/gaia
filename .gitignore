@@ -43,8 +43,6 @@ debug_logs/
 .terraform.lock.hcl
 main.tf
 
-chroma-data/
-
 
 sticky-notes.snotes
 

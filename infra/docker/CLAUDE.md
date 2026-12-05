@@ -26,7 +26,6 @@ Dev compose (`docker-compose.yml`). The self-host compose publishes only the pro
 | Service | Host Port | Container Port | Override Var |
 |---|---|---|---|
 | API (gaia-backend) | 8000 | 80 | `API_HOST_PORT` |
-| ChromaDB | 8080 | 8000 | `CHROMADB_HOST_PORT` |
 | PostgreSQL | 5432 | 5432 | `POSTGRES_HOST_PORT` |
 | Redis | 6379 | 6379 | `REDIS_HOST_PORT` |
 | JuiceFS metadata Redis | 6380 | 6379 | `JFS_META_REDIS_HOST_PORT` |
@@ -82,12 +81,12 @@ Services gated by profile (not started by default):
 - `observability` — `loki`, `promtail`, `grafana`
 - `all` — everything above
 
-Infrastructure services (postgres, redis, jfs-meta-redis, mongo, chromadb, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
+Infrastructure services (postgres, redis, jfs-meta-redis, mongo, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
 
 ## Service Dependencies
 
 ```
-gaia-backend → chromadb, postgres, redis, jfs-meta-redis, mongo (all healthy)
+gaia-backend → postgres, redis, jfs-meta-redis, mongo (all healthy)
 bots         → gaia-backend (healthy)
 voice-agent  → (no hard deps in dev; depends on gaia-backend in prod)
 grafana      → loki (healthy)
@@ -109,4 +108,3 @@ promtail     → loki (healthy)
 - **Grafana default credentials**: admin / changeme (dev), admin / `$GRAFANA_ADMIN_PASSWORD` (prod). Set `GRAFANA_ADMIN_PASSWORD` in `.env` before production deployment.
 - **PostgreSQL database name is `langgraph`** (not `gaia` or `postgres`).
 - **Voice agent caches HuggingFace models** in the `voice_agent_models` named volume. First start downloads models and is slow. In prod, `HF_HUB_OFFLINE=1` prevents re-downloads.
-- Port conflicts: ChromaDB uses port 8000 internally but exposes 8080 on the host specifically to avoid colliding with the API's host port 8000.

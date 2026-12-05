@@ -17,7 +17,6 @@ from datetime import UTC, datetime
 from sqlalchemy import update
 
 from app.agents.llm.client import register_llm_providers
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.repositories.users import user_repository
 from app.memory import pg_store
@@ -69,7 +68,6 @@ async def main() -> None:
     args = parser.parse_args()
 
     init_postgresql_engine()
-    init_chroma()
     register_llm_providers()
 
     if args.user_id:

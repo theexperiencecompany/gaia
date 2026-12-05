@@ -181,7 +181,7 @@ def test_a_share_domain_block_split_across_paragraphs_fails_loud() -> None:
     ("image", "full"),
     [
         ("mongo:8", "docker.io/library/mongo:8"),
-        ("chromadb/chroma:1.5.1", "docker.io/chromadb/chroma:1.5.1"),
+        ("grafana/grafana:11.0", "docker.io/grafana/grafana:11.0"),
         ("ghcr.io/theexperiencecompany/gaia:latest", "ghcr.io/theexperiencecompany/gaia:latest"),
     ],
 )

@@ -19,9 +19,13 @@ from datetime import UTC, datetime, timedelta
 import uuid
 
 from pymongo.errors import DuplicateKeyError
+from sqlalchemy import exists, select
 
 from app.core.provider_registration import boot_process
 from app.db.mongodb.collections import get_async_collection
+from app.memory.pg_store._session import memory_session
+from app.memory.vector_fill import fill_memory_vectors
+from app.models.memory_db_models import MemoryRecord
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -41,9 +45,42 @@ from scripts.migrate_scout_recipes import (
 from scripts.migrate_todo_delivery import migrate as migrate_todo_delivery
 from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
-from scripts.reembed_memories import run as fill_memory_vectors
 from scripts.reindex_vectors import run as fill_user_vectors
 from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
+
+#: The release step that copied conversation chunks out of ChromaDB, which this release no longer ships.
+CHUNK_MIGRATION_MARKER = "fill_memory_vectors"
+CHUNK_MIGRATION_MESSAGE = (
+    "This install has data but skipped the release that moved conversation history out of "
+    "ChromaDB, and this release can no longer read it. Install the last release that still "
+    "includes ChromaDB, run it once, then update: "
+    "`npm install -g @heygaia/cli@<that version> && gaia update`, then update to the latest "
+    "CLI and run `gaia update` again."
+)
+
+
+async def _has_memories() -> bool:
+    async with memory_session() as session:
+        return bool(
+            (await session.execute(select(exists().where(MemoryRecord.id.is_not(None))))).scalar()
+        )
+
+
+async def _has_data_to_migrate() -> bool:
+    """Whether the install holds any memory or conversation, so a fresh install has nothing to carry over."""
+    if await _has_memories():
+        return True
+    return await get_async_collection("conversations").find_one({}, {"_id": 1}) is not None
+
+
+async def require_chunk_migration(**_: bool) -> None:
+    """Refuse to release over an existing install that never ran the step that moved its chunks off ChromaDB."""
+    marker = await deploy_steps.find_one({"_id": CHUNK_MIGRATION_MARKER})
+    if marker is not None and marker["applied_at"] is not None:
+        return
+    if await _has_data_to_migrate():
+        raise RuntimeError(CHUNK_MIGRATION_MESSAGE)
+
 
 #: Order matters: shapes are migrated before anything reads them, activity is backfilled before
 #: dormancy reads it, and briefs are provisioned before the desk follows them.
@@ -62,8 +99,9 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("migrate_scout_recipes", migrate_scout_recipes),
     ("contract_brief_schedule_kinds", contract_brief_schedule_kinds),
     ("contract_scout_recipes", contract_scout_recipes),
+    ("require_chunk_migration", require_chunk_migration),
     ("fold_todo_questions", fold_todo_questions),
-    ("fill_memory_vectors", fill_memory_vectors),
+    ("fill_postgres_memory_vectors", fill_memory_vectors),
     ("fill_user_vectors", fill_user_vectors),
 )
 

@@ -2795,7 +2795,7 @@ class TestCreateAgentWiring:
         assert finish.afunc is afinish_task_node
 
         # Retrieval retries are deliberate (pure reads); dropping the policy
-        # turns one transient Chroma hiccup into a failed run.
+        # turns one transient pgvector hiccup into a failed run.
         assert builder.nodes["select_tools"].retry_policy is retry_sentinel
 
 

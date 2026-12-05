@@ -33,7 +33,6 @@ from app.constants.startup import (
     PROD_PROVIDER_WARMUP_CONCURRENCY,
 )
 from app.core.lazy_loader import providers
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.rabbitmq import declare_outbound_topology_on_startup, init_rabbitmq_publisher
 from app.db.redis import redis_cache
@@ -133,7 +132,6 @@ def register_lazy_providers() -> None:
         register_llm_providers,
         init_openrouter_model_catalog,
         build_graphs,
-        init_chroma,
         init_checkpointer_manager,
         init_tool_registry,
         init_composio_service,

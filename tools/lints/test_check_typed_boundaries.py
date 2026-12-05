@@ -300,20 +300,6 @@ def test_a_loop_over_a_typeddict_mapping_binds_its_values(
     assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [13, 15, 18, 20]
 
 
-def test_chromadb_results_are_library_typeddicts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
-    source = (
-        "from chromadb.api.types import GetResult, QueryResult\n"
-        "def f(got: GetResult, found: QueryResult, other: dict) -> None:\n"
-        "    a = got['ids']\n"
-        "    b = found.get('documents')\n"
-        "    c = other['ids']\n"
-    )
-    assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [5]
-
-
 def test_each_comprehension_is_its_own_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -19,7 +19,7 @@ async def index_memories(user_id: str, memories: Sequence[tuple[uuid.UUID, str]]
     """Store hosted-model vectors for freshly written memories the active model did not cover.
 
     The memory rows are already committed and stay the source of truth, so a
-    failure here is logged and left for reembed_memories, which fills every live
+    failure here is logged and left for fill_memory_vectors, which fills every live
     memory without a vector, rather than failing the write that produced it.
     """
     if not memories or active_model().name == MEMORY_VECTOR_MODEL or not hosted.configured():
@@ -33,7 +33,7 @@ async def index_memories(user_id: str, memories: Sequence[tuple[uuid.UUID, str]]
         )
     except Exception as e:
         log.error(
-            "Indexing memory vectors failed; reembed_memories repairs it",
+            "Indexing memory vectors failed; fill_memory_vectors repairs it",
             error=str(e),
             error_type=type(e).__name__,
             user_id=user_id,

@@ -168,7 +168,6 @@ COOLIFY_SERVICES = {
     "gaia-migrate": "gaia-migrate",
     "gaia-backend": "gaia-backend",
     "migrate": "migrate",
-    "chromadb": "chromadb",
     "postgres": "postgres",
     "redis": "redis",
     "mongo": "mongo",
@@ -179,7 +178,6 @@ COOLIFY_VOLUMES = {
     "models_cache": "models-cache",
     "workspace": "workspace",
     "files": "files",
-    "chroma_data": "chroma-data",
     "pgdata": "pgdata",
     "redis_data": "redis-data",
     "mongo_data": "mongo-data",
@@ -206,8 +204,6 @@ COOLIFY_BACKEND_ENV: YamlMap = {
     "MONGO_DB": "mongodb://mongo:27017/gaia",
     "REDIS_URL": "redis://redis:6379",
     "POSTGRES_URL": "postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph",
-    "CHROMADB_HOST": "chromadb",
-    "CHROMADB_PORT": 8000,
     "RABBITMQ_URL": "amqp://guest:${SERVICE_PASSWORD_RABBITMQ}@rabbitmq:5672/",
 }
 #: Optional: a provider key at deploy time, else the /setup wizard.
@@ -392,15 +388,13 @@ RENDER_PLANS = {
     "gaia-backend": "2c-4g",
     "mongo": "1c-2g",
     "rabbitmq": "0.5c-512mb",
-    "chromadb": "0.5c-512mb",
 }
 #: The Render disk (name, GB) each datastore's compose volume becomes.
 RENDER_DISKS = {
     "mongo_data": ("mongo-data", 10),
     "rabbitmq_data": ("rabbitmq-data", 1),
-    "chroma_data": ("chroma-data", 5),
 }
-RENDER_DATASTORES = ("mongo", "rabbitmq", "chromadb")
+RENDER_DATASTORES = ("mongo", "rabbitmq")
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
 #: Render has no one-shot service: these run, in order, as the backend's
@@ -455,13 +449,11 @@ def _render_image(service: YamlMap) -> YamlMap:
 
 def _render_app_group(services: YamlMap, secrets: list[str]) -> list[Any]:
     backend_env = _env_map(services["gaia-backend"]["environment"])
-    chroma_env = _env_map(services["chromadb"]["environment"])
     group: list[Any] = [
         {"key": "ENV", "value": "selfhost"},
         {"key": "AUTH_MODE", "value": "local"},
         {"key": "PYTHONUNBUFFERED", "value": str(backend_env["PYTHONUNBUFFERED"])},
         {"key": "PYTHONPATH", "value": backend_env["PYTHONPATH"]},
-        {"key": "CHROMADB_PORT", "value": str(chroma_env["CHROMA_SERVER_PORT"])},
         Note(
             "A Render disk attaches to one service, so the backend's files\n"
             "volume cannot be shared: files go to Cloudinary instead.",
@@ -497,7 +489,6 @@ def _render_app_env() -> list[Any]:
             "key": "REDIS_URL",
             **_from_service("keyvalue", "gaia-redis", property="connectionString"),
         },
-        {"key": "CHROMADB_HOST", **_from_service("pserv", "gaia-chromadb", property="host")},
     ]
     for key, comment in RENDER_AFTER_FIRST_DEPLOY.items():
         wiring.append(Note(comment, {"key": key, "sync": False}))
