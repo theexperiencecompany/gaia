@@ -244,7 +244,7 @@ Rules:
 
 # Lazy-provider name of the Composio service singleton.
 COMPOSIO_SERVICE_PROVIDER = "composio_service"
-# Bound on the Mongo read that resolves a user's primary account for an unscoped call.
+# Bound on the database read that resolves a user's primary account for an unscoped call.
 PRIMARY_ACCOUNT_LOOKUP_TIMEOUT_SECONDS = 10.0
 
 # Follows an integration's name when its Composio auth config is not resolvable here.

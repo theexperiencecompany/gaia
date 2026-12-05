@@ -134,7 +134,7 @@ class LLMCallContext:
     rest None instead of the seam guessing.
 
     Deliberately carries no message content. This object is what becomes an
-    llm_calls ledger document, and that collection stores counts and
+    llm_calls ledger row, and that table stores counts and
     identifiers only.
     """
 
@@ -251,7 +251,7 @@ async def _insert_ledger_row(doc: LLMCallDocument) -> None:
 
     The one place allowed to degrade silently: money is already booked by
     record_model_call_usage and the call is already in the llm_call wide
-    event, so a Mongo blip costs only an analytics row (and its event, since
+    event, so a database blip costs only an analytics row (and its event, since
     PostHog mirrors the ledger). Logged as a warning so a gap is measurable.
     """
     await after_first_text()
@@ -259,7 +259,7 @@ async def _insert_ledger_row(doc: LLMCallDocument) -> None:
         stored = await llm_calls_repository.create(doc)
     except Exception as e:
         log.warning(
-            f"{LogTag.MONGO} llm_calls ledger insert failed — the call is still "
+            f"{LogTag.POSTGRES} llm_calls ledger insert failed — the call is still "
             "priced, budgeted and on the wide event; only its ledger row is missing",
             agent_name=doc.agent_name,
             model=doc.model_requested,

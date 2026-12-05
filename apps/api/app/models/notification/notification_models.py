@@ -218,8 +218,8 @@ class ChannelDeliveryStatus(BaseModel):
 class NotificationRecord(UserScopedDocument):
     """Persisted notification with its original request and per-channel statuses.
 
-    Identity is the UUID ``id`` (not Mongo's ``_id``); the notification repository
-    sets ``identity_field = "id"``.
+    Identity is the UUID ``id``, stored in the ``notification_id`` column; the notification
+    repository sets ``identity_field = "notification_id"``.
     """
 
     id: str

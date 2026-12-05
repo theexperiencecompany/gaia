@@ -4,7 +4,7 @@ SystemWorkflowProvisioner.
 Auto-creates GAIA-managed workflows when users connect integrations.
 Called from handle_oauth_connection() as a background task.
 
-These workflows are standard Workflow documents in MongoDB — identical to
+These workflows are standard Workflow rows in Postgres — identical to
 user-created workflows except for is_system_workflow=True. The entire existing
 execution pipeline (trigger → webhook → queue → agent) handles them with no changes.
 """

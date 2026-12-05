@@ -3,8 +3,7 @@
 "async with unit_of_work() as uow" opens the transaction; every repository call made inside
 the block, however deep, joins it through a context variable, so a service writes several rows
 atomically without threading a session through its call chain, and a repository call made
-outside any unit runs in a short transaction of its own (the same single-call atomicity a Mongo
-write had). A nested unit_of_work() joins the outer one. Work that must not happen unless the
+outside any unit runs in a short transaction of its own. A nested unit_of_work() joins the outer one. Work that must not happen unless the
 writes land (ARQ enqueue, email, analytics, cache refresh) is registered with uow.after_commit
 and runs once the outermost unit commits; a unit that raises or is discarded rolls back and
 drops it. The connection is taken on the first statement, so a unit that reads nothing costs no

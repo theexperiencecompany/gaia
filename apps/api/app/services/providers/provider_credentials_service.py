@@ -1,6 +1,6 @@
 """Provider credentials: the one read path for every provider key.
 
-Where the deployment allows runtime credentials, they live in Mongo as
+Where the deployment allows runtime credentials, they live in Postgres as
 Fernet-encrypted JSON keyed by the instance secret, never as plaintext; resolve
 reads them with a 60 second cache: stored credential wins, then environment,
 then None. Everywhere else the environment is the only source and the store is
@@ -89,7 +89,7 @@ def on_local_invalidation(hook: Callable[[], None]) -> None:
 
 
 # provider → (cached-at monotonic, resolved config). Entries may hold None-ish
-# configs (unconfigured) too, so misses don't re-hit Mongo on every call.
+# configs (unconfigured) too, so misses don't re-hit the database on every call.
 _cache: dict[CredentialProviderName, tuple[float, ProviderConfig | None]] = {}
 
 # Latest resolve result per provider for sync consumers that cannot await;
@@ -124,7 +124,7 @@ async def resolve(provider: CredentialProviderName) -> ProviderConfig | None:
         return cached
 
     config = (await inspect_credential(provider)).config
-    # An unconfigured outcome is cached too, so repeated resolves don't hammer Mongo.
+    # An unconfigured outcome is cached too, so repeated resolves don't hammer the database.
     _cache_put(provider, config)
     resolved_configs[provider] = config
     return config
@@ -234,7 +234,7 @@ def _ensure_writable() -> None:
 
 
 def _cache_get(provider: CredentialProviderName) -> tuple[bool, ProviderConfig | None]:
-    """Cache lookup for a provider; a None config is a cached miss that skips Mongo."""
+    """Cache lookup for a provider; a None config is a cached miss that skips the database."""
     entry = _cache.get(provider)
     if entry is None:
         return False, None

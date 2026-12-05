@@ -593,7 +593,7 @@ async def deregister_device_server_for_integration(
 ) -> bool:
     """Delete the Postgres server row behind an integration.
 
-    Its Mongo mirror is torn down by the integration-delete path that calls
+    Its user_integrations row is torn down by the integration-delete path that calls
     this; used when a device integration is deleted from the integrations page.
     Returns False if not a device server.
     """

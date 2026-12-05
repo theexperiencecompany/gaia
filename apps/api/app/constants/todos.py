@@ -194,7 +194,7 @@ RUN_SUMMARY_ACTIVITY_CHARS: Final[int] = 200
 # in-process; keyed by the run and its undone step, so each has one job at a time.
 TODO_RUN_FINISH_TASK: Final[str] = "finish_tracked_todo_run"
 TODO_RUN_FINISH_JOB_PREFIX: Final[str] = "todo-run-finish:"
-# 1+2+4+8+16 minutes across six tries: a Mongo outage that long is an incident.
+# 1+2+4+8+16 minutes across six tries: a Postgres outage that long is an incident.
 TODO_RUN_FINISH_RETRY_DELAY: Final[timedelta] = timedelta(minutes=1)
 TODO_RUN_FINISH_MAX_TRIES: Final[int] = 6
 

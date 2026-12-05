@@ -20,7 +20,7 @@ Per legacy row, one of three actions against the canonical key:
   legacy row is simply dropped.
 
 Message histories are NOT merged — deliberately out of scope. The losing
-conversation stays in Mongo, just unreferenced by any session; only which
+conversation stays in Postgres, just unreferenced by any session; only which
 conversation the platform's next message continues changes.
 
 Idempotent: it leaves no ``:dm`` row behind, so a second run finds nothing.
@@ -33,7 +33,7 @@ Usage::
 
 Flags::
 
-    --apply             Persist changes to MongoDB (otherwise dry run only).
+    --apply             Persist changes to Postgres (otherwise dry run only).
     --platform <name>   Restrict to one platform.
 """
 

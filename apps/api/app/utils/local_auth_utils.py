@@ -23,7 +23,7 @@ from shared.py.wide_events import log
 LOCAL_SESSION_COOKIE = "gaia_session"
 SESSION_TTL_SECONDS = 30 * 24 * 3600
 
-# Cached once per process so a request does not await Mongo for it; tests
+# Cached once per process so a request does not await the database for it; tests
 # reset this attribute directly.
 _resolved_secret: str | None = None
 
@@ -43,7 +43,7 @@ class SessionClaims(BaseModel):
 
 
 async def _session_secret() -> str:
-    """Resolve the signing secret once per process (env override or Mongo)."""
+    """Resolve the signing secret once per process (env override or the instance settings table)."""
     global _resolved_secret
     if _resolved_secret is None:
         _resolved_secret = await get_instance_secret()

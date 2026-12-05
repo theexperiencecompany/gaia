@@ -3,7 +3,7 @@
 Timezones bite because a bare str can secretly be an IANA name, a fixed
 offset, "UTC", "" or None. Timezone is always valid (constructed only via
 parse/try_parse), so .tzinfo always resolves. Bare str survives only at the
-Mongo/HTTP/LangGraph-config boundaries.
+database/HTTP/LangGraph-config boundaries.
 
 Two distinct concepts: home timezone (where the user lives; drives "now",
 notifications, todos, and the default for a new schedule; resolved by
@@ -174,7 +174,7 @@ def is_valid_timezone(raw: str | None) -> bool:
 
 
 def as_utc(dt: datetime | None) -> datetime | None:
-    """Normalize a possibly-naive datetime (MongoDB returns naive) to UTC-aware."""
+    """Normalize a possibly-naive datetime (a naive value from storage or input) to UTC-aware."""
     return dt.replace(tzinfo=UTC) if dt and dt.tzinfo is None else dt
 
 

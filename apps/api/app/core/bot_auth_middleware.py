@@ -88,7 +88,7 @@ class BotAuthMiddleware(BaseHTTPMiddleware):
             )
             return False
         except Exception as e:
-            # Not a token problem — Redis/Mongo lookups can fail here. Still
+            # Not a token problem — Redis/Postgres lookups can fail here. Still
             # falls through to API key auth, but never silently.
             log.warning(
                 f"{LogTag.API} Bot JWT authentication errored, trying API key",

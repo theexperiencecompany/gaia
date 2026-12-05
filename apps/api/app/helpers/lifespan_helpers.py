@@ -156,7 +156,7 @@ async def close_langfuse() -> None:
 class StartupService(NamedTuple):
     """A startup coroutine plus whether its failure is fatal.
 
-    required=True  → failure aborts startup (Mongo, Redis, schedulers, outbound
+    required=True  → failure aborts startup (Postgres, Redis, schedulers, outbound
     topology): the process is useless without it, so crashing is the honest signal.
     required=False → best-effort: optional infrastructure / optimizations the app
     degrades gracefully without (the JuiceFS mount, the shared system subtree, cache
