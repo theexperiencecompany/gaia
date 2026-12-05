@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Coroutine
 from pathlib import Path
+from typing import cast
 
 import pytest
 from scripts.analytics_ops import __main__ as cli
@@ -104,7 +105,7 @@ def _survivors(created: dict[str, str]) -> FakeReader:
     return FakeReader(
         {
             SURVIVOR_CREATED_HOGQL: lambda values: [
-                [d, created[d]] for d in values["ids"] if d in created
+                [d, created[d]] for d in cast(list[str], values["ids"]) if d in created
             ]
         }
     )
@@ -120,7 +121,7 @@ class TestApply:
 
         [message] = sent
         assert (message["event"], message["distinct_id"]) == (MERGE_EVENT, ALICE)
-        assert message["properties"]["alias"] == "alice@x.com"
+        assert cast(dict[str, object], message["properties"])["alias"] == "alice@x.com"
 
     def test_an_older_email_persons_first_touch_is_read_then_set_on_the_survivor(
         self, recording_sender: Sender, sent: list[dict[str, object]]
@@ -258,7 +259,11 @@ class TestCommand:
     ) -> None:
         assert self._run(tmp_path, pilot=2) == 0
 
-        merged = [m["properties"]["alias"] for m in sent if m["event"] == MERGE_EVENT]
+        merged = [
+            cast(dict[str, object], m["properties"])["alias"]
+            for m in sent
+            if m["event"] == MERGE_EVENT
+        ]
         assert merged == ["alice@x.com", "bob@x.com"]
         [snapshot] = tmp_path.iterdir()
         assert len(snapshot.read_text().splitlines()) == 2

@@ -1,5 +1,6 @@
 """GET/PUT /api/v1/instructions/{scope}, run through the real service against an in-memory store."""
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, call, patch
 
 from httpx import AsyncClient
@@ -29,7 +30,7 @@ def fake_collection(monkeypatch: pytest.MonkeyPatch) -> FakeInstructionsStore:
 
 
 @pytest.fixture
-def route_log() -> MagicMock:
+def route_log() -> Iterator[MagicMock]:
     with patch("app.api.v1.endpoints.instructions.log") as log:
         yield log
 

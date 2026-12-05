@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.prompts.onboarding_prompts import HOLO_CARD_PROMPT
 from app.constants.profession_bios import PROFESSION_BIOS
-from app.models.onboarding_models import HoloCardLLMOutput
+from app.models.onboarding_models import HOUSES, HoloCardLLMOutput
 from app.models.user_models import (
     BioStatus,
     OnboardingPreferences,
@@ -16,7 +16,6 @@ from app.models.user_models import (
     UserDocument,
 )
 from app.utils.profile_card import (
-    HOUSES,
     assign_random_house,
     generate_holo_card_content,
     generate_profile_card_design,

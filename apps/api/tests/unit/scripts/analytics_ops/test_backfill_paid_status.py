@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -148,7 +149,10 @@ class TestSettle:
 
         apply_until_settled(recording_sender, before, lambda: next(reads))
 
-        assert [m["$set"]["subscription_status"] for m in sent] == ["active", "on_hold"]
+        assert [cast(dict[str, object], m["$set"])["subscription_status"] for m in sent] == [
+            "active",
+            "on_hold",
+        ]
 
     def test_an_unmoved_state_is_sent_once(
         self, recording_sender: Sender, sent: list[dict[str, object]]
