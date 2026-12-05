@@ -34,6 +34,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
+from app.constants.db import INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
@@ -213,6 +214,14 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     async def _replace_tools(
         self, integration_id: str, tools: Sequence[StoredIntegrationTool]
     ) -> None:
+        # A racing replace waits here for the other's commit, then deletes what it wrote.
+        await self._scalars(
+            select(
+                func.pg_advisory_xact_lock(
+                    INTEGRATION_TOOLS_LOCK_CLASS, func.hashtext(integration_id)
+                )
+            )
+        )
         await self._rowcount(delete(_Tool).where(_Tool.integration_id == integration_id))
         if tools:
             await self._rowcount(
@@ -519,9 +528,12 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 await self._after_write([stored], [])
 
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:
-        """Replace the stored tools of several integrations (catalogue metadata population)."""
+        """Replace the stored tools of several integrations (catalogue metadata population).
+
+        Ids are locked in sorted order, so two batches over shared ids queue instead of deadlocking.
+        """
         async with unit_of_work():
-            for integration_id, tools in items:
+            for integration_id, tools in sorted(items, key=lambda item: item[0]):
                 await self.store_tools(integration_id, tools)
 
     async def get_tools(self, integration_id: str) -> list[StoredIntegrationTool]:

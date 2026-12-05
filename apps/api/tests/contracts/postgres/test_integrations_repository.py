@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 import uuid
 
@@ -13,6 +14,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import (
     ComposioConfigDoc,
     Integration,
@@ -478,6 +480,39 @@ class TestStoredTools:
 
         assert await repo.get_tools(iid) == many
         assert await repo.get_tools(_iid("absent")) == []
+
+    async def test_a_store_racing_an_uncommitted_store_of_the_same_id_replaces_it(self) -> None:
+        """Regression: the API and the worker store one provider's tools at boot; the loser hit a duplicate key."""
+        iid = _iid("boot")
+        first_tools = [StoredIntegrationTool(name=f"first_{n}") for n in range(3)]
+        second_tools = [StoredIntegrationTool(name="second")]
+        holding = asyncio.Event()
+
+        async def first_process() -> None:
+            async with unit_of_work():
+                await repo.store_tools(iid, first_tools)
+                holding.set()
+                await asyncio.sleep(0.3)
+
+        first = asyncio.create_task(first_process())
+        await holding.wait()
+        await repo.store_tools(iid, second_tools)
+        await first
+
+        assert await repo.get_tools(iid) == second_tools
+
+    async def test_concurrent_batches_over_shared_ids_all_land_without_deadlock(self) -> None:
+        ids = [_iid("batch") for _ in range(4)]
+        batches = [
+            [(iid, [StoredIntegrationTool(name=f"w{writer}")]) for iid in order]
+            for writer, order in enumerate([ids, list(reversed(ids)), ids[1:] + ids[:1]])
+        ]
+
+        await asyncio.gather(*(repo.store_tools_batch(batch) for batch in batches))
+
+        for iid in ids:
+            [stored] = await repo.get_tools(iid)
+            assert stored.name in {"w0", "w1", "w2"}
 
     async def test_storing_tools_refreshes_the_cached_integration(self) -> None:
         iid = _iid("refresh")
