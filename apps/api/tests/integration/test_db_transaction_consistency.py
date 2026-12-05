@@ -14,6 +14,7 @@ data state and the documents handed to the repository, not mock call counts.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -22,6 +23,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 import pytest
 
+from app.constants.waits import WaitCondition
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.conversation_models import ConversationDocument
 from app.models.todo_models import (
@@ -163,7 +165,15 @@ class TestConversationCreationConsistency:
 class TestConversationDeletionCleanup:
     """Verify single and bulk deletion remove all associated data, user-scoped."""
 
-    async def test_delete_conversation_removes_document(self) -> None:
+    @pytest.fixture(autouse=True)
+    def dropped_questions(self) -> Iterator[AsyncMock]:
+        """Stand in for the waits store: a deleted chat's open questions go with it."""
+        with patch(
+            "app.services.conversation_service.wait_repository.drop_subject", AsyncMock()
+        ) as drop:
+            yield drop
+
+    async def test_delete_conversation_removes_document(self, dropped_questions: AsyncMock) -> None:
         """Deleting a conversation must delete via the repository, scoped to the owner."""
         conv_id = str(uuid4())
         mock_delete = AsyncMock(return_value=True)
@@ -197,6 +207,9 @@ class TestConversationDeletionCleanup:
         assert mock_delete.await_args.kwargs["user_id"] == USER_ID
         revoke_links.assert_awaited_once_with(USER_ID, conv_id)
         delete_artifacts.assert_awaited_once_with(USER_ID, conv_id)
+        dropped_questions.assert_awaited_once_with(
+            USER_ID, WaitCondition.QUESTION_ANSWERED, conv_id
+        )
 
     async def test_delete_conversation_not_found_raises(self) -> None:
         """Deleting a nonexistent conversation must raise 404."""
@@ -211,7 +224,9 @@ class TestConversationDeletionCleanup:
 
         assert exc_info.value.status_code == 404
 
-    async def test_delete_all_conversations_clears_user_data(self) -> None:
+    async def test_delete_all_conversations_clears_user_data(
+        self, dropped_questions: AsyncMock
+    ) -> None:
         """Bulk-deleting must target only the current user's conversations."""
         conv_ids = [str(uuid4()) for _ in range(5)]
         mock_delete_all = AsyncMock(return_value=conv_ids)
@@ -244,6 +259,9 @@ class TestConversationDeletionCleanup:
         expected = [((USER_ID, conv_id),) for conv_id in conv_ids]
         assert [(c.args,) for c in revoke_links.await_args_list] == expected
         assert [(c.args,) for c in delete_artifacts.await_args_list] == expected
+        assert [c.args for c in dropped_questions.await_args_list] == [
+            (USER_ID, WaitCondition.QUESTION_ANSWERED, conv_id) for conv_id in conv_ids
+        ]
 
     async def test_delete_all_conversations_none_found_raises(self) -> None:
         """If the user has no conversations, bulk delete must raise 404."""
