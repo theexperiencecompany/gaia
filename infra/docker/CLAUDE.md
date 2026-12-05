@@ -30,11 +30,9 @@ Dev compose (`docker-compose.yml`). The self-host compose publishes only the pro
 | PostgreSQL | 5432 | 5432 | `POSTGRES_HOST_PORT` |
 | Redis | 6379 | 6379 | `REDIS_HOST_PORT` |
 | JuiceFS metadata Redis | 6380 | 6379 | `JFS_META_REDIS_HOST_PORT` |
-| MongoDB | 27017 | 27017 | `MONGO_HOST_PORT` |
 | RabbitMQ AMQP | 5672 | 5672 | `RABBITMQ_HOST_PORT` |
 | RabbitMQ Management UI | 15672 | 15672 | `RABBITMQ_MGMT_PORT` |
 | RabbitMQ Prometheus | 15692 | 15692 | `RABBITMQ_PROM_PORT` |
-| Mongo Express | 8083 | 8081 | `MONGO_EXPRESS_HOST_PORT` |
 | Grafana | 4000 | 3000 | `GRAFANA_HOST_PORT` |
 | Loki | 3100 | 3100 | `LOKI_HOST_PORT` |
 | Proxy HTTP (selfhost only) | 3000 | 80 | `WEB_HOST_PORT` |
@@ -84,13 +82,13 @@ Services gated by profile (not started by default):
 - `observability` — `loki`, `promtail`, `grafana`
 - `all` — everything above
 
-Infrastructure services (postgres, redis, jfs-meta-redis, mongo, chromadb, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
+Infrastructure services (postgres, redis, jfs-meta-redis, chromadb, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
 
 ## Service Dependencies
 
 ```
-gaia-backend → chromadb, postgres, redis, jfs-meta-redis, mongo (all healthy)
-arq_worker   → redis, jfs-meta-redis, mongo (healthy)
+gaia-backend → chromadb, postgres, redis, jfs-meta-redis (all healthy)
+arq_worker   → redis, jfs-meta-redis, postgres (healthy)
 bots         → gaia-backend (healthy)
 voice-agent  → (no hard deps in dev; depends on gaia-backend in prod)
 grafana      → loki (healthy)
