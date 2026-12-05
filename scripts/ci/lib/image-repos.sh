@@ -23,7 +23,7 @@ GRAFANA_IMAGE_REPO="gaia-grafana"
 # Self-host package image (never Swarm-deployed); :latest promoted by
 # `release.sh promote-latest` after the quality gate instead of the deploy retag.
 WEB_IMAGE_REPO="gaia-web"
-# postgres:18-alpine + pgvector, from infra/docker/postgres. The self-host stack and
+# postgres:18-bookworm + pgvector, from infra/docker/postgres. The self-host stack and
 # production run it; :latest is promoted after the gate like gaia-web, and a CLI
 # release pins it as v<version> with the rest of the self-host set.
 POSTGRES_IMAGE_REPO="gaia-postgres"
