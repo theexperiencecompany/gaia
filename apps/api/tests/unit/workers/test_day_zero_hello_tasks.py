@@ -30,6 +30,7 @@ from app.services.briefing.goals import StatedGoal
 from app.services.conversation.runtime import _Installed
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
+from app.utils.errors import ConversationNotFoundError
 from app.workers.brief_slots import slot_minute
 from app.workers.tasks import day_zero_hello_tasks as hello
 from shared.py.analytics import UserId
@@ -373,6 +374,24 @@ class TestFirstTaskInFlight:
 
         seams.post.assert_awaited_once()
         seams.redis.enqueue_job.assert_not_awaited()
+
+    async def test_a_chat_deleted_while_held_gets_the_hello(self, seams: Seams) -> None:
+        seams.chat_exists()
+        seams.chat_state.side_effect = ConversationNotFoundError(message="deleted")
+
+        assert await seams.send(held=2) == f"sent day-zero hello to {_USER} on telegram"
+
+        seams.post.assert_awaited_once()
+        seams.redis.enqueue_job.assert_not_awaited()
+
+    async def test_a_failed_state_read_is_not_taken_for_a_quiet_chat(self, seams: Seams) -> None:
+        seams.chat_exists()
+        seams.chat_state.side_effect = ConnectionError("mongo down")
+
+        with pytest.raises(ConnectionError):
+            await seams.send()
+
+        seams.assert_nothing_sent()
 
     async def test_after_the_last_hold_it_goes_out_even_while_the_task_runs(
         self, seams: Seams

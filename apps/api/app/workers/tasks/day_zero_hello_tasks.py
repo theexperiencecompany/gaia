@@ -37,6 +37,7 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.delivery.chat_channel import ChatChannel, channel_for
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
+from app.utils.errors import ConversationNotFoundError
 from app.utils.timezone import as_utc
 from app.utils.user_display import display_first_name
 from app.workers.queue import enqueue_worker_job
@@ -164,7 +165,12 @@ async def _held_for_busy_chat(
     )
     if session is None:
         return False
-    state = await runtime_ports().log.state(session.conversation_id, user_id)
+    try:
+        state = await runtime_ports().log.state(session.conversation_id, user_id)
+    except ConversationNotFoundError:
+        # A deleted chat runs no task; delivery recreates the conversation on the same session.
+        log.set(held_for="none_conversation_deleted")
+        return False
     if state.display is DisplayState.IDLE:
         return False
     if held >= DAY_ZERO_HELLO_MAX_HOLDS:
