@@ -1,26 +1,29 @@
-"""Contract tests for UserInstructionsRepository (user-scoped, one record per scope)."""
+"""UserInstructionsRepository on real Postgres: one record per user and scope, revision-guarded."""
 
 from __future__ import annotations
 
-import uuid
-
-from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.user_instructions import UserInstructionsRepository
 from app.models.user_instructions_models import InstructionsEditor
 
+OWNER = "6812f0b3c9a14e2b7d5a9111"
+OTHER = "6812f0b3c9a14e2b7d5a9112"
+INTRUDER = "6812f0b3c9a14e2b7d5a9113"
+
 
 @pytest.fixture
-async def repo(raw_collection: AsyncIOMotorCollection) -> UserInstructionsRepository:
-    # The production unique index (db/mongodb/indexes.py) is what turns a racing
-    # first write into a conflict instead of a second document.
-    await raw_collection.create_index([("user_id", 1), ("scope", 1)], unique=True)
+async def repo(make_user: MakeUser) -> UserInstructionsRepository:
+    await make_user(OWNER)
+    await make_user(OTHER)
     return UserInstructionsRepository()
 
 
 def _user() -> str:
-    return f"u-{uuid.uuid4().hex}"
+    return OWNER
 
 
 class TestUserInstructionsRepository:
@@ -79,7 +82,9 @@ class TestUserInstructionsRepository:
         assert current is not None
         assert (current.content, current.revision) == ("b", 2)
 
-    async def test_claiming_an_unwritten_scope_that_exists_is_refused(self, repo, raw_collection):
+    async def test_claiming_an_unwritten_scope_that_exists_is_refused(
+        self, repo, pg_engine: AsyncEngine
+    ):
         user = _user()
         await repo.write(
             user, "global", content="a", updated_by=InstructionsEditor.AGENT, expected_revision=None
@@ -89,19 +94,23 @@ class TestUserInstructionsRepository:
             user, "global", content="mine", updated_by=InstructionsEditor.USER, expected_revision=0
         )
         assert refused is None
-        assert await raw_collection.count_documents({"user_id": user, "scope": "global"}) == 1
+        async with pg_engine.connect() as connection:
+            counted = await connection.execute(
+                text("SELECT count(*) FROM user_instructions WHERE user_id = :u"), {"u": user}
+            )
+            assert counted.scalar_one() == 1
 
     async def test_get_record_is_user_and_scope_scoped(self, repo):
         await repo.write(
-            "owner",
+            OWNER,
             "linear",
             content="x",
             updated_by=InstructionsEditor.USER,
             expected_revision=None,
         )
-        assert await repo.get_record("owner", "linear") is not None
-        assert await repo.get_record("intruder", "linear") is None
-        assert await repo.get_record("owner", "global") is None
+        assert await repo.get_record(OWNER, "linear") is not None
+        assert await repo.get_record(INTRUDER, "linear") is None
+        assert await repo.get_record(OWNER, "global") is None
 
     async def test_all_nonempty_excludes_empty_and_other_users(self, repo):
         user = _user()
@@ -116,7 +125,7 @@ class TestUserInstructionsRepository:
             user, "github", content="", updated_by=InstructionsEditor.USER, expected_revision=None
         )
         await repo.write(
-            "other",
+            OTHER,
             "slack",
             content="theirs",
             updated_by=InstructionsEditor.USER,
