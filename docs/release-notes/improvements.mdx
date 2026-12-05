@@ -7,10 +7,11 @@ icon: "arrow-up-right"
 <Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
 
 ## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
-- **OpenAI by Default**: Chat and agents run on OpenAI with OpenRouter as the fallback, and images are generated with gpt-image-2.
-- **Usage Stops at 100%**: When you reach your monthly allowance, GAIA says so with the date it resets, instead of failing in the middle of a task. Attachment limits are visible up front.
-- **Memory in Postgres**: On GAIA Cloud, memory search now embeds with OpenAI and every vector (memory, tools, todos, files) lives in Postgres, and the separate worker and embedding service are gone. Self-hosted GAIA keeps its local embedding model.
-- **Notifications Expire**: Notifications are removed 90 days after they're created, and tool outputs on cards older than 30 days are cleared.
+- **OpenAI by Default**: Chat and agents run on OpenAI, with OpenRouter as the fallback. Images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, GAIA tells you, with the date it resets, instead of failing in the middle of a task. Bots relay the same message, and attachment limits are shown before you upload.
+- **Memory in Postgres**: Every vector GAIA searches (memories, tools, todos, files) lives in Postgres. On GAIA Cloud, memory is embedded with OpenAI. Self-hosted GAIA keeps its local embedding model.
+- **Safer MCP Sign-ins**: Sign-in tokens are only sent to an MCP server over HTTPS, or plain HTTP on your local network.
+- **Data Retention**: Notifications are removed 90 days after they're created, and the stored outputs on tool cards older than 30 days are cleared.
 
 </Update>
 
