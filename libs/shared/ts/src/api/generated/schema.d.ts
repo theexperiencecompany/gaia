@@ -18080,12 +18080,9 @@ export interface components {
         };
         /**
          * Skill
-         * @description A skill tracked in MongoDB with a flat schema.
+         * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     All metadata fields (name, description, target, etc.) live at the
-         *     top level alongside ownership and installation tracking fields.
-         *     System skills use user_id="system"; user skills use the actual user ID.
-         *     ``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.
+         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.
          */
         Skill: {
             /**
@@ -18125,7 +18122,7 @@ export interface components {
              */
             id: string;
             /** Installed At */
-            installed_at: string | null;
+            installed_at: string;
             /**
              * License
              * @description License name or reference
@@ -18157,10 +18154,10 @@ export interface components {
              */
             target: string;
             /** Updated At */
-            updated_at: string | null;
+            updated_at: string;
             /**
              * User Id
-             * @description User who installed this skill, or 'system' for system skills
+             * @description User who installed this skill, or SYSTEM_USER_ID for a system skill
              */
             user_id: string;
             /**

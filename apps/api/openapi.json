@@ -26179,7 +26179,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "A skill tracked in MongoDB with a flat schema.\n\nAll metadata fields (name, description, target, etc.) live at the\ntop level alongside ownership and installation tracking fields.\nSystem skills use user_id=\"system\"; user skills use the actual user ID.\n``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",
@@ -26240,15 +26240,8 @@
             "type": "string"
           },
           "installed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Installed At"
+            "title": "Installed At",
+            "type": "string"
           },
           "license": {
             "anyOf": [
@@ -26299,18 +26292,11 @@
             "type": "string"
           },
           "updated_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
+            "title": "Updated At",
+            "type": "string"
           },
           "user_id": {
-            "description": "User who installed this skill, or 'system' for system skills",
+            "description": "User who installed this skill, or SYSTEM_USER_ID for a system skill",
             "title": "User Id",
             "type": "string"
           },

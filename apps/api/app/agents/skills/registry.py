@@ -2,8 +2,8 @@
 Skill Registry - repository-backed CRUD for installed skills.
 
 Tracks which skills are installed per user, their VFS paths, and whether they're
-enabled/disabled. The actual skill content lives in VFS; the skills collection
-stores the index (see SkillsRepository). System skills use user_id="system".
+enabled/disabled. The actual skill content lives in VFS; the skills table
+stores the index (see SkillsRepository). System skills carry SYSTEM_USER_ID.
 
 Caching: get_skills_for_agent is cached in Redis (12h TTL). Write operations
 (install/uninstall/enable/disable) invalidate both the per-agent user skills cache
@@ -152,7 +152,7 @@ async def get_skills_for_agent(user_id: str, agent_name: str) -> list[Skill]:
     """Get all enabled skills available to a specific agent.
 
     Returns skills where target matches the agent_name exactly. Includes both
-    user skills and system skills (user_id="system"). Cached in Redis (12h TTL),
+    user skills and system skills. Cached in Redis (12h TTL),
     invalidated on install/uninstall/enable/disable.
     """
     log.set(user_id=user_id, agent_name=agent_name, skill=SkillContext(operation="get"))
@@ -176,7 +176,7 @@ async def disable_skill(user_id: str, skill_id: str) -> bool:
 async def update_skill(user_id: str, skill_id: str, update: SkillUpdate) -> Skill | None:
     """Patch metadata fields on an existing skill and return the updated record.
 
-    Always stamps updated_at. Scoped to {_id, user_id} so a user can only
+    Always stamps updated_at. Scoped to {id, user_id} so a user can only
     edit their own skills. Returns None if no matching skill exists.
     """
     log.set(user_id=user_id, skill=SkillContext(skill_id=skill_id))

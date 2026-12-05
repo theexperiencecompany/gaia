@@ -73,7 +73,7 @@ def _make_skill_mock(**overrides) -> Skill:
         "source": "github",
         "source_url": "https://github.com/org/repo",
         "installed_at": datetime(2025, 1, 1, tzinfo=UTC),
-        "updated_at": None,
+        "updated_at": datetime(2025, 1, 1, tzinfo=UTC),
         "files": ["SKILL.md"],
     }
     base.update(overrides)

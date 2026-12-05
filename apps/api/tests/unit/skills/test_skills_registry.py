@@ -55,7 +55,7 @@ def sample_doc():
         "source": "github",
         "enabled": True,
         "installed_at": "2024-01-01T00:00:00+00:00",
-        "updated_at": None,
+        "updated_at": "2024-01-01T00:00:00+00:00",
         "license": None,
         "compatibility": None,
         "metadata": {},
@@ -147,8 +147,8 @@ class TestSkillModel:
         assert s.files == []
         assert s.enabled is True
 
-    def test_serializes_datetime(self, sample_skill):
-        dumped = sample_skill.model_dump()
+    def test_serializes_datetime_as_iso_in_json(self, sample_skill):
+        dumped = sample_skill.model_dump(mode="json")
         assert isinstance(dumped["installed_at"], str)
         assert "2024-01-01" in dumped["installed_at"]
 

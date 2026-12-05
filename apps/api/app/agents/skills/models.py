@@ -115,17 +115,14 @@ class SkillMetadata(BaseModel):
 
 
 class Skill(MongoDocument, ResponseModel):
-    """A skill tracked in MongoDB with a flat schema.
+    """An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
 
-    All metadata fields (name, description, target, etc.) live at the
-    top level alongside ownership and installation tracking fields.
-    System skills use user_id="system"; user skills use the actual user ID.
-    ``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.
+    A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.
     """
 
     # Ownership
     user_id: str = Field(
-        ..., description="User who installed this skill, or 'system' for system skills"
+        ..., description="User who installed this skill, or SYSTEM_USER_ID for a system skill"
     )
 
     # Skill identity (from frontmatter, now top-level)
@@ -166,7 +163,6 @@ class Skill(MongoDocument, ResponseModel):
     )
 
     # Logical storage path (JuiceFS: /skills/{user_id}/{name}).
-    # Field name kept as vfs_path for MongoDB doc back-compat.
     vfs_path: str = Field(..., description="Logical storage path for this skill")
 
     # Installation tracking
@@ -176,7 +172,7 @@ class Skill(MongoDocument, ResponseModel):
         default=None, description="Original source for updates (GitHub URL, etc.)"
     )
     installed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    updated_at: datetime | None = Field(default=None)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     # Files in the skill directory (relative paths)
     files: list[str] = Field(
@@ -194,9 +190,9 @@ class Skill(MongoDocument, ResponseModel):
     def validate_description(cls, v: str) -> str:
         return _validate_skill_description(v)
 
-    @field_serializer("installed_at", "updated_at")
-    def serialize_datetime(self, value: datetime | None) -> str | None:
-        return value.isoformat() if value else None
+    @field_serializer("installed_at", "updated_at", when_used="json")
+    def serialize_datetime(self, value: datetime) -> str:
+        return value.isoformat()
 
 
 class SkillUpdate(BaseModel):
@@ -215,11 +211,6 @@ class SkillUpdate(BaseModel):
     allowed_tools: list[str] | None = None
     files: list[str] | None = None
     enabled: bool | None = None
-
-
-# Backward-compat alias — existing code that imports InstalledSkill still works
-# during the transition. Once all callers are updated, this can be removed.
-InstalledSkill = Skill
 
 
 class SkillInlineCreateRequest(BaseModel):
