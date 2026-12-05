@@ -187,7 +187,7 @@ def _reminder(user_id: str) -> ReminderModel:
         _id=str(ObjectId()),
         user_id=user_id,
         agent=AgentType.STATIC,
-        payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute").model_dump(),
+        payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
         repeat=None,
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
         status=ScheduledTaskStatus.SCHEDULED,

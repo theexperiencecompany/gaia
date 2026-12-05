@@ -23848,17 +23848,8 @@
             "type": "integer"
           },
           "payload": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StaticReminderPayload"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              }
-            ],
-            "description": "Task-specific data",
-            "title": "Payload"
+            "$ref": "#/components/schemas/StaticReminderPayload",
+            "description": "What the reminder says"
           },
           "repeat": {
             "anyOf": [

@@ -12,7 +12,12 @@ from httpx import AsyncClient
 import pytest
 import time_machine
 
-from app.models.reminder_models import AgentType, ReminderCreation, ReminderDocument
+from app.models.reminder_models import (
+    AgentType,
+    ReminderCreation,
+    ReminderDocument,
+    StaticReminderPayload,
+)
 from app.models.scheduler_models import ScheduledTaskStatus
 from tests.conftest import FAKE_USER
 
@@ -435,7 +440,7 @@ class TestResumeReminder:
             timezone="Asia/Kolkata",
             status=ScheduledTaskStatus.PAUSED,
             scheduled_at=datetime(2026, 9, 1, 3, 30, tzinfo=UTC),
-            payload={"title": "Meds", "body": "Take your meds"},
+            payload=StaticReminderPayload(title="Meds", body="Take your meds"),
         )
         update = AsyncMock(return_value=paused)
         with (
@@ -460,7 +465,7 @@ class TestResumeReminder:
             repeat="* * * * *",
             status=ScheduledTaskStatus.PAUSED,
             scheduled_at=datetime(2026, 9, 1, 3, 30, tzinfo=UTC),
-            payload={"title": "Meds", "body": "Take your meds"},
+            payload=StaticReminderPayload(title="Meds", body="Take your meds"),
         )
         update = AsyncMock(return_value=paused)
         with (

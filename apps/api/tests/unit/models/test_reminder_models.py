@@ -104,10 +104,9 @@ class TestReminderModel:
         m = ReminderModel(**self._base_data())
         assert m.payload.title == "Test"
 
-    def test_payload_as_dict(self):
-        m = ReminderModel(**self._base_data(payload={"custom_key": "custom_value"}))
-        assert isinstance(m.payload, dict)
-        assert m.payload["custom_key"] == "custom_value"
+    def test_a_payload_without_title_and_body_is_refused(self):
+        with pytest.raises(ValidationError):
+            ReminderModel(**self._base_data(payload={"custom_key": "custom_value"}))
 
     def test_naive_scheduled_at_becomes_utc(self):
         naive_dt = datetime(2030, 1, 1, 12, 0, 0)
@@ -526,9 +525,9 @@ class TestReminderResponse:
         m = ReminderResponse(**self._base_data())
         assert m.payload.title == "T"
 
-    def test_payload_as_dict(self):
-        m = ReminderResponse(**self._base_data(payload={"custom": "value"}))
-        assert isinstance(m.payload, dict)
+    def test_a_payload_without_title_and_body_is_refused(self):
+        with pytest.raises(ValidationError):
+            ReminderResponse(**self._base_data(payload={"custom": "value"}))
 
     def test_serializer_outputs_iso_strings(self):
         m = ReminderResponse(**self._base_data())

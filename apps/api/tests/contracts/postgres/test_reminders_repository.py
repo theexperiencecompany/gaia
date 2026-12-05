@@ -1,8 +1,4 @@
-"""Contract tests for RemindersRepository (global, ObjectId _id).
-
-Runs against real Mongo (never mocks). Every fixture user id is per-run unique so
-a concurrent run against the shared test DB can't collide.
-"""
+"""RemindersRepository on real Postgres: the scheduler's claims, scans and status writes."""
 
 from __future__ import annotations
 
@@ -11,8 +7,10 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.reminders import RemindersRepository
 from app.models.reminder_models import (
@@ -28,15 +26,16 @@ from app.services.reminder_service import ReminderScheduler
 from app.utils.occurrence import parse_occurrence_stamp
 
 _MISSING_OBJECT_ID = "0" * 24
+OWNER = "6812f0b3c9a14e2b7d5a9b01"
+OTHER = "6812f0b3c9a14e2b7d5a9b02"
+THIRD = "6812f0b3c9a14e2b7d5a9b03"
 
-
-def _uid() -> str:
-    return str(ObjectId())
+pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
 def _reminder(**overrides: object) -> ReminderDocument:
     data: dict[str, object] = {
-        "user_id": _uid(),
+        "user_id": OWNER,
         "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Drink water", body="stay hydrated"),
         "scheduled_at": datetime.now(UTC) + timedelta(hours=1),
@@ -47,39 +46,78 @@ def _reminder(**overrides: object) -> ReminderDocument:
 
 
 @pytest.fixture
-def repo(raw_collection) -> RemindersRepository:
+async def repo(make_user: MakeUser) -> RemindersRepository:
+    for user in (OWNER, OTHER, THIRD):
+        await make_user(user)
     return RemindersRepository()
 
 
+async def _sql(engine: AsyncEngine, sql: str, **params: object) -> list[tuple[object, ...]]:
+    async with engine.begin() as connection:
+        result = await connection.execute(text(sql), params)
+        return [tuple(row) for row in result.fetchall()] if result.returns_rows else []
+
+
+async def _count(engine: AsyncEngine, user_id: str) -> int:
+    [(count,)] = await _sql(
+        engine, "SELECT count(*) FROM reminders WHERE user_id = :user_id", user_id=user_id
+    )
+    assert isinstance(count, int)
+    return count
+
+
+async def _age(engine: AsyncEngine, reminder_ids: list[str], at: datetime) -> None:
+    """Set updated_at behind the repository; the rollback trigger stamps now() on UPDATE, so bypass it."""
+    async with engine.begin() as connection:
+        await connection.execute(text("SET LOCAL session_replication_role = replica"))
+        await connection.execute(
+            text("UPDATE reminders SET updated_at = :at WHERE id = ANY(:ids)"),
+            {"at": at, "ids": reminder_ids},
+        )
+
+
 class TestRemindersCore:
-    async def test_create_assigns_objectid_and_reads_back(self, repo, raw_collection):
-        created = await repo.create(_reminder())
-        assert created.id and len(created.id) == 24  # stringified ObjectId
-        raw = await raw_collection.find_one({"user_id": created.user_id})
-        assert raw is not None and str(raw["_id"]) == created.id
+    async def test_create_stores_the_reminder_and_get_reads_back_exactly_it(self, repo, pg_engine):
+        created = await repo.create(_reminder(source_conversation_id="conv-1", timezone="UTC"))
+
+        assert len(created.id) == 24
+        assert await _sql(
+            pg_engine,
+            "SELECT id, user_id, agent, status, occurrence_count, payload, source_conversation_id"
+            " FROM reminders",
+        ) == [
+            (
+                created.id,
+                OWNER,
+                "static",
+                "scheduled",
+                0,
+                {"title": "Drink water", "body": "stay hydrated"},
+                "conv-1",
+            )
+        ]
         fetched = await repo.get(created.id)
-        assert fetched is not None and fetched.id == created.id
-        assert fetched.payload.title == "Drink water"
+        assert fetched == created
+        assert fetched.payload == StaticReminderPayload(title="Drink water", body="stay hydrated")
 
     async def test_get_missing_returns_none(self, repo):
         assert await repo.get(_MISSING_OBJECT_ID) is None
 
     async def test_get_for_user_isolates(self, repo):
-        created = await repo.create(_reminder(user_id="owner"))
-        assert await repo.get_for_user(created.id, "owner") is not None
+        created = await repo.create(_reminder(user_id=OWNER))
+        assert await repo.get_for_user(created.id, OWNER) == created
         assert await repo.get_for_user(created.id, "attacker") is None
 
-    async def test_list_for_user_with_status_and_pagination(self, repo):
-        owner = _uid()
-        await repo.create(_reminder(user_id=owner, status=ReminderStatus.SCHEDULED))
-        await repo.create(_reminder(user_id=owner, status=ReminderStatus.SCHEDULED))
-        await repo.create(_reminder(user_id=owner, status=ReminderStatus.COMPLETED))
-        await repo.create(_reminder(user_id=_uid()))
-        assert len(await repo.list_for_user(owner)) == 3
-        scheduled = await repo.list_for_user(owner, status=ReminderStatus.SCHEDULED)
-        assert len(scheduled) == 2
-        page = await repo.list_for_user(owner, limit=1, skip=0)
-        assert len(page) == 1
+    async def test_list_for_user_with_status_and_pagination_oldest_first(self, repo):
+        first = await repo.create(_reminder(status=ReminderStatus.SCHEDULED))
+        second = await repo.create(_reminder(status=ReminderStatus.SCHEDULED))
+        done = await repo.create(_reminder(status=ReminderStatus.COMPLETED))
+        await repo.create(_reminder(user_id=OTHER))
+
+        assert [r.id for r in await repo.list_for_user(OWNER)] == [first.id, second.id, done.id]
+        scheduled = await repo.list_for_user(OWNER, status=ReminderStatus.SCHEDULED)
+        assert [r.id for r in scheduled] == [first.id, second.id]
+        assert [r.id for r in await repo.list_for_user(OWNER, limit=1, skip=1)] == [second.id]
 
 
 class TestRemindersScheduler:
@@ -102,7 +140,7 @@ class TestRemindersScheduler:
     async def test_find_scheduled_between_is_the_users_armed_reminders_in_a_half_open_window(
         self, repo
     ):
-        user_id = _uid()
+        user_id = OWNER
         start = datetime(2026, 11, 10, 0, 0, tzinfo=UTC)
         end = start + timedelta(days=1)
         later = await repo.create(
@@ -118,30 +156,33 @@ class TestRemindersScheduler:
                 status=ReminderStatus.COMPLETED,
             )
         )
-        await repo.create(_reminder(scheduled_at=start + timedelta(hours=1)))
+        await repo.create(_reminder(user_id=OTHER, scheduled_at=start + timedelta(hours=1)))
 
         found = await repo.find_scheduled_between(user_id, start, end)
 
         assert [r.id for r in found] == [at_start.id, later.id]
 
     async def test_set_status_reschedule_fields_and_user_guard(self, repo):
-        owner = _uid()
-        rem = await repo.create(_reminder(user_id=owner))
+        rem = await repo.create(_reminder())
         run_at = datetime.now(UTC) + timedelta(days=1)
         ok = await repo.set_status(
             rem.id, ReminderStatus.SCHEDULED, occurrence_count=4, scheduled_at=run_at
         )
         assert ok is True
         fetched = await repo.get(rem.id)
-        assert fetched.status == ReminderStatus.SCHEDULED
-        assert fetched.occurrence_count == 4
+        assert fetched is not None
+        assert (fetched.status, fetched.occurrence_count, fetched.scheduled_at) == (
+            ReminderStatus.SCHEDULED,
+            4,
+            run_at,
+        )
         # wrong user does not match; worker path (no user) does
         assert await repo.set_status(rem.id, ReminderStatus.COMPLETED, user_id="x") is False
         assert await repo.set_status(rem.id, ReminderStatus.COMPLETED) is True
         assert (await repo.get(rem.id)).status == ReminderStatus.COMPLETED
 
     async def test_a_system_pause_is_found_by_its_reason_and_a_resume_clears_it(self, repo):
-        owner = _uid()
+        owner = OWNER
         lapsed = await repo.create(_reminder(user_id=owner, repeat="0 9 * * *"))
         by_user = await repo.create(_reminder(user_id=owner, repeat="0 9 * * *"))
         await repo.set_status(
@@ -161,13 +202,9 @@ class TestRemindersScheduler:
             await repo.find_paused_for_reason(owner, DeactivationReason.SUBSCRIPTION_LAPSED) == []
         )
 
-    async def test_a_legacy_row_that_breaks_the_schedule_rule_still_loads(
-        self, repo, raw_collection
-    ):
+    async def test_a_stored_row_that_breaks_the_schedule_rule_still_loads(self, repo, pg_engine):
         rem = await repo.create(_reminder(repeat="0 9 * * *"))
-        await raw_collection.update_one(
-            {"_id": ObjectId(rem.id)}, {"$set": {"repeat": "* * * * *"}}
-        )
+        await _sql(pg_engine, "UPDATE reminders SET repeat = '* * * * *' WHERE id = :id", id=rem.id)
 
         assert (await repo.get(rem.id)).repeat == "* * * * *"
 
@@ -201,22 +238,16 @@ class TestRemindersScheduler:
         # ...and the rejection leaves tomorrow's occurrence claimable.
         assert await repo.claim_for_execution(rem.id, expected_scheduled_at=next_run) is True
 
-    async def test_find_stale_executing_returns_only_wedged_rows(self, repo, raw_collection):
+    async def test_find_stale_executing_returns_only_wedged_rows(self, repo, pg_engine):
         """A row stuck EXECUTING since before the cutoff (a worker died without re-arming) never fires again unless the recovery sweep finds it."""
         now = datetime.now(UTC)
         wedged = await repo.create(_reminder(status=ReminderStatus.EXECUTING))
-        # ``_insert`` always stamps updated_at=now, so age the wedged row directly.
-        await raw_collection.update_one(
-            {"_id": ObjectId(wedged.id)}, {"$set": {"updated_at": now - timedelta(hours=2)}}
-        )
+        await _age(pg_engine, [wedged.id], now - timedelta(hours=2))
         # Executing but only just claimed — a live run, must not be reaped.
         await repo.create(_reminder(status=ReminderStatus.EXECUTING))
         # Old but not executing — not a candidate.
         aged_scheduled = await repo.create(_reminder(status=ReminderStatus.SCHEDULED))
-        await raw_collection.update_one(
-            {"_id": ObjectId(aged_scheduled.id)},
-            {"$set": {"updated_at": now - timedelta(hours=2)}},
-        )
+        await _age(pg_engine, [aged_scheduled.id], now - timedelta(hours=2))
 
         stale = await repo.find_stale_executing(now - timedelta(hours=1))
 
@@ -228,7 +259,7 @@ class TestRemindersScheduler:
         assert await repo.claim_for_execution(rem.id) is True
 
     async def test_claim_pin_survives_the_real_stamp_round_trip(self, repo):
-        """The pin must match the armed occurrence through ARQ's real int-seconds stamp, not the sub-second instant Mongo holds."""
+        """The pin must match the armed occurrence through ARQ's real int-seconds stamp, not the sub-second instant the row holds."""
         armed = datetime.now(UTC) + timedelta(minutes=10)
         assert armed.microsecond, "fixture must carry a sub-second component"
         rem = await repo.create(_reminder(scheduled_at=armed, status=ReminderStatus.SCHEDULED))
@@ -250,7 +281,7 @@ class TestRemindersScheduler:
 
 class TestRemindersUpdate:
     async def test_update_for_user_partial_and_scoped(self, repo):
-        owner = _uid()
+        owner = OWNER
         rem = await repo.create(_reminder(user_id=owner, repeat=None))
         before = rem.updated_at
         updated = await repo.update_for_user(
@@ -267,17 +298,13 @@ class TestRemindersUpdate:
             is None
         )
 
-    async def test_delete_finished_before(self, repo, raw_collection):
+    async def test_delete_finished_before(self, repo, pg_engine):
         now = datetime.now(UTC)
         old_done = await repo.create(_reminder(status=ReminderStatus.COMPLETED))
         old_cancelled = await repo.create(_reminder(status=ReminderStatus.CANCELLED))
         active = await repo.create(_reminder(status=ReminderStatus.SCHEDULED))
-        # base._insert stamps updated_at=now, so age the rows directly. The active
-        # one is old too — proving the status filter, not just the date, gates it.
-        await raw_collection.update_many(
-            {"_id": {"$in": [repo._id_value(r.id) for r in (old_done, old_cancelled, active)]}},
-            {"$set": {"updated_at": now - timedelta(days=40)}},
-        )
+        # The active one is old too, proving the status filter, not just the date, gates it.
+        await _age(pg_engine, [old_done.id, old_cancelled.id, active.id], now - timedelta(days=40))
         # A recently-finished reminder (updated_at=now) must survive the cutoff.
         recent_done = await repo.create(_reminder(status=ReminderStatus.COMPLETED))
 
@@ -285,16 +312,19 @@ class TestRemindersUpdate:
         assert deleted == 2
         assert await repo.get(active.id) is not None
         assert await repo.get(recent_done.id) is not None
+        assert await repo.get(old_done.id) is None
+        assert await repo.get(old_cancelled.id) is None
 
     async def test_update_replaces_payload(self, repo):
-        owner = _uid()
+        owner = OWNER
         rem = await repo.create(_reminder(user_id=owner))
         updated = await repo.update_for_user(
             rem.id,
             owner,
             ReminderUpdate(payload=StaticReminderPayload(title="New", body="body")),
         )
-        assert updated is not None and updated.payload.title == "New"
+        assert updated is not None
+        assert updated.payload == StaticReminderPayload(title="New", body="body")
 
 
 def _create_request(title: str = "Drink water", **overrides: object) -> CreateReminderRequest:
@@ -309,7 +339,7 @@ def _create_request(title: str = "Drink water", **overrides: object) -> CreateRe
 
 @pytest.fixture
 def scheduler() -> Iterator[ReminderScheduler]:
-    """Yield the real scheduler with only the ARQ enqueue stubbed, so the dedupe runs on real Mongo + Redis."""
+    """Yield the real scheduler with only the ARQ enqueue stubbed, so the dedupe runs on real Postgres + Redis."""
     service = ReminderScheduler()
     with patch.object(service, "schedule_task", new=AsyncMock()):
         yield service
@@ -318,41 +348,41 @@ def scheduler() -> Iterator[ReminderScheduler]:
 class TestReminderCreationIsIdempotent:
     @pytest.mark.regression
     async def test_the_same_reminder_asked_for_twice_is_created_once(
-        self, scheduler, raw_collection
+        self, scheduler, repo, pg_engine
     ):
-        owner = _uid()
+        owner = OWNER
         first = await scheduler.create_reminder(_create_request(), user_id=owner)
         second = await scheduler.create_reminder(_create_request(), user_id=owner)
 
-        assert await raw_collection.count_documents({"user_id": owner}) == 1
+        assert await _count(pg_engine, owner) == 1
         assert second.reminder_id == first.reminder_id
         assert (first.created, second.created) == (True, False)
         scheduler.schedule_task.assert_awaited_once()
 
     @pytest.mark.regression
     async def test_two_identical_creates_at_once_still_make_one_reminder(
-        self, scheduler, raw_collection
+        self, scheduler, repo, pg_engine
     ):
-        owner = _uid()
+        owner = OWNER
         results = await asyncio.gather(
             scheduler.create_reminder(_create_request(), user_id=owner),
             scheduler.create_reminder(_create_request(), user_id=owner),
         )
 
-        assert await raw_collection.count_documents({"user_id": owner}) == 1
+        assert await _count(pg_engine, owner) == 1
         assert sorted(r.created for r in results) == [False, True]
 
     async def test_a_finished_reminder_does_not_block_asking_again(
-        self, scheduler, repo, raw_collection
+        self, scheduler, repo, pg_engine
     ):
-        owner = _uid()
+        owner = OWNER
         first = await scheduler.create_reminder(_create_request(), user_id=owner)
         await repo.set_status(first.reminder_id, ReminderStatus.CANCELLED)
 
         again = await scheduler.create_reminder(_create_request(), user_id=owner)
 
         assert again.created
-        assert await raw_collection.count_documents({"user_id": owner}) == 2
+        assert await _count(pg_engine, owner) == 2
 
     @pytest.mark.parametrize(
         "other",
@@ -363,40 +393,40 @@ class TestReminderCreationIsIdempotent:
         ],
     )
     async def test_a_different_text_or_schedule_is_a_different_reminder(
-        self, scheduler, raw_collection, other
+        self, scheduler, repo, pg_engine, other
     ):
-        owner = _uid()
+        owner = OWNER
         await scheduler.create_reminder(_create_request(), user_id=owner)
         result = await scheduler.create_reminder(_create_request(**other), user_id=owner)
 
         assert result.created
-        assert await raw_collection.count_documents({"user_id": owner}) == 2
+        assert await _count(pg_engine, owner) == 2
 
     async def test_a_one_time_reminder_is_not_the_twin_of_a_recurring_one(
-        self, scheduler, raw_collection
+        self, scheduler, repo, pg_engine
     ):
-        owner = _uid()
+        owner = OWNER
         await scheduler.create_reminder(_create_request(repeat="0 9 * * *"), user_id=owner)
         result = await scheduler.create_reminder(_create_request(), user_id=owner)
 
         assert result.created
-        assert await raw_collection.count_documents({"user_id": owner}) == 2
+        assert await _count(pg_engine, owner) == 2
 
-    async def test_another_users_identical_reminder_is_not_theirs(self, scheduler, raw_collection):
-        await scheduler.create_reminder(_create_request(), user_id=_uid())
-        result = await scheduler.create_reminder(_create_request(), user_id=_uid())
+    async def test_another_users_identical_reminder_is_not_theirs(self, scheduler, repo):
+        await scheduler.create_reminder(_create_request(), user_id=OWNER)
+        result = await scheduler.create_reminder(_create_request(), user_id=OTHER)
 
         assert result.created
 
 
 async def test_scheduled_for_user_is_every_armed_reminder_of_that_user(repo):
-    owner = _uid()
+    owner = OWNER
     soon = await repo.create(_reminder(user_id=owner))
     overdue = await repo.create(
         _reminder(user_id=owner, scheduled_at=datetime.now(UTC) - timedelta(days=1))
     )
     await repo.create(_reminder(user_id=owner, status=ReminderStatus.COMPLETED))
-    await repo.create(_reminder(user_id=_uid()))
+    await repo.create(_reminder(user_id=OTHER))
 
     found = await repo.find_scheduled_for_user(owner)
 

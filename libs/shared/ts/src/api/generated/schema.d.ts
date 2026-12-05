@@ -17119,13 +17119,8 @@ export interface components {
              * @description Number of times this reminder has been executed
              */
             occurrence_count: number;
-            /**
-             * Payload
-             * @description Task-specific data
-             */
-            payload: components["schemas"]["StaticReminderPayload"] | {
-                [key: string]: unknown;
-            };
+            /** @description What the reminder says */
+            payload: components["schemas"]["StaticReminderPayload"];
             /**
              * Repeat
              * @description Cron expression for recurring tasks

@@ -4,7 +4,7 @@ Reminder models for task scheduling system.
 
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Any, NamedTuple, Union
+from typing import NamedTuple
 
 from pydantic import (
     BaseModel,
@@ -81,9 +81,7 @@ class ReminderModel(BaseScheduledTask):
             "reminders re-arm at the right wall-clock hour instead of in UTC."
         ),
     )
-    payload: Union[StaticReminderPayload, dict[str, Any]] = Field(
-        ..., description="Task-specific data based on agent type"
-    )
+    payload: StaticReminderPayload = Field(..., description="What the reminder says")
     pause_reason: DeactivationReason | None = Field(
         default=None,
         description="Why the system paused this reminder; None for a pause the user made.",
@@ -396,9 +394,7 @@ class ReminderResponse(BaseModel):
     )
     max_occurrences: int | None = Field(None, description="Maximum number of executions")
     stop_after: datetime | None = Field(None, description="Stop executing after this date")
-    payload: Union[StaticReminderPayload, dict[str, Any]] = Field(
-        ..., description="Task-specific data"
-    )
+    payload: StaticReminderPayload = Field(..., description="What the reminder says")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
 
@@ -436,20 +432,14 @@ class ReminderCreation(NamedTuple):
     created: bool
 
 
-# Repository persistence models (Wave E migration)
+# Repository persistence models
 
 
 class ReminderDocument(ReminderModel, MongoDocument):
-    """A reminder as stored in MongoDB.
+    """A stored reminder; extends ReminderModel so it doubles as the read model."""
 
-    Identity is Mongo's ``ObjectId`` ``_id`` (stringified into ``id`` on read).
-    Extends ``ReminderModel`` so it doubles as the read model. ``extra="ignore"``
-    (from ``MongoDocument``) tolerates legacy stray fields.
-    """
-
-    # Resolve the ReminderModel.id (str | None, alias _id) vs MongoDocument.id
-    # (str) diamond: the repository stringifies ObjectId _id into id on every
-    # read, so a loaded document always carries a non-optional id.
+    # Resolve the ReminderModel.id (str | None) vs MongoDocument.id (str) diamond:
+    # a stored reminder always carries its id.
     id: str = ""
 
 

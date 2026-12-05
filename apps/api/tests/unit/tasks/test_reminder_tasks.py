@@ -56,13 +56,6 @@ def _reminder(**overrides) -> ReminderModel:
     )
 
 
-async def test_invalid_payload_type_raises() -> None:
-    reminder = _reminder(payload={"not": "a static payload"})
-
-    with pytest.raises(ValueError, match="Invalid payload type"):
-        await _execute_static_reminder(reminder)
-
-
 async def test_reminder_without_id_raises() -> None:
     reminder = _reminder()
     reminder.id = None

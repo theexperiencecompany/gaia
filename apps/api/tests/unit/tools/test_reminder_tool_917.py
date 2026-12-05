@@ -23,7 +23,7 @@ from app.agents.tools.reminder_tool import (
     list_user_reminders_tool,
     search_reminders_tool,
 )
-from app.models.reminder_models import AgentType, ReminderDocument
+from app.models.reminder_models import AgentType, ReminderDocument, StaticReminderPayload
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.reminder_tool"
@@ -41,7 +41,7 @@ def _reminder_document(
         id=reminder_id,
         user_id=FAKE_USER_ID,
         agent=AgentType.STATIC,
-        payload={"title": title, "body": "Six-month cleaning appointment"},
+        payload=StaticReminderPayload(title=title, body="Six-month cleaning appointment"),
         scheduled_at=datetime.now(UTC) + timedelta(days=2),
     )
 

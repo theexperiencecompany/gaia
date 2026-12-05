@@ -41,9 +41,6 @@ async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget |
 
     The id is the reminder's occurrence, so a retried job sends nothing twice.
     """
-    if not isinstance(reminder.payload, StaticReminderPayload):
-        raise ValueError("Invalid payload type for static reminder")
-
     if not reminder.id:
         raise ValueError("Reminder must have an ID")
 
