@@ -105,7 +105,7 @@ _COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversati
 
 
 @pytest.fixture(autouse=True)
-async def _clean(mongo_db, real_redis, pg_engine) -> AsyncIterator[None]:
+async def _clean(mongo_db, real_redis) -> AsyncIterator[None]:
     for name in _COLLECTIONS:
         await mongo_db[name].delete_many({})
     from app.db.mongodb import indexes
@@ -759,7 +759,7 @@ Accounts = Callable[[list[AuthenticatedUser], timedelta], Awaitable[None]]
 
 
 @pytest.fixture
-async def accounts(pg_engine) -> AsyncIterator[Accounts]:
+async def accounts() -> AsyncIterator[Accounts]:
     """Store users as accounts made an age ago, and delete them after."""
     stored: list[str] = []
 

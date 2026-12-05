@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import itertools
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
@@ -887,9 +888,10 @@ class TestLatestGmailScanTimestamp:
         user = UserDocument(id=USER_ID)
         assert _latest_gmail_scan_timestamp(user) is None
 
-    def test_non_dict_gmail_state_returns_none(self) -> None:
+    def test_non_dict_gmail_state_is_refused(self) -> None:
         user = UserDocument(id=USER_ID, integration_scan_states={"gmail": "nope"})
-        assert _latest_gmail_scan_timestamp(user) is None
+        with pytest.raises(ValidationError):
+            _latest_gmail_scan_timestamp(user)
 
     def test_returns_the_stored_timestamp(self) -> None:
         ts = datetime(2025, 6, 1, tzinfo=UTC)
@@ -1269,10 +1271,11 @@ class TestMarkProcessingCompletePins:
 
 
 class TestLatestGmailScanTimestampEdges:
-    def test_non_dict_scan_states_returns_none(self) -> None:
+    def test_non_dict_scan_states_are_refused(self) -> None:
         user = UserDocument(id=USER_ID)
         object.__setattr__(user, "integration_scan_states", "not-a-dict")
-        assert _latest_gmail_scan_timestamp(user) is None
+        with pytest.raises(ValidationError):
+            _latest_gmail_scan_timestamp(user)
 
     def test_missing_gmail_state_returns_none(self) -> None:
         user = UserDocument(
@@ -1280,11 +1283,12 @@ class TestLatestGmailScanTimestampEdges:
         )
         assert _latest_gmail_scan_timestamp(user) is None
 
-    def test_non_datetime_timestamp_returns_none(self) -> None:
+    def test_non_datetime_timestamp_is_refused(self) -> None:
         user = UserDocument(
             id=USER_ID, integration_scan_states={"gmail": {"last_scan_timestamp": "not-a-date"}}
         )
-        assert _latest_gmail_scan_timestamp(user) is None
+        with pytest.raises(ValidationError):
+            _latest_gmail_scan_timestamp(user)
 
     def test_missing_last_scan_key_returns_none(self) -> None:
         user = UserDocument(id=USER_ID, integration_scan_states={"gmail": {"other": 1}})
@@ -1335,35 +1339,6 @@ class TestProcessGmailToMemoryReturnShape:
 
         expected_after = int(ts.timestamp())
         assert mock_search.await_args.kwargs["query"] == f"in:inbox after:{expected_after}"
-
-    @patch(_PATCH_USERS)
-    @patch(_PATCH_SEARCH, new_callable=AsyncMock)
-    @patch(_PATCH_PROCESS)
-    @patch(_PATCH_MARK_COMPLETE, new_callable=AsyncMock)
-    @patch(_PATCH_EXTRACT_PROFILES, new_callable=AsyncMock)
-    async def test_non_datetime_scan_timestamp_leaves_query_untouched(
-        self,
-        mock_profiles: AsyncMock,
-        mock_mark: AsyncMock,
-        mock_process: MagicMock,
-        mock_search: AsyncMock,
-        mock_users: MagicMock,
-    ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID,
-                email_memory_processed=False,
-                name="T",
-                integration_scan_states={"gmail": {"last_scan_timestamp": "not-a-date"}},
-            )
-        )
-        mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search.return_value = GmailMessagesResponse(messages=[])
-        mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
-
-        await process_gmail_to_memory(USER_ID)
-
-        assert mock_search.await_args.kwargs["query"] == "in:inbox"
 
 
 # ---------------------------------------------------------------------------

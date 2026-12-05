@@ -709,26 +709,6 @@ class TestGetPersonalization:
             "onboarding_todos": None,
         }
 
-    async def test_get_personalization_unknown_historical_phase_reads_as_unset(
-        self, client: AsyncClient
-    ):
-        """A phase outside today's enum (an old row) reads as unset: the endpoint reports the initial phase and has_personalization=False, never a 500."""
-        user_doc = _make_user_doc(
-            onboarding={"phase": "email_connected", "bio_status": "completed"}
-        )
-        mock_composio = MagicMock()
-        with (
-            patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc),
-            patch(_COUNT_BEFORE, new_callable=AsyncMock, return_value=5),
-            patch(_COMPOSIO_SERVICE, return_value=mock_composio),
-        ):
-            response = await client.get(PERSONALIZATION_URL)
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["phase"] == "initial"
-        assert data["has_personalization"] is False
-
     async def test_get_personalization_social_profile_defaults_missing_keys(
         self, client: AsyncClient
     ):

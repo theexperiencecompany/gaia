@@ -59,7 +59,7 @@ async def _wipe(mongo_db) -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _seed(mongo_db, real_redis, postgres_url, pg_engine):
+async def _seed(mongo_db, real_redis, postgres_url):
     # The repair reads every session, so the test holds the table alone.
     async with pg_advisory_lock(postgres_url, BOT_SESSIONS_LOCK_ID):
         await _wipe(mongo_db)

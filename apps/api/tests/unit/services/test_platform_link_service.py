@@ -258,16 +258,6 @@ class TestLinkAccount:
 
         assert result.platform_user_id == "12345"
 
-    async def test_legacy_non_dict_link_ignored(self, mock_repo, sample_user_id):
-        mock_repo.get.return_value = _user(
-            id=sample_user_id, platform_links={"discord": "legacy_string"}
-        )
-        mock_repo.link_platform.return_value = _user(id=sample_user_id)
-
-        result = await PlatformLinkService.link_account(sample_user_id, "discord", "new_id")
-
-        assert result.status == "linked"
-
     async def test_imessage_link_clears_the_pending_registration(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
@@ -928,7 +918,7 @@ class TestGetLinkedPlatforms:
                     "display_name": "Test User",
                 }
             },
-            platform_links_connected_at={"discord": "2024-01-01T00:00:00Z"},
+            platform_links_connected_at={"discord": datetime(2024, 1, 1, tzinfo=UTC)},
         )
 
         result = await PlatformLinkService.get_linked_platforms(sample_user_id)
@@ -940,7 +930,7 @@ class TestGetLinkedPlatforms:
                 "platformUserId": "discord123",
                 "username": "TestUser#1234",
                 "displayName": "Test User",
-                "connectedAt": "2024-01-01T00:00:00Z",
+                "connectedAt": "2024-01-01T00:00:00+00:00",
             }
         }
 
@@ -948,15 +938,10 @@ class TestGetLinkedPlatforms:
         mock_repo.get.return_value = None
         assert await PlatformLinkService.get_linked_platforms(str(ObjectId())) == {}
 
-    async def test_skips_legacy_and_idless_values(self, mock_repo, sample_user_id):
+    async def test_skips_an_empty_id(self, mock_repo, sample_user_id):
         mock_repo.get.return_value = _user(
             id=sample_user_id,
-            platform_links={
-                "discord": "legacy_string",
-                "slack": {"id": "slack123"},
-                "telegram": {"username": "no_id"},
-                "whatsapp": {"id": ""},
-            },
+            platform_links={"slack": {"id": "slack123"}, "whatsapp": {"id": ""}},
         )
 
         result = await PlatformLinkService.get_linked_platforms(sample_user_id)

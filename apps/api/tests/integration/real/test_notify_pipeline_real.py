@@ -149,7 +149,7 @@ def _runtime() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _users(mongo_db, real_redis, conversations_collection, arq_pool, pg_engine):
+async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
     user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
     for user_id in user_ids:
         await user_repository.delete(user_id)

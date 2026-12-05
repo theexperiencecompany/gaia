@@ -95,6 +95,15 @@ __all__ = [
 
 
 @pytest.fixture(autouse=True)
+async def _autouse_pg_engine(pg_engine: AsyncEngine) -> None:
+    """Every real-infra test reaches Postgres through the repository seam, whether or not it seeds a row.
+
+    The ported repositories (users, bot sessions, billing) read it on any path that touches them, and
+    this conftest has no lifespan that registers the app's own engine provider.
+    """
+
+
+@pytest.fixture(autouse=True)
 async def _autouse_hil_approvals_collection(hil_approvals_collection) -> None:
     """Every real-infra test gets a clean approvals collection.
 
@@ -344,9 +353,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
-async def make_user(
-    real_redis: Redis, pg_engine: AsyncEngine
-) -> AsyncIterator[Callable[[], Awaitable[str]]]:
+async def make_user(real_redis: Redis) -> AsyncIterator[Callable[[], Awaitable[str]]]:
     """Create real users rows through the repository, as every signed-in request's activity write demands, and delete them after."""
     seeded: list[str] = []
 

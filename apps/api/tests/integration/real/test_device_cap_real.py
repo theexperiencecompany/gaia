@@ -54,10 +54,10 @@ async def _active_count(user_id: str) -> int:
 @pytest.mark.service
 class TestDeviceCapRealPostgres:
     async def test_cap_counts_only_this_users_active_devices(
-        self, clean_bridge_tables, mongo_db, real_redis
+        self, clean_bridge_tables, mongo_db, real_redis, make_user
     ) -> None:
-        user_a = f"cap-a-{uuid.uuid4()}"
-        user_b = f"cap-b-{uuid.uuid4()}"
+        user_a = await make_user()
+        user_b = await make_user()
 
         # User A is one below the cap in ACTIVE devices, plus noise that must NOT
         # count: A's own REVOKED devices, and a FULL cap of ACTIVE devices for B.

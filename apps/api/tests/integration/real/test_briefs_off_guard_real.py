@@ -44,7 +44,7 @@ WEEKLY_ONLY = _schedule(daily=False)
 
 
 @pytest.fixture(autouse=True)
-async def _user(mongo_db, pg_engine) -> AsyncIterator[None]:
+async def _user(mongo_db) -> AsyncIterator[None]:
     await user_repository.delete(FAKE_USER.user_id)
     await mongo_db["briefing_state"].delete_many({"user_id": FAKE_USER.user_id})
     await mongo_db["workflows"].delete_many(

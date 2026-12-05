@@ -14,7 +14,6 @@ from pathlib import Path
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
@@ -34,7 +33,7 @@ OID = ObjectId("6acc0dac0cc0a00000000201")
 
 
 @pytest.fixture(autouse=True)
-async def _user(mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine) -> AsyncIterator[None]:
+async def _user(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[None]:
     await user_repository.delete(str(OID))
     await delete_bot_sessions(PLATFORM_USER_ID)
     await mongo_db["conversations"].delete_many({"user_id": str(OID)})

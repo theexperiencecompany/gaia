@@ -31,7 +31,7 @@ BYSTANDER_OID = ObjectId("6acc0dac0cc0a00000000103")
 
 
 @pytest.fixture(autouse=True)
-async def _users(real_redis, arq_pool, pg_engine):
+async def _users(real_redis, arq_pool):
     user_ids = [str(oid) for oid in (FIRST_OID, SECOND_OID, BYSTANDER_OID)]
     platform_user_ids = (PLATFORM_USER_ID, OTHER_PLATFORM_USER_ID)
     for user_id in user_ids:

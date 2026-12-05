@@ -54,7 +54,7 @@ USER_ID = "6acc0dac0cc0a00000000a11"
 
 
 @pytest.fixture(autouse=True)
-async def _user(pg_engine) -> AsyncIterator[None]:
+async def _user() -> AsyncIterator[None]:
     await user_repository.delete(USER_ID)
     await user_repository.create(UserDocument(id=USER_ID, email="steps-real@gaia.local"))
     yield

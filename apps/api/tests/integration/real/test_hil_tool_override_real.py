@@ -21,7 +21,7 @@ TOOL = "create_todo"
 
 
 @pytest.fixture
-async def owner(mongo_db: AsyncIOMotorDatabase, real_redis: Redis, pg_engine) -> AsyncIterator[str]:
+async def owner(mongo_db: AsyncIOMotorDatabase, real_redis: Redis) -> AsyncIterator[str]:
     """Seed the signed-in user as a real users row, and remove it after."""
     await user_repository.delete(FAKE_USER.user_id)
     await user_repository.create(UserDocument(id=FAKE_USER.user_id, email=FAKE_USER.email))

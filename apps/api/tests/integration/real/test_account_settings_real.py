@@ -1,7 +1,7 @@
 """Account settings mutations against REAL Postgres.
 
 Every applier behind the account tools runs its actual repository code path
-into a real Postgres database (the pg_engine fixture redirects the whole
+into a real Postgres database (the autouse pg_engine fixture redirects the whole
 repository layer). Only external SaaS seams are substituted — ElevenLabs for
 voice validation — per the mock hierarchy: mock third-party APIs, never your
 own persistence.
@@ -34,7 +34,7 @@ USER_ID = "6acc0dac0cc0a00000000001"
 
 
 @pytest.fixture(autouse=True)
-async def _user(pg_engine):
+async def _user():
     await user_repository.delete(USER_ID)
     await user_repository.create(
         UserDocument(id=USER_ID, email="account-real@gaia.local", name="Real Infra", timezone="UTC")
