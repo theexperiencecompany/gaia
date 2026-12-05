@@ -4,6 +4,43 @@ description: "Version history and changelog for the GAIA API backend, including 
 icon: "server"
 ---
 
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+
+### Features
+- **Daily and Weekly Briefs**: GAIA writes a brief covering every app you've connected, says what needs you, and sends it to the one chat app you choose. Briefs can be shared as a link.
+- **Quiet Hours**: Set the hours you don't want to be disturbed on a slider. Messages that can wait are held, and urgent ones still come through.
+- **One Place for Proactive Messages**: GAIA sends a proactive message to where you are right now instead of every platform at once.
+- **A Chat for Every Tracked Todo**: Each tracked todo has its own conversation, opening with what woke it up this time. A todo that resolved quietly reopens when its thread comes back, and a trigger can be set to fire a limited number of times or expire.
+- **A Sharper Inbox Desk**: Mail is sorted into reply, waiting, act, FYI and junk, and the desk only wakes for mail that may need you. It drafts replies first and follows your standing rules on every run.
+- **Add Any App From Chat**: Ask GAIA to add any Composio app, and it's connected just for you after you approve.
+- **Standing Permissions**: Allow an action for one task or one app, and GAIA stops asking each time. In auto mode it asks only when it's genuinely unsure.
+- **Longer Runs, Fewer Interruptions**: A run keeps going past its step limit while it's making progress. When it needs you, it asks once, waits, and continues with your answer. A chat, todo or workflow that stopped for a missing connection resumes once you connect it.
+- **Runs Only When**: GAIA can set a "runs only when" condition on a workflow as it creates it, and workflows like Meeting Reminder and Meeting Briefing now come ready to run.
+- **Where You Heard About GAIA**: Onboarding asks, and first conversations are written in your language.
+
+### Improvements
+- **OpenAI by Default**: Chat and agents run on OpenAI with OpenRouter as the fallback, and images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, GAIA says so with the date it resets, instead of failing in the middle of a task. Attachment limits are visible up front.
+- **Memory in Postgres**: On GAIA Cloud, memory search now embeds with OpenAI and every vector (memory, tools, todos, files) lives in Postgres, and the separate worker and embedding service are gone. Self-hosted GAIA keeps its local embedding model.
+- **Notifications Expire**: Notifications are removed 90 days after they're created, and tool outputs on cards older than 30 days are cleared.
+
+### Bug Fixes
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working past token expiry, and a connect link from a chat app works without logging in to GAIA first.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not at the default of ten.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed.
+- **Rate Limiting**: Requests keep being rate limited during a Redis outage instead of every request failing.
+- **Stalled Replies**: A model that stops streaming is replaced after 45 seconds instead of hanging.
+- **Payments**: Dodo checkout stays inside the app, and a payer can no longer end up stranded after paying.
+- **Calendar and Notion**: A deleted event reads as not found, the primary calendar is read correctly, and Notion databases and meeting notes load.
+
+### Performance
+- **Faster Chat Turns**: Less time around the model call on web and bots, and a tracked todo recalls memories from its title instead of its long brief.
+- **Lighter Streams**: The chat stream sends each card once, then only the changes, and picks up where it left off after a reconnect.
+
+</Update>
+
 <Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
 
 ## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
