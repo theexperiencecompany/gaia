@@ -28,6 +28,7 @@ from app.services.bot_service import BotService, charge_bot_turn
 from app.services.bot_token_service import create_bot_session_token
 from app.services.conversation.bot_followers import follow_start
 from app.services.conversation.log import accept
+from app.services.conversation.log_store_base import not_found
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.title import title_conversation
 from app.services.conversation.turn_prep import start_turn_prep
@@ -100,6 +101,9 @@ async def send_message(
     """Append the user's message to the conversation and return its seq; a resend returns the first seq."""
     files: list[FileData] = []
     if body.file_ids:
+        # An upload names its conversation, which must exist first; a first send opens it.
+        if not await conversation_repository.exists(conversation_id, user_id=user.user_id):
+            raise not_found(conversation_id)
         await FileService.attach_uploads(body.file_ids, user.user_id, conversation_id)
         files = await FileService.get_uploads(body.file_ids, user.user_id, conversation_id)
     reply_to_message = body.reply_to_message
