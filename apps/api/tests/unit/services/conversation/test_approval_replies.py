@@ -165,3 +165,13 @@ async def test_the_port_says_whether_a_question_waits_on_the_bot_chat(waiting: b
         assert await HilApprovalReplies().awaits_answer("c1", "u1") is waiting
 
     awaits.assert_awaited_once_with("c1", "u1")
+
+
+async def test_a_bare_yes_with_no_approval_waiting_answers_the_question_sent_to_the_chat() -> None:
+    with (
+        patch(_RESOLVE, AsyncMock(return_value=None)),
+        patch(_ANSWER, AsyncMock(return_value=_ASKED)),
+    ):
+        answer = await HilApprovalReplies().resolve("c1", "u1", "yes", _HISTORY)
+
+    assert answer == ApprovalAnswer(ack=QUESTION_ANSWERED_ACK)
