@@ -19,13 +19,14 @@ const BACKUP_STAMP_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}-\d{2}-\d{2}Z)?$/;
 /** A run's files carry this until every one of them is written. */
 const PARTIAL_SUFFIX = ".partial";
 
-const MONGO = { prefix: "mongo-", suffix: ".gz" };
+/** The MongoDB dump a backup made before GAIA moved to PostgreSQL; restore refuses it. */
+const LEGACY_MONGO = { prefix: "mongo-", suffix: ".gz" };
 const POSTGRES = { prefix: "postgres-", suffix: ".sql" };
 const API_ENV = { prefix: "api-env-", suffix: ".env" };
 const VOLUME_SUFFIX = ".tar.gz";
 
 const ALL_KINDS = [
-  MONGO,
+  LEGACY_MONGO,
   POSTGRES,
   API_ENV,
   ...VOLUME_BACKUPS.map((v) => ({
@@ -35,7 +36,6 @@ const ALL_KINDS = [
 ];
 
 export interface BackupFileSet {
-  mongoFile: string;
   postgresFile: string;
   /** The install's apps/api/.env: its INSTANCE_SECRET decrypts the dump's credentials. */
   apiEnvFile: string;
@@ -51,7 +51,6 @@ export function backupFileSet(dir: string, stamp: string): BackupFileSet {
   const name = (kind: { prefix: string; suffix: string }): string =>
     path.join(dir, `${kind.prefix}${stamp}${kind.suffix}`);
   return {
-    mongoFile: name(MONGO),
     postgresFile: name(POSTGRES),
     apiEnvFile: name(API_ENV),
     volumeFiles: VOLUME_BACKUPS.map((v) => volumeBackupFile(dir, stamp, v)),
@@ -68,6 +67,18 @@ export function volumeBackupFile(
     label: volume.label,
     file: path.join(dir, `${volume.fileSuffix}-${stamp}${VOLUME_SUFFIX}`),
   };
+}
+
+/** The run's MongoDB dump when the run predates PostgreSQL, else undefined. */
+export function legacyMongoDump(
+  dir: string,
+  stamp: string,
+): string | undefined {
+  const file = path.join(
+    dir,
+    `${LEGACY_MONGO.prefix}${stamp}${LEGACY_MONGO.suffix}`,
+  );
+  return fs.existsSync(file) ? file : undefined;
 }
 
 export function partialPath(file: string): string {

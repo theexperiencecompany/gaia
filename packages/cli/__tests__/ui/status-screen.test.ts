@@ -25,7 +25,7 @@ describe("status rows on a 60-column terminal", () => {
     const lines = drawnAt60({
       label: "Data",
       tone: "ok",
-      items: ["MongoDB", "PostgreSQL", "Redis", "RabbitMQ", "ChromaDB"].map(
+      items: ["PostgreSQL", "Redis", "RabbitMQ", "ChromaDB", "server"].map(
         (name) => ({ ok: true, name }),
       ),
     });

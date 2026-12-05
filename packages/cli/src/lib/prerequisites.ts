@@ -20,13 +20,11 @@ const PORT_SERVICE_MAP: Record<number, string> = {
   8000: "API Server",
   5432: "PostgreSQL",
   6379: "Redis",
-  27017: "MongoDB",
   5672: "RabbitMQ",
   15672: "RabbitMQ Management",
   [DEFAULT_WEB_PORT]: "Web Frontend",
   [DEFAULT_HTTPS_PORT]: "Web Frontend (HTTPS)",
   8080: "ChromaDB",
-  8083: "Mongo Express",
 };
 
 /**
