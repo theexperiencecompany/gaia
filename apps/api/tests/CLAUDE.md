@@ -13,7 +13,7 @@ One doc, read before writing any test. Enforcement lives in the lints and `tests
 | Chromium render | `tests/integration/render/` | Playwright's Chromium shell (`playwright install chromium-headless-shell`; the integration slice installs it) | what a server-side render (edition image, PDF) draws, through the process browser its conftest shares across the package |
 | Real-infra | `tests/integration/real/` (incl. `real/memory/`) | Docker + `USE_REAL_SERVICES=1` — the `real_services` mark (`tests/real_services.py`) fails a test when opted in but Mongo/Redis is unreachable, and otherwise skips it with one summary line | behavior only provable against real Postgres/Redis/Mongo |
 | Browser stack | `tests/integration/real/browser/` | the real-infra services plus Chrome (`CHROMIUM_BIN` or `google-chrome`), `OBSCURA_BIN` and the self-host Caddy (`CADDY_BIN` or `caddy`); a missing binary fails, never skips | a browser promise a user sees end to end: one answer, a stop, a handoff, a secret kept, an engine or worker death |
-| Contracts | `tests/contracts/` | real Mongo + Redis | repository contract changes (never mocks) |
+| Contracts | `tests/contracts/` (Postgres repositories in `tests/contracts/postgres/`) | real Postgres or Mongo + Redis | repository contract changes (never mocks) |
 | E2E | `tests/e2e/` | real compiled graphs + fake LLM (`_harness/`), offline | user journey through the compiled graph |
 | Stress | `tests/stress/` | none — in-process fakes, no sleeps | race/retry/idempotency invariants |
 | Meta | `tests/meta/` | nothing | import fences, architecture invariants |
@@ -80,7 +80,9 @@ behavior belongs in `test:real`, not in the default run.
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
   - `tests/unit/conftest.py` — `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
-  - `tests/integration/real/db_fixtures.py` — `mongodb_url`, `redis_url`, `postgres_url`, `mongo_db`, `real_redis` (shared by e2e and real-infra suites)
+  - `tests/integration/real/db_fixtures.py` — `mongodb_url`, `redis_url`, `postgres_url`, `pg_engine`, `mongo_db`, `real_redis` (shared by e2e and real-infra suites)
+  - `tests/integration/real/conftest.py` — `conversations_collection` (the Postgres users rows behind the conversations a test seeds; each owner's conversations, entries and approvals are deleted after the test) and `make_conversation` (a head plus logged messages)
+  - `tests/contracts/postgres/conftest.py` — `pg_engine` (a migrated database emptied per test), `make_user`, `conversation` (a head owned by `UID`) and `log` (the stored conversation log on a fake clock)
 - **Copy-from-me scaffolds** live in `tests/_template/` (`_service_example.py`, `_endpoint_example.py`) — underscore-prefixed so pytest never collects them; copy and rename.
 
 ## Environment & hermeticity
