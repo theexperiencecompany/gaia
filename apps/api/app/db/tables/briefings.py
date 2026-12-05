@@ -30,7 +30,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.tables.conversations import CONVERSATION_ID
 from app.models.brief_document_models import BriefDelivery, DeliveryStep
 from app.models.scout_models import ScoutStatus
 
@@ -176,11 +175,8 @@ class PendingBriefItemRow(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
-    conversation_id: Mapped[str] = mapped_column(
-        Text,
-        ForeignKey(CONVERSATION_ID, ondelete="CASCADE"),
-        nullable=False,
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

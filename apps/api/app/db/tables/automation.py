@@ -32,7 +32,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.tables.conversations import CONVERSATION_ID
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.workflow_execution_models import WorkflowExecution
@@ -224,9 +223,8 @@ class WorkflowExecutionRow(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_seconds: Mapped[float | None] = mapped_column(Float)
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(Text)
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")

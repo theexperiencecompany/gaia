@@ -1236,7 +1236,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('pending_brief_items_id_object_id_check')),
     sa.CheckConstraint("source IN ('todo', 'workflow')", name=op.f('pending_brief_items_source_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('pending_brief_items_conversation_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('pending_brief_items_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pending_brief_items_pkey'))
     )
@@ -1289,7 +1288,6 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('reminders_id_object_id_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('reminders_pause_reason_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('reminders_status_check')),
-    sa.ForeignKeyConstraint(['source_conversation_id'], ['conversations.conversation_id'], name=op.f('reminders_source_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('reminders_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('reminders_pkey'))
     )
@@ -1382,7 +1380,6 @@ def upgrade() -> None:
     sa.CheckConstraint('(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)', name=op.f('todos_inbox_desk_whole_check')),
     sa.ForeignKeyConstraint(['parent_todo_id'], ['todos.id'], name=op.f('todos_parent_todo_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], name=op.f('todos_project_id_fkey')),
-    sa.ForeignKeyConstraint(['source_conversation_id'], ['conversations.conversation_id'], name=op.f('todos_source_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('todos_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('todos_workflow_id_fkey'), ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id', name=op.f('todos_pkey'))
@@ -1483,7 +1480,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('workflow_executions_id_object_id_check')),
     sa.CheckConstraint("status IN ('failed', 'running', 'skipped', 'success')", name=op.f('workflow_executions_status_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('workflow_executions_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('workflow_executions_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('workflow_executions_workflow_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('workflow_executions_pkey')),

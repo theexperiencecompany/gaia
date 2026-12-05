@@ -28,7 +28,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.tables.conversations import CONVERSATION_ID
 from app.models.reminder_models import AgentType
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
@@ -117,9 +116,8 @@ class TodoRow(Base):
         JSONB,
         comment="Inbox desk: the ISO day each one-time question was first asked, kept per key",
     )
-    source_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    source_conversation_id: Mapped[str | None] = mapped_column(Text)
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text)
     external_ref_account: Mapped[str | None] = mapped_column(Text)
@@ -343,9 +341,8 @@ class ReminderRow(Base):
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
     stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    source_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    # References conversations once they live in Postgres; the conversation port adds the key.
+    source_conversation_id: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,
