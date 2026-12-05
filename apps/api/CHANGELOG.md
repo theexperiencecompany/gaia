@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.26.0...api-v0.27.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* CHROMADB_HOST, CHROMADB_PORT and GAIA_CHROMA_COLLECTION_SUFFIX are gone and the chromadb compose service is removed. Self-host users can delete the orphaned gaia-selfhost_chroma_data volume. Conversation transcript chunks that only Chroma held are not carried over.
+
+### Features
+
+* remove ChromaDB ([#2130](https://github.com/theexperiencecompany/gaia/issues/2130)) ([b5e92d3](https://github.com/theexperiencecompany/gaia/commit/b5e92d357734ef6522bd7750fc77089878d6f1e2))
+
+
+### Bug Fixes
+
+* **memory:** cut hosted embedding inputs to OpenAI's token limits ([#2149](https://github.com/theexperiencecompany/gaia/issues/2149)) ([1a27762](https://github.com/theexperiencecompany/gaia/commit/1a2776221cfe039562bdc024432ac01424396aec))
+* **onboarding:** the day-zero hello waits for the user's first task to finish ([#2146](https://github.com/theexperiencecompany/gaia/issues/2146)) ([3627a6c](https://github.com/theexperiencecompany/gaia/commit/3627a6cdbd26d603199341e6b94b2f89e6fe2941))
+
 ## [0.26.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.25.0...api-v0.26.0) (2026-12-05)
 
 
