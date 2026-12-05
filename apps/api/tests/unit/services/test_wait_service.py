@@ -133,7 +133,7 @@ class TestReportWaitMet:
         with (
             patch(
                 f"{MODULE}.wait_repository.find_met",
-                AsyncMock(side_effect=ConnectionError("mongo down")),
+                AsyncMock(side_effect=ConnectionError("db down")),
             ),
             patch(f"{MODULE}.log") as log,
         ):
@@ -143,6 +143,6 @@ class TestReportWaitMet:
             f"{LogTag.AGENT} Failed to queue the waiters on a met condition",
             condition="integration_connected",
             subject_id="gmail",
-            error="mongo down",
+            error="db down",
             error_type="ConnectionError",
         )

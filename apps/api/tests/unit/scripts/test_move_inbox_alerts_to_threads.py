@@ -140,7 +140,7 @@ async def test_only_a_desks_silent_thread_todos_start_delivering(seams: _Seams) 
 
 async def test_a_todo_that_fails_is_reported_and_the_rest_still_run(seams: _Seams) -> None:
     first, second = _watch(LEGACY_DESK_WATCH_CONDITIONS), _watch(LEGACY_DESK_WATCH_CONDITIONS)
-    seams.unregister.side_effect = [RuntimeError("mongo down"), None]
+    seams.unregister.side_effect = [RuntimeError("database down"), None]
     seams.update.side_effect = [None, object()]
 
     result = await _run(
@@ -152,7 +152,7 @@ async def test_a_todo_that_fails_is_reported_and_the_rest_still_run(seams: _Seam
         dry_run=False,
     )
 
-    assert result.failures["d-1"] == "RuntimeError: mongo down"
+    assert result.failures["d-1"] == "RuntimeError: database down"
     assert result.failures["t-1"].startswith("LookupError: Thread todo t-1 vanished")
     assert (result.watches_removed, result.threads_speaking) == (1, 1)
     seams.unregister.assert_any_await("d-2", "u-2", second.id)

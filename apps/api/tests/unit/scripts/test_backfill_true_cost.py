@@ -3,7 +3,7 @@
 The script's whole point is the arithmetic: which calls count as verified, what
 happens to the ones OpenRouter can no longer price, and how that lands as a
 per-user-day coverage number. That fold is pure, so it is pinned here without a
-Loki or an OpenRouter in sight. The Mongo write it feeds is a repository method
+Loki or an OpenRouter in sight. The database write it feeds is a repository method
 proven a tier down.
 """
 

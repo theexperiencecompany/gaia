@@ -92,7 +92,7 @@ async def test_unhealthy_cached_handle_is_evicted() -> None:
         assert result is None, "an unhealthy cached handle must not be reused"
         assert get_sandbox_pool().get(user_id) is None, "it must be evicted"
         set_timeout_mock(entry).assert_not_awaited()
-        # Evicting in-memory is not enough — Mongo must also record the
+        # Evicting in-memory is not enough — the database must also record the
         # sandbox as dead, or a stale doc lets _acquire_or_create resume a
         # sandbox_id that no longer exists (the 404-on-resume bug).
         repo.mark_dead.assert_awaited_once()

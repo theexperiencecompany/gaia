@@ -96,7 +96,7 @@ class TestAddMarketingContact:
     def _stored_resend_key(self):
         """Bind the provider's credential-store seam.
 
-        The key resolves through provider_credentials_service (Mongo) at send
+        The key resolves through provider_credentials_service (Postgres) at send
         time, which no unit test may touch.
         """
         config = ProviderConfig(api_key="re-stored")

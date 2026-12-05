@@ -144,7 +144,7 @@ class TestUpdateTaskStatusOutcomes:
         with (
             patch(
                 "app.services.workflow.scheduler.workflow_repository.set_status",
-                new=AsyncMock(side_effect=RuntimeError("mongo exploded")),
+                new=AsyncMock(side_effect=RuntimeError("db exploded")),
             ),
             patch("app.services.workflow.scheduler.log") as mock_log,
         ):
@@ -156,7 +156,7 @@ class TestUpdateTaskStatusOutcomes:
         mock_log.error.assert_called_once()
         assert mock_log.error.call_args.kwargs == {
             "task_id": "wf_1",
-            "error": "mongo exploded",
+            "error": "db exploded",
             "error_type": "RuntimeError",
             "user_id": "user-1",
         }

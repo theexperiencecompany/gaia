@@ -32,7 +32,7 @@ EXECUTE_REQUEST = MagicMock()
 
 @pytest.fixture(autouse=True)
 def scoped_account() -> Iterator[MagicMock]:
-    """Pin the account the call is scoped to; resolving it reads Mongo, not the subject here."""
+    """Pin the account the call is scoped to; resolving it reads the database, not the subject here."""
     with patch(
         "app.agents.tools.integrations.notion_tool.scoped_connected_account_id",
         MagicMock(return_value="ca_scoped"),

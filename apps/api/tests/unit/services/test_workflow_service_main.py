@@ -164,7 +164,7 @@ def _make_workflow_doc(workflow: Workflow | None = None, **overrides) -> Workflo
 # ---------------------------------------------------------------------------
 
 # The service now performs every DB operation through this module-level repository
-# singleton; tests patch its methods instead of a raw collection handle.
+# singleton; tests patch its methods instead of a raw session.
 _REPO = "app.services.workflow.service.workflow_repository"
 
 
@@ -311,7 +311,7 @@ class TestCreateWorkflow:
 
     @pytest.fixture(autouse=True)
     def _owners_are_users(self):
-        """Answer the owner check the way the real users collection does."""
+        """Answer the owner check the way the real users repository does."""
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
             yield
 
@@ -1108,7 +1108,7 @@ class TestUpdateWorkflowGate:
 
     @staticmethod
     def _written(update: AsyncMock) -> dict[str, object]:
-        """Return the $set the repository was handed, as it serialises it."""
+        """Return the update the repository was handed, as it serialises it."""
         return update.await_args.args[2].model_dump(exclude_unset=True)
 
     async def test_turning_the_gate_off_keeps_its_condition_and_author(
@@ -1854,7 +1854,7 @@ class TestIncrementExecutionCount:
         )
         assert result is True
 
-        # A successful run records against both counters (the repo owns the $inc).
+        # A successful run records against both counters (the repo owns the increment).
         mock_record.assert_awaited_once_with(WORKFLOW_ID, USER_ID, successful=True)
 
     @patch(f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True)
@@ -2255,7 +2255,7 @@ class TestWorkflowScheduler:
         scheduler = WorkflowScheduler()
         assert scheduler.get_job_name() == "execute_workflow_by_id"
 
-    # get_task / update_task_status now delegate to workflow_repository — Mongo
+    # get_task / update_task_status now delegate to workflow_repository —
     # shape/codec is the repository's contract (tests/contracts). Here we verify
     # delegation, the owner-scoped vs global get, and the fail-loud-swallow contract.
     @patch("app.services.workflow.scheduler.workflow_repository")
@@ -2422,7 +2422,7 @@ class TestWorkflowScheduler:
         assert result is False
 
     # The recurring-due scan now lives on workflow_repository.find_pending_before, contract-tested against
-    # real Mongo in tests/contracts/test_workflows_repository.py; verify the scheduler delegates the scan time.
+    # real Postgres in tests/contracts/test_workflows_repository.py; verify the scheduler delegates the scan time.
     @patch("app.services.workflow.scheduler.workflow_repository.find_pending_before")
     async def test_get_pending_task_returns_workflows(self, mock_find_pending):
         mock_find_pending.return_value = [_make_workflow()]

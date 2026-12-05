@@ -5,7 +5,7 @@ OpenRouter's own totals within 0.5%). PostHog used to see graph calls only
 through its LangChain callback ($ai_generation): a copy per nested run, priced
 by PostHog's own table. Here the run is built the production way
 (build_agent_config, build_comms_graph, the real middleware and metering), and
-only the seams are fake: the model, Mongo, Redis and the PostHog client.
+only the seams are fake: the model, Postgres, Redis and the PostHog client.
 """
 
 import asyncio

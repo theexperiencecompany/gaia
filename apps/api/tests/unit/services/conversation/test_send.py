@@ -61,12 +61,12 @@ CALENDAR_EVENT = SelectedCalendarEventData(
 
 
 class OpenedOnlyLog(InMemoryConversationLog):
-    """The in-memory log that, like Mongo's, refuses an append to a conversation nobody created."""
+    """The in-memory log that, like the real log, refuses an append to a conversation nobody created."""
 
     def __init__(self, clock: Callable[[], datetime]) -> None:
         super().__init__(clock)
         self.opened: set[str] = set()
-        # Whose name each accepted append was written under; Mongo scopes every write by it.
+        # Whose name each accepted append was written under; the real log scopes every write by it.
         self.writers: list[str] = []
 
     async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:

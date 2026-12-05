@@ -106,7 +106,7 @@ SAMPLE_PLAN = PlanDocument(
 )
 
 # ---------------------------------------------------------------------------
-# Fixtures — mock all DB collections, Redis, external clients
+# Fixtures — mock all DB repositories, Redis, external clients
 # ---------------------------------------------------------------------------
 
 
@@ -532,7 +532,7 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
         mock_plan_repository.list_plans = AsyncMock(return_value=[])
-        mock_checkout_session_repository.create = AsyncMock(side_effect=Exception("mongo down"))
+        mock_checkout_session_repository.create = AsyncMock(side_effect=Exception("db down"))
 
         with patch("app.services.payments.payment_service.log") as mock_log:
             result = await payment_service.create_subscription(
@@ -544,7 +544,7 @@ class TestCreateSubscription:
         assert result.status == "payment_link_created"
         mock_log.error.assert_called_once_with(
             f"{LogTag.PAYMENT} Failed to record checkout session",
-            error="mongo down",
+            error="db down",
             error_type="Exception",
             user_id=FAKE_USER_ID,
             session_id="sess_001",

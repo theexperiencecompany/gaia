@@ -148,7 +148,7 @@ def _db_user_doc(
     name: str = "Alice Smith",
     timezone: str = "America/New_York",
 ) -> dict[str, Any]:
-    """Create a mock MongoDB user document."""
+    """Create a mock user row."""
     return {
         "_id": user_id,
         "email": email,
@@ -377,7 +377,7 @@ class TestAuthenticateWorkosSession:
     # -- User not found in database ----------------------------------------
 
     async def test_user_not_found_in_database(self) -> None:
-        """When user authenticates but is not in MongoDB, return ({}, new_session)."""
+        """When user authenticates but is not in the database, return ({}, new_session)."""
         workos_user = _make_workos_user(email="unknown@example.com")
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
@@ -396,7 +396,7 @@ class TestAuthenticateWorkosSession:
         assert mock_log.warning.call_args.kwargs["user_email"] == "unknown@example.com"
 
     async def test_user_not_found_after_refresh(self) -> None:
-        """When user refreshes but is not in MongoDB, return ({}, new_session)."""
+        """When user refreshes but is not in the database, return ({}, new_session)."""
         workos_user = _make_workos_user(email="ghost@example.com")
         auth_response = _make_auth_response(authenticated=False)
         refresh_result = _make_refresh_result(
@@ -469,14 +469,14 @@ class TestAuthenticateWorkosSession:
     # -- Database query exception ------------------------------------------
 
     async def test_db_exception_returns_empty_with_new_session(self) -> None:
-        """When users_collection.find_one raises, return ({}, new_session)."""
+        """When the user lookup raises, return ({}, new_session)."""
         workos_user = _make_workos_user()
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
         client = _make_workos_client(session)
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG) as mock_log:
-            mock_col.get_by_email = AsyncMock(side_effect=Exception("MongoDB connection lost"))
+            mock_col.get_by_email = AsyncMock(side_effect=Exception("database connection lost"))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -485,7 +485,7 @@ class TestAuthenticateWorkosSession:
         assert user_info is None
         assert new_session is None
         mock_log.error.assert_called_once()
-        assert mock_log.error.call_args.kwargs["error"] == "MongoDB connection lost"
+        assert mock_log.error.call_args.kwargs["error"] == "database connection lost"
 
     async def test_db_exception_after_refresh_preserves_new_session(self) -> None:
         """When DB query fails after a refresh, return ({}, new_session) preserving the refreshed token."""
@@ -557,10 +557,10 @@ class TestAuthenticateWorkosSession:
         get_client.assert_called_once_with()
         mock_client.user_management.load_sealed_session.assert_awaited_once()
 
-    # -- Verify correct MongoDB query --------------------------------------
+    # -- Verify correct user lookup --------------------------------------
 
-    async def test_queries_mongodb_with_correct_email(self) -> None:
-        """Verify that users_collection.find_one is called with the user's email."""
+    async def test_looks_up_user_by_email(self) -> None:
+        """Verify that the user repository get_by_email is called with the user's email."""
         workos_user = _make_workos_user(email="query@test.com")
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
@@ -582,7 +582,7 @@ class TestAuthenticateWorkosSession:
         session = _make_session(auth_response)
         client = _make_workos_client(session)
         db_doc = {
-            "_id": "mongo_id_abc",
+            "_id": "user_id_abc",
             "email": "alice@example.com",
             "name": "Alice Smith",
             "timezone": "UTC",
@@ -600,7 +600,7 @@ class TestAuthenticateWorkosSession:
 
         assert user_info is not None
         assert user_info.hil_preferences == {"theme": "dark"}
-        assert user_info.user_id == "mongo_id_abc"
+        assert user_info.user_id == "user_id_abc"
         assert user_info.picture is None
         assert "custom_field" not in user_info.model_dump()
 
@@ -810,7 +810,7 @@ class TestLocalOnboardingSynthesis:
         result = with_local_onboarding_completed(stored)
 
         # Same object: hosted reads stored state verbatim, and synthesis never
-        # writes back to Mongo.
+        # writes back to the database.
         assert result is stored
 
 
@@ -982,7 +982,7 @@ class TestLoadUserContext:
     @pytest.mark.regression
     @pytest.mark.parametrize("user_id", [SYSTEM_USER_ID, "", "user-1"])
     async def test_an_id_that_is_not_an_object_id_is_no_user(self, user_id: str) -> None:
-        """Regression: "system" leaked bson's InvalidId, and a background run swallowed it."""
+        """Regression: "system" leaked an invalid ObjectId error, and a background run swallowed it."""
         with patch(f"{_PATCH_USER_REPO}.get", new=users_get):
             assert await load_user_context(user_id) is None
 
@@ -1047,14 +1047,14 @@ class TestAuthenticateWorkosSessionFailureLogs:
         client = _make_workos_client(_make_session(auth_response, refresh_result=refresh_result))
 
         with patch(_PATCH_USER_REPO) as repo, patch(_PATCH_LOG) as mock_log, patch(_PATCH_SETTINGS):
-            repo.get_by_email = AsyncMock(side_effect=RuntimeError("mongo down"))
+            repo.get_by_email = AsyncMock(side_effect=RuntimeError("database down"))
 
             result = await authenticate_workos_session(session_token="tok", workos_client=client)
 
         assert result == (None, "rotated")
         mock_log.error.assert_called_once_with(
             "[AGENT] Error processing user data",
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 

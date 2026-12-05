@@ -2,7 +2,7 @@
 
 Real: the send route, the step and the comms graph, the executor graph on the Postgres
 checkpointer, the HIL gate and ledger, the decision route and the conversation log on
-Mongo, the events route's replay. Substituted: both graphs' model (scripted), the tool
+Postgres, the events route's replay. Substituted: both graphs' model (scripted), the tool
 store, the memory engine and the WebSocket fan-out (the e2e step stack).
 
 Not exercised: a real LLM, and a device holding the events stream open (the log replay

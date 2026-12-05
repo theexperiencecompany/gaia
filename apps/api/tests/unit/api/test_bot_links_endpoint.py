@@ -342,7 +342,7 @@ class TestRedeemLinkCode:
 
     @pytest.fixture(autouse=True)
     def _linked_user(self):
-        """Stub the Mongo user lookup the greeting reads the linked user's name from.
+        """Stub the user lookup the greeting reads the linked user's name from.
 
         Returns a user with no name by default; tests that care about the name override it.
         """
@@ -353,7 +353,7 @@ class TestRedeemLinkCode:
     def _already_linked(self):
         """Whether the presenting platform account is ALREADY linked.
 
-        Reads Mongo, so it is stubbed for the whole class and defaults to
+        Reads the database, so it is stubbed for the whole class and defaults to
         "nobody": a code that is gone and a handle nobody knows is the expired
         link every rejection test means. The idempotency tests override it.
         """
@@ -1187,7 +1187,7 @@ class TestPersistFirstContact:
     async def test_a_failed_write_is_logged_and_never_raised(self, runtime: Runtime):
         """The link already succeeded and the code is spent; a transcript failure must not turn that into an unretryable error."""
         with (
-            patch(SESSION_PATCH, new_callable=AsyncMock, side_effect=RuntimeError("mongo down")),
+            patch(SESSION_PATCH, new_callable=AsyncMock, side_effect=RuntimeError("database down")),
             patch(LOG_PATCH) as mock_log,
         ):
             await _persist_first_contact(
@@ -1200,7 +1200,7 @@ class TestPersistFirstContact:
             "could not persist the first-contact exchange",
             user={"id": LINKED_USER_ID},
             provider=REDEEM_BODY["platform"],
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
         mock_log.warning.assert_not_called()

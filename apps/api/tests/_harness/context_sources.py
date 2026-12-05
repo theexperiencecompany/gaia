@@ -3,7 +3,7 @@
 A section's *text* is the thing under test; the store it reads from is not. This
 module pins each of those reads to a declared value and — just as importantly —
 fences the real clients underneath them, so a section that grows a new read
-fails loudly here instead of quietly reaching Mongo/Redis/Chroma in a unit test
+fails loudly here instead of quietly reaching Postgres/Redis/Chroma in a unit test
 and passing for the wrong reason.
 """
 

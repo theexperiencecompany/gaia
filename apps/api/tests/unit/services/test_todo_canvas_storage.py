@@ -1,4 +1,4 @@
-"""Unit tests for todo_canvas_storage (Mongo-backed canvas/log read/write/append).
+"""Unit tests for todo_canvas_storage (Postgres-backed canvas/log read/write/append).
 
 The storage primitives funnel every read and write through the todos
 repository — a write only succeeds when the repository confirms the update

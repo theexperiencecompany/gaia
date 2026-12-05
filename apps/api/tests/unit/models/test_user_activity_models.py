@@ -36,7 +36,7 @@ def test_activity_wins_over_an_old_signup():
     assert dates.status(NOW) is ActivityStatus.ACTIVE
 
 
-def test_a_naive_mongo_datetime_is_read_as_utc():
+def test_a_naive_datetime_is_read_as_utc():
     naive = (NOW - IDLE_AFTER - TICK).replace(tzinfo=None)
     assert UserActivityDates(last_active_at=naive).status(NOW) is ActivityStatus.IDLE
 

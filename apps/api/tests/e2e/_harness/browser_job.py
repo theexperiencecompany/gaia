@@ -383,7 +383,7 @@ class JobWorld:
         self.save_storage_state = AsyncMock()
         #: Each run the job recorded, kept in history as the repository would keep it.
         self.record_browser_task = AsyncMock(side_effect=record_browser_task)
-        #: Stands in for the browser_tasks collection, oldest first.
+        #: Stands in for the browser_tasks table, oldest first.
         self.history: list[BrowserTaskDocument] = []
         #: When the user's login for any site was last saved; None until they save one.
         self.login_saved_at: datetime | None = None

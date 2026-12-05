@@ -574,7 +574,7 @@ class TestEvaluationOrder:
     async def test_a_choice_that_cannot_be_read_falls_back_to_the_rollout_and_is_logged(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.side_effect = RepositoryError("mongo down")
+        stored_user.side_effect = RepositoryError("db down")
         _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": False, "BROWSER_OBSCURA": True})
 
         with patch("app.services.feature_flags.log") as mock_log:
@@ -582,7 +582,7 @@ class TestEvaluationOrder:
         mock_log.warning.assert_called_once_with(
             "Feature flag stored choice unreadable, the rollout decides",
             flag="BROWSER_OBSCURA",
-            error="mongo down",
+            error="db down",
             error_type="RepositoryError",
         )
 

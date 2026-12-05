@@ -1,7 +1,7 @@
 """Regression tests for issue #917 — search_reminders_tool failed every call.
 
 The reminder read tools serialized real ReminderDocuments in python mode,
-which keeps native datetime objects (the Mongo write path needs them).
+which keeps native datetime objects (the repository write path needs them).
 Feeding that dump to stdlib json.dumps raised "Object of type datetime is
 not JSON serializable" on every search call, while list/get silently degraded
 their datetime fields to Python reprs inside the ToolMessage. These tests pin

@@ -84,7 +84,7 @@ async def _no_tick() -> None:
 
 @pytest.fixture
 def log(
-    conversations_collection: ConversationOwners, real_redis: Redis
+    conversation_owners: ConversationOwners, real_redis: Redis
 ) -> Iterator[ConversationLogStore]:
     log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     install_runtime_ports(
@@ -138,10 +138,10 @@ async def _messages(user_id: str, conversation_id: str) -> list[tuple[object, ..
 
 
 async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and_chips(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     composed = FirstConversation(
         opening=["Hi", "I keep your day"],
         question="What first?",
@@ -170,10 +170,10 @@ async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and
 
 
 async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefings_conversation(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     card = BriefCard(
         briefing_id="brief_1",
         date="2026-10-23",
@@ -208,10 +208,10 @@ async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefi
 
 
 async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, [])
     body = RedeemLinkCodeRequest(
         platform="telegram", platform_user_id="42", code="c", first_message="hey gaia"
@@ -256,11 +256,11 @@ async def test_a_pin_survives_reload_and_lists_until_unpinned(
 
 
 async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_that_work(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("look it up"))
     cards: list[ToolDataEntry] = [{"tool_name": "browser", "data": {"step": 1}}]
     assert await open_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
@@ -283,11 +283,11 @@ async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_
 
 
 async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_it_runs(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
     """Regression: a background browser run's work was logged lost by the first sweep after its turn ended."""
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("look it up"))
     assert await open_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
     try:
@@ -305,10 +305,10 @@ async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_
 
 
 async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("research it"))
     stream_id = f"subagent_{uuid4().hex}"
     subagent = RunningSubagent(
@@ -336,10 +336,10 @@ async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
 
 
 async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_cancelled(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("research it"))
     stream_id = f"subagent_{uuid4().hex}"
     assert await RunningSubagents(conversation_id).claim(
@@ -386,12 +386,12 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
 
 @pytest.mark.regression
 async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_shows_done(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     pg_engine: AsyncEngine,
     log: ConversationLogStore,
 ) -> None:
     """Regression for Sentry GAIA-BACKEND-49K: the replay's WorkStarted failed validation in an empty log."""
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     workflow_id = new_object_id()
     async with pg_engine.begin() as connection:
         await connection.execute(
@@ -479,12 +479,12 @@ def _ended(outcome: ApprovalOutcome, decider: ApprovalDecider | None = None) -> 
     ],
 )
 async def test_an_approval_cards_outcome_follows_the_log(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
     log: ConversationLogStore,
     ending: Entry,
     label: tuple[str, str | None],
 ) -> None:
-    user_id = await conversations_collection.own(new_object_id())
+    user_id = await conversation_owners.own(new_object_id())
     work: list[Entry] = [started("work:t1", "t1", 1), asked("approval:ap1", "t1", "ap1")]
     turn = _turn("send the mail")
     conversation_id = await _chat(user_id, [turn[0], *work, *turn[1:]])

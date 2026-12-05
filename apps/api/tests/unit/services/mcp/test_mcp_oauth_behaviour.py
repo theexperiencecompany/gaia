@@ -515,7 +515,7 @@ class TestHandleOauthCallback:
         self, respx_mock: respx.MockRouter
     ) -> None:
         flow = _Callback()
-        flow.status.side_effect = RuntimeError("mongo down")
+        flow.status.side_effect = RuntimeError("db down")
 
         with patch.object(log, "warning") as warning:
             await flow.run(respx_mock)
@@ -523,7 +523,7 @@ class TestHandleOauthCallback:
         warning.assert_called_once_with(
             f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
             integration_id=INTEGRATION_ID,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)

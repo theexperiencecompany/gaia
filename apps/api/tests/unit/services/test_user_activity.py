@@ -131,7 +131,7 @@ class TestRecordActivity:
         seam.log.set_ns.assert_called_once()
 
     @pytest.mark.parametrize("failing", ["status", "write"])
-    async def test_a_mongo_failure_still_fails_the_request(self, seam, failing):
+    async def test_a_db_failure_still_fails_the_request(self, seam, failing):
         getattr(seam, failing).side_effect = RepositoryError("database down")
 
         with pytest.raises(RepositoryError):

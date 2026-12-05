@@ -1474,7 +1474,7 @@ async def test_a_failed_chat_app_ask_withdraws_the_handoff_it_announced(
     monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=whatsapp))
     monkeypatch.setattr(jr, "cancel_handoff", _cancel)
     monkeypatch.setattr(
-        notification_service, "notify", AsyncMock(side_effect=RuntimeError("mongo down"))
+        notification_service, "notify", AsyncMock(side_effect=RuntimeError("db down"))
     )
 
     await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
@@ -1492,7 +1492,7 @@ async def test_a_failed_reach_lookup_still_ends_the_job_on_its_card(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     h = _install(monkeypatch)
-    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(side_effect=RuntimeError("mongo down")))
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(side_effect=RuntimeError("db down")))
     fake_log = MagicMock()
     monkeypatch.setattr(jr, "log", fake_log)
 
@@ -1504,7 +1504,7 @@ async def test_a_failed_reach_lookup_still_ends_the_job_on_its_card(
     fake_log.error.assert_called_once_with(
         f"{LogTag.BROWSER} Browser job crashed",
         error_type="RuntimeError",
-        error="mongo down",
+        error="db down",
         browser={"job_id": "job-1"},
         exc_info=True,
     )

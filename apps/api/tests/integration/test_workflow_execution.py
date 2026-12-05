@@ -6,7 +6,7 @@ agent graphs end to end; this file pins the workflow service layer itself
 (mocked I/O boundaries only).
 
 Tests the real workflow service functions with mocked I/O boundaries
-(MongoDB, Redis, ChromaDB, LLM). Verifies that:
+(Postgres, Redis, ChromaDB, LLM). Verifies that:
 - CRUD lifecycle works end-to-end through real service code
 - Validation rejects invalid workflows with clear errors
 - Execution tracking records state transitions accurately
@@ -68,7 +68,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_WORKFLOW_ID = "wf_abc123def456"
 
 # The workflow service routes every DB op through this module-level repository
-# singleton; tests patch its async methods rather than a raw Mongo collection.
+# singleton; tests patch its async methods rather than the database underneath.
 _REPO = "app.services.workflow.service.workflow_repository"
 _GET_WORKFLOW = "app.services.workflow.service.WorkflowService.get_workflow"
 # Execution tracking routes through its own repository singleton.

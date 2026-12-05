@@ -931,7 +931,7 @@ CREDENTIAL_STORE_SECRET = "unit-test-instance-secret"
 
 
 class InMemoryCredentialStore:
-    """The credential store's Mongo rows, held encrypted in memory exactly as the service reads them."""
+    """The credential store's Postgres rows, held encrypted in memory exactly as the service reads them."""
 
     def __init__(self) -> None:
         self.configs: dict[str, ProviderConfig] = {}

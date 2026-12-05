@@ -142,7 +142,7 @@ async def _no_tick() -> None:
 
 @pytest.fixture(autouse=True)
 def _runtime() -> None:
-    """Install the real Mongo conversation log and the production bot wake; nothing a Notice appends runs a step."""
+    """Install the real Postgres conversation log and the production bot wake; nothing a Notice appends runs a step."""
     install_runtime_ports(
         RuntimePorts(
             log=ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC)),
@@ -159,7 +159,7 @@ def _runtime() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _users(real_redis, conversations_collection, arq_pool):
+async def _users(real_redis, conversation_owners, arq_pool):
     user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
     for user_id in user_ids:
         await user_repository.delete(user_id)

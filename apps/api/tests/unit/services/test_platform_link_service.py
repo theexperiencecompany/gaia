@@ -1,7 +1,7 @@
 """Unit tests for PlatformLinkService.
 
 The service now delegates persistence to user_repository (link/unlink/lookup
-behaviour against real Mongo is covered by the UserRepository contract tests).
+behaviour against real Postgres is covered by the UserRepository contract tests).
 These tests mock the repository singleton and cover the service's own logic:
 conflict detection, profile assembly, the user document it returns to bot consumers,
 and the get_linked_platforms filtering.
@@ -438,7 +438,7 @@ class TestUnlinkAccount:
         mock_repo.get.return_value = _user(
             id=sample_user_id, platform_links={"telegram": {"id": "tg-42"}}
         )
-        mock_bot_session_repo.delete_for_platform_user.side_effect = RuntimeError("mongo down")
+        mock_bot_session_repo.delete_for_platform_user.side_effect = RuntimeError("db down")
 
         with pytest.raises(RuntimeError):
             await PlatformLinkService.unlink_account(sample_user_id, "telegram")
@@ -545,7 +545,7 @@ class TestUnlinkAccount:
             "+15551234567",
             "+15559999999",
         ]
-        # Scoped to this user and platform, not a bare collection scan.
+        # Scoped to this user and platform, not a bare table scan.
         mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
         mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
 

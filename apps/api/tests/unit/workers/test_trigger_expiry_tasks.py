@@ -137,7 +137,7 @@ class TestAWatchThatNeverFired:
 
     async def test_a_retry_after_a_failed_delete_queues_no_second_wake(self, seams) -> None:
         seams.repo.get_by_id.return_value = _todo(_watch())
-        seams.unregister.side_effect = [RuntimeError("mongo down"), None]
+        seams.unregister.side_effect = [RuntimeError("database down"), None]
 
         with pytest.raises(RuntimeError):
             await _expire()

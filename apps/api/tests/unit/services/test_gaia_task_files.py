@@ -237,7 +237,7 @@ class TestWriteFile:
         ):
             yield canvas, activity, syslog
 
-    async def test_canvas_write_goes_to_mongo_and_audits(self, writers):
+    async def test_canvas_write_goes_to_the_repository_and_audits(self, writers):
         canvas, activity, syslog = writers
         doc = _doc()
 
@@ -394,7 +394,7 @@ class TestWriteFile:
             TODO_ID, USER_ID, appended, expected_updated_at=doc.updated_at
         )
 
-    async def test_activity_write_goes_to_mongo(self, writers):
+    async def test_activity_write_goes_to_the_repository(self, writers):
         canvas, activity, syslog = writers
         doc = _doc()
         appended = f"{doc.activity_content}\n- 2026-09-02T10:00:00+00:00 replied"
