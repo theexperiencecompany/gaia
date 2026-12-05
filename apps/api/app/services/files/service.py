@@ -260,7 +260,7 @@ class FileService:
         Mongo is authoritative here: filename, summary, mimetype and workspace
         path all come from the stored document, never from the inbound payload.
         Files the user does not own, or that belong to another conversation,
-        are omitted.
+        are omitted; an upload not yet attached to any is this turn's to attach.
         """
         if not file_ids:
             return []
@@ -278,7 +278,7 @@ class FileService:
             )
             for file_id in dict.fromkeys(file_ids)
             if (document := by_id.get(file_id)) is not None
-            and document.conversation_id == conversation_id
+            and document.conversation_id in (None, conversation_id)
         ]
 
     @staticmethod
