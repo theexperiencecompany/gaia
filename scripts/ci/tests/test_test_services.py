@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import time
 
@@ -451,13 +452,15 @@ def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
 
 
 def _popen_exec(tmp_path: Path, command: str) -> subprocess.Popen[str]:
+    # A parent shell reaps the run the moment it ends, as mise does; a zombie still answers kill -0.
     return subprocess.Popen(
-        ["bash", str(SCRIPT), "exec", "--", "bash", "-c", command],
+        ["bash", "-c", 'bash "$0" exec -- bash -c "$1"; exit $?', str(SCRIPT), command],
         env=make_env(tmp_path),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         cwd=CI.parent.parent,
+        start_new_session=True,
     )
 
 
@@ -480,16 +483,26 @@ def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: P
             "second run wiped the lane mid-run"
         )
         release.touch()
-        out, err = second.communicate(timeout=60)
         first.communicate(timeout=60)
+        out, err = second.communicate(timeout=60)
         assert second.returncode == 0, err
         assert "second-ran" in out
         assert "waiting for it to finish" in err
     finally:
+        release.touch()
         for proc in (first, second):
             if proc is not None and proc.poll() is None:
-                proc.kill()
+                os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
+
+
+def test_the_lane_lock_is_owned_by_the_command_itself(tmp_path: Path) -> None:
+    # A SIGKILL to a supervising shell would leave the command running on a lane that looks free.
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    proc = run(tmp_path, "exec", "--", "bash", "-c", f'echo "$$ $(readlink {lock})"')
+    assert proc.returncode == 0, proc.stderr
+    command_pid, owner = proc.stdout.strip().splitlines()[-1].split()
+    assert owner == command_pid
 
 
 def test_exec_takes_over_a_lane_whose_owner_died(tmp_path: Path) -> None:
@@ -497,7 +510,7 @@ def test_exec_takes_over_a_lane_whose_owner_died(tmp_path: Path) -> None:
     lock.symlink_to("999999")
     proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
     assert proc.returncode == 0, proc.stderr
-    assert not lock.is_symlink()
+    assert str(lock.readlink()) != "999999"
 
 
 def test_waiters_on_a_dead_owners_lane_run_one_after_the_other(tmp_path: Path) -> None:
@@ -527,7 +540,7 @@ def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> Non
     os.utime(mutex, (two_minutes_ago, two_minutes_ago))
     proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
     assert proc.returncode == 0, proc.stderr
-    assert not lock.is_symlink()
+    assert str(lock.readlink()) != "999999"
     assert not mutex.exists()
 
 

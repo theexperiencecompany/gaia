@@ -132,9 +132,11 @@ env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
 # namespaces, so a second run on the same lane would empty the first run's
 # databases mid-test. The lock is a symlink whose target is the owner's pid
 # (flock is absent on macOS): `ln -s` creates it atomically with the pid already
-# in place, so no moment exists where a lock has no owner. A dead owner's lock is
-# reaped under a second mkdir mutex that re-reads the owner, so two waiters never
-# delete a lock a third just took. Runs queue, they never share a lane.
+# in place, so no moment exists where a lock has no owner. `exec` hands that pid to
+# the command, so the lane is held exactly as long as the command lives, and an
+# ended run's lock is a dead owner's. A dead owner's lock is reaped under a second
+# mkdir mutex that re-reads the owner, so two waiters never delete a lock a third
+# just took. Runs queue, they never share a lane.
 LANE_LOCK_WAIT_SECS="${GAIA_TEST_LANE_WAIT_SECS:-3600}"
 LANE_LOCK_POLL_SECS=1
 lane_lock_for() { echo "${RUNDIR}/gaia-test-services-lane-$1.lock"; }
@@ -854,7 +856,6 @@ cmd_exec() {
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"
-  trap "rm -f '${lane_lock}'" EXIT
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
@@ -863,10 +864,7 @@ cmd_exec() {
   source "$env_file"
   set +a
   export USE_REAL_SERVICES=1
-  # Not `exec`: the shell stays to release the lane when the command ends.
-  local status=0
-  "$@" || status=$?
-  return "$status"
+  exec "$@"
 }
 
 # ── janitor ───────────────────────────────────────────────────────────────
