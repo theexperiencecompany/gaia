@@ -18,13 +18,18 @@ from tests.unit.services.hil.conftest import make_request
 
 from app.agents.tools import account_tools
 from app.constants.chat import ConversationSource
-from app.constants.hil import GRANT_STANDING_PERMISSION_TOOL, HIL_STATUS_KWARG, PermissionScope
+from app.constants.hil import (
+    GRANT_STANDING_PERMISSION_TOOL,
+    HIL_STATUS_KWARG,
+    RULE_SETTING_TOOLS,
+    PermissionScope,
+)
 from app.models.conversation_log_models import UserMessage, WorkStarted
 from app.models.hil_models import StandingPermission
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.hil import gate
-from app.services.hil.intent import AutoContext, IntentDecision
+from app.services.hil.intent import AutoContext, IntentDecision, JudgedCall
 
 STREAM = "run-1"
 DRAFT_TOOL = "GMAIL_CREATE_EMAIL_DRAFT"
@@ -50,9 +55,14 @@ class UserStore:
 
 
 class PermissionReadingJudge:
-    """The judge's model: it runs a call only when a permission the user granted reaches it."""
+    """The judge's model: a rule the user's words name is asked for; any other call runs only under a permission they granted."""
 
-    async def decide(self, *, auto: AutoContext, **_call: Any) -> IntentDecision:
+    async def decide(
+        self, *, auto: AutoContext, user_messages: list[str], call: JudgedCall, **_rest: Any
+    ) -> IntentDecision:
+        if call.tool_name in RULE_SETTING_TOOLS:
+            asked = any(GRANT in message for message in user_messages)
+            return IntentDecision("accept" if asked else "ask", "the user's words name the rule")
         if any(p.grant == GRANT for p in auto.permissions):
             return IntentDecision("accept", "covered", standing_scope=auto.permissions[0].scope)
         return IntentDecision("ask", "no permission reaches it")

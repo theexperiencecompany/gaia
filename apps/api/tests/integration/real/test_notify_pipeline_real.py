@@ -21,6 +21,7 @@ from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
@@ -290,6 +291,20 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     ] * bot_messages
 
 
+async def _telegram_chat_its_bot_follows(conversations_collection, conversation_id: str) -> None:
+    await conversations_collection.insert_one(
+        {"conversation_id": conversation_id, "user_id": str(LINKED_OID), "source": "telegram"}
+    )
+    await bot_session_repository.claim_session(
+        session_key=f"telegram:{TELEGRAM_USER_ID}",
+        platform="telegram",
+        platform_user_id=TELEGRAM_USER_ID,
+        channel_id=None,
+        candidate_conversation_id=conversation_id,
+        timestamp=datetime.now(UTC).isoformat(),
+    )
+
+
 def _approval(user_id: str, conversation_id: str) -> GatedApproval:
     return GatedApproval(
         approval_id="approval-1",
@@ -306,9 +321,7 @@ def _approval(user_id: str, conversation_id: str) -> GatedApproval:
 async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the_prompt_to_its_bot(
     mongo_db, conversations_collection, delivered: Delivered
 ) -> None:
-    await conversations_collection.insert_one(
-        {"conversation_id": "conv-9", "user_id": str(LINKED_OID), "source": "telegram"}
-    )
+    await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
     for _ in range(2):
         await notify_approval_pending(_approval(str(LINKED_OID), "conv-9"))
 
@@ -412,9 +425,7 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     mongo_db, conversations_collection, delivered: Delivered
 ) -> None:
     """The reply that asks it is already in the user's Telegram chat."""
-    await conversations_collection.insert_one(
-        {"conversation_id": "conv-9", "user_id": str(LINKED_OID), "source": "telegram"}
-    )
+    await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
 
     await notify_question_pending(await _asked(LINKED_OID, "conv-9"), "call-ask-1")
 
