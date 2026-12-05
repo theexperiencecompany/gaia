@@ -67,7 +67,7 @@ from app.models.trigger_subscription_models import (
     TriggerOrigin,
     TriggerSubscription,
 )
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.conversation.send import submit_message
 from app.services.conversation_service import (
     create_conversation_service,
@@ -368,6 +368,10 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
         plain = await todo_repository.create(
             TodoDocument(user_id=owner.user_id, title="Buy milk", labels=[])
         )
+        await user_repository.delete(FAKE_USER_2.user_id)
+        await user_repository.create(
+            UserDocument(id=FAKE_USER_2.user_id, email=FAKE_USER_2.email, name=FAKE_USER_2.name)
+        )
         foreign = await todo_repository.create(
             TodoDocument(
                 user_id=FAKE_USER_2.user_id,
@@ -380,7 +384,7 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
             untracked = await client.post(f"/api/v1/todos/{plain.id}/conversation")
             not_theirs = await client.post(f"/api/v1/todos/{foreign.id}/conversation")
         finally:
-            await todo_repository.delete_all_for_user(FAKE_USER_2.user_id)
+            await user_repository.delete(FAKE_USER_2.user_id)
 
         assert (untracked.status_code, untracked.json()["code"]) == (409, "todo_not_tracked")
         assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "todo_not_found")

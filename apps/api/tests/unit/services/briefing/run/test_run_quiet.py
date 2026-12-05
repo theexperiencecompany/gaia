@@ -284,8 +284,8 @@ class TestAQuietWeek:
         goal = StatedGoal("Launch Atlas", terms=("Atlas",))
         world.goals = [goal]
         world.todos.add(
-            own("a2", "Atlas pricing", updated_at=NOW - timedelta(days=9)),
-            own("a3", "Atlas press list", updated_at=NOW - timedelta(days=2)),
+            own("a2", "Atlas pricing", activity_at=NOW - timedelta(days=9)),
+            own("a3", "Atlas press list", activity_at=NOW - timedelta(days=2)),
         )
         world.composer.side_effect = lambda schema, _prompt, **_k: schema.model_validate(
             {"blocks": [PROGRESS]}

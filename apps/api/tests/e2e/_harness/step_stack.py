@@ -23,7 +23,6 @@ RESET_MODULE = "app.services.checkpoint_thread_reset"
 CONVERSATIONS_MODULE = "app.services.conversation_service"
 
 OWNED_COLLECTIONS = (
-    "todos",
     "conversations",
     CONVERSATION_ENTRIES_COLLECTION,
     "notifications",

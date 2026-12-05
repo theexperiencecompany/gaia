@@ -1,4 +1,4 @@
-"""E2E: a fired trigger fans out to subscribed todos, against real Mongo + Redis.
+"""E2E: a fired trigger fans out to subscribed todos, against real Postgres + Redis.
 
 Unlike the dispatch unit test (which mocks the repository, Redis, enqueue,
 notifications and completion), every one of those is real here:
@@ -6,20 +6,22 @@ dispatch_to_subscribed_todos resolves subscribers via the real todo finders,
 evaluates conditions, claims the cooldown slot in real Redis, and runs each
 action for real.
 
-Seeding goes through the real todo_repository.update, because finders match
-trigger_subscriptions.$elemMatch: {status: "active"} — the exclude_unset
-regression that once shipped would store a subscription without status and
-silently break that match. Needs USE_REAL_SERVICES=1; skipped at collection
+Seeding goes through the real todo_repository.add_trigger_subscription, because finders
+match an active watch by its status — the exclude_unset regression that once shipped
+would store a subscription without status and silently break that match. Needs USE_REAL_SERVICES=1; skipped at collection
 otherwise. Does NOT run the woken execute_tracked_todo agent (covered
 elsewhere) — only the hand-off, so enqueue_worker_job is spied not executed.
 """
 
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
 
 from bson import ObjectId
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.todo_models import TodoDocument
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -30,6 +32,7 @@ from app.models.trigger_subscription_models import (
     TriggerOrigin,
     TriggerSubscription,
 )
+from app.models.user_models import UserDocument
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
 
 pytestmark = pytest.mark.e2e
@@ -84,8 +87,11 @@ async def _seed_watch(
 
 
 @pytest.fixture
-def _new_user() -> str:
-    return str(ObjectId())
+async def _new_user(pg_engine: AsyncEngine) -> AsyncIterator[str]:
+    """Yield a fresh users row's id; deleting it takes its todos and watches with it."""
+    user = await user_repository.create(UserDocument(email=f"{ObjectId()}@example.com"))
+    yield user.id
+    await user_repository.delete(user.id)
 
 
 @pytest.mark.usefixtures("mongo_db", "real_redis")
@@ -135,7 +141,10 @@ class TestTriggerDispatchAgainstRealInfra:
             trigger_name=GMAIL_SENT,
             conditions=[_condition("thread_id", ConditionOperator.EQUALS, "t-1")],
         )
-        reply = {"thread_id": "t-1", "recipients": "alice@acme.com, bob@acme.com"}
+        reply: dict[str, object] = {
+            "thread_id": "t-1",
+            "recipients": "alice@acme.com, bob@acme.com",
+        }
 
         with patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue:
             with patch(f"{_MOD}.capture"):
