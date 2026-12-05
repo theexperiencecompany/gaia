@@ -14,11 +14,17 @@ import math
 import subprocess
 import sys
 
-import pymongo
 import redis
 
 from app.db.postgresql import run_with_postgres
+from app.db.repositories.usage_daily import (
+    UsageDailyDocument,
+    UsageDailyIncrement,
+    usage_daily_repository,
+)
+from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.db.repositories.users import user_repository
+from app.models.usage_models import FeatureUsage, UsagePeriod, UserUsageSnapshot
 from app.models.user_models import UserDocument
 
 _parser = argparse.ArgumentParser(
@@ -31,8 +37,6 @@ EMAIL: str = _args.email
 PLAN: str = _args.plan
 NAME = "Aryan"
 
-mongo = pymongo.MongoClient("mongodb://127.0.0.1:27017", serverSelectionTimeoutMS=4000)
-db = mongo.get_database("GAIA")  # app hardcodes db_name="GAIA"
 r = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
 
 
@@ -54,9 +58,8 @@ print(f"user: {EMAIL}  user_id={uid}  plan={PLAN}")
 # Free stays under FREE_DAILY_COST_BUDGET_USD (0.05) at the seeded ~7-14
 # actions/day, so the demo shows a realistic partially-used gauge, not the wall.
 COST_PER_ACTION = 0.003 if PLAN == "free" else 0.010
-db["usage_daily"].delete_many({"user_id": uid})
 today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-rows = []
+rows: list[UsageDailyDocument] = []
 total = 0
 for i in range(365):
     d = today - timedelta(days=364 - i)
@@ -73,25 +76,22 @@ for i in range(365):
         count = max(count, 6)
     if count:
         rows.append(
-            {
-                "user_id": uid,
-                "date": d.strftime("%Y-%m-%d"),
-                "count": count,
-                "cost": round(count * COST_PER_ACTION * (1 + ((i * 31) % 7) / 10), 6),
-            }
+            UsageDailyDocument(
+                user_id=uid,
+                date=d.strftime("%Y-%m-%d"),
+                count=count,
+                cost=round(count * COST_PER_ACTION * (1 + ((i * 31) % 7) / 10), 6),
+            )
         )
         total += count
-if rows:
-    db["usage_daily"].insert_many(rows)
 print(f"usage_daily: {len(rows)} active days, {total} total actions (+cost)")
 
 # --- 2b. 30 days of usage_snapshots (drives Day-by-day + monthly trend) ----
 # Daily chat counts derived from the heatmap rows so the two charts agree.
-day_counts = {r["date"]: r["count"] for r in rows}
+day_counts = {row.date: row.count for row in rows}
 chat_day_limit = 15 if PLAN == "free" else 0
 chat_month_limit = 200 if PLAN == "free" else 60000
-db["usage_snapshots"].delete_many({"user_id": uid})
-snaps = []
+snaps: list[UserUsageSnapshot] = []
 month_cum: dict[str, int] = {}
 for i in range(30):
     d = today - timedelta(days=29 - i)
@@ -104,35 +104,48 @@ for i in range(30):
     day_reset = d + timedelta(days=1)
     month_reset = (d.replace(day=1) + timedelta(days=32)).replace(day=1)
     snaps.append(
-        {
-            "user_id": uid,
-            "plan_type": PLAN,
-            "features": [
-                {
-                    "feature_key": "chat_messages",
-                    "feature_title": "Chat Messages",
-                    "period": "day",
-                    "used": used,
-                    "limit": chat_day_limit,
-                    "reset_time": day_reset,
-                    "updated_at": d,
-                },
-                {
-                    "feature_key": "chat_messages",
-                    "feature_title": "Chat Messages",
-                    "period": "month",
-                    "used": month_cum[mkey],
-                    "limit": chat_month_limit,
-                    "reset_time": month_reset,
-                    "updated_at": d,
-                },
+        UserUsageSnapshot(
+            user_id=uid,
+            plan_type=PLAN,
+            features=[
+                FeatureUsage(
+                    feature_key="chat_messages",
+                    feature_title="Chat Messages",
+                    period=UsagePeriod.DAY,
+                    used=used,
+                    limit=chat_day_limit,
+                    reset_time=day_reset,
+                    updated_at=d,
+                ),
+                FeatureUsage(
+                    feature_key="chat_messages",
+                    feature_title="Chat Messages",
+                    period=UsagePeriod.MONTH,
+                    used=month_cum[mkey],
+                    limit=chat_month_limit,
+                    reset_time=month_reset,
+                    updated_at=d,
+                ),
             ],
-            "credits": [],
-            "snapshot_date": d,
-            "created_at": d,
-        }
+            snapshot_date=d,
+            created_at=d,
+        )
     )
-db["usage_snapshots"].insert_many(snaps)
+
+
+async def _write_history() -> None:
+    """Replace the user's rollups and snapshots with the seeded ones."""
+    await usage_daily_repository.delete_all_for_user(uid)
+    for row in rows:
+        await usage_daily_repository.increment(
+            uid, row.date, UsageDailyIncrement(count=row.count, cost=row.cost)
+        )
+    await usage_snapshot_repository.delete_all_for_user(uid)
+    for snap in snaps:
+        await usage_snapshot_repository.create(snap)
+
+
+asyncio.run(run_with_postgres(_write_history()))
 print(f"usage_snapshots: {len(snaps)} days (chat day limit={chat_day_limit})")
 
 # --- 3. subscription (pro => an active dev subscription; free => none) -----
@@ -153,7 +166,7 @@ today_key = today.strftime("%Y-%m-%d")
 month_prefix = today.strftime("%Y-%m")
 
 chat_today = next(
-    (s["features"][0]["used"] for s in snaps if s["created_at"].strftime("%Y-%m-%d") == today_key),
+    (s.features[0].used for s in snaps if s.created_at.strftime("%Y-%m-%d") == today_key),
     0,
 )
 chat_month_cum = month_cum.get(month_prefix, 0)
@@ -181,8 +194,8 @@ for feat, used in feature_day.items():
     r.set(f"rate_limit:{uid}:{feat}:RateLimitPeriod.MONTH:{month_win}", month_used)
 
 # Cost budget windows: derived from the same per-day costs the rollup holds.
-cost_today = next((row["cost"] for row in rows if row["date"] == today_key), 0.0)
-cost_month = sum(row["cost"] for row in rows if row["date"].startswith(month_prefix))
+cost_today = next((row.cost for row in rows if row.date == today_key), 0.0)
+cost_month = sum(row.cost for row in rows if row.date.startswith(month_prefix))
 r.set(f"cost_budget:{uid}:day:{day_win}", f"{cost_today:.6f}")
 r.set(f"cost_budget:{uid}:month:{month_win}", f"{cost_month:.6f}")
 print(
