@@ -4,6 +4,26 @@ description: "Release history for the GAIA command-line interface."
 icon: "terminal"
 ---
 
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+
+### Features
+- **A Postgres Built for GAIA**: Self-hosted GAIA now runs on `gaia-postgres`, Postgres 18 with pgvector, which holds every memory and search index.
+
+### Bug Fixes
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to GAIA before pairing a device.
+
+### Upgrading a self-hosted GAIA
+
+Run `gaia update`. Its data-migration step copies your memory vectors from ChromaDB into Postgres, and embeds anything missing, before the new API starts. Also, GAIA's API now runs its background jobs itself, so the separate worker and the embedding service are gone. Your data stays in place, and you don't need to do anything else.
+
+<Warning>
+The next release removes ChromaDB. Install this release first so your memory is migrated before ChromaDB goes away.
+</Warning>
+
+</Update>
+
 <Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
 
 ## [CLI v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.7.0)
