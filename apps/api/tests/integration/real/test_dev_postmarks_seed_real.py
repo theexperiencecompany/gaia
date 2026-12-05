@@ -1,10 +1,11 @@
-"""Dev postmark seeding against real Mongo: the rows the Postmarks page and brief page read."""
+"""Dev postmark seeding against real Postgres and Mongo: the rows the Postmarks page and brief page read."""
 
 from collections.abc import AsyncIterator
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.briefing import EditionFamily
 from app.db.repositories.briefings import briefing_repository
@@ -17,15 +18,19 @@ from app.services.briefing.postmarks import collected_postmarks
 from app.services.dev_postmarks_seed import seed_dev_postmarks
 from app.services.render.image import RenderedImage
 from app.utils.errors import AppError
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 
 SEEDED = 12
 
 
 @pytest.fixture
-async def dev_user(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[UserDocument]:
+async def dev_user(
+    mongo_db: AsyncIOMotorDatabase, pg_engine: AsyncEngine
+) -> AsyncIterator[UserDocument]:
     user = UserDocument.model_validate({"id": str(ObjectId()), "email": "dev@gaia.local"})
+    await ensure_postgres_user(pg_engine, user.id)
     yield user
-    await mongo_db["briefings"].delete_many({"user_id": user.id})
+    await drop_postgres_user(pg_engine, user.id)
     await mongo_db["short_links"].delete_many({"user_id": user.id})
 
 

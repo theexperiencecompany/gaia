@@ -19,7 +19,6 @@ from app.api.v1.endpoints.dev import run_briefing_now, seed_dev_user_data
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
 from app.constants.payments import DEV_PRO_PRODUCT_ID, DEV_PRO_TERM_DAYS
-from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
@@ -802,12 +801,10 @@ class TestDevServiceLogic:
             patch.object(
                 project_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=1
             ),
-            patch.object(briefing_state_repository, "delete", new_callable=AsyncMock) as state,
             patch.object(user_repository, "delete", new_callable=AsyncMock, return_value=True),
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
-        state.assert_awaited_once_with(user_id)
         assert result == DeleteDevUserResponse(
             email=DEV_EMAIL,
             user_id=user_id,

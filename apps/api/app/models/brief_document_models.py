@@ -1,4 +1,4 @@
-"""A stored brief: its document in the briefings collection, its edition render and how far its delivery got."""
+"""A stored brief: its row in the briefings table, its edition render and how far its delivery got."""
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -91,13 +91,9 @@ class BriefDelivery(BaseModel):
 
 
 class BriefingModel(UserScopedDocument):
-    """Persisted briefing document (``briefings`` collection).
+    """A stored brief (briefings table), and the model every consumer of one reads.
 
-    Doubles as the repository's document model (``BriefingsRepository`` in
-    ``app/db/repositories/briefings.py``) — one canonical model for the
-    persisted shape and every consumer (endpoints, ``BriefingListResponse``,
-    the archive/dashboard reads). Identity is the string business key ``id``,
-    persisted as Mongo's ``_id`` (``uses_object_id=False``).
+    Identity is the string business key id ("brief_..."), not an ObjectId.
     """
 
     model_config = ConfigDict(
