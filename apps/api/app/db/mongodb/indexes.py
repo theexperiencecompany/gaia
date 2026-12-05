@@ -10,7 +10,6 @@ from pymongo.errors import OperationFailure
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.log_tags import LogTag
 from app.db.mongodb.collections import get_async_collection
-from app.db.repositories.approval_ledger import LIVE_ROW_FILTER, LIVE_ROW_INDEX_NAME
 from app.db.repositories.conversation_entries import OUTPUTS_DROPPED_FIELD
 from app.db.repositories.conversation_migration_guard import RENAMED_ENTRY_FIELDS
 from app.db.repositories.conversation_output_retention import HOLDS_CARDS, OUTPUTS_TO_DROP_INDEX
@@ -52,7 +51,6 @@ async def create_all_indexes() -> None:
         index_tasks = [
             create_conversation_indexes(),
             create_award_indexes(),
-            create_approval_ledger_indexes(),
         ]
 
         # Execute all index creation tasks concurrently
@@ -61,7 +59,6 @@ async def create_all_indexes() -> None:
         collection_names = [
             "conversations",
             "awards",
-            "approval_ledger",
         ]
 
         index_results = {}
@@ -276,45 +273,5 @@ async def create_award_indexes() -> None:
             f"{LogTag.MONGO} Error creating award indexes",
             error_type=type(e).__name__,
             error=str(e),
-        )
-        raise
-
-
-async def create_approval_ledger_indexes() -> None:
-    """Create indexes for the approval_ledger collection.
-
-    Partial unique (conversation_id, fingerprint) over live rows IS the dedup atomicity: the
-    loser of a concurrent propose reads the winner's id. delivering_since serves the sweep
-    of decisions whose hand-off failed, (action, executing_started_at) the reconciler.
-    """
-    approval_ledger_collection = get_async_collection("approval_ledger")
-    try:
-        await asyncio.gather(
-            approval_ledger_collection.create_index("approval_id", unique=True),
-            approval_ledger_collection.create_index(
-                [("conversation_id", 1), ("fingerprint", 1)],
-                unique=True,
-                partialFilterExpression=LIVE_ROW_FILTER,
-                name=LIVE_ROW_INDEX_NAME,
-            ),
-            approval_ledger_collection.create_index([("conversation_id", 1), ("outcome", 1)]),
-            approval_ledger_collection.create_index(
-                [("owner_run_type", 1), ("owner_id", 1), ("created_at", 1)]
-            ),
-            approval_ledger_collection.create_index([("action", 1), ("executing_started_at", 1)]),
-            approval_ledger_collection.create_index(
-                "delivering_since",
-                partialFilterExpression={"delivering_since": {"$type": "date"}},
-            ),
-            # A user's undecided approvals, oldest first: the brief's approval candidates.
-            approval_ledger_collection.create_index(
-                [("user_id", 1), ("outcome", 1), ("created_at", 1)]
-            ),
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MONGO} Error creating approval_ledger indexes",
-            error=str(e),
-            error_type=type(e).__name__,
         )
         raise

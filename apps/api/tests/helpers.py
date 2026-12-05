@@ -87,6 +87,7 @@ from app.utils.file_links import FileLinks
 from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
+from shared.py.ids import new_object_id
 from shared.py.wide_events import log, log_context
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
@@ -1180,6 +1181,26 @@ async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> None:
     async with engine.begin() as connection:
         await connection.execute(
             text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
+        )
+
+
+async def ensure_postgres_conversation(
+    engine: AsyncEngine, conversation_id: str, user_id: str
+) -> None:
+    """Insert the bare conversations head (and its user) a conversation-owned row's foreign key needs."""
+    await ensure_postgres_user(engine, user_id)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO conversations (id, conversation_id, user_id, source)"
+                " VALUES (:id, :conversation_id, :user_id, :source) ON CONFLICT DO NOTHING"
+            ),
+            {
+                "id": new_object_id(),
+                "conversation_id": conversation_id,
+                "user_id": user_id,
+                "source": ConversationSource.WEB.value,
+            },
         )
 
 

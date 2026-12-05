@@ -26,6 +26,11 @@ from shared.py.approvals import ActionResult, ApprovalOutcome
 
 #: The conversation key every other table references.
 CONVERSATION_ID = "conversations.conversation_id"
+#: An approval that still holds its call: undecided, or approved and not yet started. The live
+#: unique index's predicate, and the ON CONFLICT target that infers it, so both are this one text.
+APPROVAL_LIVE = sql_text(
+    f"outcome IS NULL OR (outcome = '{ApprovalOutcome.APPROVED.value}' AND action IS NULL)"
+)
 
 
 class ConversationRow(Base):
@@ -306,10 +311,7 @@ class ApprovalLedgerRow(Base):
             "conversation_id",
             "fingerprint",
             unique=True,
-            postgresql_where=sql_text(
-                f"outcome IS NULL OR (outcome = '{ApprovalOutcome.APPROVED.value}'"
-                " AND action IS NULL)"
-            ),
+            postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
         Index(
