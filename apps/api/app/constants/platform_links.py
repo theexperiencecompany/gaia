@@ -60,8 +60,8 @@ DAY_ZERO_HELLO_TASK = "send_day_zero_hello"
 #: after the last hold it goes out anyway (20 x 30 s, about ten minutes).
 DAY_ZERO_HELLO_HOLD_SECONDS = 30
 DAY_ZERO_HELLO_MAX_HOLDS = 20
-#: Each hold's job id, so two links held at once converge on one chain.
-DAY_ZERO_HELLO_HELD_JOB_ID = "day_zero_hello:{user_id}:held:{held}"
+#: Each hold's job id: one chain per platform, so a duplicate enqueue only ever drops its own twin.
+DAY_ZERO_HELLO_HELD_JOB_ID = "day_zero_hello:{user_id}:{platform}:held:{held}"
 
 # The web page where chat apps are linked and unlinked; mirrors libs/shared/ts/src/constants/routes.ts.
 LINKED_ACCOUNTS_SETTINGS_PATH = "/settings/linked-accounts"

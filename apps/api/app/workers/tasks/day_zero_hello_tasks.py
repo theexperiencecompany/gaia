@@ -176,7 +176,9 @@ async def _held_for_busy_chat(
         user_id,
         channel.source.value,
         held + 1,
-        _job_id=DAY_ZERO_HELLO_HELD_JOB_ID.format(user_id=user_id, held=held + 1),
+        _job_id=DAY_ZERO_HELLO_HELD_JOB_ID.format(
+            user_id=user_id, platform=channel.source.value, held=held + 1
+        ),
         _defer_by=DAY_ZERO_HELLO_HOLD_SECONDS,
     )
     log.set(held=held + 1, held_for="chat_busy")

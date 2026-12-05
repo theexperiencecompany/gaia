@@ -14,10 +14,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
+from app.constants import platform_links
 from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
-from app.constants.platform_links import DAY_ZERO_HELLO_HOLD_SECONDS, DAY_ZERO_HELLO_MAX_HOLDS
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
@@ -27,6 +27,7 @@ from app.models.briefing_state_models import BriefingStateDocument, DayZeroHello
 from app.models.conversation_log_models import CommsPhase, ConversationState
 from app.models.user_models import UserDocument
 from app.services.briefing.goals import StatedGoal
+from app.services.conversation.runtime import _Installed
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.workers.brief_slots import slot_minute
@@ -82,11 +83,11 @@ class Seams:
         self.chat_state = AsyncMock(return_value=_chat_state(busy=False))
         ports = MagicMock()
         ports.log.state = self.chat_state
+        # Seams that exist on master too, so regression-proof runs these tests against it.
         monkeypatch.setattr(bot_session_repository, "get_by_session_key", self.session)
-        monkeypatch.setattr(hello, "runtime_ports", lambda: ports)
-        self.requeue = AsyncMock()
+        monkeypatch.setattr(_Installed, "ports", ports)
         self.redis = MagicMock()
-        monkeypatch.setattr(hello, "enqueue_worker_job", self.requeue)
+        self.redis.enqueue_job = AsyncMock()
         monkeypatch.setattr(user_repository, "get", self.get_user)
         monkeypatch.setattr(briefing_state_repository, "state_for", self.state)
         monkeypatch.setattr(briefing_state_repository, "mark_day_zero_hello_sent", self.mark_sent)
@@ -309,30 +310,52 @@ class TestDelivery:
 
 class TestFirstTaskInFlight:
     def assert_held(self, seams: Seams, held: int) -> None:
-        seams.requeue.assert_awaited_once_with(
-            seams.redis,
-            _TASK,
-            _USER,
-            "telegram",
-            held,
-            _job_id=f"day_zero_hello:{_USER}:held:{held}",
-            _defer_by=DAY_ZERO_HELLO_HOLD_SECONDS,
-        )
+        seams.redis.enqueue_job.assert_awaited_once()
+        call = seams.redis.enqueue_job.await_args
+        assert call.args == (_TASK, _USER, "telegram", held)
+        assert call.kwargs["_job_id"] == f"day_zero_hello:{_USER}:telegram:held:{held}"
+        assert call.kwargs["_defer_by"] == platform_links.DAY_ZERO_HELLO_HOLD_SECONDS
         seams.post.assert_not_awaited()
         seams.mark_sent.assert_not_awaited()
         assert seams.event["held"] == held
 
+    @pytest.mark.regression
     async def test_a_busy_chat_holds_the_hello_before_writing_it(self, seams: Seams) -> None:
+        seams.chat_exists()
+        seams.chat_state.return_value = _chat_state(busy=True)
+
+        assert await seams.send() == f"held {_USER}: chat busy"
+
+        seams.session.assert_awaited_once_with("telegram:42:42")
+        seams.chat_state.assert_awaited_once_with(_CHAT, _USER)
+        seams.agent.assert_not_awaited()
+        self.assert_held(seams, 1)
+
+    async def test_a_later_hold_queues_the_next_one(self, seams: Seams) -> None:
         seams.chat_exists()
         seams.chat_state.return_value = _chat_state(busy=True)
 
         assert await seams.send(held=3) == f"held {_USER}: chat busy"
 
-        seams.session.assert_awaited_once_with("telegram:42:42")
-        seams.chat_state.assert_awaited_once_with(_CHAT, _USER)
-        seams.agent.assert_not_awaited()
         self.assert_held(seams, 4)
 
+    async def test_each_platform_holds_on_its_own_chain(self, seams: Seams) -> None:
+        seams.get_user.return_value = _user(
+            platform_links={"telegram": {"id": "42"}, "discord": {"id": "77"}}
+        )
+        seams.chat_exists()
+        seams.chat_state.return_value = _chat_state(busy=True)
+
+        await seams.send("telegram")
+        await seams.send("discord")
+
+        job_ids = [call.kwargs["_job_id"] for call in seams.redis.enqueue_job.await_args_list]
+        assert job_ids == [
+            f"day_zero_hello:{_USER}:telegram:held:1",
+            f"day_zero_hello:{_USER}:discord:held:1",
+        ]
+
+    @pytest.mark.regression
     async def test_a_task_started_while_the_hello_was_written_holds_it(self, seams: Seams) -> None:
         seams.chat_exists()
         seams.chat_state.side_effect = [_chat_state(busy=False), _chat_state(busy=True)]
@@ -349,7 +372,7 @@ class TestFirstTaskInFlight:
         assert await seams.send() == f"sent day-zero hello to {_USER} on telegram"
 
         seams.post.assert_awaited_once()
-        seams.requeue.assert_not_awaited()
+        seams.redis.enqueue_job.assert_not_awaited()
 
     async def test_after_the_last_hold_it_goes_out_even_while_the_task_runs(
         self, seams: Seams
@@ -358,10 +381,10 @@ class TestFirstTaskInFlight:
         seams.chat_state.return_value = _chat_state(busy=True)
 
         assert (
-            await seams.send(held=DAY_ZERO_HELLO_MAX_HOLDS)
+            await seams.send(held=platform_links.DAY_ZERO_HELLO_MAX_HOLDS)
             == f"sent day-zero hello to {_USER} on telegram"
         )
 
         seams.post.assert_awaited_once()
-        seams.requeue.assert_not_awaited()
+        seams.redis.enqueue_job.assert_not_awaited()
         assert seams.event["sent_while_busy"] is True
