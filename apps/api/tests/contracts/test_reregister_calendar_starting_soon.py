@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import uuid
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.integrations import IntegrationStatus
 from app.core.lazy_loader import providers
@@ -26,6 +27,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.scripts.reregister_calendar_starting_soon import TRIGGER_NAME, _run
 from tests.factories import make_user_id
+from tests.helpers import ensure_postgres_user
 
 
 class _FakeComposio:
@@ -72,7 +74,8 @@ def boot() -> Iterator[MagicMock]:
         yield spy
 
 
-async def _connect_calendar(user_id: str) -> None:
+async def _connect_calendar(engine: AsyncEngine, user_id: str) -> None:
+    await ensure_postgres_user(engine, user_id)
     await user_integration_repository.save_accounts(
         user_id,
         "googlecalendar",
@@ -123,9 +126,9 @@ def _watched_todo(user_id: str, lead: int) -> TodoDocument:
     )
 
 
-async def _seed(raw_collection) -> tuple[str, str, str]:
+async def _seed(raw_collection, engine: AsyncEngine) -> tuple[str, str, str]:
     user_id = make_user_id()
-    await _connect_calendar(user_id)
+    await _connect_calendar(engine, user_id)
     workflow = _workflow(user_id, lead=60)
     await raw_collection.insert_one(workflow)
     todo = await todo_repository.create(_watched_todo(user_id, lead=30))
@@ -136,8 +139,10 @@ def _fire_threshold(config: dict[str, object]) -> int:
     return GoogleCalendarEventStartingSoonTriggerConfig.model_validate(config).minutes_before_start
 
 
-async def test_a_dry_run_counts_and_writes_nothing(raw_collection, composio, boot, capsys) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection)
+async def test_a_dry_run_counts_and_writes_nothing(
+    raw_collection, pg_engine, composio, boot, capsys
+) -> None:
+    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
 
     assert await _run(apply=False) == 0
 
@@ -156,11 +161,11 @@ async def test_a_dry_run_counts_and_writes_nothing(raw_collection, composio, boo
 
 
 async def test_apply_moves_each_trigger_onto_its_stored_lead_and_releases_the_old_one(
-    raw_collection, composio, boot, capsys
+    raw_collection, pg_engine, composio, boot, capsys
 ) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection)
+    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
     second_owner = make_user_id()
-    await _connect_calendar(second_owner)
+    await _connect_calendar(pg_engine, second_owner)
     await todo_repository.create(_watched_todo(second_owner, lead=15))
 
     assert await _run(apply=True) == 0
@@ -185,8 +190,8 @@ async def test_apply_moves_each_trigger_onto_its_stored_lead_and_releases_the_ol
     assert todo.trigger_subscriptions[0].composio_trigger_ids not in ([], ["ti_old_todo"])
 
 
-async def test_a_second_apply_keeps_every_instance(raw_collection, composio) -> None:
-    user_id, workflow_id, todo_id = await _seed(raw_collection)
+async def test_a_second_apply_keeps_every_instance(raw_collection, pg_engine, composio) -> None:
+    user_id, workflow_id, todo_id = await _seed(raw_collection, pg_engine)
     await _run(apply=True)
     workflow = await workflow_repository.get_for_user(workflow_id, user_id)
     todo = await todo_repository.get_by_id(todo_id)
@@ -209,9 +214,9 @@ async def test_a_second_apply_keeps_every_instance(raw_collection, composio) -> 
 
 
 async def test_an_owner_who_cannot_register_is_reported_and_fails_the_run(
-    raw_collection, composio, capsys
+    raw_collection, pg_engine, composio, capsys
 ) -> None:
-    user_id, workflow_id, _todo_id = await _seed(raw_collection)
+    user_id, workflow_id, _todo_id = await _seed(raw_collection, pg_engine)
     unconnected = [_workflow(make_user_id(), lead=60) for _ in range(2)]
     await raw_collection.insert_many(unconnected)
 

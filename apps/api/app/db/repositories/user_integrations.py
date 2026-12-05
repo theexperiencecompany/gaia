@@ -1,28 +1,86 @@
-"""Repository for the user_integrations collection.
+"""Repository for the user_integrations table and its user_integration_accounts rows.
 
-User-scoped; one document per (user_id, integration_id) (unique index),
-addressed by the business integration_id within a user. Tracks which
-integrations a user has added and whether they are connected.
+User-scoped; one row per (user_id, integration_id) (UNIQUE), addressed by the business
+integration_id within a user. A record is read in one statement: its columns plus its accounts,
+oldest first, as an ordered JSON subquery. Every write, account writes included, refreshes the
+user's cached record once its unit commits.
 """
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import ClassVar
+
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    Text,
+    delete,
+    func,
+    insert,
+    literal_column,
+    select,
+    update as sql_update,
+)
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
+from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.db.repositories.cache import CachePolicy, cached_query
-from app.db.repositories.cached_base import CachedUserScopedRepository
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
+from app.db.tables.integrations import UserIntegrationAccountRow, UserIntegrationRow
+from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
     UserIntegrationUpdate,
 )
+from shared.py.ids import new_object_id
+
+_ACCOUNTS = "accounts"
+_Account = UserIntegrationAccountRow
+#: The enclosing statement's user_integrations.id, named outright: a child subquery in an
+#: INSERT's or UPDATE's RETURNING list is not auto-correlated.
+_OUTER_RECORD_ID: ColumnClause[str] = literal_column(f"{UserIntegrationRow.__tablename__}.id", Text)
+_ACCOUNT_FIELDS = tuple(IntegrationAccount.model_fields)
+
+
+def _accounts_subquery() -> ColumnElement[object]:
+    pairs: list[object] = []
+    for name in _ACCOUNT_FIELDS:
+        pairs.extend((name, getattr(_Account, name)))
+    account = func.jsonb_build_object(*pairs)
+    return (
+        select(func.jsonb_agg(aggregate_order_by(account, _Account.position), type_=JSONB))
+        .where(_Account.user_integration_id == _OUTER_RECORD_ID)
+        .scalar_subquery()
+        .label(_ACCOUNTS)
+    )
+
+
+def _record_of(user_id: str, integration_id: str) -> tuple[ColumnElement[bool], ...]:
+    return (
+        UserIntegrationRow.user_id == user_id,
+        UserIntegrationRow.integration_id == integration_id,
+    )
+
+
+def _status_stamps(
+    status: IntegrationStatus, expired_reason: str | None, now: datetime
+) -> dict[str, object]:
+    """Return the stamps a status move writes: connecting clears the expiry, expiring records it."""
+    if status == IntegrationStatus.CONNECTED:
+        return {"connected_at": now, "expired_at": None, "expired_reason": None}
+    if status == IntegrationStatus.EXPIRED:
+        return {"expired_at": now, "expired_reason": expired_reason}
+    return {}
 
 
 class UserIntegrationsRepository(
-    CachedUserScopedRepository[UserIntegrationDocument, UserIntegrationUpdate]
+    CachedUserScopedPostgresRepository[UserIntegrationDocument, UserIntegrationUpdate]
 ):
-    collection_name = "user_integrations"
+    table = UserIntegrationRow
     document_model = UserIntegrationDocument
     update_model = UserIntegrationUpdate
     uses_object_id = True
@@ -30,12 +88,109 @@ class UserIntegrationsRepository(
     # Read on every tool call and trigger event (which account a call or event is);
     # every write here goes through the base, which bumps the user's generation.
     cache_policy = CachePolicy(prefix=USER_INTEGRATION_CACHE_PREFIX)
+    composed_fields: ClassVar[frozenset[str]] = frozenset({_ACCOUNTS})
+
+    # ------------------------------------------------- row <-> document mapping
+
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        return [*super()._document_columns(), _accounts_subquery()]
+
+    def _to_model(self, row: RowMapping) -> UserIntegrationDocument:
+        fields: dict[str, object] = {
+            name: row[name]
+            for name in UserIntegrationDocument.model_fields
+            if name not in self.composed_fields
+        }
+        fields[_ACCOUNTS] = row[_ACCOUNTS] or []
+        return UserIntegrationDocument.model_validate(fields)
+
+    # ------------------------------------------------- write primitives
+
+    async def create(self, doc: UserIntegrationDocument) -> UserIntegrationDocument:
+        """Insert the record, then its accounts, in one unit."""
+        async with unit_of_work():
+            stored = await super().create(doc)
+            if not doc.accounts:
+                return stored
+            await self._insert_accounts(stored.id, doc.accounts)
+            return await self._refresh(doc.user_id, doc.integration_id)
+
+    async def _insert_accounts(
+        self, record_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> None:
+        await self._rowcount(
+            insert(_Account).values(
+                [
+                    {
+                        "user_integration_id": record_id,
+                        "position": position,
+                        **account.model_dump(),
+                    }
+                    for position, account in enumerate(accounts)
+                ]
+            )
+        )
+
+    async def _refresh(self, user_id: str, integration_id: str) -> UserIntegrationDocument:
+        """Read the record as this unit left it and refresh the user's cache on commit."""
+        stored = await self._find_one(*_record_of(user_id, integration_id))
+        if stored is None:
+            raise RepositoryError(f"user_integrations record {integration_id} vanished mid-write")
+        await self._after_write([stored], [])
+        return stored
+
+    async def _upsert(
+        self, user_id: str, integration_id: str, values: dict[str, object]
+    ) -> UserIntegrationDocument:
+        """Set values on the user's record, creating it (created now) when absent."""
+        now = datetime.now(UTC)
+        changed = {**values, "updated_at": now}
+        statement = (
+            pg_insert(UserIntegrationRow)
+            .values(
+                id=new_object_id(),
+                user_id=user_id,
+                integration_id=integration_id,
+                created_at=now,
+                **changed,
+            )
+            .on_conflict_do_update(
+                index_elements=[UserIntegrationRow.user_id, UserIntegrationRow.integration_id],
+                set_=changed,
+            )
+            .returning(*self._document_columns())
+        )
+        async with unit_of_work():
+            stored = await self._one(statement)
+            if stored is None:
+                raise RepositoryError(
+                    f"user_integrations upsert returned no row for {integration_id}"
+                )
+            await self._after_write([stored], [])
+        return stored
+
+    async def _set(
+        self, values: dict[str, object], *where: ColumnElement[bool]
+    ) -> UserIntegrationDocument | None:
+        statement = (
+            sql_update(UserIntegrationRow)
+            .where(*where)
+            .values({**values, "updated_at": datetime.now(UTC)})
+            .returning(*self._document_columns())
+        )
+        async with unit_of_work():
+            stored = await self._one(statement)
+            if stored is not None:
+                await self._after_write([stored], [])
+        return stored
+
+    # ------------------------------------------------- reads
 
     @cached_query(UserIntegrationDocument)
     async def get_for_user(
         self, user_id: str, integration_id: str
     ) -> UserIntegrationDocument | None:
-        return await self._find_one({"user_id": user_id, "integration_id": integration_id})
+        return await self._find_one(*_record_of(user_id, integration_id))
 
     @cached_query(list[UserIntegrationDocument])
     async def list_for_user(
@@ -55,6 +210,7 @@ class UserIntegrationsRepository(
         return await self.list_for_user(user_id, sort=[("created_at", -1)])
 
     async def delete_for_user(self, user_id: str, integration_id: str) -> bool:
+        """Delete the user's record; its accounts go with it (ON DELETE CASCADE)."""
         return await self.delete(integration_id, user_id=user_id)
 
     async def is_connected(self, user_id: str, integration_id: str) -> bool:
@@ -69,11 +225,17 @@ class UserIntegrationsRepository(
     async def is_expired(self, user_id: str, integration_id: str) -> bool:
         """Whether a *dead* connection, not one never set up, is why this is unusable.
 
-        The stored record is the only thing that tells the two apart — a live
+        The stored record is the only thing that tells the two apart: a live
         status check just says "not usable".
         """
         doc = await self.get_for_user(user_id, integration_id)
         return doc is not None and doc.status == IntegrationStatus.EXPIRED
+
+    async def user_ids_with_integration(self, integration_id: str) -> list[str]:
+        """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
+        return await self._distinct("user_id", UserIntegrationRow.integration_id == integration_id)
+
+    # ------------------------------------------------- writes
 
     async def set_status(
         self,
@@ -85,27 +247,15 @@ class UserIntegrationsRepository(
     ) -> bool:
         """Upsert the user's connection status; always succeeds (the upsert matches or inserts).
 
-        connected_at/expired_at/expired_reason stamp on their transitions;
-        reconnecting clears the expiry stamps.
+        connected_at/expired_at/expired_reason stamp on their transitions; reconnecting
+        clears the expiry stamps.
         """
-        set_fields: dict[str, object] = {
-            "status": status,
-            "user_id": user_id,
-            "integration_id": integration_id,
-        }
-        if status == IntegrationStatus.CONNECTED:
-            set_fields["connected_at"] = datetime.now(UTC)
-            set_fields["expired_at"] = None
-            set_fields["expired_reason"] = None
-        elif status == IntegrationStatus.EXPIRED:
-            set_fields["expired_at"] = datetime.now(UTC)
-            set_fields["expired_reason"] = expired_reason
-        doc = await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": datetime.now(UTC)}},
-            upsert=True,
+        await self._upsert(
+            user_id,
+            integration_id,
+            {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))},
         )
-        return doc is not None
+        return True
 
     async def set_tools_setup(
         self,
@@ -116,11 +266,11 @@ class UserIntegrationsRepository(
         only_from: ToolsSetup | None = None,
     ) -> bool:
         """Record where the integration's tool discovery stands; with only_from, only out of that state."""
-        query: dict[str, object] = {"user_id": user_id, "integration_id": integration_id}
-        if only_from is not None:
-            query["tools_setup"] = only_from
-        doc = await self._apply_raw_update(query, {"$set": {"tools_setup": state}})
-        return doc is not None
+        guard = () if only_from is None else (UserIntegrationRow.tools_setup == only_from,)
+        stored = await self._set(
+            {"tools_setup": state}, *_record_of(user_id, integration_id), *guard
+        )
+        return stored is not None
 
     async def save_accounts(
         self,
@@ -132,73 +282,44 @@ class UserIntegrationsRepository(
         status: IntegrationStatus,
         expired_reason: str | None = None,
     ) -> UserIntegrationDocument:
-        """Replace the account list and primary, with the status derived from them, in one write.
+        """Replace the account list and primary, with the status derived from them, in one unit.
 
         Status stamps follow set_status: connected clears the expiry, expired records it.
         """
-        now = datetime.now(UTC)
-        set_fields: dict[str, object] = {
-            "user_id": user_id,
-            "integration_id": integration_id,
-            "accounts": [a.model_dump() for a in accounts],
-            "primary_account_id": primary_account_id,
-            "status": status,
-        }
-        if status == IntegrationStatus.CONNECTED:
-            set_fields["connected_at"] = now
-            set_fields["expired_at"] = None
-            set_fields["expired_reason"] = None
-        elif status == IntegrationStatus.EXPIRED:
-            set_fields["expired_at"] = now
-            set_fields["expired_reason"] = expired_reason
-        doc = await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": now}},
-            upsert=True,
-        )
-        if doc is None:
-            raise RuntimeError(f"user_integrations upsert returned nothing for {integration_id}")
-        return doc
+        async with unit_of_work():
+            record = await self._upsert(
+                user_id,
+                integration_id,
+                {
+                    "primary_account_id": primary_account_id,
+                    "status": status,
+                    **_status_stamps(status, expired_reason, datetime.now(UTC)),
+                },
+            )
+            await self._rowcount(delete(_Account).where(_Account.user_integration_id == record.id))
+            if accounts:
+                await self._insert_accounts(record.id, accounts)
+            return await self._refresh(user_id, integration_id)
 
     async def set_account_nickname(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None
     ) -> UserIntegrationDocument | None:
         """Name one account in place, so concurrent writes to other accounts survive; None when absent."""
-        return await self._apply_raw_update(
-            {
-                "user_id": user_id,
-                "integration_id": integration_id,
-                "accounts.id": account_id,
-            },
-            {"$set": {"accounts.$[account].nickname": nickname}},
-            array_filters=[{"account.id": account_id}],
+        renamed = (
+            sql_update(_Account)
+            .where(
+                _Account.id == account_id,
+                _Account.user_integration_id.in_(
+                    select(UserIntegrationRow.id).where(*_record_of(user_id, integration_id))
+                ),
+            )
+            .values(nickname=nickname, updated_at=datetime.now(UTC))
+            .returning(_Account.id)
         )
-
-    async def replace_legacy_account(
-        self,
-        user_id: str,
-        integration_id: str,
-        *,
-        accounts: list[IntegrationAccount],
-        primary_account_id: str | None,
-        status: IntegrationStatus,
-    ) -> UserIntegrationDocument | None:
-        """Move a pre-multi-account record onto its account list, dropping its single account id."""
-        return await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {
-                "$set": {
-                    "accounts": [a.model_dump() for a in accounts],
-                    "primary_account_id": primary_account_id,
-                    "status": status,
-                },
-                "$unset": {"connected_account_id": ""},
-            },
-        )
-
-    async def user_ids_with_integration(self, integration_id: str) -> list[str]:
-        """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
-        return await self._distinct("user_id", {"integration_id": integration_id})
+        async with unit_of_work():
+            if not await self._scalars(renamed):
+                return None
+            return await self._refresh(user_id, integration_id)
 
 
 user_integration_repository = UserIntegrationsRepository()

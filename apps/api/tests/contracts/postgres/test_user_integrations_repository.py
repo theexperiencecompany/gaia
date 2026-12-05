@@ -1,4 +1,4 @@
-"""Contract tests for UserIntegrationsRepository (user-scoped, per-integration)."""
+"""UserIntegrationsRepository on real Postgres: one record per user and integration, its accounts as rows."""
 
 from __future__ import annotations
 
@@ -6,14 +6,27 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.db.repositories.user_integrations import UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
+# The rename tool reports analytics, whose user id must be a Mongo ObjectId.
+OWNER_ID = "6812f0b3c9a14e2b7d5a91cc"
+U = "6812f0b3c9a14e2b7d5a9101"
+V = "6812f0b3c9a14e2b7d5a9102"
+OTHER = "6812f0b3c9a14e2b7d5a9103"
+STRANGER = "6812f0b3c9a14e2b7d5a9104"
+INTRUDER = "6812f0b3c9a14e2b7d5a9105"
+
 
 @pytest.fixture
-def repo(raw_collection) -> UserIntegrationsRepository:
+async def repo(make_user: MakeUser) -> UserIntegrationsRepository:
+    for user_id in (OWNER_ID, U, V, OTHER, STRANGER):
+        await make_user(user_id)
     return UserIntegrationsRepository()
 
 
@@ -30,87 +43,87 @@ def _ui(user_id: str, integration_id: str, **overrides: object) -> UserIntegrati
 
 class TestUserIntegrationsRepository:
     async def test_create_get_and_exists(self, repo):
-        await repo.create(_ui("u", "slack", status="connected"))
-        got = await repo.get_for_user("u", "slack")
+        await repo.create(_ui(U, "slack", status="connected"))
+        got = await repo.get_for_user(U, "slack")
         assert got is not None and got.status == "connected"
-        assert await repo.exists("u", "slack") is True
-        assert await repo.exists("u", "github") is False
+        assert await repo.exists(U, "slack") is True
+        assert await repo.exists(U, "github") is False
 
     async def test_scoped_to_user(self, repo):
-        await repo.create(_ui("owner", "slack"))
-        assert await repo.get_for_user("intruder", "slack") is None
-        assert await repo.exists("intruder", "slack") is False
+        await repo.create(_ui(OWNER_ID, "slack"))
+        assert await repo.get_for_user(INTRUDER, "slack") is None
+        assert await repo.exists(INTRUDER, "slack") is False
 
     async def test_list_newest_first(self, repo):
-        await repo.create(_ui("u", "old", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
-        await repo.create(_ui("u", "new", created_at=datetime(2026, 2, 1, tzinfo=UTC)))
-        await repo.create(_ui("other", "theirs"))
+        await repo.create(_ui(U, "old", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
+        await repo.create(_ui(U, "new", created_at=datetime(2026, 2, 1, tzinfo=UTC)))
+        await repo.create(_ui(OTHER, "theirs"))
 
-        listed = await repo.list_for_user_newest_first("u")
+        listed = await repo.list_for_user_newest_first(U)
         assert [d.integration_id for d in listed] == ["new", "old"]  # created_at desc
 
     async def test_delete_for_user_is_scoped(self, repo):
-        await repo.create(_ui("u", "slack"))
-        assert await repo.delete_for_user("other", "slack") is False
-        assert await repo.delete_for_user("u", "slack") is True
-        assert await repo.exists("u", "slack") is False
+        await repo.create(_ui(U, "slack"))
+        assert await repo.delete_for_user(OTHER, "slack") is False
+        assert await repo.delete_for_user(U, "slack") is True
+        assert await repo.exists(U, "slack") is False
 
     async def test_connected_at_roundtrips(self, repo):
         when = datetime.now(UTC) - timedelta(hours=1)
-        await repo.create(_ui("u", "gmail", status="connected", connected_at=when))
-        got = await repo.get_for_user("u", "gmail")
+        await repo.create(_ui(U, "gmail", status="connected", connected_at=when))
+        got = await repo.get_for_user(U, "gmail")
         assert got is not None and got.connected_at is not None
 
     async def test_is_expired_separates_a_dead_connection_from_one_never_made(self, repo):
         # The whole point of the pair: "not connected" is not one state. Only the
         # stored record tells a grant that died from one that was never granted.
-        await repo.create(_ui("u", "gmail", status="expired"))
-        await repo.create(_ui("u", "slack", status="created"))
-        await repo.create(_ui("u", "notion", status="connected"))
+        await repo.create(_ui(U, "gmail", status="expired"))
+        await repo.create(_ui(U, "slack", status="created"))
+        await repo.create(_ui(U, "notion", status="connected"))
 
-        assert await repo.is_expired("u", "gmail") is True
-        assert await repo.is_expired("u", "slack") is False
-        assert await repo.is_expired("u", "notion") is False
-        assert await repo.is_expired("u", "never_added") is False
+        assert await repo.is_expired(U, "gmail") is True
+        assert await repo.is_expired(U, "slack") is False
+        assert await repo.is_expired(U, "notion") is False
+        assert await repo.is_expired(U, "never_added") is False
 
-        assert await repo.is_connected("u", "gmail") is False
-        assert await repo.is_connected("u", "notion") is True
+        assert await repo.is_connected(U, "gmail") is False
+        assert await repo.is_connected(U, "notion") is True
 
     async def test_is_expired_is_scoped_to_the_user(self, repo):
-        await repo.create(_ui("owner", "gmail", status="expired"))
-        assert await repo.is_expired("intruder", "gmail") is False
+        await repo.create(_ui(OWNER_ID, "gmail", status="expired"))
+        assert await repo.is_expired(INTRUDER, "gmail") is False
 
 
 class TestSetStatusStamps:
     """The expiry stamps every downstream reader branches on; the service layer's tests use a fake repo, so this is the only proof of the real document shape."""
 
     async def test_expiring_stamps_when_and_why_the_grant_died(self, repo):
-        await repo.create(_ui("u", "gmail", status="connected"))
+        await repo.create(_ui(U, "gmail", status="connected"))
 
         assert await repo.set_status(
-            "u", "gmail", status="expired", expired_reason="refresh_token_revoked"
+            U, "gmail", status="expired", expired_reason="refresh_token_revoked"
         )
 
-        doc = await repo.get_for_user("u", "gmail")
+        doc = await repo.get_for_user(U, "gmail")
         assert doc.status == "expired"
         assert doc.expired_reason == "refresh_token_revoked"
         assert doc.expired_at is not None
 
     async def test_reconnecting_clears_the_stamps_so_it_does_not_read_as_broken(self, repo):
         """A live record carrying a stale expired_at looks dead to anything that reads it."""
-        await repo.create(_ui("u", "gmail", status="connected"))
-        await repo.set_status("u", "gmail", status="expired", expired_reason="revoked")
+        await repo.create(_ui(U, "gmail", status="connected"))
+        await repo.set_status(U, "gmail", status="expired", expired_reason="revoked")
 
-        assert await repo.set_status("u", "gmail", status="connected")
+        assert await repo.set_status(U, "gmail", status="connected")
 
-        doc = await repo.get_for_user("u", "gmail")
+        doc = await repo.get_for_user(U, "gmail")
         assert doc.status == "connected"
         assert doc.expired_at is None
         assert doc.expired_reason is None
         assert doc.connected_at is not None
 
     async def test_saving_accounts_round_trips_them_with_their_primary(self, repo):
-        await repo.create(_ui("u", "gmail", status="created"))
+        await repo.create(_ui(U, "gmail", status="created"))
         accounts = [
             IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="work@acme.com"),
             IntegrationAccount(
@@ -122,10 +135,10 @@ class TestSetStatusStamps:
         ]
 
         saved = await repo.save_accounts(
-            "u", "gmail", accounts=accounts, primary_account_id="ca_2", status="connected"
+            U, "gmail", accounts=accounts, primary_account_id="ca_2", status="connected"
         )
 
-        stored = await repo.get_for_user("u", "gmail")
+        stored = await repo.get_for_user(U, "gmail")
         assert stored == saved
         assert [a.connected_account_id for a in stored.accounts] == ["ca_1", "ca_2"]
         assert stored.accounts[1].identity == {"email": "me@gmail.com"}
@@ -135,7 +148,7 @@ class TestSetStatusStamps:
 
     async def test_saving_accounts_creates_the_record_when_the_callback_is_first(self, repo):
         saved = await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a")],
             primary_account_id="ca_1",
@@ -143,59 +156,55 @@ class TestSetStatusStamps:
         )
 
         assert saved.created_at is not None
-        assert (await repo.get_for_user("u", "gmail")) is not None
+        assert (await repo.get_for_user(U, "gmail")) is not None
 
     async def test_every_account_dead_stamps_the_expiry_and_a_revival_clears_it(self, repo):
         dead = IntegrationAccount(
             id="ca_1", connected_account_id="ca_1", label="a", status="expired"
         )
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[dead],
             primary_account_id="ca_1",
             status="expired",
             expired_reason="revoked",
         )
-        expired = await repo.get_for_user("u", "gmail")
+        expired = await repo.get_for_user(U, "gmail")
         assert expired.expired_at is not None
         assert expired.expired_reason == "revoked"
 
         live = dead.model_copy(update={"status": "connected"})
         await repo.save_accounts(
-            "u", "gmail", accounts=[live], primary_account_id="ca_1", status="connected"
+            U, "gmail", accounts=[live], primary_account_id="ca_1", status="connected"
         )
 
-        revived = await repo.get_for_user("u", "gmail")
+        revived = await repo.get_for_user(U, "gmail")
         assert revived.expired_at is None
         assert revived.expired_reason is None
 
     async def test_a_status_write_keeps_the_accounts(self, repo):
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a")],
             primary_account_id="ca_1",
             status="connected",
         )
 
-        await repo.set_status("u", "gmail", status="created")
+        await repo.set_status(U, "gmail", status="created")
 
-        assert [
-            a.connected_account_id for a in (await repo.get_for_user("u", "gmail")).accounts
-        ] == ["ca_1"]
+        assert [a.connected_account_id for a in (await repo.get_for_user(U, "gmail")).accounts] == [
+            "ca_1"
+        ]
 
     async def test_it_is_scoped_to_the_owning_user(self, repo):
-        await repo.create(_ui("owner", "gmail", status="connected"))
-        await repo.create(_ui("stranger", "gmail", status="connected"))
+        await repo.create(_ui(OWNER_ID, "gmail", status="connected"))
+        await repo.create(_ui(STRANGER, "gmail", status="connected"))
 
-        await repo.set_status("owner", "gmail", status="expired", expired_reason="revoked")
+        await repo.set_status(OWNER_ID, "gmail", status="expired", expired_reason="revoked")
 
-        assert (await repo.get_for_user("stranger", "gmail")).status == "connected"
-
-
-# The rename tool reports analytics, whose user id must be a Mongo ObjectId.
-OWNER_ID = "6812f0b3c9a14e2b7d5a91cc"
+        assert (await repo.get_for_user(STRANGER, "gmail")).status == "connected"
 
 
 class TestConcurrentAccountWrites:
@@ -267,7 +276,7 @@ class TestConcurrentAccountWrites:
         )
 
         assert await repo.set_account_nickname(OWNER_ID, "gmail", "ca_gone", "X") is None
-        assert await repo.set_account_nickname("stranger", "gmail", "ca_1", "X") is None
+        assert await repo.set_account_nickname(STRANGER, "gmail", "ca_1", "X") is None
         assert (await repo.get_for_user(OWNER_ID, "gmail")).accounts[0].nickname is None
 
 
@@ -276,10 +285,6 @@ class TestTheReadCache:
 
     Account records are read on every tool call and trigger event, so they live in Redis.
     """
-
-    @pytest.fixture
-    def repo(self, raw_collection, redis) -> UserIntegrationsRepository:
-        return UserIntegrationsRepository()
 
     @staticmethod
     def _account(account_id: str, **fields: object) -> IntegrationAccount:
@@ -292,49 +297,53 @@ class TestTheReadCache:
             }
         )
 
-    async def test_a_read_is_served_from_redis_once_cached(self, repo, raw_collection):
+    async def test_a_read_is_served_from_redis_once_cached(self, repo, pg_engine: AsyncEngine):
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[self._account("acct_1")],
             primary_account_id="acct_1",
             status="connected",
         )
-        first = await repo.get_for_user("u", "gmail")
+        first = await repo.get_for_user(U, "gmail")
         # Written behind the repository's back: only a cached read still sees the old record.
-        await raw_collection.update_one({"user_id": "u"}, {"$set": {"status": "expired"}})
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("UPDATE user_integrations SET status = 'expired' WHERE user_id = :u"),
+                {"u": U},
+            )
 
-        assert (await repo.get_for_user("u", "gmail")) == first
+        assert (await repo.get_for_user(U, "gmail")) == first
 
     async def test_saving_accounts_is_seen_by_the_next_read(self, repo):
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[self._account("acct_1")],
             primary_account_id="acct_1",
             status="connected",
         )
-        await repo.get_for_user("u", "gmail")
-        await repo.list_for_user("u")
+        await repo.get_for_user(U, "gmail")
+        await repo.list_for_user(U)
 
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[self._account("acct_1"), self._account("acct_2")],
             primary_account_id="acct_2",
             status="connected",
         )
 
-        stored = await repo.get_for_user("u", "gmail")
+        stored = await repo.get_for_user(U, "gmail")
         assert [a.id for a in stored.accounts] == ["acct_1", "acct_2"]
         assert stored.primary_account_id == "acct_2"
-        [listed] = await repo.list_for_user("u")
+        [listed] = await repo.list_for_user(U)
         assert listed.primary_account_id == "acct_2"
 
     async def test_a_page_of_the_list_is_cached_apart_from_the_whole_list(self, repo):
         for integration_id in ("github", "gmail", "notion"):
             await repo.save_accounts(
-                "u",
+                U,
                 integration_id,
                 accounts=[self._account(f"acct_{integration_id}")],
                 primary_account_id=f"acct_{integration_id}",
@@ -342,9 +351,9 @@ class TestTheReadCache:
             )
         by_name = [("integration_id", 1)]
 
-        first_two = await repo.list_for_user("u", sort=by_name, limit=2)
-        after_first = await repo.list_for_user("u", sort=by_name, skip=1)
-        everything = await repo.list_for_user("u", sort=by_name)
+        first_two = await repo.list_for_user(U, sort=by_name, limit=2)
+        after_first = await repo.list_for_user(U, sort=by_name, skip=1)
+        everything = await repo.list_for_user(U, sort=by_name)
 
         assert [d.integration_id for d in first_two] == ["github", "gmail"]
         assert [d.integration_id for d in after_first] == ["gmail", "notion"]
@@ -352,34 +361,34 @@ class TestTheReadCache:
 
     async def test_naming_an_account_is_seen_by_the_next_read(self, repo):
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[self._account("acct_1")],
             primary_account_id="acct_1",
             status="connected",
         )
-        await repo.get_for_user("u", "gmail")
+        await repo.get_for_user(U, "gmail")
 
-        await repo.set_account_nickname("u", "gmail", "acct_1", "Work")
+        await repo.set_account_nickname(U, "gmail", "acct_1", "Work")
 
-        assert (await repo.get_for_user("u", "gmail")).accounts[0].nickname == "Work"
+        assert (await repo.get_for_user(U, "gmail")).accounts[0].nickname == "Work"
 
     async def test_removing_the_record_is_seen_by_the_next_read(self, repo):
         await repo.save_accounts(
-            "u",
+            U,
             "gmail",
             accounts=[self._account("acct_1")],
             primary_account_id="acct_1",
             status="connected",
         )
-        await repo.get_for_user("u", "gmail")
+        await repo.get_for_user(U, "gmail")
 
-        await repo.delete_for_user("u", "gmail")
+        await repo.delete_for_user(U, "gmail")
 
-        assert await repo.get_for_user("u", "gmail") is None
+        assert await repo.get_for_user(U, "gmail") is None
 
     async def test_one_users_write_leaves_anothers_cached_record_alone(self, repo):
-        for user in ("u", "v"):
+        for user in (U, V):
             await repo.save_accounts(
                 user,
                 "gmail",
@@ -389,12 +398,12 @@ class TestTheReadCache:
             )
             await repo.get_for_user(user, "gmail")
 
-        await repo.set_account_nickname("u", "gmail", "acct_1", "Work")
+        await repo.set_account_nickname(U, "gmail", "acct_1", "Work")
 
-        assert (await repo.get_for_user("v", "gmail")).accounts[0].nickname is None
+        assert (await repo.get_for_user(V, "gmail")).accounts[0].nickname is None
 
     async def test_one_users_write_bumps_only_that_users_generation(self, repo, redis):
-        for user in ("u", "v"):
+        for user in (U, V):
             await repo.save_accounts(
                 user,
                 "gmail",
@@ -402,9 +411,51 @@ class TestTheReadCache:
                 primary_account_id="acct_1",
                 status="connected",
             )
-        before = {u: await redis.get(repo.cache_policy.generation_key(u)) for u in ("u", "v")}
+        before = {u: await redis.get(repo.cache_policy.generation_key(u)) for u in (U, V)}
 
-        await repo.set_account_nickname("u", "gmail", "acct_1", "Work")
+        await repo.set_account_nickname(U, "gmail", "acct_1", "Work")
 
-        assert int(await redis.get(repo.cache_policy.generation_key("u"))) == int(before["u"]) + 1
-        assert await redis.get(repo.cache_policy.generation_key("v")) == before["v"]
+        assert int(await redis.get(repo.cache_policy.generation_key(U))) == int(before[U]) + 1
+        assert await redis.get(repo.cache_policy.generation_key(V)) == before[V]
+
+
+class TestAccountRows:
+    async def test_a_record_created_with_accounts_reads_them_back(self, repo):
+        account = IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a")
+
+        created = await repo.create(_ui(U, "gmail", accounts=[account], primary_account_id="ca_1"))
+
+        assert [a.id for a in created.accounts] == ["ca_1"]
+        assert created == await repo.get_for_user(U, "gmail")
+
+    async def test_removing_a_record_removes_its_accounts(self, repo, pg_engine: AsyncEngine):
+        await repo.save_accounts(
+            U,
+            "gmail",
+            accounts=[IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a")],
+            primary_account_id="ca_1",
+            status="connected",
+        )
+
+        assert await repo.delete_for_user(U, "gmail") is True
+
+        async with pg_engine.connect() as connection:
+            left = await connection.execute(text("SELECT count(*) FROM user_integration_accounts"))
+            assert left.scalar_one() == 0
+
+    async def test_set_tools_setup_moves_only_out_of_the_named_state(self, repo):
+        await repo.create(_ui(U, "notion"))
+
+        assert await repo.set_tools_setup(U, "notion", "running") is True
+        assert await repo.set_tools_setup(U, "notion", "ready", only_from="failed") is False
+        assert await repo.set_tools_setup(U, "notion", "ready", only_from="running") is True
+        assert await repo.set_tools_setup(U, "absent", "ready") is False
+        stored = await repo.get_for_user(U, "notion")
+        assert stored is not None and stored.tools_setup == "ready"
+
+    async def test_user_ids_with_integration_spans_users(self, repo):
+        await repo.create(_ui(U, "slack"))
+        await repo.create(_ui(V, "slack"))
+        await repo.create(_ui(V, "gmail"))
+
+        assert sorted(await repo.user_ids_with_integration("slack")) == sorted([U, V])

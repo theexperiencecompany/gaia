@@ -299,7 +299,7 @@ def test_mongo_client_import_outside_db_is_flagged(tmp_path: Path, src: str) -> 
     "rel",
     [
         "app/db/mongodb/collections.py",
-        "app/scripts/migrate_integration_accounts.py",
+        "app/scripts/one_shot_migration.py",
         # Startup is the one caller outside app/db/ that opens the connection.
         "app/helpers/lifespan_helpers.py",
     ],
