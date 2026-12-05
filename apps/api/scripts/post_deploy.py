@@ -20,12 +20,14 @@ import uuid
 
 from pymongo.errors import DuplicateKeyError
 
+from app.core.provider_registration import boot_process
 from app.db.mongodb.collections import get_async_collection
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.drain_browser_jobs import migrate as drain_browser_jobs
+from scripts.fold_todo_questions import migrate as fold_todo_questions
 from scripts.migrate_brief_schedule_kinds import (
     contract as contract_brief_schedule_kinds,
     migrate as migrate_brief_schedule_kinds,
@@ -40,6 +42,8 @@ from scripts.migrate_scout_recipes import (
 from scripts.migrate_todo_delivery import migrate as migrate_todo_delivery
 from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
+from scripts.reembed_memories import run as fill_memory_vectors
+from scripts.reindex_vectors import run as fill_user_vectors
 from scripts.retire_legacy_triggers import migrate as retire_legacy_triggers
 
 #: Order matters: shapes are migrated before anything reads them, activity is backfilled before
@@ -59,6 +63,9 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("migrate_scout_recipes", migrate_scout_recipes),
     ("contract_brief_schedule_kinds", contract_brief_schedule_kinds),
     ("contract_scout_recipes", contract_scout_recipes),
+    ("fold_todo_questions", fold_todo_questions),
+    ("fill_memory_vectors", fill_memory_vectors),
+    ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
 )
 
@@ -138,6 +145,8 @@ async def run_post_deploy(apply: bool) -> list[str]:
 
 async def release(apply: bool) -> list[str]:
     """Run the release with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
+    # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
+    boot_process()
     await workflow_scheduler.initialize()
     try:
         return await run_post_deploy(apply)

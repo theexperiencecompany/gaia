@@ -23,6 +23,6 @@ async def ensure_app_registered() -> None:
         from app.db.redis import redis_cache
         from app.helpers.lifespan_helpers import init_mongodb_async
 
-        boot_process("arq_worker")
+        boot_process()
         await asyncio.gather(init_mongodb_async(), redis_cache.verify_connection())
         _registered = True

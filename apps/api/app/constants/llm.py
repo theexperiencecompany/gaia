@@ -5,7 +5,7 @@ from typing import Final, Literal
 from typing_extensions import TypedDict
 
 from app.constants.browser import BrowserTool
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import RUN_ENDING_TOOLS
 
 
 class LLMProviderName(StrEnum):
@@ -209,9 +209,9 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 )
 
 # Tool results that prove no work happened: discovery-only or failed calls.
-# finish_task is how a run ends, not work it did: counting it would let a run
-# that only declared itself finished pass for one that did something.
-COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", FINISH_TASK_NAME})
+# finish_task and ask_user are how a run ends, not work it did: counting them would
+# let a run that only declared itself finished pass for one that did something.
+COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
 # What the executor is told when the finish gate refuses its stop; {problem} names why.
 # Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
 FINISH_GATE_REFUSAL = (

@@ -189,7 +189,7 @@ class TestFactoryDoesNotBindIntegrationTools:
 
         with (
             patch(
-                "app.agents.core.subagents.base_subagent.get_tools_store",
+                "app.agents.core.subagents.base_subagent.get_catalog_store",
                 new=AsyncMock(),
             ),
             patch(

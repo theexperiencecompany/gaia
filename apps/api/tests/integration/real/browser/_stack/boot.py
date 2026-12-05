@@ -17,7 +17,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 import uvicorn
 
-from app.config.settings import settings
 from app.core.app_factory import create_app
 from app.core.provider_registration import boot_process
 from app.db.rabbitmq import declare_outbound_topology_on_startup
@@ -29,8 +28,7 @@ from app.services.conversation.runtime import install_runtime_ports
 
 async def start_app_services() -> None:
     """Register the providers, bring up the stores a browser task runs on, and install the conversation runtime."""
-    settings.WORKER_TYPE = "main_app"
-    boot_process("main_app")
+    boot_process()
     await init_mongodb_async()
     await redis_cache.verify_connection()
     await declare_outbound_topology_on_startup()

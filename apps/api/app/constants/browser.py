@@ -520,8 +520,8 @@ GUESSED_VALUES_HEADER = (
 PAGE_CHANGED_STOP = "The page changed after this action, so the remaining {count} were not run."
 BROWSER_CLOSED = "Closed the browser."
 HANDOFF_ASKED = (
-    "The user has the browser now. End this run with outcome ask, telling them in one line "
-    "what to do there. Their answer (Done on the card, or a reply) starts your next run on this "
+    "The user has the browser now. End this run with ask_user, asking them in one line to "
+    "do it there. Their answer (Done on the card, or a reply) starts your next run on this "
     "same browser: take a browser_snapshot first, the page may have changed."
 )
 SECRETS_NOT_HELD = (

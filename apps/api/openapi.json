@@ -17448,7 +17448,7 @@
         "properties": {
           "degraded": {
             "default": false,
-            "description": "Whether the embedding sidecar failed fast and recall ran without dense search or the reranker; such a result is never cached",
+            "description": "Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached",
             "title": "Degraded",
             "type": "boolean"
           },
@@ -18798,6 +18798,7 @@
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
+                    "question": "#/components/schemas/QuestionNotification",
                     "reminder": "#/components/schemas/ReminderNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "todo": "#/components/schemas/TodoNotification",
@@ -18854,6 +18855,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ApprovalNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuestionNotification"
                   }
                 ]
               },
@@ -19120,6 +19124,7 @@
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
+                    "question": "#/components/schemas/QuestionNotification",
                     "reminder": "#/components/schemas/ReminderNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "todo": "#/components/schemas/TodoNotification",
@@ -19176,6 +19181,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ApprovalNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuestionNotification"
                   }
                 ]
               },
@@ -22500,6 +22508,27 @@
           "message"
         ],
         "title": "PushTokenResponse",
+        "type": "object"
+      },
+      "QuestionNotification": {
+        "additionalProperties": false,
+        "description": "A run waiting on the user's answer, in the conversation it asked in.",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "question",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "conversation_id"
+        ],
+        "title": "QuestionNotification",
         "type": "object"
       },
       "QuietHours": {
@@ -58537,7 +58566,7 @@
     },
     "/api/v1/{file_id}": {
       "delete": {
-        "description": "Delete a file from Cloudinary, MongoDB, and ChromaDB.",
+        "description": "Delete a file from the blob store, MongoDB, and the vector index.",
         "operationId": "file_delete_file_endpoint",
         "parameters": [
           {

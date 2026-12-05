@@ -574,6 +574,15 @@ class UserScopedRepository(_BaseRepository[TUserDoc, TUpdate], abstract=True):
     async def count_for_user(self, user_id: str) -> int:
         return await self._count({"user_id": user_id})
 
+    async def page_after(
+        self, after_id: str | None, *, limit: int, user_id: str | None = None
+    ) -> list[TUserDoc]:
+        """One page of documents in identity order after after_id (from the start when None); the scan a backfill walks."""
+        filter_: dict[str, object] = {} if user_id is None else {"user_id": user_id}
+        if after_id is not None:
+            filter_[self.identity_field] = {"$gt": self._id_value(after_id)}
+        return await self._find(filter_, sort=[(self.identity_field, 1)], limit=limit)
+
     async def _bulk_set(self, updates: Sequence[tuple[str, TUpdate]], *, user_id: str) -> int:
         """Apply many typed $set updates to user_id's documents in one ordered round trip."""
         if not updates:

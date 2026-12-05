@@ -216,7 +216,7 @@ async def _serve(
     pending = [logged for logged in entries if logged.seq in state.unsettled_waking]
     if not pending:
         return False, None
-    typed = _typed_decision(state, pending[0])
+    typed = await _typed_decision(ports, claim, state, pending[0])
     batch = _batch(pending[:1] if typed else pending)
     attempt = Attempt(
         claim=claim,
@@ -275,8 +275,10 @@ def _batch(pending: Sequence[LoggedEntry]) -> Batch:
     return Batch(start=joined[0].seq, end=joined[-1].seq, waking=joined, first_at=joined[0].at)
 
 
-def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage | None:
-    """Return first when it may decide the approvals waiting: a button-less surface's message.
+async def _typed_decision(
+    ports: RuntimePorts, claim: StepClaim, state: ConversationState, first: LoggedEntry
+) -> UserMessage | None:
+    """Return first when it may answer what waits on the user here: a bot message, with an approval or a question waiting.
 
     So may one typed while the user's own change amended a card the work has not asked again yet:
     its yes answered that card, never a new request.
@@ -284,7 +286,11 @@ def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage
     message = first.entry
     if not isinstance(message, UserMessage) or message.surface not in BOT_CONVERSATION_SOURCES:
         return None
-    return message if state.asking or state.owes_re_ask else None
+    if state.asking or state.owes_re_ask:
+        return message
+    if await ports.approvals.awaits_answer(claim.conversation_id, claim.user_id):
+        return message
+    return None
 
 
 async def _answered_without_run(

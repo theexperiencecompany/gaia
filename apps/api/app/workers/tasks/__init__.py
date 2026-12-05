@@ -16,6 +16,7 @@ from .session_tasks import prune_inactive_sessions
 from .signup_email_tasks import deliver_signup_emails, sweep_undelivered_signup_emails
 from .usage_badge_tasks import promote_usage_badges
 from .user_tasks import check_inactive_users
+from .vector_fill_tasks import fill_missing_vectors
 from .workflow_tasks import (
     execute_workflow_as_chat,
     execute_workflow_by_id,
@@ -25,6 +26,7 @@ from .workflow_tasks import (
 )
 
 __all__ = [
+    "fill_missing_vectors",
     "process_gmail_emails_to_memory",
     "process_onboarding_intelligence_task",
     "process_reminder",

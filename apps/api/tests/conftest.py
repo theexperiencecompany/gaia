@@ -51,6 +51,7 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 from app.config.posthog import init_posthog
 from app.core.lazy_loader import MissingKeyStrategy, providers
 from app.db.redis import redis_cache
+from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
     SubscriptionStatus,
@@ -364,6 +365,13 @@ def _no_arq_pool_carryover() -> Iterator[None]:
     RedisPoolManager._pool = None
 
 
+@pytest.fixture(autouse=True)
+def _no_hosted_query_carryover() -> Iterator[None]:
+    """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
+    yield
+    embeddings_engine._hosted_queries.clear()
+
+
 @pytest.fixture
 def onboarding_finish_on_link() -> Iterator[AsyncMock]:
     """Double the onboarding finish a new platform link runs, for link tests that double the user DB."""
@@ -409,6 +417,22 @@ def _delivery_alert_fence() -> Iterator[None]:
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _catalog_seed_fence() -> Iterator[None]:
+    """Keep the catalog store provider from embedding the whole production catalog on first access.
+
+    The seed embeds ~230 documents on the local model: minutes under xdist, where every worker
+    starts it at once, and cancelled with the test's loop before it finishes, so the next test
+    starts it again. A test that needs catalog content seeds the namespace it reads.
+    """
+    with (
+        patch("app.db.vector.catalog_provider.seed_tool_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_trigger_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_knowledge_catalog", AsyncMock()),
+    ):
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _rate_limiting_fence() -> Iterator[None]:
     """Mock the tiered limiter and the subscription lookup for the whole session."""
     for p in _rate_limiting_patches:
@@ -445,10 +469,6 @@ def _hermetic_environment() -> Iterator[None]:
         os.environ["LANG"] = "C.UTF-8"
         os.environ["LC_ALL"] = "C.UTF-8"
         os.environ["PYTHONHASHSEED"] = "0"
-        # worker/lifecycle/startup.py setdefaults GAIA_SERVICE_NAME=arq_worker
-        # at import; pinning it here keeps a test importing that chain (e.g.
-        # test_worker_smoke) from leaking the var and tripping the pollution guard.
-        os.environ.setdefault("GAIA_SERVICE_NAME", "")
         yield
     finally:
         os.environ.clear()

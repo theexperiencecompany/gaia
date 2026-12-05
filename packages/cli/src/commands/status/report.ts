@@ -16,7 +16,7 @@ import type {
 } from "./report.types.js";
 
 /** Compose services that make up the app itself, in the order a person thinks of them. */
-const APP_SERVICES = ["gaia-web", "gaia-backend", "arq_worker", "proxy"];
+const APP_SERVICES = ["gaia-web", "gaia-backend", "proxy"];
 const DATA_SERVICES = ["mongo", "postgres", "redis", "rabbitmq", "chromadb"];
 
 function row(label: string, items: StatusItem[], fix: string): StatusRow {

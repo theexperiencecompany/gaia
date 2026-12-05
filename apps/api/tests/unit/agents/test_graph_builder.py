@@ -19,9 +19,10 @@ from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
+from app.agents.tools.ask_user_tool import asks_user
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
 _MOD = "app.agents.core.graph_builder.build_graph"
 _CM_MOD = "app.agents.core.graph_builder.checkpointer_manager"
@@ -52,7 +53,7 @@ def _apply_patches(stack: ExitStack, overrides: dict | None = None):
 
     defaults = {
         f"{_MOD}.init_llm": MagicMock(return_value=mock_llm),
-        f"{_MOD}.get_tools_store": AsyncMock(return_value=MagicMock(name="store")),
+        f"{_MOD}.get_catalog_store": AsyncMock(return_value=MagicMock(name="store")),
         f"{_MOD}.get_tool_registry": AsyncMock(
             return_value=MagicMock(get_tool_dict=MagicMock(return_value={"tool_a": MagicMock()})),
         ),
@@ -553,6 +554,8 @@ class TestBuildExecutorGraph:
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
 
         assert kwargs["hooks_config"].require_finish_to_end is True
+        # Asking the user is the run's other ending: the turn ends once ask_user ran.
+        assert kwargs["hooks_config"].turn_ending is asks_user
         assert "save_learned_skill" in kwargs["tools_config"].initial_tool_ids
 
     async def test_activate_integration_is_the_only_integration_entry_and_handoff_is_gone(self):
@@ -573,7 +576,7 @@ class TestBuildExecutorGraph:
         assert "handoff" not in registry
 
     async def test_activate_integration_leads_the_initial_tool_set(self):
-        """activate_integration leads, finish_task follows; the full initial set after."""
+        """activate_integration leads, then the two endings (finish_task, ask_user); the full initial set after."""
         from app.agents.core.graph_builder.build_graph import EXECUTOR_INITIAL_TOOL_IDS
 
         with ExitStack() as stack:
@@ -585,7 +588,12 @@ class TestBuildExecutorGraph:
 
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
 
-        expected = ["activate_integration", FINISH_TASK_NAME, *EXECUTOR_INITIAL_TOOL_IDS]
+        expected = [
+            "activate_integration",
+            FINISH_TASK_NAME,
+            ASK_USER_TOOL_NAME,
+            *EXECUTOR_INITIAL_TOOL_IDS,
+        ]
         assert kwargs["tools_config"].initial_tool_ids == expected
 
     async def test_no_join_tool_bound(self):
@@ -663,6 +671,7 @@ class TestBuildExecutorGraph:
             assert kwargs["tools_config"].initial_tool_ids == [
                 "activate_integration",
                 "finish_task",
+                "ask_user",
                 "execute",
                 "get_tool_schema",
                 "plan_tasks",
@@ -733,6 +742,7 @@ class TestBuildExecutorGraph:
                     "cancel_subagent",
                     "update_user_instructions",
                     *BROWSER_SESSION_TOOLS,
+                    "ask_user",
                 },
                 tool_runtime_config=runtime_config,
                 inherit_parent_tools=True,
@@ -1026,7 +1036,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_comms_graph
 
@@ -1041,7 +1051,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_executor_graph
 

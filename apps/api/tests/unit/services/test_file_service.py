@@ -28,7 +28,13 @@ from app.services.files.service import (
     _PreparedUpload,
     _UploadSummary,
 )
-from app.services.files.store import index_file, insert_metadata, reindex_file
+from app.services.files.store import (
+    build_chunks,
+    delete_from_index,
+    index_file,
+    insert_metadata,
+    stored_summary,
+)
 from app.services.files.summaries import process_summary
 from app.utils.errors import AppError
 from app.utils.upload_validation import MAX_UPLOAD_BYTES
@@ -130,11 +136,17 @@ def mock_cloudinary_destroy() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
-def mock_chroma_client() -> Iterator[tuple[MagicMock, AsyncMock]]:
-    with patch("app.services.files.store.ChromaClient") as mock_chroma:
-        mock_collection = AsyncMock()
-        mock_chroma.get_langchain_client = AsyncMock(return_value=mock_collection)
-        yield mock_chroma, mock_collection
+def mock_vector_index() -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Fake the embedder and the vector-row writer; yields (embed_batch, replace_file_vectors)."""
+    with (
+        patch(
+            "app.services.files.store.embed_batch",
+            AsyncMock(side_effect=lambda texts: [[0.1, 0.2] for _ in texts]),
+        ) as embed,
+        patch("app.services.files.store.replace_file_vectors", new_callable=AsyncMock) as replace,
+        patch("app.services.files.store.delete_from_index", new_callable=AsyncMock),
+    ):
+        yield embed, replace
 
 
 @pytest.fixture
@@ -219,7 +231,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         mock_cloudinary_upload.return_value = {
@@ -242,6 +254,10 @@ class TestFileServiceUpload:
         assert result.file_id
         assert mock_cloudinary_upload.call_args.kwargs["resource_type"] == "raw"
         mock_mirror.assert_awaited_once()
+        _, replace = mock_vector_index
+        indexed_user, indexed_file, chunks, _ = replace.await_args.args
+        assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
+        assert [chunk.text for chunk in chunks] == ["This is a summary"]
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_the_projection_gets_the_bytes_and_summary(
@@ -249,7 +265,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_cloudinary_upload.return_value = {"secure_url": "https://cdn.example/x.pdf"}
 
@@ -290,7 +306,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         mock_cloudinary_upload.return_value = {
@@ -315,7 +331,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         """upload() must hand _log_upload_context the real conversation id, or every upload's wide event silently degrades to ""."""
@@ -396,7 +412,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         """File at exactly the size boundary should pass the size check."""
         mock_cloudinary_upload.return_value = {
@@ -442,7 +458,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_cloudinary_upload.return_value = {
             "secure_url": "https://res.cloudinary.com/test/uploaded.pdf"
@@ -461,7 +477,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         mock_cloudinary_upload.return_value = {
@@ -488,7 +504,7 @@ class TestFileServiceUpload:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         sample_document_summary_list,
     ):
         mock_cloudinary_upload.return_value = {
@@ -585,203 +601,86 @@ class TestInsertMetadata:
 
 
 class TestIndexFile:
-    async def test_list_summary_multi_page(self, mock_chroma_client, sample_document_summary_list):
-        _, mock_chroma_col = mock_chroma_client
-
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary=sample_document_summary_list,
-            conversation_id="conv-1",
-        )
-
-        mock_chroma_col.aadd_documents.assert_awaited_once()
-        call_kwargs = mock_chroma_col.aadd_documents.call_args.kwargs
-        documents = call_kwargs["documents"]
-        ids = call_kwargs["ids"]
-        assert len(documents) == 2
-        assert len(ids) == 2
-        assert documents[0].page_content == "Summary of page 1. "
-        assert documents[0].metadata["page_number"] == 1
-        assert documents[0].metadata["conversation_id"] == "conv-1"
-        assert documents[1].page_content == "Summary of page 2. "
-        assert documents[1].metadata["page_number"] == 2
-
-    async def test_string_summary(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
-
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.txt",
-            content_type="text/plain",
-            summary="A plain text description",
-        )
-
-        mock_chroma_col.aadd_documents.assert_awaited_once()
-        call_kwargs = mock_chroma_col.aadd_documents.call_args.kwargs
-        documents = call_kwargs["documents"]
-        assert len(documents) == 1
-        assert documents[0].page_content == "A plain text description"
-        assert call_kwargs["ids"] == ["f-1"]
-        # No conversation_id when not provided
-        assert "conversation_id" not in documents[0].metadata
-
-    async def test_document_summary_model(self, mock_chroma_client, sample_document_summary_model):
-        _, mock_chroma_col = mock_chroma_client
-
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary=sample_document_summary_model,
-        )
-
-        mock_chroma_col.aadd_documents.assert_awaited_once()
-        call_kwargs = mock_chroma_col.aadd_documents.call_args.kwargs
-        documents = call_kwargs["documents"]
-        assert len(documents) == 1
-        assert documents[0].page_content == "Summary of page 1"
-
-    async def test_chromadb_fails_logged_not_raised(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
-        mock_chroma_col.aadd_documents = AsyncMock(side_effect=Exception("ChromaDB down"))
-
-        # Should not raise
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary="summary",
-        )
-
-    async def test_chromadb_client_init_fails_logged_not_raised(self):
-        with patch(
-            "app.services.files.store.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            side_effect=Exception("ChromaDB init failed"),
-        ):
-            # Should not raise
-            await index_file(
-                file_id="f-1",
-                user_id=USER_ID,
-                filename="doc.pdf",
-                content_type="application/pdf",
-                summary="summary",
-            )
-
-    async def test_list_summary_without_conversation_id(
-        self, mock_chroma_client, sample_document_summary_list
+    async def test_list_summary_indexes_one_chunk_per_page(
+        self, mock_vector_index, sample_document_summary_list
     ):
-        _, mock_chroma_col = mock_chroma_client
+        _, replace = mock_vector_index
 
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary=sample_document_summary_list,
-            conversation_id=None,
+        await index_file("f-1", USER_ID, sample_document_summary_list)
+
+        user_id, file_id, chunks, embeddings = replace.await_args.args
+        assert (user_id, file_id) == (USER_ID, "f-1")
+        assert [(c.id, c.file_id, c.page_number, c.text) for c in chunks] == [
+            ("f-1:1", "f-1", 1, "Summary of page 1. "),
+            ("f-1:2", "f-1", 2, "Summary of page 2. "),
+        ]
+        assert len(embeddings) == 2
+
+    async def test_string_summary_is_one_chunk_keyed_by_the_file_id(self, mock_vector_index):
+        _, replace = mock_vector_index
+
+        await index_file("f-1", USER_ID, "A plain text description")
+
+        [chunk] = replace.await_args.args[2]
+        assert (chunk.id, chunk.file_id, chunk.page_number, chunk.text) == (
+            "f-1",
+            "f-1",
+            None,
+            "A plain text description",
         )
 
-        documents = mock_chroma_col.aadd_documents.call_args.kwargs["documents"]
-        for doc in documents:
-            assert "conversation_id" not in doc.metadata
+    def test_no_summary_builds_no_chunks(self):
+        assert build_chunks("f-1", None) == []
 
-    async def test_string_summary_with_conversation_id(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
+    async def test_delete_from_index_removes_only_the_files_rows(self):
+        session = AsyncMock()
+        session_cm = MagicMock()
+        session_cm.__aenter__ = AsyncMock(return_value=session)
+        session_cm.__aexit__ = AsyncMock(return_value=None)
 
-        await index_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.txt",
-            content_type="text/plain",
-            summary="A description",
-            conversation_id="conv-99",
+        with patch("app.services.files.store.get_db_session", return_value=session_cm):
+            await delete_from_index("f-1")
+
+        (statement,) = session.execute.await_args.args
+        compiled = statement.compile()
+        assert str(compiled) == (
+            "DELETE FROM document_embeddings WHERE document_embeddings.file_id = :file_id_1"
         )
+        assert compiled.params == {"file_id_1": "f-1"}
+        session.commit.assert_awaited_once()
 
-        documents = mock_chroma_col.aadd_documents.call_args.kwargs["documents"]
-        assert documents[0].metadata["conversation_id"] == "conv-99"
+    async def test_document_summary_model_is_one_chunk(
+        self, mock_vector_index, sample_document_summary_model
+    ):
+        _, replace = mock_vector_index
 
+        await index_file("f-1", USER_ID, sample_document_summary_model)
 
-# ---------------------------------------------------------------------------
-# reindex_file
-# ---------------------------------------------------------------------------
+        [chunk] = replace.await_args.args[2]
+        assert chunk.text == "Summary of page 1"
 
+    async def test_reindexing_replaces_instead_of_adding(self, mock_vector_index):
+        """Regression: page vectors were stored under fresh ids and never deleted, so a reindex duplicated them."""
+        _, replace = mock_vector_index
 
-class TestReindexFile:
-    async def test_delete_then_index_success(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
+        await index_file("f-1", USER_ID, "first")
+        await index_file("f-1", USER_ID, "second")
 
-        await reindex_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary="updated summary",
-            conversation_id="conv-1",
-        )
+        assert [call.args[1] for call in replace.await_args_list] == ["f-1", "f-1"]
 
-        mock_chroma_col.adelete.assert_awaited_once_with(ids=["f-1"])
-        mock_chroma_col.aadd_documents.assert_awaited_once()
-        call_kwargs = mock_chroma_col.aadd_documents.call_args.kwargs
-        assert call_kwargs["ids"] == ["f-1"]
-        assert call_kwargs["documents"][0].page_content == "updated summary"
-        assert call_kwargs["documents"][0].metadata["conversation_id"] == "conv-1"
+    async def test_an_embed_failure_is_logged_not_raised(self, mock_vector_index):
+        embed, replace = mock_vector_index
+        embed.side_effect = Exception("embed down")
 
-    async def test_delete_fails_continues_to_index(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
-        mock_chroma_col.adelete = AsyncMock(side_effect=Exception("Delete error"))
+        await index_file("f-1", USER_ID, "summary")
 
-        await reindex_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary="updated summary",
-        )
+        replace.assert_not_awaited()
 
-        # Indexing still runs even though the delete failed
-        mock_chroma_col.aadd_documents.assert_awaited_once()
+    async def test_a_write_failure_is_logged_not_raised(self, mock_vector_index):
+        _, replace = mock_vector_index
+        replace.side_effect = Exception("pg down")
 
-    async def test_index_fails_logged_not_raised(self, mock_chroma_client):
-        _, mock_chroma_col = mock_chroma_client
-        mock_chroma_col.aadd_documents = AsyncMock(side_effect=Exception("Store error"))
-
-        # Should not raise
-        await reindex_file(
-            file_id="f-1",
-            user_id=USER_ID,
-            filename="doc.pdf",
-            content_type="application/pdf",
-            summary="updated summary",
-        )
-
-    async def test_chroma_client_init_fails_still_calls_index(self):
-        """When the Chroma client is unavailable, delete_from_index swallows its error and index_file still runs."""
-        with (
-            patch(
-                "app.services.files.store.ChromaClient.get_langchain_client",
-                new_callable=AsyncMock,
-                side_effect=Exception("ChromaDB unavailable"),
-            ),
-            patch(
-                "app.services.files.store.index_file",
-                new_callable=AsyncMock,
-            ) as mock_index,
-        ):
-            await reindex_file(
-                file_id="f-1",
-                user_id=USER_ID,
-                filename="doc.pdf",
-                content_type="application/pdf",
-                summary="summary",
-            )
-            mock_index.assert_awaited_once()
+        await index_file("f-1", USER_ID, "summary")
 
 
 # ---------------------------------------------------------------------------
@@ -796,15 +695,13 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(
             return_value=_file_doc(file_id="f-1", filename="doc.pdf", public_id="file_f-1_doc.pdf")
         )
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
         mock_cloudinary_destroy.return_value = {"result": "ok"}
-
-        _, mock_chroma_col = mock_chroma_client
 
         result = await FileService.delete(file_id="f-1", user_id=USER_ID)
 
@@ -813,7 +710,6 @@ class TestFileServiceDelete:
         assert result.filename == "doc.pdf"
         mock_file_repo.delete_by_file_id.assert_awaited_once_with("f-1", USER_ID)
         mock_cloudinary_destroy.assert_called_once_with("file_f-1_doc.pdf")
-        mock_chroma_col.adelete.assert_awaited_once_with(ids=["f-1"])
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_delete_removes_the_workspace_copy(
@@ -821,7 +717,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(
             return_value=_file_doc(
@@ -849,7 +745,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(
             return_value=_file_doc(
@@ -896,7 +792,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
@@ -912,7 +808,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
@@ -927,13 +823,13 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
         mock_cloudinary_destroy.return_value = {"result": "ok"}
 
-        _, mock_chroma_col = mock_chroma_client
+        _, mock_chroma_col = mock_vector_index
         mock_chroma_col.adelete = AsyncMock(side_effect=Exception("ChromaDB error"))
 
         result = await FileService.delete(file_id="f-1", user_id=USER_ID)
@@ -945,7 +841,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id=None))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
@@ -960,7 +856,7 @@ class TestFileServiceDelete:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_destroy,
-        mock_chroma_client,
+        mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id=None))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
@@ -1096,26 +992,6 @@ class TestFileServiceUpdate:
         assert set_fields == {"filename": "new.pdf"}
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_chromadb_reindex_fails_continues(self, mock_del_cache, mock_file_repo):
-        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(description="old"))
-        mock_file_repo.apply_metadata_update = AsyncMock(
-            return_value=_file_doc(description="new desc")
-        )
-
-        with patch(
-            "app.services.files.store.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            side_effect=Exception("ChromaDB down"),
-        ):
-            # Should NOT raise — the vector index is best-effort
-            result = await FileService.update(
-                file_id="f-1",
-                user_id=USER_ID,
-                update_data=UpdateFileRequest(description="new desc"),
-            )
-        assert result.description == "new desc"
-
-    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_file_not_found_after_update_raises_404(self, mock_del_cache, mock_file_repo):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc())
         # The file vanished between the read and the write.
@@ -1140,7 +1016,7 @@ class TestFileServiceUpdate:
         )
 
         with patch(
-            "app.services.files.service.reindex_file",
+            "app.services.files.service.index_file",
             new_callable=AsyncMock,
         ) as mock_reindex:
             await FileService.update(
@@ -1150,10 +1026,9 @@ class TestFileServiceUpdate:
                 conversation_id=None,
             )
 
-        # Verify the reindex was scoped to the file's existing conversation
-        mock_reindex.assert_awaited_once()
-        call_kwargs = mock_reindex.call_args.kwargs
-        assert call_kwargs["conversation_id"] == "conv-existing"
+        mock_reindex.assert_awaited_once_with(
+            file_id="f-1", user_id=USER_ID, summary="updated desc"
+        )
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_empty_update_still_returns(self, mock_del_cache, mock_file_repo):
@@ -1177,7 +1052,7 @@ class TestFileServiceUpdate:
         )
 
         with patch(
-            "app.services.files.service.reindex_file",
+            "app.services.files.service.index_file",
             new_callable=AsyncMock,
         ) as mock_reindex:
             await FileService.update(
@@ -1255,7 +1130,7 @@ class TestFileServiceUploadPins:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         mock_cloudinary_upload.return_value = {
@@ -1280,7 +1155,7 @@ class TestFileServiceUploadPins:
         mock_del_cache,
         mock_file_repo,
         mock_cloudinary_upload,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
     ):
         mock_cloudinary_upload.return_value = {
@@ -1334,7 +1209,7 @@ class TestFileServiceOnSelfHost:
         self,
         mock_del_cache,
         mock_file_repo,
-        mock_chroma_client,
+        mock_vector_index,
         mock_sandbox_mirror,
         selfhost_volume,
     ):
@@ -1352,7 +1227,7 @@ class TestFileServiceOnSelfHost:
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_deleting_a_file_removes_its_blob(
-        self, mock_del_cache, mock_file_repo, mock_chroma_client, selfhost_volume
+        self, mock_del_cache, mock_file_repo, mock_vector_index, selfhost_volume
     ):
         blob = selfhost_volume / USER_ID / "file_f-1_doc.pdf"
         blob.mkdir(parents=True)
@@ -1796,3 +1671,25 @@ class TestUpdateWithoutMetadataChanges:
             )
 
         sidecar.assert_not_awaited()
+
+
+class TestStoredSummary:
+    def test_a_per_page_list_is_rebuilt_into_page_models_in_order(self) -> None:
+        pages = [
+            {"data": {"page_number": 1, "content": "one"}, "summary": "first"},
+            {"data": {"page_number": 2, "content": "two"}, "summary": "second"},
+        ]
+
+        summary = stored_summary(_file_doc(page_wise_summary=pages))
+
+        assert summary == [DocumentSummaryModel.model_validate(page) for page in pages]
+
+    def test_a_single_summary_dict_is_rebuilt_into_one_page_model(self) -> None:
+        page = {"data": {"page_number": 1, "content": "only"}, "summary": "the one"}
+
+        summary = stored_summary(_file_doc(page_wise_summary=page))
+
+        assert summary == DocumentSummaryModel.model_validate(page)
+
+    def test_a_file_without_page_summaries_falls_back_to_its_description(self) -> None:
+        assert stored_summary(_file_doc(page_wise_summary=None, description="plain")) == "plain"

@@ -2,21 +2,29 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.memory import MEMORY_VECTOR_MODEL
-from app.memory import fast_recall, hosted_embeddings, vector_index
+from app.config.settings import settings
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
+from app.embeddings import hosted
+from app.memory import fast_recall, vector_index, vector_store
 from app.memory.pg_store.memories import mark_forgotten
-from app.memory.pg_store.vectors import live_vectors, upsert_vectors, vectors_changed_since
 from tests.integration.real.memory.store import seed_memories
+
+
+def _direction(*leading: float) -> list[float]:
+    """Build a hand-made vector of the hosted model size: the given leading values, then zeros."""
+    return [*leading, *[0.0] * (HOSTED_EMBEDDING_MODEL.dims - len(leading))]
+
 
 # Hand-made unit directions stand in for a model: these tests prove the lane's
 # plumbing (held vectors, versioning, liveness, ordering), not a model's quality.
-GIRLFRIEND, DOG, MOTHER = [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
-CELLO = [0.0, 0.0, 0.0, 1.0]
-NEAR_GIRLFRIEND = [0.95, 0.05, 0.0, 0.0]
+GIRLFRIEND, DOG, MOTHER = _direction(1.0), _direction(0.0, 1.0), _direction(0.0, 0.0, 1.0)
+CELLO = _direction(0.0, 0.0, 0.0, 1.0)
+NEAR_GIRLFRIEND = _direction(0.95, 0.05)
 # Far past any stall a loaded CI worker shows (16s seen), and still a bound on a hung step.
 _NO_DEADLINE_SECONDS = 60.0
 
@@ -27,10 +35,11 @@ def query_embeds_to(vector: Sequence[float]) -> Iterator[None]:
 
     The deadline is the unit tests' subject; on a shared runner it cut off these plumbing checks.
     """
-    fast_recall._inflight.clear()
+    hosted_deployment = replace(settings.deployment, hosted_embeddings=True)
     with (
-        patch.object(hosted_embeddings, "configured", return_value=True),
-        patch.object(hosted_embeddings, "embed_query", new=AsyncMock(return_value=list(vector))),
+        patch.object(type(settings), "deployment", new=property(lambda _self: hosted_deployment)),
+        patch.object(hosted, "configured", return_value=True),
+        patch.object(hosted, "embed_query", new=AsyncMock(return_value=list(vector))),
         patch.object(fast_recall, "FAST_RECALL_SEMANTIC_BUDGET_SECONDS", _NO_DEADLINE_SECONDS),
     ):
         yield
@@ -110,12 +119,11 @@ async def _seed_with_vectors(user_id: str) -> tuple[str, str, str]:
             {"content": "Mother's name is Sunita."},
         ],
     )
-    await upsert_vectors(
+    await vector_store.upsert_memories(
         user_id,
         MEMORY_VECTOR_MODEL,
         [(girlfriend.id, GIRLFRIEND), (dog.id, DOG), (mother.id, MOTHER)],
     )
-    await vector_index.bump_version(user_id)
     return girlfriend.content, dog.content, mother.content
 
 
@@ -141,7 +149,7 @@ async def test_a_semantic_hit_outranks_word_matches_that_mislead(memory_user: st
     assert {e.content for e in entries[1:]} >= {dog, mother}
 
 
-async def test_a_memory_written_after_the_set_was_held_is_found_next_turn(
+async def test_a_memory_written_after_a_search_is_found_next_turn(
     memory_user: str,
 ) -> None:
     await _seed_with_vectors(memory_user)
@@ -150,11 +158,10 @@ async def test_a_memory_written_after_the_set_was_held_is_found_next_turn(
 
     (late,) = await seed_memories(memory_user, [{"content": "Plays the cello on Sundays."}])
     with (
-        patch.object(hosted_embeddings, "configured", return_value=True),
-        patch.object(hosted_embeddings, "embed_documents", new=AsyncMock(return_value=[CELLO])),
+        patch.object(hosted, "configured", return_value=True),
+        patch.object(hosted, "embed_documents", new=AsyncMock(return_value=[CELLO])),
     ):
         await vector_index.index_memories(memory_user, [(late.id, late.content)])
-    await vector_index.bump_version(memory_user)
 
     with query_embeds_to(CELLO):
         entries = await fast_recall.fast_recall(memory_user, "zzz", conversation_id=None)
@@ -162,7 +169,7 @@ async def test_a_memory_written_after_the_set_was_held_is_found_next_turn(
     assert [e.content for e in entries] == [late.content]
 
 
-async def test_a_forgotten_memory_with_a_held_vector_never_renders(memory_user: str) -> None:
+async def test_a_forgotten_memory_with_a_stored_vector_never_renders(memory_user: str) -> None:
     await _seed_with_vectors(memory_user)
     with query_embeds_to(NEAR_GIRLFRIEND):
         before = await fast_recall.fast_recall(memory_user, "zzz", conversation_id=None)
@@ -172,33 +179,3 @@ async def test_a_forgotten_memory_with_a_held_vector_never_renders(memory_user: 
         after = await fast_recall.fast_recall(memory_user, "zzz", conversation_id=None)
 
     assert before[0].content not in [e.content for e in after]
-
-
-async def test_the_delta_read_names_new_vectors_live_and_forgotten_memories_dead(
-    memory_user: str,
-) -> None:
-    """A write refreshes a held set from this read alone, so it must see adds, edits and forgets."""
-    kept, edited, forgotten = await seed_memories(
-        memory_user,
-        [
-            {"content": "Girlfriend is Priya."},
-            {"content": "Dog's name is Max."},
-            {"content": "Mother's name is Sunita."},
-        ],
-    )
-    await upsert_vectors(
-        memory_user,
-        MEMORY_VECTOR_MODEL,
-        [(kept.id, GIRLFRIEND), (edited.id, DOG), (forgotten.id, MOTHER)],
-    )
-    held = await live_vectors(memory_user, MEMORY_VECTOR_MODEL)
-
-    (late,) = await seed_memories(memory_user, [{"content": "Plays the cello on Sundays."}])
-    await upsert_vectors(memory_user, MEMORY_VECTOR_MODEL, [(late.id, CELLO), (edited.id, CELLO)])
-    await mark_forgotten(str(forgotten.id), memory_user, "user asked to forget")
-
-    delta = await vectors_changed_since(memory_user, MEMORY_VECTOR_MODEL, held.read_at)
-
-    assert sorted(delta.live_ids) == sorted([str(late.id), str(edited.id)])
-    assert delta.dead_ids == [str(forgotten.id)]
-    assert delta.matrix.shape == (2, len(CELLO))

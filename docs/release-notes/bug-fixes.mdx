@@ -4,6 +4,38 @@ description: "A consolidated list of bug fixes shipped across all GAIA releases,
 icon: "bug"
 ---
 
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working after the token expires, and a connect link opened from a chat app works without signing in to GAIA first.
+- **Background Work**: A finished background result always reaches your chat, Stop ends the run, and a stalled model is replaced by another instead of hanging the chat.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not 10.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed. A recurring todo that's waiting on you stops repeating until you answer.
+- **Browser Tasks**: An approved browser task runs, form tasks finish the form and message you once, and the live view works behind any proxy.
+- **Payments**: Dodo checkout stays inside the app, and a payer is never left without their plan.
+- **Calendar, Gmail and Notion**: A deleted event reads as not found, the primary calendar is read correctly, Gmail drafts read back correctly, and Notion databases and meeting notes load.
+- **Reliability**: Requests are still rate limited during a Redis outage instead of all failing, an overdue scheduled job runs right away, and very long conversations keep working.
+
+## [Web v0.27.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.27.0)
+- **Checkout**: The payment window stays in the app and shows wallets first.
+- **Connect Cards**: A connect link says what it connects, and a run shows one connect card instead of several.
+- **Stale Tabs**: A tab left open across an update recovers instead of showing an error.
+- **Public Pages**: A published integration or workflow page updates the moment it changes, and the 404 page is styled again.
+
+## [Desktop v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.9.0)
+- **Security Updates**: Picked up the latest npm security fixes.
+
+## [Bots v2.0.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v2.0.0)
+- **Photos Arrive as Photos**: Images reach Telegram and WhatsApp the way a person would send them, and a brief's image no longer arrives as a stray download.
+- **Reactions After a Restart**: A reaction the bot hadn't placed yet is placed once after a restart.
+- **Long Replies**: A long one-line code block no longer loops in the live preview, and large replies stream without slowing down.
+- **Unlinked Accounts**: Unlinking a platform account ends its bot sessions.
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to GAIA before pairing a device.
+
+</Update>
+
 <Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
 
 ## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)

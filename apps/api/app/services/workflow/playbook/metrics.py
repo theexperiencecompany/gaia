@@ -55,11 +55,6 @@ PLAYBOOK_REPLAY_TOTAL = register_once(
     ),
 )
 
-ALL_PLAYBOOK_COLLECTORS: Final[tuple[Counter, ...]] = (
-    PLAYBOOK_DECISION_TOTAL,
-    PLAYBOOK_REPLAY_TOTAL,
-)
-
 #: The statuses a finished replay can end in; NOT_RUN is the absence of one.
 REPLAY_STATUSES: Final = (
     PlaybookRunStatus.SUCCESS,

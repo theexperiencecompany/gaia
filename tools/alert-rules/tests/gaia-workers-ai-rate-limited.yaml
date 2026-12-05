@@ -6,10 +6,8 @@ tests:
   - name: gaia-workers-ai-rate-limited fires when one hour holds three times the largest daily burst
     interval: 1m
     input_series:
-      - series: 'gaia_llm_call_total{job="arq_worker",provider="cloudflare",outcome="rate_limited"}'
-        values: '0x60 0+21x60 1260x120'
       - series: 'gaia_llm_call_total{job="gaia-api",provider="cloudflare",outcome="rate_limited"}'
-        values: '0x240'
+        values: '0x60 0+21x60 1260x120'
     alert_rule_test:
       - eval_time: 130m
         alertname: gaia-workers-ai-rate-limited
@@ -25,7 +23,7 @@ tests:
   - name: gaia-workers-ai-rate-limited fires when burst-level rate limiting does not stop
     interval: 1m
     input_series:
-      - series: 'gaia_llm_call_total{job="arq_worker",provider="cloudflare",outcome="rate_limited"}'
+      - series: 'gaia_llm_call_total{job="gaia-api",provider="cloudflare",outcome="rate_limited"}'
         values: '0x60 0+7x240'
     alert_rule_test:
       - eval_time: 235m
@@ -42,7 +40,7 @@ tests:
   - name: gaia-workers-ai-rate-limited stays quiet on two of the largest daily bursts back to back
     interval: 1m
     input_series:
-      - series: 'gaia_llm_call_total{job="arq_worker",provider="cloudflare",outcome="rate_limited"}'
+      - series: 'gaia_llm_call_total{job="gaia-api",provider="cloudflare",outcome="rate_limited"}'
         values: '0x60 0+7x120 840x120'
     alert_rule_test:
       - eval_time: 125m

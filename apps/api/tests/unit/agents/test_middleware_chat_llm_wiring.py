@@ -339,7 +339,7 @@ class TestBuildGraphChatLlmPassThrough:
 
         llm = scripted_model(["hi"])
         with (
-            patch.object(bg, "get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
             patch.object(bg, "create_agent", new=MagicMock(return_value=MagicMock())),
             patch.object(bg, "create_comms_middleware", new=spy),

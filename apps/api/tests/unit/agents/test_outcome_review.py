@@ -23,7 +23,7 @@ from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -182,15 +182,29 @@ class TestReviewOutcome:
         assert backed.verified
 
     @pytest.mark.parametrize("outcome", ["ask", "blocked"])
-    def test_ask_and_blocked_need_no_work(self, outcome: str) -> None:
-        assert review_outcome([_task(), *_finish(outcome)]).verified
+    def test_ask_and_blocked_are_no_outcome_a_run_can_end_on(self, outcome: str) -> None:
+        assert review_outcome([_task(), *_finish(outcome)]).declared is None
+
+    def test_a_run_that_asked_the_user_waits_on_its_question_and_needs_no_work(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Which database?"}, "a1")
+        ask[-1] = ToolMessage(content="Which database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME)
+
+        assert review_outcome([_task(), *ask]) == OutcomeReview(None, None, asked="Which database?")
+
+    def test_a_refused_ask_is_no_question(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Which database?"}, "a1")
+        ask[-1] = ToolMessage(
+            content="nobody to ask", tool_call_id="a1", name=ASK_USER_TOOL_NAME, status="error"
+        )
+
+        assert review_outcome([_task(), *ask]).asked is None
 
     def test_an_unknown_outcome_counts_as_undeclared(self) -> None:
         assert review_outcome([_task(), *_finish("finished")]).declared is None
 
 
 def _finish_saying(nothing_for_user: object, call_id: str = "finish") -> list[AnyMessage]:
-    args = {"result": "nothing new", "outcome": "ask", "nothing_for_user": nothing_for_user}
+    args = {"result": "nothing new", "outcome": "schedule", "nothing_for_user": nothing_for_user}
     return _call(FINISH_TASK_NAME, args, call_id)
 
 
@@ -200,7 +214,11 @@ class TestTheRunSaysItFoundNothingForTheUser:
     def test_the_declaration_is_read_off_the_finish_call(self) -> None:
         review = review_outcome([_task(), *_finish_saying(True)])
 
-        assert review == OutcomeReview(OutcomeState.ASK, None, nothing_for_user=True)
+        assert review == OutcomeReview(
+            OutcomeState.SCHEDULE,
+            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+            nothing_for_user=True,
+        )
 
     @pytest.mark.parametrize("sent", [False, None, "true", 1], ids=repr)
     def test_anything_but_a_plain_true_is_not_the_declaration(self, sent: object) -> None:
@@ -328,10 +346,10 @@ class TestAFoldKeepsTheWorkItRemoves:
             message.id = f"step-{index}"
         folded = record_folded_work([request, *steps], steps, kept=[])
 
-        after_fold = State(messages=[request, *_finish("ask")], work_log=folded)
+        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
 
-        assert review_state(after_fold) == OutcomeReview(OutcomeState.ASK, None)
-        assert review_state(State(messages=[request, *_finish("ask")])).problem == LEFT_ASLEEP
+        assert review_state(after_fold) == OutcomeReview(OutcomeState.SCHEDULE, None)
+        assert review_state(State(messages=[request, *_finish("schedule")])).problem == LEFT_ASLEEP
 
     def test_done_with_several_open_items_names_each_one(self) -> None:
         todos: list[Todo] = [
@@ -360,9 +378,19 @@ class TestATodoIsNeverLeftAsleep:
     BRIEFED = HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}")
 
     def test_a_run_that_only_reads_must_close_or_rearm_the_todo(self) -> None:
-        asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("ask")]
+        asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("done")]
 
-        assert review_outcome(asleep) == OutcomeReview(OutcomeState.ASK, LEFT_ASLEEP)
+        assert review_outcome(asleep) == OutcomeReview(OutcomeState.DONE, LEFT_ASLEEP)
+
+    def test_a_run_that_asks_the_user_leaves_its_todo_to_the_answer(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Share the database?"}, "a1")
+        ask[-1] = ToolMessage(
+            content="Share the database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME
+        )
+
+        review = review_outcome([self.BRIEFED, *_call("read", {}, "c1"), *ask])
+
+        assert review == OutcomeReview(None, None, asked="Share the database?")
 
     @pytest.mark.parametrize(
         "ending",

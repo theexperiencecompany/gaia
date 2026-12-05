@@ -35,7 +35,6 @@ nx docker:ps      # List running containers
 
 ```bash
 docker compose --profile backend up   # Backend + dependencies
-docker compose --profile worker up    # Worker + dependencies
 docker compose --profile voice up     # Voice agent
 ```
 

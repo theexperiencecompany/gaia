@@ -28,7 +28,7 @@ from app.constants.agents import (
     TODO_WAKES_AGAIN_TAG,
     OutcomeState,
 )
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
@@ -165,6 +165,8 @@ class OutcomeReview:
     problem: str | None
     #: The run's own word that it found nothing to tell the user; no call can back it.
     nothing_for_user: bool = False
+    #: The question the run ended waiting on (ask_user); it declares no outcome.
+    asked: str | None = None
 
     @property
     def verified(self) -> bool:
@@ -202,6 +204,14 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
     return _FinishArgs()
 
 
+def _asked(delegation: Sequence[AnyMessage]) -> str | None:
+    """Return the question the delegation ended on, None when its last result is not a successful ask_user."""
+    last = delegation[-1] if delegation else None
+    if isinstance(last, ToolMessage) and last.name == ASK_USER_TOOL_NAME and last.status != "error":
+        return extract_text_content(last.content)
+    return None
+
+
 def _is_finish_task(call: ToolCall) -> bool:
     return call["name"] == FINISH_TASK_NAME
 
@@ -211,7 +221,12 @@ def review_outcome(
     folded: Sequence[WorkRecord] = (),
     todos: Sequence[Todo] = (),
 ) -> OutcomeReview:
-    """Check the declared outcome against this delegation's successful calls and its work list."""
+    """Check the declared outcome against this delegation's successful calls and its work list.
+
+    A run that ended asking the user declares nothing: it waits, and its answer continues it.
+    """
+    if (asked := _asked(delegation)) is not None:
+        return OutcomeReview(None, None, asked=asked)
     finish = _finish_args(delegation)
     problem = _unbacked(finish.declared, delegation, folded, todos)
     return OutcomeReview(

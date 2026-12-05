@@ -19,6 +19,7 @@ import re
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.general import ASK_USER_TOOL_NAME
 
 
 class AgentTag(StrEnum):
@@ -107,6 +108,8 @@ EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
         "cancel_subagent",
         "update_user_instructions",
         *BROWSER_SESSION_TOOLS,
+        # Only the executor's run can wait on the user; a spawn reports back to it.
+        ASK_USER_TOOL_NAME,
     }
 )
 
@@ -159,8 +162,6 @@ class OutcomeState(StrEnum):
     DONE = "done"
     SCHEDULE = "schedule"
     SUBSCRIBE = "subscribe"
-    ASK = "ask"
-    BLOCKED = "blocked"
 
 
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome).
@@ -200,7 +201,7 @@ IRREVERSIBLE_APPROVED_BRIEF = (
 )
 IRREVERSIBLE_UNAPPROVED_BRIEF = (
     "Irreversible actions: NOT approved. Deleting, bulk-changing, sending or posting needs the "
-    "user's yes first: prepare it (the draft, the exact items) and finish with outcome ask."
+    "user's yes first: prepare it (the draft, the exact items), then ask_user for that yes."
 )
 
 #: What a delegator reads when a worker ended with no answer. Silence is not success:

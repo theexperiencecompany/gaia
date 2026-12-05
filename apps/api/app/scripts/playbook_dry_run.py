@@ -66,7 +66,7 @@ async def _next_event_trigger(user_id: str) -> dict[str, object]:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    boot_process("arq_worker")
+    boot_process()
     user = await get_user_by_id(args.user_id)
     if user is None:
         raise SystemExit(f"no user {args.user_id}")

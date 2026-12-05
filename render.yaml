@@ -21,8 +21,8 @@ envVarGroups:
         value: /app/apps/api
       - key: CHROMADB_PORT
         value: "8000"
-      # A Render disk attaches to one service, so the backend and the worker
-      # cannot share a files volume: files go to Cloudinary instead.
+      # A Render disk attaches to one service, so the backend's files
+      # volume cannot be shared: files go to Cloudinary instead.
       - key: BLOB_STORE
         value: cloudinary
       - key: CLOUDINARY_CLOUD_NAME
@@ -99,8 +99,6 @@ services:
     envVars:
       - fromGroup: gaia-app
       - fromGroup: gaia-web-server
-      - key: WORKER_TYPE
-        value: main_app
       - key: POSTGRES_URL
         fromDatabase:
           name: gaia-postgres
@@ -127,51 +125,6 @@ services:
       # it empty to configure a provider in the browser at /setup instead.
       - key: OPENAI_API_KEY
         sync: false
-
-  - type: worker
-    name: gaia-worker
-    runtime: image
-    image:
-      url: ghcr.io/theexperiencecompany/gaia:latest
-    plan: 2c-4g
-    dockerCommand: python -m arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG
-    preDeployCommand: python -m scripts.post_deploy --apply && python -m scripts.migrate_conversations
-    envVars:
-      - fromGroup: gaia-app
-      - fromGroup: gaia-web-server
-      - key: WORKER_TYPE
-        value: arq_worker
-      - key: GAIA_SERVICE_NAME
-        value: arq_worker
-      - key: POSTGRES_URL
-        fromDatabase:
-          name: gaia-postgres
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: gaia-redis
-          property: connectionString
-      - key: CHROMADB_HOST
-        fromService:
-          type: pserv
-          name: gaia-chromadb
-          property: host
-      - key: MONGO_DB
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: MONGO_DB
-      - key: RABBITMQ_URL
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: RABBITMQ_URL
-      - key: OPENAI_API_KEY
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: OPENAI_API_KEY
 
   - type: pserv
     name: gaia-mongo

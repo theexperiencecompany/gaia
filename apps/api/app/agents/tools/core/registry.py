@@ -111,7 +111,7 @@ class _CatalogToolMeta:
     Composio catalog at warmup *without* materializing a StructuredTool.
 
     Duck-types the ``.name``/``.description`` access that ``index_tools_to_store``
-    needs, so it flows through the existing ChromaDB indexing path. The executable
+    needs, so it flows through the existing catalog indexing path. The executable
     StructuredTool is built lazily, per provider, in ``register_provider_tools``
     when that provider's subagent is first created.
     """
@@ -546,7 +546,7 @@ class ToolRegistry:
     ) -> ToolCategory:
         """
         Register provider tools on-demand when an integration is first used.
-        Tools are loaded from Composio and indexed in ChromaDB.
+        Tools are loaded from Composio and indexed in the catalog.
         """
         if toolkit_name in self._categories:
             return self._categories[toolkit_name]
@@ -604,17 +604,17 @@ class ToolRegistry:
         the single largest contributor to backend RSS. Here we only:
 
           1. fetch raw tool metadata (name + description) per toolkit,
-          2. index name+description into ChromaDB so retrieval works, and
+          2. index name+description into the catalog so retrieval works, and
           3. store name+description in Mongo so the /tools listing is complete.
 
         Executable tools are built lazily, per provider, when that provider's
         subagent is first created (``register_provider_tools``), so a process
         only ever holds the working set of tools it actually uses.
         """
-        # index_tools_to_store lives in chroma_tools_store, which imports
+        # index_tools_to_store lives in tool_catalog, which imports
         # get_tool_registry from this module — keep this one local to break the
         # import cycle (see _index_category_tools below).
-        from app.db.chroma.chroma_tools_store import index_tools_to_store
+        from app.db.vector.tool_catalog import index_tools_to_store
 
         composio_service = get_composio_service()
 
@@ -664,7 +664,7 @@ class ToolRegistry:
                 return
 
             # Reuse the existing indexing path; it only reads .name/.description
-            # and is idempotent via the ChromaDB diff + Redis hash cache, so the
+            # and is idempotent via the content-hash diff, so the
             # later per-provider register_provider_tools re-index is a no-op.
             try:
                 await index_tools_to_store([(m, space) for m in metas])
@@ -714,17 +714,16 @@ class ToolRegistry:
         return total
 
     async def _index_category_tools(self, category_name: str) -> None:
-        """Index tools from a category into ChromaDB store.
+        """Index tools from a category into the catalog.
 
-        Delegates all caching and diff logic to index_tools_to_store(),
-        which uses namespace-based cache keys for consistency.
+        Delegates the content-hash diff to index_tools_to_store().
 
         All tools in a category share the same `space` (namespace) by design —
         _add_category assigns a single space to the entire category, so
         index_tools_to_store always receives a homogeneous list.
         """
         # Import here to avoid circular import
-        from app.db.chroma.chroma_tools_store import index_tools_to_store
+        from app.db.vector.tool_catalog import index_tools_to_store
 
         category = self._categories.get(category_name)
         if not category:

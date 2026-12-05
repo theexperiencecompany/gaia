@@ -36,7 +36,6 @@ services:
       WATCHFILES_FORCE_POLLING: 1
       # PYTHONPROFILEIMPORTTIME: 1
       FORCE_COLOR: 0
-      WORKER_TYPE: main_app
       PYTHONPATH: /app/apps/api
       # Dev auth bypass: off unless the caller exports it (e.g. `mise dev:vm --agent`
       # / `--sim`, which derive it from DEV_USER). Overrides the commented-out value
@@ -48,8 +47,6 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       LOG_FORMAT: json
       LOG_COLORIZE: "false"
-      # Share one copy of the embedding/reranker weights via the sidecar.
-      MEMORY_EMBEDDING_SIDECAR_URL: http://embedding-sidecar:8200
       # Self-hosted SearXNG — the unlimited last-resort search fallback.
       SEARXNG_BASE_URL: http://searxng:8080
       # gaia-browser-host: the BROWSER_ENGINE host and the Chromium host every
@@ -172,8 +169,10 @@ services:
       - gaia_network
 
   # Postgres Service
+  # postgres:18-alpine + pgvector, built from ./postgres (published as gaia-postgres).
   postgres:
-    image: postgres:18-alpine
+    build: ./postgres
+    image: gaia-postgres:local
     container_name: postgres
     environment:
       POSTGRES_USER: postgres
@@ -310,11 +309,11 @@ services:
       - gaia_network
 
   # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end
-  # before the dockered API or worker starts, as in production. Natively, `nx dev api`
-  # and `nx worker api` run them first through the api:migrate target.
+  # before the dockered API starts, as in production. Natively, `nx dev api` runs
+  # them first through the api:migrate target.
   migrate:
     image: gaia
-    profiles: ["backend", "worker", "all"]
+    profiles: ["backend", "all"]
     working_dir: /app/apps/api
     env_file:
       - ../../apps/api/.env
@@ -340,128 +339,6 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    networks:
-      - gaia_network
-
-  # Arq Worker (use profile to run in docker, otherwise run locally with mise)
-  arq_worker:
-    container_name: arq_worker
-    image: gaia
-    profiles: ["worker", "all"]
-    working_dir: /app/apps/api
-    env_file:
-      - ../../apps/api/.env
-    environment:
-      - WORKER_TYPE=arq_worker
-      # Wide-event identity — must equal the Promtail label (see prod compose).
-      - GAIA_SERVICE_NAME=arq_worker
-      - PYTHONPATH=/app/apps/api
-      - LOG_FORMAT=json
-      - LOG_COLORIZE=false
-      - MEMORY_EMBEDDING_SIDECAR_URL=http://embedding-sidecar:8200
-      - SEARXNG_BASE_URL=http://searxng:8080
-      - BROWSER_HOST_URL=http://browser-host:8930
-      - BROWSER_CHROME_HOST_URL=http://browser-host-chrome:8931
-      - LOOPBACK_HOST_ALIAS=host.docker.internal
-      - ARQ_METRICS_PORT=9100
-      - JUICEFS_HOST_MOUNT_PATH=/mnt/jfs
-      - UV_NO_SYNC=1
-      # Same Infisical-overrides as gaia-backend (container hostnames)
-      # libpq form, as gaia-backend: the checkpointer's psycopg pool rejects +asyncpg.
-      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-      - REDIS_URL=redis://redis:6379/0
-      - MONGO_DB=mongodb://mongo:27017/
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
-      - CHROMADB_HOST=chromadb
-      - CHROMADB_PORT=8000
-      - JUICEFS_META_URL_TEMPLATE=redis://jfs-meta-redis:6379/{shard}
-    expose:
-      - "9100"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    command: ["python", "-m", "arq", "app.worker.WorkerSettings", "--custom-log-dict", "app.workers.config.log_config.ARQ_LOG_CONFIG"]
-    restart: always
-    volumes:
-      - ../../apps/api/app:/app/apps/api/app
-      # Live-mount scripts so mount_juicefs.sh edits (shipped into the sandbox at
-      # runtime by _run_mount_script) apply on the next acquire with no rebuild.
-      - ../../apps/api/scripts:/app/apps/api/scripts
-      - juicefs_cache:/var/cache/juicefs
-    # JuiceFS mount needs FUSE; same caps/devices as gaia-backend
-    cap_add:
-      - SYS_ADMIN
-    devices:
-      - /dev/fuse:/dev/fuse
-    security_opt:
-      - apparmor:unconfined
-    depends_on:
-      redis:
-        condition: service_healthy
-      jfs-meta-redis:
-        condition: service_healthy
-      mongo:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    networks:
-      - gaia_network
-      # The worker also drives browser tasks, so it needs the browser island too.
-      - gaia_browser_net
-
-  # Embedding + reranking sidecar. Loads the fastembed models ONCE so the
-  # backend and worker share a single ~1.8GB copy instead of each loading their
-  # own. Reuses the gaia image; the app processes reach it via
-  # MEMORY_EMBEDDING_SIDECAR_URL=http://embedding-sidecar:8200.
-  embedding-sidecar:
-    container_name: embedding-sidecar
-    image: gaia
-    profiles: ["backend", "worker", "all"]
-    working_dir: /app/apps/api
-    environment:
-      # Wide-event identity — must equal the Promtail label (see prod compose).
-      - GAIA_SERVICE_NAME=embedding-sidecar
-      - PYTHONPATH=/app/apps/api
-      - LOG_FORMAT=json
-      - LOG_COLORIZE=false
-      - UV_NO_SYNC=1
-      # Persist the ~1.85GB model weights so repeated `compose up` runs don't
-      # re-download them (the prod sidecar does the same with a named volume).
-      - MEMORY_MODEL_CACHE_DIR=/models
-      # Measured (scripts/sidecar_benchmark/): 2 ORT threads per inference
-      # matches 4-thread throughput at high concurrency while using less peak
-      # RSS. Concurrency stays adaptive (cores / threads).
-      - MEMORY_ONNX_THREADS=2
-      # MUST be unset here so the sidecar itself uses the local models.
-    volumes:
-      - embedding_models:/models
-    expose:
-      - "8200"
-    command:
-      [
-        "python",
-        "-m",
-        "uvicorn",
-        "app.services.embedding_sidecar.server:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "8200",
-      ]
-    restart: always
-    # Measured envelope (#918 fix): model floor ~1.9-2.1GB, peak under mixed
-    # load ~2.4GB (bounded batches keep activations flat regardless of request
-    # size). 2560m is a runaway ceiling with headroom; capping below ~2G would
-    # OOM-kill it (the model can't load in less). In prod swarm this is
-    # deploy.resources.limits instead.
-    mem_limit: 2560m
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://localhost:8200/health'); sys.exit(0)"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 120s
     networks:
       - gaia_network
 
@@ -691,7 +568,7 @@ services:
       # promtail re-ingests every retained structured-*.json from byte 0.
       - promtail_positions:/var/lib/promtail
       # Mount local log files so promtail can ship them even when services
-      # run outside Docker (nx dev api, nx worker api, nx dev voice-agent,
+      # run outside Docker (nx dev api, nx dev voice-agent,
       # nx dev bot-<platform>). These back the file jobs in
       # observability/promtail-config.yaml — a __path__ whose directory is not
       # mounted here reads nothing, forever, silently.
@@ -705,7 +582,6 @@ services:
       # stdout by the `docker` job below instead, which explicitly keeps
       # discord-bot|slack-bot|telegram-bot|whatsapp-bot|imessage-bot.
       - ../../apps/api/logs:/var/log/gaia-api:ro
-      - ../../apps/api/logs/worker:/var/log/gaia-worker:ro
       - ../../apps/voice-agent/logs:/var/log/gaia-voice-agent:ro
       - ../../apps/bots/discord/logs:/var/log/gaia-discord-bot:ro
       - ../../apps/bots/slack/logs:/var/log/gaia-slack-bot:ro
@@ -796,7 +672,7 @@ services:
   # only the gaia-fortress image ships, with BROWSER_HOST_FORTRESS=true) for every default user,
   # and takes Obscura runs that fall back. Each runs one long-lived engine, one
   # isolated context per session, a per-session CDP-filtering proxy and an
-  # authenticated screencast live view. The API + worker reach them over the
+  # authenticated screencast live view. The API reaches them over the
   # internal network; their ports are never published to the host.
   #
   # SECURITY. The agent renders attacker-influenced pages, so these containers are
@@ -823,9 +699,7 @@ services:
   # ---------------------------------------------------------------------------
   browser-host:
     container_name: browser-host
-    # Starts alongside either of its consumers: the API (backend) and the worker
-    # (worker) both drive browser tasks, so the host must exist under both.
-    profiles: ["backend", "worker", "all"]
+    profiles: ["backend", "all"]
     image: gaia
     init: true
     working_dir: /app/apps/api
@@ -838,7 +712,7 @@ services:
       LOG_COLORIZE: "false"
       # OBSCURA_BIN is set via ENV in the image.
       BROWSER_ENGINE: obscura
-      # Shared secret the API/worker must present to every host endpoint — the
+      # Shared secret the API must present to every host endpoint — the
       # host renders attacker-controlled pages in-container, so a page could
       # otherwise hit the control plane on localhost. Empty in dev is allowed.
       BROWSER_HOST_KEY: ${BROWSER_HOST_KEY:-}
@@ -864,7 +738,7 @@ services:
   # URLs it hands out from it.
   browser-host-chrome:
     container_name: browser-host-chrome
-    profiles: ["backend", "worker", "all"]
+    profiles: ["backend", "all"]
     image: ${BROWSER_HOST_CHROME_IMAGE:-gaia}
     init: true
     working_dir: /app/apps/api
@@ -913,7 +787,6 @@ volumes:
   mongo_data:
   rabbitmq_data:
   voice_agent_models:
-  embedding_models:
   loki_data:
   grafana_data:
   prometheus_data:
@@ -924,7 +797,7 @@ networks:
   gaia_network:
     driver: bridge
   # Browser egress island — keeps the hostile-content browsers off the data plane.
-  # Only the API and worker join it, so they still reach both browser hosts while
+  # Only the API joins it, so they still reach both browser hosts while
   # the browsers can resolve no datastore. See the browser-host SECURITY note.
   gaia_browser_net:
     driver: bridge
