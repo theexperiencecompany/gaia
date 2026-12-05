@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.28.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.27.0...web-v0.28.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* CHROMADB_HOST, CHROMADB_PORT and GAIA_CHROMA_COLLECTION_SUFFIX are gone and the chromadb compose service is removed. Self-host users can delete the orphaned gaia-selfhost_chroma_data volume. Conversation transcript chunks that only Chroma held are not carried over.
+
+### Features
+
+* remove ChromaDB ([#2130](https://github.com/theexperiencecompany/gaia/issues/2130)) ([b5e92d3](https://github.com/theexperiencecompany/gaia/commit/b5e92d357734ef6522bd7750fc77089878d6f1e2))
+
 ## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.26.0...web-v0.27.0) (2026-12-05)
 
 
