@@ -26,6 +26,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
+from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import TodoReportForm
 from app.models.conversation_models import ConversationDocument
 from app.models.notification.notification_models import (
@@ -324,7 +325,9 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     conversation_id = f"conv-{ObjectId()}"
     await conversation_repository.create(
         ConversationDocument(
-            conversation_id=conversation_id, user_id=str(LINKED_OID), source="telegram"
+            conversation_id=conversation_id,
+            user_id=str(LINKED_OID),
+            source=ConversationSource.TELEGRAM,
         )
     )
     for _ in range(2):
