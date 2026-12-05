@@ -56,7 +56,6 @@ USER_OWNED_COLLECTIONS = (
     "approval_ledger",
     "bot_sessions",
     "browser_profiles",
-    "browser_tasks",
     "calendar",
     "checkout_sessions",
     "conversation_entries",

@@ -193,10 +193,8 @@ import { GrammyError } from "grammy";
 // From source, not the mocked barrel: GaiaApiError is the error class the real
 // link-code path branches on, and the mock does not re-export it.
 import { GaiaApiError } from "../../../../libs/shared/ts/src/bots/api";
-import {
-  extractTelegramMedia,
-  TelegramAdapter,
-} from "../../telegram/src/adapter";
+import { TelegramAdapter } from "../../telegram/src/adapter";
+import { extractTelegramMedia } from "../../telegram/src/inbound-media";
 import { captureBotEvents } from "../shared/helpers/capture-bot-event";
 import { pngHeader } from "../shared/helpers/png";
 import {
@@ -1827,6 +1825,57 @@ describe("TelegramAdapter - sendOutboundFile", () => {
       );
     },
   );
+});
+
+describe("TelegramAdapter - sendPhotoFromUrl", () => {
+  type UrlPhotoSender = {
+    sendPhotoFromUrl: (
+      destinationId: string,
+      url: string,
+      caption: string,
+    ) => Promise<boolean>;
+  };
+  const SHOT = "https://cdn.gaia.test/browser_steps/s1/step_1.jpg";
+  const sendByUrl = (url: string) =>
+    (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+      "4242",
+      url,
+      "Opening example.test",
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("hands Telegram a public photo's URL to fetch itself", async () => {
+    expect(await sendByUrl(SHOT)).toBe(true);
+
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
+      caption: "Opening example.test",
+    });
+  });
+
+  it("a URL Telegram refuses with 400 goes to upload", async () => {
+    const { GrammyError } = await import("grammy");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendPhoto' failed!",
+        400,
+        "Bad Request: failed to get HTTP URL content",
+      ),
+    );
+
+    expect(
+      await sendByUrl("http://localhost:8000/api/v1/browser/shots/x/1.jpg"),
+    ).toBe(false);
+  });
+
+  it("lets any other failure through to the caller's retry", async () => {
+    const outage = new Error("socket hang up");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(outage);
+
+    await expect(sendByUrl(SHOT)).rejects.toBe(outage);
+  });
 });
 
 describe("TelegramAdapter - update runner", () => {

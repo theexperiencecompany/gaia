@@ -28,6 +28,7 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
@@ -485,6 +486,33 @@ def worker_mongo_db_name(base_name: str | None = None) -> str:
     base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     return f"{base}_{worker}"
+
+
+def worker_rabbitmq_url(base_url: str) -> str:
+    """Return base_url on this xdist worker's own vhost, <GAIA_RABBITMQ_VHOST_BASE>_gw<n>.
+
+    scripts/ci/test-services.sh provisions GAIA_RABBITMQ_WORKER_VHOSTS of them and publishes
+    both: a browser stack's bot is the one consumer of its outbound queue, so stacks sharing
+    a vhost took each other's deliveries. A vhost it never made fails here, by name.
+    """
+    base = _prepared_by_test_services("GAIA_RABBITMQ_VHOST_BASE")
+    count = int(_prepared_by_test_services("GAIA_RABBITMQ_WORKER_VHOSTS"))
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    if int(worker.removeprefix("gw")) >= count:
+        raise RuntimeError(
+            f"xdist worker {worker} has no RabbitMQ vhost: test-services.sh made {count}"
+        )
+    return urlsplit(base_url)._replace(path=f"/{base}_{worker}").geturl()
+
+
+def _prepared_by_test_services(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(
+            f"{variable} is unset: run the test through scripts/ci/test-services.sh "
+            "(mise test:one:services), which prepares the lane and publishes it"
+        )
+    return value
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):

@@ -99,8 +99,6 @@ flowchart TD
   OBSCURA_COMPAT --> OBSCURA_GATE{"rendering gap (same document<br/>in both engines) at a site<br/>outside the baseline?"}:::decision
   OBSCURA_GATE -- "Yes" --> OBSCURA_FAIL["Run fails"]:::terminal
   OBSCURA_GATE -- "No" --> OBSCURA_PASS["Run passes; baseline sites that<br/>now match Chrome printed as removable"]:::terminal
-
-  EVAL_EVT["workflow_dispatch"]:::event --> BROWSER_EVAL["browser-eval.yml<br/>real models drive a Chrome host through<br/>22 real-site tasks (informational)"]:::ci
 ```
 
 ## Per-Workflow Steps
@@ -201,11 +199,6 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 2. `selfhost-smoke` (either language affected): `ENV=selfhost` boots and the setup-API contract suite passes, no containers.
 3. `selfhost-e2e-dispatch` (dispatch only) calls `selfhost-e2e.yml`, the one definition of the end-to-end lane; the merge queue runs it from ci.yml instead. GitHub-hosted, 40 min cap, driven by `scripts/ci/selfhost.sh`: `prepare` frees runner disk and records the checkout as the CLI install; `stub` starts `tools/llm-stub` on the runner's private address; `up` builds the CLI and runs `gaia up --yes --code-sandbox` (with `--build` in the queue, or pulling `gaia`/`gaia-web` at `image_tag` on a dispatch) and waits for `/health/ready` 200. Playwright (`apps/web/playwright.selfhost.config.ts`, specs in `apps/web/e2e/selfhost/`) then drives: admin signup and the stub saved as the `custom` provider, a stub chat reply, a todo created by a scripted tool call, an image upload served from `/api/v1/blobs`, an invite admitting one member and refused on reuse, the member refused admin endpoints, `/health/ready` 503 while MongoDB is paused (`selfhost.sh mongo pause`) and 200 after, and `bash` in the local code sandbox returning its real output. Screenshots, traces, the HTML report and every container's logs upload as `selfhost-e2e`; the verdict uploads as `verdict-selfhost-e2e`, which ci.yml's `quality-gate` reads.
 
-### `.github/workflows/browser-eval.yml`
-1. Triggers on `workflow_dispatch` only (input `only`: comma-separated case ids). `permissions: contents: read`. Never a required check: it bills model calls and loads live sites; the hermetic `browser` slice of `ci.yml` is the gate.
-2. Starts the test services, then a Chrome browser host (`scripts/ci/browser.sh chrome-host`, which mints the host key and the login-encryption key into `GITHUB_ENV` and waits for `healthz`).
-3. Runs the eval (`scripts/ci/browser.sh eval`, i.e. `python -m scripts.evals run --suite browser`) with the `EVAL_OPENROUTER_API_KEY` secret, writes its tail to the job summary, and uploads the eval journal and the host log.
-
 ### `.github/workflows/csp-soak.yml`
 1. Triggers on a weekly `schedule` (Mondays 04:30 UTC, 10:00 IST) and `workflow_dispatch`. Job `permissions: contents: read, actions: write`. Not a required check and not wired into any gate.
 2. One step, `python3 scripts/ci/analytics.py csp-soak` (logic in `scripts/ci/lib/csp_soak.py`), with `POSTHOG_PERSONAL_API_KEY` and `SLACK_WEBHOOK`. It reads `https://heygaia.io/`'s headers:
@@ -229,6 +222,5 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 - `.github/workflows/labels-sync.yml`: syncs `.github/labels.yml` to the repository labels on master; never deletes.
 - `.github/workflows/obscura-compat.yml`: nightly Obscura-vs-Chrome compatibility probe over common sites, ratcheted against `scripts/ci/baselines/obscura-compat.txt`; informational, never required.
 - `.github/workflows/selfhost-smoke.yml`: self-host boot smoke on the merge queue, informational, never required; on dispatch it also runs the end-to-end lane (`selfhost-e2e.yml`), which in the merge queue is ci.yml's `selfhost-e2e`, behind `quality-gate`.
-- `.github/workflows/browser-eval.yml`: on-demand browser quality eval (real models, real sites, 22 tasks); informational, never required.
 - `.github/workflows/csp-soak.yml`: weekly Slack report on the report-only CSP soak (PostHog `$csp_violation` events, top sources, ready-to-enforce verdict); disables itself once the CSP is enforced. Informational, never required.
 - `.github/workflows/ci-health.yml`: daily assertion that every label CI asks for (`gaia-home`) has at least one online runner. A missing pool does not break CI — `select-runner` sends the overflow to Blacksmith or leaves it queued on GitHub — so this is the only signal that the home box has dropped out of the pool.

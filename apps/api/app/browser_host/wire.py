@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 from playwright.sync_api import StorageState
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.browser import BrowserEngine
+from app.constants.browser import BROWSER_SESSION_LEASE_MAX_SECONDS, BrowserEngine
 
 
 class CreateSessionRequest(BaseModel):
     """Create-session payload: optional storage state to seed the new context."""
 
     storage_state: StorageState | None = None
+
+
+class LeaseRequest(BaseModel):
+    """Renew-lease payload: how long the context lives from now, the lifetime of the record it backs."""
+
+    seconds: float = Field(gt=0, le=BROWSER_SESSION_LEASE_MAX_SECONDS)
 
 
 class CreatedSession(BaseModel):

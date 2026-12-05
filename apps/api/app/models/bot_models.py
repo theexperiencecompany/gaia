@@ -348,6 +348,11 @@ class BotSessionDocument(MongoDocument):
     # None until the conversation logs something its bot renders; reset when the session is repointed.
     delivery: BotDelivery | None = None
 
+    @property
+    def in_group(self) -> bool:
+        """Whether this is a group or channel chat: a DM is keyed with no channel, or its user's own id."""
+        return self.channel_id not in (None, self.platform_user_id)
+
 
 class BotSessionUpdate(BaseModel):
     """Bot sessions are claimed via an atomic upsert, never typed-updated."""

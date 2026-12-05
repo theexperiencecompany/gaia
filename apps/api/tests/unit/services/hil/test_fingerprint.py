@@ -24,6 +24,21 @@ class TestApprovalFingerprint:
         b = approval_fingerprint("GMAIL_DELETE_EMAIL", {"to": "b@x"})
         assert a != b
 
+    def test_a_submit_asked_again_in_other_words_is_the_same_approval(self) -> None:
+        bound = {"index": 7, "label": "Create account", "site": "forms.example.com"}
+        stamped = {"kind": "submit", "terms": [], "session": "s1", "form": "f1"}
+        first = {**bound, **stamped, "why": "Create the account for aryan@example.com"}
+        reworded = {**bound, **stamped, "why": "Create it with the user's changed email"}
+        assert approval_fingerprint("browser_submit", first) == approval_fingerprint(
+            "browser_submit", reworded
+        )
+
+    def test_a_submit_on_changed_form_values_is_a_new_approval(self) -> None:
+        call = {"index": 7, "label": "Create account", "site": "forms.example.com", "why": "x"}
+        assert approval_fingerprint("browser_submit", {**call, "form": "f1"}) != (
+            approval_fingerprint("browser_submit", {**call, "form": "f2"})
+        )
+
     def test_none_args_equals_empty_args(self) -> None:
         assert approval_fingerprint("T", None) == approval_fingerprint("T", {})
 

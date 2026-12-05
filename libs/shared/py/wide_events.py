@@ -424,8 +424,16 @@ class BotContext(TypedDict, total=False):
     operation: str
 
 
+class BrowserToolResult(TypedDict):
+    """One browser tool call: never the page's text, only what ended it and how long it answered."""
+
+    tool: str
+    outcome: str
+    chars: int
+
+
 class BrowserContext(TypedDict, total=False):
-    """Browser-automation operation context (the browser_task tool + host)."""
+    """Browser-automation operation context (the executor's browser tools + host)."""
 
     operation: str
     session_id: str
@@ -433,6 +441,8 @@ class BrowserContext(TypedDict, total=False):
     domain: str
     task_id: str
     snapshot_type: str
+    # Each browser tool call of the run, newest last: its tool, what ended it, its answer's length.
+    tool_results: list[BrowserToolResult]
 
 
 class FileContext(TypedDict, total=False):

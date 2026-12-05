@@ -95,7 +95,7 @@ from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
-from app.services.browser.job_stop import stop_browser_job
+from app.services.browser.live import after_run
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before
@@ -429,31 +429,6 @@ def _cut_of(result: _ExecutorResult) -> RunCut | None:
     return RunCut.STOPPED if result.stopped else None
 
 
-async def _cancel_orphaned_browser_job(conversation_id: str, stream_id: str) -> None:
-    """Stop the browser job a failed run left in flight, so it cannot speak a second ending.
-
-    The job outlives the turn, so without this its result wakes a new run
-    minutes after comms said this one failed.
-    """
-    try:
-        job_id = await stop_browser_job(conversation_id)
-    except Exception as e:  # the run's own error message must still reach comms
-        log.error(
-            f"{LogTag.AGENT} Could not cancel the browser job left by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            error=str(e),
-        )
-        return
-    if job_id is not None:
-        log.warning(
-            f"{LogTag.AGENT} Cancelled the browser job orphaned by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            browser={"job_id": job_id},
-        )
-
-
 async def _execute_executor(
     task: str,
     configurable: AgentConfigurable,
@@ -504,13 +479,9 @@ async def _execute_executor(
         if not outcome.answered and not outcome.stopped:
             # Nothing reported means nothing confirmed: the worst case, never "done".
             log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
-            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
-        if outcome.stalled:
-            # Its report is the turn's ending, so a job it left running must not speak after it.
-            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
             outcome.text, "final", ctx=ctx, stopped=outcome.stopped, paused=outcome.paused
         )
@@ -519,7 +490,6 @@ async def _execute_executor(
         # empty) is not a story, so comms invented one and offered to re-run work
         # that may have half-landed. Say what happened and ask instead.
         log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
             EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
         )
@@ -599,7 +569,21 @@ async def _settle_executor_run(
     if outcome.decision_waits:
         # Started first, so the log shows this work taken over and only the carry run reports.
         await _carry_pending_into_new_run(run, ctx)
-    await _log_work_finished(run, outcome, cut=cut)
+    # Before the log: a browser the run's end releases shows its result card in the work's reply.
+    # A release that fails still lets the work be logged finished; its error propagates after.
+    try:
+        # A paused run has not ended: its browser stays for the run that continues it.
+        if cut is not RunCut.PAUSED:
+            await after_run(
+                run.conversation_id,
+                run.user.user_id,
+                run.task_id,
+                WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
+                waits_on_user=outcome is not None
+                and (outcome.review.asked is not None or bool(outcome.approval_cards)),
+            )
+    finally:
+        await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (
         "error" if result_type == "error" else ("cancelled" if was_cancelled else "success")
@@ -763,7 +747,6 @@ async def _log_work_finished(
                     review.declared, review.problem, asked=review.asked is not None
                 ),
                 nothing_for_user=review.nothing_for_user,
-                result_follows=review.result_follows,
                 image=published.image,
                 awaits_decision=review.asked is not None,
             ),

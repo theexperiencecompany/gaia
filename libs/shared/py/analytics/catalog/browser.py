@@ -3,10 +3,9 @@
 from typing import ClassVar
 
 from shared.py.analytics.catalog.base import ServerEvent
-from shared.py.analytics.catalog.properties import Hostname, Identifier
+from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
-    "BrowserEngineSwitched",
     "BrowserHandoffResolved",
     "BrowserImportTokenMinted",
     "BrowserLoginsImported",
@@ -15,31 +14,22 @@ __all__ = [
 
 
 class BrowserTaskFinished(ServerEvent):
-    """A browser run finished; captured at the end, never on start, so attempts never count as successes."""
+    """A live browser was released, however it ended; captured once, by the one release path, never on open."""
 
     event: ClassVar[str] = "browser:task_finished"
     budget_per_user_day: ClassVar[int] = 50
 
-    status: Identifier
-    success: bool
-    steps: int
-    actions: int
-    duration_ms: int
-    source: Identifier
-    # With success, whether the fallback engine recovered a run the primary could not finish.
-    engine_fallback: bool
-
-
-class BrowserEngineSwitched(ServerEvent):
-    """The agent moved an Obscura run to Chrome: the sites where the fast engine falls short."""
-
-    event: ClassVar[str] = "browser:engine_switched"
-    budget_per_user_day: ClassVar[int] = 50
-
+    #: How its task stands: completed, failed, cancelled, or paused to reopen when the user answers.
+    outcome: Identifier
+    #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused, capped,
+    #: unreachable or out_of_time.
     reason: Identifier
-    engine: Identifier
-    # The host alone, never what the user opened.
-    host: Hostname | None = None
+    #: Step cards the browser showed.
+    steps: int
+    #: From browser_open to its release.
+    duration_ms: int
+    #: The conversation's surface category; None when the run names none.
+    source: Identifier | None = None
 
 
 class BrowserHandoffResolved(ServerEvent):

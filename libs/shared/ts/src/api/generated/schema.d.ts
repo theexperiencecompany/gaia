@@ -8252,8 +8252,7 @@ export interface components {
          * @description The agent paused at a sensitive step and needs the human to take over.
          */
         BrowserHandoffSnapshot: {
-            /** @default none */
-            category?: components["schemas"]["SensitiveCategory"];
+            category: components["schemas"]["SensitiveCategory"];
             /** Chat Ask */
             chat_ask?: string[];
             /** Handoff Id */
@@ -8268,6 +8267,12 @@ export interface components {
              * @default null
              */
             live_view_url?: string | null;
+            /**
+             * Login Note
+             * @default null
+             */
+            login_note?: string | null;
+            mode: components["schemas"]["HandoffMode"];
             /** Reason */
             reason: string;
             /**
@@ -8337,8 +8342,6 @@ export interface components {
              * @enum {string}
              */
             kind: "result";
-            /** Redirects */
-            redirects?: string[];
             /**
              * Replay Url
              * @default null
@@ -8354,8 +8357,6 @@ export interface components {
             success: boolean;
             /** Summary */
             summary: string;
-            /** User Notes */
-            user_notes?: string[];
         };
         /**
          * BrowserSessionSnapshot
@@ -8383,10 +8384,10 @@ export interface components {
         };
         /**
          * BrowserSessionStatus
-         * @description Lifecycle state of a browser session: working, then how it ended.
+         * @description Lifecycle state of a browser session: working, waiting on the user, then how it ended.
          * @enum {string}
          */
-        BrowserSessionStatus: "running" | "completed" | "failed" | "cancelled";
+        BrowserSessionStatus: "running" | "awaiting_user" | "completed" | "failed" | "cancelled";
         /**
          * BrowserStepSnapshot
          * @description Immutable snapshot of one agent step for the task record.
@@ -8429,12 +8430,6 @@ export interface components {
              */
             url?: string | null;
         };
-        /**
-         * BrowserStopOutcome
-         * @description What a stop came to, as the job's ending of record says.
-         * @enum {string}
-         */
-        BrowserStopOutcome: "stopped" | "already_ended";
         /**
          * BrowserTaskDataCard
          * @description One tool card: stored on messages and log entries, and streamed in frames.
@@ -8491,7 +8486,7 @@ export interface components {
         };
         /**
          * BrowserTaskFrame
-         * @description One recap frame: a step screenshot plus what the agent was doing.
+         * @description One recap frame: a step screenshot plus what the browser was doing.
          */
         BrowserTaskFrame: {
             /** Caption */
@@ -12151,6 +12146,12 @@ export interface components {
             status: components["schemas"]["HandoffStatus"];
         };
         /**
+         * HandoffMode
+         * @description How the user settles a handoff: on the page in the live browser, or by replying in chat.
+         * @enum {string}
+         */
+        HandoffMode: "take_over" | "reply";
+        /**
          * HandoffStatus
          * @description State of a live-view handoff: pending, completed, cancelled, expired, or failed.
          * @enum {string}
@@ -12867,6 +12868,11 @@ export interface components {
             destructive?: boolean;
             /** Name */
             name: string;
+            /**
+             * Rule Value
+             * @description The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.
+             */
+            rule_value?: string | null;
         };
         /**
          * IntegrationToolsResponse
@@ -21462,12 +21468,11 @@ export interface components {
              */
             approval_ids: string[];
             /**
-             * Browser Jobs
-             * @description Browser jobs reached, with what each stop came to.
+             * Browser Closed
+             * @description The conversation's live browser was closed.
+             * @default false
              */
-            browser_jobs: {
-                [key: string]: components["schemas"]["BrowserStopOutcome"];
-            };
+            browser_closed: boolean;
             /**
              * Executor Spared
              * @description An executor task kept running because the stop did not name it.
@@ -22401,7 +22406,6 @@ export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
 export type BrowserStepSnapshot = components['schemas']['BrowserStepSnapshot'];
-export type BrowserStopOutcome = components['schemas']['BrowserStopOutcome'];
 export type BrowserTaskDataCard = components['schemas']['BrowserTaskDataCard'];
 export type BrowserTaskDataGroupCard = components['schemas']['BrowserTaskDataGroupCard'];
 export type BrowserTaskFrame = components['schemas']['BrowserTaskFrame'];
@@ -22612,6 +22616,7 @@ export type GoogleSheetsNewSheetConfig = components['schemas']['GoogleSheetsNewS
 export type HandoffDecision = components['schemas']['HandoffDecision'];
 export type HandoffDecisionRequest = components['schemas']['HandoffDecisionRequest'];
 export type HandoffDecisionResponse = components['schemas']['HandoffDecisionResponse'];
+export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];

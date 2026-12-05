@@ -19,7 +19,6 @@ from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
-from app.workers.browser_worker import build_browser_worker
 from tests.helpers import series_labels
 
 
@@ -231,7 +230,6 @@ async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_in
         start.assert_called_once()
         assert start.call_args.args[1] == (
             build_main_worker,
-            build_browser_worker,
             build_brief_worker,
             build_scout_worker,
         )

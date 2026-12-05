@@ -58,13 +58,6 @@ def test_worker_settings_schedules_the_abandoned_registration_sweep() -> None:
     assert "cron:sweep_abandoned_imessage_registrations" in {job.name for job in settings.cron_jobs}
 
 
-def test_worker_settings_schedules_the_browser_reaper() -> None:
-    """Unscheduled, a browser job whose worker died spins forever and its result is never told."""
-    settings = _worker_settings()
-
-    assert "cron:reap_browser_jobs" in {job.name for job in settings.cron_jobs}
-
-
 def test_worker_settings_schedules_the_vector_catch_up() -> None:
     """Registered but unscheduled, a vector the write path missed stays unsearchable forever."""
     settings = _worker_settings()

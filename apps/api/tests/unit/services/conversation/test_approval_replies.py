@@ -8,6 +8,7 @@ import pytest
 from app.constants.hil import (
     HIL_ACK_APPROVED,
     HIL_ACK_DENIED,
+    HIL_ACK_NOTHING_WAITING,
     HIL_ACKS_APPROVED_ONLY,
     HIL_ACKS_DENIED_ONLY,
     HIL_CLASSIFIER_HISTORY_TURNS,
@@ -84,6 +85,13 @@ async def test_a_reply_that_decided_nothing_is_no_answer(
         assert await HilApprovalReplies().resolve("c1", "u1", "hi", _HISTORY) is None
 
 
+async def test_a_bare_yes_with_nothing_waiting_is_told_so_plainly() -> None:
+    with patch(_RESOLVE, AsyncMock(return_value=None)):
+        answer = await HilApprovalReplies().resolve("c1", "u1", "yes", _HISTORY)
+
+    assert answer == ApprovalAnswer(ack=HIL_ACK_NOTHING_WAITING)
+
+
 async def test_a_yes_with_a_change_answers_with_no_words_of_its_own() -> None:
     """Run 4 bug 20: the work asks again with the change, and that ask is the reply."""
     amend = ApprovalReplyOutcome("approve", (_EMAIL,), amended=(_EMAIL,))
@@ -100,6 +108,12 @@ async def test_a_resolver_failure_propagates_instead_of_reading_as_no_decision()
         pytest.raises(RuntimeError, match="classifier down"),
     ):
         await HilApprovalReplies().resolve("c1", "u1", "yes", [])
+
+
+async def test_a_numbered_yes_with_nothing_waiting_is_no_answer() -> None:
+    """A number names an approval: with none open it answers nothing, so the message runs as a request."""
+    with patch(_RESOLVE, AsyncMock(return_value=None)):
+        assert await HilApprovalReplies().resolve("c1", "u1", "yes 2", _HISTORY) is None
 
 
 _ANSWER = "app.services.conversation.approval_replies.answer_from_bot_reply"
@@ -151,3 +165,13 @@ async def test_the_port_says_whether_a_question_waits_on_the_bot_chat(waiting: b
         assert await HilApprovalReplies().awaits_answer("c1", "u1") is waiting
 
     awaits.assert_awaited_once_with("c1", "u1")
+
+
+async def test_a_bare_yes_with_no_approval_waiting_answers_the_question_sent_to_the_chat() -> None:
+    with (
+        patch(_RESOLVE, AsyncMock(return_value=None)),
+        patch(_ANSWER, AsyncMock(return_value=_ASKED)),
+    ):
+        answer = await HilApprovalReplies().resolve("c1", "u1", "yes", _HISTORY)
+
+    assert answer == ApprovalAnswer(ack=QUESTION_ANSWERED_ACK)

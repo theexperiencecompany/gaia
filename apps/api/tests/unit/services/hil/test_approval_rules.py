@@ -204,3 +204,48 @@ async def test_exactly_one_target_is_named(target: dict[str, str]) -> None:
 def test_the_rule_tool_itself_always_asks() -> None:
     """Otherwise text in an email could tell the agent to switch its own approvals off."""
     assert "set_approval_rule" in hil_constants.ALWAYS_ASK_TOOLS
+
+
+class TestBrowserSubmitKinds:
+    """S3: a spoken rule on browser_submit lands per kind; payments and deletes keep asking."""
+
+    @staticmethod
+    def _registry() -> SimpleNamespace:
+        meta = SimpleNamespace(
+            name="browser_submit", tool=SimpleNamespace(metadata={}), destructive=True
+        )
+        return SimpleNamespace(
+            get_tool_meta=lambda name: meta if name == "browser_submit" else None
+        )
+
+    async def _rule(self, tool: str) -> AsyncMock:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry())),
+            patch(f"{MODULE}.set_tool_override", new=AsyncMock()) as override,
+        ):
+            await approval_rules.set_approval_rule(
+                USER, rule=hil_constants.ApprovalRule.DONT_ASK, tool=tool
+            )
+        return override
+
+    async def test_the_bare_tool_covers_every_kind_a_user_may_allow(self) -> None:
+        override = await self._rule("browser_submit")
+        assert override.await_args_list == [
+            call(USER, "browser_submit:agree", False),
+            call(USER, "browser_submit:send", False),
+            call(USER, "browser_submit:submit", False),
+        ]
+
+    async def test_one_kind_covers_that_kind_alone(self) -> None:
+        override = await self._rule("browser_submit:send")
+        override.assert_awaited_once_with(USER, "browser_submit:send", False)
+
+    @pytest.mark.parametrize("tool", ["browser_submit:pay", "browser_submit:delete"])
+    async def test_a_payment_or_delete_can_never_be_allowed(self, tool: str) -> None:
+        with pytest.raises(AppError, match=f"{tool} always asks") as refused:
+            await self._rule(tool)
+        assert refused.value.status_code == 400
+        assert refused.value.why == (
+            "a rule on browser_submit covers one of browser_submit:agree, "
+            "browser_submit:send, browser_submit:submit; any other always asks"
+        )

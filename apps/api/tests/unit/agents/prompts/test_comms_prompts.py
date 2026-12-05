@@ -2,7 +2,11 @@
 
 import pytest
 
-from app.agents.prompts.comms_prompts import outcome_delivery_note, tracked_todo_delivery_note
+from app.agents.prompts.comms_prompts import (
+    COMMS_AGENT_PROMPT,
+    outcome_delivery_note,
+    tracked_todo_delivery_note,
+)
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.comms import STAY_SILENT_TOOL_NAME
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
@@ -194,3 +198,12 @@ class TestTheOutcomeLineCommsNarratesUnder:
             "Report only what the result shows actually happened, name what did not, and "
             "never call it done.\n</delivery_instructions>\n"
         )
+
+
+def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_hold() -> None:
+    """Comms acknowledged a browser hand-off with "submitting now" while the submit waited on approval."""
+    moment = COMMS_AGENT_PROMPT.split("2. Right after call_executor")[1].split(
+        "3. When the result"
+    )[0]
+    assert "never its final act" in moment
+    assert "may wait on their approval" in moment

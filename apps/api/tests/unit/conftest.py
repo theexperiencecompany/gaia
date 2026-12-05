@@ -1,6 +1,7 @@
 """Shared fixtures for unit tests."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -14,6 +15,7 @@ from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event
 
 from app.agents.core.background import session as stream_session
+from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, UserToggle
 from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
@@ -231,6 +233,29 @@ def logged_stops(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     record = AsyncMock(return_value=WorkCancelled())
     monkeypatch.setattr("app.services.conversation_stop_service.record_user_stop", record)
     return record
+
+
+@pytest.fixture
+def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make AGENT_LAB and TRIGGER_GATES user-facing experiments, off by default, so the user-toggle machinery has flags to run on."""
+    toggles = {
+        FeatureFlag.AGENT_LAB: UserToggle(
+            label="Agent lab",
+            description="Run coding agents in your sandbox.",
+            stage=FeatureStage.EXPERIMENTAL,
+        ),
+        FeatureFlag.TRIGGER_GATES: UserToggle(
+            label="Trigger gates",
+            description="Skip trigger runs a gate rules out.",
+            stage=FeatureStage.EXPERIMENTAL,
+        ),
+    }
+    for flag, toggle in toggles.items():
+        monkeypatch.setitem(
+            FEATURE_FLAGS,
+            flag,
+            replace(FEATURE_FLAGS[flag], default=lambda: False, user_toggle=toggle),
+        )
 
 
 @pytest.fixture(autouse=True)

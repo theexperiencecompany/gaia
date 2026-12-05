@@ -480,8 +480,8 @@ description = "Run the real-infra tier (Postgres/Redis/Mongo/Chroma via docker c
 run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real tests/contracts tests/e2e/test_hil_barrier_e2e.py tests/e2e/test_hil_spawn_e2e.py --ignore=tests/integration/real/browser --tb=short -q"
 
 [tasks."test:python:browser"]
-description = "Run the hermetic browser stack (API, Chrome and Obscura hosts, fake models, fixture site) — needs the real services, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
-run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
+description = "Run the hermetic browser stack (API, Chrome and Obscura hosts, the real bot through gaia-sim serve, fake models, fixture site) on CI's 2 workers, each its own stack on this machine's test-services lane — needs pnpm, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
+run = "bash scripts/ci/test-services.sh exec -- uv run --directory apps/api --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
 
 [tasks."test:one"]
 description = "Run one or more test files exactly as CI does, minus xdist: `mise test:one apps/api/tests/unit/x.py scripts/ci/tests/test_runner.py` (paths relative to where you run it; keeps --strict-markers and the -m filter; `-o addopts=\"\"` silently drops both)"
@@ -711,8 +711,8 @@ description = "Run the eval-harness smoke suite (3 toy cases; verifies rotation,
 run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite smoke"
 
 [tasks."eval:browser"]
-description = "Run the browser quality eval: real models drive the hosts BROWSER_HOST_URL / BROWSER_FALLBACK_HOST_URL through 23 real-site tasks (bills model calls; not a CI gate; OPENROUTER_MODEL names the browser agent's model for the record)"
-run = "bash scripts/ci/browser.sh eval"
+description = "Run the browser scenarios (tests/integration/real/browser, marked browser_scenario) on the real model, through the real bot: mise eval:browser -- --out DIR [--only NAME ...]. Model and key from env (DEV_DEFAULT_MODEL=custom + DEV_LLM_* for the OpenCode lane, or provider keys); writes <scenario>.jsonl chats and index.jsonl/index.md (scenario, expected, actual, pass/fail, seconds, cost) to DIR. Bills model calls; not a CI gate. -- --list names the scenarios, -- --help the flags"
+run = "cd apps/api && uv run --group backend --group dev python -m scripts.evals.browser"
 
 [tasks."eval:gate"]
 description = "Stub-driven regression gate (free) — run before pushing agent/LLM/tool changes"

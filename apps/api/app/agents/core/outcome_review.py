@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import re
 from typing import NamedTuple, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
@@ -27,12 +26,8 @@ from app.constants.agents import (
     OUTCOME_TRACKED_TODO_TOOLS,
     TODO_REARM_TAG,
     TODO_WAKES_AGAIN_TAG,
-    AgentTag,
     OutcomeState,
-    leading_agent_tag,
 )
-from app.constants.browser import BROWSER_STARTED_LEAD
-from app.constants.execute import TICKET_EXECUTED_RECEIPT
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
@@ -40,7 +35,6 @@ from app.constants.llm import (
 )
 from app.override.langgraph_bigtool.utils import State
 from app.utils.multimodal import extract_text_content
-from shared.py.approvals import ActionResult
 
 
 class WorkRecord(TypedDict):
@@ -131,55 +125,9 @@ def _wakes_later(call: ToolCall) -> bool:
     return False
 
 
-#: browser_task's started answer, bare or as the approve ticket's receipt of it; anchored, so a
-#: refusal that merely echoes the phrase (a rejected URL) is never read as a start.
-_REDEEMED_RECEIPT = (
-    re.escape(TICKET_EXECUTED_RECEIPT)
-    .replace(re.escape("{approval_id}"), "[^']+")
-    .replace(re.escape("{action}"), re.escape(ActionResult.EXECUTED.value))
-)
-_BROWSER_STARTED = re.compile(rf"^(?:{_REDEEMED_RECEIPT})?{re.escape(BROWSER_STARTED_LEAD)} \(job ")
-
-
-def _started_a_browser_job(work: Sequence[_Work]) -> bool:
-    """Return whether a call in this delegation started a browser job, whose result wakes GAIA."""
-    return any(_BROWSER_STARTED.match(w.result) for w in work)
-
-
-def _starts_a_browser_job(message: AnyMessage) -> bool:
-    return is_successful_work(message) and bool(
-        _BROWSER_STARTED.match(extract_text_content(message.content))
-    )
-
-
-def _only_started_a_browser_job(
-    delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]
-) -> bool:
-    """Return whether this delegation's only work, folded and failed calls included, was starting browser jobs."""
-    live = [
-        m
-        for m in delegation
-        if isinstance(m, ToolMessage) and m.name not in COMPLETION_NON_WORK_TOOLS
-    ]
-    return (
-        bool(live or folded)
-        and all(_starts_a_browser_job(m) for m in live)
-        and all(_BROWSER_STARTED.match(r["result"]) for r in folded)
-    )
-
-
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
     return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
-
-
-def _tells_a_finished_job(delegation: Sequence[AnyMessage]) -> bool:
-    """Return whether a background job's result reached this delegation: telling it is the run's work."""
-    return any(
-        isinstance(m, HumanMessage)
-        and leading_agent_tag(extract_text_content(m.content)) is AgentTag.BROWSER_RESULT
-        for m in delegation
-    )
 
 
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
@@ -217,8 +165,6 @@ class OutcomeReview:
     problem: str | None
     #: The run's own word that it found nothing to tell the user; no call can back it.
     nothing_for_user: bool = False
-    #: Its only work started a browser job, whose own result is told later: nothing to say now.
-    result_follows: bool = False
     #: The question the run ended waiting on (ask_user); it declares no outcome.
     asked: str | None = None
 
@@ -287,9 +233,6 @@ def review_outcome(
         finish.declared,
         problem,
         finish.nothing_for_user is True,
-        result_follows=finish.declared is OutcomeState.SCHEDULE
-        and problem is None
-        and _only_started_a_browser_job(delegation, folded),
     )
 
 
@@ -305,7 +248,7 @@ def _unbacked(
         return asleep
     work = _work_done(delegation, folded)
     calls = [w.call for w in work]
-    if declared is OutcomeState.DONE and not calls and not _tells_a_finished_job(delegation):
+    if declared is OutcomeState.DONE and not calls:
         return "done was declared but no work call succeeded"
     if declared is OutcomeState.DONE and (still_open := open_todos(todos)):
         return "done was declared with work-list items still open: " + _named(still_open)
@@ -313,7 +256,6 @@ def _unbacked(
         declared is OutcomeState.SCHEDULE
         and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
         and not any(_wakes_later(c) for c in calls)
-        and not _started_a_browser_job(work)
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(
@@ -433,6 +375,6 @@ def finish_gate(state: State) -> str | None:
         return "the reply promises work that will never run"
     if asleep := todo_left_asleep(delegation, folded):
         return asleep
-    if not _work_done(delegation, folded) and not _tells_a_finished_job(delegation):
+    if not _work_done(delegation, folded):
         return "no work call succeeded"
     return None

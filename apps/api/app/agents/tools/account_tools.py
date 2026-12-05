@@ -21,6 +21,7 @@ from app.constants.briefing import BRIEFS_PAUSED_FOR_PLAN_NOTE, BriefChannel, Da
 from app.constants.hil import (
     GRANT_STANDING_PERMISSION_TOOL,
     REVOKE_STANDING_PERMISSION_TOOL,
+    SET_APPROVAL_RULE_TOOL,
     STANDING_PERMISSION_MAX_CHARS,
     STANDING_PERMISSION_SAVED,
     ApprovalRule,
@@ -89,7 +90,10 @@ class SetApprovalRuleArgs(BaseModel):
         description="An integration id (e.g. 'notion', 'gmail'): the rule covers every tool it has",
     )
     tool: str | None = Field(
-        default=None, description="One tool's exact name, for a rule on that tool alone"
+        default=None,
+        description="One tool's exact name, for a rule on that tool alone. browser_submit keeps "
+        "a rule per kind: browser_submit:submit, browser_submit:send or browser_submit:agree "
+        "(the bare name covers all three); a payment or a delete always asks",
     )
 
 
@@ -308,7 +312,7 @@ manage_linked_account = define_mutation_tool(
 
 
 set_approval_rule = define_mutation_tool(
-    name="set_approval_rule",
+    name=SET_APPROVAL_RULE_TOOL,
     area="approvals",
     description=(
         "Change when GAIA asks the user before acting: for a whole integration ('never ask "

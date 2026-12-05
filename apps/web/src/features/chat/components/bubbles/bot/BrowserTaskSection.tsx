@@ -2,6 +2,7 @@
 
 import { Accordion, AccordionItem, Chip, Separator } from "@heroui/react";
 import { AiWebBrowsingIcon, Alert01Icon, CheckmarkCircle02Icon } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { accordionVariants } from "@/components/shared/accordionVariants";
@@ -74,11 +75,11 @@ function useBrowserSidePanel({
     setLeftSidebarOpen(false);
   }, [cardId, openPanelStore, setLeftSidebarOpen]);
 
-  // A handoff is the moment the user must act in the live browser — surface the
+  // A take-over is the moment the user must act in the live browser — surface the
   // panel once per handoff (desktop only; mobile keeps the in-card flow).
   const autoOpenedHandoffRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pendingHandoff || isMobile) return;
+    if (pendingHandoff?.mode !== HANDOFF_TAKE_OVER || isMobile) return;
     if (autoOpenedHandoffRef.current === pendingHandoff.handoff_id) return;
     autoOpenedHandoffRef.current = pendingHandoff.handoff_id;
     openPanel();

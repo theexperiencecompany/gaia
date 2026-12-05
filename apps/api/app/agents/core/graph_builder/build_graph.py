@@ -29,13 +29,8 @@ from app.agents.middleware import (
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools import memory_tools
 from app.agents.tools.ask_user_tool import ask_user, asks_user
-from app.agents.tools.browser_chat_tools import (
-    browser_step_done,
-    stop_browser_task,
-    tell_browser_task,
-)
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
-from app.agents.tools.core.registry import get_tool_registry
+from app.agents.tools.core.registry import DynamicToolDict, ToolRegistry, get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
 from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
@@ -53,12 +48,14 @@ from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
+from app.constants.browser import BrowserTool
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
 from app.db.vector.catalog_store import get_catalog_store
+from app.models.agent_models import AgentMiddlewareStack
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -100,9 +97,13 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "update_skill",
     "get_user_instructions",
     "update_user_instructions",
-    # Bound, not retrieved: fetching it cost two retrieve_tools rounds
-    # and two model calls (about 8s) before the browser even started.
-    "browser_task",
+    # Bound, not retrieved: fetching it cost two retrieve_tools rounds and two model
+    # calls (about 8s) before the browser even started. The tools that drive an open
+    # browser are bound by its first page (BrowserSessionToolsMiddleware), not before.
+    BrowserTool.OPEN,
+    # Bound, not retrieved: the browser tools tell the executor to look the user's details up
+    # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
+    "search_memory",
     # Bound, not retrieved: a report or dashboard request must reach create_artifact,
     # never fall back to writing HTML through write.
     "create_artifact",
@@ -124,6 +125,45 @@ EXECUTOR_INITIAL_TOOL_IDS = [
 ]
 
 
+#: Every tool the executor's model is bound to before any retrieve_tools call.
+EXECUTOR_BOUND_TOOL_IDS = [
+    ACTIVATE_INTEGRATION_TOOL_NAME,
+    FINISH_TASK_NAME,
+    ASK_USER_TOOL_NAME,
+    *EXECUTOR_INITIAL_TOOL_IDS,
+]
+
+
+def executor_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
+    """Return the executor's tools: the shared registry plus its own todo, finishing and steering tools."""
+    tool_dict = tool_registry.get_tool_dict()
+    tool_dict.update({t.name: t for t in create_todo_tools(source="executor")})
+    tool_dict.update({ACTIVATE_INTEGRATION_TOOL_NAME: activate_integration})
+    # The executor ends through finish_task too: its outcome is what the run's
+    # review checks against the tool calls that actually ran. Or it waits on the user.
+    tool_dict.update({FINISH_TASK_NAME: finish_task, ASK_USER_TOOL_NAME: ask_user})
+    # Executor-only tools to steer or cancel a specific running subagent by id.
+    tool_dict.update(
+        {t.name: t for t in (list_running_subagents, message_subagent, cancel_subagent)}
+    )
+    return tool_dict
+
+
+def executor_middleware(chat_llm: LanguageModelLike | None) -> AgentMiddlewareStack:
+    """Return the executor's middleware stack; its SubagentMiddleware is wired by the graph build."""
+    return create_executor_middleware(
+        chat_llm=chat_llm,
+        subagent=SubagentStackOptions(
+            # A copy: SubagentMiddleware adds spawn_subagent to the set it is given.
+            excluded_tools=set(EXECUTOR_SPAWN_EXCLUDED_TOOLS),
+            tool_runtime_config=build_executor_child_tool_runtime_config(),
+            # The executor binds an integration's tools in its own turn, so a
+            # spawn it delegates to must inherit them to do the work.
+            inherit_parent_tools=True,
+        ),
+    )
+
+
 @asynccontextmanager
 async def build_executor_graph(
     chat_llm: LanguageModelLike | None = None,
@@ -138,31 +178,8 @@ async def build_executor_graph(
         get_catalog_store(),
     )
 
-    todo_tools = create_todo_tools(source="executor")
-
-    tool_dict = tool_registry.get_tool_dict()
-    tool_dict.update({t.name: t for t in todo_tools})
-
-    tool_dict.update({ACTIVATE_INTEGRATION_TOOL_NAME: activate_integration})
-    # The executor ends through finish_task too: its outcome is what the run's
-    # review checks against the tool calls that actually ran. Or it waits on the user.
-    tool_dict.update({FINISH_TASK_NAME: finish_task, ASK_USER_TOOL_NAME: ask_user})
-    # Executor-only tools to steer or cancel a specific running subagent by id.
-    tool_dict.update(
-        {t.name: t for t in (list_running_subagents, message_subagent, cancel_subagent)}
-    )
-
-    middleware = create_executor_middleware(
-        chat_llm=chat_llm,
-        subagent=SubagentStackOptions(
-            # A copy: SubagentMiddleware adds spawn_subagent to the set it is given.
-            excluded_tools=set(EXECUTOR_SPAWN_EXCLUDED_TOOLS),
-            tool_runtime_config=build_executor_child_tool_runtime_config(),
-            # The executor binds an integration's tools in its own turn, so a
-            # spawn it delegates to must inherit them to do the work.
-            inherit_parent_tools=True,
-        ),
-    )
+    tool_dict = executor_tool_dict(tool_registry)
+    middleware = executor_middleware(chat_llm)
 
     # Wire SubagentMiddleware with the full tool registry
     subagent_mw = next(
@@ -180,19 +197,12 @@ async def build_executor_graph(
 
     pre_model_hooks = worker_pre_model_hooks(drains_inbox=True)
 
-    initial_tools = [
-        ACTIVATE_INTEGRATION_TOOL_NAME,
-        FINISH_TASK_NAME,
-        ASK_USER_TOOL_NAME,
-        *EXECUTOR_INITIAL_TOOL_IDS,
-    ]
-
     builder = create_agent(
         chat_llm,
         tool_dict,
         tools_config=ToolRetrievalConfig(
             retrieve_tools_coroutine=get_retrieve_tools_function(),
-            initial_tool_ids=initial_tools,
+            initial_tool_ids=EXECUTOR_BOUND_TOOL_IDS,
         ),
         hooks_config=HookConfig(
             pre_model_hooks=pre_model_hooks,
@@ -311,14 +321,11 @@ def comms_tools() -> dict[str, BaseTool]:
 
     The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
-    goes to the executor. The browser trio acts on a task already running.
+    goes to the executor.
     """
     return {
         "call_executor": call_executor,
         "cancel_executor": cancel_executor,
-        browser_step_done.name: browser_step_done,
-        stop_browser_task.name: stop_browser_task,
-        tell_browser_task.name: tell_browser_task,
         "find_integrations": find_integrations,
         "search_public_workflows": search_public_workflows,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},

@@ -410,7 +410,7 @@ class TestCreateBrowserTasksIndexes:
     async def test_history_and_a_domains_newest_handoff_each_have_an_index(
         self, mock_get_collection: MagicMock
     ) -> None:
-        """browser_task reads the user's newest handoff on a domain before every unattended start."""
+        """An unattended browser run reads the user's newest handoff on a domain before it opens."""
         collection = MagicMock()
         collection.create_index = AsyncMock()
         mock_get_collection.return_value = collection

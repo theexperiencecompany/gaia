@@ -302,6 +302,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/draft.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/entries.ts";

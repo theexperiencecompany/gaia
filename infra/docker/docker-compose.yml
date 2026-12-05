@@ -49,10 +49,10 @@ services:
       LOG_COLORIZE: "false"
       # Self-hosted SearXNG — the unlimited last-resort search fallback.
       SEARXNG_BASE_URL: http://searxng:8080
-      # gaia-browser-host: the Obscura host (opt-in users) and the Chromium host
-      # every default user runs on, which Obscura runs also fall back to.
+      # gaia-browser-host: the BROWSER_ENGINE host and the Chromium host every
+      # browser opens on.
       BROWSER_HOST_URL: http://browser-host:8930
-      BROWSER_FALLBACK_HOST_URL: http://browser-host-chrome:8931
+      BROWSER_CHROME_HOST_URL: http://browser-host-chrome:8931
       # A custom MCP server added as localhost runs on the developer's machine,
       # which this container reaches as host.docker.internal.
       LOOPBACK_HOST_ALIAS: host.docker.internal
