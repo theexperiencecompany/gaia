@@ -8,7 +8,6 @@ ANN and the real fastembed cross-encoder; only ingestion-time LLM calls are
 canned (and none of these tests need one).
 """
 
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 import time
 
@@ -16,6 +15,7 @@ import pytest
 
 from app.memory.engine import memory_engine
 from app.models.memory_models import MemorySearchResult
+from tests.integration.real.memory.conftest import MakeMemoryUser
 from tests.integration.real.memory.store import (
     MemorySpec,
     chroma_user_vector_ids,
@@ -271,9 +271,9 @@ async def test_superseded_chain_returns_only_newest_version(memory_user: str) ->
     assert old_metadata is not None and old_metadata["is_latest"] is False
 
 
-async def test_cross_user_isolation_is_absolute(make_memory_user: Callable[[], str]) -> None:
-    user_a = make_memory_user()
-    user_b = make_memory_user()
+async def test_cross_user_isolation_is_absolute(make_memory_user: MakeMemoryUser) -> None:
+    user_a = await make_memory_user()
+    user_b = await make_memory_user()
     await seed_memories(
         user_a,
         [

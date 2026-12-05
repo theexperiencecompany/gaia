@@ -1,12 +1,10 @@
 """Core documents of a retired type (insights_md, removed in #1094) crash every read until dropped."""
 
 from collections.abc import AsyncGenerator
-import uuid
 
 import pytest
 from scripts.drop_retired_memory_documents import drop_retired_documents
 from sqlalchemy import delete
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.memory import MemoryDocType
 from app.memory import management, pg_store
@@ -17,9 +15,9 @@ _LEGACY_INSIGHTS = "insights_md"
 
 
 @pytest.fixture
-async def legacy_user(pg_engine: AsyncEngine) -> AsyncGenerator[str, None]:
+async def legacy_user(memory_user: str) -> AsyncGenerator[str, None]:
     """Seed a user with a legacy insights_md row next to a live user_md."""
-    user_id = f"test-mem-{uuid.uuid4().hex[:12]}"
+    user_id = memory_user
     async with memory_session() as session:
         session.add_all(
             [
