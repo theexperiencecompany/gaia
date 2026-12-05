@@ -33,10 +33,6 @@ from scripts.migrate_brief_schedule_kinds import (
 from scripts.migrate_conversation_entries.contract import contract as drop_embedded_arrays
 from scripts.migrate_inbox_desk_recurrence import migrate as migrate_inbox_desk_recurrence
 from scripts.migrate_notification_details import migrate as migrate_notification_details
-from scripts.migrate_scout_recipes import (
-    contract as contract_scout_recipes,
-    migrate as migrate_scout_recipes,
-)
 from scripts.migrate_todo_delivery import migrate as migrate_todo_delivery
 from scripts.migrate_workflow_delivery import migrate as migrate_workflow_delivery
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
@@ -56,9 +52,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("migrate_notification_details", migrate_notification_details),
     ("drop_embedded_arrays", drop_embedded_arrays),
     ("migrate_brief_schedule_kinds", migrate_brief_schedule_kinds),
-    ("migrate_scout_recipes", migrate_scout_recipes),
     ("contract_brief_schedule_kinds", contract_brief_schedule_kinds),
-    ("contract_scout_recipes", contract_scout_recipes),
 )
 
 #: How often the runner applying a step refreshes its claim.
