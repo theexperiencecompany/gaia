@@ -6,15 +6,11 @@ from dataclasses import dataclass, field
 
 from pymongo.database import Database
 
-from gaia_db_migration.references import KeyIndex, apply_references, get_path
+from gaia_db_migration.references import KeyIndex, apply_references
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Normaliser
 
 BATCH = 2000
-
-
-class Superseded(Exception):
-    """The target already holds this document's key from a document that wins over it."""
 
 
 @dataclass
@@ -37,8 +33,8 @@ class Prepared:
     def normalise(self, document: RawDocument, index: KeyIndex, *, deferred: bool) -> RawDocument:
         """Apply the normalisers, then resolve references; deferred ones too when deferred is True.
 
-        Raises Quarantined for a document a rule refuses, Superseded for one the target already
-        holds under the same key.
+        Raises Quarantined for a document a rule refuses, Superseded for one another source
+        collection holds the key of.
         """
         for normaliser in self.normalisers:
             rewritten = normaliser(document)
@@ -52,11 +48,6 @@ class Prepared:
             if r.target.table not in own_tables and (deferred or r.deferred is None)
         ]
         document = apply_references(document, references, index, include_deferred=deferred)
-        superseded = self.spec.superseded_by
-        if superseded is not None:
-            key = tuple(str(get_path(document, path)) for path in superseded.paths)
-            if index.holds(superseded.target, key):
-                raise Superseded(superseded.name)
         return document
 
 

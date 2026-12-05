@@ -29,12 +29,12 @@ from app.db.postgresql import _adapt_url_for_asyncpg
 from app.db.schema_migrations import alembic_config
 from gaia_db_migration import load
 from gaia_db_migration.mapping import SPECS
-from gaia_db_migration.pipeline import Prepared, Superseded, prepare
+from gaia_db_migration.pipeline import Prepared, prepare
 from gaia_db_migration.plan import check_decided, load_order, referenced_keys, writers_of
 from gaia_db_migration.quarantine import Quarantine, read_accepted, write_accept_draft
 from gaia_db_migration.references import KeyIndex, get_path, set_path
 from gaia_db_migration.source import RawDocument, connect_read_only
-from gaia_db_migration.spec import CollectionSpec, KeySet, OnMissing, Quarantined, Row
+from gaia_db_migration.spec import CollectionSpec, KeySet, OnMissing, Quarantined, Row, Superseded
 
 FLUSH_ROWS = 2000
 DEFAULT_REPORT = Path(".agents/db-migration/transfer-report.json")

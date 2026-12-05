@@ -57,17 +57,14 @@ def writers_of(specs: Sequence[CollectionSpec]) -> dict[str, list[int]]:
 def load_order(specs: Sequence[CollectionSpec]) -> list[CollectionSpec]:
     """Order specs so every writer of each undeferred reference's table loads before its reader.
 
-    A reference into the spec's own tables is resolved inside its load; a superseding key is a
-    reference to every other writer of that table.
+    A reference into the spec's own tables is resolved inside its load.
     """
     writers = writers_of(specs)
     graph: dict[int, set[int]] = {index: set() for index in range(len(specs))}
     for index, spec in enumerate(specs):
         references = [r for r in spec.references if r.deferred is None]
-        if spec.superseded_by is not None:
-            references.append(spec.superseded_by)
         for reference in references:
-            if reference.target.table in spec.tables and reference is not spec.superseded_by:
+            if reference.target.table in spec.tables:
                 continue
             graph[index].update(w for w in writers.get(reference.target.table, []) if w != index)
     try:
@@ -78,5 +75,4 @@ def load_order(specs: Sequence[CollectionSpec]) -> list[CollectionSpec]:
 
 
 def referenced_keys(specs: Sequence[CollectionSpec]) -> set[KeySet]:
-    keys = {reference.target for spec in specs for reference in spec.references}
-    return keys | {spec.superseded_by.target for spec in specs if spec.superseded_by is not None}
+    return {reference.target for spec in specs for reference in spec.references}

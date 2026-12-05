@@ -62,6 +62,10 @@ class Reference:
         return f"{self.on_missing.value} {'+'.join(self.paths)} -> {self.target.table}"
 
 
+class Superseded(Exception):
+    """Another source collection already holds this document's key, and wins: a decided drop."""
+
+
 class Quarantined(Exception):
     """The document cannot move: its reason names fields and rules, never values."""
 
@@ -108,8 +112,6 @@ class CollectionSpec:
     label: str = ""
     #: Builds one more normaliser from other source collections (applied after normalisers).
     context: Callable[[Database[RawDocument]], Normaliser] | None = None
-    #: A document whose key this table already holds was superseded: a decided drop.
-    superseded_by: Reference | None = None
     #: Rebuild the stored Mongo documents of parent rows, by row id (export-back).
     export: Callable[[Sequence[str]], Awaitable[Mapping[str, RawDocument]]] | None = None
 

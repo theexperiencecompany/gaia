@@ -1,0 +1,243 @@
+"""Prove the target holds exactly what the source does: mise db:verify.
+
+For every spec, every source document is normalised and parsed again (the transfer's own
+path), then read back from the target through the app's own repository and compared in one
+canonical form. Any difference fails, reported by collection, id and field path, never by value.
+Counts reconcile per spec: read = moved + quarantined + dropped by decision, and each parent
+table holds exactly the rows its specs moved. Then every foreign key is checked row by row and
+no constraint may be left NOT VALID.
+"""
+
+import argparse
+import asyncio
+from collections import Counter
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+import json
+from pathlib import Path
+
+from pymongo.database import Database
+from sqlalchemy import and_, exists, func, select, text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from app.config.settings import settings
+from app.db.postgresql import Base, get_postgresql_engine, run_with_postgres
+from gaia_db_migration import load
+from gaia_db_migration.fidelity import canonical
+from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.normalise import parse_iso
+from gaia_db_migration.pipeline import BATCH, Prepared, prepare
+from gaia_db_migration.plan import load_order, referenced_keys
+from gaia_db_migration.references import KeyIndex
+from gaia_db_migration.source import RawDocument, connect_read_only
+from gaia_db_migration.spec import CollectionSpec, Quarantined, Superseded
+from gaia_db_migration.transfer import DEFAULT_REPORT, target_keys
+
+DEFAULT_VERIFY_REPORT = Path(".agents/db-migration/verify-report.json")
+NOT_VALID_CONSTRAINTS = text(
+    "SELECT conrelid::regclass::text, conname FROM pg_constraint WHERE NOT convalidated"
+)
+
+
+@dataclass
+class SpecResult:
+    read: int = 0
+    moved: int = 0
+    quarantined: int = 0
+    dropped: int = 0
+    differences: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Verdict:
+    specs: dict[str, SpecResult] = field(default_factory=dict)
+    table_counts: list[str] = field(default_factory=list)
+    foreign_keys: list[str] = field(default_factory=list)
+    not_valid: list[str] = field(default_factory=list)
+
+    @property
+    def failures(self) -> list[str]:
+        found = [d for result in self.specs.values() for d in result.differences]
+        return found + self.table_counts + self.foreign_keys + self.not_valid
+
+
+def differing_paths(expected: object, actual: object, path: str = "") -> Iterator[str]:
+    """Yield the path of every leaf where two canonical values differ."""
+    if isinstance(expected, Mapping) and isinstance(actual, Mapping):
+        for key in sorted(set(expected) | set(actual), key=str):
+            yield from differing_paths(
+                expected.get(key), actual.get(key), f"{path}.{key}" if path else str(key)
+            )
+        return
+    if isinstance(expected, list) and isinstance(actual, list) and len(expected) == len(actual):
+        for position, (left, right) in enumerate(zip(expected, actual, strict=True)):
+            yield from differing_paths(left, right, f"{path}[{position}]")
+        return
+    if expected != actual and not _same_instant(expected, actual):
+        yield path or "<document>"
+
+
+def _same_instant(expected: object, actual: object) -> bool:
+    """Tell whether two values are one instant, a timestamp and its ISO text (a JSONB value stores text)."""
+    pair = (expected, actual)
+    stamp = next((value for value in pair if isinstance(value, datetime)), None)
+    text_value = next((value for value in pair if isinstance(value, str)), None)
+    if stamp is None or text_value is None:
+        return False
+    try:
+        parsed = parse_iso(text_value, "")
+    except Quarantined:
+        return False
+    return parsed is not None and canonical(parsed) == canonical(stamp)
+
+
+def quarantined_ids(report: Path) -> dict[str, set[str]]:
+    """Read which documents the transfer left behind, by spec name."""
+    entries = json.loads(report.read_text())["entries"]
+    found: dict[str, set[str]] = {}
+    for entry in entries:
+        found.setdefault(entry["collection"], set()).add(entry["id"])
+    return found
+
+
+async def verify_spec(
+    source: Database[RawDocument], prepared: Prepared, index: KeyIndex, left_behind: set[str]
+) -> SpecResult:
+    """Compare every document of one spec with what the target reads back for it."""
+    spec = prepared.spec
+    result = SpecResult()
+    expected: dict[str, tuple[str, object]] = {}
+
+    async def compare() -> None:
+        found = await spec.read_back(list(expected))
+        for key, (document_id, wanted) in expected.items():
+            if key not in found:
+                result.differences.append(f"{spec.name} {document_id}: missing from the target")
+                continue
+            for path in differing_paths(wanted, canonical(found[key])):
+                result.differences.append(f"{spec.name} {document_id}: {path} differs")
+        expected.clear()
+
+    for raw in prepared.documents(source):
+        result.read += 1
+        document_id = str(raw["_id"])
+        if prepared.deduped(raw):
+            result.dropped += 1
+            continue
+        try:
+            key, wanted = spec.expect(prepared.normalise(raw, index, deferred=True))
+        except Superseded:
+            result.dropped += 1
+            continue
+        except Quarantined:
+            result.quarantined += 1
+            if document_id not in left_behind:
+                result.differences.append(
+                    f"{spec.name} {document_id}: refused here, moved by the transfer"
+                )
+            continue
+        if document_id in left_behind:
+            result.quarantined += 1
+            continue
+        result.moved += 1
+        expected[key] = (document_id, wanted)
+        if len(expected) >= BATCH:
+            await compare()
+    if expected:
+        await compare()
+    return result
+
+
+async def table_counts(
+    connection: AsyncConnection, specs: Sequence[CollectionSpec], verdict: Verdict
+) -> None:
+    """Each spec's parent table holds exactly the rows its specs moved, no more."""
+    moved: Counter[str] = Counter()
+    for spec in specs:
+        if (
+            spec.tables[0] == load.table(spec.tables[0]).name
+            and spec.label != "integrations.tools_stubs"
+        ):
+            moved[spec.tables[0]] += verdict.specs[spec.name].moved
+    for name, count in sorted(moved.items()):
+        held = (
+            await connection.execute(select(func.count()).select_from(load.table(name)))
+        ).scalar_one()
+        if held != count:
+            verdict.table_counts.append(f"{name}: holds {held} rows, the source moved {count}")
+
+
+async def foreign_keys(connection: AsyncConnection, verdict: Verdict) -> None:
+    """Every foreign key holds for every row, NOT VALID or not."""
+    for table in Base.metadata.sorted_tables:
+        for key in table.foreign_key_constraints:
+            parent = key.referred_table.alias("referred")
+            pairs = [(element.parent, parent.c[element.column.name]) for element in key.elements]
+            orphans = (
+                await connection.execute(
+                    select(func.count())
+                    .select_from(table)
+                    .where(
+                        and_(*(child.is_not(None) for child, _ in pairs)),
+                        ~exists().where(and_(*(child == referred for child, referred in pairs))),
+                    )
+                )
+            ).scalar_one()
+            if orphans:
+                verdict.foreign_keys.append(
+                    f"{table.name} -> {parent.name}: {orphans} rows name no row"
+                )
+    verdict.not_valid = [
+        f"{t}.{c}: NOT VALID" for t, c in await connection.execute(NOT_VALID_CONSTRAINTS)
+    ]
+
+
+async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdict:
+    verdict = Verdict()
+    left_behind = quarantined_ids(transfer_report)
+    engine = await get_postgresql_engine()
+    async with engine.connect() as connection:
+        index = await target_keys(connection, referenced_keys(SPECS))
+    specs = load_order(SPECS)
+    for spec in specs:
+        result = await verify_spec(
+            source, prepare(spec, source), index, left_behind.get(spec.name, set())
+        )
+        verdict.specs[spec.name] = result
+        print(
+            f"{spec.name}: {result.read} read, {result.moved} compared, {result.quarantined} "
+            f"quarantined, {result.dropped} dropped by decision, {len(result.differences)} differences",
+            flush=True,
+        )
+    async with engine.connect() as connection:
+        await table_counts(connection, specs, verdict)
+        await foreign_keys(connection, verdict)
+    return verdict
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="db-verify", description=__doc__)
+    parser.add_argument("--transfer-report", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument("--report", type=Path, default=DEFAULT_VERIFY_REPORT)
+    args = parser.parse_args()
+    print(f"verifying {settings.POSTGRES_URL.rsplit('@', 1)[-1]} against the source", flush=True)
+    verdict = asyncio.run(run_with_postgres(verify(connect_read_only(), args.transfer_report)))
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(
+        json.dumps(
+            {
+                "specs": {name: result.__dict__ for name, result in verdict.specs.items()},
+                "table_counts": verdict.table_counts,
+                "foreign_keys": verdict.foreign_keys,
+                "not_valid": verdict.not_valid,
+            },
+            indent=2,
+        )
+    )
+    failures = verdict.failures
+    for failure in failures[:50]:
+        print(f"  {failure}")
+    if failures:
+        raise SystemExit(f"verify failed: {len(failures)} differences; see {args.report}")
+    print("verify passed: zero differences")

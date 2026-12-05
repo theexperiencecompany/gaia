@@ -17,7 +17,7 @@ from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, USERS
 from gaia_db_migration.normalise import drop_fields
 from gaia_db_migration.source import RawDocument
-from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
+from gaia_db_migration.spec import CollectionSpec, OnMissing, Quarantined, Reference, Row, TableRows
 
 REQUEST = "original_request"
 METADATA = "metadata"
@@ -127,22 +127,20 @@ def notification_status_derived(document: RawDocument) -> RawDocument:
 
 
 def notification_channels_unique(document: RawDocument) -> RawDocument:
-    """Keep one channel status per channel type, the last stored (the table's key)."""
+    """Keep one channel status per channel type, the last stored, in channel-type order.
+
+    The table keys a status by (notification, channel type) and reads them back in that order;
+    no code reads the stored order.
+    """
     channels = document.get("channels")
     if not isinstance(channels, list):
         return document
-    by_type: dict[object, object] = {}
+    by_type: dict[str, object] = {}
     for channel in channels:
-        by_type[channel.get("channel_type") if isinstance(channel, Mapping) else None] = channel
-    if len(by_type) == len(channels):
-        return document
-    return {
-        **document,
-        "channels": sorted(
-            by_type.values(),
-            key=lambda c: str(c.get("channel_type")) if isinstance(c, Mapping) else "",
-        ),
-    }
+        if not isinstance(channel, Mapping):
+            raise Quarantined("channels: an entry is not a channel status")
+        by_type[str(channel.get("channel_type"))] = channel
+    return {**document, "channels": [by_type[kind] for kind in sorted(by_type)]}
 
 
 def notification_channels(doc: NotificationRecord, _row: Row) -> TableRows:
