@@ -215,6 +215,10 @@ class ConversationRepository(
         """Whether the user owns a conversation with this id."""
         return await self._exists(*head_is(conversation_id, user_id))
 
+    async def any_exist(self) -> bool:
+        """Whether the install holds any conversation at all, of any user."""
+        return await self._exists()
+
     # ---- conversation-level writes ----
 
     async def set_starred(self, conversation_id: str, *, user_id: str, starred: bool) -> bool:

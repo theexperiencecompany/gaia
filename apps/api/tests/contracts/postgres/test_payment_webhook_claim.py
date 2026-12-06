@@ -168,6 +168,40 @@ async def test_a_processed_delivery_is_refused_on_replay(
     effects["activation"].assert_awaited_once()
 
 
+async def test_racing_redeliveries_of_one_webhook_activate_once(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    results = await asyncio.gather(
+        *(payment_webhook_service.process_webhook(_delivery(user_id), "wh_race") for _ in range(6))
+    )
+
+    statuses = sorted(result.status for result in results)
+    assert statuses.count(WebhookProcessingStatus.PROCESSED) == 1
+    assert set(statuses) <= {WebhookProcessingStatus.PROCESSED, WebhookProcessingStatus.IGNORED}
+    assert len(await _rows(pg_engine, "SELECT id FROM subscriptions")) == 1
+    effects["activation"].assert_awaited_once()
+
+
+async def test_racing_deliveries_of_one_activation_under_different_ids_keep_one_subscription(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    await asyncio.gather(
+        *(
+            payment_webhook_service.process_webhook(_delivery(user_id), f"wh_twin_{n}")
+            for n in range(4)
+        )
+    )
+
+    assert await _rows(
+        pg_engine, "SELECT dodo_subscription_id, user_id, status FROM subscriptions"
+    ) == [(DODO_ID, user_id, "active")]
+    effects["activation"].assert_awaited_once()
+
+
 async def test_a_renewal_before_its_activation_is_deferred_and_keeps_no_claim(
     pg_engine: AsyncEngine, effects: dict[str, MagicMock]
 ) -> None:

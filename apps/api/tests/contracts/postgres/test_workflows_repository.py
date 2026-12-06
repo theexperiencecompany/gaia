@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import json
 
@@ -298,6 +299,17 @@ class TestOwnedCrud:
         assert fetched is not None
         assert (fetched.total_executions, fetched.successful_executions) == (2, 1)
         assert fetched.last_executed_at is not None
+
+    async def test_racing_runs_each_count_once(self, repo: WorkflowsRepository) -> None:
+        created = await repo.create(_workflow())
+
+        await asyncio.gather(
+            *(repo.record_execution(created.id, OWNER, successful=n % 2 == 0) for n in range(12))
+        )
+
+        fetched = await repo.get(created.id)
+        assert fetched is not None
+        assert (fetched.total_executions, fetched.successful_executions) == (12, 6)
 
     async def test_set_steps_replaces_every_step_and_can_deactivate(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
