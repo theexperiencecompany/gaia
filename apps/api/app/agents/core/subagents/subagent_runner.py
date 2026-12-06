@@ -371,10 +371,8 @@ def _process_messages_payload(
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
-            tool_output_payload = ToolOutputPayload(
-                tool_call_id=chunk.tool_call_id,
-                output=content_str,
-                subagent_id=run.subagent_id,
+            tool_output_payload = ToolOutputPayload.of_message(
+                chunk.tool_call_id, content_str, chunk.artifact, run.subagent_id
             )
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 

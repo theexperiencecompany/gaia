@@ -3,6 +3,8 @@
  * These are the open-source projects and amazing tools we love and want to celebrate
  */
 
+import { faviconUrl } from "@/lib/favicon";
+
 export interface Tool {
   name: string;
   url: string;
@@ -553,7 +555,7 @@ export function toolFaviconUrl(url: string): string {
   } catch {
     // Not an absolute URL — Google accepts bare hosts too.
   }
-  return `https://www.google.com/s2/favicons?domain=${host}&sz=128`;
+  return faviconUrl(host, 128);
 }
 
 export const toolCategories: ToolCategory[] = [

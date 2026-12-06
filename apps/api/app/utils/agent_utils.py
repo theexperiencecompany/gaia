@@ -36,6 +36,12 @@ from app.models.stream_events import (
 from app.models.tool_card_registry import tool_card_data
 from app.services.browser.captions import describe_action
 from app.services.mcp.mcp_client import get_mcp_client, mcp_tool_owner
+from app.utils.bash_command import (
+    BASH_COMMAND_INPUT,
+    BASH_TOOL_NAME,
+    BashCommandDescription,
+    describe_bash_command,
+)
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 
@@ -154,6 +160,14 @@ def format_subagent_end_event(
     ).model_dump()
 
 
+def _describe_bash_call(tool_name: str, inputs: dict[str, object]) -> BashCommandDescription | None:
+    """Describe what a bash call's command runs; None for any other tool or a call with no command text."""
+    command = inputs.get(BASH_COMMAND_INPUT)
+    if tool_name != BASH_TOOL_NAME or not isinstance(command, str):
+        return None
+    return describe_bash_command(command)
+
+
 async def format_tool_call_entry(
     tool_call: ToolCall,
     icon_url: str | None = None,
@@ -235,6 +249,7 @@ async def format_tool_call_entry(
     if tool_name_raw == ACTIVATE_INTEGRATION_TOOL_NAME and integration_name:
         tool_display_name = _ACTIVATE_INTEGRATION_NAMED_LABEL.format(name=integration_name)
 
+    bash = _describe_bash_call(tool_name_raw, call_args)
     return ToolDataEntry(
         tool_name=TOOL_CALLS_CARD,
         tool_category=tool_category or "",
@@ -243,7 +258,11 @@ async def format_tool_call_entry(
             ToolCallsDataEntryData(
                 tool_name=tool_name_raw,
                 tool_category=tool_category or "",
-                message=tool_display_name,
+                message=bash.running_title if bash else tool_display_name,
+                finished_message=bash.ran_title if bash else None,
+                program=bash.program if bash else None,
+                icon_program=bash.icon_program if bash else None,
+                http=bash.http if bash else None,
                 show_category=show_category,
                 tool_call_id=call.id,
                 inputs=call_args,

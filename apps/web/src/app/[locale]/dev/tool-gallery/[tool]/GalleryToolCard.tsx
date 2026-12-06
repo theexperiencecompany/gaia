@@ -33,6 +33,7 @@ import { WeatherCard } from "@/features/weather/components/WeatherCard";
 import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
 import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
 import type { RedditData } from "@/types/features/redditTypes";
+import { GalleryToolCalls } from "./GalleryToolCalls";
 
 type GalleryToolName = keyof ToolPayloadMap;
 
@@ -119,6 +120,9 @@ const GALLERY_RENDERERS: GalleryRenderers = {
   ),
   rate_limit_data: (data) => <RateLimitCard data={data} />,
   mcp_app: (data) => <MCPAppRenderer data={data} />,
+  tool_calls_data: (data) => (
+    <GalleryToolCalls calls={Array.isArray(data) ? data : [data]} />
+  ),
 };
 
 function hasGalleryCard(toolName: string): toolName is GalleryToolName {
