@@ -48,3 +48,5 @@ class StoredEntryEnvelope(BaseModel):
     revision: int | None = None
     #: The log migration's provenance of a renamed or rebuilt field.
     migration_fields: dict[str, str] | None = None
+    #: The 30-day retention already cleared this entry's tool outputs.
+    outputs_dropped: bool = False

@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.engine import RowMapping
 
@@ -224,9 +224,11 @@ def _entry(document: RawDocument) -> StoredEntry:
         parse(type(entry), entry_fields)
     except UnfaithfulParseError as error:
         raise _unfaithful(error) from None
-    except ValueError as error:
+    except ValidationError as error:
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
         raise Quarantined(
-            f"entry: {type(error).__name__}, not a log entry this build reads"
+            f"entry.{where}: {first['type']}, not a log entry this build reads"
         ) from None
     if envelope.at is None:
         raise Quarantined("at: a log entry is stored without its time")
@@ -248,6 +250,7 @@ def _move_entry(document: RawDocument) -> Moved:
         **entry_values(envelope.conversation_id, envelope.user_id, stored.logged),
         "id": str(document["_id"]),
         "migration_fields": envelope.migration_fields,
+        "outputs_dropped": envelope.outputs_dropped,
         "updated_at": envelope.at,
     }
     if row.get("revision") is None:
@@ -256,23 +259,34 @@ def _move_entry(document: RawDocument) -> Moved:
     return Moved(key=row["id"], rows={"conversation_entries": [row]})
 
 
-def _entry_compared(logged: LoggedEntry, migration_fields: object) -> object:
-    return canonical({"logged": as_stored(logged), "migration_fields": migration_fields})
+def _entry_compared(logged: LoggedEntry, migration_fields: object, outputs_dropped: bool) -> object:
+    return canonical(
+        {
+            "logged": as_stored(logged),
+            "migration_fields": migration_fields,
+            "outputs_dropped": outputs_dropped,
+        }
+    )
 
 
 def _expect_entry(document: RawDocument) -> tuple[str, object]:
     stored = _entry(document)
-    return str(document["_id"]), _entry_compared(stored.logged, stored.envelope.migration_fields)
+    envelope = stored.envelope
+    return str(document["_id"]), _entry_compared(
+        stored.logged, envelope.migration_fields, envelope.outputs_dropped
+    )
 
 
 async def _read_entries(keys: Sequence[str]) -> Mapping[str, object]:
     rows = await conversation_repository._rows(
-        select(ENTRIES.id, ENTRIES.migration_fields, *ENTRY_COLUMNS).where(
+        select(ENTRIES.id, ENTRIES.migration_fields, ENTRIES.outputs_dropped, *ENTRY_COLUMNS).where(
             ENTRIES.id.in_(list(keys))
         )
     )
     return {
-        str(row["id"]): _entry_compared(logged_from_row(row), row["migration_fields"])
+        str(row["id"]): _entry_compared(
+            logged_from_row(row), row["migration_fields"], row["outputs_dropped"]
+        )
         for row in rows
     }
 
@@ -284,6 +298,7 @@ async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
             ENTRIES.conversation_id,
             ENTRIES.user_id,
             ENTRIES.migration_fields,
+            ENTRIES.outputs_dropped,
             *ENTRY_COLUMNS,
         ).where(ENTRIES.id.in_(list(row_ids)))
     )
@@ -305,6 +320,8 @@ async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
             document["revision"] = row["revision"]
         if row["migration_fields"] is not None:
             document["migration_fields"] = row["migration_fields"]
+        if row["outputs_dropped"]:
+            document["outputs_dropped"] = True
         exported[str(row["id"])] = document
     return exported
 
