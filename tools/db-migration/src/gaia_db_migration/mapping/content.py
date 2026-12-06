@@ -187,10 +187,7 @@ CONTENT_SPECS: tuple[CollectionSpec, ...] = (
         short_link_repository,
         Rules(
             normalisers=(snapshot_published_at,),
-            references=(
-                Reference(("user_id",), USERS, OnMissing.DROP),
-                Reference(("target.conversation_id",), CONVERSATIONS, OnMissing.DROP),
-            ),
+            references=(Reference(("user_id",), USERS, OnMissing.DROP),),
         ),
     ),
 )
