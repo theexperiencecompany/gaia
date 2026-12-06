@@ -58,6 +58,10 @@ except ValueError:
 # jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
 # implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
 RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"
+# Reranker activations grow with pair length x batch and the allocator keeps the peak:
+# one pasted 2000-word query held +1.8GB. Capped at 4 x 1000 chars: worst +100MB, +6ms.
+RERANK_BATCH_TEXTS = 4
+RERANK_MAX_CHARS = 1000
 # fastembed's default 256 texts per ONNX pass materialized multi-GB activations (#918).
 LOCAL_EMBEDDING_BATCH_TEXTS = 32
 # Recall on a user's turn stops waiting on the embedder or reranker after this and degrades.

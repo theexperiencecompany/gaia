@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.constants import memory as memory_constants
 from app.constants.memory import (
     LOCAL_EMBEDDING_BATCH_TEXTS,
     LOCAL_EMBEDDING_MODEL,
@@ -108,3 +109,28 @@ def test_the_local_models_load_without_any_deployment_configured() -> None:
 
     assert finished.returncode == 0, finished.stderr[-1500:]
     assert finished.stdout.strip() == "False"
+
+
+class _RecordingReranker:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, list[str], int]] = []
+
+    def rerank(self, query: str, documents: list[str], batch_size: int) -> list[float]:
+        self.calls.append((query, documents, batch_size))
+        return [0.0] * len(documents)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_a_pasted_query_reaches_the_reranker_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: one long pasted message reranked whole held +1.8GB in the API for good."""
+    reranker = _RecordingReranker()
+    monkeypatch.setattr(local_models, "_reranker", reranker)
+
+    scores = local_models.rerank_local_sync("word " * 3000, ["fact " * 500, "short fact"])
+
+    ((query, documents, batch_size),) = reranker.calls
+    assert scores == [0.0, 0.0]
+    assert len(query) == memory_constants.RERANK_MAX_CHARS
+    assert [len(doc) for doc in documents] == [memory_constants.RERANK_MAX_CHARS, len("short fact")]
+    assert batch_size == memory_constants.RERANK_BATCH_TEXTS

@@ -19,6 +19,8 @@ from app.constants.memory import (
     MODEL_CACHE_DIR,
     ONNX_ENABLE_CPU_MEM_ARENA,
     ONNX_INTRA_OP_THREADS,
+    RERANK_BATCH_TEXTS,
+    RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
 )
 from shared.py.wide_events import log
@@ -90,7 +92,9 @@ def rerank_local_sync(query: str, documents: list[str]) -> list[float]:
     return [
         float(score)
         for score in _get_reranker().rerank(
-            query, documents, batch_size=LOCAL_EMBEDDING_BATCH_TEXTS
+            query[:RERANK_MAX_CHARS],
+            [document[:RERANK_MAX_CHARS] for document in documents],
+            batch_size=RERANK_BATCH_TEXTS,
         )
     ]
 
