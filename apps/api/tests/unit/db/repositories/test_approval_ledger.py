@@ -280,6 +280,23 @@ class TestReads:
         cursor.to_list.assert_awaited_once_with(length=200)
         assert [d.approval_id for d in docs] == ["ap_1"]
 
+    async def test_list_pending_for_tool_reads_every_users_pending_rows_of_that_tool(
+        self, repo: ApprovalLedgerRepository, collection: MagicMock
+    ) -> None:
+        cursor = MagicMock()
+        cursor.sort = MagicMock(return_value=cursor)
+        cursor.to_list = AsyncMock(return_value=[_doc()])
+        collection.find = MagicMock(return_value=cursor)
+
+        docs = await repo.list_pending_for_tool("browser_task")
+
+        collection.find.assert_called_once_with(
+            {"tool_name": "browser_task", "outcome": {"$type": "null"}}
+        )
+        cursor.sort.assert_called_once_with("created_at", 1)
+        cursor.to_list.assert_awaited_once_with(length=None)
+        assert [d.approval_id for d in docs] == ["ap_1"]
+
     async def test_find_live_queries_live_rows_newest_first(
         self, repo: ApprovalLedgerRepository, collection: MagicMock
     ) -> None:

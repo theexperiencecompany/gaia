@@ -71,6 +71,30 @@ async def test_pending_ledger_approvals_are_read_by_user_outcome_and_age(
     assert _served_by(plans, "IXSCAN { user_id: 1, outcome: 1, created_at: 1 }"), plans
 
 
+async def test_one_tools_pending_ledger_approvals_are_read_by_tool_outcome_and_age(
+    raw_collection, query_plans: QueryPlans
+) -> None:
+    await indexes.create_approval_ledger_indexes()
+    await raw_collection.insert_many(
+        [
+            {
+                "approval_id": f"a{i}",
+                "conversation_id": f"c{i}",
+                "fingerprint": f"f{i}",
+                "user_id": f"user-{i}",
+                "tool_name": f"other_tool_{i}",
+                "outcome": None,
+                "created_at": _NOW,
+            }
+            for i in range(_NOISE)
+        ]
+    )
+
+    plans = await query_plans(ApprovalLedgerRepository().list_pending_for_tool("browser_task"))
+
+    assert _served_by(plans, "IXSCAN { tool_name: 1, outcome: 1, created_at: 1 }"), plans
+
+
 async def test_todos_completed_since_are_read_by_user_completion_and_time(
     raw_collection, query_plans: QueryPlans
 ) -> None:

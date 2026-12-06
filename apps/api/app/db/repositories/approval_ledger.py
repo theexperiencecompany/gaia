@@ -227,6 +227,17 @@ class ApprovalLedgerRepository(MongoRepository[ApprovalLedgerDocument, ApprovalL
             ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=200)
         ]
 
+    async def list_pending_for_tool(self, tool_name: str) -> list[ApprovalLedgerDocument]:
+        """Every undecided approval of one tool, across all users, oldest first."""
+        cursor = (
+            self._raw_collection()
+            .find({"tool_name": tool_name, "outcome": {"$type": "null"}})
+            .sort("created_at", 1)
+        )
+        return [
+            ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=None)
+        ]
+
     async def find_latest_denied(
         self, fingerprint: str, conversation_id: str
     ) -> ApprovalLedgerDocument | None:

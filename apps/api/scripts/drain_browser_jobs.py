@@ -29,7 +29,6 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from app.config.settings import settings
-from app.db.mongodb.collections import get_async_collection
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.services.browser import host_client
@@ -56,8 +55,6 @@ BROWSER_TASK_TOOL = "browser_task"
 _SCAN_COUNT = 500
 _FEED_START = "-"
 _FEED_END = "+"
-
-approval_ledger = get_async_collection("approval_ledger")
 
 
 class _CardData(BaseModel):
@@ -132,12 +129,8 @@ async def _queued_browser_jobs() -> list[str]:
 async def _pending_browser_approvals() -> dict[tuple[str, str], list[str]]:
     """Return the undecided browser_task approvals, by the (conversation, user) the ledger closes them under."""
     grouped: dict[tuple[str, str], list[str]] = defaultdict(list)
-    cursor = approval_ledger.find(
-        {"tool_name": BROWSER_TASK_TOOL, "outcome": None},
-        {"approval_id": 1, "conversation_id": 1, "user_id": 1},
-    )
-    async for row in cursor:
-        grouped[(row["conversation_id"], row["user_id"])].append(row["approval_id"])
+    for row in await approval_ledger_repository.list_pending_for_tool(BROWSER_TASK_TOOL):
+        grouped[(row.conversation_id, row.user_id)].append(row.approval_id)
     return dict(grouped)
 
 
