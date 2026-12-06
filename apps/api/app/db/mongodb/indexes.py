@@ -1265,6 +1265,10 @@ async def create_approval_ledger_indexes() -> None:
             approval_ledger_collection.create_index(
                 [("user_id", 1), ("outcome", 1), ("created_at", 1)]
             ),
+            # One tool's undecided approvals across users, oldest first: a deleted tool's drain.
+            approval_ledger_collection.create_index(
+                [("tool_name", 1), ("outcome", 1), ("created_at", 1)]
+            ),
         )
     except Exception as e:
         log.error(
