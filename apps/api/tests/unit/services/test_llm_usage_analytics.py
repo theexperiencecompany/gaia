@@ -324,7 +324,6 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
             cached_tokens=0,
             reasoning_tokens=0,
             cost_usd=0.0,
-            status="error",
             error_family="timeout",
         )
     )

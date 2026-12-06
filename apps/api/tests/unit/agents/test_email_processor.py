@@ -371,7 +371,9 @@ class TestProcessGmailToMemory:
     @patch(_PATCH_USERS)
     async def test_already_processed_user_returns_early(self, mock_users: MagicMock) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=True, name="Test")
+            return_value=UserDocument(
+                id=USER_ID, email_memory_processed_at=datetime(2026, 1, 1, tzinfo=UTC), name="Test"
+            )
         )
         result = await process_gmail_to_memory(USER_ID)
         assert result["already_processed"] is True
@@ -395,7 +397,6 @@ class TestProcessGmailToMemory:
         mock_users.get = AsyncMock(
             return_value=UserDocument(
                 id=USER_ID,
-                email_memory_processed=False,
                 name="Test User",
                 email="test@test.com",
             )
@@ -434,9 +435,7 @@ class TestProcessGmailToMemory:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
@@ -487,7 +486,6 @@ class TestProcessGmailToMemory:
         mock_users.get = AsyncMock(
             return_value=UserDocument(
                 id=USER_ID,
-                email_memory_processed=False,
                 name="Test",
                 email="t@t.com",
                 integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
@@ -520,9 +518,7 @@ class TestProcessGmailToMemory:
     ) -> None:
         """Profile extraction failure should not block completion."""
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
@@ -555,9 +551,7 @@ class TestProcessGmailToMemory:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
@@ -1022,9 +1016,7 @@ class TestCollectStorageResultsPins:
         mock_search: AsyncMock,
         mock_users: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(id=USER_ID, name="T"))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([{"role": "user", "content": "c"}], 0)
@@ -1069,9 +1061,7 @@ class TestCollectStorageResultsPins:
         mock_search: AsyncMock,
         mock_users: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(id=USER_ID, name="T"))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
@@ -1102,9 +1092,7 @@ class TestCollectStorageResultsPins:
         mock_search: AsyncMock,
         mock_users: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(id=USER_ID, name="T"))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         # Emails fetched but ALL fail parsing → nothing stored → not complete.
         mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
@@ -1325,7 +1313,9 @@ class TestProcessGmailToMemoryReturnShape:
     @patch(_PATCH_USERS)
     async def test_already_processed_return_dict_is_exact(self, mock_users: MagicMock) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=True, name="T")
+            return_value=UserDocument(
+                id=USER_ID, email_memory_processed_at=datetime(2026, 1, 1, tzinfo=UTC), name="T"
+            )
         )
         result = await process_gmail_to_memory(USER_ID)
         assert result == {
@@ -1352,7 +1342,6 @@ class TestProcessGmailToMemoryReturnShape:
         mock_users.get = AsyncMock(
             return_value=UserDocument(
                 id=USER_ID,
-                email_memory_processed=False,
                 name="T",
                 integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
             )
@@ -2015,11 +2004,7 @@ class TestProcessGmailToMemoryForwardingPins:
 
     async def test_ids_and_totals_flow_intact_through_every_stage(self) -> None:
         mock_users = MagicMock()
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="N", email="n@x.com"
-            )
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(id=USER_ID, name="N", email="n@x.com"))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search = AsyncMock(
             return_value=GmailMessagesResponse(messages=[_message({"id": "1"})])

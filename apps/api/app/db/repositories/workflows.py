@@ -384,7 +384,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         if exclude_todo_workflows:
             where.append(WorkflowRow.is_todo_workflow.is_(False))
         if exclude_system_workflows:
-            where.append(WorkflowRow.is_system_workflow.is_(False))
+            where.append(WorkflowRow.system_workflow_key.is_(None))
         return where
 
     async def list_for_user(
@@ -451,7 +451,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         return await self._find_one(
             _owned_by(user_id),
             WorkflowRow.system_workflow_key == system_workflow_key,
-            WorkflowRow.is_system_workflow.is_(True),
+            WorkflowRow.system_workflow_key.is_not(None),
         )
 
     async def find_system_workflows(
@@ -461,7 +461,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         return await self._find(
             _owned_by(user_id),
             WorkflowRow.system_workflow_key.in_(list(system_workflow_keys)),
-            WorkflowRow.is_system_workflow.is_(True),
+            WorkflowRow.system_workflow_key.is_not(None),
         )
 
     async def find_live_system_workflows(self, system_workflow_key: str) -> list[WorkflowDocument]:
@@ -471,7 +471,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         """
         return await self._find(
             WorkflowRow.system_workflow_key == system_workflow_key,
-            WorkflowRow.is_system_workflow.is_(True),
+            WorkflowRow.system_workflow_key.is_not(None),
             or_(WorkflowRow.activated.is_(True), WorkflowRow.deactivated_reason.is_not(None)),
         )
 
@@ -480,7 +480,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     ) -> WorkflowDocument | None:
         """Return a user's system workflow by id: the reset-to-default load."""
         return await self._fetch(
-            workflow_id, _owned_by(user_id), WorkflowRow.is_system_workflow.is_(True)
+            workflow_id, _owned_by(user_id), WorkflowRow.system_workflow_key.is_not(None)
         )
 
     async def find_active_integration_workflows(

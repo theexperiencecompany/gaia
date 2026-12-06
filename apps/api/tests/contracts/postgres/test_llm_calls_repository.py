@@ -81,7 +81,7 @@ class TestCreate:
             "SELECT user_id, model_requested, model_served, provider, input_tokens, cached_tokens,"
             " output_tokens, reasoning_tokens, cost_usd, cost_source, generation_id,"
             " conversation_id, lane_thread, root_request_id, workflow_id, workflow_execution_id,"
-            " job_id, task_name, duration_ms, created_at, status, backfilled FROM llm_calls",
+            " job_id, task_name, duration_ms, created_at, error_family, backfilled FROM llm_calls",
         )
         assert row == (
             USER,
@@ -104,7 +104,7 @@ class TestCreate:
             "run_workflow",
             pytest.approx(1843.5),
             METERED_AT,
-            "ok",
+            None,
             False,
         )
 

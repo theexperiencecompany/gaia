@@ -30,7 +30,7 @@ from app.db.tables.columns import (
     user_id_column,
 )
 from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
-from app.models.integration_models import Integration, IntegrationAccount
+from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 
 #: The optional mcp_config fields, which exist only while its server_url does.
@@ -199,7 +199,6 @@ class UserIntegrationAccountRow(Base):
     )
     label: Mapped[str] = mapped_column(Text, nullable=False)
     nickname: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="connected")
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expired_reason: Mapped[str | None] = mapped_column(Text)
@@ -208,7 +207,6 @@ class UserIntegrationAccountRow(Base):
     __table_args__ = (
         PrimaryKeyConstraint("user_integration_id", "id"),
         UniqueConstraint("user_integration_id", "position"),
-        one_of("status", literal_members(IntegrationAccount, "status")),
     )
 
 

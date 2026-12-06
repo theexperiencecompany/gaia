@@ -54,10 +54,10 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
 from app.db.repositories.usage_daily import UsageDailyIncrement
 from app.models.llm_call_models import (
-    CallStatus,
     CostSource,
     ErrorFamily,
     LLMCallDocument,
+    call_status,
     carries_usage,
 )
 from app.services.cost_budget import record_model_call_usage
@@ -186,10 +186,9 @@ class _PricedCall:
     total_cost: float
     #: Whether ``total_cost`` came from the provider or from our price table.
     cost_source: CostSource
-    #: How the call ended. An error row books no money and no tokens; it exists
-    #: so a provider outage reads as a spike in failures rather than a silent
-    #: dip in traffic.
-    status: CallStatus = "ok"
+    #: Why the call failed; None when it succeeded. An error row books no money and no
+    #: tokens; it exists so a provider outage reads as a spike in failures rather than
+    #: a silent dip in traffic.
     error_family: ErrorFamily | None = None
     #: Seconds of audio an audio model billed; 0 for a token-priced call.
     audio_seconds: float = 0.0
@@ -232,7 +231,6 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         audio_seconds=call.audio_seconds,
         cost_usd=call.total_cost,
         cost_source=call.cost_source,
-        status=call.status,
         error_family=call.error_family,
         generation_id=context.generation_id,
         conversation_id=context.conversation_id or lane.conversation_id,
@@ -424,7 +422,6 @@ def _record_error_row(
         total_cost=0.0,
         # Nothing was priced; "table" is the honest source: no provider figure was reported.
         cost_source="table",
-        status="error",
         error_family=family,
     )
     _emit_llm_call(failed, context, error_type=error_type)
@@ -442,7 +439,7 @@ def _emit_llm_call(
     log.info(
         "llm_call",
         llm_event="llm_call",
-        status=call.status,
+        status=call_status(call.error_family),
         error_family=call.error_family,
         error_type=error_type,
         agent_name=context.agent_name,

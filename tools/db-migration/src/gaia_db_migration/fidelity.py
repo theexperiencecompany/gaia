@@ -79,6 +79,9 @@ def as_stored(value: object, *, either_name: bool = False) -> object:
             tree[field.alias or name] = child
             if either_name:
                 tree[name] = child
+        # A field the model now derives is compared with the value stored for it.
+        for name in type(value).model_computed_fields:
+            tree[name] = as_stored(getattr(value, name), either_name=either_name)
         tree.update(
             {
                 key: as_stored(child, either_name=either_name)

@@ -55,7 +55,6 @@ class LLMCallRow(Base):
     cost_source: Mapped[str] = mapped_column(Text, nullable=False)
     generation_id: Mapped[str | None] = mapped_column(Text)
     finish_reason: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="ok")
     error_family: Mapped[str | None] = mapped_column(Text)
     # No FKs on the run ids below: the ledger outlives deleted conversations and runs.
     conversation_id: Mapped[str | None] = mapped_column(Text)
@@ -74,9 +73,7 @@ class LLMCallRow(Base):
     __table_args__ = (
         object_id(),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
-        one_of("status", literal_members(LLMCallDocument, "status")),
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
-        CheckConstraint("error_family IS NULL OR status = 'error'", name="error_family_on_error"),
         Index("ix_llm_calls_user_id_created_at", "user_id", "created_at"),
         Index(
             "ix_llm_calls_workflow_execution_id",

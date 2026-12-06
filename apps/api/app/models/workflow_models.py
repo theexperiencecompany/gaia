@@ -13,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    computed_field,
     field_serializer,
     field_validator,
     model_validator,
@@ -288,11 +289,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
         default=None,
         description="ID of the source todo if is_todo_workflow=True",
     )
-    # System workflow flags (for auto-provisioned workflows created on integration connect)
-    is_system_workflow: bool = Field(
-        default=False,
-        description="Auto-provisioned by GAIA when an integration is connected.",
-    )
+    # System workflow fields (for auto-provisioned workflows created on integration connect)
     source_integration: str | None = Field(
         default=None,
         description="Which integration provisioned this workflow. e.g. 'gmail', 'googlecalendar'.",
@@ -304,6 +301,12 @@ class Workflow(BaseScheduledTask, ResponseModel):
             "Used for reset-to-default and idempotency. e.g. 'gmail:email_intelligence'."
         ),
     )
+
+    @computed_field(description="Auto-provisioned by GAIA when an integration is connected.")  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def is_system_workflow(self) -> bool:
+        """Whether GAIA provisioned this workflow: exactly when it links to a definition in code."""
+        return self.system_workflow_key is not None
 
     integration_ids: list[str] = Field(
         default_factory=list,
@@ -412,10 +415,6 @@ class CreateWorkflowRequest(BaseModel):
     )
 
     # System workflow fields — set by provisioner, not by regular API users
-    is_system_workflow: bool = Field(
-        default=False,
-        description="Auto-provisioned by GAIA when an integration is connected.",
-    )
     source_integration: str | None = Field(
         default=None,
         description="Which integration provisioned this workflow.",

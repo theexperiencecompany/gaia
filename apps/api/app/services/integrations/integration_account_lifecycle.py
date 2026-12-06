@@ -135,7 +135,6 @@ async def _restore_account(
     restored = account.model_copy(
         update={
             **update,
-            "status": IntegrationStatus.CONNECTED,
             "expired_at": None,
             "expired_reason": None,
         }

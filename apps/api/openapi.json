@@ -8496,12 +8496,6 @@
             "description": "Integration ids this workflow uses \u2014 picked by the user or identified from intent. Scopes the tool palette when generating steps.",
             "title": "Integration Ids"
           },
-          "is_system_workflow": {
-            "default": false,
-            "description": "Auto-provisioned by GAIA when an integration is connected.",
-            "title": "Is System Workflow",
-            "type": "boolean"
-          },
           "prompt": {
             "description": "Detailed execution instructions for the AI",
             "minLength": 1,
@@ -35006,8 +35000,8 @@
             "type": "boolean"
           },
           "is_system_workflow": {
-            "default": false,
             "description": "Auto-provisioned by GAIA when an integration is connected.",
+            "readOnly": true,
             "title": "Is System Workflow",
             "type": "boolean"
           },
@@ -35254,13 +35248,13 @@
           "successful_executions",
           "is_todo_workflow",
           "source_todo_id",
-          "is_system_workflow",
           "source_integration",
           "system_workflow_key",
           "integration_ids",
           "required_integrations",
           "missing_integrations",
-          "creator"
+          "creator",
+          "is_system_workflow"
         ],
         "title": "WorkflowWithIntegrations",
         "type": "object"

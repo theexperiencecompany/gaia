@@ -49,7 +49,6 @@ class TestBriefingSystemWorkflows:
         built = _built(key)
 
         assert built.system_workflow_key == key
-        assert built.is_system_workflow is True
         # The brief delivers itself; a notifying run would double every morning.
         assert built.delivery is WorkflowDelivery.SILENT
         assert built.trigger_config is not None

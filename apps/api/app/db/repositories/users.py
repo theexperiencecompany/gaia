@@ -973,7 +973,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         await self._set(
             user_id,
             {
-                "email_memory_processed": True,
                 "email_memory_processed_at": _now(),
                 "email_memory_count": memory_count,
             },

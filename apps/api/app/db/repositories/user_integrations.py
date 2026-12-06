@@ -124,7 +124,7 @@ class UserIntegrationsRepository(
                     {
                         "user_integration_id": record_id,
                         "position": position,
-                        **account.model_dump(),
+                        **account.model_dump(exclude=set(IntegrationAccount.model_computed_fields)),
                     }
                     for position, account in enumerate(accounts)
                 ]

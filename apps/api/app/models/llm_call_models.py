@@ -7,7 +7,7 @@ allowance, False is background work done on their behalf (counted for COGS, neve
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
 from app.models.document_models import StoredDocument
 
@@ -18,6 +18,11 @@ CallStatus = Literal["ok", "error"]
 ErrorFamily = Literal[
     "rate_limit", "timeout", "provider_unavailable", "invalid_request", "no_usage", "other"
 ]
+
+
+def call_status(error_family: ErrorFamily | None) -> CallStatus:
+    """Return how a call ended: an error exactly when it failed with an error family."""
+    return "ok" if error_family is None else "error"
 
 
 def carries_usage(input_tokens: int, output_tokens: int, cost_usd: float | None) -> bool:
@@ -79,10 +84,8 @@ class LLMCallDocument(StoredDocument):
     finish_reason: str | None = None
 
     # --- how it ended ---
-    #: ``"ok"`` or ``"error"`` (after retries exhausted); error rows are kept so
-    #: an outage shows as a spike in failures, not a quiet drop in traffic.
-    status: CallStatus = "ok"
-    #: Set only on ``status="error"``. See :data:`ErrorFamily`.
+    #: Why the call failed after retries were exhausted; None for a call that succeeded.
+    #: Error rows are kept so an outage shows as a spike in failures, not a quiet drop in traffic.
     error_family: ErrorFamily | None = None
 
     # --- where it ran ---
@@ -115,6 +118,12 @@ class LLMCallDocument(StoredDocument):
     #: than written live; their costs are re-derived and context ids are only
     #: as good as the log line, so precision-sensitive analysis can exclude them.
     backfilled: bool = False
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def status(self) -> CallStatus:
+        """How the call ended: an error exactly when it carries an error family."""
+        return call_status(self.error_family)
 
     @model_validator(mode="after")
     def _a_success_carries_usage(self) -> "LLMCallDocument":

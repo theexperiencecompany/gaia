@@ -39,6 +39,7 @@ from app.services.triggers import (
     trigger_registry,
 )
 from app.services.triggers.base import TriggerHandler
+from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.e2e
 
@@ -148,7 +149,7 @@ class TestExpireConnection:
         order: list[str] = []
         expired = AccountExpired(
             account=IntegrationAccount(
-                id="ca-1", connected_account_id="ca-1", label="me", status="expired"
+                id="ca-1", connected_account_id="ca-1", label="me", expired_at=EXPIRED_AT
             ),
             account_count=1,
             was_primary=True,

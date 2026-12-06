@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from gaia_db_migration.fidelity import UnfaithfulParseError, parse
 from gaia_db_migration.references import KeyIndex, apply_references
 from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 import pytest
 
 USERS = KeySet("users", ("id",))
@@ -142,3 +142,21 @@ def test_a_list_stored_in_any_order_parses_faithfully_into_a_set() -> None:
 def test_a_duplicate_a_set_collapses_is_named() -> None:
     with pytest.raises(UnfaithfulParseError, match="member_ids: duplicates dropped by the model"):
         parse(_Members, {"member_ids": ["a", "b", "a"]})
+
+
+class _Call(BaseModel):
+    error_family: str | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def status(self) -> str:
+        return "ok" if self.error_family is None else "error"
+
+
+def test_a_stored_value_the_model_now_derives_moves_when_the_derivation_agrees() -> None:
+    assert parse(_Call, {"error_family": "timeout", "status": "error"}).status == "error"
+
+
+def test_a_stored_value_the_derivation_contradicts_is_named() -> None:
+    with pytest.raises(UnfaithfulParseError, match="status: value changed by the model"):
+        parse(_Call, {"error_family": None, "status": "error"})

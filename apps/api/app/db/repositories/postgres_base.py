@@ -171,9 +171,13 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         """Dump a model as column values: a JSONB column's value in JSON mode, since datetimes and enums nest there.
 
         A JSONB column's None is SQL NULL, not the JSON value null, so IS NULL and a merge onto
-        an unset value behave as they do for every other column.
+        an unset value behave as they do for every other column. A computed field is derived
+        from stored columns, so it is never written.
         """
-        values = model.model_dump(exclude_unset=exclude_unset, exclude=set(self.composed_fields))
+        derived = set(type(model).model_computed_fields)
+        values = model.model_dump(
+            exclude_unset=exclude_unset, exclude=set(self.composed_fields) | derived
+        )
         json_columns = {
             name
             for name in values

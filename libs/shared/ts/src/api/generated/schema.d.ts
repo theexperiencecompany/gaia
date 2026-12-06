@@ -9973,12 +9973,6 @@ export interface components {
              */
             integration_ids?: string[] | null;
             /**
-             * Is System Workflow
-             * @description Auto-provisioned by GAIA when an integration is connected.
-             * @default false
-             */
-            is_system_workflow?: boolean;
-            /**
              * Prompt
              * @description Detailed execution instructions for the AI
              */
@@ -21945,9 +21939,8 @@ export interface components {
             /**
              * Is System Workflow
              * @description Auto-provisioned by GAIA when an integration is connected.
-             * @default false
              */
-            is_system_workflow: boolean;
+            readonly is_system_workflow: boolean;
             /**
              * Is Todo Workflow
              * @description Whether this workflow was auto-generated for a todo item

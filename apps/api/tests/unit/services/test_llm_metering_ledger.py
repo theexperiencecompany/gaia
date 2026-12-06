@@ -735,7 +735,6 @@ def test_the_ledger_refuses_a_success_row_that_carries_no_usage_and_no_cost() ->
             charge_to_budget=True,
             model_requested="gpt-5.6-luna",
             cost_source="table",
-            status="ok",
         )
 
 

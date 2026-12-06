@@ -12,7 +12,7 @@ from enum import StrEnum
 import secrets
 from typing import Literal, TypedDict, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import (
@@ -46,10 +46,16 @@ class IntegrationAccount(BaseModel):
     identity: dict[str, str] = Field(default_factory=dict)
     label: str
     nickname: str | None = None
-    status: IntegrationAccountStatus = IntegrationStatus.CONNECTED
     connected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    #: When the provider grant died; None while the account is connected.
     expired_at: datetime | None = None
     expired_reason: str | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def status(self) -> IntegrationAccountStatus:
+        """Connected until the grant dies: expired exactly when expired_at is stamped."""
+        return IntegrationStatus.CONNECTED if self.expired_at is None else IntegrationStatus.EXPIRED
 
     @property
     def display_name(self) -> str:

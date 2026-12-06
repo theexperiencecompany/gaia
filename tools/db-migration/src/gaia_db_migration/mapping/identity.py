@@ -73,6 +73,8 @@ ONBOARDING_CONVERSATIONS = (
 #: The free-text preferences the model cleans on every write.
 CLEANED_PREFERENCES = ("profession", "other_need", "language", "response_style")
 
+EMAIL_MEMORY_PROCESSED = "email_memory_processed"
+
 
 def canonical_user_email(document: RawDocument) -> RawDocument:
     """Store the email in the one form sign-in compares (lowercase_user_emails, deleted)."""
@@ -116,6 +118,13 @@ def retired_feature_flags(document: RawDocument) -> RawDocument:
     if not isinstance(flags, Mapping):
         return document
     return {**document, "feature_flags": _drop_retired_flags(dict(flags))}
+
+
+def unprocessed_email_memory(document: RawDocument) -> RawDocument:
+    """Read a user whose email memory was never processed as False: None and False said the same."""
+    if document.get(EMAIL_MEMORY_PROCESSED) is None:
+        return {**document, EMAIL_MEMORY_PROCESSED: False}
+    return document
 
 
 def _enum_or_none(value: object, members: frozenset[str]) -> object:
@@ -280,6 +289,7 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
                 platform_link_times,
                 retired_feature_flags,
                 onboarding_today,
+                unprocessed_email_memory,
             ),
             context=admin_role_from_credentials,
             references=tuple(

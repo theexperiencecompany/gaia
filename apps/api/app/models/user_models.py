@@ -11,6 +11,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -449,10 +450,16 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
     # Email-to-memory processing markers (helpers/agents).
-    email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
     integration_scan_states: dict[str, Any] | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def email_memory_processed(self) -> bool:
+        """Whether the user's email has been turned into memories: exactly when it was stamped done."""
+        return self.email_memory_processed_at is not None
+
     # Lifecycle / re-engagement markers (workers).
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None

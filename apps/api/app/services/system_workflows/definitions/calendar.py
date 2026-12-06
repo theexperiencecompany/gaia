@@ -37,7 +37,6 @@ def _meeting_prep() -> CreateWorkflowRequest:
             "Compile a structured brief: who the user is meeting, suggested talking points, "
             "open action items, relevant background, and the join link if available."
         ),
-        is_system_workflow=True,
         source_integration="googlecalendar",
         system_workflow_key="calendar:meeting_prep",
         # A pre-meeting brief is only useful before the meeting starts.
@@ -101,7 +100,6 @@ def _meeting_reminder() -> CreateWorkflowRequest:
             "Include the event title, time, and join link or location if available. "
             "Keep it to 2-3 lines. This is just a heads-up, not a full briefing."
         ),
-        is_system_workflow=True,
         source_integration="googlecalendar",
         system_workflow_key="calendar:meeting_reminder",
         delivery=WorkflowDelivery.NOW,
