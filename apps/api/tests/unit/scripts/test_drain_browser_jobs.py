@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Iterator
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq.connections import ArqRedis
 import fakeredis.aioredis
@@ -12,6 +12,8 @@ from scripts.drain_browser_jobs import BROWSER_QUEUE, migrate
 
 from app.config.settings import settings
 from app.db.redis import redis_cache
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
 from scripts import drain_browser_jobs as drain
@@ -132,7 +134,10 @@ def delete_session() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def cancel() -> Iterator[AsyncMock]:
-    with patch.object(drain, "cancel_ledger_approvals", AsyncMock(side_effect=_close)) as mock:
+    with (
+        patch.object(drain, "logged_request", AsyncMock(return_value=MagicMock())),
+        patch.object(drain, "cancel_ledger_approvals", AsyncMock(side_effect=_close)) as mock,
+    ):
         yield mock
 
 
@@ -222,6 +227,28 @@ class TestDrainBrowserJobs:
         cancel.assert_awaited_once_with(
             "conv-1", "user-1", ["ap_pending"], ApprovalOutcome.WITHDRAWN
         )
+        assert report.withdrawn_approvals == 1
+
+    @pytest.mark.regression
+    async def test_an_approval_the_log_never_asked_closes_on_the_ledger_alone(
+        self, redis, queued, delete_session
+    ) -> None:
+        row = MagicMock(approval_id="ap_pending", conversation_id="conv-1", user_id="user-1")
+        with (
+            patch.object(conversation_log_repository, "read_log", AsyncMock(return_value=[])),
+            patch.object(
+                approval_ledger_repository, "get_by_approval_id", AsyncMock(return_value=row)
+            ),
+            patch.object(
+                approval_ledger_repository, "claim_delivery", AsyncMock(return_value=None)
+            ),
+            patch.object(
+                approval_ledger_repository, "settle", AsyncMock(return_value=True)
+            ) as settle,
+        ):
+            report = await migrate(apply=True)
+
+        settle.assert_awaited_once_with("ap_pending", ApprovalOutcome.WITHDRAWN)
         assert report.withdrawn_approvals == 1
 
     async def test_an_unreadable_card_frame_fails_the_step_instead_of_skipping_a_session(
