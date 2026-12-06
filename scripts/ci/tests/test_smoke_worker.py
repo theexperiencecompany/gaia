@@ -42,9 +42,9 @@ wait
 
 PNPM_STUB = """\
 #!/usr/bin/env bash
-[ "$1 $2" = "exec playwright" ] || { echo "unexpected pnpm $*" >&2; exit 2; }
-echo "$SMOKE_BASE_URL" > "$FAKE_STATE/playwright.url"
-exit "${FAKE_PLAYWRIGHT_EXIT:-0}"
+[ "$1 $2" = "exec e2e" ] || { echo "unexpected pnpm $*" >&2; exit 2; }
+echo "$SMOKE_BASE_URL" > "$FAKE_STATE/e2e.url"
+exit "${FAKE_E2E_EXIT:-0}"
 """
 
 CURL_STUB = """\
@@ -106,13 +106,13 @@ class Smoke:
     def respond(self, route: str, code: int, body: str) -> None:
         (self.responses / route.lstrip("/").replace("/", "_")).write_text(f"{code}\n{body}\n")
 
-    def run(self, *, playwright_exit: int = 0) -> subprocess.CompletedProcess[str]:
+    def run(self, *, e2e_exit: int = 0) -> subprocess.CompletedProcess[str]:
         env = {
             **os.environ,
             "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
             "FAKE_STATE": str(self.state),
             "FAKE_RESPONSES": str(self.responses),
-            "FAKE_PLAYWRIGHT_EXIT": str(playwright_exit),
+            "FAKE_E2E_EXIT": str(e2e_exit),
             "SMOKE_PORT": str(self.port),
             "SMOKE_ROUTES": f"{ROUTE} {TITLE}",
         }
@@ -157,7 +157,7 @@ def test_a_rendered_route_passes_and_the_browser_check_runs_on_the_booted_worker
     result = smoke.run()
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (smoke.state / "playwright.url").read_text().strip() == f"http://127.0.0.1:{smoke.port}"
+    assert (smoke.state / "e2e.url").read_text().strip() == f"http://127.0.0.1:{smoke.port}"
 
 
 def test_a_200_without_the_route_title_fails(smoke: Smoke) -> None:
@@ -190,7 +190,7 @@ def test_a_non_200_fails(smoke: Smoke) -> None:
 def test_a_failed_browser_check_fails(smoke: Smoke) -> None:
     smoke.respond(ROUTE, 200, RENDERED)
 
-    result = smoke.run(playwright_exit=1)
+    result = smoke.run(e2e_exit=1)
 
     assert result.returncode != 0
     assert "the browser check failed" in result.stdout

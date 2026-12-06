@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import type { Browser } from "@e2e-dev/web";
+import { test as base } from "@e2e-dev/web";
+import { type APIRequest, expect } from "e2e";
+import { apiUrl } from "./flows/api";
+
+/** A dev user minted for one test; `headers` sign a `request` call in as it. */
+export interface Account {
+  email: string;
+  userId: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * Mint a dev user (already onboarded), optionally on Pro, and sign the browser
+ * in as it. One account per test keeps every test's starting screen identical
+ * from run to run, which is what lets the replay cache match.
+ */
+export async function signInFreshAccount(
+  {
+    app,
+    browser,
+    request,
+  }: { app: { baseUrl: string }; browser: Browser; request: APIRequest },
+  {
+    pro,
+    email = `e2e-${randomUUID()}@example.test`,
+  }: { pro: boolean; email?: string },
+): Promise<Account> {
+  const created = await request.post(apiUrl("/api/v1/dev/users"), {
+    json: { email, name: "E2E" },
+  });
+  if (created.status < 200 || created.status >= 300) {
+    throw new Error(
+      `mint a dev user: ${created.status} ${await created.text()}`,
+    );
+  }
+  const { id } = await created.json<{ id: string }>();
+  if (pro) {
+    const seeded = await request.post(apiUrl("/api/v1/dev/seed"), {
+      json: { email, pro: true },
+    });
+    if (seeded.status !== 200) {
+      throw new Error(`grant Pro: ${seeded.status} ${await seeded.text()}`);
+    }
+  }
+  await browser.setCookies([
+    { name: "dev_bypass_user", value: email, url: app.baseUrl },
+    // What a real sign-in leaves behind: the marketing pages ask /user/me
+    // only when this hint is present.
+    { name: "gaia_signed_in", value: "1", url: app.baseUrl },
+  ]);
+  return { email, userId: id, headers: { "X-Dev-User": email } };
+}
+
+/** Sign the browser out and delete the user with every row the dev API seeded or the test made. */
+export async function removeAccount(
+  { browser, request }: { browser: Browser; request: APIRequest },
+  account: Account,
+): Promise<void> {
+  await browser.clearCookies();
+  const removed = await request.delete(
+    apiUrl(`/api/v1/dev/users/${encodeURIComponent(account.email)}`),
+  );
+  expect(removed.status).toBe(200);
+}
+
+/** A todo the test acts on, and a newer neighbor it must leave alone. */
+export type FixtureTodo = {
+  id: string;
+  title: string;
+  /** The newest-first list shows the neighbor above `title`. */
+  neighborId: string;
+  neighborTitle: string;
+};
+
+async function createTodo(
+  request: APIRequest,
+  account: Account,
+  title: string,
+): Promise<string> {
+  const response = await request.post(apiUrl("/api/v1/todos"), {
+    json: { title },
+    headers: account.headers,
+  });
+  expect(response.status).toBe(201);
+  const body = await response.json<{ id?: unknown }>();
+  if (typeof body.id !== "string") {
+    throw new Error(`POST /todos returned no id: ${JSON.stringify(body)}`);
+  }
+  return body.id;
+}
+
+export const test = base.extend<{ account: Account; todo: FixtureTodo }>({
+  account: [
+    async ({ app, browser, request }, use) => {
+      const account = await signInFreshAccount(
+        { app, browser, request },
+        { pro: true },
+      );
+      try {
+        await use(account);
+      } finally {
+        await removeAccount({ browser, request }, account);
+      }
+    },
+    { auto: true },
+  ],
+  todo: async ({ account, request }, use) => {
+    const title = "Renew the passport";
+    const neighborTitle = "Book the dentist";
+    const id = await createTodo(request, account, title);
+    // Created second, so it is the first row in this newest-first list: a
+    // delete that always removes row one cannot pass the test that uses it.
+    const neighborId = await createTodo(request, account, neighborTitle);
+    await use({ id, title, neighborId, neighborTitle });
+  },
+});

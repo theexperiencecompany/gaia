@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T12:47:26.743Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Engineering\" in \"Founder / CEO\"",
+        "target": {
+          "role": "button",
+          "name": "Engineering",
+          "within": "Founder / CEO"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Inbox out of control\" in \"PRs waiting on me\"",
+        "target": {
+          "role": "button",
+          "name": "Inbox out of control",
+          "within": "PRs waiting on me"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Friend or colleague\"",
+        "target": {
+          "role": "button",
+          "name": "Friend or colleague"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/onboarding-complete.e2e.ts::onboarding%20completion::a%20fresh%20account%20runs%20the%20wizard%20to%20the%20plan%20step%20and%20reaches%20the%20Dodo%20test%20checkout",
+      "targetId": "web",
+      "instructionDigest": "9348b06117ec2e2579b58e05bf34264d7be1d7fa93bb751cdac41a0a02ff2a5e",
+      "paramsDigest": "df880281927a153dffd5a05b91da0d2a3a6b56783561d19981f8e0986debfd40",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Answered all three onboarding questions: selected \"Engineering\" as profession, \"Inbox out of control\" as the need, and \"Friend or colleague\" as the source, pressing Continue after each. The wizard progressed past all questions and now shows the plan step (\"So, monthly or yearly?\" with Monthly/Yearl…",
+    "startPath": "/onboarding",
+    "endPath": "/onboarding",
+    "endAnchors": [
+      {
+        "role": "image",
+        "name": "GAIA Logo"
+      },
+      {
+        "text": "So E2E, quick thing before we go on. I’m not an app you’re buying, I’m someone you’re hiring."
+      },
+      {
+        "text": "A person doing all this costs a salary. I cost about a dollar a day."
+      },
+      {
+        "text": "So, monthly or yearly?"
+      },
+      {
+        "text": "$"
+      },
+      {
+        "text": "/ month"
+      },
+      {
+        "text": "Billed"
+      },
+      {
+        "text": "monthly"
+      }
+    ],
+    "endWaitMs": 34327,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

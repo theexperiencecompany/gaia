@@ -56,6 +56,9 @@ UNSCOPED = {
     "web-build",
     "desktop-build",
     "selfhost-e2e",
+    # Reusable e2e workflow: ci.yml's detect names the paths and the caller's
+    # `if` gates it; the workflow itself never diffs the tree.
+    "e2e-agentic",
     "deploy-web",
     # Deploys the Worker whole on master once detect's nx answer named its build.
     "deploy-usercontent-worker",

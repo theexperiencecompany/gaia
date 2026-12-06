@@ -152,6 +152,8 @@ cmd_up() {
     echo "GAIA_API_URL=http://localhost:$API_PORT"
     echo "GAIA_BOT_API_KEY=$GAIA_BOT_API_KEY"
     echo "FRONTEND_URL=$FRONTEND_URL"
+    # A later step that loads the API settings (payment_setup.py) refuses to boot without it.
+    echo "BROWSER_TAKEOVER_TOKEN_SECRET=$BROWSER_TAKEOVER_TOKEN_SECRET"
     echo "BOT_LOG_HASH_SECRET=0000000000000000000000000000000000000000000000000000000000000000" # pragma: allowlist secret
   } >> "$GITHUB_ENV"
   ci_ok "sim stack: web http://localhost:$WEB_PORT, API http://localhost:$API_PORT"

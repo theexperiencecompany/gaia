@@ -191,6 +191,9 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    // The e2e selfhost and payment helpers shell out to mongosh; CI's sim stack
+    // installs it, and a developer has it via Docker.
+    "mongosh",
     "wrangler",
     // shadow-utils on the self-host box: the CLI re-runs itself under the
     // docker group right after adding the user to it (packages/cli docker-group).
@@ -212,9 +215,6 @@ const config: KnipConfig = {
     "check",
     "fix",
     "format",
-    // Provided by @playwright/test (declared in apps/web) but invoked from an
-    // nx project.json target, which knip can't associate with the dependency.
-    "playwright",
     "type",
     "type-check",
     "deploy-commands",
@@ -260,7 +260,15 @@ const config: KnipConfig = {
     ".": {
       // The OpenUI prompt generator: run by checks.mjs openui-prompts through `pnpm exec tsx`, a
       // subprocess knip can't trace. An entry, not an ignore, so the specs it imports count as used.
-      entry: ["scripts/openui/generate-prompts.ts"],
+      entry: [
+        "scripts/openui/generate-prompts.ts",
+        // The e2e config and its specs are launched by the runner, never imported.
+        "e2e.config.ts",
+        "e2e.explore.config.ts",
+        "e2e.selfhost.config.ts",
+        "e2e.worker.config.ts",
+        "tests/**/*.e2e.ts",
+      ],
       ignoreDependencies: [
         // Spawned by scripts/ts/type-check.mjs at runtime. knip only traces
         // imports, so a compiler invoked through spawnSync reads as unused.

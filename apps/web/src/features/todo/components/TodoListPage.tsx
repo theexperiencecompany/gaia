@@ -10,6 +10,7 @@ import { todoApi } from "@/features/todo/api/todoApi";
 import TodoList from "@/features/todo/components/TodoList";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { useUrlTodoSelection } from "@/features/todo/hooks/useUrlTodoSelection";
+import { changesListMembership } from "@/features/todo/utils/listMembership";
 import { useTodoStore } from "@/stores/todoStore";
 import type {
   Project,
@@ -181,8 +182,8 @@ export default function TodoListPage({ filters }: TodoListPageProps) {
     async (todoId: string, updates: TodoUpdate) => {
       try {
         await updateTodoRef.current(todoId, updates);
-        // The server decides which day a todo falls on, so a new due date can move it off this list.
-        if (updates.due_date !== undefined) await refreshRef.current();
+        // The server decides which list a todo belongs on, so reload the one shown.
+        if (changesListMembership(updates)) await refreshRef.current();
       } catch (error) {
         console.error("Failed to update todo:", error);
       }

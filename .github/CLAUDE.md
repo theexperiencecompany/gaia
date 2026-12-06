@@ -17,7 +17,7 @@ work behind a runner's setup.
   `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `ts-build-test`, the `unit-a` and
   `unit-b` slices, `test-mutation` on the changed modules (a survivor found
   only in the queue is an ejection plus a fix round), `web-e2e-screen` and
-  `bot-harness-e2e` (the screen-over-time Playwright flows and the bot harness
+  `bot-harness-e2e` (the screen-over-time e2e flows and the bot harness
   scenarios on the sim stack, when their target's inputs changed; two shards
   each, every shard on its own stack, so neither waits on the other),
   `quality-gate`. The merge
@@ -29,7 +29,7 @@ work behind a runner's setup.
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there),
   `python-audit`, `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
-  `gaia up` + Playwright journey, `selfhost-e2e.yml`; merge queue and dispatch
+  `gaia up` + e2e journey, `selfhost-e2e.yml`; merge queue and dispatch
   only, when nx's `cli:selfhost-e2e` is affected). A PR reaches master
   only through the queue, so the slow checks run once per merge, not once per
   push. `detect` decides the tier (`tier` output) and `pytest.sh slices` cuts

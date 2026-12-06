@@ -31,6 +31,7 @@ export function TodoSidebarTitle({
   return (
     <div className="flex items-start gap-2">
       <TodoCheckbox
+        label={`Mark ${title} complete`}
         completed={completed}
         priority={priority}
         onChange={onToggleComplete}

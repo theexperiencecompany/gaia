@@ -313,6 +313,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/index.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";

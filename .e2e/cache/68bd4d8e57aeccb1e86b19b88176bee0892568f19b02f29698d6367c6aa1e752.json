@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:02:34.547Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Forget memory\" (1 of 2)",
+        "target": {
+          "role": "button",
+          "name": "Forget memory",
+          "position": {
+            "index": 0,
+            "of": 2
+          }
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Forget ↵\" in \"Forget memory\"",
+        "target": {
+          "role": "button",
+          "name": "Forget ↵",
+          "text": "Forget",
+          "within": "Forget memory"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/memory.e2e.ts::memory::forgets%20one%20memory%20and%20keeps%20the%20other",
+      "targetId": "web",
+      "instructionDigest": "dc1995d97d49aeafa16bf6251e20222f83e556724b338ce215ac76040b8a2ad2",
+      "paramsDigest": "c338ba998add405d1c9bcc27de9257b754b0455f7efcf6f7719bbc493a725535",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Tapped \"Forget memory\" on the card reading \"I am allergic to cats.\", confirmed with \"Forget\". Toast \"Memory forgotten\" appeared, the Memories count dropped from 2 to 1, and the list now shows only \"I live in Lisbon.\"",
+    "startPath": "/settings/memory",
+    "endPath": "/settings/memory",
+    "endAnchors": [
+      {
+        "role": "image",
+        "name": "Check"
+      },
+      {
+        "text": "Memory forgotten"
+      },
+      {
+        "role": "button",
+        "name": "Check Memory forgotten Dismiss"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "I am allergic to cats."
+      }
+    ],
+    "endWaitMs": 15720,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

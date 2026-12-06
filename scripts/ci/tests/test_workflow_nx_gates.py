@@ -161,7 +161,11 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("apps/web/src/features/chat/live/connection.ts", "web:e2e-screen"),
         ("libs/shared/ts/src/conversation/view.ts", "web:e2e-screen"),
         ("apps/api/app/services/conversation/step.py", "web:e2e-screen"),
-        ("apps/web/e2e/screen-over-time.spec.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "ci:e2e-agentic"),
+        ("tests/screen-over-time.e2e.ts", "tests:type-check"),
+        ("tests/worker/hydrate.e2e.ts", "ci:web-bundle"),
+        ("e2e.worker.config.ts", "ci:web-bundle"),
         # The bot harness scenarios: the shared bot pipeline, the runtime and the scripts.
         ("libs/shared/ts/src/bots/conversation/follower.ts", "bot-harness:e2e"),
         ("apps/api/app/services/hil/conversational.py", "bot-harness:e2e"),
@@ -230,8 +234,8 @@ SELFHOST_E2E = "cli:selfhost-e2e"
         # What the journey drives.
         "apps/api/app/api/v1/endpoints/setup.py",
         "apps/web/src/features/setup-wizard/constants.ts",
-        "apps/web/e2e/selfhost/selfhost-journey.spec.ts",
-        "apps/web/playwright.selfhost.config.ts",
+        "tests/selfhost/selfhost-journey.e2e.ts",
+        "e2e.selfhost.config.ts",
         "tools/llm-stub/server.py",
         # The lane's own harness.
         ".github/workflows/selfhost-smoke.yml",

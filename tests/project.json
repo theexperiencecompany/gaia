@@ -1,0 +1,26 @@
+{
+  "name": "tests",
+  "root": "tests",
+  "targets": {
+    "type-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec tsc -p tests/tsconfig.json --noEmit",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tests/**/*",
+        "{workspaceRoot}/e2e.config.ts",
+        "{workspaceRoot}/e2e.selfhost.config.ts",
+        "{workspaceRoot}/e2e.worker.config.ts",
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/apps/web/tsconfig.json",
+        "{workspaceRoot}/libs/shared/ts/**/*",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        "{workspaceRoot}/tsconfig.base.json"
+      ]
+    }
+  }
+}
