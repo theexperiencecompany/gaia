@@ -251,10 +251,14 @@ async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversa
     user_id = user.user_id
     # The repository returns the deleted ids so their (non-user-scoped) checkpoint
     # threads can be cleaned up afterwards.
-    conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
-
-    if not conversation_ids:
+    chat_ids = await conversation_repository.chat_ids_for_user(user_id)
+    if not chat_ids:
         raise HTTPException(status_code=404, detail="No conversations found for the user")
+
+    # Deleting the rows cascades the artifacts the links name, so the links go first.
+    for conversation_id in chat_ids:
+        await revoke_conversation_links(user_id, conversation_id)
+    conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
 
     for conversation_id in conversation_ids:
         await _cleanup_conversation_storage(user_id, conversation_id)
@@ -268,6 +272,8 @@ async def delete_conversation(
 ) -> ConversationActionResponse:
     """Delete a specific conversation by ID."""
     user_id = user.user_id
+    # Deleting the row cascades the artifacts the links name, so the links go first.
+    await revoke_conversation_links(user_id, conversation_id)
     deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
 
     if not deleted:
@@ -286,11 +292,10 @@ async def delete_conversation(
 
 
 async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> None:
-    """Delete what outlives a deleted conversation's document, its shared links first.
+    """Delete what outlives a deleted conversation's document.
 
     The links and artifacts are Postgres rows and fail loud; the files and checkpoints are
     best-effort, with the ARQ prune task and the nightly checkpoint sweep as backstops."""
-    await revoke_conversation_links(user_id, conversation_id)
     await wait_repository.drop_subject(user_id, WaitCondition.QUESTION_ANSWERED, conversation_id)
     await bot_session_repository.forget_delivery(conversation_id)
     await openui_artifact_repository.delete_for_conversation(user_id, conversation_id)
@@ -334,6 +339,9 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
 
 async def delete_todo_conversations(user_id: str, todo_ids: list[str]) -> None:
     """Delete the chats of deleted tracked todos, with the storage each one left behind."""
+    for todo_id in todo_ids:
+        if chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
+            await revoke_conversation_links(user_id, chat_id)
     for conversation_id in await conversation_repository.delete_for_todos(user_id, todo_ids):
         await _cleanup_conversation_storage(user_id, conversation_id)
 

@@ -444,6 +444,7 @@ class TestDeleteConversation:
     async def test_delete_all_cleans_up_each_conversation_like_a_single_delete(
         self, mock_repo, test_user, leftovers
     ):
+        mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
@@ -456,7 +457,7 @@ class TestDeleteConversation:
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
-        mock_repo.delete_all_chats_for_user.return_value = []
+        mock_repo.chat_ids_for_user.return_value = []
         with pytest.raises(HTTPException) as exc_info:
             await delete_all_conversations(test_user)
         assert exc_info.value.status_code == 404

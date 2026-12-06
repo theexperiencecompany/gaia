@@ -211,6 +211,12 @@ class ConversationRepository(
         """Every conversation id the user owns."""
         return await self._distinct("conversation_id", _Head.user_id == user_id)
 
+    async def chat_ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation id the user owns that is not a tracked todo's own chat."""
+        return await self._distinct(
+            "conversation_id", _Head.user_id == user_id, _Head.todo_id.is_(None)
+        )
+
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
         """Whether the user owns a conversation with this id."""
         return await self._exists(*head_is(conversation_id, user_id))
