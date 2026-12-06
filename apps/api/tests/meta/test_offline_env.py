@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from cryptography.fernet import Fernet
 import pytest
 
 from app.config.settings import settings
@@ -79,3 +80,10 @@ def test_a_lone_postgres_url_names_the_fixtures_database_too() -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == [_DEV_DB, _DEV_DB]
+
+
+@pytest.mark.regression
+def test_the_hermetic_mcp_key_is_one_the_credential_store_accepts() -> None:
+    """The sim stack and the sandbox env share this key; a 28-byte one failed every credential save."""
+    assert settings.MCP_ENCRYPTION_KEY
+    Fernet(settings.MCP_ENCRYPTION_KEY)
