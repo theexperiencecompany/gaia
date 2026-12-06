@@ -28,9 +28,11 @@ from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     CONVERSATION_ID,
+    OnDelete,
     members,
     object_id,
     one_of,
+    owned_reference,
     updated_at_column,
     user_id_column,
 )
@@ -79,12 +81,8 @@ class ConversationRow(Base):
         Boolean, nullable=False, server_default="false"
     )
     starred: Mapped[bool | None] = mapped_column(Boolean)
-    todo_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="SET NULL", use_alter=True)
-    )
-    workflow_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey("workflows.id", ondelete="SET NULL", use_alter=True), index=True
-    )
+    todo_id: Mapped[str | None] = mapped_column(Text)
+    workflow_id: Mapped[str | None] = mapped_column(Text, index=True)
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -113,6 +111,8 @@ class ConversationRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
+        owned_reference("todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
         object_id(),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
@@ -270,9 +270,7 @@ class ApprovalLedgerRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     approval_id: Mapped[str] = mapped_column(Text, nullable=False)
-    conversation_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
-    )
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -304,6 +302,9 @@ class ApprovalLedgerRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         object_id(),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),

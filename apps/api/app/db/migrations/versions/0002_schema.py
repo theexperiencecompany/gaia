@@ -51,7 +51,6 @@ USER_OWNED_TABLES = (
 #: (table, column, ON DELETE) for each key to conversations(conversation_id). A row that
 #: belongs to its chat goes with it; a row that only came from a chat outlives it.
 CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
-    ("bot_sessions", "conversation_id", "CASCADE"),
     ("files", "conversation_id", "CASCADE"),
     ("artifacts", "conversation_id", "CASCADE"),
     ("pending_brief_items", "conversation_id", "CASCADE"),
@@ -69,6 +68,28 @@ VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
     ("canvas_embeddings", "todo_id", "todos", "id"),
     ("document_embeddings", "file_id", "files", "file_id"),
 )
+
+#: Tables the baseline adopts that a child now references through (key, user_id).
+ADOPTED_OWNER_KEYS: tuple[tuple[str, str], ...] = (
+    ("memories", "id"),
+    ("memory_entities", "id"),
+    ("memory_episodes", "id"),
+    ("bridge_devices", "id"),
+)
+#: (table, column, referenced table, ON DELETE) for each adopted key that becomes owned.
+ADOPTED_OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
+    ("memory_embeddings", "memory_id", "memories", "CASCADE"),
+    ("memory_episode_embeddings", "episode_id", "memory_episodes", "CASCADE"),
+    ("memory_graph_edges", "memory_id", "memories", "SET NULL"),
+    ("memory_graph_edges", "source_entity_id", "memory_entities", "CASCADE"),
+    ("memory_graph_edges", "target_entity_id", "memory_entities", "CASCADE"),
+    ("bridge_device_mcp_servers", "device_id", "bridge_devices", "CASCADE"),
+)
+
+
+def _on_delete(column: str, action: str) -> str:
+    """SET NULL clears only the reference, so the row keeps its user_id."""
+    return f"SET NULL ({column})" if action == "SET NULL" else action
 
 #: Each Mongo-born table and the column naming the Mongo document its row belongs to: the
 #: row's own id, or for a table split out of a document, the parent document's key.
@@ -705,7 +726,8 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('projects_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('projects_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('projects_pkey'))
+    sa.PrimaryKeyConstraint('id', name=op.f('projects_pkey')),
+    sa.UniqueConstraint('id', 'user_id', name=op.f('projects_id_user_id_key')),
     )
     op.create_index('ix_projects_user_id_created_at', 'projects', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_projects_user_id_is_default', 'projects', ['user_id', 'is_default'], unique=False)
@@ -1037,7 +1059,8 @@ def upgrade() -> None:
     sa.CheckConstraint("trigger_type IN ('integration', 'manual', 'schedule', 'scheduled_todo', 'todo_trigger')", name=op.f('workflows_trigger_type_check')),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('workflows_created_by_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('workflows_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('workflows_pkey'))
+    sa.PrimaryKeyConstraint('id', name=op.f('workflows_pkey')),
+    sa.UniqueConstraint('id', 'user_id', name=op.f('workflows_id_user_id_key')),
     )
     op.create_index('ix_workflows_activated_trigger_type_trigger_enabled_next_run', 'workflows', ['activated', 'trigger_type', 'trigger_enabled', 'trigger_next_run'], unique=False)
     op.create_index('ix_workflows_created_by', 'workflows', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
@@ -1086,7 +1109,7 @@ def upgrade() -> None:
     sa.CheckConstraint("action IN ('executed', 'executing', 'failed', 'unknown')", name=op.f('approval_ledger_action_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('approval_ledger_id_object_id_check')),
     sa.CheckConstraint("outcome IN ('approved', 'cancelled', 'denied', 'expired', 'withdrawn')", name=op.f('approval_ledger_outcome_check')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.conversation_id'], name=op.f('approval_ledger_conversation_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('approval_ledger_conversation_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('approval_ledger_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('approval_ledger_pkey')),
     sa.UniqueConstraint('approval_id', name=op.f('approval_ledger_approval_id_key'))
@@ -1200,6 +1223,7 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('files_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('files_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('files_pkey')),
+    sa.UniqueConstraint('file_id', 'user_id', name=op.f('files_file_id_user_id_key')),
     sa.UniqueConstraint('file_id', name=op.f('files_file_id_key'))
     )
     op.create_index('ix_files_conversation_id', 'files', ['conversation_id'], unique=False)
@@ -1291,7 +1315,7 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('playbooks_id_object_id_check')),
     sa.CheckConstraint("last_run_status IN ('failed', 'not_run', 'success', 'suspect')", name=op.f('playbooks_last_run_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('playbooks_user_id_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('playbooks_workflow_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('playbooks_workflow_id_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('playbooks_pkey')),
     sa.UniqueConstraint('playbook_id', name=op.f('playbooks_playbook_id_key')),
     sa.UniqueConstraint('workflow_id', 'user_id', name=op.f('playbooks_workflow_id_user_id_key'))
@@ -1402,11 +1426,12 @@ def upgrade() -> None:
     sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned')", name=op.f('todos_waiting_on_check')),
     sa.CheckConstraint('(external_ref_source IS NULL) = (external_ref_id IS NULL) AND (external_ref_account IS NULL OR external_ref_id IS NOT NULL)', name=op.f('todos_external_ref_whole_check')),
     sa.CheckConstraint('(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)', name=op.f('todos_inbox_desk_whole_check')),
-    sa.ForeignKeyConstraint(['parent_todo_id'], ['todos.id'], name=op.f('todos_parent_todo_id_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['project_id'], ['projects.id'], name=op.f('todos_project_id_fkey')),
+    sa.ForeignKeyConstraint(['parent_todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('todos_parent_todo_id_user_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['project_id', 'user_id'], ['projects.id', 'projects.user_id'], name=op.f('todos_project_id_user_id_fkey'), ondelete='NO ACTION'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('todos_user_id_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('todos_workflow_id_fkey'), ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id', name=op.f('todos_pkey'))
+    sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('todos_workflow_id_user_id_fkey'), ondelete='SET NULL (workflow_id)'),
+    sa.PrimaryKeyConstraint('id', name=op.f('todos_pkey')),
+    sa.UniqueConstraint('id', 'user_id', name=op.f('todos_id_user_id_key')),
     )
     op.create_index('ix_todos_labels', 'todos', ['labels'], unique=False, postgresql_using='gin')
     op.create_index('ix_todos_parent_todo_id_completed', 'todos', ['parent_todo_id', 'completed'], unique=False, postgresql_where=sa.text('parent_todo_id IS NOT NULL'))
@@ -1506,7 +1531,7 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('workflow_executions_id_object_id_check')),
     sa.CheckConstraint("status IN ('failed', 'running', 'skipped', 'success')", name=op.f('workflow_executions_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('workflow_executions_user_id_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('workflow_executions_workflow_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('workflow_executions_workflow_id_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('workflow_executions_pkey')),
     sa.UniqueConstraint('execution_id', name=op.f('workflow_executions_execution_id_key'))
     )
@@ -1603,13 +1628,13 @@ def upgrade() -> None:
     )
     # These reference tables created in the cycle above, so they wait for both ends to exist.
     op.create_foreign_key(
-        op.f('conversations_todo_id_fkey'), 'conversations', 'todos', ['todo_id'], ['id'], ondelete='SET NULL'
+        op.f('conversations_todo_id_user_id_fkey'), 'conversations', 'todos', ['todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (todo_id)'
     )
     op.create_foreign_key(
-        op.f('conversations_workflow_id_fkey'), 'conversations', 'workflows', ['workflow_id'], ['id'], ondelete='SET NULL'
+        op.f('conversations_workflow_id_user_id_fkey'), 'conversations', 'workflows', ['workflow_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (workflow_id)'
     )
     op.create_foreign_key(
-        op.f('workflows_source_todo_id_fkey'), 'workflows', 'todos', ['source_todo_id'], ['id'], ondelete='SET NULL'
+        op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (source_todo_id)'
     )
     # ### end Alembic commands ###
     for statement in CREATE_FUNCTIONS:
@@ -1629,23 +1654,45 @@ def upgrade() -> None:
             f"{table}_user_id_fkey", table, "users", ["user_id"], ["id"],
             ondelete="CASCADE", postgresql_not_valid=True,
         )
+    # A chat platform session has no user of its own: its conversation's user is its owner.
+    op.create_foreign_key(
+        "bot_sessions_conversation_id_fkey", "bot_sessions", "conversations", ["conversation_id"],
+        ["conversation_id"], ondelete="CASCADE", postgresql_not_valid=True,
+    )
     for table, column, on_delete in CONVERSATION_KEYS:
         op.create_foreign_key(
-            f"{table}_{column}_fkey", table, "conversations", [column], ["conversation_id"],
-            ondelete=on_delete, postgresql_not_valid=True,
+            f"{table}_{column}_user_id_fkey", table, "conversations", [column, "user_id"],
+            ["conversation_id", "user_id"], ondelete=_on_delete(column, on_delete),
+            postgresql_not_valid=True,
         )
     for table, column, referenced, referenced_column in VECTOR_KEYS:
         op.create_foreign_key(
-            f"{table}_{column}_fkey", table, referenced, [column], [referenced_column],
-            ondelete="CASCADE", postgresql_not_valid=True,
+            f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
+            [referenced_column, "user_id"], ondelete="CASCADE", postgresql_not_valid=True,
+        )
+    for table, key in ADOPTED_OWNER_KEYS:
+        op.create_unique_constraint(f"{table}_{key}_user_id_key", table, [key, "user_id"])
+    for table, column, referenced, on_delete in ADOPTED_OWNED_REFERENCES:
+        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
+        op.create_foreign_key(
+            f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
+            ["id", "user_id"], ondelete=_on_delete(column, on_delete),
         )
 
 
 def downgrade() -> None:
+    for table, column, referenced, on_delete in ADOPTED_OWNED_REFERENCES:
+        op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
+        op.create_foreign_key(
+            f"{table}_{column}_fkey", table, referenced, [column], ["id"], ondelete=on_delete
+        )
+    for table, key in ADOPTED_OWNER_KEYS:
+        op.drop_constraint(f"{table}_{key}_user_id_key", table, type_="unique")
     for table, column, _, _ in VECTOR_KEYS:
-        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
+        op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
     for table, column, _ in CONVERSATION_KEYS:
-        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
+        op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
+    op.drop_constraint("bot_sessions_conversation_id_fkey", "bot_sessions", type_="foreignkey")
     for table in USER_OWNED_TABLES:
         op.drop_constraint(f"{table}_user_id_fkey", table, type_="foreignkey")
     op.drop_table("deploy_steps")
@@ -1654,9 +1701,9 @@ def downgrade() -> None:
             op.execute(statement)
     for statement in DROP_FUNCTIONS:
         op.execute(statement)
-    op.drop_constraint(op.f('conversations_todo_id_fkey'), 'conversations', type_='foreignkey')
-    op.drop_constraint(op.f('conversations_workflow_id_fkey'), 'conversations', type_='foreignkey')
-    op.drop_constraint(op.f('workflows_source_todo_id_fkey'), 'workflows', type_='foreignkey')
+    op.drop_constraint(op.f('conversations_todo_id_user_id_fkey'), 'conversations', type_='foreignkey')
+    op.drop_constraint(op.f('conversations_workflow_id_user_id_fkey'), 'conversations', type_='foreignkey')
+    op.drop_constraint(op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', type_='foreignkey')
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_table('user_onboarding_steps')
     op.drop_index('ix_todo_trigger_subscriptions_trigger_name_status', table_name='todo_trigger_subscriptions')

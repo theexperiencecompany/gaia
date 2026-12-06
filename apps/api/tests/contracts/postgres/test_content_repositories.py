@@ -29,6 +29,8 @@ from app.models.support_models import (
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
+#: A conversation of OTHER's: a row can only name a conversation its own user owns.
+OTHER_CONVERSATION = "conv-other"
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 #: The conversations the files and artifacts below name, which their foreign keys need.
 CONVERSATIONS = ("conv-1", "conv-2")
@@ -43,6 +45,7 @@ async def _owners(make_user: MakeUser, pg_engine: AsyncEngine) -> None:
         await make_user(user)
     for conversation_id in CONVERSATIONS:
         await ensure_postgres_conversation(pg_engine, conversation_id, USER)
+    await ensure_postgres_conversation(pg_engine, OTHER_CONVERSATION, OTHER)
 
 
 async def _scalar(engine: AsyncEngine, sql: str) -> object:
@@ -92,7 +95,7 @@ class TestFiles:
         here = (await repo.create(_file(conversation_id="conv-1"))).file_id
         legacy = (await repo.create(_file())).file_id
         await repo.create(_file(conversation_id="conv-2"))
-        await repo.create(_file(user_id=OTHER, conversation_id="conv-1"))
+        await repo.create(_file(user_id=OTHER, conversation_id=OTHER_CONVERSATION))
 
         assert sorted(await repo.find_ids_for_conversation("conv-1", USER)) == sorted(
             [here, legacy]
@@ -173,7 +176,7 @@ async def _artifact(
 async def test_a_conversations_artifacts_are_found_and_deleted_for_their_owner_only(pg_engine):
     repo = OpenUIArtifactsRepository()
     mine = [await _artifact(repo, USER, "conv-1"), await _artifact(repo, USER, "conv-1")]
-    for user_id, conversation_id in ((USER, "conv-2"), (USER, None), (OTHER, "conv-1")):
+    for user_id, conversation_id in ((USER, "conv-2"), (USER, None), (OTHER, OTHER_CONVERSATION)):
         await _artifact(repo, user_id, conversation_id)
 
     assert sorted(await repo.ids_in_conversation(USER, "conv-1")) == sorted(mine)

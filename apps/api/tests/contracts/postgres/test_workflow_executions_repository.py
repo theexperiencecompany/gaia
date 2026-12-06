@@ -217,7 +217,7 @@ class TestHistory:
         older = await repo.create(_execution(workflow_id, started_at=SINCE))
         newer = await repo.create(_execution(workflow_id, started_at=SINCE + timedelta(hours=1)))
         await repo.create(_execution(await _workflow_of(OWNER)))
-        await repo.create(_execution(workflow_id, user_id=OTHER))
+        await repo.create(_execution(await _workflow_of(OTHER), user_id=OTHER))
 
         page, total = await repo.list_for_workflow(workflow_id, OWNER, limit=10, offset=0)
         first, _ = await repo.list_for_workflow(workflow_id, OWNER, limit=1, offset=0)

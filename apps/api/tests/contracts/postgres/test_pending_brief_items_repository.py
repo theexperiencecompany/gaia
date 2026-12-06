@@ -17,15 +17,17 @@ _START = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 OWNER = "6812f0b3c9a14e2b7d5a9201"
 SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9202"
 CONVERSATION_ID = "conv-1"
+SOMEONE_ELSES_CONVERSATION = "conv-2"
 
 
 def _item(user_id: str, minutes: int, text: str) -> PendingBriefItemDocument:
+    conversation_id = CONVERSATION_ID if user_id == OWNER else SOMEONE_ELSES_CONVERSATION
     return PendingBriefItemDocument(
         user_id=user_id,
         source=BriefItemSource.WORKFLOW,
         source_id="wf-1",
         source_title="Morning digest",
-        conversation_id=CONVERSATION_ID,
+        conversation_id=conversation_id,
         text=text,
         created_at=_START + timedelta(minutes=minutes),
     )
@@ -36,6 +38,7 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> PendingBriefItems
     for user_id in (OWNER, SOMEONE_ELSE):
         await make_user(user_id)
     await ensure_postgres_conversation(pg_engine, CONVERSATION_ID, OWNER)
+    await ensure_postgres_conversation(pg_engine, SOMEONE_ELSES_CONVERSATION, SOMEONE_ELSE)
     return PendingBriefItemsRepository()
 
 

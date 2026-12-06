@@ -828,7 +828,6 @@ class TestTodosRepository:
         await repo.create(
             make_doc(user_id=USER_U, title="done", parent_todo_id=desk.id, completed=True)
         )
-        await repo.create(make_doc(user_id=USER_U2, title="theirs", parent_todo_id=desk.id))
 
         counts = await repo.count_open_sub_todos(USER_U, [desk.id, lone.id])
 
@@ -842,7 +841,6 @@ class TestTodosRepository:
         await repo.create(make_doc(user_id=USER_U, title="a1", parent_todo_id=a.id))
         await repo.create(make_doc(user_id=USER_U, title="b1", parent_todo_id=b.id, completed=True))
         await repo.create(make_doc(user_id=USER_U, title="loose"))
-        await repo.create(make_doc(user_id=USER_U2, title="theirs", parent_todo_id=a.id))
 
         found = await repo.find_sub_todos(USER_U, [a.id, b.id])
 
@@ -1251,8 +1249,8 @@ class TestTodosRepository:
         assert removed is not None and removed.subtasks == []
 
     async def test_clear_workflow_id(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id=USER_U, workflow_id=WORKFLOW_ID))
-        cleared = await repo.clear_workflow_id(created.id, user_id=USER_U)
+        created = await repo.create(make_doc(user_id=USER_U1, workflow_id=WORKFLOW_ID))
+        cleared = await repo.clear_workflow_id(created.id, user_id=USER_U1)
         assert cleared is not None and cleared.workflow_id is None
 
     async def test_apply_ops_is_user_scoped(self, repo, make_doc):
@@ -2421,7 +2419,7 @@ class TestTheTodoAsRows:
         await repo.create(
             make_doc(user_id=USER_U, project_id=PROJECT_P2, completed=True, labels=["c"])
         )
-        await repo.create(make_doc(user_id=USER_OTHER, project_id=PROJECT_P2, labels=["a"]))
+        await repo.create(make_doc(user_id=USER_OTHER, labels=["a"]))
 
         stats = await repo.compute_stats(user_id=USER_U, window=window)
 
@@ -2445,13 +2443,13 @@ class TestTheTodoAsRows:
     async def test_moving_a_projects_todos_moves_only_the_users_todos_in_it(self, repo, make_doc):
         moved = await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P1))
         stays = await repo.create(make_doc(user_id=USER_U, project_id=PROJECT_P2))
-        theirs = await repo.create(make_doc(user_id=USER_OTHER, project_id=PROJECT_P1))
+        theirs = await repo.create(make_doc(user_id=USER_OTHER))
 
         assert await repo.move_todos_to_project(USER_U, PROJECT_P1, PROJECT_INBOX) == 1
 
         assert (await _stored(repo, moved.id)).project_id == PROJECT_INBOX
         assert (await _stored(repo, stays.id)).project_id == PROJECT_P2
-        assert (await _stored(repo, theirs.id)).project_id == PROJECT_P1
+        assert (await _stored(repo, theirs.id)).project_id is None
 
     async def test_paused_watches_are_found_per_user_and_trigger(self, repo, make_doc):
         paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)

@@ -36,7 +36,12 @@ from app.constants.memory import (
     MemoryShelfLife,
 )
 from app.db.postgresql import Base
-from app.db.tables.columns import USERS_ID
+from app.db.tables.columns import (
+    USERS_ID,
+    OnDelete,
+    owned_reference,
+    owner_key,
+)
 
 # Weighted FTS document: content carries weight A, the category folder path
 # weight B (slashes become spaces so each folder segment is a lexeme).
@@ -111,6 +116,7 @@ class MemoryRecord(Base):
     )
 
     __table_args__ = (
+        owner_key(),
         Index("ix_memories_user_latest", "user_id", "is_latest"),
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),
@@ -128,9 +134,7 @@ class MemoryEmbedding(Base):
 
     __tablename__ = "memory_embeddings"
 
-    memory_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
-    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -143,7 +147,10 @@ class MemoryEmbedding(Base):
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    __table_args__ = (Index("ix_memory_embeddings_user_model", "user_id", "model"),)
+    __table_args__ = (
+        owned_reference("memory_id", "memories", OnDelete.CASCADE),
+        Index("ix_memory_embeddings_user_model", "user_id", "model"),
+    )
 
 
 # One HNSW index per model: pgvector indexes only fixed-dimension vectors, so each casts
@@ -178,6 +185,7 @@ class MemoryEntity(Base):
     )
 
     __table_args__ = (
+        owner_key(),
         UniqueConstraint("user_id", "name_lower", name="uq_memory_entities_user_name"),
     )
 
@@ -209,21 +217,18 @@ class MemoryGraphEdge(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    source_entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("memory_entities.id", ondelete="CASCADE"), nullable=False
-    )
-    target_entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("memory_entities.id", ondelete="CASCADE"), nullable=False
-    )
+    source_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    target_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     relationship: Mapped[str] = mapped_column(String(255), nullable=False)
-    memory_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="SET NULL"), nullable=True
-    )
+    memory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
 
     __table_args__ = (
+        owned_reference("memory_id", "memories", OnDelete.SET_NULL),
+        owned_reference("target_entity_id", "memory_entities", OnDelete.CASCADE),
+        owned_reference("source_entity_id", "memory_entities", OnDelete.CASCADE),
         UniqueConstraint(
             "user_id",
             "source_entity_id",
@@ -255,7 +260,10 @@ class MemoryEpisode(Base):
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),)
+    __table_args__ = (
+        owner_key(),
+        UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),
+    )
 
 
 class MemoryEpisodeEmbedding(Base):
@@ -263,9 +271,7 @@ class MemoryEpisodeEmbedding(Base):
 
     __tablename__ = "memory_episode_embeddings"
 
-    episode_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True
-    )
+    episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -275,7 +281,10 @@ class MemoryEpisodeEmbedding(Base):
         DateTime(timezone=True), default=func.now(), nullable=False
     )
 
-    __table_args__ = (Index("ix_memory_episode_embeddings_user_model", "user_id", "model"),)
+    __table_args__ = (
+        owned_reference("episode_id", "memory_episodes", OnDelete.CASCADE),
+        Index("ix_memory_episode_embeddings_user_model", "user_id", "model"),
+    )
 
 
 class MemoryConversationChunk(Base):
