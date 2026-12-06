@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.db.repositories.reminders import RemindersRepository
 from app.models.reminder_models import (
@@ -78,6 +79,7 @@ async def _age(engine: AsyncEngine, reminder_ids: list[str], at: datetime) -> No
 
 class TestRemindersCore:
     async def test_create_stores_the_reminder_and_get_reads_back_exactly_it(self, repo, pg_engine):
+        await ensure_postgres_conversation(pg_engine, "conv-1", OWNER)
         created = await repo.create(_reminder(source_conversation_id="conv-1", timezone="UTC"))
 
         assert len(created.id) == 24

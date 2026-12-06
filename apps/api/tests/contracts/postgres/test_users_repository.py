@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_conversation
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.email import SignupDelivery
@@ -370,9 +371,10 @@ class TestOnboardingWrites:
         assert onboarding.account_number == 42
 
     async def test_mark_gmail_personalization_done_stamps_marker_and_conversation(
-        self, repo, new_user
+        self, repo, new_user, pg_engine
     ):
         created = await repo.create(new_user())
+        await ensure_postgres_conversation(pg_engine, "conv-1", created.id)
         await repo.mark_gmail_personalization_done(created.id, conversation_id="conv-1")
 
         onboarding = (await repo.get(created.id)).onboarding

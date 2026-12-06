@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.briefing_factories import make_briefing_payload
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BriefingKind, EditionFamily
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
@@ -46,15 +47,17 @@ from app.utils.notification.orchestrator import NotificationOrchestrator
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
+CONVERSATION_ID = "conv-1"
 CREATED = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
 @pytest.fixture
-async def repo(make_user: MakeUser) -> NotificationRepository:
+async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> NotificationRepository:
     for user in (USER, OTHER):
         await make_user(user)
+    await ensure_postgres_conversation(pg_engine, CONVERSATION_ID, USER)
     return NotificationRepository()
 
 
@@ -97,7 +100,7 @@ class TestStorage:
             channels=[ChannelConfig(channel_type="telegram", priority=2)],
             scheduled_for=datetime(2026, 12, 1, tzinfo=UTC),
             message_class=ProactiveMessageClass.USER_TIMED,
-            conversation_id="conv-1",
+            conversation_id=CONVERSATION_ID,
             message="Your todo finished.",
         )
         stored = await repo.create(_record("uuid-1", original_request=request))
