@@ -12,7 +12,6 @@ from app.agents.core.background.run_stop import stop_requested
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.work_cancel_models import WorkCancelled
 from app.services import conversation_stop_service
-from app.services.browser import job_stop
 from app.services.conversation.work_log import WorkNotCancelled
 from app.services.conversation_stop_service import press_stop, stop_conversation
 from shared.py.analytics import UserId
@@ -39,11 +38,6 @@ USER = "507f1f77bcf86cd799439011"
 @pytest.fixture
 def no_approvals() -> Iterator[ApprovalSeams]:
     yield from approval_seams(pending=False)
-
-
-@pytest.fixture(autouse=True)
-def no_arq(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(job_stop, "_abort_if_started", AsyncMock(return_value=True))
 
 
 @pytest.fixture
@@ -128,7 +122,6 @@ class TestPressStop:
                 pending_tasks=1,
                 subagents=0,
                 approvals=0,
-                browser_jobs=0,
             ),
         )
 
@@ -145,7 +138,6 @@ class TestPressStop:
                 pending_tasks=0,
                 subagents=0,
                 approvals=0,
-                browser_jobs=0,
             ),
         )
 

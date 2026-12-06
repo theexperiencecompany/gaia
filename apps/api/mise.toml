@@ -10,7 +10,7 @@
 PROJECT_NAME = "{{ config_root | basename }}"
 
 [tasks.migrate]
-description = "Run the release's data migrations (scripts/post_deploy.py), each once; dev and worker run it first"
+description = "Run the release's data migrations (scripts/post_deploy.py), each once; dev runs it first"
 run = "uv run --group backend python -m scripts.post_deploy --apply"
 
 [tasks.dev]
@@ -26,12 +26,6 @@ run = "nx run docker:docker:up && nx run docker:docker:logs"
 [tasks.start]
 description = "Run production server"
 run = "uv run --group backend fastapi run"
-
-[tasks.worker]
-description = "Start ARQ worker"
-depends = ["migrate"]
-run = "uv run --group backend arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG"
-alias = "arq"
 
 [tasks.lint]
 description = "Run ruff linter (via Nx with caching)"

@@ -50,6 +50,11 @@ on:
         required: false
         default: ""
         type: string
+      postgres_image_tag:
+        description: "Tag for gaia-postgres (empty = :latest)"
+        required: false
+        default: ""
+        type: string
   workflow_call:
     inputs:
       action:
@@ -72,6 +77,10 @@ on:
         default: ""
         type: string
       grafana_image_tag:
+        required: false
+        default: ""
+        type: string
+      postgres_image_tag:
         required: false
         default: ""
         type: string
@@ -175,6 +184,7 @@ jobs:
           GAIA_IMAGE_TAG: ${{ inputs.apps_image_tag }}
           GAIA_BOTS_IMAGE_TAG: ${{ inputs.bots_image_tag }}
           GAIA_GRAFANA_IMAGE_TAG: ${{ inputs.grafana_image_tag }}
+          GAIA_POSTGRES_TAG: ${{ inputs.postgres_image_tag }}
           # inputs.action is deploy|verify; the subcommand for a real deploy is
           # `stack` (`verify` is the rehearsal that touches no service).
           STACK_ACTION: ${{ inputs.action == 'verify' && 'verify' || 'stack' }}
@@ -186,18 +196,22 @@ jobs:
         env:
           BOTS_IMAGE_TAG: ${{ inputs.bots_image_tag }}
           GRAFANA_IMAGE_TAG: ${{ inputs.grafana_image_tag }}
+          POSTGRES_IMAGE_TAG: ${{ inputs.postgres_image_tag }}
         run: |
           # Every consumer of the apps image group — the :latest retag below
           # moves the whole group's alias, so every service that will pull it
           # on a future restart must be proven healthy first.
-          SERVICES="gaia-backend arq_worker embedding-sidecar voice-agent-worker"
-          # Bot/grafana aliases only move when their tags were deployed this
+          SERVICES="gaia-backend voice-agent-worker"
+          # Bot/grafana/postgres aliases only move when their tags were deployed this
           # run — extend the health gate to match exactly what will be retagged.
           if [[ -n "${BOTS_IMAGE_TAG}" ]]; then
             SERVICES="${SERVICES} discord-bot slack-bot telegram-bot whatsapp-bot imessage-bot"
           fi
           if [[ -n "${GRAFANA_IMAGE_TAG}" ]]; then
             SERVICES="${SERVICES} grafana"
+          fi
+          if [[ -n "${POSTGRES_IMAGE_TAG}" ]]; then
+            SERVICES="${SERVICES} postgres"
           fi
           # Timeout scales with the fleet: `parallelism: 1` rolls one task at a
           # time and worker boot alone is ~130-160s, so N replicas need N x that.
@@ -454,7 +468,7 @@ jobs:
           # matching service) then fails the step instead of rolling back nothing.
           if [ "$ROLLBACK_MODE" = "last" ]; then
             services="$(docker --context prod stack services gaia-prod --format '{{.Name}}' \
-              | grep -E 'gaia-backend|arq_worker|embedding-sidecar|voice-agent-worker|discord-bot|slack-bot|telegram-bot|whatsapp-bot|imessage-bot')"
+              | grep -E 'gaia-backend|voice-agent-worker|discord-bot|slack-bot|telegram-bot|whatsapp-bot|imessage-bot')"
             for svc in $services; do
               echo "Rolling back $svc..."
               docker --context prod service rollback "$svc"
@@ -463,7 +477,7 @@ jobs:
             [ -z "$IMAGE_DIGEST" ] && echo "image_digest required for digest mode" && exit 1
             # Every service running the gaia image — a partial pin would leave
             # the remainder on a different build than the :latest alias claims.
-            services="gaia-prod_gaia-backend gaia-prod_arq_worker gaia-prod_embedding-sidecar"
+            services="gaia-prod_gaia-backend"
             for svc in $services; do
               docker --context prod service update --image "$IMAGE_DIGEST" "$svc"
             done

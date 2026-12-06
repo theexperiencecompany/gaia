@@ -6,11 +6,13 @@ exposing the same name never share a rule, and the key survives the GAIA-side
 collision rename (delete_item -> posthog_delete_item).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from langchain_core.tools import BaseTool
 
 from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
+from app.constants.hil import GATE_COMPUTED_ARGUMENTS
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
 
@@ -51,6 +53,72 @@ def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
     if mcp_tool is None:
         return tool_name
     return mcp_tool_key(mcp_tool)
+
+
+#: What joins an argument-keyed tool's name to the value its rule covers.
+_ARGUMENT_KEY_SEPARATOR = ":"
+
+
+@dataclass(frozen=True)
+class RuleKey:
+    """One key a user's rule for a tool is kept under, and the gate-computed value it covers (None: the whole tool)."""
+
+    key: str
+    value: str | None
+
+
+def _keyed(tool_name: str, value: str) -> str:
+    return f"{tool_name}{_ARGUMENT_KEY_SEPARATOR}{value}"
+
+
+def rule_tool_name(key: str) -> str:
+    """Return the tool a registry rule key names: browser_submit for browser_submit:send."""
+    return key.partition(_ARGUMENT_KEY_SEPARATOR)[0]
+
+
+def hil_call_key(
+    tool_name: str, mcp_tool: MCPToolIdentity | None, args: Mapping[str, object]
+) -> str:
+    """Return the key one call's rules are read and written under: its tool's, split by an argument where it is keyed.
+
+    A keyed argument the gate could not read (None) keys by the bare name, under
+    which no rule is ever kept (check_rule_key): that call asks. Raises ValueError
+    for any other value that is not a string.
+    """
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
+    if keyed is None:
+        return hil_tool_key(tool_name, mcp_tool)
+    value = args.get(keyed.argument)
+    if value is None:
+        return hil_tool_key(tool_name, mcp_tool)
+    if not isinstance(value, str) or not value:
+        raise ValueError(
+            f"{tool_name} call carries no {keyed.argument} to key its approval rules by"
+        )
+    return _keyed(tool_name, value)
+
+
+def rule_keys(tool_name: str, mcp_tool: MCPToolIdentity | None) -> tuple[RuleKey, ...]:
+    """Return every key a user's rule for a whole tool is kept under: one per allowable value of a gate-computed argument."""
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
+    if keyed is None:
+        return (RuleKey(hil_tool_key(tool_name, mcp_tool), None),)
+    return tuple(RuleKey(_keyed(tool_name, value), value) for value in sorted(keyed.allowable))
+
+
+class NoRuleUnderKey(ValueError):
+    """No rule can be kept under this key: an argument-keyed tool's bare key, or one whose value always asks."""
+
+
+def check_rule_key(key: str) -> None:
+    """Raise NoRuleUnderKey for a key the gate never reads a rule under (an argument-keyed tool's bare or always-asking key)."""
+    tool_name, _, value = key.partition(_ARGUMENT_KEY_SEPARATOR)
+    keyed = GATE_COMPUTED_ARGUMENTS.get(tool_name)
+    if keyed is not None and value not in keyed.allowable:
+        allowed = ", ".join(sorted(keyed.allowable))
+        raise NoRuleUnderKey(
+            f"{tool_name} keeps its rules per {keyed.argument} ({allowed}); any other asks every time"
+        )
 
 
 def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:

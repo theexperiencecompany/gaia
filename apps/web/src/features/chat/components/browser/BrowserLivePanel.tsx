@@ -7,6 +7,7 @@ import {
   SquareArrowUpRight02Icon,
   SquareLock02Icon,
 } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -93,7 +94,7 @@ export function BrowserLivePanel({
     return () => clearTimeout(timer);
   }, [ended, onClose]);
 
-  const interactive = !!pendingHandoff;
+  const interactive = pendingHandoff?.mode === HANDOFF_TAKE_OVER;
   const { socketUrl, pageUrl, renew } = useLiveView(ended ? null : sessionId);
   const live = useLiveBrowser(socketUrl, interactive, renew);
 

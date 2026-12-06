@@ -22,6 +22,6 @@ async def ensure_app_registered() -> None:
         from app.core.provider_registration import boot_process
         from app.db.redis import redis_cache
 
-        boot_process("arq_worker")
+        boot_process()
         await redis_cache.verify_connection()
         _registered = True

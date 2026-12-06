@@ -331,4 +331,10 @@ class ApprovalLedgerRow(Base):
             postgresql_where=sql_text("delivering_since IS NOT NULL"),
         ),
         Index("ix_approval_ledger_user_id_outcome_created_at", "user_id", "outcome", "created_at"),
+        Index(
+            "ix_approval_ledger_pending_tool_name_created_at",
+            "tool_name",
+            "created_at",
+            postgresql_where=column("outcome").is_(None),
+        ),
     )

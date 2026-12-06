@@ -58,6 +58,7 @@ vi.mock("../../src/lib/bots.js", async (importOriginal) => ({
 }));
 
 import {
+  installedReleaseImages,
   pullSelfhostImages,
   startServices,
   stopServices,
@@ -190,6 +191,28 @@ describe("self-host chat bots", () => {
     expect(runCompose.mock.calls[0]?.[1]).toMatchObject({
       env: { GAIA_VERSION: "v1.2.3" },
     });
+  });
+
+  it("prefetches the target release's postgres image from the target release's compose", async () => {
+    readConfig.mockReturnValue({});
+    const staged = mkdtempSync(path.join(tmpdir(), "gaia-staged-"));
+    const stagedDir = path.join(staged, "packages/cli/selfhost");
+    mkdirSync(stagedDir, { recursive: true });
+    writeFileSync(path.join(stagedDir, "docker-compose.selfhost.yml"), "");
+
+    await pullSelfhostImages(REPO, "v1.2.3", undefined, staged);
+    rmSync(staged, { recursive: true, force: true });
+
+    expect(composeArgs()).toEqual(
+      expect.arrayContaining(["pull", "gaia-backend", "postgres"]),
+    );
+    expect(runCompose.mock.calls[0]?.[1]).toMatchObject({ cwd: stagedDir });
+  });
+
+  it("names the GHCR images an install's compose runs at its pinned tag", async () => {
+    readConfig.mockReturnValue({});
+
+    expect(await installedReleaseImages(REPO, "v0.7.0")).toEqual(["gaia"]);
   });
 
   it("stops the bots with the stack", async () => {

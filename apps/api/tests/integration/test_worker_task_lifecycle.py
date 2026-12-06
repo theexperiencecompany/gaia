@@ -18,11 +18,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from freezegun import freeze_time as _freeze_time
 import pytest
 
+from app.constants.waits import WaiterKind
 from app.models.todo_models import TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPhase, UserDocument
 from app.utils.errors import AppError
-from app.workers.lifecycle.startup import startup
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
 from app.workers.tasks.memory_email_tasks import process_gmail_emails_to_memory
 from app.workers.tasks.onboarding_tasks import process_onboarding_intelligence_task
@@ -352,6 +352,19 @@ class TestWorkflowTaskExecution:
             yield
 
     @pytest.fixture(autouse=True)
+    def closed_question(self) -> Iterator[AsyncMock]:
+        """Stand in for the waits store: the workflow's last run asked nothing, so no fire waits."""
+        with (
+            patch(
+                "app.workers.tasks.workflow_tasks.open_question_of", AsyncMock(return_value=None)
+            ),
+            patch(
+                "app.workers.tasks.workflow_tasks.take_question_of", AsyncMock(return_value=None)
+            ) as take,
+        ):
+            yield take
+
+    @pytest.fixture(autouse=True)
     def _owners_are_users(self):
         """Answer the owner check the way the real users table does: a user seen just now."""
         seen = UserActivityDates(last_active_at=datetime.now(UTC))
@@ -378,7 +391,7 @@ class TestWorkflowTaskExecution:
 
             assert "not found" in result
 
-    async def test_execute_workflow_success_increments_count(self):
+    async def test_execute_workflow_success_increments_count(self, closed_question: AsyncMock):
         """Successful execution should increment execution count and create execution record."""
 
         mock_workflow = MagicMock()
@@ -459,6 +472,10 @@ class TestWorkflowTaskExecution:
             assert complete_kwargs["status"] == "success"
             assert complete_kwargs["execution_id"] == "exec-456"
             assert complete_kwargs["conversation_id"] == "conv-789"
+            # The run that started is the one any open question would have waited on.
+            closed_question.assert_awaited_once_with(
+                FAKE_USER_ID, WaiterKind.WORKFLOW, "wf-123", "new_run"
+            )
 
             assert "successfully" in result
 
@@ -539,54 +556,6 @@ class TestWorkflowTaskExecution:
 
             # Verify failure notification sent
             mock_notif.notify.assert_awaited_once()
-
-
-# ---------------------------------------------------------------------------
-# TEST 6: Worker startup hooks
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-class TestWorkerStartupHooks:
-    """Verify the ARQ startup function initializes required services."""
-
-    @pytest.fixture(autouse=True)
-    def _no_queue_workers(self) -> Iterator[None]:
-        # Real ones would start consuming their queues on whatever Redis is up; real
-        # runtime ports need a configured LLM and would outlive the test as process state.
-        with (
-            patch("app.workers.lifecycle.startup.start_queue_workers"),
-            patch("app.workers.lifecycle.startup.build_runtime_ports"),
-            patch("app.workers.lifecycle.startup.install_runtime_ports"),
-        ):
-            yield
-
-    async def test_startup_calls_unified_startup(self):
-        """The startup hook should invoke unified_startup with 'arq_worker'."""
-
-        with patch(
-            "app.workers.lifecycle.startup.unified_startup",
-            new_callable=AsyncMock,
-        ) as mock_unified:
-            ctx: dict = {}
-            await startup(ctx)
-
-            mock_unified.assert_awaited_once_with("arq_worker")
-            assert "startup_time" in ctx
-
-    async def test_startup_stores_startup_time_in_context(self):
-        """The startup hook should record a startup_time in the ARQ context dict."""
-
-        with patch(
-            "app.workers.lifecycle.startup.unified_startup",
-            new_callable=AsyncMock,
-        ):
-            ctx: dict = {}
-            await startup(ctx)
-
-            assert "startup_time" in ctx
-            assert isinstance(ctx["startup_time"], float)
-            assert ctx["startup_time"] > 0
 
 
 # ---------------------------------------------------------------------------

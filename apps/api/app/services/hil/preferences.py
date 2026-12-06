@@ -6,7 +6,7 @@ from http import HTTPStatus
 from app.db.repositories.users import user_repository
 from app.models.hil_models import HILMode, HILPreferences
 from app.services.analytics_service import capture
-from app.services.hil.tool_key import parse_hil_tool_key
+from app.services.hil.tool_key import NoRuleUnderKey, check_rule_key, parse_hil_tool_key
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import SettingsPreferencesChanged
@@ -24,13 +24,29 @@ class MalformedToolKeyError(AppError):
         )
 
 
+class NoRuleUnderKeyError(AppError):
+    """Raised (422) for a rule the gate would never read: browser_submit's bare key, or a kind that always asks."""
+
+    def __init__(self, key: str, why: str) -> None:
+        super().__init__(
+            message="No approval rule can be set under this key",
+            why=why,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+            meta={"key": key},
+        )
+
+
 def _require_well_formed(keys: Iterable[str]) -> None:
-    """Refuse a key every later read of the preferences would raise on."""
+    """Refuse a key every later read of the preferences would raise on, or that no read would ever reach."""
     for key in keys:
         try:
             parse_hil_tool_key(key)
         except ValueError as e:
             raise MalformedToolKeyError(key) from e
+        try:
+            check_rule_key(key)
+        except NoRuleUnderKey as e:
+            raise NoRuleUnderKeyError(key, str(e)) from e
 
 
 async def get_hil_preferences(user_id: str) -> HILPreferences:

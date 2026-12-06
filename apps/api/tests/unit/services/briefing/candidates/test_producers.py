@@ -290,14 +290,11 @@ class TestTrackedTodos:
         assert (found.standing, found.back_at) == (None, None)
 
     def test_a_question_gaia_asked_waits_on_the_user_as_a_reply(self) -> None:
-        asked = make_todo(
-            "Pick the venue",
-            waiting_on=WaitingOn.USER,
-            question="Lisbon or Porto?",
-            description="Book only after the user picks.",
-        )
+        asked = make_todo("Pick the venue", description="Book only after the user picks.")
 
-        [found] = waiting_candidates(TrackedWork(blocked=[asked]))
+        [found] = waiting_candidates(
+            TrackedWork(blocked=[asked], questions={asked.id: "Lisbon or Porto?"})
+        )
 
         assert (found.state, found.action, found.detail) == (
             "you",

@@ -65,6 +65,7 @@ async def edges() -> AsyncIterator[Edges]:
         ) as logged,
         patch.object(ledger_decide, "logged_decision", new=AsyncMock(side_effect=_read)),
         patch.object(ledger_decide, "logged_status", new=AsyncMock(side_effect=_status)),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=False)),
         patch.object(ledger_decide, "record_approved_action_ended", new=AsyncMock()) as acted,
         patch.object(ledger_decide, "capture") as events,
         patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),

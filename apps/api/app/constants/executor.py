@@ -21,6 +21,9 @@ EXECUTOR_ERROR_PREP_FAILED = "executor_prep_failed"
 #: The run ended with no answer at all; it is delivered as EXECUTOR_CRASH_MESSAGE.
 EXECUTOR_ERROR_NO_ANSWER = "no_answer"
 
+# The worker job that continues an executor run paused at the end of its time slot.
+CONTINUE_EXECUTOR_RUN_TASK = "continue_executor_run"
+
 # Seed task for a run started for inbox work no live run will absorb (late work, a
 # subagent landing on a rested executor). The entries arrive through the drain hook;
 # this only has to get the run to its first model call.

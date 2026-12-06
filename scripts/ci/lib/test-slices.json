@@ -75,11 +75,11 @@
       "tier": "full",
       "paths": "tests/integration/real/browser",
       "ignore": "",
-      "node": "false",
+      "node": "true",
       "services": "true",
       "workers": "2",
       "serial": "false",
-      "timeout_minutes": "15",
+      "timeout_minutes": "25",
       "after": [],
       "engines": "true",
       "chromium": "false"

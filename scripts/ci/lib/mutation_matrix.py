@@ -420,8 +420,8 @@ def _test_files_for(
     if not hits:
         # No test references the module directly — follow its CONSUMERS one
         # level: modules that import it exercise it, so their test files
-        # cover it. (app.memory.chroma_store is only reached through
-        # app.memory.engine, whose real-tier tests drive every store line.)
+        # cover it. (a store module is only reached through
+        # its engine, whose real-tier tests drive every store line.)
         consumers = _importers_of(module)
         for consumer in consumers:
             hits.extend(_test_files_for(consumer.replace("app.", "", 1), tests_dir, _seen))

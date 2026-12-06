@@ -1,7 +1,7 @@
 """Schemathesis contract gate for the real API, driven over HTTP.
 
 Boots the REAL GAIA app as a subprocess (uvicorn app.main:app) with real
-Postgres/Redis/Chroma in Docker and the dev-auth bypass, then fuzzes
+Postgres (with pgvector)/Redis in Docker and the dev-auth bypass, then fuzzes
 SCOPED_OPERATIONS below from the live OpenAPI schema — asserting no 5xx,
 schema-valid responses, and no undocumented status codes on those paths.
 
@@ -97,6 +97,8 @@ def _server_env(redis_url: str) -> dict[str, str]:
             "REDIS_URL": redis_url,
             "PYTHONUNBUFFERED": "1",
             "PYTHONPATH": str(API_ROOT),
+            # The unit-test fake key would make the real server embed its catalog with Gemini at boot.
+            "GOOGLE_API_KEY": "",
         }
     )
     return env

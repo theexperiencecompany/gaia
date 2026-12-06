@@ -7,6 +7,7 @@ checkpointer, workspace and HIL-preference seams.
 """
 
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
@@ -30,6 +31,7 @@ from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import Field, PrivateAttr
@@ -61,6 +63,8 @@ class WorkerLog:
     digests: int = 0
     saw_wrap_up: bool = False
     turns: int = 0
+    #: The latest worker request's text, for a worker whose next turn depends on what it was told.
+    last_request: str = ""
 
 
 class ScriptedWorker(BaseChatModel):
@@ -107,6 +111,7 @@ class ScriptedWorker(BaseChatModel):
             log.digests += 1
             return AIMessage(content="Digest: the saved output holds the fetched records.")
         log.request_tokens.append(count_tokens_approximately(messages))
+        log.last_request = "\n".join(str(m.content) for m in messages)
         if not tools_bound:
             log.toolless_calls += 1
             return AIMessage(content=self.report())
@@ -163,6 +168,46 @@ class SpawnRun:
     spilled_paths: list[str] = field(default_factory=list)
 
 
+#: The spawn call every harness run makes; it names the spawn's thread and its subagent id.
+SPAWN_CALL_ID = "tc-long-run"
+_CONV = "long-run-conv"
+SPAWN_THREAD_ID = f"spawn_{_CONV}_{SPAWN_CALL_ID}"
+
+
+@dataclass
+class SpawnHarness:
+    """The executor's real spawner over one spawn thread: spawn on it, resume it, read it back."""
+
+    spawner: SubagentMiddleware
+    config: RunnableConfig
+    holder: dict[str, CompiledStateGraph]
+    spilled: list[str]
+    conversation_id: str = _CONV
+
+    async def spawn(self, task: str) -> str:
+        """Run one blocking spawn of task; return the spawn tool's result."""
+        return await self._call(self.spawner.tools[0], task=task, selected_tool_ids=[])
+
+    async def run(self, task: str) -> SpawnRun:
+        """Spawn task and return what it produced, read back from its thread."""
+        result = await self.spawn(task)
+        return SpawnRun(result, await self.tool_messages(), self.spilled)
+
+    async def tool_messages(self) -> list[ToolMessage]:
+        snapshot = await self.holder["graph"].aget_state(
+            {"configurable": {"thread_id": SPAWN_THREAD_ID}}
+        )
+        messages: list[BaseMessage] = snapshot.values.get("messages", [])
+        return [m for m in messages if isinstance(m, ToolMessage)]
+
+    async def _call(self, tool: BaseTool, *, call_id: str = SPAWN_CALL_ID, **args: Any) -> str:
+        assert isinstance(tool, StructuredTool) and tool.coroutine is not None
+        command = await tool.coroutine(
+            tool_call_id=call_id, config=self.config, background=False, **args
+        )
+        return str(command.update["messages"][0].content)
+
+
 async def run_spawn(
     llm: ScriptedWorker,
     tools: Sequence[BaseTool],
@@ -175,7 +220,23 @@ async def run_spawn(
 
     context_tokens pads the spawn's stable context, standing in for prod's fixed prefix.
     """
-    saver = InMemorySaver()
+    async with spawn_harness(
+        llm, tools, execution_mode=execution_mode, context_tokens=context_tokens
+    ) as harness:
+        return await harness.run(task)
+
+
+@asynccontextmanager
+async def spawn_harness(
+    llm: ScriptedWorker,
+    tools: Sequence[BaseTool],
+    *,
+    execution_mode: str = "background",
+    saver: BaseCheckpointSaver | None = None,
+    context_tokens: int = 0,
+) -> AsyncIterator[SpawnHarness]:
+    """Wire the executor's real spawner over tools, the seams patched; saver defaults to in-memory."""
+    saver = saver or InMemorySaver()
     registry = {t.name: t for t in tools}
     holder: dict[str, CompiledStateGraph] = {}
     spilled: list[str] = []
@@ -221,11 +282,10 @@ async def run_spawn(
     spawner.set_tools(registry=registry)
     spawner.set_spawn_graph_provider(provider)
 
-    conv = "long-run-conv"
     config: RunnableConfig = {
         "configurable": {
-            "thread_id": f"executor_{conv}",
-            "conversation_id": conv,
+            "thread_id": f"executor_{_CONV}",
+            "conversation_id": _CONV,
             "user_id": "65f1a2b3c4d5e6f7a8b9c0d1",
             "email": "runner@test.local",
             "user_name": "Runner",
@@ -233,8 +293,6 @@ async def run_spawn(
             "execution_mode": execution_mode,
         }
     }
-    spawn = spawner.tools[0]
-    assert isinstance(spawn, StructuredTool) and spawn.coroutine is not None
     with (
         patch(
             "app.agents.core.subagents.subagent_runner.assemble_context",
@@ -249,7 +307,7 @@ async def run_spawn(
             ),
         ),
         patch(
-            "app.agents.core.subagents.spawn_agent.get_tools_store", AsyncMock(return_value=None)
+            "app.agents.core.subagents.spawn_agent.get_catalog_store", AsyncMock(return_value=None)
         ),
         patch(
             "app.agents.core.subagents.spawn_agent.get_checkpointer_manager",
@@ -267,20 +325,4 @@ async def run_spawn(
         patch("app.agents.middleware.compaction.write_session_file", write_session_file),
         patch("app.agents.middleware.summarization.write_session_file", write_session_file),
     ):
-        command = await spawn.coroutine(
-            task=task,
-            tool_call_id="tc-long-run",
-            selected_tool_ids=[],
-            config=config,
-            background=False,
-        )
-        snapshot = await holder["graph"].aget_state(
-            {"configurable": {"thread_id": f"spawn_{conv}_tc-long-run"}}
-        )
-    messages: list[BaseMessage] = snapshot.values.get("messages", [])
-    tool_result = command.update["messages"][0]
-    return SpawnRun(
-        result=str(tool_result.content),
-        tool_messages=[m for m in messages if isinstance(m, ToolMessage)],
-        spilled_paths=spilled,
-    )
+        yield SpawnHarness(spawner, config, holder, spilled)

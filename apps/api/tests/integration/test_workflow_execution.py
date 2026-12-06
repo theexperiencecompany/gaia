@@ -6,7 +6,7 @@ agent graphs end to end; this file pins the workflow service layer itself
 (mocked I/O boundaries only).
 
 Tests the real workflow service functions with mocked I/O boundaries
-(Postgres, Redis, ChromaDB, LLM). Verifies that:
+(Postgres, Redis, pgvector, LLM). Verifies that:
 - CRUD lifecycle works end-to-end through real service code
 - Validation rejects invalid workflows with clear errors
 - Execution tracking records state transitions accurately
@@ -165,14 +165,12 @@ class TestWorkflowCRUDLifecycle:
         with (
             patch(f"{_REPO}.create", new_callable=AsyncMock) as mock_create,
             patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock) as mock_activate,
-            patch("app.services.workflow.service.ChromaClient") as mock_chroma_cls,
             patch(
                 "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
                 new_callable=AsyncMock,
                 return_value=True,
             ),
         ):
-            mock_chroma_cls.get_langchain_client = AsyncMock(return_value=MagicMock())
             workflow = await WorkflowService.create_workflow(request, FAKE_USER_ID)
 
         assert workflow.title == "My New Workflow"
@@ -546,7 +544,6 @@ class TestTriggerRegistration:
         with (
             patch(f"{_REPO}.create", new_callable=AsyncMock),
             patch(f"{_REPO}.delete_for_user", new_callable=AsyncMock) as mock_delete,
-            patch("app.services.workflow.service.ChromaClient") as mock_chroma_cls,
             # check_integration_status is imported lazily inside the function;
             # patch it True so the code proceeds past the connectivity gate to
             # call register_triggers (which then raises TriggerRegistrationError).
@@ -563,7 +560,6 @@ class TestTriggerRegistration:
                 ),
             ),
         ):
-            mock_chroma_cls.get_langchain_client = AsyncMock(return_value=MagicMock())
             with pytest.raises(TriggerRegistrationError):
                 await WorkflowService.create_workflow(request, FAKE_USER_ID)
 

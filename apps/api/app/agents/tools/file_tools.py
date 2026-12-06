@@ -1,25 +1,16 @@
 from typing import Annotated, TypedDict, cast
 
-from langchain_core.documents import Document
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app.constants.files import CHROMA_DOCUMENTS_COLLECTION
 from app.constants.log_tags import LogTag
-from app.db.chroma.chromadb import ChromaClient
 from app.db.repositories.files import file_repository
+from app.db.vector.document_vectors import DocumentHit, search_documents
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import read_agent_configurable
 from app.models.files_models import FileDocument
 from app.templates.docstrings.file_tool_docs import SEARCH_UPLOADED_FILES
 from shared.py.wide_events import log
-
-
-class _FileChunkMetadata(TypedDict, total=False):
-    """The subset of a LangChain document's metadata this tool reads."""
-
-    file_id: str
-    page_number: int
 
 
 class _PagePayload(TypedDict, total=False):
@@ -81,11 +72,9 @@ async def search_uploaded_files(
         )
 
         document_ids: list[str] = []
-        for document, _score in similar_documents:
-            metadata: _FileChunkMetadata = cast(_FileChunkMetadata, document.metadata)
-            file_id = metadata.get("file_id")
-            if file_id is not None and file_id not in document_ids:
-                document_ids.append(file_id)
+        for hit in similar_documents:
+            if hit.file_id not in document_ids:
+                document_ids.append(hit.file_id)
 
         log.info(f"{LogTag.TOOL} Document IDs resolved", document_count=len(document_ids))
 
@@ -108,22 +97,14 @@ async def _get_similar_documents(
     conversation_id: str,
     user_id: str,
     file_id: str | None = None,
-) -> list[tuple[Document, float]]:
+) -> list[DocumentHit]:
     """Semantic search over files uploaded in this conversation, scored by similarity.
 
     Scope is resolved from Postgres (files carrying this ``conversation_id``, plus
     legacy unscoped files) and applied as a ``file_id`` filter on the vector
     search — so the tool can never surface a file from another conversation,
-    regardless of ChromaDB metadata.
+    regardless of what the vector rows say.
     """
-    chroma_documents_collection = await ChromaClient.get_langchain_client(
-        collection_name=CHROMA_DOCUMENTS_COLLECTION
-    )
-
-    if not chroma_documents_collection:
-        log.error(f"{LogTag.TOOL} ChromaDB client is not available.")
-        return []
-
     conversation_file_ids = await file_repository.find_ids_for_conversation(
         conversation_id, user_id
     )
@@ -144,33 +125,20 @@ async def _get_similar_documents(
     else:
         target_file_ids = conversation_file_ids
 
-    filters: dict[str, object] = {
-        "$and": [
-            {"user_id": user_id},
-            {"file_id": {"$in": target_file_ids}},
-        ]
-    }
-
-    return await chroma_documents_collection.asimilarity_search_with_score(
-        query=query,
-        filter=filters,
-        k=5,
-    )
+    return await search_documents(query, user_id, target_file_ids, limit=5)
 
 
-def _construct_content(
-    documents: list[FileDocument], similar_documents: list[tuple[Document, float]]
-) -> str:
+def _construct_content(documents: list[FileDocument], similar_documents: list[DocumentHit]) -> str:
     """
     Helper function to construct a formatted response from similar documents.
 
     This function takes the document metadata from Postgres and similar document sections
-    from ChromaDB to build a human-readable response. It handles different document formats
+    from the vector index to build a human-readable response. It handles different document formats
     and extracts the relevant content, organizing it by document ID and page number.
 
     Args:
         documents: List of document metadata from Postgres
-        similar_documents: List of similar document sections from ChromaDB with similarity scores
+        similar_documents: List of similar document sections from the vector index, best first
 
     Returns:
         str: Formatted content string containing relevant document sections with proper
@@ -178,9 +146,8 @@ def _construct_content(
     """
     content = ""
 
-    for similar_document, _score in similar_documents:
-        metadata: _FileChunkMetadata = cast(_FileChunkMetadata, similar_document.metadata)
-        document_id = metadata["file_id"]
+    for hit in similar_documents:
+        document_id = hit.file_id
         document = next(
             (doc for doc in documents if str(doc.file_id) == str(document_id)),
             None,
@@ -200,7 +167,7 @@ def _construct_content(
             content += f"Document ID: {document_id}\n"
             content += f"Description: {document_content}\n\n"
         elif isinstance(document_content, list):
-            target_page_number = metadata.get("page_number")
+            target_page_number = hit.page_number
             if target_page_number is None:
                 log.warning(
                     f"{LogTag.TOOL} page summary without a page number",

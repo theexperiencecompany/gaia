@@ -52,7 +52,7 @@
     {
       "heading": "Where the memory is stored",
       "paragraphs": [
-        "Memories are stored per user in PostgreSQL, with a vector index in ChromaDB for search. The embeddings that make memories searchable are computed on GAIA's own servers rather than sent to a separate embedding service. If you self-host GAIA, the whole memory lives on your own machine."
+        "Memories are stored per user in PostgreSQL, with a vector index in pgvector for search. The embeddings that make memories searchable are computed on GAIA's own servers rather than sent to a separate embedding service. If you self-host GAIA, the whole memory lives on your own machine."
       ]
     }
   ],

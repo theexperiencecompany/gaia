@@ -2,6 +2,8 @@
 
 export type ServerEventName =
   | "account:setting_changed"
+  | "agent:question_answered"
+  | "agent:question_asked"
   | "agent:run_completed"
   | "agent:run_failed"
   | "agent:run_started"
@@ -19,7 +21,6 @@ export type ServerEventName =
   | "briefing:postmarks_viewed"
   | "briefing:provisioned"
   | "briefing:sent"
-  | "browser:engine_switched"
   | "browser:handoff_resolved"
   | "browser:import_token_minted"
   | "browser:logins_imported"
@@ -267,6 +268,20 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "area": "notifications" | "preferences" | "custom_instructions" | "voice";
   };
+  "agent:question_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "via": "reply" | "event" | "new_run";
+    "waiter": string;
+    "waited_minutes": number;
+  };
+  "agent:question_asked": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "waiter": string;
+  };
   "agent:run_completed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -494,14 +509,6 @@ export interface EventProperties {
     "composition_salvaged": boolean;
     "voice_salvaged": boolean;
   };
-  "browser:engine_switched": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "reason": string;
-    "engine": string;
-    "host"?: string;
-  };
   "browser:handoff_resolved": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -526,13 +533,11 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "status": string;
-    "success": boolean;
+    "outcome": string;
+    "reason": string;
     "steps": number;
-    "actions": number;
     "duration_ms": number;
-    "source": string;
-    "engine_fallback": boolean;
+    "source"?: string;
   };
   "calendar:event_created": {
     "actor": "user" | "staff" | "agent";
@@ -722,7 +727,6 @@ export interface EventProperties {
     "pending_tasks": number;
     "subagents": number;
     "approvals": number;
-    "browser_jobs": number;
   };
   "cta:get_started_clicked": {
     "location"?: "chat_demo";

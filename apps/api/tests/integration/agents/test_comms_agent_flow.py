@@ -42,11 +42,11 @@ def _thread_config() -> dict:
     }
 
 
-def _make_chroma_store_mock() -> MagicMock:
+def _make_catalog_store_mock() -> MagicMock:
     store = MagicMock()
     store.aget = AsyncMock(return_value=None)
     store.aput = AsyncMock(return_value=None)
-    store.asearch = AsyncMock(return_value=[])
+    store.abatch = AsyncMock(return_value=[])
     store.alist_namespaces = AsyncMock(return_value=[])
     return store
 
@@ -77,10 +77,10 @@ def _common_patches(store_mock, checkpointer_return=None, memory_mock=None):
     async def tools_store_or_real(name: str) -> object:
         # providers is one shared object: answering every name with the store hands the
         # HIL gate a MagicMock tool registry whose stamps read as "always ask".
-        return store_mock if name == "chroma_tools_store" else await real_aget(name)
+        return store_mock if name == "catalog_store" else await real_aget(name)
 
     return [
-        patch("app.agents.tools.core.store.providers.aget", new=tools_store_or_real),
+        patch("app.db.vector.catalog_store.providers.aget", new=tools_store_or_real),
         patch(
             "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
             new_callable=AsyncMock,
@@ -121,7 +121,7 @@ def _common_patches(store_mock, checkpointer_return=None, memory_mock=None):
 async def comms_graph():
     """Real comms agent graph with a single plain-text fake LLM response."""
     fake_llm = create_fake_llm(["Hello! How can I help you today?"])
-    store_mock = _make_chroma_store_mock()
+    store_mock = _make_catalog_store_mock()
 
     patches = _common_patches(store_mock)
     with (
@@ -153,7 +153,7 @@ class TestCommsAgentFlow:
     async def test_compiled_graph_has_required_nodes(self):
         """build_comms_graph must include agent, tools, and end_graph_hooks nodes."""
         fake_llm = create_fake_llm(["ok"])
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         patches = _common_patches(store_mock)
         with (
@@ -188,7 +188,7 @@ class TestCommsAgentFlow:
             "type": "tool_call",
         }
         fake_llm = create_fake_llm_with_tool_calls([tool_call, "Found in memory."])
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         patches = _common_patches(store_mock)
         with (
@@ -220,7 +220,7 @@ class TestCommsAgentFlow:
     async def test_astream_yields_chunks(self):
         """build_comms_graph must support astream — the streaming interface used in production."""
         fake_llm = create_fake_llm(["Streaming response."])
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         chunks = []
 
         patches = _common_patches(store_mock)
@@ -313,7 +313,7 @@ class TestCommsAgentFlow:
                 AIMessage(content="Turn 3 reply."),
             ]
         )
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         patches = _common_patches(store_mock)
         with (
@@ -366,7 +366,7 @@ class TestCommsAgentFlow:
             "type": "tool_call",
         }
         fake_llm = create_fake_llm_with_tool_calls([tool_call, "Memory saved! Anything else?"])
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         # Hold a reference to memory_mock so we can assert on it after execution
         memory_mock = _make_memory_mock()
@@ -426,7 +426,7 @@ class TestCommsAgentFlow:
             location=WeatherLocation(city="Mumbai", country="IN", region="Maharashtra"),
             main={"temp": 29.5},
         )
-        patches = _common_patches(_make_chroma_store_mock())
+        patches = _common_patches(_make_catalog_store_mock())
         custom_chunks: list[object] = []
         with (
             patches[0],

@@ -28,10 +28,14 @@ from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
+    ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
+    RULE_SETTING_TOOLS,
     HILToolMessageStatus,
     PermissionScope,
 )
@@ -88,10 +92,12 @@ from app.services.hil.prompts import (
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     READ_ONLY_REFUSAL_TEMPLATE,
+    RULE_NOT_ASKED_REFUSAL,
 )
 from app.services.hil.read_only import is_read_only
+from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
@@ -182,6 +188,13 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+
+    if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
+        log.info(
+            f"{LogTag.HIL} Run refused a standing rule the user never asked for",
+            tool_name=call.name,
+        )
+        return _tool_message(call, RULE_NOT_ASKED_REFUSAL, "denied")
 
     try:
         policy = await resolve_policy(request, context.user_id, call.name)
@@ -305,7 +318,7 @@ async def _decide_ledger(
                 gated_tool_name=call.name,
                 integration_name=integration_name,
                 args_preview=to_jsonable_python(call.args),
-                auto_reason=AUTO_ASK_NOTE if auto.asked else None,
+                auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
                 always_asks=asks_every_time(call.name, call.args),
             ),
         )
@@ -360,6 +373,45 @@ async def _decide_ledger(
             error_type=type(e).__name__,
         )
         return _gate_error_message(call)
+
+
+async def _user_asked_for_a_rule(
+    request: ToolCallRequest, context: GateContext, call: GatedCall
+) -> bool:
+    """Whether the user's message that started this run asks for this standing rule.
+
+    A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
+    user's own turns count, with no standing permission or history: nothing grants a rule but them.
+    """
+    if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
+        return False
+    try:
+        # pragma: no mutate start — a rule tool's headline names no account and no time
+        summary = describe_call(
+            call.name, call.args, None, call.account, clock=_user_clock(request)
+        ).headline
+        # pragma: no mutate end
+        decision = await judge_intent(
+            AutoContext(user_id=context.user_id),
+            user_messages=context.user_messages,
+            call=JudgedCall(
+                tool_name=call.name,
+                description=tool_description(tool_of(request)),
+                args=call.args,
+                summary=summary,
+            ),
+            prior_calls=[],
+            judge=JevIntentJudge(),
+        )
+    except Exception as e:  # an approval gate must fail closed: unjudged is unasked
+        log.error(
+            f"{LogTag.HIL} Rule request judge failed; refusing the rule",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return False
+    return decision.outcome == "accept"
 
 
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:
@@ -453,11 +505,13 @@ async def _judge(
     integration = _integration_of(tool, call.name)
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
-        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON)
+        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
-    never_auto = hil_tool_key(call.name, mcp_tool_identity(tool)) in prefs.never_auto_tools
+    never_auto = (
+        hil_call_key(call.name, mcp_tool_identity(tool), call.args) in prefs.never_auto_tools
+    )
     try:
         instructions = await get_all_instructions(context.user_id)
     except Exception as e:  # a rule the user saved may cover this call: ask rather than guess
@@ -467,9 +521,11 @@ async def _judge(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
+        return IntentDecision(
+            "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+        )
     if sent is not None and sent.draft is None:
-        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
+        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE)
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
@@ -579,6 +635,7 @@ class _AutoVerdict:
     runs: bool = False
     asked: bool = False
     note: str = ""
+    user_reason: str | None = None
 
 
 async def _auto_ledger_verdict(
@@ -608,7 +665,7 @@ async def _auto_ledger_verdict(
         )
         return _AutoVerdict(runs=True)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
-    return _AutoVerdict(asked=True, note=note)
+    return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
 
 
 def _live_envelope_message(

@@ -84,8 +84,7 @@ Cloud sandbox note: if the Docker daemon isn't running, start it with
 `nohup dockerd --iptables=false --bridge=none &`. If infra ports then aren't
 reachable from the host (bridge port-publishing needs IPv4 forwarding, often
 disabled in sandboxes), run the infra containers directly with
-`--network=host` instead of the compose port map — and move ChromaDB off its
-default port 8000 so it doesn't collide with the API.
+`--network=host` instead of the compose port map.
 
 ### 2. Plan, then attack the plan
 

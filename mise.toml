@@ -281,7 +281,7 @@ description = "Run web Playwright e2e against a running dev stack. Start `mise d
 run = "pnpm nx run web:e2e"
 
 [tasks."e2e:web:screen"]
-description = "Run the screen-over-time Playwright flows: scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`) plus the ARQ worker (`nx worker api`, same env) for the approval-expiry sweep. One worker: the flows share the dev user and flip its approval preferences."
+description = "Run the screen-over-time Playwright flows: scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`) (its API runs the approval-expiry sweep). One worker: the flows share the dev user and flip its approval preferences."
 run = "pnpm nx run web:e2e-screen"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -289,10 +289,10 @@ run = "pnpm nx run web:e2e-screen"
 # ─────────────────────────────────────────────────────────────────────────────
 
 [tasks.dev]
-description = "Run API + web natively + infra in Docker. API runs on host (hot reload, port 8000). Default is the REAL WorkOS login flow. Add --agent for zero-login agent driving (dev auth bypass, real LLM) or --sim for the sim stack (bypass + scripted LLM stub + ARQ worker, detached; `mise run sim:status` / `sim:down`). Both fail loudly under ENV=production. JuiceFS-dependent paths (workspace v2, sandbox file ops, artifact streaming) raise JuiceFSUnavailable on this native path — use `mise dev:vm` for those."
+description = "Run API + web natively + infra in Docker. API runs on host (hot reload, port 8000). Default is the REAL WorkOS login flow. Add --agent for zero-login agent driving (dev auth bypass, real LLM) or --sim for the sim stack (bypass + scripted LLM stub, detached; `mise run sim:status` / `sim:down`). Both fail loudly under ENV=production. JuiceFS-dependent paths (workspace v2, sandbox file ops, artifact streaming) raise JuiceFSUnavailable on this native path — use `mise dev:vm` for those."
 usage = '''
 flag "--agent" help="Dev auth bypass ON — every request authenticates as DEV_USER (mise.toml [env]), no WorkOS login. Real LLM."
-flag "--sim" help="The sim stack: stub, API, ARQ worker and web with the dev auth bypass and the scripted LLM (tools/llm-stub), detached, each with its own log under .sim-stack/. Returns once /health/ready answers and DEV_USER is minted with Pro. Replies come from [[tool:...]]/[[say:...]] directives."
+flag "--sim" help="The sim stack: stub, API and web with the dev auth bypass and the scripted LLM (tools/llm-stub), detached, each with its own log under .sim-stack/. Returns once /health/ready answers and DEV_USER is minted with Pro. Replies come from [[tool:...]]/[[say:...]] directives."
 '''
 run = '''
 set -eu
@@ -333,7 +333,7 @@ fi
 '''
 
 [tasks."sim:logs"]
-description = "List the sim stack's per-process logs, or print the last 100 lines of one: `mise run sim:logs api` (stub, api, worker, web)"
+description = "List the sim stack's per-process logs, or print the last 100 lines of one: `mise run sim:logs api` (stub, api, web)"
 run = "bash scripts/dev/sim-stack.sh logs"
 
 [tasks.infisical]
@@ -396,14 +396,9 @@ run = "nx run docker:docker:up && nx run-many -t dev --projects=api,mobile --par
 description = "Run ALL bots (Discord, Telegram, Slack, WhatsApp) in parallel"
 run = "nx run-many -t dev --projects=bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=5"
 
-[tasks."dev:arq"]
-description = "Run API + web + arq worker"
-run = "nx run docker:docker:up && nx run-many -t dev,worker --projects=api,web --parallel=3"
-
-
 [tasks."dev:full"]
-description = "Run API + web + arq worker + voice agent + all bots in parallel"
-run = "nx run docker:docker:up && nx run-many -t dev,worker --projects=api,web,voice-agent,bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=9"
+description = "Run API + web + voice agent + all bots in parallel"
+run = "nx run docker:docker:up && nx run-many -t dev --projects=api,web,voice-agent,bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=9"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BUILD COMMANDS
@@ -434,7 +429,7 @@ description = "Export apps/api/openapi.json and regenerate the TypeScript API ty
 run = "node scripts/ci/checks.mjs api-schema --write"
 
 [tasks."analytics:e2e"]
-description = "Boot the API and ARQ worker in sim mode sending to the gaia-test PostHog project, drive every analytics journey (onboarding, paywall, signed payment webhook, web chat, workflow, briefing schedule, artifact, link share, bot via gaia-sim) on the scripted LLM stub with no real model, then assert each event arrived exactly once, on the user's GAIA id, with catalog-valid properties, attribution and session. Needs POSTHOG_E2E_PROJECT_TOKEN and POSTHOG_E2E_PERSONAL_API_KEY; team members run it as `mise infisical analytics:e2e`"
+description = "Boot the API in sim mode sending to the gaia-test PostHog project, drive every analytics journey (onboarding, paywall, signed payment webhook, web chat, workflow, briefing schedule, artifact, link share, bot via gaia-sim) on the scripted LLM stub with no real model, then assert each event arrived exactly once, on the user's GAIA id, with catalog-valid properties, attribution and session. Needs POSTHOG_E2E_PROJECT_TOKEN and POSTHOG_E2E_PERSONAL_API_KEY; team members run it as `mise infisical analytics:e2e`"
 usage = '''
 flag "--no-assert" help="Drive the journeys without a personal API key and assert nothing (exits 2)"
 '''
@@ -553,19 +548,19 @@ run = "node scripts/ci/checks.mjs analytics-catalog --write"
 
 [tasks."analytics:check"]
 description = "Check the live PostHog project against the event catalog and config/posthog/ (needs POSTHOG_PERSONAL_API_KEY; CI's analytics-check lane)"
-run = "python3 scripts/ci/analytics.py check"
+run = "uv run --no-project python scripts/ci/analytics.py check"
 
 [tasks."test:python:hermetic"]
 description = "Run the hermetic API suite (no Docker, no network) — must finish within the fast-suite budget"
 run = "cd apps/api && uv run --group backend --group dev pytest -q --tb=short"
 
 [tasks."test:python:real"]
-description = "Run the real-infra tier (Postgres/Redis/Chroma via docker compose) — opt-in"
+description = "Run the real-infra tier (Postgres and Redis via docker compose) — opt-in"
 run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real tests/contracts tests/e2e/test_hil_barrier_e2e.py tests/e2e/test_hil_spawn_e2e.py --ignore=tests/integration/real/browser --tb=short -q"
 
 [tasks."test:python:browser"]
-description = "Run the hermetic browser stack (API, worker, Chrome and Obscura hosts, fake models, fixture site) — needs the real services, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
-run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
+description = "Run the hermetic browser stack (API, Chrome and Obscura hosts, the real bot through gaia-sim serve, fake models, fixture site) on CI's 2 workers, each its own stack on this machine's test-services lane — needs pnpm, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
+run = "bash scripts/ci/test-services.sh exec -- uv run --directory apps/api --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
 
 [tasks."test:one"]
 description = "Run one or more test files exactly as CI does, minus xdist: `mise test:one apps/api/tests/unit/x.py scripts/ci/tests/test_runner.py` (paths relative to where you run it; keeps --strict-markers and the -m filter; `-o addopts=\"\"` silently drops both)"
@@ -795,8 +790,8 @@ description = "Run the eval-harness smoke suite (3 toy cases; verifies rotation,
 run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite smoke"
 
 [tasks."eval:browser"]
-description = "Run the browser quality eval: real models drive the hosts BROWSER_HOST_URL / BROWSER_FALLBACK_HOST_URL through 23 real-site tasks (bills model calls; not a CI gate; OPENROUTER_MODEL names the browser agent's model for the record)"
-run = "bash scripts/ci/browser.sh eval"
+description = "Run the browser scenarios (tests/integration/real/browser, marked browser_scenario) on the real model, through the real bot: mise eval:browser -- --out DIR [--only NAME ...]. Model and key from env (DEV_DEFAULT_MODEL=custom + DEV_LLM_* for the OpenCode lane, or provider keys); writes <scenario>.jsonl chats and index.jsonl/index.md (scenario, expected, actual, pass/fail, seconds, cost) to DIR. Bills model calls; not a CI gate. -- --list names the scenarios, -- --help the flags"
+run = "cd apps/api && uv run --group backend --group dev python -m scripts.evals.browser"
 
 [tasks."eval:gate"]
 description = "Stub-driven regression gate (free) — run before pushing agent/LLM/tool changes"
@@ -820,11 +815,11 @@ run = "cd apps/api && uv run --group backend python -m scripts.evals report $@"
 
 [tasks."observability:map"]
 description = "Observability score for the API + voice-agent (evlog map port)"
-run = "python3 tools/evlog_map"
+run = "uv run --no-project python tools/evlog_map"
 
 [tasks."observability:map:all"]
 description = "Observability score with the per-entry check matrix"
-run = "python3 tools/evlog_map --all"
+run = "uv run --no-project python tools/evlog_map --all"
 
 # ── Agent-legible gates ──────────────────────────────────────────────────────
 [tasks."ci:local"]
@@ -838,7 +833,7 @@ env = { NEXT_PUBLIC_API_BASE_URL = "https://api.heygaia.io/api/v1/", NEXT_PUBLIC
 
 [tasks."ratchets"]
 description = "Run the touch-to-fix ratchets CI gates on (plr-complexity, mypy-tests) at CI's exact commands, without the rest of ci:local. plr also runs at commit; mypy-tests is ~7s warm, ~3.5min on the first run in a fresh worktree"
-run = "python3 tools/lints/check_plr_complexity.py && python3 tools/lints/check_mypy_tests.py"
+run = "uv run --no-project python tools/lints/check_plr_complexity.py && uv run --no-project python tools/lints/check_mypy_tests.py"
 
 [tasks."pr:comments"]
 description = "Fetch PR review threads read-only: resolution state, IDs for resolve/reply, next-step syntax"
@@ -859,6 +854,10 @@ run = "uv run python scripts/dev/ci_remote.py --watch --fail-fast --max-wait 360
 [tasks."ci:status"]
 description = "One normalized read of a PR's CI: red lanes, verdict findings, failing mutation modules and the last log lines. Use this instead of raw `gh pr checks` / `gh run view`"
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
+
+[tasks."pr:ship"]
+description = "Ship PRs: `mise pr:ship <PR> [<PR>…]` waits for each quality-gate, enqueues it (gh stack merge for a stacked PR), follows it through the merge queue (an ejection prints the reason and the red lanes), then watches the master deploy as ci:watch does. Exits 0 only once the deploy succeeded"
+run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]
 description = "Run changed app module(s) locally through the lane's own runner and print each one's surviving mutants with file:line, full diff and mapped tests: `mise mutation:one app/services/x.py`"

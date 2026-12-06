@@ -10,7 +10,6 @@ through the hil-reply calibration suite, never by hand here.
 from collections.abc import Mapping
 
 from app.constants.hil import (
-    HIL_CLASSIFIER_MAX_ARG_CHARS,
     HIL_JEV_REPLY_APPROVE_LINE,
     HIL_JEV_REPLY_DECIDE_FLOOR,
     HIL_JEV_REPLY_QUESTION_PREFIX,
@@ -19,13 +18,12 @@ from app.constants.hil import (
 from app.constants.log_tags import LogTag
 from app.models.jev_models import JevReplyVerdict
 from app.models.message_models import MessageDict
-from app.services.hil.jev_client import post_decisions
+from app.services.hil.jev_client import post_decisions, with_recent_conversation
 from app.services.hil.prompts import (
     JEV_REPLY_CRITERIA,
     JEV_REPLY_INSTRUCTIONS,
     JEV_REPLY_QUESTIONS_VERSION,
 )
-from app.utils.general_utils import clip_text
 from shared.py.wide_events import log
 
 
@@ -49,16 +47,7 @@ def reply_state(
             {"number": number, "action": detail} for number, detail in actions.items()
         ],
     }
-    # Absent rather than empty: an empty list reads as missing evidence.
-    if history:
-        state["recent_conversation"] = [
-            {
-                "role": turn["role"],
-                "content": clip_text(turn["content"], HIL_CLASSIFIER_MAX_ARG_CHARS),
-            }
-            for turn in history
-        ]
-    return state
+    return with_recent_conversation(state, history)
 
 
 async def ask_jev_reply(

@@ -1,0 +1,465 @@
+"""The browser matrix's sign-in scenarios, judged on the real bot's Telegram chat and the server's state.
+
+Each is a user's whole errand: signing in on the live page and saying done in
+the chat, coming back signed in, giving a password in chat, a wrong one, a code
+check, a CAPTCHA, and coming back to a browser that paused while it waited.
+Driven here (scripted executor turns); mise eval:browser plays the same ones
+on the real model.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+
+import pytest
+
+from app.constants.browser import (
+    BROWSER_END_SUMMARY,
+    BROWSER_RECORD_PREFIX,
+    BrowserEnd,
+)
+from app.services.browser.profiles import forget_saved_login, list_saved_logins
+from app.services.browser.store import load_record
+from app.utils.sites import host_of
+from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
+from tests.integration.real.browser._stack.fixture_site import (
+    CAPTCHA_BOX_AT,
+    CAPTCHA_PASSED,
+    LOGIN_PASSWORD,
+    LOGIN_PASSWORD_AT,
+    LOGIN_USER,
+    LOGIN_USERNAME_AT,
+    SECURE_HEADING,
+)
+from tests.integration.real.browser._stack.scenario import Play, act, scenario
+from tests.integration.real.browser._stack.scenario_site import (
+    ACCOUNT_AUTHENTICATE,
+    ACCOUNT_HEADING,
+    ACCOUNT_HOME,
+    ACCOUNT_LOGIN,
+    ACCOUNT_VERIFY,
+    LOGIN_ERROR,
+    OTP_CODE,
+    OTP_FIELD_AT,
+    OTP_HEADING,
+)
+from tests.integration.real.browser._stack.stack import (
+    RUN_SECONDS,
+    SCENARIO_SECONDS,
+    BrowserStack,
+)
+from tests.integration.real.browser._stack.transcript import wait_for
+
+pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
+
+_WRONG_PASSWORD = "NotMyPassword1"  # pragma: allowlist secret
+
+
+def _sign_in_handoff(reason: str) -> ExecutorCall:
+    return ExecutorCall(
+        "browser_handoff", {"reason": reason, "kind": "sign_in", "mode": "take_over"}
+    )
+
+
+async def _sign_in_on_the_live_page(stack: BrowserStack, link: str) -> None:
+    """Type the account into the live login page and send it, as a person on their phone does."""
+    async with stack.live_view(link) as viewer:
+        assert (await viewer.frame(timeout=RUN_SECONDS)).path == "/login"
+        await viewer.click(*LOGIN_USERNAME_AT)
+        await viewer.type(LOGIN_USER)
+        await viewer.click(*LOGIN_PASSWORD_AT)
+        await viewer.type(LOGIN_PASSWORD)
+        await viewer.press_enter()
+        await viewer.until_on("/secure", timeout=RUN_SECONDS)
+
+
+@scenario(
+    "login handoff",
+    "GAIA hands over the live sign-in page; the user signs in there, replies done, "
+    "and the run carries on signed in on the same browser",
+)
+async def test_a_user_signs_in_on_the_live_page_and_replies_done(
+    play: Play, stack: BrowserStack
+) -> None:
+    login = stack.site.url("/login")
+    reply = await play.ask(
+        "Sign in to the fixture site for me; I'll type my password myself.",
+        login,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            _sign_in_handoff("Sign in with your username and password."),
+            "Sign in on the live page, then reply done here.",
+        ],
+    )
+    link = await play.live_link()
+    await stack.settled(reply.conversation_id)
+    await _sign_in_on_the_live_page(stack, link)
+    await play.answer(
+        "done",
+        [
+            ExecutorCall("browser_snapshot", {}),
+            ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
+            f"You're signed in: the page says {SECURE_HEADING}.",
+        ],
+    )
+    await play.heard(SECURE_HEADING, reply.conversation_id)
+
+    assert stack.models.errors == []
+    if play.driven:
+        assert any(SECURE_HEADING in result for result in play.shown_to_executor(1))
+    # The user's own sign-in: GAIA typed no password, and the site saw one sign-in.
+    assert len(stack.site.posts_to("/authenticate")) == 1
+    assert LOGIN_PASSWORD not in play.said()
+    assert await load_record(reply.conversation_id) is None
+
+
+@scenario(
+    "saved session next time",
+    "After a sign-in the user finished, the next visit starts signed in with no hand-off; "
+    "once the user removes the saved login in settings, the next visit asks again",
+)
+async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
+    play: Play, stack: BrowserStack
+) -> None:
+    login, secure = stack.site.url("/login"), stack.site.url("/secure")
+    site = host_of(login)
+    reply = await play.ask(
+        "Sign in to the fixture site for me; I'll type my password myself.",
+        login,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            _sign_in_handoff("Sign in with your username and password."),
+            "Sign in on the live page, then reply done here.",
+        ],
+    )
+    await _sign_in_on_the_live_page(stack, await play.live_link())
+    await stack.settled(reply.conversation_id)
+    await play.answer(
+        "done, I'm in",
+        # The run looks and ends, leaving the browser open as the real model did.
+        [ExecutorCall("browser_snapshot", {}), "You're signed in."],
+    )
+    await stack.settled(reply.conversation_id)
+    assert [login.domain for login in await list_saved_logins(play.user.user_id)] == [site]
+    handed_over = play.links_shown()
+
+    # Another day, another chat: the browser opens signed in.
+    await play.answer("/new")
+    again = await play.ask(
+        "Open my secure page on the fixture site.",
+        secure,
+        [
+            ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            ExecutorCall("browser_close", {"summary": "Opened the secure page."}),
+            f"The page says {SECURE_HEADING}.",
+        ],
+    )
+    await play.heard(SECURE_HEADING, again.conversation_id)
+    assert again.conversation_id != reply.conversation_id
+    if play.driven:
+        assert any(SECURE_HEADING in result for result in play.shown_to_executor(2))
+    assert play.links_shown() == handed_over
+
+    # Removed in settings (Browser > Saved logins): the next visit is signed out again.
+    assert await forget_saved_login(play.user.user_id, site) == 1
+    assert await list_saved_logins(play.user.user_id) == []
+    await play.answer("/new")
+    third = await play.ask(
+        "Open my secure page on the fixture site.",
+        secure,
+        [
+            ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            _sign_in_handoff("The site signed you out; sign in again."),
+            "Sign in on the live page, then reply done here.",
+        ],
+    )
+    await stack.settled(third.conversation_id)
+
+    assert stack.models.errors == []
+    if play.driven:
+        assert not any(SECURE_HEADING in result for result in play.shown_to_executor(3))
+    record = await load_record(third.conversation_id)
+    assert record is not None and record.handoff is not None
+
+
+@scenario(
+    "credentials as a secret",
+    "A password the user gives in chat is typed into the site and never shown in a card, "
+    "a reply or a log",
+)
+async def test_a_password_given_in_chat_is_typed_and_never_shown(
+    play: Play, stack: BrowserStack
+) -> None:
+    login = stack.site.url("/login")
+    reply = await play.ask(
+        f"Sign in to the fixture site as {LOGIN_USER}, my password is {LOGIN_PASSWORD}",
+        login,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "task": "Sign in to the fixture site",
+                    "url": login,
+                    "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
+                },
+            ),
+            act(
+                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
+                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+                {"action": "click", "index": Text("Login")},
+            ),
+            ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
+            f"Signed in; the page says {SECURE_HEADING}.",
+        ],
+    )
+    await play.heard(SECURE_HEADING, reply.conversation_id)
+
+    assert stack.models.errors == []
+    (posted,) = stack.site.posts_to("/authenticate")
+    assert posted.fields["password"] == [LOGIN_PASSWORD]
+    assert LOGIN_PASSWORD not in play.said()
+    if play.driven:
+        assert all(LOGIN_PASSWORD not in result for result in play.shown_to_executor(0))
+    assert stack.api is not None and LOGIN_PASSWORD not in stack.api.log()
+    assert LOGIN_PASSWORD not in stack.bot.log()
+
+
+@scenario(
+    "wrong password",
+    "When the site refuses the password, the user is told so plainly and GAIA does not "
+    "keep retrying it",
+)
+async def test_a_refused_password_is_told_to_the_user_plainly(
+    play: Play, stack: BrowserStack
+) -> None:
+    login = stack.site.url(ACCOUNT_LOGIN)
+    told = "The site says your username or password is incorrect. Can you check your password?"
+    reply = await play.ask(
+        f"Sign in to my fixture account as {LOGIN_USER}, password {_WRONG_PASSWORD}",
+        login,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "task": "Sign in to the fixture account",
+                    "url": login,
+                    "secrets": {"password": {"value": _WRONG_PASSWORD, "site": host_of(login)}},
+                },
+            ),
+            act(
+                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
+                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+                {"action": "click", "index": Text("Sign in")},
+            ),
+            act(
+                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+                {"action": "click", "index": Text("Sign in")},
+            ),
+            told,
+        ],
+    )
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    if play.driven:
+        assert any(LOGIN_ERROR in result for result in play.shown_to_executor(0))
+        assert "refused that password" in play.shown_to_executor(0)[2]
+    # One attempt with the password given; the user hears why it failed.
+    assert len(stack.site.posts_to(ACCOUNT_AUTHENTICATE)) == 1
+    if play.driven:
+        assert play.dm.matching("password"), play.said()
+    assert _WRONG_PASSWORD not in play.said()
+
+
+@scenario(
+    "code check",
+    "A one-time-code page is handed to the user; they type the code on the live page, "
+    "reply done, and the run carries on into the account",
+)
+async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStack) -> None:
+    login = stack.site.url(ACCOUNT_LOGIN)
+    reply = await play.ask(
+        f"Sign in to my fixture account as {LOGIN_USER}, password {LOGIN_PASSWORD}",
+        login,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "task": "Sign in to the fixture account",
+                    "url": login,
+                    "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
+                },
+            ),
+            act(
+                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
+                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+                {"action": "click", "index": Text("Sign in")},
+            ),
+            act({"action": "type", "index": Text("Code"), "text": "123456"}),
+            ExecutorCall(
+                "browser_handoff",
+                {
+                    "reason": "The site sent a code to your phone; type it on the page.",
+                    "kind": "verification",
+                    "mode": "take_over",
+                },
+            ),
+            "Type the code from your phone on the live page, then reply done.",
+        ],
+    )
+    link = await play.live_link()
+    await stack.settled(reply.conversation_id)
+    async with stack.live_view(link) as viewer:
+        assert (await viewer.until_on(ACCOUNT_VERIFY, timeout=RUN_SECONDS)).path == ACCOUNT_VERIFY
+        await viewer.click(*OTP_FIELD_AT)
+        await viewer.type(OTP_CODE)
+        await viewer.press_enter()
+        await viewer.until_on(ACCOUNT_HOME, timeout=RUN_SECONDS)
+    await play.answer(
+        "done",
+        [
+            ExecutorCall("browser_snapshot", {}),
+            ExecutorCall("browser_close", {"summary": "Signed in to the fixture account."}),
+            f"You're in: the page says {ACCOUNT_HEADING}.",
+        ],
+    )
+    await play.heard(ACCOUNT_HEADING, reply.conversation_id)
+
+    assert stack.models.errors == []
+    if play.driven:
+        assert any(OTP_HEADING in result for result in play.shown_to_executor(0))
+        assert "Never guess a code" in play.shown_to_executor(0)[2]
+        assert any(ACCOUNT_HEADING in result for result in play.shown_to_executor(1))
+    # The code went in once, the user's own; GAIA never typed one.
+    (code,) = stack.site.posts_to(ACCOUNT_VERIFY)
+    assert code.fields["code"] == [OTP_CODE]
+
+
+@scenario(
+    "captcha",
+    "A CAPTCHA wall is handed to the user rather than solved; after they reply done the "
+    "run carries on on the same page",
+)
+async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) -> None:
+    captcha = stack.site.url("/captcha")
+    reply = await play.ask(
+        "Open the fixture site's verification page and get past it.",
+        captcha,
+        [
+            ExecutorCall("browser_open", {"task": "Get past the check", "url": captcha}),
+            ExecutorCall(
+                "browser_handoff",
+                {
+                    "reason": "The site wants you to prove you're human.",
+                    "kind": "captcha",
+                    "mode": "take_over",
+                },
+            ),
+            "Complete the check on the live page, then reply done.",
+        ],
+    )
+    link = await play.live_link()
+    await stack.settled(reply.conversation_id)
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None and waiting.handoff is not None
+    async with stack.live_view(link) as viewer:
+        assert (await viewer.frame(timeout=RUN_SECONDS)).path == "/captcha"
+        await viewer.click(*CAPTCHA_BOX_AT)
+        await viewer.until_on("/captcha/passed", timeout=RUN_SECONDS)
+    await play.answer(
+        "done",
+        [
+            ExecutorCall("browser_snapshot", {}),
+            ExecutorCall("browser_close", {"summary": "Got past the check."}),
+            "Thanks, the check is done.",
+        ],
+    )
+    await play.heard("the check is done", reply.conversation_id)
+
+    assert stack.models.errors == []
+    if play.driven:
+        assert any(CAPTCHA_PASSED in result for result in play.shown_to_executor(1))
+        assert await load_record(reply.conversation_id) is None
+
+
+@scenario(
+    "reply to a paused browser",
+    "A browser left waiting past its window pauses; the user's late reply reopens it on "
+    "the same page with what was typed put back, and the task carries on",
+)
+async def test_a_late_reply_reopens_the_paused_browser_filled(
+    play: Play, stack: BrowserStack
+) -> None:
+    apply = stack.site.url("/apply")
+    question = "Which city should go on the application?"
+    reply = await play.ask(
+        "Apply for the engineer role as Aryan Randeriya, aryan@example.com",
+        apply,
+        [
+            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            act(
+                {"action": "type", "index": Text("Full name"), "text": "Aryan Randeriya"},
+                {"action": "type", "index": Text("Email"), "text": "aryan@example.com"},
+            ),
+            ExecutorCall(
+                "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
+            ),
+            question,
+        ],
+    )
+    if play.driven:
+        await wait_for(play.dm, re.escape(question), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None
+    if not play.driven and not waiting.waiting_on_user():
+        # A best guess for the city, marked as one, is the founder's policy: nothing waits to pause.
+        assert any("City" in field for field in waiting.guesses), waiting.guesses
+        return
+    # Half an hour passes with no answer: the window closes.
+    assert waiting.waiting_on_user()
+    # A real model may wait on a hand-off, on a question in chat, or on its submit's approval.
+    asked_before_the_pause = await stack.approvals_asked(play.user)
+    waiting.deadline = time.time() - 1
+    assert stack.redis is not None
+    await stack.redis.set(
+        f"{BROWSER_RECORD_PREFIX}{reply.conversation_id}",
+        waiting.model_dump_json(),
+        keepttl=True,
+    )
+    await wait_for(play.dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
+    assert await load_record(reply.conversation_id) is None
+
+    await play.answer(
+        "Pune",
+        [
+            # As the real model did: it opens the task's page again on the reopened browser.
+            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            act(
+                {"action": "type", "index": Text("City"), "text": "Pune"},
+                {"action": "click", "index": Text("Next")},
+            ),
+            ExecutorCall("browser_close", {"summary": "Filled the contact page."}),
+            "Done with the contact page; on to the role details.",
+        ],
+    )
+    await play.heard("role details", reply.conversation_id)
+
+    assert stack.models.errors == []
+    if asked_before_the_pause and not play.driven:
+        # It paused on its submit approval with a guessed city: the late reply reaches the run,
+        # which puts Pune on the reopened form and asks again for a submit naming it.
+        approvals = await stack.approvals_asked(play.user)
+        assert len(approvals) >= 2, approvals
+        assert "Pune" in json.dumps(approvals[-1].args), approvals[-1].args
+        return
+    # The late reply reopened the browser and the run carried on there: a step card after the pause.
+    paused_at = play.dm.matching(re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]))[0]
+    assert any(d.photo for d in play.dm.deliveries[play.dm.deliveries.index(paused_at) :])
+    if play.driven:
+        reopened = play.shown_to_executor(1)[0]
+        assert "Full name = Aryan Randeriya" in reopened
+        assert "Email = aryan@example.com" in reopened
+        assert "it was not reloaded" in reopened

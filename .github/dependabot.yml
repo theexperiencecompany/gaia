@@ -123,7 +123,7 @@ updates:
       default-days: 7
 
   # The self-host stack's service images (postgres, redis,
-  # rabbitmq, chroma). The production Swarm stack lives in the private
+  # rabbitmq). The production Swarm stack lives in the private
   # gaia-infra repo and is covered by that repo's own Dependabot entry.
   - package-ecosystem: "docker"
     directory: "/infra/docker"

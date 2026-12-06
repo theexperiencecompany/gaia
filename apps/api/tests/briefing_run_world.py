@@ -47,7 +47,7 @@ from app.constants.briefing import (
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.memory import MemoryEntityType, MemoryKind
 from app.constants.notifications import BriefNotificationKind, NotificationKind
-from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
+from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -100,6 +100,7 @@ from app.services.briefing import (
     publish,
     store,
     weekly,
+    work as work_module,
 )
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import resolve_clock
@@ -598,6 +599,8 @@ class World:
     approvals: InMemoryApprovalLedger = field(default_factory=InMemoryApprovalLedger)
     reminders: InMemoryReminders = field(default_factory=InMemoryReminders)
     conversations: InMemoryConversations = field(default_factory=InMemoryConversations)
+    #: The question each waiting tracked todo's run asked the user (ask_user), by todo id.
+    questions: dict[str, str] = field(default_factory=dict)
     integrations: InMemoryUserIntegrations = field(default_factory=InMemoryUserIntegrations)
     #: Links: the URL each minted link becomes, by (user, target type, target id).
     mint: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=BRIEF_LINK))
@@ -692,12 +695,9 @@ class World:
         """Store GAIA's tracked work as the todos table holds it, each todo in its state."""
         self.todos.add(*completions(work.completed))
         self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.running))
-        self.todos.add(
-            *(
-                d.model_copy(update={"completed": False, "waiting_on": WaitingOn.USER})
-                for d in work.blocked
-            )
-        )
+        self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.blocked))
+        # Each waits on the question its run asked; these worlds never read its words.
+        self.questions.update(dict.fromkeys((d.id for d in work.blocked), ""))
         self.todos.add(
             *(
                 d.model_copy(update={"completed": False, "labels": [*d.labels, FAILED_LABEL]})
@@ -972,6 +972,10 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
     async def scouts_of(user: UserDocument) -> list[ScoutResult]:
         return w.scouts if user.id == USER else []
 
+    async def questions_of(user_id: str) -> dict[str, str]:
+        return dict(w.questions) if user_id == USER else {}
+
+    monkeypatch.setattr(work_module, "open_todo_questions", questions_of)
     w.voice.side_effect = _speaks(w)
     w.fetch_calendar.side_effect = calendar_of
     monkeypatch.setattr(memory_engine, "recall", recall)

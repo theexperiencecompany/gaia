@@ -41,21 +41,19 @@ Run every command from the repository root. Each one starts the databases in Doc
 
 ## Start more of GAIA
 
-`mise dev` runs the API and web app. Everything else runs as its own process.
+`mise dev` runs the API and web app. The API also runs the background jobs (reminders, scheduled workflows, emails), so there is no separate worker to start. Everything else runs as its own process.
 
 | Command | Starts | Use it for |
 | --- | --- | --- |
 | `mise dev:api` | API only | Backend work with no browser |
 | `mise dev:web` | Web only | Frontend work against a running API |
-| `nx worker api` | The ARQ worker (job queue), in a second terminal | Reminders, scheduled workflows, emails |
-| `mise dev:arq` | API, web and the worker | The same, in one terminal |
 | `mise dev:bots` | All the bots | Bot work. Each needs its own token, see [Bots](/bots/overview) |
-| `mise dev:full` | API, web, worker, voice agent and bots | Testing everything together |
+| `mise dev:full` | API, web, voice agent and bots | Testing everything together |
 | `mise dev:mobile` | API and the Expo dev server | The mobile app |
 | `mise //apps/desktop:dev` | API, web and Electron | The desktop app |
 | `mise dev:vm` | API in a container, web natively | Workspace files, uploads and sandbox file work |
 
-`--agent` and `--sim` work only on `mise dev` and `mise dev:vm`. The combined commands use the real sign-in flow. For skipped login plus the worker, run `mise dev --agent` and `nx worker api` in two terminals.
+`--agent` and `--sim` work only on `mise dev` and `mise dev:vm`. The combined commands use the real sign-in flow.
 
 <Accordion title="Why does mise dev:vm exist?">
   Workspace files use JuiceFS, which needs a FUSE mount that macOS and Windows processes can't make. On plain `mise dev` those features raise `JuiceFSUnavailable`. `mise dev:vm` runs the API in a Linux container where the mount works.
@@ -90,7 +88,6 @@ It writes `.env.worktree` with free ports, and mise loads it for every task. Del
 | --- | --- | --- |
 | PostgreSQL | 5432 | Users, conversations, todos, workflows, agent state and the memory graph |
 | Redis | 6379 | Cache and the ARQ job queue |
-| ChromaDB | 8080 | Vector search for tools and memory |
 | RabbitMQ | 5672 | Messages from the API to the bots |
 
 Your data survives restarts. Stop everything with `nx run docker:docker:down`. See [Docker for development](/configuration/docker) for profiles and resetting data.

@@ -19,7 +19,7 @@ repo: this repo is public, and prod's shape is not.
 
 ### Services
 
-Includes PostgreSQL, Redis, ChromaDB, and RabbitMQ.
+Includes PostgreSQL, Redis and RabbitMQ.
 
 ### Nx Commands
 
@@ -35,7 +35,6 @@ nx docker:ps      # List running containers
 
 ```bash
 docker compose --profile backend up   # Backend + dependencies
-docker compose --profile worker up    # Worker + dependencies
 docker compose --profile voice up     # Voice agent
 ```
 

@@ -141,7 +141,7 @@ async def delete_file_endpoint(
     file_id: str,
     user_id: str = Depends(get_user_id),
 ) -> FileDeletedResponse:
-    """Delete a file from Cloudinary, Postgres, and ChromaDB."""
+    """Delete a file from the blob store, Postgres, and the vector index."""
     try:
         result = await FileService.delete(
             file_id=file_id,

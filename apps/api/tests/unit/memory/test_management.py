@@ -1,6 +1,6 @@
 """Unit tests for app.memory.management — correcting and forgetting memories.
 
-Postgres, Chroma, the embedder and the projection scheduler are mocked; the
+Postgres, the vector store, the embedder and the projection scheduler are mocked; the
 id-resolution and lineage logic under test is real.
 """
 
@@ -13,11 +13,12 @@ import uuid
 import pytest
 
 from app.constants.memory import MemoryDocType, MemoryKind, MemoryShelfLife, MemorySourceType
+from app.embeddings.engine import active_model
 from app.memory import (
     cap_counter,
-    chroma_store,
     consolidation,
     management,
+    memory_vectors,
     pg_store,
     vector_index,
 )
@@ -74,7 +75,6 @@ class Boundaries:
     get_chain: AsyncMock
     supersede_memory: AsyncMock
     mark_forgotten: AsyncMock
-    set_memory_flags: AsyncMock
     upsert_memories: AsyncMock
     delete_conversation_chunks: AsyncMock
     embed_batch: AsyncMock
@@ -90,7 +90,6 @@ def boundaries() -> Iterator[Boundaries]:
         get_chain=AsyncMock(return_value=[]),
         supersede_memory=AsyncMock(return_value=None),
         mark_forgotten=AsyncMock(return_value=True),
-        set_memory_flags=AsyncMock(return_value=None),
         upsert_memories=AsyncMock(return_value=None),
         delete_conversation_chunks=AsyncMock(return_value=None),
         embed_batch=AsyncMock(return_value=[[0.1, 0.2]]),
@@ -108,8 +107,7 @@ def boundaries() -> Iterator[Boundaries]:
             mark_forgotten=edges.mark_forgotten,
         ),
         patch.multiple(
-            chroma_store,
-            set_memory_flags=edges.set_memory_flags,
+            memory_vectors,
             upsert_memories=edges.upsert_memories,
             delete_conversation_chunks=edges.delete_conversation_chunks,
         ),
@@ -258,8 +256,11 @@ class TestUpdateMemoryStoresAPassageEmbedding:
         await update_memory(USER, str(head.id), "corrected")
 
         boundaries.embed_batch.assert_awaited_once_with(["corrected"])
-        item = boundaries.upsert_memories.await_args.args[0][0]
-        assert item["embedding"] == [0.1, 0.2]
+        user_id, model, vectors = boundaries.upsert_memories.await_args.args
+        assert (user_id, model) == (USER, active_model().name)
+        assert [(memory_id, list(vector)) for memory_id, vector in vectors] == [
+            (boundaries.supersede_memory.return_value.id, [0.1, 0.2])
+        ]
 
     async def test_the_correction_gets_a_fast_lane_vector_for_its_owner(
         self, boundaries: Boundaries
@@ -290,7 +291,6 @@ class TestUpdateMemoryEmbedsBeforeCommitting:
 
         boundaries.supersede_memory.assert_not_awaited()
         boundaries.upsert_memories.assert_not_awaited()
-        boundaries.set_memory_flags.assert_not_awaited()
 
 
 @pytest.mark.unit

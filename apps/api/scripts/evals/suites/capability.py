@@ -1,6 +1,6 @@
 """Capability suite: 30 real-executor scenarios across 8 families.
 
-Runs the executor graph in-process against real Postgres/Chroma,
+Runs the executor graph in-process against real Postgres,
 fresh UUID user per case. Gmail has no real OAuth: Composio and the
 REST seam (mail_service.invoke_gmail_tool) fake a per-user corpus
 mailbox (data/capability/mail/corpus.json).
@@ -588,7 +588,7 @@ async def _bootstrap_app() -> None:
         init_workflow_service,
     )
 
-    boot_process("arq_worker")
+    boot_process()
     await asyncio.gather(
         redis_cache.verify_connection(),
         init_reminder_service(),

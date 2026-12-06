@@ -1,17 +1,18 @@
 """Repository for the waits table: who to pick back up once the user does what GAIA asked.
 
-Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique constraint; an ask
-nobody answered within 7 days of created_at is no longer live, and purge_expired drops it.
-A resume job holds its wait through the claimed_by / claimed_at lease until it settles it.
+Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique constraint. A wait
+is live for its condition's WAIT_TTL from the latest ask, read here on every query; purge_expired
+drops it once the longest of those has passed. A resume job holds its wait through the
+claimed_by / claimed_at lease until it settles it.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import or_, update as sql_update
+from sqlalchemy import ColumnElement, and_, delete, or_, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL_SECONDS, WaitCondition
+from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.automation import WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
@@ -35,20 +36,28 @@ class _Lease(BaseModel):
     claimed_at: datetime
 
 
+class _ReplyTo(BaseModel):
+    """The bot chat a question was sent to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reply_to: str
+
+
 class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     table = WaitRow
     document_model = WaitDocument
     update_model = WaitUpdate
     uses_object_id = True
 
-    async def keep(self, key: WaitKey, update: WaitUpdate) -> None:
-        """Keep the waiter on the condition; a repeat ask restarts its 7 days.
+    async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument | None:
+        """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
 
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
         repeat ask clears the lease: the resume holding the old ask then settles nothing.
         """
         now = datetime.now(UTC)
-        asked = {**update.model_dump(), "created_at": now, "updated_at": now}
+        asked = {**update.model_dump(exclude_unset=True), "created_at": now, "updated_at": now}
         statement = (
             pg_insert(WaitRow)
             .values(id=new_object_id(), **key.model_dump(mode="json"), **asked)
@@ -56,19 +65,54 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
                 index_elements=_KEY_COLUMNS,
                 set_={**asked, "claimed_by": None, "claimed_at": None},
             )
+            .returning(*self._document_columns())
         )
-        await self._rowcount(statement)
+        return await self._one(statement)
 
     async def find_met(
         self, user_id: str, condition: WaitCondition, subject_id: str
     ) -> list[WaitDocument]:
         """Return the live waits on the subject without taking them; claim() hands each one out."""
         return await self._find(
-            WaitRow.user_id == user_id,
-            WaitRow.condition == condition.value,
-            WaitRow.subject_id == subject_id,
-            WaitRow.created_at >= _oldest_live(),
+            WaitRow.user_id == user_id, WaitRow.subject_id == subject_id, _live(condition)
         )
+
+    async def find_waiting(
+        self, user_id: str, condition: WaitCondition, waiter: WaiterKind, waiter_id: str
+    ) -> list[WaitDocument]:
+        """Return the waiter's live waits on the condition, newest ask first."""
+        return await self._find(
+            WaitRow.user_id == user_id,
+            WaitRow.waiter == waiter.value,
+            WaitRow.waiter_id == waiter_id,
+            _live(condition),
+            sort=[("created_at", -1)],
+        )
+
+    async def find_open(
+        self,
+        user_id: str,
+        condition: WaitCondition,
+        *,
+        waiter: WaiterKind | None = None,
+        reply_to: str | None = None,
+    ) -> list[WaitDocument]:
+        """Return the user's live waits on the condition, of one kind of waiter or sent to one chat when given, oldest first."""
+        narrowed = [
+            clause
+            for clause, given in (
+                (WaitRow.waiter == (waiter and waiter.value), waiter),
+                (WaitRow.reply_to == reply_to, reply_to),
+            )
+            if given is not None
+        ]
+        return await self._find(
+            WaitRow.user_id == user_id, _live(condition), *narrowed, sort=[("created_at", 1)]
+        )
+
+    async def address(self, wait_id: str, *, reply_to: str) -> None:
+        """Record the bot chat a question was sent to, where a reply answers it."""
+        await self._update_one(_ReplyTo(reply_to=reply_to), self._identity_is(wait_id))
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:
         """Lease the live wait to the job; None when another job holds it or it expired.
@@ -82,12 +126,26 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             _Lease(claimed_by=job_id, claimed_at=now),
             self._identity_is(wait_id),
             WaitRow.user_id == user_id,
-            WaitRow.created_at >= _oldest_live(),
+            _live_by_condition(),
             or_(
                 WaitRow.claimed_by.is_(None),
                 WaitRow.claimed_by == job_id,
                 WaitRow.claimed_at < now - RESUME_WAITER_LEASE,
             ),
+        )
+
+    async def take(self, wait: WaitDocument) -> WaitDocument | None:
+        """Remove this ask of the wait while live and return it; None when another taker, its expiry or a newer ask came first."""
+        return await self._one(
+            delete(WaitRow)
+            .where(
+                self._identity_is(wait.id),
+                WaitRow.user_id == wait.user_id,
+                # A repeat ask refreshes created_at; taking the older one must leave it.
+                WaitRow.created_at == wait.created_at,
+                _live_by_condition(),
+            )
+            .returning(*self._document_columns())
         )
 
     async def settle(self, wait_id: str, *, job_id: str) -> None:
@@ -102,10 +160,25 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             .values(claimed_by=None, claimed_at=None, updated_at=datetime.now(UTC))
         )
 
+    async def drop_subject(self, user_id: str, condition: WaitCondition, subject_id: str) -> None:
+        """Remove every wait on the subject, live or not: what it waited on is gone."""
+        await self._delete_where(
+            WaitRow.user_id == user_id,
+            WaitRow.condition == condition.value,
+            WaitRow.subject_id == subject_id,
+        )
 
-def _oldest_live() -> datetime:
-    # purge_expired runs hourly, so an expired wait can still be on disk.
-    return datetime.now(UTC) - timedelta(seconds=WAIT_TTL_SECONDS)
+
+def _live(condition: WaitCondition) -> ColumnElement[bool]:
+    # Read here, not left to purge_expired: it keeps a wait past its condition's life until its hourly run.
+    return and_(
+        WaitRow.condition == condition.value,
+        WaitRow.created_at >= datetime.now(UTC) - WAIT_TTL[condition],
+    )
+
+
+def _live_by_condition() -> ColumnElement[bool]:
+    return or_(*(_live(condition) for condition in WaitCondition))
 
 
 wait_repository = WaitsRepository()

@@ -3,6 +3,8 @@
 The prompt (libs/shared/ts/src/bots/conversation/approval-prompt.ts) offers "yes" or
 "no" for one approval, and "yes" to all, "no" to all or "yes 1 and 3" for several.
 A reply that is exactly that is decided here; anything else is the classifier's.
+A question sent to a chat app is answered the same way: a reply that leads with the
+question's number answers that one.
 """
 
 from collections.abc import Collection
@@ -13,6 +15,7 @@ from app.constants.hil import HIL_PLAIN_REPLY_WORDS, ApprovalDecision
 
 _PLAIN_REPLY = re.compile(r"(?P<word>[a-z]+)(?P<items>(?:\s*(?:,|&|\band\b)?\s*\d+)*)")
 _ITEM = re.compile(r"\d+")
+_NUMBERED = re.compile(r"#?(?P<number>\d+)\s*[.:)-]?\s+(?P<answer>\S.*)", re.DOTALL)
 _DECORATION = "*_~`.! "
 
 
@@ -33,3 +36,19 @@ def read_plain_reply(message: str, numbers: Collection[int]) -> PlainReply | Non
     if any(item not in numbers for item in items):
         return None
     return PlainReply(HIL_PLAIN_REPLY_WORDS[match.group("word")], items)
+
+
+@dataclass(frozen=True)
+class NumberedAnswer:
+    """A reply that leads with the number of the question it answers."""
+
+    number: int
+    answer: str
+
+
+def read_numbered_answer(message: str, numbers: Collection[int]) -> NumberedAnswer | None:
+    """Return the answer a reply gives to the open question whose number it leads with, else None."""
+    match = _NUMBERED.fullmatch(message.strip())
+    if match is None or int(match.group("number")) not in numbers:
+        return None
+    return NumberedAnswer(int(match.group("number")), match.group("answer").strip())

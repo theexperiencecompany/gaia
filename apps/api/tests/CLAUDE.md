@@ -74,9 +74,8 @@ behavior belongs in `test:real`, not in the default run.
 - **Hermetic paths**: never hardcode `~` or absolute paths — the `_hermetic_environment` fence owns env (it blanks real credentials at session start); any env a test needs is provisioned by fixtures, not read from the developer's machine.
 - **Fixtures catalog** — search before you build:
   - `tests/conftest.py` — env fence, `client` / `unauthed_client` (ASGITransport), `fake_user` / `fake_user_2`, `fake_redis` (per-test fakeredis behind `redis_cache`; any tier whose code path touches Redis without a real-services fixture)
-  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url`
+  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url` / `worker_rabbitmq_url`
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
-  - `tests/browser_factories.py` — `make_browser_job_state` (kept apart so suites that never touch a browser job import none of its schema)
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
   - `tests/unit/conftest.py` — `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
@@ -110,27 +109,28 @@ live value is genuinely required.
 
 ## Browser automation
 
-Gates, in order: the hermetic e2e journeys (`tests/e2e/test_browser_task_background.py`,
-the whole job through the real executor graph), the integration suites
-(`tests/integration/agents/test_browser_job_*.py`, relay and delivery over real product
-code), the Obscura conformance suite (`tests/integration/real/test_obscura_conformance.py`),
-and the browser stack (`tests/integration/real/browser/`, the `browser` CI slice;
-`mise test:python:browser`). The stack runs the API and the ARQ browser worker as
-processes, a Chrome and an Obscura host, one fake model server and a two-origin
+Gates, in order: the unit tests of the browser (`tests/unit/services/browser/`,
+`driver/` and `jev/` included), the Obscura conformance suite
+(`tests/integration/real/test_obscura_conformance.py`), and the browser stack
+(`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
+whose user scenarios are `test_scenarios_signin.py`, `test_scenarios_tasks.py` and
+`test_scenarios_stops.py`, and whose
+safety promises past them are `test_live_browser.py`. The stack runs the API as a process
+(the executor and its browser tools run there), a Chrome and an Obscura host, one
+fake model server that scripts the executor's calls and Jev's moves, and a two-origin
 fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
 (refused in production), puts the self-host Caddyfile in front of the API so a
 user's live view and links work only where a deployed proxy forwards them, and
 judges each scenario on the Telegram user's transcript read off the outbound
-queue. Its models are scripted, so it proves plumbing and promises, never model judgement: that is the browser eval
-(`mise eval:browser`, real models on real sites, not gating).
+queue. Its models are scripted, so it proves plumbing and promises, never model
+judgement. There is no real-model browser eval for the browser yet: the old one drove
+the retired Browser-Use job and was deleted with it.
 
-Unit tests here carry invariants and regressions only: an owner-checked lease, an applied
-cap, a refusal that never enqueues, a note that reaches the goal, the handoff timeout
+Unit tests here carry invariants and regressions only: an owner-checked lease, a final
+step refused until approved, a secret typed only on its site, the handoff timeout
 message. What a journey proves end to end gets no second unit copy, and a test pinning a
 call sequence, a poll count or a line of copy is deleted rather than maintained.
 
 A green suite is not the finish line for a browser change: the browser stack proves the
-product's promises with scripted models, and the browser eval (`mise eval:browser`) shows
-what real models make of real sites. Run the eval for any change to what the agent or Jev
-is told or decides; a real chat on a real platform is still the last word on how cards,
-shots and handoffs read to a person.
+product's promises with scripted models, and only a real chat on a real platform shows
+what real models make of real sites and how cards, shots and handoffs read to a person.

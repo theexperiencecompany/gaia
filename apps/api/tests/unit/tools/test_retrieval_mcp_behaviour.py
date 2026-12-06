@@ -13,7 +13,7 @@ from app.constants.log_tags import LogTag
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.tool_naming import stamp_tool_metadata
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, search_store
 
 
 def _mcp(integration_id: str) -> CustomMcpSubagent:
@@ -99,17 +99,15 @@ class TestTargetToolSpace:
 
 
 @pytest.mark.unit
-class TestBuildSearchTasksActivatedNamespaces:
+class TestBuildSearchOpsActivatedNamespaces:
     async def test_a_refused_namespace_is_logged_and_the_later_ones_are_still_searched(
         self,
     ) -> None:
-        store = MagicMock()
         scope = retrieval._RetrievalScope(
             user_id="u1", tool_space="general", include_subagents=False
         )
         async with captured_wide_event() as event:
-            retrieval._build_search_tasks(
-                store,
+            ops = retrieval._build_search_ops(
                 "q",
                 scope,
                 {"general", "mcp.zzz"},
@@ -117,8 +115,7 @@ class TestBuildSearchTasksActivatedNamespaces:
                 active_namespaces={"mcp.aaa", "mcp.zzz"},
             )
 
-        searched = [c.args[0] for c in store.asearch.call_args_list]
-        assert searched == [("general",), ("mcp.zzz",)]
+        assert [op.namespace_prefix for op in ops] == [("general",), ("mcp.zzz",)]
         (warning,) = event["warnings"]
         assert warning == {
             "msg": f"{LogTag.TOOL} retrieve_tools refused activated namespace not in user_namespaces",
@@ -163,8 +160,7 @@ class TestActivatedTargetsReachMcpLookup:
         live_names = {"mcp.abc": {"search": "abc_search"}}
         mcp_tools = AsyncMock(return_value=retrieval._UserMcpTools({"abc_search"}, live_names))
         process = AsyncMock(return_value=[])
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
+        store = search_store(lambda _op: [])
         registry = MagicMock()
         scope = retrieval._RetrievalScope(
             user_id="u1", tool_space="gmail", include_subagents=False, conversation_id="c1"

@@ -4,7 +4,8 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.browser import BrowserTool
+from app.constants.general import RUN_ENDING_TOOLS
 
 
 class LLMProviderName(StrEnum):
@@ -160,9 +161,9 @@ PROVIDER_NAME_METADATA_KEY = "provider_name"
 # OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
 # key, and the response_metadata key openrouter_provider_name_patch copies it to.
 OPENROUTER_BYOK_KEY = "is_byok"
-# The response_metadata flag on the reply the budget wall writes in place of a
-# model call; the accounting middleware meters nothing for a reply carrying it.
-BUDGET_STOP_METADATA_KEY = "budget_stop"
+# The response_metadata flag on a reply code writes in place of a model call (the
+# budget wall, a browser run's stop); the accounting middleware meters nothing for it.
+STOP_ANSWER_METADATA_KEY = "stop_answer"
 # What a ledger run's last call is told: its tools are gone, so it answers from what it read.
 LEDGER_WRAPUP_NOTICE = (
     "[System notice: this run has spent its budget and its tools are gone. Give your "
@@ -207,25 +208,21 @@ NO_PROGRESS_WRAPUP_NOTICE = (
     "Report what you finished, what is left, and what you kept repeating.]"
 )
 
-# Nudges the executor on unconfirmed work (a pending tracked todo, or no real
-# tool ran). Scoped to the CURRENT delegation — counting the executor thread
-# instead let each delegation inherit the previous one's nudges.
-MAX_COMPLETION_NUDGES = 1
 # Tool results that prove no work happened: discovery-only or failed calls.
-# finish_task is how a run ends, not work it did: counting it would let a run
-# that only declared itself finished pass for one that did something.
-COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", FINISH_TASK_NAME})
-COMPLETION_NUDGE_MESSAGE = (
-    "[System: before you finish, every part of the task must actually be done "
-    "and confirmed with tools, not assumed. If anything is still pending, not yet "
-    "verified, or an action you described but did not take, do it now. Nothing "
-    "runs after your reply ends, so never tell the user you are still working or "
-    "that more results are coming ('hang tight', 'still digging'): either do the "
-    "work now with tools, or state plainly what you got and what failed. Then "
-    "finish with finish_task: your complete final result and its outcome, backed "
-    "by this run's tool calls (done: the work ran; schedule: a tracked todo "
-    "with a schedule or recurrence was set; subscribe: the trigger watch was set). "
-    "Anything else is ask or blocked.]"
+# finish_task and ask_user are how a run ends, not work it did: counting them would
+# let a run that only declared itself finished pass for one that did something.
+COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# What the executor is told when the finish gate refuses its stop; {problem} names why.
+# Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
+FINISH_GATE_REFUSAL = (
+    "Not finished: {problem}. Every part of the task must actually be done and "
+    "confirmed with tools, not assumed. Nothing runs after your reply ends, so never "
+    "tell the user you are still working or that more results are coming: do the "
+    "remaining work now with tools, or mark what cannot be done cancelled, then finish "
+    "with finish_task: your complete final result and its outcome, backed by this "
+    "run's tool calls (done: the work ran; schedule: a tracked todo with a schedule or "
+    "recurrence was set; subscribe: the trigger watch was set). Anything else is ask "
+    "or blocked."
 )
 # A plain-text stop that PROMISES future work is never valid: the run is over the
 # moment the reply ends, so "hang tight" is a lie. Lowercase substrings matched
@@ -270,7 +267,7 @@ TOOL_TIMEOUT_EXEMPT_TOOLS = frozenset(
         "cancel_executor",
         "spawn_subagent",
         "deep_research",
-        "browser_task",
+        *BrowserTool,
         # bash carries its own deadline down (the e2b server-side command timeout,
         # capped at BASH_MAX_TIMEOUT_SECONDS); bounding it here capped every command
         # at 120s while the tool advertised 300 and killed code-mode execute() calls.
@@ -412,6 +409,9 @@ ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
+# OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.
+OPENCODE_HOST = "opencode.ai"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
 
 # Per-plan model policy (hardcoded; not user-selectable). Both tiers run the SAME
 # model today, so the pro monthly-budget degrade in resolve_lane has nothing to
@@ -605,3 +605,22 @@ LOOP_GUARD_MAX_TRACKED_RUNS = 512
 # The additional_kwargs flag the loop guard stamps on a tool result that moved its run
 # forward: its call and its result are both new to the run.
 LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"
+# The additional_kwargs key the loop guard stamps on a result it warned or blocked as
+# stuck; its value is the StallSignal a stalled run reports.
+LOOP_GUARD_SIGNAL_KWARG = "loop_guard_signal"
+# Times one (tool, result) may come back for different arguments before the guard stamps
+# the result SAME_RESULT: paging that returns nothing new.
+LOOP_GUARD_SAME_RESULT_SIGNAL = 3
+# The workspace tools. Their outputs are already capped (the bash output limiter, read
+# pagination, query_json/grep), so compaction leaves them alone; the files they read
+# change under the run, so the loop guard never answers one from an earlier result.
+CODING_TOOL_NAMES = frozenset({"bash", "read", "write", "edit", "query_json", "grep"})
+# What a repeated read-only call is answered with, after the result its first call saved.
+LOOP_GUARD_REUSED_NOTE = (
+    "[Loop guard: this exact read already ran earlier in this run; this is its saved "
+    "result, not run again. Work from it instead of fetching it again.]"
+)
+# A segment whose last turns form one short cycle (period up to MAX_PERIOD turns, seen
+# REPEATS times running) is stuck: A,B,A,B,A,B, or a refused finish tried three times.
+LOOP_GUARD_CYCLE_MAX_PERIOD = 3
+LOOP_GUARD_CYCLE_REPEATS = 3

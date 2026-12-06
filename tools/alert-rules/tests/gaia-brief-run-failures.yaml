@@ -19,7 +19,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 Users whose brief run failed got no brief this morning. The kind label says daily or weekly. Find the failed runs in the worker's wide events (workflow.briefing_outcome is absent, errors[] holds the cause) and fix what they share: a model provider, the edition renderer, Postgres.

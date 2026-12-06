@@ -1,7 +1,7 @@
 """One open tracked todo per Gmail thread, watched both ways, against real Postgres + Redis.
 
 Composio is not reached: both Gmail triggers are account-level, so registering a
-watch stores it on the todo and calls nothing upstream. The ChromaDB embeddings
+watch stores it on the todo and calls nothing upstream. The pgvector embeddings
 and the VFS projection are the patched seams.
 """
 
@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.todos import GAIA_TRACKED_LABEL, NoReplyPlan, TodoCompleter, WaitingOn
+from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import (
@@ -49,11 +49,9 @@ def canvas_reopened() -> Iterator[AsyncMock]:
             "app.services.todos.todo_service.set_canvas_completed", new_callable=AsyncMock
         ) as flag,
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.set_canvas_completed", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
@@ -136,7 +134,7 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
     canvas_reopened.assert_awaited_once_with(todo.id, completed=False)
 
 
-async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(user_id: str) -> None:
+async def test_a_reopened_todo_starts_with_its_retry_budget_back(user_id: str) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
         first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
@@ -144,7 +142,7 @@ async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(use
     await todo_repository.update(
         first.id,
         user_id=user_id,
-        update=TodoUpdate(gaia_retry_count=2, reasks_used=1, hold_checks=3),
+        update=TodoUpdate(gaia_retry_count=2),
     )
 
     await TrackedTodoService.create_tracked_todo(
@@ -152,17 +150,14 @@ async def test_a_reopened_todo_starts_with_its_retry_and_re_ask_budgets_back(use
         "Ask Sam about the deposit",
         external_ref=_THREAD,
         schedule=TodoUpdate(
-            waiting_on=WaitingOn.USER,
-            question="Should I chase Sam about the deposit?",
-            if_no_reply=NoReplyPlan.ASK_AGAIN,
-            scheduled_at=datetime.now(UTC) + timedelta(days=1),
+            waiting_on=WaitingOn.EVENT, scheduled_at=datetime.now(UTC) + timedelta(days=1)
         ),
     )
 
     (todo,) = await _stored(user_id)
     assert todo.id == first.id and not todo.completed
-    assert (todo.gaia_retry_count, todo.reasks_used, todo.hold_checks) == (0, 0, 0)
-    assert todo.if_no_reply is NoReplyPlan.ASK_AGAIN
+    assert todo.gaia_retry_count == 0
+    assert todo.waiting_on is WaitingOn.EVENT
 
 
 async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(user_id: str) -> None:

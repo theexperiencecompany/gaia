@@ -2,13 +2,15 @@
 
 PostgreSQL is the source of truth for memories: fact records with
 supersession lineage, full-text search, entities, graph edges, episodic
-memory, and core documents. ChromaDB holds only the dense vectors.
+memory, and core documents. The dense vectors live in sibling pgvector tables.
 """
 
 from datetime import date, datetime
+import re
 from typing import Any
 import uuid
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     Computed,
@@ -18,10 +20,10 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    LargeBinary,
     String,
     Text,
     UniqueConstraint,
+    cast,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,6 +31,7 @@ from sqlalchemy.sql import func
 
 from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
+    EMBEDDING_MODELS,
     FORGET_REASON_MAX_CHARS,
     MemoryShelfLife,
 )
@@ -115,15 +118,15 @@ class MemoryRecord(Base):
     )
 
 
-class MemoryVector(Base):
-    """One memory's embedding under one hosted model, as packed little-endian float32.
+class MemoryEmbedding(Base):
+    """One memory's embedding under one model, searched with pgvector.
 
-    Keyed by model so a model change backfills beside the vectors in use, and the
-    fast lane reads a user's whole set in one query without dragging vectors into
-    every memory row read.
+    Keyed by model so the fast lane's hosted vectors and self-host's local ones
+    sit side by side, and a model change fills in beside the vectors in use.
+    Liveness is read from memories at query time, never copied here.
     """
 
-    __tablename__ = "memory_vectors"
+    __tablename__ = "memory_embeddings"
 
     memory_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
@@ -132,16 +135,28 @@ class MemoryVector(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    vector: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    #: Advanced on every upsert, so a process holding the set reads only what changed.
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    __table_args__ = (Index("ix_memory_vectors_user_model", "user_id", "model"),)
+    __table_args__ = (Index("ix_memory_embeddings_user_model", "user_id", "model"),)
+
+
+# One HNSW index per model: pgvector indexes only fixed-dimension vectors, so each casts
+# to its model's size and covers only that model's rows.
+for _model in EMBEDDING_MODELS.values():
+    _label = f"embedding_{_model.dims}"
+    Index(
+        f"ix_memory_embeddings_hnsw_{re.sub(r'[^a-z0-9]+', '_', _model.name.lower())}"[:63],
+        cast(MemoryEmbedding.embedding, Vector(_model.dims)).label(_label),
+        postgresql_using="hnsw",
+        postgresql_ops={_label: "vector_cosine_ops"},
+        postgresql_where=MemoryEmbedding.model == _model.name,
+    )
 
 
 class MemoryEntity(Base):
@@ -236,6 +251,48 @@ class MemoryEpisode(Base):
     )
 
     __table_args__ = (UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),)
+
+
+class MemoryEpisodeEmbedding(Base):
+    """One day's episode summary embedded under one model."""
+
+    __tablename__ = "memory_episode_embeddings"
+
+    episode_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_memory_episode_embeddings_user_model", "user_id", "model"),)
+
+
+class MemoryConversationChunk(Base):
+    """A verbatim window of a conversation, embedded under one model, quotable by search."""
+
+    __tablename__ = "memory_conversation_chunks"
+
+    #: {user_id}:{source_id}:{index}, the id ingestion has always given a chunk.
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    model: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    source_id: Mapped[str] = mapped_column(String, nullable=False)
+    #: The user's local date the conversation happened.
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_memory_conversation_chunks_user_model", "user_id", "model"),
+        Index("ix_memory_conversation_chunks_user_source", "user_id", "source_id"),
+    )
 
 
 class MemoryDocument(Base):

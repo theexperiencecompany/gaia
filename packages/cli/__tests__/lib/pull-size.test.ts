@@ -17,9 +17,9 @@ describe("parseImageRef", () => {
   });
 
   it("reads a Docker Hub user image and a GHCR image", () => {
-    expect(parseImageRef("chromadb/chroma:1.5.1")).toMatchObject({
+    expect(parseImageRef("grafana/grafana:11.0")).toMatchObject({
       host: "registry-1.docker.io",
-      repository: "chromadb/chroma",
+      repository: "grafana/grafana",
     });
     expect(
       parseImageRef("ghcr.io/theexperiencecompany/gaia:v0.7.0-beta.3"),

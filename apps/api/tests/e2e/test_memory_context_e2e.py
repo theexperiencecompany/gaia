@@ -8,7 +8,7 @@ reconcile verdicts (NEW vs DUPLICATE vs dead-row) decide what ever gets
 stored at all, and they run furthest from any user-visible assertion.
 
 Real: the context fetchers, the singleflight, the split, reconcile banding.
-Doubled: the engine behind the fetchers (scripted core + recall), Chroma /
+Doubled: the engine behind the fetchers (scripted core + recall), pgvector /
 Postgres / the reconcile LLM behind reconcile.
 """
 
@@ -25,7 +25,8 @@ from app.agents.context import fetchers
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
 from app.constants.memory import MemoryKind, MemoryShelfLife, ReconcileOutcome
-from app.memory import reconciliation
+from app.db.vector import memory_vectors
+from app.memory import pg_store, reconciliation
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.memory.schemas import ExtractedFact
 from app.models.memory_db_models import MemoryRecord
@@ -47,10 +48,8 @@ CORE_DOC = (
 )
 
 
-def _ctx(**overrides) -> SectionContext:
-    data = {"tier": AgentTier.COMMS, "user_id": USER_ID, "query": "standup time"}
-    data.update(overrides)
-    return SectionContext(**data)
+def _ctx() -> SectionContext:
+    return SectionContext(tier=AgentTier.COMMS, user_id=USER_ID, query="standup time")
 
 
 def _engine_double(core: str = CORE_DOC, memories: list[MemoryEntry] | None = None):
@@ -107,7 +106,7 @@ class TestMemoryReachesThePrompt:
 class TestMemoryFailureDegradesTheTurn:
     async def test_recall_outage_is_an_empty_block_not_a_failed_turn(self) -> None:
         engine = AsyncMock()
-        engine.recall = AsyncMock(side_effect=RuntimeError("chroma down"))
+        engine.recall = AsyncMock(side_effect=RuntimeError("vector store down"))
         with patch(FETCHERS_ENGINE, engine):
             assert await fetchers.build_memory_recall_block(_ctx()) == ""
 
@@ -159,8 +158,8 @@ async def _reconcile(fact: ExtractedFact, row: MemoryRecord | None, *, similarit
     similar = [(str(row.id), similarity)] if row is not None else []
     rows = [row] if row is not None else []
     with (
-        patch.object(reconciliation.chroma_store, "query_similar", AsyncMock(return_value=similar)),
-        patch.object(reconciliation.pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
+        patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=similar)),
+        patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
         patch.object(reconciliation, "reconcile_facts", llm),
         patch.object(reconciliation, "datetime", wraps=datetime) as clock,
     ):
@@ -187,7 +186,7 @@ class TestReconcileVerdicts:
         llm.assert_not_awaited()
 
     async def test_forgotten_row_never_absorbs_a_restatement(self) -> None:
-        """Chroma metadata lags Postgres, so a dead row must never absorb a restatement."""
+        """A flag can flip after the vector query, so a dead row must never absorb a restatement."""
         fact = _fact()
         results, llm = await _reconcile(fact, _row(content=fact.content, is_forgotten=True))
 
@@ -202,12 +201,12 @@ class TestReconcileVerdicts:
         llm = AsyncMock()
         with (
             patch.object(
-                reconciliation.chroma_store,
-                "query_similar",
+                memory_vectors,
+                "nearest_memories",
                 AsyncMock(side_effect=[[(str(dupe_row.id), 0.99)], []]),
             ),
             patch.object(
-                reconciliation.pg_store,
+                pg_store,
                 "get_memories_by_ids",
                 AsyncMock(return_value=[dupe_row]),
             ),

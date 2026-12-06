@@ -12,13 +12,19 @@ import argparse
 from collections.abc import Iterable
 from dataclasses import dataclass
 import fcntl
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit, urlunsplit
 import zlib
 
 ENV_FILE = ".env.worktree"
+# The local dev Postgres (infra/docker/docker-compose.yml), used when the shell sets no POSTGRES_URL.
+DEV_POSTGRES_URL = (
+    "postgresql://postgres:postgres@localhost:5432/langgraph"  # pragma: allowlist secret
+)
 TEST_SERVICES = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "test-services.sh"
 SLOT_COUNT = 199
 PORT_STEP = 10
@@ -31,6 +37,11 @@ RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
 _LEGACY_API_PORT_LINE = re.compile(r"^API_PORT=(\d+)$", re.MULTILINE)
 _BOTS = ("DISCORD", "SLACK", "TELEGRAM", "WHATSAPP", "IMESSAGE")
+
+
+def postgres_url_for(base_url: str, database: str) -> str:
+    """Return base_url with its database replaced by database."""
+    return urlunsplit(urlsplit(base_url)._replace(path=f"/{database}"))
 
 
 @dataclass(frozen=True)
@@ -51,7 +62,6 @@ class Allocation:
             "API_PORT": 8000 + o,
             "WEB_PORT": 3000 + o,
             "LLM_STUB_PORT": 9797 + o,
-            "ARQ_METRICS_PORT": 9100 if self.slot == 0 else 8005 + o,
         }
         for index, bot in enumerate(_BOTS):
             ports[f"BOT_{bot}_PORT"] = 3200 + index if self.slot == 0 else 3001 + o + index
@@ -80,15 +90,13 @@ class Allocation:
             f"HOST=http://localhost:{api}",
         ]
         if self.slot:
-            # Named by offset, so a worktree keeps the Chroma collections it already indexed.
+            # Named by offset, so a worktree keeps the databases it already filled.
             name = f"gaia_wt{self.offset}"
             lines += [
-                # The dev compose's Postgres; scripts/dev/docker-up.sh creates the database.
-                f"POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/{name}",  # pragma: allowlist secret
+                f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",
                 f"RABBITMQ_URL=amqp://guest:guest@localhost:5672/{name}",  # pragma: allowlist secret
-                f"GAIA_CHROMA_COLLECTION_SUFFIX=_wt{self.offset}",
             ]
         return lines
 

@@ -2,7 +2,11 @@
 
 import pytest
 
-from app.agents.prompts.comms_prompts import outcome_delivery_note, tracked_todo_delivery_note
+from app.agents.prompts.comms_prompts import (
+    COMMS_AGENT_PROMPT,
+    outcome_delivery_note,
+    tracked_todo_delivery_note,
+)
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.comms import STAY_SILENT_TOOL_NAME
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
@@ -173,9 +177,16 @@ class TestTheOutcomeLineCommsNarratesUnder:
         assert outcome_delivery_note(None, None) == ""
 
     def test_a_verified_outcome_gets_its_reply_shape(self) -> None:
-        assert outcome_delivery_note(OutcomeState.BLOCKED, None) == (
-            "\n\n<delivery_instructions>\nOutcome: blocked. Say plainly what did not happen "
-            "and the smallest thing needed from them.\n</delivery_instructions>\n"
+        assert outcome_delivery_note(OutcomeState.SUBSCRIBE, None) == (
+            "\n\n<delivery_instructions>\nOutcome: a watch is set. One line: what you are "
+            "watching for and what you will do when it fires.\n</delivery_instructions>\n"
+        )
+
+    def test_a_run_waiting_on_its_question_is_asked_as_that_question(self) -> None:
+        assert outcome_delivery_note(None, None, asked=True) == (
+            "\n\n<delivery_instructions>\nOutcome: it waits on their answer. Ask exactly the "
+            "one question the result is, in your own words, and nothing else; their reply "
+            "continues the work where it stopped.\n</delivery_instructions>\n"
         )
 
     @pytest.mark.parametrize("declared", [OutcomeState.DONE, None])
@@ -187,3 +198,12 @@ class TestTheOutcomeLineCommsNarratesUnder:
             "Report only what the result shows actually happened, name what did not, and "
             "never call it done.\n</delivery_instructions>\n"
         )
+
+
+def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_hold() -> None:
+    """Comms acknowledged a browser hand-off with "submitting now" while the submit waited on approval."""
+    moment = COMMS_AGENT_PROMPT.split("2. Right after call_executor")[1].split(
+        "3. When the result"
+    )[0]
+    assert "never its final act" in moment
+    assert "may wait on their approval" in moment

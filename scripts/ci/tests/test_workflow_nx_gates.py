@@ -142,6 +142,7 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         # The per-Dockerfile ignore file decides what enters the build context.
         ("apps/api/Dockerfile.dockerignore", "ci:api-image"),
         (".dockerignore", "ci:api-image"),
+        ("infra/docker/postgres/gaia-entrypoint.sh", "ci:postgres-image"),
         ("config/squirrel.toml", "ci:seo"),
         ("libs/shared/ts/src/index.ts", "ci:seo"),
         # The web bundle syncs the wake-word runtime and bundles shared-typescript.
@@ -181,6 +182,8 @@ def test_detect_selects(path: str, task: str) -> None:
     [
         # Code alone rebuilds the last COPY layer and proves nothing the tests do not.
         ("apps/api/app/main.py", "ci:api-image"),
+        ("apps/api/app/main.py", "ci:postgres-image"),
+        ("infra/docker/postgres/Dockerfile", "ci:api-image"),
         ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),

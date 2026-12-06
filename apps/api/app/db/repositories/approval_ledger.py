@@ -215,6 +215,18 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             limit=_LIST_LIMIT,
         )
 
+    async def list_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:
+        """Every approval the user was asked, oldest first, whatever they answered."""
+        return await self._find(ApprovalLedgerRow.user_id == user_id, sort=_OLDEST_FIRST)
+
+    async def list_pending_for_tool(self, tool_name: str) -> list[ApprovalLedgerDocument]:
+        """Every undecided approval of one tool, across all users, oldest first."""
+        return await self._find(
+            ApprovalLedgerRow.tool_name == tool_name,
+            ApprovalLedgerRow.outcome.is_(None),
+            sort=_OLDEST_FIRST,
+        )
+
     async def find_latest_denied(
         self, fingerprint: str, conversation_id: str
     ) -> ApprovalLedgerDocument | None:

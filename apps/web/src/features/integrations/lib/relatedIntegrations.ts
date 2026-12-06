@@ -17,11 +17,10 @@ function categoryFirst<T extends Placed>(
 }
 
 /**
- * The integrations a marketplace page links as related. Each list starts after
- * the current integration, so every page is linked from its neighbours instead
- * of all pages pointing at the same top few. A native page links GAIA's other
- * integrations, its category first; a community page links its category's
- * community siblings, then GAIA's integrations, its category first.
+ * The integrations a marketplace page links as related, each list starting after
+ * the current one so pages link their neighbours. A native page links natives,
+ * its category first. A community page links the next community page, then its
+ * category's community siblings, then natives, so a lone category is still linked.
  */
 export function relatedIntegrations<T extends Placed>(
   current: Placed,
@@ -30,15 +29,21 @@ export function relatedIntegrations<T extends Placed>(
   limit: number = RELATED_INTEGRATIONS_LIMIT,
 ): T[] {
   const nativeIndex = native.findIndex((item) => item.slug === current.slug);
-  const pool =
-    nativeIndex >= 0
-      ? categoryFirst(itemsAfter(native, nativeIndex), current.category)
-      : [
-          ...itemsAfter(
-            community,
-            community.findIndex((item) => item.slug === current.slug),
-          ).filter((item) => item.category === current.category),
-          ...categoryFirst(native, current.category),
-        ];
-  return pool.filter((item) => item.slug !== current.slug).slice(0, limit);
+  if (nativeIndex >= 0) {
+    return categoryFirst(itemsAfter(native, nativeIndex), current.category)
+      .filter((item) => item.slug !== current.slug)
+      .slice(0, limit);
+  }
+  const following = itemsAfter(
+    community,
+    community.findIndex((item) => item.slug === current.slug),
+  );
+  const pool = [
+    ...following.slice(0, 1),
+    ...following.filter((item) => item.category === current.category),
+    ...categoryFirst(native, current.category),
+  ];
+  return [...new Map(pool.map((item) => [item.slug, item])).values()]
+    .filter((item) => item.slug !== current.slug)
+    .slice(0, limit);
 }

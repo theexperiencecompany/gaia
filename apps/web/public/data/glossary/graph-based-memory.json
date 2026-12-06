@@ -23,7 +23,7 @@
   "faqs": [
     {
       "question": "How does graph-based memory differ from vector memory?",
-      "answer": "Vector memory stores information as numerical embeddings for similarity search. Graph-based memory stores information as connected entities and relationships. GAIA uses both: vector embeddings in ChromaDB for semantic search and graph structures for understanding relationships between your tasks, emails, meetings, and projects."
+      "answer": "Vector memory stores information as numerical embeddings for similarity search. Graph-based memory stores information as connected entities and relationships. GAIA uses both: vector embeddings in pgvector for semantic search and graph structures for understanding relationships between your tasks, emails, meetings, and projects."
     },
     {
       "question": "Does GAIA's memory persist across sessions?",

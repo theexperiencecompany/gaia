@@ -40,7 +40,7 @@ class _UserStore:
 
 
 @pytest.fixture
-def store() -> Iterator[_UserStore]:
+def store(user_toggle_flags: None) -> Iterator[_UserStore]:
     fake = _UserStore()
     with (
         patch(f"{SERVICE}.user_repository.get", side_effect=fake.get),
@@ -83,20 +83,18 @@ class TestListFeatures:
         assert resp.json() == {
             "features": [
                 {
-                    "key": "BROWSER_OBSCURA",
-                    "label": "Obscura browser engine",
-                    "description": FEATURE_FLAGS[
-                        FeatureFlag.BROWSER_OBSCURA
-                    ].user_toggle.description,
+                    "key": "TRIGGER_GATES",
+                    "label": "Trigger gates",
+                    "description": FEATURE_FLAGS[FeatureFlag.TRIGGER_GATES].user_toggle.description,
                     "stage": "experimental",
                     "enabled": False,
                     "available": True,
                     "unavailable_reason": None,
                 },
                 {
-                    "key": "BROWSER_JEV",
-                    "label": "Jev page operator",
-                    "description": FEATURE_FLAGS[FeatureFlag.BROWSER_JEV].user_toggle.description,
+                    "key": "AGENT_LAB",
+                    "label": "Agent lab",
+                    "description": FEATURE_FLAGS[FeatureFlag.AGENT_LAB].user_toggle.description,
                     "stage": "experimental",
                     "enabled": False,
                     "available": True,
@@ -108,11 +106,12 @@ class TestListFeatures:
     async def test_shows_the_rollout_value_before_the_user_chooses(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        posthog.flag_values["BROWSER_OBSCURA"] = True
+        posthog.flag_values["AGENT_LAB"] = True
 
         resp = await client.get(URL)
 
-        assert resp.json()["features"][0]["enabled"] is True
+        lab = next(f for f in resp.json()["features"] if f["key"] == "AGENT_LAB")
+        assert lab["enabled"] is True
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(URL)
@@ -121,14 +120,18 @@ class TestListFeatures:
     async def test_a_killed_flag_is_listed_locked_and_off_over_the_users_choice(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        store.choices["BROWSER_OBSCURA"] = True
-        posthog.flag_values["BROWSER_OBSCURA_KILL"] = True
+        store.choices["AGENT_LAB"] = True
+        posthog.flag_values["AGENT_LAB_KILL"] = True
 
-        obscura, jev = (await client.get(URL)).json()["features"]
+        gates, lab = (await client.get(URL)).json()["features"]
 
-        assert (obscura["enabled"], obscura["available"]) == (False, False)
-        assert (jev["enabled"], jev["available"]) == (False, True)
-        assert obscura["unavailable_reason"] == KILL_SWITCH_REASON
+        assert (lab["key"], lab["enabled"], lab["available"]) == ("AGENT_LAB", False, False)
+        assert (gates["key"], gates["enabled"], gates["available"]) == (
+            "TRIGGER_GATES",
+            False,
+            True,
+        )
+        assert lab["unavailable_reason"] == KILL_SWITCH_REASON
 
 
 @pytest.mark.unit
@@ -136,40 +139,40 @@ class TestUpdateFeature:
     async def test_round_trip_stores_the_choice_and_lists_it(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        resp = await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        resp = await client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
 
         assert resp.status_code == 200
-        assert resp.json()["key"] == "BROWSER_OBSCURA"
+        assert resp.json()["key"] == "AGENT_LAB"
         assert resp.json()["enabled"] is True
-        assert store.choices == {"BROWSER_OBSCURA": True}
+        assert store.choices == {"AGENT_LAB": True}
         listed = (await client.get(URL)).json()["features"]
         assert [(f["key"], f["enabled"]) for f in listed] == [
-            ("BROWSER_OBSCURA", True),
-            ("BROWSER_JEV", False),
+            ("TRIGGER_GATES", False),
+            ("AGENT_LAB", True),
         ]
 
     async def test_the_choice_beats_a_rollout_that_says_otherwise(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        posthog.flag_values["BROWSER_OBSCURA"] = True
+        posthog.flag_values["AGENT_LAB"] = True
 
-        await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": False})
+        await client.patch(f"{URL}/AGENT_LAB", json={"enabled": False})
 
         assert (await client.get(URL)).json()["features"][0]["enabled"] is False
 
     async def test_toggle_is_captured_for_the_user_with_a_person_property(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        await client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
 
         [captured] = _toggled_captures(posthog)
         assert captured["distinct_id"] == USER_ID
         properties = captured["properties"]
         assert isinstance(properties, dict)
-        assert properties["flag"] == "BROWSER_OBSCURA"
+        assert properties["flag"] == "AGENT_LAB"
         assert properties["enabled"] is True
         posthog.set.assert_called_once_with(
-            distinct_id=USER_ID, properties={"feature_browser_obscura": True}
+            distinct_id=USER_ID, properties={"feature_agent_lab": True}
         )
 
     @pytest.mark.parametrize("flag", ["HIL_LEDGER", "CODE_MODE", "NOT_A_FLAG"])
@@ -188,7 +191,7 @@ class TestUpdateFeature:
     ) -> None:
         store.exists = False
 
-        resp = await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        resp = await client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
 
         assert resp.status_code == 404
         assert _toggled_captures(posthog) == []
@@ -196,14 +199,14 @@ class TestUpdateFeature:
     async def test_patch_while_killed_is_a_409_and_stores_nothing(
         self, client: AsyncClient, store: _UserStore, posthog: MagicMock
     ) -> None:
-        store.choices["BROWSER_OBSCURA"] = False
-        posthog.flag_values["BROWSER_OBSCURA_KILL"] = True
+        store.choices["AGENT_LAB"] = False
+        posthog.flag_values["AGENT_LAB_KILL"] = True
 
-        resp = await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        resp = await client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
 
         assert resp.status_code == 409
         assert resp.json()["code"] == "FEATURE_KILLED"
-        assert store.choices == {"BROWSER_OBSCURA": False}
+        assert store.choices == {"AGENT_LAB": False}
         assert _toggled_captures(posthog) == []
         posthog.set.assert_not_called()
 
@@ -212,18 +215,18 @@ class TestUpdateFeature:
     ) -> None:
         posthog.get_feature_flag.side_effect = TimeoutError("posthog down")
 
-        resp = await client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        resp = await client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
 
         assert resp.status_code == 200
         assert resp.json()["available"] is True
-        assert store.choices == {"BROWSER_OBSCURA": True}
+        assert store.choices == {"AGENT_LAB": True}
 
     async def test_a_missing_body_is_a_422(self, client: AsyncClient) -> None:
-        resp = await client.patch(f"{URL}/BROWSER_OBSCURA")
+        resp = await client.patch(f"{URL}/AGENT_LAB")
         assert resp.status_code == 422
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
-        resp = await unauthed_client.patch(f"{URL}/BROWSER_OBSCURA", json={"enabled": True})
+        resp = await unauthed_client.patch(f"{URL}/AGENT_LAB", json={"enabled": True})
         assert resp.status_code == 401
 
 
@@ -240,13 +243,13 @@ class TestWideEvent:
     async def test_a_toggle_records_the_flag_the_choice_and_what_was_stored(self) -> None:
         async with captured_wide_event() as event:
             await update_feature(
-                "BROWSER_OBSCURA", UpdateUserFeatureFlagRequest(enabled=True), user=FAKE_USER
+                "AGENT_LAB", UpdateUserFeatureFlagRequest(enabled=True), user=FAKE_USER
             )
 
         assert event["user"] == {"id": USER_ID}
         assert event["feature"] == {
             "operation": "toggle",
-            "flag": "BROWSER_OBSCURA",
+            "flag": "AGENT_LAB",
             "enabled": True,
             "stored": True,
         }

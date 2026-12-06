@@ -18,7 +18,6 @@ from app.agents.tools.tracked_todo_fields import (
     gives_sub_todo_rules,
     parse_next_check,
     plan_creation_schedule,
-    waiting_fields,
 )
 from app.agents.tools.tracked_todo_formatting import (
     format_canvas_match,
@@ -37,17 +36,15 @@ from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     LIST_TRACKED_TODOS_LIMIT,
-    MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
-    MAX_QUESTION_EXPIRY,
     NEXT_CHECK_DURATION,
-    NoReplyPlan,
     TodoCompleter,
     WaitingOn,
 )
 from app.constants.trigger_gates import GateAuthor
 from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
+from app.db.vector.canvas_vectors import search_canvas_context
 from app.models.agent_models import get_user_id, read_agent_configurable
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
@@ -86,7 +83,6 @@ from app.services.todos.open_state import (
     open_state_problems,
     state_after,
     touches_open_state,
-    with_waiting_normalized,
 )
 from app.services.tracked_todo_service import require_sub_todo_parent, tracked_todo_service
 from app.services.triggers.subscription_service import (
@@ -95,7 +91,6 @@ from app.services.triggers.subscription_service import (
     unregister_subscription,
 )
 from app.services.triggers.subscription_validation import validate_scope
-from app.utils.canvas_vector_utils import search_canvas_context
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -125,25 +120,12 @@ _SCHEDULED_AT_DESC = (
     "can never be forgotten. An ISO datetime with the user's offset "
     "(e.g. '2026-03-20T09:00:00+05:30', never 'Z' unless they say UTC), or a duration from "
     f"now: '30m', '4h', '3d', '1w'. {NEXT_CHECK_HINT} At most {MAX_NEXT_CHECK_AHEAD.days} "
-    f"days out ({MAX_QUESTION_EXPIRY.days} for a question to the user): a longer wait is "
-    "fine, look again by then. With a delta recurrence ('daily', 'weekly', 'every_4h', "
+    "days out: a longer wait is fine, look again by then. With a delta recurrence ('daily', 'weekly', 'every_4h', "
     "'every_1h') it is the first-fire anchor; for a cron recurrence OMIT it."
 )
 _WAITING_ON_DESC = (
     "What this todo waits for until scheduled_at; required on every todo without a "
     f"recurrence: {WAITING_ON_CHOICES}."
-)
-_QUESTION_DESC = "With waiting_on='user': the exact question you asked them."
-_IF_NO_REPLY_DESC = (
-    "With waiting_on='user': what happens when the question expires unanswered. Decide it "
-    "now, while you know why you asked: 'ask_again' (it matters: ask once more; one re-ask "
-    "per todo), 'proceed' (carry out default_action), 'hold' (nothing can move without the "
-    f"answer: GAIA checks back slowly and after {MAX_HOLD_CHECKS} unanswered checks closes "
-    "the todo and tells the user)."
-)
-_DEFAULT_ACTION_DESC = (
-    "With if_no_reply='proceed': exactly what you will do if they never answer "
-    "('archive the thread without replying')."
 )
 
 
@@ -279,9 +261,6 @@ async def create_tracked_todo(
     priority: Annotated[Priority, "Priority"] = Priority.NONE,
     scheduled_at: Annotated[str | None, _SCHEDULED_AT_DESC] = None,
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
-    question: Annotated[str | None, _QUESTION_DESC] = None,
-    if_no_reply: Annotated[NoReplyPlan | None, _IF_NO_REPLY_DESC] = None,
-    default_action: Annotated[str | None, _DEFAULT_ACTION_DESC] = None,
     recurrence: Annotated[
         str | None,
         "How often to repeat. Options: 'daily', 'weekly', 'every_4h', 'every_1h', "
@@ -380,9 +359,8 @@ async def create_tracked_todo(
     scheduled_at: When GAIA next looks: an ISO datetime with the user's offset, or a duration
                   from now ('4h', '3d', '1w'). The first-fire anchor for a delta recurrence
                   ('daily'/'weekly'/'every_4h'); for cron recurrence, OMIT it.
-    waiting_on: What it waits for until then: time, event, user, sub_todos or unplanned.
-    question / if_no_reply / default_action: with waiting_on='user', the question asked and
-                what happens if it expires unanswered.
+    waiting_on: What it waits for until then: time, event, sub_todos or unplanned. To wait
+                on the user, ask_user instead.
     recurrence: How often to repeat. Options: 'daily', 'weekly', 'every_4h', or a cron expression.
                 Cron does NOT require scheduled_at; delta shortcuts use scheduled_at as their
                 first-fire anchor.
@@ -417,7 +395,7 @@ async def create_tracked_todo(
         scheduled_at,
         due_date,
         expires_at,
-        waiting_fields(waiting_on, question, if_no_reply, default_action),
+        {"waiting_on": waiting_on} if waiting_on else {},
         user_tz_name,
     )
     if isinstance(planned, str):
@@ -573,7 +551,6 @@ async def _rollback_stale_move(user_id: str, todo_id: str, parent_todo_id: str) 
 
 async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: str) -> str | None:
     """Persist a field update and move the scheduled run; an error string when refused."""
-    update = with_waiting_normalized(existing, update)
     problems = (
         open_state_problems(state_after(existing, update), datetime.now(UTC))
         if touches_open_state(update)
@@ -616,9 +593,6 @@ async def update_tracked_todo(
     priority: Annotated[Priority | None, "Priority"] = None,
     scheduled_at: Annotated[str | None, _SCHEDULED_AT_DESC] = None,
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
-    question: Annotated[str | None, _QUESTION_DESC] = None,
-    if_no_reply: Annotated[NoReplyPlan | None, _IF_NO_REPLY_DESC] = None,
-    default_action: Annotated[str | None, _DEFAULT_ACTION_DESC] = None,
     recurrence: Annotated[
         str | None,
         "Recurrence pattern: 'daily', 'weekly', 'every_4h', 'every_1h', or 5-field cron "
@@ -659,7 +633,7 @@ async def update_tracked_todo(
         due_date: Set or clear due date.
         priority: Change priority.
         scheduled_at: Move the next check (ISO or a duration like '3d'); the todo must keep one.
-        waiting_on / question / if_no_reply / default_action: change what it waits for.
+        waiting_on: change what it waits for.
         recurrence: Set or clear recurrence pattern.
         expires_at: Set or clear the expiry datetime (when the todo becomes irrelevant).
         references: IDs of the user's tracked todos to link (appended to existing).
@@ -681,11 +655,11 @@ async def update_tracked_todo(
     if error := await apply_field_updates(inputs, user_id, update_fields, notes):
         return error
     plain_fields = {
+        "waiting_on": waiting_on,
         "delivery": delivery,
         "parent_todo_id": parent_todo_id or None,
     }
     update_fields.update({name: value for name, value in plain_fields.items() if value is not None})
-    update_fields.update(waiting_fields(waiting_on, question, if_no_reply, default_action))
 
     if not update_fields and not references:
         return "No fields to update. Provide at least one field to change."

@@ -12,6 +12,10 @@ MAX_PAGE_NUMBER = 2_147_483_647
 # Name of the explicit "this is my final answer" tool subagents call. The
 # bigtool override and the subagent runner both key off this constant.
 FINISH_TASK_NAME = "finish_task"
+# The executor's other ending: it waits on the user's answer. Its result is the question.
+ASK_USER_TOOL_NAME = "ask_user"
+#: The calls whose result is a run's final word.
+RUN_ENDING_TOOLS = frozenset({FINISH_TASK_NAME, ASK_USER_TOOL_NAME})
 
 # Comms tool that hands the turn off to the background executor. The
 # user-visible answer arrives later as a separate message, so follow-ups are

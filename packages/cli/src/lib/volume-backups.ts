@@ -29,12 +29,6 @@ export interface VolumeFile {
  */
 export const VOLUME_BACKUPS: readonly VolumeBackup[] = [
   {
-    volume: "gaia-selfhost_chroma_data",
-    fileSuffix: "chroma_data",
-    label: "ChromaDB",
-    userData: false,
-  },
-  {
     volume: "gaia-selfhost_workspace",
     fileSuffix: "workspace",
     label: "Workspace files",

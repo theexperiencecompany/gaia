@@ -21,6 +21,15 @@ from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.db.unit_of_work import unit_of_work
+from app.db.vector.canvas_vectors import delete_canvas_embedding, set_canvas_completed
+from app.db.vector.todo_vectors import (
+    TodoSearchFilters,
+    changes_embedded_text,
+    delete_todo_embedding,
+    hybrid_search_todos as vector_hybrid_search,
+    semantic_search_todos as vector_search,
+    store_todo_embedding,
+)
 from app.models.todo_models import (
     BulkMoveRequest,
     BulkOperationResponse,
@@ -69,17 +78,8 @@ from app.services.todos.external_ref_watch import release_watches, watch_externa
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
-from app.utils.canvas_vector_utils import delete_canvas_embedding, set_canvas_completed
 from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError
-from app.utils.todo_vector_utils import (
-    TodoSearchFilters,
-    delete_todo_embedding,
-    hybrid_search_todos as vector_hybrid_search,
-    semantic_search_todos as vector_search,
-    store_todo_embedding,
-    update_todo_embedding,
-)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
     TodosCreated,
@@ -477,6 +477,20 @@ async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -
     return _drop_completion_fields(update)
 
 
+async def _reindex_after_bulk_update(user_id: str, todo_ids: list[str], update: TodoUpdate) -> None:
+    """Embed the todos a bulk edit changed the text of; a failure is logged, never raised."""
+    if not changes_embedded_text(update):
+        return
+    try:
+        updated_todos = await todo_repository.find_by_ids(user_id, todo_ids)
+        await asyncio.gather(
+            *(store_todo_embedding(t) for t in updated_todos),
+            return_exceptions=True,
+        )
+    except Exception as e:
+        log.warning("todo.bulk_index_update_failed", error=str(e))
+
+
 class TodoService:
     """Persistence + caching live in the todos/projects repositories; this layer holds orchestration only."""
 
@@ -557,7 +571,7 @@ class TodoService:
 
         # Index for search
         try:
-            await store_todo_embedding(created.id, created, user_id)
+            await store_todo_embedding(created)
         except Exception as e:
             log.warning("todo.index_failed", error=str(e))
 
@@ -661,10 +675,11 @@ class TodoService:
         if not updated:
             raise TodoNotFoundError(todo_id)
 
-        try:
-            await update_todo_embedding(todo_id, updated, user_id)
-        except Exception as e:
-            log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
+        if changes_embedded_text(update):
+            try:
+                await store_todo_embedding(updated)
+            except Exception as e:
+                log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
 
         schedule_user_todos_sync(user_id)
         await release_on_tell_me_now(user_id, [todo_id], updates.delivery)
@@ -712,7 +727,7 @@ class TodoService:
             await teardown_subscriptions(todo_id, user_id, reason="deleted")
 
         # Tracked-todo canvas/log content lives on the doc, so it disappears with
-        # the delete below — only the ChromaDB canvas embedding needs cleanup.
+        # the delete below — only the canvas vector needs cleanup.
         if doc.vfs_path:
             try:
                 await delete_canvas_embedding(todo_id)
@@ -780,14 +795,7 @@ class TodoService:
             succeeded.extend(plain_ids[:modified])
 
         if succeeded:
-            try:
-                updated_todos = await todo_repository.find_by_ids(user_id, request.todo_ids)
-                await asyncio.gather(
-                    *(update_todo_embedding(t.id, t, user_id) for t in updated_todos),
-                    return_exceptions=True,
-                )
-            except Exception as e:
-                log.warning("todo.bulk_index_update_failed", error=str(e))
+            await _reindex_after_bulk_update(user_id, request.todo_ids, update)
             schedule_user_todos_sync(user_id)
             await release_on_tell_me_now(user_id, succeeded, request.updates.delivery)
             _capture_bulk_update(user_id, update, succeeded, completion.already_completed)
@@ -886,7 +894,6 @@ class TodoService:
                 user_id=user_id,
                 top_k=params.per_page * params.page,
                 filters=filters,
-                include_traditional_search=False,
             )
         else:  # HYBRID
             results = await vector_hybrid_search(

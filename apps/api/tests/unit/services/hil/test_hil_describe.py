@@ -10,10 +10,8 @@ from app.constants.hil_descriptions import (
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.hil.describe import describe_action, describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
-from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 
-SEPARATOR = ": "  # between the browser-task lead-in and its task
 OPEN, CLOSE = "“", "”"
 KOLKATA = Timezone.parse("Asia/Kolkata")
 # Monday 16 Nov 2026, 10:00 in Kolkata.
@@ -232,9 +230,6 @@ class TestFallback:
     def test_an_unmapped_tool_with_no_integration_names_only_its_action(self) -> None:
         assert describe_action("archive_old_notes", None) == "Archive old notes"
 
-    def test_a_browser_task_is_named_as_one_without_its_arguments(self) -> None:
-        assert describe_action("browser_task", None) == "Start a browser task"
-
 
 class TestWhen:
     @pytest.mark.parametrize(
@@ -272,132 +267,6 @@ class TestWhen:
     @pytest.mark.parametrize("value", ["soon", "2026", "2026-13-01", "12:30"])
     def test_anything_but_an_iso_date_is_not_a_moment(self, value: str) -> None:
         assert parse_moment(value) is None
-
-
-class TestBrowserTaskSummary:
-    """browser_task gets a bespoke summary: the LLM's task argument, not the tool name, so the card reads as what will happen."""
-
-    def test_a_missing_task_describes_a_generic_start(self) -> None:
-        assert describe("browser_task", {}) == ApprovalDescription(
-            action="Start a browser task",
-            headline="Start a browser task",
-            question="OK to start a browser task?",
-            confirm="start it",
-            details=[],
-        )
-
-    def test_a_task_is_shown_whole_as_its_own_detail(self) -> None:
-        assert describe("browser_task", {"task": "Book a flight. Then a hotel."}) == (
-            ApprovalDescription(
-                action="Start a browser task",
-                headline=f"Start a browser task{SEPARATOR}Book a flight",
-                question="OK to start a browser task?",
-                confirm="start it",
-                details=[
-                    ApprovalDetail(
-                        label="Task", value="Book a flight. Then a hotel.", expandable=True
-                    )
-                ],
-            )
-        )
-
-    @pytest.mark.regression
-    def test_a_long_task_is_shown_whole_where_the_user_approves_it(self) -> None:
-        """Regression: WhatsApp and Telegram showed the task cut at 100 characters, so the user approved what they could not read."""
-        task = (
-            "Sign in to the user's Wellfound account starting from the exact Wellfound login "
-            "page provided. If login or verification appears, pause for the user to finish it."
-        )
-        [detail] = describe("browser_task", {"task": task}).details
-
-        assert detail == ApprovalDetail(label="Task", value=task, expandable=True)
-
-    def test_a_missing_task_argument_falls_back_to_a_generic_line(self) -> None:
-        assert headline_of("browser_task", {}) == "Start a browser task"
-
-    def test_a_whitespace_only_task_falls_back_to_a_generic_line(self) -> None:
-        assert headline_of("browser_task", {"task": "   "}) == "Start a browser task"
-
-    def test_the_task_is_stripped_of_surrounding_whitespace(self) -> None:
-        summary = headline_of("browser_task", {"task": "  Book a flight  "})
-
-        assert summary == f"Start a browser task{SEPARATOR}Book a flight"
-
-    def test_only_the_first_sentence_is_used_and_its_period_is_dropped(self) -> None:
-        summary = headline_of("browser_task", {"task": "Book a flight. Then find a hotel."})
-
-        assert summary == f"Start a browser task{SEPARATOR}Book a flight"
-
-    def test_a_task_with_no_sentence_break_is_used_whole_when_short(self) -> None:
-        summary = headline_of("browser_task", {"task": "Book a flight to Tokyo"})
-
-        assert summary == f"Start a browser task{SEPARATOR}Book a flight to Tokyo"
-
-    def test_a_lead_in_exactly_at_the_clip_boundary_is_kept_whole(self) -> None:
-        task = "y" * 140  # no ". " in it, so `first` == the whole (stripped) task
-
-        summary = headline_of("browser_task", {"task": task})
-
-        assert summary == f"Start a browser task{SEPARATOR}{task}"
-        assert ELLIPSIS not in summary
-
-    def test_a_lead_in_one_over_the_clip_boundary_is_clipped_with_an_ellipsis(self) -> None:
-        task = "y" * 141
-
-        summary = headline_of("browser_task", {"task": task})
-
-        assert summary == f"Start a browser task{SEPARATOR}{'y' * 140}{ELLIPSIS}"
-
-    def test_a_long_task_with_no_sentence_break_is_clipped_from_the_full_task(self) -> None:
-        task = "x" * 200
-
-        summary = headline_of("browser_task", {"task": task})
-
-        assert summary == f"Start a browser task{SEPARATOR}{'x' * 140}{ELLIPSIS}"
-
-    def test_an_empty_lead_in_before_the_first_period_falls_back_to_the_full_task(self) -> None:
-        # task.split(". ", 1)[0] is "" here, so the "0 < len(first)" guard must reject
-        # it and fall through to clipping the whole task, not render an empty lead-in.
-        summary = headline_of("browser_task", {"task": ". rest of the task"})
-
-        assert summary == f"Start a browser task{SEPARATOR}. rest of the task"
-
-    def test_only_the_first_period_space_is_treated_as_a_sentence_break(self) -> None:
-        summary = headline_of("browser_task", {"task": "First. Second. Third."})
-
-        assert summary == f"Start a browser task{SEPARATOR}First"
-
-    def test_a_trailing_period_with_no_further_sentence_is_dropped(self) -> None:
-        # No ". " anywhere in the task, so `first` is the whole (stripped) task — only
-        # the final `.rstrip(".")` removes the trailing period, not the split.
-        summary = headline_of("browser_task", {"task": "Book a flight."})
-
-        assert summary == f"Start a browser task{SEPARATOR}Book a flight"
-
-    def test_the_trailing_strip_removes_only_periods_not_other_characters(self) -> None:
-        # `X` is not a character `rstrip(".")` would ever touch — this pins the exact
-        # strip set against a mutant that also strips trailing `X`s.
-        summary = headline_of("browser_task", {"task": "Book a flightX."})
-
-        assert summary == f"Start a browser task{SEPARATOR}Book a flightX"
-
-    def test_a_one_character_lead_in_is_kept_not_clipped(self) -> None:
-        # Pins the lower bound at `0 <`, not `1 <`: a single-character lead-in must
-        # still be treated as present and used as-is, not fall through to clip_text.
-        summary = headline_of("browser_task", {"task": "A. Rest of stuff here"})
-
-        assert summary == f"Start a browser task{SEPARATOR}A"
-
-    def test_a_140_char_lead_in_from_a_longer_task_is_kept_whole(self) -> None:
-        # Distinguishes `<= 140` from `< 140`: here `first` (the lead-in before the
-        # first ". ") is exactly 140 chars but `task` (the fallback clip_text source)
-        # is much longer, so a boundary off-by-one would clip a sentence that fits.
-        task = "y" * 140 + ". additional sentence"
-
-        summary = headline_of("browser_task", {"task": task})
-
-        assert summary == f"Start a browser task{SEPARATOR}{'y' * 140}"
-        assert ELLIPSIS not in summary
 
 
 class TestAmendedCall:
@@ -458,6 +327,40 @@ class TestCuratedPhrases:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", "blocks": blocks})
 
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
+
+
+class TestBrowserSubmit:
+    def test_the_approval_names_the_button_the_site_and_what_it_does(self) -> None:
+        described = describe(
+            "browser_submit",
+            {
+                "index": 7,
+                "label": "Submit application",
+                "site": "jobs.acme.test",
+                "why": "Send the Acme application; city guessed as Pune.",
+            },
+        )
+
+        assert "Submit application" in (described.question or "")
+        assert "jobs.acme.test" in (described.question or "")
+        assert "city guessed as Pune" in every_word(described)
+
+    def test_a_submit_that_accepts_terms_says_so_naming_them(self) -> None:
+        described = describe(
+            "browser_submit",
+            {
+                "index": 7,
+                "label": "Sign up",
+                "site": "acme.test",
+                "kind": "submit",
+                "terms": ["I agree to the Terms of Service"],
+                "why": "Create your Acme account.",
+            },
+        )
+
+        assert ("Accepts the terms", "I agree to the Terms of Service") in [
+            (d.label, d.value) for d in described.details
+        ]
 
 
 def test_a_standing_permission_question_names_what_stops_being_asked() -> None:

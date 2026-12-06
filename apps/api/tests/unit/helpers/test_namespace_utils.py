@@ -1,4 +1,4 @@
-"""Tests for app.helpers.namespace_utils — ChromaDB namespace derivation."""
+"""Tests for app.helpers.namespace_utils — pgvector namespace derivation."""
 
 from unittest.mock import MagicMock, patch
 

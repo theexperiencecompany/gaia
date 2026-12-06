@@ -13,12 +13,12 @@ from typing import Any
 from pydantic import ValidationError
 import pytest
 
-from app.config.capability_requirements import required_keys
-from app.config.deployment import BlobStoreKind, DeploymentKind, baseline_profile
+from app.config.deployment import BlobStoreKind, DeploymentKind
 from app.config.settings import Settings
 from app.constants.files import BlobKind
 from app.constants.providers import CredentialProviderName
 from app.db.repositories.provider_credentials import provider_credentials_repository
+from tests.helpers import required_settings_stubs
 
 
 @pytest.fixture(autouse=True)
@@ -50,18 +50,6 @@ def _isolate_boot_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in _DEV_OVERRIDE_VARS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("AUTH_MODE", raising=False)
-
-
-def _required_dummies(kind: DeploymentKind) -> dict[str, Any]:
-    """Stub every key the kind's baseline profile requires, plus ENV itself.
-
-    Init kwargs win over ambient env, so the built object depends only on
-    what this suite passes in.
-    """
-    dummies: dict[str, Any] = {"ENV": kind}
-    for name in required_keys(baseline_profile(kind)):
-        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else "x"
-    return dummies
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +135,7 @@ def test_production_from_env_full_valid_env_defaults_to_workos(monkeypatch):
     monkeypatch.setenv("ENV", "production")
     monkeypatch.delenv("AUTH_MODE", raising=False)
 
-    kwargs = _required_dummies(DeploymentKind.PRODUCTION)
+    kwargs = required_settings_stubs(DeploymentKind.PRODUCTION)
     kwargs.update(
         WORKOS_API_KEY="sk_test_fake",
         WORKOS_CLIENT_ID="client_fake",
@@ -165,7 +153,7 @@ def test_production_from_env_full_valid_env_defaults_to_workos(monkeypatch):
 def test_empty_workos_credential_rejected_under_workos_mode(field):
     """Require WorkOS credentials in hosted mode; empty fails though the field is optional for local."""
 
-    kwargs = _required_dummies(DeploymentKind.PRODUCTION)
+    kwargs = required_settings_stubs(DeploymentKind.PRODUCTION)
     kwargs[field] = ""
 
     with pytest.raises(ValidationError, match=f"{field} is required when AUTH_MODE=workos"):
@@ -175,7 +163,7 @@ def test_empty_workos_credential_rejected_under_workos_mode(field):
 def test_local_mode_releases_workos_credentials():
     """Release every WorkOS credential requirement under AUTH_MODE local."""
 
-    kwargs = _required_dummies(DeploymentKind.SELFHOST)
+    kwargs = required_settings_stubs(DeploymentKind.SELFHOST)
     kwargs["AUTH_MODE"] = "local"
 
     settings_obj = Settings(_env_file=None, **kwargs)
@@ -230,10 +218,8 @@ _SELFHOST_INFRA_FIELDS = {
     # The required set must stay infra connection material plus machine-local
     # secrets — anything else sneaking back into the required set breaks the
     # minimal `gaia up` boot.
-    "REDIS_URL",
-    "CHROMADB_HOST",
-    "CHROMADB_PORT",
     "POSTGRES_URL",
+    "REDIS_URL",
     "RABBITMQ_URL",
     "AGENT_SECRET",
     "BOT_SESSION_TOKEN_SECRET",
@@ -243,16 +229,13 @@ _SELFHOST_INFRA_FIELDS = {
 }
 
 # String form for provisioning via monkeypatch.setenv (get_settings path).
-_SELFHOST_INFRA_ENV: dict[str, str] = {
-    name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "CHROMADB_PORT"
-} | {"CHROMADB_PORT": "0"}
+_SELFHOST_INFRA_ENV: dict[str, str] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
 
 
 def test_selfhost_minimal_infra_only_construct():
     """Construct from infra material alone; SaaS integrations stay optional and disable gracefully."""
 
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     settings_obj = Settings(_env_file=None, **kwargs)
@@ -265,7 +248,6 @@ def test_selfhost_minimal_construct_with_local_auth():
     """AUTH_MODE=local needs no WorkOS credentials on the self-host profile."""
 
     kwargs = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
     kwargs["AUTH_MODE"] = "local"
 
@@ -277,11 +259,10 @@ def test_selfhost_minimal_construct_with_local_auth():
 
 
 def test_selfhost_missing_postgres_url_raises(monkeypatch):
-    """Refuse to construct without POSTGRES_URL; the database has no default."""
+    """Refuse to construct without POSTGRES_URL; it is the one infra value with no default."""
 
     monkeypatch.delenv("POSTGRES_URL", raising=False)
     kwargs = {name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "POSTGRES_URL"}
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     with pytest.raises(ValidationError, match="POSTGRES_URL"):
@@ -292,7 +273,6 @@ def test_selfhost_has_no_telegram_bot_until_one_is_added(monkeypatch):
     """GAIA Cloud's @heygaia_bot never answers a self-hosted instance's users."""
     monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
-    kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
     assert Settings(_env_file=None, **kwargs).telegram_bot_username is None
@@ -302,7 +282,7 @@ def test_selfhost_has_no_telegram_bot_until_one_is_added(monkeypatch):
 
 def test_gaia_cloud_falls_back_to_its_own_telegram_bot(monkeypatch):
     monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
-    settings_obj = Settings(_env_file=None, **_required_dummies(DeploymentKind.PRODUCTION))
+    settings_obj = Settings(_env_file=None, **required_settings_stubs(DeploymentKind.PRODUCTION))
 
     assert settings_obj.telegram_bot_username == "heygaia_bot"
 
@@ -444,7 +424,7 @@ def _production_boot_env(kind: DeploymentKind) -> dict[str, str]:
     A full get_settings boot then succeeds regardless of ambient dot-env
     contents.
     """
-    return {name: str(value) for name, value in _required_dummies(kind).items()}
+    return {name: str(value) for name, value in required_settings_stubs(kind).items()}
 
 
 def _missing_groups_named(key: str) -> list[list[str]]:

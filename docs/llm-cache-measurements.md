@@ -217,15 +217,17 @@ and `cached_tokens`. Reading them needs no driver, no tokens and no deploy —
 only Loki:
 
 ```
-{service=~"gaia-backend|arq_worker"} | json | llm_event="llm_call"
+{service="gaia-backend"} | json | llm_event="llm_call"
 ```
 
 Then `sum(cached_tokens) / sum(input_tokens)`.
 
 Three things decide whether the number is true. Each was got wrong at least once:
 
-- **Query both services.** `arq_worker` is a separate `service` label and carries
-  the memory and workflow lanes. `gaia-backend` alone reported **51.5%** against
+- **Include the old worker's label for older data.** Jobs now run inside the API, so
+  `gaia-backend` carries every lane. Before that change `arq_worker` was a separate
+  `service` label carrying the memory and workflow lanes (`{service=~"gaia-backend|arq_worker"}`),
+  and `gaia-backend` alone reported **51.5%** against
   a true **39.8%** — twelve points of pure selection bias.
 - **Drop `sticky_flip_discarded="true"`.** Those are retry replays of bytes just
   sent, ~99% cached by construction. Counting them flatters every aggregate.

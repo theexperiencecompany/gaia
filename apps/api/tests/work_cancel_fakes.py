@@ -15,14 +15,10 @@ from app.agents.core.background.running_registry import RunningSubagents
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
 from app.db.redis import redis_cache
 from app.models.agent_models import RunningSubagent
-from app.schemas.browser_job import BrowserJobStatus
-from app.services.browser.jobs import put_job_state, set_latest_job
-from tests.browser_factories import make_browser_job_state
 
 EXECUTOR_STREAM = "executor-stream"
 EXECUTOR_TASK = "running-task"
 SUBAGENT_STREAM = "subagent_s1"
-BROWSER_JOB = "job-1"
 APPROVAL = "approval-1"
 LEDGER_APPROVAL = "ledger-1"
 
@@ -46,7 +42,7 @@ def approval_seams(*, pending: bool) -> Iterator[ApprovalSeams]:
 
 
 async def seed_live_work(conversation_id: str) -> None:
-    """Start an executor run with a queued request, a subagent of its own and a browser job."""
+    """Start an executor run with a queued request, and a subagent of its own."""
     await redis_cache.client.set(
         f"{EXECUTOR_BUSY_PREFIX}{conversation_id}",
         f"{EXECUTOR_STREAM}:{EXECUTOR_TASK}",
@@ -54,12 +50,6 @@ async def seed_live_work(conversation_id: str) -> None:
     )
     await ExecutorInbox(conversation_id).append("queued-task", "and then this")
     await claim_subagent(conversation_id, "s1", dispatched_by="an-earlier-turn")
-    await set_latest_job(conversation_id, BROWSER_JOB)
-    await put_job_state(
-        make_browser_job_state(
-            BROWSER_JOB, status=BrowserJobStatus.RUNNING, conversation_id=conversation_id
-        )
-    )
 
 
 async def claim_subagent(conversation_id: str, subagent_id: str, *, dispatched_by: str) -> str:

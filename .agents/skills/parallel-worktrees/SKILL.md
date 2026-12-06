@@ -8,8 +8,8 @@ description: Use when running several GAIA branches at once with worktrunk (`wt`
 Run multiple GAIA branches side by side. Each worktree gets its own copy of the
 repo, its own gitignored env files, its own dev ports, Postgres database, Redis and
 RabbitMQ vhost, so `mise dev` (or `mise dev --sim`) in one worktree never collides
-with another. The shared Docker containers (Postgres, RabbitMQ, Chroma) are used by
-all worktrees at once, each split per worktree by database, vhost or collection suffix.
+with another. The shared Docker containers (Postgres, RabbitMQ) are used by
+all worktrees at once, each split per worktree by database or vhost.
 
 `wt` is pinned in `mise.toml [tools]` (`ubi:max-sixty/worktrunk`), so every clone
 has it. Run it via the mise shim (`wt ...`) or `mise exec -- wt ...`.
@@ -76,12 +76,10 @@ the shared `postgres` database. The main checkout keeps today's defaults.
 | Web → API URL | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:$API_PORT/api/v1/` | …8000/api/v1/ |
 | Bots/`gaia-sim` → API URL | `GAIA_API_URL` | `http://localhost:$API_PORT` | …:8000 |
 | Scripted LLM stub (`dev --sim`) | `LLM_STUB_PORT` | `9797 + offset` | 9797 |
-| ARQ worker metrics | `ARQ_METRICS_PORT` | `8005 + offset` | 9100 |
 | Discord / Slack / Telegram / WhatsApp / iMessage bot | `BOT_<NAME>_PORT` | `3001..3005 + offset` | 3200..3204 |
 | Private Redis | `WT_REDIS_PORT`, `REDIS_URL` | `6383 + offset` | shared :6379 |
 | Postgres database | `POSTGRES_URL` | `…/gaia_wt<offset>` | `…/postgres` |
 | RabbitMQ vhost | `RABBITMQ_VHOST`, `RABBITMQ_URL` | `gaia_wt<offset>` | `/` |
-| Chroma collections | `GAIA_CHROMA_COLLECTION_SUFFIX` | `_wt<offset>` | none |
 
 Each range ends in its own last digit, so no two slots share a port. `nx run
 docker:docker:up` (`scripts/dev/docker-up.sh`) starts the private Redis as compose
@@ -115,7 +113,7 @@ bot's `dev` target serves its health/webhook server on this worktree's
 Each linked worktree writes to its own Postgres database, Redis and RabbitMQ vhost,
 so two worktrees can run `mise e2e:web` or two sim stacks at once without wiping
 each other's seeded user or taking each other's ARQ jobs. Still shared: the Postgres
-server (one database per worktree) and the Chroma server (split by collection suffix). Drop a worktree's database with `mise run sim:down --purge`.
+server (one database per worktree). Drop a worktree's database with `mise run sim:down --purge`.
 
 ## Merge back
 

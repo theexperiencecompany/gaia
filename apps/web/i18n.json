@@ -8,7 +8,7 @@
   "provider": {
     "id": "google",
     "model": "gemini-2.5-flash-lite",
-    "prompt": "Translate from {source} to {target}. Keep brand names like GAIA, HeyGAIA, LangGraph, ChromaDB, and product names (Gmail, Slack, Notion, etc.) untranslated. Keep technical terms and URLs unchanged."
+    "prompt": "Translate from {source} to {target}. Keep brand names like GAIA, HeyGAIA, LangGraph, pgvector, and product names (Gmail, Slack, Notion, etc.) untranslated. Keep technical terms and URLs unchanged."
   },
   "buckets": {
     "json": {
