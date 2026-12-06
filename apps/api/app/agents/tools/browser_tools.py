@@ -114,6 +114,7 @@ async def _driving(config: RunnableConfig) -> AsyncIterator[LiveBrowser]:
     if browser is None:
         raise BrowserNotOpen(NO_BROWSER_OPEN)
     async with browser.in_use():
+        await cards.show_session(browser, browser.record.task)
         yield browser
 
 
@@ -146,8 +147,7 @@ async def browser_open(
         }
     )
     async with browser.in_use():
-        if created:
-            await cards.show_session(browser, task)
+        await cards.show_session(browser, task)
         lines = await open_page(browser, opening)
         snapshot = await take_snapshot(browser)
     return _answer(BrowserTool.OPEN, lines, browser, snapshot)

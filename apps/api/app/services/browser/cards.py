@@ -41,7 +41,11 @@ async def show_handoff(browser: LiveBrowser, card: BrowserHandoffSnapshot) -> No
 
 
 async def show_session(browser: LiveBrowser, task: str) -> None:
-    """Show that a browser opened for task."""
+    """Show the browser's session for task on the calling run's card, once per run: a card names the browser it drives."""
+    run = browser.owner.stream_id
+    if run in browser.runs_shown:
+        return
+    browser.runs_shown.add(run)
     redacted = browser.secrets.redact(task)
     await _show(
         BrowserSessionSnapshot(

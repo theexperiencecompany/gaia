@@ -149,6 +149,8 @@ class LiveBrowser:
     resume_note: str | None = None
     #: What ended the tool call under way, logged with its answer (browser_tools).
     outcome: StepOutcome = StepOutcome.DONE
+    #: The runs (stream ids) whose cards already name this browser's session.
+    runs_shown: set[str | None] = field(default_factory=set)
 
     @property
     def host(self) -> BrowserHostSession:

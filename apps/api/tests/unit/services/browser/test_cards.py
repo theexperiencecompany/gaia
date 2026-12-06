@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta
 from hashlib import sha256
 
@@ -179,6 +180,15 @@ async def test_a_session_card_names_its_task_redacted_and_its_session(seams: _Se
         BrowserSessionStatus.RUNNING.value,
         "s1",
     )
+
+
+async def test_each_run_shows_the_session_on_its_own_card_once(seams: _Seams) -> None:
+    browser = _browser()
+    for run in ("run-a", "run-a", "run-b"):
+        browser.owner = replace(browser.owner, stream_id=run)
+        await show_session(browser, "Buy the cart")
+
+    assert [card["kind"] for card in seams.cards()] == ["session", "session"]
 
 
 async def test_a_handoff_card_shows_its_reason_redacted(seams: _Seams) -> None:

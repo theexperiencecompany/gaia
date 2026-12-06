@@ -151,9 +151,11 @@ def service(
         seen.handed.append((reason, kind, mode))
         return "Handed over."
 
-    async def show_session(browser: LiveBrowser, task: str) -> None:
-        mine(browser)
-        seen.sessions_shown.append(task)
+    async def shown(entry: ToolDataEntry, words: str) -> None:
+        card = entry["data"]
+        assert isinstance(card, dict)
+        if card.get("kind") == "session":
+            seen.sessions_shown.append(words)
 
     async def streamed(entry: ToolDataEntry, words: str) -> None:
         raise AssertionError("the tool only hands the sink on")
@@ -178,7 +180,7 @@ def service(
         "end_browser": end_browser,
     }.items():
         monkeypatch.setattr(tools, name, seam)
-    monkeypatch.setattr(cards, "show_session", show_session)
+    monkeypatch.setattr(cards, "stream_sink", lambda: shown)
     return seen
 
 
@@ -306,15 +308,32 @@ class TestBrowserOpen:
 
         assert service.opened == [(_SAFE_URL, "buy the mug", {})]
 
-    async def test_reusing_the_open_browser_shows_no_new_session(
+    async def test_reusing_the_browser_this_run_opened_shows_no_new_session(
         self, service: _BrowserService
     ) -> None:
+        await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
         service.created = False
 
         await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
 
-        assert service.sessions_shown == []
-        assert len(service.ran) == 1
+        assert service.sessions_shown == ["buy the mug"]
+        assert len(service.ran) == 2
+
+    async def test_a_later_run_reattaching_shows_the_session_on_its_own_card_once(
+        self, service: _BrowserService
+    ) -> None:
+        """A later run's card must name the browser it drives, or the earlier card never yields to it."""
+        later: RunnableConfig = {
+            "configurable": {"user_id": _USER, "conversation_id": "c1", "stream_id": "run-b"}
+        }
+        service.browser.owner = browser_owner(
+            user_id=_USER, conversation_id="c1", stream_id="run-b"
+        )
+
+        await _call(tools.browser_snapshot, {}, later)
+        await _call(tools.browser_snapshot, {}, later)
+
+        assert service.sessions_shown == [service.browser.record.task]
 
     async def test_an_unsafe_url_is_refused_before_any_browser_opens(
         self, service: _BrowserService
