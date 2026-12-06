@@ -1,5 +1,7 @@
 """The two context sections with real behaviour behind them, un-mocked."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -12,6 +14,7 @@ from app.agents.context.slots import PromptSlot
 from app.agents.context.text import EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER
 from app.agents.context.tiers import AgentTier
 from app.constants.integrations import IntegrationStatus
+from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
 from tests.integration_account_factories import make_integration_record
 
@@ -93,12 +96,17 @@ class TestTrackedTodosSummary:
     """Runs the real get_active_tracked_summary over mocked todo documents."""
 
     @staticmethod
-    def _todos(*docs: TodoDocument):
-        return patch.multiple(
-            "app.db.repositories.todos.todo_repository",
-            list_active_tracked=AsyncMock(return_value=list(docs)),
-            count_open_sub_todos=AsyncMock(return_value={}),
-        )
+    @contextmanager
+    def _todos(*docs: TodoDocument) -> Iterator[None]:
+        with (
+            patch.multiple(
+                "app.db.repositories.todos.todo_repository",
+                list_active_tracked=AsyncMock(return_value=list(docs)),
+                count_open_sub_todos=AsyncMock(return_value={}),
+            ),
+            patch.object(wait_repository, "find_open", AsyncMock(return_value=[])),
+        ):
+            yield
 
     @staticmethod
     def _todo(todo_id: str, title: str, user_id: str) -> TodoDocument:
