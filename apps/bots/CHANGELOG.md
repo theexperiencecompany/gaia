@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.0.0...bots-v2.1.0) (2026-12-06)
+
+
+### Features
+
+* **browser:** the executor drives the browser itself; delete the Browser-Use job path ([#2088](https://github.com/theexperiencecompany/gaia/issues/2088)) ([08d7297](https://github.com/theexperiencecompany/gaia/commit/08d72977cf639a2f8678340bbd45de6ed2bf0a96))
+
 ## [2.0.0](https://github.com/theexperiencecompany/gaia/compare/bots-v1.8.0...bots-v2.0.0) (2026-12-05)
 
 
