@@ -1,7 +1,7 @@
 """Users own the rows of the tables that predate Alembic.
 
 Users live in Postgres from the identity port on, so the tables created before Alembic owned
-the schema (memory, OAuth and MCP credentials, bridge devices) get their user_id foreign key to
+the schema (memory, every vector store, OAuth and MCP credentials, bridge devices) get their user_id foreign key to
 users ON DELETE CASCADE. Each is added NOT VALID: rows written while users lived in Mongo are
 checked once the transfer has loaded every user (VALIDATE CONSTRAINT then), and every new
 write is checked now.
@@ -23,7 +23,12 @@ depends_on: str | Sequence[str] | None = None
 #: The tables created before Alembic whose user_id now references users.
 USER_OWNED_TABLES = (
     "memories",
-    "memory_vectors",
+    "memory_embeddings",
+    "memory_episode_embeddings",
+    "memory_conversation_chunks",
+    "todo_embeddings",
+    "canvas_embeddings",
+    "document_embeddings",
     "memory_entities",
     "memory_graph_edges",
     "memory_episodes",

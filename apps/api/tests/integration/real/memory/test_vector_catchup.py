@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from app.db.postgresql import get_db_session
+from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.tables.vectors import TodoEmbedding
 from app.embeddings.engine import active_model
@@ -21,8 +22,9 @@ pytestmark = [pytest.mark.memory, pytest.mark.service]
 
 @pytest.fixture
 async def todo_without_vector(memory_user: str) -> AsyncGenerator[TodoDocument, None]:
+    inbox = await project_repository.get_or_create_inbox(memory_user)
     todo = await todo_repository.create(
-        TodoDocument(user_id=memory_user, title="renew the passport", project_id="inbox")
+        TodoDocument(user_id=memory_user, title="renew the passport", project_id=inbox.id)
     )
     yield todo
     await todo_repository.delete(todo.id, user_id=memory_user)

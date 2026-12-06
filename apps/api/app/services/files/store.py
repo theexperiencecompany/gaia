@@ -1,25 +1,14 @@
-"""Durable and indexed storage for uploaded files.
+"""The vector index of uploaded files (document_embeddings), which search_uploaded_files reads.
 
-Three backends, one per concern:
-- The blob store (app.services.blob_store) — the durable blob copy.
-- Postgres (via file_repository) — authoritative file metadata + summary.
-- Postgres document_embeddings — the vector index powering search_uploaded_files.
-
-Vector writes are best-effort: a failure degrades search but must never fail
-the upload, so the blob + metadata are still persisted; reindex_vectors repairs it.
+Indexing is best-effort: a failure degrades search but never fails the upload,
+whose blob and metadata are already stored; the vector catch-up repairs it.
 """
 
-from app.db.repositories.files import file_repository
-from app.db.vector.document_vectors import DocumentChunk, delete_file_vectors, replace_file_vectors
+from app.db.vector.document_vectors import DocumentChunk, replace_file_vectors
 from app.embeddings.engine import embed_batch
 from app.models.files_models import DocumentSummaryModel, FileDocument
 from app.services.files.summaries import GeneratedSummary
 from shared.py.wide_events import log
-
-
-async def insert_metadata(document: FileDocument) -> None:
-    """Persist a file's metadata document."""
-    await file_repository.create(document)
 
 
 def stored_summary(document: FileDocument) -> GeneratedSummary | None:
@@ -68,18 +57,4 @@ async def index_file(file_id: str, user_id: str, summary: GeneratedSummary) -> N
             error_type=type(e).__name__,
             user_id=user_id,
             exc_info=True,
-        )
-
-
-async def delete_from_index(file_id: str) -> None:
-    """Best-effort removal of every vector row of a file."""
-    try:
-        await delete_file_vectors(file_id)
-        log.info("[files] removed from vector store", file_id=file_id)
-    except Exception as e:
-        log.warning(
-            "[files] failed to remove from vector store",
-            file_id=file_id,
-            error=str(e),
-            error_type=type(e).__name__,
         )

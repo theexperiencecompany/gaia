@@ -369,7 +369,8 @@ def upgrade() -> None:
     sa.Column('task', sa.Text(), nullable=False),
     sa.Column('status', sa.Text(), nullable=False),
     sa.Column('success', sa.Boolean(), nullable=False),
-    sa.Column('failure', sa.Text(), nullable=True),
+    sa.Column('end', sa.Text(), nullable=True),
+    sa.Column('user_step_waiting', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('handoff_domain', sa.Text(), nullable=True),
     sa.Column('session_id', sa.Text(), nullable=False),
     sa.Column('steps', sa.Integer(), server_default='0', nullable=False),
@@ -380,9 +381,9 @@ def upgrade() -> None:
     sa.Column('replay_url', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("failure IN ('cancelled', 'cost_budget', 'goal_not_achieved', 'handoff_limit', 'handoff_timeout', 'host_at_capacity', 'host_unavailable', 'run_crashed', 'session_lost', 'step_failed', 'step_limit', 'task_timeout', 'worker_lost')", name=op.f('browser_tasks_failure_check')),
+    sa.CheckConstraint(""""end" IN ('capped', 'closed', 'going_in_circles', 'host_gone', 'idle', 'out_of_time', 'paused', 'run_failed', 'stopped', 'unreachable')""", name=op.f('browser_tasks_end_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('browser_tasks_id_object_id_check')),
-    sa.CheckConstraint("status IN ('cancelled', 'completed', 'failed', 'running')", name=op.f('browser_tasks_status_check')),
+    sa.CheckConstraint("status IN ('awaiting_user', 'cancelled', 'completed', 'failed', 'running')", name=op.f('browser_tasks_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('browser_tasks_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('browser_tasks_pkey'))
     )
@@ -932,9 +933,11 @@ def upgrade() -> None:
     sa.Column('stream_id', sa.Text(), nullable=True),
     sa.Column('claimed_by', sa.Text(), nullable=True),
     sa.Column('claimed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('number', sa.Integer(), nullable=True),
+    sa.Column('reply_to', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("condition IN ('integration_connected', 'workflow_trigger_configured')", name=op.f('waits_condition_check')),
+    sa.CheckConstraint("condition IN ('integration_connected', 'question_answered', 'workflow_trigger_configured')", name=op.f('waits_condition_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('waits_id_object_id_check')),
     sa.CheckConstraint("waiter IN ('chat', 'todo', 'workflow')", name=op.f('waits_waiter_check')),
     sa.CheckConstraint('(claimed_by IS NULL) = (claimed_at IS NULL)', name=op.f('waits_claim_whole_check')),
@@ -1055,6 +1058,7 @@ def upgrade() -> None:
     op.create_index('ix_approval_ledger_delivering_since', 'approval_ledger', ['delivering_since'], unique=False, postgresql_where=sa.text('delivering_since IS NOT NULL'))
     op.create_index('ix_approval_ledger_live_conversation_id_fingerprint', 'approval_ledger', ['conversation_id', 'fingerprint'], unique=True, postgresql_where=sa.text("outcome IS NULL OR (outcome = 'approved' AND action IS NULL)"))
     op.create_index('ix_approval_ledger_owner_run_type_owner_id_created_at', 'approval_ledger', ['owner_run_type', 'owner_id', 'created_at'], unique=False)
+    op.create_index('ix_approval_ledger_pending_tool_name_created_at', 'approval_ledger', ['tool_name', 'created_at'], unique=False, postgresql_where=sa.text('outcome IS NULL'))
     op.create_index('ix_approval_ledger_user_id_outcome_created_at', 'approval_ledger', ['user_id', 'outcome', 'created_at'], unique=False)
     op.create_table('artifacts',
     sa.Column('id', sa.Text(), nullable=False),
@@ -1334,11 +1338,6 @@ def upgrade() -> None:
     sa.Column('delivery', sa.Text(), server_default='now', nullable=False),
     sa.Column('pause_reason', sa.Text(), nullable=True),
     sa.Column('waiting_on', sa.Text(), nullable=True),
-    sa.Column('question', sa.Text(), nullable=True),
-    sa.Column('if_no_reply', sa.Text(), nullable=True),
-    sa.Column('default_action', sa.Text(), nullable=True),
-    sa.Column('reasks_used', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('hold_checks', sa.Integer(), server_default='0', nullable=False),
     sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('completed_by', sa.Text(), nullable=True),
     sa.Column('canvas_content', sa.Text(), nullable=True),
@@ -1359,10 +1358,9 @@ def upgrade() -> None:
     sa.CheckConstraint("external_ref_id <> ''", name=op.f('todos_external_ref_id_not_empty_check')),
     sa.CheckConstraint("external_ref_source IN ('gmail_thread', 'inbox_desk')", name=op.f('todos_external_ref_source_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('todos_id_object_id_check')),
-    sa.CheckConstraint("if_no_reply IN ('ask_again', 'hold', 'proceed')", name=op.f('todos_if_no_reply_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('todos_pause_reason_check')),
     sa.CheckConstraint("priority IN ('high', 'low', 'medium', 'none')", name=op.f('todos_priority_check')),
-    sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned', 'user')", name=op.f('todos_waiting_on_check')),
+    sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned')", name=op.f('todos_waiting_on_check')),
     sa.CheckConstraint('(external_ref_source IS NULL) = (external_ref_id IS NULL) AND (external_ref_account IS NULL OR external_ref_id IS NOT NULL)', name=op.f('todos_external_ref_whole_check')),
     sa.CheckConstraint('(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)', name=op.f('todos_inbox_desk_whole_check')),
     sa.ForeignKeyConstraint(['parent_todo_id'], ['todos.id'], name=op.f('todos_parent_todo_id_fkey'), ondelete='CASCADE'),
@@ -1670,6 +1668,7 @@ def downgrade() -> None:
     op.drop_index('ix_artifacts_conversation_id', table_name='artifacts')
     op.drop_table('artifacts')
     op.drop_index('ix_approval_ledger_user_id_outcome_created_at', table_name='approval_ledger')
+    op.drop_index('ix_approval_ledger_pending_tool_name_created_at', table_name='approval_ledger', postgresql_where=sa.text('outcome IS NULL'))
     op.drop_index('ix_approval_ledger_owner_run_type_owner_id_created_at', table_name='approval_ledger')
     op.drop_index('ix_approval_ledger_live_conversation_id_fingerprint', table_name='approval_ledger', postgresql_where=sa.text("outcome IS NULL OR (outcome = 'approved' AND action IS NULL)"))
     op.drop_index('ix_approval_ledger_delivering_since', table_name='approval_ledger', postgresql_where=sa.text('delivering_since IS NOT NULL'))

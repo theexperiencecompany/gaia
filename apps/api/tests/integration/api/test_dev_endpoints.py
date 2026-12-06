@@ -162,7 +162,7 @@ def _ingestion_edges_stubbed(capture_metadata=None):
             return_value=MagicMock(put=AsyncMock(return_value="https://cdn.test/file")),
         ),
         patch(
-            "app.services.files.service.insert_metadata",
+            "app.services.files.service.file_repository.create",
             new_callable=AsyncMock,
             side_effect=capture_metadata,
         ),
@@ -295,6 +295,7 @@ class TestDevRouterMounting:
                 platforms_linked=["telegram"],
                 platform_user_ids={"telegram": "dev-telegram-u1"},
                 pro=True,
+                notifications_created=0,
             ),
         ) as mock_seed:
             client = await _client(app)
@@ -342,6 +343,7 @@ class TestDevRouterMounting:
             platforms_linked=[],
             platform_user_ids={},
             pro=False,
+            notifications_created=0,
         )
         with patch(
             "app.api.v1.endpoints.dev.seed_dev_data",

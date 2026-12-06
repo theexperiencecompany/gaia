@@ -11,8 +11,10 @@ Create Date: 2026-12-04
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from alembic import op
+import pgvector.sqlalchemy.vector
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
@@ -34,7 +36,16 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
     ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
     ("bridge_devices", "client", "varchar(20)"),
-    ("memory_vectors", "updated_at", "timestamptz NOT NULL DEFAULT now()"),
+)
+
+#: Each memory embedding model's approximate index, as (index, model, dimensions).
+_MEMORY_HNSW_INDEXES: tuple[tuple[str, str, int], ...] = (
+    (
+        "ix_memory_embeddings_hnsw_mixedbread_ai_mxbai_embed_large_v1",
+        "mixedbread-ai/mxbai-embed-large-v1",
+        1024,
+    ),
+    ("ix_memory_embeddings_hnsw_text_embedding_3_small", "text-embedding-3-small", 1536),
 )
 
 # Columns early builds created as naive timestamps holding UTC wall-clock time.
@@ -270,24 +281,124 @@ def _create_tables() -> None:
         ),
         if_not_exists=True,
     )
+    _create_vector_tables()
+
+
+def _vector(name: str) -> sa.Column[list[float]]:
+    return sa.Column(name, pgvector.sqlalchemy.vector.VECTOR(), nullable=False)
+
+
+def _stamp(name: str) -> sa.Column[datetime]:
+    return sa.Column(name, sa.DateTime(timezone=True), nullable=False)
+
+
+def _create_vector_tables() -> None:
+    """The pgvector tables; their user, todo and file keys come once those tables exist."""
     op.create_table(
-        "memory_vectors",
+        "memory_embeddings",
         sa.Column("memory_id", sa.UUID(), nullable=False),
         sa.Column("model", sa.String(length=64), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("vector", sa.LargeBinary(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        _vector("embedding"),
+        _stamp("created_at"),
+        _stamp("updated_at"),
         sa.ForeignKeyConstraint(
-            ["memory_id"],
-            ["memories.id"],
-            name="memory_vectors_memory_id_fkey",
-            ondelete="CASCADE",
+            ["memory_id"], ["memories.id"], name="memory_embeddings_memory_id_fkey", ondelete="CASCADE"
         ),
-        sa.PrimaryKeyConstraint("memory_id", "model", name="memory_vectors_pkey"),
+        sa.PrimaryKeyConstraint("memory_id", "model", name="memory_embeddings_pkey"),
         if_not_exists=True,
     )
-
+    op.create_table(
+        "memory_episode_embeddings",
+        sa.Column("episode_id", sa.UUID(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("user_id", sa.String(), nullable=False),
+        _vector("embedding"),
+        _stamp("created_at"),
+        sa.ForeignKeyConstraint(
+            ["episode_id"],
+            ["memory_episodes.id"],
+            name="memory_episode_embeddings_episode_id_fkey",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("episode_id", "model", name="memory_episode_embeddings_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "memory_conversation_chunks",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("source_id", sa.String(), nullable=False),
+        sa.Column("date", sa.Date(), nullable=False),
+        sa.Column("content", sa.Text(), nullable=False),
+        _vector("embedding"),
+        _stamp("created_at"),
+        sa.PrimaryKeyConstraint("id", "model", name="memory_conversation_chunks_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "catalog_embeddings",
+        sa.Column("namespace", sa.String(), nullable=False),
+        sa.Column("key", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("value", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("content_hash", sa.String(length=64), nullable=False),
+        _vector("embedding"),
+        _stamp("created_at"),
+        _stamp("updated_at"),
+        sa.PrimaryKeyConstraint("namespace", "key", "model", name="catalog_embeddings_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "todo_embeddings",
+        sa.Column("todo_id", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("completed", sa.Boolean(), nullable=False),
+        sa.Column("priority", sa.String(length=16), nullable=False),
+        sa.Column("project_id", sa.String(), nullable=True),
+        _vector("embedding"),
+        _stamp("updated_at"),
+        sa.PrimaryKeyConstraint("todo_id", "model", name="todo_embeddings_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "canvas_embeddings",
+        sa.Column("todo_id", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("title", sa.String(), nullable=False),
+        sa.Column("completed", sa.Boolean(), nullable=False),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("revision", sa.String(), nullable=True),
+        sa.Column("snippet", sa.Text(), nullable=False),
+        _vector("embedding"),
+        _stamp("updated_at"),
+        sa.PrimaryKeyConstraint("todo_id", "model", name="canvas_embeddings_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "document_embeddings",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("file_id", sa.String(), nullable=False),
+        sa.Column("page_number", sa.Integer(), nullable=True),
+        _vector("embedding"),
+        _stamp("updated_at"),
+        sa.PrimaryKeyConstraint("id", "model", name="document_embeddings_pkey"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "public_integration_embeddings",
+        sa.Column("integration_id", sa.String(), nullable=False),
+        sa.Column("model", sa.String(length=64), nullable=False),
+        _vector("embedding"),
+        _stamp("updated_at"),
+        sa.PrimaryKeyConstraint("integration_id", "model", name="public_integration_embeddings_pkey"),
+        if_not_exists=True,
+    )
 
 _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_bridge_devices_previous_refresh_token_hash", "bridge_devices", ("previous_refresh_token_hash",)),
@@ -311,7 +422,20 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     ("ix_bridge_device_mcp_servers_user_id", "bridge_device_mcp_servers", ("user_id",)),
     ("ix_memory_graph_edges_user_id", "memory_graph_edges", ("user_id",)),
-    ("ix_memory_vectors_user_model", "memory_vectors", ("user_id", "model")),
+    ("ix_memory_embeddings_user_model", "memory_embeddings", ("user_id", "model")),
+    ("ix_memory_episode_embeddings_user_model", "memory_episode_embeddings", ("user_id", "model")),
+    ("ix_memory_conversation_chunks_user_model", "memory_conversation_chunks", ("user_id", "model")),
+    (
+        "ix_memory_conversation_chunks_user_source",
+        "memory_conversation_chunks",
+        ("user_id", "source_id"),
+    ),
+    ("ix_catalog_embeddings_model_namespace", "catalog_embeddings", ("model", "namespace")),
+    ("ix_todo_embeddings_user_model", "todo_embeddings", ("user_id", "model")),
+    ("ix_canvas_embeddings_user_model", "canvas_embeddings", ("user_id", "model")),
+    ("ix_document_embeddings_user_model", "document_embeddings", ("user_id", "model")),
+    ("ix_document_embeddings_file_id", "document_embeddings", ("file_id",)),
+    ("ix_public_integration_embeddings_model", "public_integration_embeddings", ("model",)),
 )
 
 
@@ -325,13 +449,25 @@ def _create_indexes() -> None:
         postgresql_using="gin",
         if_not_exists=True,
     )
+    for name, model, dimensions in _MEMORY_HNSW_INDEXES:
+        op.create_index(
+            name,
+            "memory_embeddings",
+            [
+                sa.literal_column(f"CAST(embedding AS VECTOR({dimensions}))").label(
+                    f"embedding_{dimensions}"
+                )
+            ],
+            postgresql_using="hnsw",
+            postgresql_ops={f"embedding_{dimensions}": "vector_cosine_ops"},
+            postgresql_where=sa.text(f"model = '{model}'"),
+            if_not_exists=True,
+        )
 
 
 def _adopt_legacy_columns() -> None:
     for table, column, definition in _ADDED_COLUMNS:
         op.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}")
-    # The model declares no default: the old backfill's DEFAULT only filled existing rows.
-    op.execute("ALTER TABLE memory_vectors ALTER COLUMN updated_at DROP DEFAULT")
     for table, column in _TIMESTAMPTZ_COLUMNS:
         op.execute(
             "DO $$ BEGIN "
@@ -345,6 +481,9 @@ def _adopt_legacy_columns() -> None:
 
 
 def upgrade() -> None:
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    # Superseded by memory_embeddings; a build before pgvector left it behind.
+    op.execute("DROP TABLE IF EXISTS memory_vectors")
     _create_enum_types()
     _create_tables()
     _create_indexes()
@@ -353,7 +492,14 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     for table in (
-        "memory_vectors",
+        "public_integration_embeddings",
+        "document_embeddings",
+        "canvas_embeddings",
+        "todo_embeddings",
+        "catalog_embeddings",
+        "memory_conversation_chunks",
+        "memory_episode_embeddings",
+        "memory_embeddings",
         "memory_graph_edges",
         "memory_entity_links",
         "bridge_device_mcp_servers",

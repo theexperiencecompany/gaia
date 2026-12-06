@@ -49,3 +49,39 @@ def test_generated_sql_reaches_squawk(tmp_path: Path) -> None:
     result, squawk_log = run_lint(tmp_path, f"echo '{MIGRATION_SQL}'")
     assert result.returncode == 0, result.stderr
     assert squawk_log.read_text().strip() == MIGRATION_SQL
+
+
+def test_the_gates_generate_sql_without_any_deployment_secret(tmp_path: Path) -> None:
+    """Regression: a secret master made required (BROWSER_TAKEOVER_TOKEN_SECRET) broke db:check."""
+    sql_dir = tmp_path / "bin"
+    sql_dir.mkdir()
+    # squawk records the SQL the real alembic generated; nothing else is faked.
+    result, squawk_log = run_lint_with_real_alembic(sql_dir)
+    assert result.returncode == 0, result.stderr
+    assert "CREATE TABLE" in squawk_log.read_text()
+
+
+def run_lint_with_real_alembic(bin_dir: Path) -> tuple[subprocess.CompletedProcess[str], Path]:
+    squawk_log = bin_dir / "squawk.log"
+    (bin_dir / "squawk").write_text(f'#!/bin/sh\nfor a; do :; done\ncat "$a" > {squawk_log}\n')
+    (bin_dir / "squawk").chmod(0o755)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.endswith(("_SECRET", "_KEY", "_TOKEN")) and key != "VIRTUAL_ENV"
+    }
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    env["POSTGRES_URL"] = (
+        "postgresql://gaia:gaia@localhost:5432/gaia_offline"  # pragma: allowlist secret
+    )
+    env["DATABASE_URL"] = env["POSTGRES_URL"]
+    env["ENV"] = "development"
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "lint"],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, squawk_log

@@ -290,7 +290,6 @@ def mock_vector_utils():
         patch(
             "app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock
         ) as m_store,
-        patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.vector_search", new_callable=AsyncMock) as m_vsearch,
         patch(
             "app.services.todos.todo_service.vector_hybrid_search", new_callable=AsyncMock
@@ -1661,17 +1660,11 @@ class TestBulkDeleteClosesTriggers:
 
         mock_todo_repo.bulk_delete = AsyncMock(side_effect=_delete)
         teardown = AsyncMock(side_effect=_teardown)
-        with (
-            patch("app.services.todos.todo_service.teardown_subscriptions", teardown),
-            patch(
-                "app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock
-            ) as canvas,
-        ):
+        with patch("app.services.todos.todo_service.teardown_subscriptions", teardown):
             await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
 
         assert order == ["teardown", "delete"]
         teardown.assert_awaited_once_with("a", FAKE_USER_ID, reason="bulk_deleted")
-        canvas.assert_awaited_once_with("a")
 
     async def test_every_deleted_todos_chat_goes_with_it(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, todo_chats
@@ -1684,30 +1677,6 @@ class TestBulkDeleteClosesTriggers:
         await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
 
         todo_chats.assert_awaited_once_with(FAKE_USER_ID, ["a", "b"])
-
-    async def test_a_canvas_index_that_cannot_be_dropped_does_not_stop_the_delete(
-        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
-    ):
-        mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a", vfs_path=_TRACKED_PATH)]
-        )
-        mock_todo_repo.bulk_delete = AsyncMock(return_value=1)
-        with patch(
-            "app.services.todos.todo_service.delete_canvas_embedding",
-            new=AsyncMock(side_effect=RuntimeError("vector store down")),
-        ):
-            async with captured_wide_event() as event:
-                result = await TodoService.bulk_delete_todos(["a"], FAKE_USER_ID)
-
-        mock_todo_repo.bulk_delete.assert_awaited_once_with(FAKE_USER_ID, ["a"])
-        assert result.success == ["a"]
-        assert event["warnings"] == [
-            {
-                "msg": "todo.canvas_embedding_delete_failed",
-                "todo_id": "a",
-                "error": "vector store down",
-            }
-        ]
 
 
 class TestBulkOps:

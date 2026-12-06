@@ -839,6 +839,7 @@ async def test_a_fallback_reply_is_priced_as_the_model_that_served_it() -> None:
         patch.object(accounting, "current_run_config", lambda: lane_config),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
         patch.object(llm_calls_repository, "create", AsyncMock()) as ledger,
+        patch.object(llm_metering, "capture_llm_call"),
     ):
         await mw.abefore_model({"messages": []}, None)
         await mw.aafter_model(_state(reply), None)

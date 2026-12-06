@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.db.repositories.files import FilesRepository
 from app.db.repositories.openui_artifacts import OpenUIArtifactsRepository
@@ -29,15 +30,19 @@ from app.models.support_models import (
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+#: The conversations the files and artifacts below name, which their foreign keys need.
+CONVERSATIONS = ("conv-1", "conv-2")
 SUMMARY = [{"data": {"page_number": 1, "content": "p1"}, "summary": "s1"}]
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
 @pytest.fixture(autouse=True)
-async def _users(make_user: MakeUser) -> None:
+async def _owners(make_user: MakeUser, pg_engine: AsyncEngine) -> None:
     for user in (USER, OTHER):
         await make_user(user)
+    for conversation_id in CONVERSATIONS:
+        await ensure_postgres_conversation(pg_engine, conversation_id, USER)
 
 
 async def _scalar(engine: AsyncEngine, sql: str) -> object:

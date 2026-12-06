@@ -443,7 +443,6 @@ class TestBulkOperations:
                 "app.services.todos.todo_service.todo_repository.find_sub_todos",
                 AsyncMock(return_value=[]),
             ),
-            patch("app.services.todos.todo_service.delete_todo_embedding", AsyncMock()),
             patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
             # Its chats' delete fails loud now; it reaches real Postgres, which this tier mocks.
             patch("app.services.todos.todo_service.delete_todo_conversations", AsyncMock()),
@@ -475,7 +474,6 @@ class TestBulkOperations:
                 "app.services.todos.todo_service.todo_repository.find_sub_todos",
                 AsyncMock(return_value=[]),
             ),
-            patch("app.services.todos.todo_service.delete_todo_embedding", AsyncMock()),
             patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
             # Its chats' delete fails loud now; it reaches real Postgres, which this tier mocks.
             patch("app.services.todos.todo_service.delete_todo_conversations", AsyncMock()),

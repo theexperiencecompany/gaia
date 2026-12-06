@@ -21,11 +21,10 @@ from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.db.unit_of_work import unit_of_work
-from app.db.vector.canvas_vectors import delete_canvas_embedding, set_canvas_completed
+from app.db.vector.canvas_vectors import set_canvas_completed
 from app.db.vector.todo_vectors import (
     TodoSearchFilters,
     changes_embedded_text,
-    delete_todo_embedding,
     hybrid_search_todos as vector_hybrid_search,
     semantic_search_todos as vector_search,
     store_todo_embedding,
@@ -726,23 +725,11 @@ class TodoService:
         if doc.trigger_subscriptions:
             await teardown_subscriptions(todo_id, user_id, reason="deleted")
 
-        # Tracked-todo canvas/log content lives on the doc, so it disappears with
-        # the delete below — only the canvas vector needs cleanup.
-        if doc.vfs_path:
-            try:
-                await delete_canvas_embedding(todo_id)
-            except Exception as e:
-                log.warning("todo.canvas_embedding_delete_failed", todo_id=todo_id, error=str(e))
-
         # Before the todo: a failed chat delete keeps the todo, so a retry deletes both.
         await delete_todo_conversations(user_id, [todo_id])
+        # The todo's search and canvas vectors go with it (ON DELETE CASCADE).
         if not await todo_repository.delete(todo_id, user_id=user_id):
             raise TodoNotFoundError(todo_id)
-
-        try:
-            await delete_todo_embedding(todo_id)
-        except Exception as e:
-            log.warning("todo.index_remove_failed", todo_id=todo_id, error=str(e))
 
         schedule_user_todos_sync(user_id)
         capture(UserId(user_id), TodosDeleted(todo_id=todo_id))
@@ -818,22 +805,12 @@ class TodoService:
         for doc in todos_to_delete:
             if doc.trigger_subscriptions:
                 await teardown_subscriptions(doc.id, user_id, reason="bulk_deleted")
-            if doc.vfs_path:
-                try:
-                    await delete_canvas_embedding(doc.id)
-                except Exception as e:
-                    log.warning("todo.canvas_embedding_delete_failed", todo_id=doc.id, error=str(e))
 
         # As in the single delete: chats first, so a failure keeps their todos.
         await delete_todo_conversations(user_id, [todo.id for todo in todos_to_delete])
         deleted = await todo_repository.bulk_delete(user_id, todo_ids)
 
         if deleted > 0:
-            for todo in todos_to_delete:
-                try:
-                    await delete_todo_embedding(todo.id)
-                except Exception as e:
-                    log.warning("todo.index_remove_failed", todo_id=todo.id, error=str(e))
             schedule_user_todos_sync(user_id)
             capture(UserId(user_id), TodosDeleted(count=deleted))
 

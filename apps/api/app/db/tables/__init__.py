@@ -15,6 +15,7 @@ from app.db.tables import (
     release,
     rollback_log,
     usage,
+    vectors,
 )
 from app.models import db_oauth, device, memory_db_models
 
@@ -35,5 +36,6 @@ TABLE_MODULES = (
     browser_sandbox,
     release,
     rollback_log,
+    vectors,
 )
 metadata = Base.metadata

@@ -76,7 +76,7 @@ async def index_public_integration(
 
 
 async def remove_public_integration(integration_id: str) -> None:
-    """Remove an integration's vector rows under every model; a failure is logged and pruned by reindex_vectors."""
+    """Remove an integration's vector rows under every model; a failure is logged and pruned by the vector catch-up."""
     log.set(vector=VectorContext(operation="delete", collection=COLLECTION_NAME))
     try:
         async with get_db_session() as session:

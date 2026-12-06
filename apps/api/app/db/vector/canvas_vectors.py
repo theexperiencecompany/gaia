@@ -89,7 +89,7 @@ async def upsert_canvas_embeddings(
 
 
 async def update_canvas_embedding(row: CanvasRow) -> bool:
-    """Embed a canvas and upsert its row. Returns success; a failure is logged and repaired by reindex_vectors."""
+    """Embed a canvas and upsert its row. Returns success; a failure is logged and repaired by the vector catch-up."""
     try:
         embeddings = await embed_batch([row.text])
         await upsert_canvas_embeddings([row], embeddings)

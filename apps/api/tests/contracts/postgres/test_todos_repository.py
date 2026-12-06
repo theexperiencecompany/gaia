@@ -2006,11 +2006,13 @@ class TestLegacyMigrationScan:
             make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL], completed=True)
         )
 
+        tracked = sorted([first.id, last.id])
+
         page_one = await repo.list_tracked_for_legacy_migration(limit=2)
-        assert [t.id for t in page_one] == sorted([first.id, last.id])[:2]
-        page_two = await repo.list_tracked_for_legacy_migration(limit=2, after_id=page_one[-1].id)
-        assert [t.id for t in page_two] == sorted([first.id, last.id])[2:]
-        assert await repo.list_tracked_for_legacy_migration(limit=2, after_id=last.id) == []
+        assert [t.id for t in page_one] == tracked
+        page_two = await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[0])
+        assert [t.id for t in page_two] == tracked[1:]
+        assert await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[-1]) == []
 
 
 class TestLinkWorkflow:

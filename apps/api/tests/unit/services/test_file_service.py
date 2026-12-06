@@ -35,9 +35,7 @@ from app.services.files.service import (
 )
 from app.services.files.store import (
     build_chunks,
-    delete_from_index,
     index_file,
-    insert_metadata,
     stored_summary,
 )
 from app.services.files.summaries import process_summary
@@ -114,17 +112,8 @@ def _no_analytics() -> Iterator[None]:
 
 @pytest.fixture
 def mock_file_repo() -> Iterator[AsyncMock]:
-    """One mock behind both module bindings of file_repository.
-
-    store.py (insert_metadata) and service.py (get/update/delete) each
-    import the repository singleton directly, so both bindings must point at
-    the same mock.
-    """
     repo = AsyncMock()
-    with (
-        patch("app.services.files.service.file_repository", repo),
-        patch("app.services.files.store.file_repository", repo),
-    ):
+    with patch("app.services.files.service.file_repository", repo):
         yield repo
 
 
@@ -149,7 +138,6 @@ def mock_vector_index() -> Iterator[tuple[AsyncMock, AsyncMock]]:
             AsyncMock(side_effect=lambda texts: [[0.1, 0.2] for _ in texts]),
         ) as embed,
         patch("app.services.files.store.replace_file_vectors", new_callable=AsyncMock) as replace,
-        patch("app.services.files.store.delete_from_index", new_callable=AsyncMock),
     ):
         yield embed, replace
 
@@ -259,6 +247,7 @@ class TestFileServiceUpload:
         assert result.file_id
         assert mock_cloudinary_upload.call_args.kwargs["resource_type"] == "raw"
         mock_mirror.assert_awaited_once()
+        mock_file_repo.create.assert_awaited_once_with(result)
         _, replace = mock_vector_index
         indexed_user, indexed_file, chunks, _ = replace.await_args.args
         assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
@@ -581,26 +570,6 @@ class TestProcessSummary:
 
 
 # ---------------------------------------------------------------------------
-# insert_metadata
-# ---------------------------------------------------------------------------
-
-
-class TestInsertMetadata:
-    async def test_success(self, mock_file_repo):
-        doc = _file_doc()
-
-        await insert_metadata(doc)
-
-        mock_file_repo.create.assert_awaited_once_with(doc)
-
-    async def test_exception_propagates(self, mock_file_repo):
-        mock_file_repo.create = AsyncMock(side_effect=Exception("Connection lost"))
-
-        with pytest.raises(Exception, match="Connection lost"):
-            await insert_metadata(_file_doc())
-
-
-# ---------------------------------------------------------------------------
 # index_file
 # ---------------------------------------------------------------------------
 
@@ -636,23 +605,6 @@ class TestIndexFile:
 
     def test_no_summary_builds_no_chunks(self):
         assert build_chunks("f-1", None) == []
-
-    async def test_delete_from_index_removes_only_the_files_rows(self):
-        session = AsyncMock()
-        session_cm = MagicMock()
-        session_cm.__aenter__ = AsyncMock(return_value=session)
-        session_cm.__aexit__ = AsyncMock(return_value=None)
-
-        with patch("app.services.files.store.get_db_session", return_value=session_cm):
-            await delete_from_index("f-1")
-
-        (statement,) = session.execute.await_args.args
-        compiled = statement.compile()
-        assert str(compiled) == (
-            "DELETE FROM document_embeddings WHERE document_embeddings.file_id = :file_id_1"
-        )
-        assert compiled.params == {"file_id_1": "f-1"}
-        session.commit.assert_awaited_once()
 
     async def test_document_summary_model_is_one_chunk(
         self, mock_vector_index, sample_document_summary_model
