@@ -190,6 +190,7 @@ class BrowserStack:
         self.mongo: MongoDB | None = None
         self.arq: ArqRedis | None = None
         self._patches: pytest.MonkeyPatch = pytest.MonkeyPatch()
+        self._owns_the_stores = False
         self._claim: asyncio.Task[None] | None = None
 
     @property
@@ -274,6 +275,7 @@ class BrowserStack:
         await self.redis.flushdb()
         await self.redis.set(CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
         self._claim = asyncio.create_task(self._keep_claim(holder))
+        self._owns_the_stores = True
         _RUNNING.append(self)
         self.mongo = MongoDB(uri=settings.MONGO_DB, db_name=self.mongo_db_name)
         await self.mongo.client.drop_database(self.mongo_db_name)
@@ -300,6 +302,8 @@ class BrowserStack:
         if self._claim is not None and not self._claim.get_loop().is_closed():
             self._claim.cancel()
         self._claim = None
+        self._owns_the_stores = False
+        self._patches.undo()
 
     async def stop(self) -> None:
         await self.bot.stop()
@@ -314,7 +318,6 @@ class BrowserStack:
                 process.stop()
         await self.models.stop()
         await self.site.stop()
-        owned = self._claim is not None
         if self._claim is not None:
             self._claim.cancel()
             await asyncio.gather(self._claim, return_exceptions=True)
@@ -324,8 +327,9 @@ class BrowserStack:
         if self.arq is not None:
             await self.arq.aclose()
         if self.redis is not None:
-            # A stack refused the claim empties nothing: the database is its holder's.
-            if owned:
+            # A stack refused the claim, or taken over while stopping, empties nothing.
+            if self._owns_the_stores:
+                self._owns_the_stores = False
                 await self.redis.flushdb()
             await self.redis.aclose()
         if self in _RUNNING:

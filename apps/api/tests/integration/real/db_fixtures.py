@@ -76,8 +76,10 @@ async def worker_database(mongodb_url: str) -> AsyncIterator[AsyncIOMotorDatabas
     try:
         yield db
     finally:
-        await client.drop_database(db.name)
-        client.close()
+        try:
+            await client.drop_database(db.name)
+        finally:
+            client.close()
 
 
 @pytest.fixture
