@@ -724,6 +724,9 @@ importers:
       '@livekit/components-react':
         specifier: ^2.9.23
         version: 2.9.23(livekit-client@2.20.1(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(tslib@2.8.1)
+      '@magicx-eng/ai-autocomplete-react':
+        specifier: ^0.66.2
+        version: 0.66.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@marsidev/react-turnstile':
         specifier: ^1.6.3
         version: 1.6.3(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -4029,6 +4032,15 @@ packages:
 
   '@loaderkit/resolve@1.0.6':
     resolution: {integrity: sha512-G8FdIoF5CypfwmD9rl8BXod5HDn8JqB0CCNBXDTaRZ+yRYhARrrSToX1zg1zy9jX3zLqigsELwhT4gNtkdQAUg==}
+
+  '@magicx-eng/ai-autocomplete-react@0.66.2':
+    resolution: {integrity: sha512-tXhZF77Xv/3S92u3lTCvzczW6fElJ0rpScFo1l97x6M3KCjC8odZMYZMwFk+GNsmWUBCiwvbFmcdR48oEFHsDg==}
+    peerDependencies:
+      react: 19.2.3
+      react-dom: 19.2.3
+
+  '@magicx-eng/ai-autocomplete-vanilla@0.80.2':
+    resolution: {integrity: sha512-V5zDFD/hh9MHB1ltUuDYwZKFCxYyRR4wVVgmiYoY4iR0Ay6N3lWmKGZgk+cDUwUP7vWpRbPPFKtRGjn1Qpy/PQ==}
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -20442,6 +20454,14 @@ snapshots:
   '@loaderkit/resolve@1.0.6':
     dependencies:
       '@braidai/lang': 1.1.2
+
+  '@magicx-eng/ai-autocomplete-react@0.66.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+    dependencies:
+      '@magicx-eng/ai-autocomplete-vanilla': 0.80.2
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+
+  '@magicx-eng/ai-autocomplete-vanilla@0.80.2': {}
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:

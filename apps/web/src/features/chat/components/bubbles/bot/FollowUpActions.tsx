@@ -2,7 +2,7 @@ import * as m from "motion/react-m";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useVoiceSession } from "@/features/chat/components/voice-agent/VoiceSessionContext";
-import { useAppendToInput } from "@/stores/composerStore";
+import { useAppendToInput, useInputText } from "@/stores/composerStore";
 
 interface FollowUpActionsProps {
   actions: string[];
@@ -15,6 +15,7 @@ export default function FollowUpActions({
 }: FollowUpActionsProps) {
   const appendToInput = useAppendToInput();
   const voiceSession = useVoiceSession();
+  const inputText = useInputText();
 
   const handleActionClick = async (action: string) => {
     if (loading) return;
@@ -34,6 +35,10 @@ export default function FollowUpActions({
   };
 
   if (!actions || actions.length === 0) return null;
+
+  // Once the user starts composing, Intent-1's suggestions take over this
+  // space; the old follow-up row would compete with them.
+  if (!voiceSession && inputText.trim().length > 0) return null;
 
   return (
     <m.div
