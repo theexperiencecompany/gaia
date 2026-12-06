@@ -226,6 +226,10 @@ class MemoryGraphEdge(Base):
     )
 
     __table_args__ = (
+        # Behind the foreign keys: deleting a memory or an entity finds its edges without a scan.
+        Index("ix_memory_graph_edges_source_entity_id", "source_entity_id"),
+        Index("ix_memory_graph_edges_target_entity_id", "target_entity_id"),
+        Index("ix_memory_graph_edges_memory_id", "memory_id"),
         owned_reference("memory_id", "memories", OnDelete.SET_NULL),
         owned_reference("target_entity_id", "memory_entities", OnDelete.CASCADE),
         owned_reference("source_entity_id", "memory_entities", OnDelete.CASCADE),

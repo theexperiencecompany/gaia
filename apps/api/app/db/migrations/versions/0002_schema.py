@@ -70,33 +70,8 @@ VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
     ("document_embeddings", "file_id", "files", "file_id"),
 )
 
-#: Tables the baseline adopts that a child now references through (key, user_id).
-ADOPTED_OWNER_KEYS: tuple[tuple[str, str], ...] = (
-    ("memories", "id"),
-    ("memory_entities", "id"),
-    ("memory_episodes", "id"),
-    ("bridge_devices", "id"),
-)
-#: (table, column, referenced table, ON DELETE) for each adopted key that becomes owned.
-ADOPTED_OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
-    ("memory_embeddings", "memory_id", "memories", "CASCADE"),
-    ("memory_episode_embeddings", "episode_id", "memory_episodes", "CASCADE"),
-    ("memory_graph_edges", "memory_id", "memories", "SET NULL"),
-    ("memory_graph_edges", "source_entity_id", "memory_entities", "CASCADE"),
-    ("memory_graph_edges", "target_entity_id", "memory_entities", "CASCADE"),
-    ("bridge_device_mcp_servers", "device_id", "bridge_devices", "CASCADE"),
-)
 
 
-#: (table, column) the adopted vector tables copied from the todo they embed; the todo owns them now.
-COPIED_TODO_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("todo_embeddings", "completed"),
-    ("todo_embeddings", "priority"),
-    ("todo_embeddings", "project_id"),
-    ("canvas_embeddings", "title"),
-    ("canvas_embeddings", "completed"),
-    ("canvas_embeddings", "completed_at"),
-)
 
 
 def _on_delete(column: str, action: str) -> str:
@@ -1679,32 +1654,9 @@ def upgrade() -> None:
             f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
             [referenced_column, "user_id"], ondelete="CASCADE", postgresql_not_valid=True,
         )
-    for table, column in COPIED_TODO_COLUMNS:
-        op.drop_column(table, column)
-    for table, key in ADOPTED_OWNER_KEYS:
-        op.create_unique_constraint(f"{table}_{key}_user_id_key", table, [key, "user_id"])
-    for table, column, referenced, on_delete in ADOPTED_OWNED_REFERENCES:
-        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
-        op.create_foreign_key(
-            f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
-            ["id", "user_id"], ondelete=_on_delete(column, on_delete),
-        )
 
 
 def downgrade() -> None:
-    for table, column, referenced, on_delete in ADOPTED_OWNED_REFERENCES:
-        op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
-        op.create_foreign_key(
-            f"{table}_{column}_fkey", table, referenced, [column], ["id"], ondelete=on_delete
-        )
-    for table, key in ADOPTED_OWNER_KEYS:
-        op.drop_constraint(f"{table}_{key}_user_id_key", table, type_="unique")
-    op.add_column("todo_embeddings", sa.Column("completed", sa.Boolean(), nullable=False, server_default="false"))
-    op.add_column("todo_embeddings", sa.Column("priority", sa.String(length=16), nullable=False, server_default="none"))
-    op.add_column("todo_embeddings", sa.Column("project_id", sa.String(), nullable=True))
-    op.add_column("canvas_embeddings", sa.Column("title", sa.String(), nullable=False, server_default=""))
-    op.add_column("canvas_embeddings", sa.Column("completed", sa.Boolean(), nullable=False, server_default="false"))
-    op.add_column("canvas_embeddings", sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True))
     for table, column, _, _ in VECTOR_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
     for table, column, _ in CONVERSATION_KEYS:
