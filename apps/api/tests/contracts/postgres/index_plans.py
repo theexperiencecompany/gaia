@@ -207,7 +207,9 @@ async def explain_unindexed(
     """EXPLAIN each statement with sequential scans disabled; return every filtered whole-table read."""
     found: list[UnindexedScan] = []
     async with engine.connect() as connection:
-        await connection.execute(text("SET enable_seqscan = off"))
+        # Nested loops only, as on large tables: a hash or merge join reads its inner side whole.
+        for planner_method in ("enable_seqscan", "enable_hashjoin", "enable_mergejoin"):
+            await connection.execute(text(f"SET {planner_method} = off"))
         catalog = await _index_catalog(connection)
         for issued in statements:
             result = await connection.exec_driver_sql(

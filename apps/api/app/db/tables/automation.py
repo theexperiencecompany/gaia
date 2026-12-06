@@ -187,7 +187,7 @@ class WorkflowRow(Base):
             unique=True,
             postgresql_where=text("is_public AND slug IS NOT NULL"),
         ),
-        Index("ix_workflows_explore", "id", postgresql_where=text("is_explore")),
+        Index("ix_workflows_explore", "id", postgresql_where=text("is_explore IS TRUE")),
     )
 
 
