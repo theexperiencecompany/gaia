@@ -776,6 +776,10 @@ run = "uv run python scripts/dev/ci_remote.py --watch --fail-fast --max-wait 360
 description = "One normalized read of a PR's CI: red lanes, verdict findings, failing mutation modules and the last log lines. Use this instead of raw `gh pr checks` / `gh run view`"
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
+[tasks."pr:ship"]
+description = "Ship PRs: `mise pr:ship <PR> [<PR>…]` waits for each quality-gate, enqueues it (gh stack merge for a stacked PR), follows it through the merge queue (an ejection prints the reason and the red lanes), then watches the master deploy as ci:watch does. Exits 0 only once the deploy succeeded"
+run = "uv run python scripts/dev/pr_ship.py"
+
 [tasks."mutation:one"]
 description = "Run changed app module(s) locally through the lane's own runner and print each one's surviving mutants with file:line, full diff and mapped tests: `mise mutation:one app/services/x.py`"
 run = "bash scripts/ci/test-services.sh exec -- uv run python scripts/ci/mutation.py local"
