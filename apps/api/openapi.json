@@ -27418,9 +27418,8 @@
             "title": "Recurring Pre Tax Amount"
           },
           "status": {
-            "default": "pending",
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/SubscriptionStatus",
+            "default": "pending"
           },
           "subscription_period_count": {
             "anyOf": [

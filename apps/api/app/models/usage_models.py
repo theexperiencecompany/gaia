@@ -4,6 +4,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
+from app.models.payment_models import PlanType
 from app.schemas.common import ResponseModel
 
 
@@ -38,7 +39,7 @@ class UserUsageSnapshot(UserScopedDocument):
     the current hour's row and the base stamps ``updated_at``.
     """
 
-    plan_type: str
+    plan_type: PlanType
     features: list[FeatureUsage] = Field(default_factory=list)
     snapshot_date: datetime = Field(default_factory=lambda: datetime.now(UTC))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -50,7 +51,7 @@ class UsageSnapshotUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    plan_type: str | None = None
+    plan_type: PlanType | None = None
 
 
 class HistoryUsagePeriod(BaseModel):

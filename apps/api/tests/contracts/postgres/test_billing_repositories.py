@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -12,7 +13,6 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
-from app.db.repositories.errors import RepositoryError
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.repositories.subscriptions import SubscriptionsRepository
@@ -189,13 +189,9 @@ class TestSubscriptions:
         assert await subscriptions.get_by_dodo_id("s") == created
         assert created.metadata == {"user_id": user, "product_id": "pdt_pro"}
 
-    async def test_a_status_outside_the_enum_is_refused_by_the_schema(
-        self, make_user: MakeUser
-    ) -> None:
-        user = await make_user(new_object_id())
-
-        with pytest.raises(RepositoryError, match="subscriptions_status_check"):
-            await subscriptions.create(_sub(user, "s", status="zqvshm"))
+    def test_a_status_outside_the_enum_is_refused_before_it_reaches_the_table(self) -> None:
+        with pytest.raises(ValidationError, match="status"):
+            _sub(new_object_id(), "s", status="zqvshm")
 
 
 class TestProcessedWebhooks:

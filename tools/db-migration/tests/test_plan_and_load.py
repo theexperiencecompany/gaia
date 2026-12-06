@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
-from gaia_db_migration.load import records, row_problems, table
+from gaia_db_migration.load import record_groups, row_problems, table
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.plan import check_decided, decisions, load_order
 from gaia_db_migration.spec import CollectionSpec, KeySet, Moved, OnMissing, Reference
@@ -77,7 +77,7 @@ def test_a_timestamp_held_as_text_is_named() -> None:
 
 
 def test_records_null_what_an_optional_group_leaves_out_and_encode_json() -> None:
-    columns, out = records(
+    [(columns, out)] = record_groups(
         "todo_trigger_subscriptions",
         [
             {
@@ -104,15 +104,20 @@ def test_records_null_what_an_optional_group_leaves_out_and_encode_json() -> Non
     assert first["trigger_data"] == '{"a": 1}'
 
 
-def test_records_refuse_a_defaulted_column_only_some_rows_set() -> None:
-    with pytest.raises(ValueError, match="default"):
-        records(
-            "projects",
-            [
-                {"id": "a" * 24, "user_id": "u", "updated_at": datetime(2026, 1, 1)},
-                {"id": "b" * 24, "user_id": "u"},
-            ],
-        )
+def test_rows_leaving_a_default_out_copy_apart_from_rows_that_set_it() -> None:
+    groups = record_groups(
+        "projects",
+        [
+            {"id": "a" * 24, "user_id": "u", "updated_at": datetime(2026, 1, 1)},
+            {"id": "b" * 24, "user_id": "u"},
+            {"id": "c" * 24, "user_id": "u", "updated_at": datetime(2026, 1, 2)},
+        ],
+    )
+    by_columns = {tuple(columns): [values[0] for values in out] for columns, out in groups}
+    assert by_columns == {
+        ("id", "updated_at", "user_id"): ["a" * 24, "c" * 24],
+        ("id", "user_id"): ["b" * 24],
+    }
 
 
 def test_a_child_names_its_parent_document_directly_through_another_child_or_by_name() -> None:

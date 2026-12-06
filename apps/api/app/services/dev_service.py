@@ -273,7 +273,7 @@ async def _grant_dev_pro(user_id: str) -> None:
             dodo_subscription_id=f"{DEV_SUBSCRIPTION_PREFIX}{user_id}",
             user_id=user_id,
             product_id=DEV_PRO_PRODUCT_ID,
-            status=SubscriptionStatus.ACTIVE.value,
+            status=SubscriptionStatus.ACTIVE,
             next_billing_date=(now + timedelta(days=DEV_PRO_TERM_DAYS)).isoformat(),
             previous_billing_date=now.isoformat(),
             created_at=now,

@@ -98,3 +98,12 @@ def test_a_one_word_free_text_keeps_the_shape_of_its_characters(
     assert [(c.isalpha(), c.isdigit(), c.isupper()) for c in faked] == [
         (c.isalpha(), c.isdigit(), c.isupper()) for c in word
     ]
+
+
+def test_a_timestamp_held_as_text_stays_a_timestamp(anonymiser: Anonymiser) -> None:
+    class _Head(BaseModel):
+        createdAt: str | None = None
+
+    stored = {"createdAt": "2026-03-07T09:41:12.334392+00:00"}
+
+    assert anonymiser.document(stored, policy_for((_Head,))) == stored
