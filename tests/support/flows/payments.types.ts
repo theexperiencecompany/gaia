@@ -12,11 +12,6 @@ export type CheckoutSession = CreateSubscriptionResponse;
 
 export type SubscriptionStatus = UserSubscriptionStatus;
 
-export interface FreshAccount {
-  email: string;
-  userId: string;
-}
-
 export interface CheckoutSessionRow {
   session_id: string;
   user_id: string;

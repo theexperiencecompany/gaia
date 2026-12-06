@@ -1,11 +1,11 @@
-import { test } from "@e2e-dev/web";
 import type { WorkflowListResponse } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
+import { test } from "../support/fixtures";
 import { apiUrl } from "../support/flows/api";
 
-const CREATE_TITLE = `E2E workflow ${Date.now()}`;
-const RUN_TITLE = `E2E run ${Date.now()}`;
-const RUN_MARKER = `WORKFLOW_RUN_${Date.now()}`;
+const CREATE_TITLE = "Weekly status digest";
+const RUN_TITLE = "Say the marker";
+const RUN_MARKER = "WORKFLOW_RUN_MARKER";
 
 interface RunnableWorkflow {
   id: string;
@@ -17,16 +17,20 @@ const cleanupCreatedWorkflow = test.extend<{
   cleanupCreatedWorkflow: undefined;
 }>({
   cleanupCreatedWorkflow: [
-    async ({ request }, use) => {
+    async ({ account, request }, use) => {
       try {
         await use(undefined);
       } finally {
-        const response = await request.get(apiUrl("/api/v1/workflows"));
+        const response = await request.get(apiUrl("/api/v1/workflows"), {
+          headers: account.headers,
+        });
         if (response.status >= 200 && response.status < 300) {
           const { workflows } = (await response.json()) as WorkflowListResponse;
           for (const workflow of workflows) {
             if (workflow.title === CREATE_TITLE) {
-              await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`));
+              await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`), {
+                headers: account.headers,
+              });
             }
           }
         }
@@ -37,8 +41,9 @@ const cleanupCreatedWorkflow = test.extend<{
 });
 
 const withRunnableWorkflow = test.extend<{ runnable: RunnableWorkflow }>({
-  runnable: async ({ browser, request }, use) => {
+  runnable: async ({ account, request }, use) => {
     const response = await request.post(apiUrl("/api/v1/workflows"), {
+      headers: account.headers,
       json: {
         title: RUN_TITLE,
         prompt: `Reply with [[say:${RUN_MARKER}]].`,
@@ -66,12 +71,10 @@ const withRunnableWorkflow = test.extend<{ runnable: RunnableWorkflow }>({
     try {
       await use({ id: workflow.id, title: RUN_TITLE, marker: RUN_MARKER });
     } finally {
-      const pageUrl = await browser.url().catch(() => "");
-      const conversationId = /\/c\/([^/?#]+)/.exec(pageUrl)?.[1];
-      if (conversationId) {
-        await request.delete(apiUrl(`/api/v1/conversations/${conversationId}`));
-      }
-      await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`));
+      // The run's conversation goes with the account; the workflow does not.
+      await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`), {
+        headers: account.headers,
+      });
     }
   },
 });
@@ -79,17 +82,19 @@ const withRunnableWorkflow = test.extend<{ runnable: RunnableWorkflow }>({
 test.describe("workflows", () => {
   cleanupCreatedWorkflow(
     "creates a workflow and still lists it after a reload",
-    async ({ app, browser, screen }) => {
+    async ({ agent, app, browser, screen }) => {
       await app.open("/workflows");
-      await screen.getByRole("button", "Create New Workflow").tap();
-      await screen.getByPlaceholder("Name your workflow").fill(CREATE_TITLE);
-      // The Tiptap instructions editor has no accessible name; its
-      // contenteditable surface is the only stable hook.
-      await browser
-        .locator('[contenteditable="true"]')
-        .fill("Reply with a short confirmation that the workflow exists.");
-      await screen.getByRole("button", "Tell me now").tap();
-      await screen.getByRole("button", "Create Workflow").tap();
+
+      await agent.act(
+        "Create a new workflow named {title} with the instructions {instructions}, choose Tell me now, and create it.",
+        {
+          params: {
+            title: CREATE_TITLE,
+            instructions:
+              "Reply with a short confirmation that the workflow exists.",
+          },
+        },
+      );
       await screen
         .getByRole("heading", { name: CREATE_TITLE })
         .waitFor({ timeout: 60_000 });
@@ -104,12 +109,11 @@ test.describe("workflows", () => {
 
   withRunnableWorkflow(
     "runs a workflow and shows the scripted result in chat",
-    async ({ app, screen, runnable }) => {
+    async ({ agent, app, screen, runnable }) => {
       await app.open(`/workflows?id=${runnable.id}`);
-      const run = screen.getByRole("button", "Run");
-      await run.waitFor({ timeout: 60_000 });
+      await screen.getByRole("button", "Run").waitFor({ timeout: 60_000 });
 
-      await run.tap();
+      await agent.act("Run this workflow.");
       await screen
         .getByRole("button", "Stop generation")
         .waitFor({ state: "hidden" });

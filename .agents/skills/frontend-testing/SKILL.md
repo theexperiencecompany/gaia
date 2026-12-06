@@ -44,7 +44,7 @@ pnpm exec e2e run tests/flows/<journey>.e2e.ts
 mise e2e:agentic
 ```
 
-Write one test per user journey (composer slash-nav, mail row actions, todo open/edit, settings usage charts, checkout, selfhost onboarding). Use `WEB_PORT`/`API_PORT` for per-worktree ports. The dev user is `DEV_USER`; a lane mints and seeds it. `agent.act` is for authoring churny flows only: CI is locator-only with no model calls. Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. Selfhost journeys live in `tests/selfhost/` with `e2e.selfhost.config.ts`; the built-worker smoke uses `e2e.worker.config.ts`. First route visit pays Turbopack compile — timeouts are 120s, don't lower them.
+Write one test per user journey (composer slash-nav, mail row actions, todo open/edit, settings usage charts, checkout, selfhost onboarding). Use `WEB_PORT`/`API_PORT` for per-worktree ports. Each test gets its own fresh Pro account from the `account` fixture (`tests/support/fixtures.ts`), so its starting screen is the same every run. Drive user flows with `agent.act` (data in `params`) and end every test with a locator check; CI replays the committed `.e2e/cache` with no model calls and runs a step live on OpenCode Go only when its recording no longer matches. After a UI change, run the flow locally and commit the re-recorded cache. Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. Selfhost journeys live in `tests/selfhost/` with `e2e.selfhost.config.ts`; the built-worker smoke uses `e2e.worker.config.ts`. First route visit pays Turbopack compile — timeouts are 120s, don't lower them.
 
 ## Red-green-throwaway pattern (pre-merge verification sweeps)
 

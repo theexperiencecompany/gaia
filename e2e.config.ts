@@ -19,11 +19,7 @@ export default {
   projectId: "gaia-web",
   // The dev-stack suite only. `tests/<suite>/` holds the specialized suites,
   // each with its own e2e.<suite>.config.ts and stack.
-  tests: [
-    "tests/*.e2e.ts",
-    "tests/agent/**/*.e2e.ts",
-    "tests/flows/**/*.e2e.ts",
-  ],
+  tests: ["tests/*.e2e.ts", "tests/flows/**/*.e2e.ts"],
   targets: [
     {
       name: "web",
@@ -40,7 +36,7 @@ export default {
       model: agentModel(),
       system: [
         "This is GAIA, an AI assistant web app, running against its development stack.",
-        "The dev auth bypass signs every request in as the dev user; there is no login screen and onboarding is already complete.",
+        "Each test signs in through the dev auth bypass as its own fresh account; there is no login screen and onboarding is already complete.",
         "Main routes: /c is chat (composer placeholder 'What can I do for you today?'), /todos, /calendar, /workflows, /integrations, /settings.",
         "Name controls as the UI labels them, and confirm each mutation on screen before you finish the goal.",
       ].join(" "),

@@ -2,13 +2,13 @@ import { createHmac } from "node:crypto";
 import type { Browser } from "@e2e-dev/web";
 import { test as base } from "@e2e-dev/web";
 import { type APIRequest, expect } from "e2e";
+import { type Account, removeAccount, signInFreshAccount } from "../fixtures";
 import { mongosh } from "../mongo";
 import { apiUrl } from "./api";
 
 import type {
   CheckoutSession,
   CheckoutSessionRow,
-  FreshAccount,
   Plan,
   SubscriptionRow,
   WebhookAck,
@@ -18,7 +18,6 @@ import type {
 export type {
   CheckoutSession,
   CheckoutSessionRow,
-  FreshAccount,
   Plan,
   SubscriptionRow,
   SubscriptionStatus,
@@ -92,7 +91,7 @@ async function expectDodoCheckout(
  */
 export async function subscribeAndRecord(
   browser: Browser,
-  freshAccount: FreshAccount,
+  freshAccount: Account,
   plan: Plan,
   subscribe: () => Promise<void>,
 ): Promise<void> {
@@ -215,38 +214,20 @@ function deletePaymentRows(userId: string): void {
 }
 
 /**
- * Mint a fresh dev user, sign the browser in as it, and remove its rows in
- * teardown. A fresh user keeps a checkout test from inheriting the shared dev
- * user's Pro grant, and leaves nothing behind for the next test.
+ * A fresh dev user without Pro, signed in, whose payment rows are removed in
+ * teardown: a checkout test must not inherit a Pro grant.
  */
-export const test = base.extend<{ freshAccount: FreshAccount }>({
+export const test = base.extend<{ freshAccount: Account }>({
   freshAccount: async ({ app, browser, request }, use) => {
-    const email = `e2e-payments-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
-    const created = await request.post(apiUrl("/api/v1/dev/users"), {
-      json: { email, name: "E2E Payments" },
-    });
-    if (created.status < 200 || created.status >= 300) {
-      throw failure(
-        "mint a dev user",
-        `${created.status} ${await created.text()}`,
-      );
-    }
-    const user = await created.json<{ id: string }>();
-
-    await browser.setCookies([
-      { name: "dev_bypass_user", value: email, url: app.baseUrl },
-      // What a real sign-in leaves behind: the marketing pages ask /user/me
-      // only when this hint is present, and only then does the card sign in.
-      { name: "gaia_signed_in", value: "1", url: app.baseUrl },
-    ]);
+    const account = await signInFreshAccount(
+      { app, browser, request },
+      { pro: false },
+    );
     try {
-      await use({ email, userId: user.id });
+      await use(account);
     } finally {
-      await browser.clearCookies();
-      deletePaymentRows(user.id);
-      await request.delete(
-        apiUrl(`/api/v1/dev/users/${encodeURIComponent(email)}`),
-      );
+      deletePaymentRows(account.userId);
+      await removeAccount({ browser, request }, account);
     }
   },
 });

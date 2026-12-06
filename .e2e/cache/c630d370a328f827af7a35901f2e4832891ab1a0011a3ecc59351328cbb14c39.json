@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:02:19.833Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Add memory\"",
+        "target": {
+          "role": "button",
+          "name": "Add memory"
+        }
+      },
+      {
+        "name": "type",
+        "summary": "type \"My favorite tea is genmaicha.\" into textbox \"e.g. I'm vegetarian and allergic to pea…\" in \"Add memory\"",
+        "target": {
+          "role": "textbox",
+          "name": "e.g. I'm vegetarian and allergic to peanuts",
+          "placeholder": "e.g. I'm vegetarian and allergic to peanuts",
+          "within": "Add memory"
+        },
+        "value": "My favorite tea is genmaicha."
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Save memory\" in \"Add memory\"",
+        "target": {
+          "role": "button",
+          "name": "Save memory",
+          "within": "Add memory"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/memory.e2e.ts::memory::adds%20a%20memory%20and%20keeps%20it%20after%20a%20reload",
+      "targetId": "web",
+      "instructionDigest": "b801b75f2fe0c86059dc2867122e8da8cc68fd9dcc6c3cb34109ff83ef7ad8c9",
+      "paramsDigest": "d85043e43aa2925e604c533004805bc136baf874aada7b5326612912ef920e8b",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Opened the \"Add memory\" dialog, typed \"My favorite tea is genmaicha.\", and pressed \"Save memory\". Toast \"Memory added\" appeared; the All list now shows \"My favorite tea is genmaicha.\" with tag \"general\" and the Memories count went from 0 to 1.",
+    "startPath": "/settings/memory",
+    "endPath": "/settings/memory",
+    "endAnchors": [
+      {
+        "role": "image",
+        "name": "Check"
+      },
+      {
+        "text": "Memory added"
+      },
+      {
+        "role": "button",
+        "name": "Clear all"
+      },
+      {
+        "text": "My favorite tea is genmaicha."
+      },
+      {
+        "text": "less than a minute ago"
+      },
+      {
+        "text": "general"
+      },
+      {
+        "role": "button",
+        "name": "Check Memory added Dismiss"
+      },
+      {
+        "role": "button",
+        "name": "Edit memory"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "No memories yet"
+      },
+      {
+        "text": "Start a conversation and GAIA will remember the important details"
+      }
+    ],
+    "endWaitMs": 15840,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}
