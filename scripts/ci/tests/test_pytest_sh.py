@@ -536,6 +536,22 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert starts == 1 + 2
 
 
+def test_regression_proof_leaves_a_moved_test_its_proven_marks(tmp_path: Path) -> None:
+    """A renamed test file read as all-new, so tests proven when they landed failed to collect on base."""
+    root = _base_and_head(tmp_path, {"tests/test_pinned.py": PROVEN_ON_BASE})
+    (root / "apps" / "api" / "tests" / "unit").mkdir()
+    _git(root, "mv", "apps/api/tests/test_pinned.py", "apps/api/tests/unit/test_pinned.py")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "move")
+
+    result, starts = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "skip", verdict
+    assert str(verdict["summary"]).startswith("no NEW @pytest.mark.regression tests"), verdict
+    assert starts == 0
+
+
 PNPM_STUB = """#!/usr/bin/env bash
 echo "$PWD $*" >> "$PNPM_CALLS"
 while [ "$#" -gt 0 ]; do
