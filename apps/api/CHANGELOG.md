@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/theexperiencecompany/gaia/compare/api-v0.27.0...api-v0.27.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **browser:** refuse to boot when the retired BROWSER_FALLBACK_HOST_URL is set ([#2170](https://github.com/theexperiencecompany/gaia/issues/2170)) ([57ae8f1](https://github.com/theexperiencecompany/gaia/commit/57ae8f16d9591f86cc4543e2708b25114508b353))
+
 ## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.26.0...api-v0.27.0) (2026-12-06)
 
 
