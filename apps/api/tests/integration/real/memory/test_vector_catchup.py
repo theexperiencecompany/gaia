@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.db.postgresql import get_db_session
 from app.db.repositories.todos import todo_repository
@@ -58,9 +58,7 @@ async def test_the_catch_up_fills_a_memory_and_a_todo_that_have_no_vector(
 ) -> None:
     [record] = await seed_memories(memory_user, [{"content": "Arjun is allergic to peanuts."}])
     async with memory_session() as session:
-        await session.execute(
-            MemoryEmbedding.__table__.delete().where(MemoryEmbedding.memory_id == record.id)
-        )
+        await session.execute(delete(MemoryEmbedding).where(MemoryEmbedding.memory_id == record.id))
         await session.commit()
     assert (await _memory_vectors(record.id), await _todo_vectors(todo_without_vector.id)) == (0, 0)
 

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.user_models import UserDocument
+from app.models.user_models import OnboardingPhase, OnboardingSubdocument, UserDocument
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
 
 _FIND = "app.workers.tasks.cleanup_tasks.user_repository.find_stuck_personalization"
@@ -22,7 +22,7 @@ def _make_stuck_user(
     updated_at = datetime.now(UTC) - timedelta(minutes=updated_at_minutes_ago)
     return UserDocument(
         id=user_id,
-        onboarding={"phase": "personalization_pending"},
+        onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
         updated_at=updated_at,
     )
 
@@ -213,7 +213,7 @@ class TestCleanupStuckPersonalization:
         """A user document with no updated_at is reported as "unknown", not "None"."""
         user = UserDocument(
             id="id_1",
-            onboarding={"phase": "personalization_pending"},
+            onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
             updated_at=None,
         )
         with (

@@ -80,9 +80,7 @@ async def _owner_of_everything() -> UserDocument:
 
 def _footprint(user: UserDocument) -> _Footprint:
     return _Footprint(
-        db=MagicMock(),
         pg=MagicMock(),
-        chroma=MagicMock(),
         redis_client=MagicMock(),
         composio=MagicMock(),
         workos=MagicMock(),
@@ -93,7 +91,6 @@ def _footprint(user: UserDocument) -> _Footprint:
         composio_accounts=[],
         sandbox_ids=[],
         workos_users=[],
-        chroma_counts={},
         redis_keys=[],
         jfs_path=Path("/nonexistent"),
         link_snapshots=[],

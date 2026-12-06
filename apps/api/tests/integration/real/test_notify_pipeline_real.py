@@ -325,7 +325,7 @@ async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
         platform_user_id=TELEGRAM_USER_ID,
         channel_id=None,
         candidate_conversation_id=conversation_id,
-        timestamp=datetime.now(UTC).isoformat(),
+        timestamp=datetime.now(UTC),
     )
 
 

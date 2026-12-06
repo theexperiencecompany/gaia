@@ -259,5 +259,5 @@ def meta_body(meta: TodoProjectionMeta) -> str:
 
 def updated_at_key(meta: TodoProjectionMeta) -> str:
     """Sort key for index.md — updated_at, then created_at, then ""."""
-    v = meta.get("updated_at") or meta.get("created_at") or ""
-    return v.isoformat() if isinstance(v, datetime) else str(v)
+    stamp = meta["updated_at"] or meta["created_at"]
+    return stamp.isoformat() if stamp else ""

@@ -17,7 +17,6 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -27,6 +26,7 @@ from app.services.storage._vfs_common import (
     RW_MODE,
     SHORTID_LEN,
     SLUG_MAX_LEN,
+    TodoProjectionMeta,
     catalog_signature,
     folder_name,
     hash_body_with_meta,
@@ -45,12 +45,26 @@ from app.services.storage._vfs_common import (
     write_rw_body,
     write_rw_if_changed,
 )
+from app.services.storage.user_todos_vfs import UserTodoMeta
 
 DOC_ID = "6512ab34cd56ef7890123456"
 
 not_root = pytest.mark.skipif(
     os.geteuid() == 0, reason="root bypasses permission bits, so the unreadable cases cannot occur"
 )
+
+META: TodoProjectionMeta = {
+    "title": "t",
+    "completed": False,
+    "completed_at": None,
+    "priority": "none",
+    "due_date": None,
+    "due_date_timezone": None,
+    "labels": [],
+    "project_id": None,
+    "created_at": None,
+    "updated_at": None,
+}
 
 
 def mode_of(path: Path) -> int:
@@ -136,7 +150,7 @@ def test_two_tasks_sharing_a_title_get_distinct_folders() -> None:
 def test_a_meta_hash_is_a_sha256_hex_digest() -> None:
     # Catches a helper that returns the payload itself; the digest is written
     # into a marker file and compared as a whole string.
-    digest = hash_meta_only({"title": "x"})
+    digest = hash_meta_only({**META, "title": "x"})
     assert len(digest) == 64
     assert int(digest, 16) >= 0
 
@@ -144,29 +158,42 @@ def test_a_meta_hash_is_a_sha256_hex_digest() -> None:
 def test_the_same_meta_in_a_different_key_order_hashes_the_same() -> None:
     # The database does not promise field order. Without canonical ordering every doc
     # looks changed on every sync and the whole tree is rewritten each turn.
-    assert hash_meta_only({"title": "a", "completed": False}) == hash_meta_only(
-        {"completed": False, "title": "a"}
-    )
+    reordered: TodoProjectionMeta = {
+        "updated_at": None,
+        "created_at": None,
+        "project_id": None,
+        "labels": [],
+        "due_date_timezone": None,
+        "due_date": None,
+        "priority": "none",
+        "completed_at": None,
+        "completed": False,
+        "title": "t",
+    }
+    assert hash_meta_only(META) == hash_meta_only(reordered)
 
 
 def test_a_nested_dict_in_a_different_key_order_hashes_the_same() -> None:
     # Subtasks are nested dicts; canonicalization has to reach them too.
-    assert hash_meta_only({"subtasks": [{"id": "1", "title": "t"}]}) == hash_meta_only(
-        {"subtasks": [{"title": "t", "id": "1"}]}
-    )
+    base: UserTodoMeta = {**META, "description": None, "workflow_id": None, "subtasks": []}
+    first: UserTodoMeta = {**base, "subtasks": [{"id": "1", "title": "t", "completed": False}]}
+    second: UserTodoMeta = {**base, "subtasks": [{"completed": False, "title": "t", "id": "1"}]}
+    assert hash_meta_only(first) == hash_meta_only(second)
 
 
 def test_a_changed_meta_value_changes_the_hash() -> None:
     # The marker gate is this hash. If it does not move, a completed task keeps
     # showing as open on disk forever.
-    assert hash_meta_only({"completed": False}) != hash_meta_only({"completed": True})
+    assert hash_meta_only({**META, "completed": False}) != hash_meta_only(
+        {**META, "completed": True}
+    )
 
 
 def test_a_datetime_in_meta_is_hashed_by_value_rather_than_raising() -> None:
     # meta carries created_at/updated_at/due_date straight from the database. A plain
     # json.dumps raises TypeError on these and kills every sync.
-    early = hash_meta_only({"updated_at": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
-    later = hash_meta_only({"updated_at": datetime(2026, 8, 3, 11, 0, tzinfo=UTC)})
+    early = hash_meta_only({**META, "updated_at": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
+    later = hash_meta_only({**META, "updated_at": datetime(2026, 8, 3, 11, 0, tzinfo=UTC)})
     assert early != later
 
 
@@ -177,12 +204,12 @@ def test_moving_text_from_the_canvas_into_the_log_changes_the_body_hash() -> Non
     # Concatenation without a separator makes ("ab", "") and ("a", "b")
     # identical: the agent moves a line from canvas.md to log.md, the hash does
     # not move, and neither file is ever rewritten.
-    meta: dict[str, Any] = {"title": "t"}
+    meta = META
     assert hash_body_with_meta("ab", "", meta=meta) != hash_body_with_meta("a", "b", meta=meta)
 
 
 def test_the_same_body_and_meta_hash_identically() -> None:
-    meta: dict[str, Any] = {"title": "t"}
+    meta = META
     first = hash_body_with_meta("c", "l", meta=meta)
     second = hash_body_with_meta("c", "l", meta=meta)
     assert first == second
@@ -191,22 +218,22 @@ def test_the_same_body_and_meta_hash_identically() -> None:
 def test_the_digest_is_pinned_to_the_nul_separated_scheme() -> None:
     """The separator is a NUL byte; changing it would re-materialize every folder once."""
     assert (
-        hash_body_with_meta("c", "l", meta={"title": "t"})
-        == "b5420a409a6295d9c9f15861a977f692722e8bfb3299195cde23a303deb914cd"
+        hash_body_with_meta("c", "l", meta={**META, "title": "t"})
+        == "8271ec569d01f774bfb02dba602c2c9021bf8b13eec52b660460be91a0abcf00"
     )
 
 
 def test_a_metadata_only_edit_still_changes_the_body_hash() -> None:
     # Renaming a task touches neither canvas nor log; if meta is left out of the
     # digest the folder keeps the old title in meta.json indefinitely.
-    assert hash_body_with_meta("c", "l", meta={"title": "old"}) != hash_body_with_meta(
-        "c", "l", meta={"title": "new"}
+    assert hash_body_with_meta("c", "l", meta={**META, "title": "old"}) != hash_body_with_meta(
+        "c", "l", meta={**META, "title": "new"}
     )
 
 
 def test_the_body_hash_of_an_empty_task_is_still_stable() -> None:
-    first = hash_body_with_meta("", "", meta={})
-    second = hash_body_with_meta("", "", meta={})
+    first = hash_body_with_meta("", "", meta={**META})
+    second = hash_body_with_meta("", "", meta={**META})
     assert first == second
 
 
@@ -249,7 +276,7 @@ def test_an_empty_catalog_has_a_stable_signature() -> None:
 def test_a_written_marker_reads_back_as_the_same_value(tmp_path: Path) -> None:
     # The round trip is the gate: writer and reader disagreeing by one
     # character means every sync believes the tree is stale.
-    sig = hash_meta_only({"title": "t"})
+    sig = hash_meta_only({**META, "title": "t"})
     marker = tmp_path / ".gaia" / "gaia-tasks.v"
     write_marker(marker, sig)
     assert read_marker(marker) == sig
@@ -695,33 +722,33 @@ def test_the_index_is_left_author_writable(tmp_path: Path) -> None:
 
 
 def test_meta_is_serialized_as_json_that_round_trips(tmp_path: Path) -> None:
-    meta: dict[str, Any] = {"title": "Ship it", "completed": False, "labels": ["a", "b"]}
+    meta: TodoProjectionMeta = {**META, "title": "Ship it", "labels": ["a", "b"]}
     assert json.loads(meta_body(meta)) == meta
 
 
 def test_meta_keys_are_written_in_a_stable_order() -> None:
     # meta.json is read by the agent and diffed by the user; unstable ordering
     # makes every sync look like a content change in the workspace.
-    body = meta_body({"title": "t", "completed": False, "priority": "high"})
+    body = meta_body({**META, "title": "t", "completed": False, "priority": "high"})
     keys = [line.split('"')[1] for line in body.splitlines() if line.startswith("  ")]
     assert keys == sorted(keys)
 
 
 def test_meta_ends_with_exactly_one_newline() -> None:
     # A POSIX text file needs the terminator; json.dumps does not add one.
-    body = meta_body({"title": "t"})
+    body = meta_body({**META, "title": "t"})
     assert body.endswith("}\n")
     assert not body.endswith("\n\n")
 
 
 def test_meta_is_indented_for_human_reading() -> None:
-    assert "\n  " in meta_body({"title": "t"})
+    assert "\n  " in meta_body({**META, "title": "t"})
 
 
 def test_a_datetime_in_meta_is_serialized_rather_than_raising() -> None:
     # due_date/created_at come straight off the stored row; a bare
     # json.dumps raises TypeError and the whole materialization dies.
-    body = meta_body({"due_date": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
+    body = meta_body({**META, "due_date": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
     assert "2026-08-03" in json.loads(body)["due_date"]
 
 
@@ -729,45 +756,27 @@ def test_a_datetime_in_meta_is_serialized_rather_than_raising() -> None:
 
 
 def test_a_datetime_sorts_by_its_isoformat() -> None:
-    assert updated_at_key({"updated_at": datetime(2026, 8, 3, 10, 30)}) == "2026-08-03T10:30:00"
-
-
-def test_an_already_stringified_timestamp_passes_through(tmp_path: Path) -> None:
-    assert updated_at_key({"updated_at": "2026-08-03T10:30:00"}) == "2026-08-03T10:30:00"
-
-
-def test_a_doc_never_updated_since_creation_sorts_by_its_creation_time() -> None:
-    # Freshly created tasks have no updated_at; without the fallback they all
-    # collapse to "" and sink to the bottom of index.md the moment they matter
-    # most.
-    assert updated_at_key({"created_at": datetime(2026, 8, 3, 9, 0)}) == "2026-08-03T09:00:00"
+    assert (
+        updated_at_key({**META, "updated_at": datetime(2026, 8, 3, 10, 30)})
+        == "2026-08-03T10:30:00"
+    )
 
 
 def test_a_null_updated_at_falls_back_to_the_creation_time() -> None:
-    # The database stores the field as null rather than omitting it.
-    meta: dict[str, Any] = {"updated_at": None, "created_at": datetime(2026, 8, 3, 9, 0)}
+    # A task never edited since creation has a null updated_at.
+    meta: TodoProjectionMeta = {**META, "created_at": datetime(2026, 8, 3, 9, 0)}
     assert updated_at_key(meta) == "2026-08-03T09:00:00"
 
 
 def test_a_doc_with_no_timestamps_at_all_sorts_without_raising() -> None:
     # One malformed doc must not take down the whole index render.
-    assert updated_at_key({}) == ""
+    assert updated_at_key({**META}) == ""
 
 
 def test_updated_at_wins_over_created_at() -> None:
-    meta: dict[str, Any] = {
+    meta: TodoProjectionMeta = {
+        **META,
         "updated_at": datetime(2026, 8, 3, 12, 0),
         "created_at": datetime(2026, 1, 1, 0, 0),
     }
     assert updated_at_key(meta) == "2026-08-03T12:00:00"
-
-
-def test_a_datetime_and_a_string_timestamp_sort_in_true_chronological_order() -> None:
-    # index.md mixes database datetimes and already-stringified timestamps in one sort; str(datetime)
-    # yields a space instead of "T", which sorts below every ISO string on the same date.
-    docs: list[dict[str, Any]] = [
-        {"updated_at": datetime(2026, 8, 3, 12, 0)},
-        {"updated_at": "2026-08-03T11:00:00"},
-    ]
-    newest_first = sorted(docs, key=updated_at_key, reverse=True)
-    assert newest_first[0]["updated_at"] == datetime(2026, 8, 3, 12, 0)

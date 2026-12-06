@@ -6,11 +6,11 @@ class ShareRecipient(BaseModel):
 
     email: str = Field(..., description="Email address to share with")
     role: str = Field(
-        "writer",
+        default="writer",
         description="Permission level: 'reader' (view only), 'writer' (can edit), 'owner' (full control)",
     )
     send_notification: bool = Field(
-        True, description="Whether to send email notification to this recipient"
+        default=True, description="Whether to send email notification to this recipient"
     )
 
 
