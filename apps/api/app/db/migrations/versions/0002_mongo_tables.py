@@ -1002,6 +1002,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
     op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
+    op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore'))
     op.create_index('ix_workflows_user_id_activated_created_at', 'workflows', ['user_id', 'activated', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', 'workflows', ['user_id', 'activated', 'trigger_type', 'trigger_enabled'], unique=False)
     op.create_index('ix_workflows_user_id_created_at', 'workflows', ['user_id', sa.literal_column('created_at DESC')], unique=False)
@@ -1441,6 +1442,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_user_onboarding_first_message_conversation_id'), 'user_onboarding', ['first_message_conversation_id'], unique=False)
     op.create_index(op.f('ix_user_onboarding_getting_started_conversation_id'), 'user_onboarding', ['getting_started_conversation_id'], unique=False)
     op.create_index(op.f('ix_user_onboarding_holo_conversation_id'), 'user_onboarding', ['holo_conversation_id'], unique=False)
+    op.create_index('ix_user_onboarding_personalization_pending_updated_at', 'user_onboarding', ['updated_at'], unique=False, postgresql_where=sa.text("phase = 'personalization_pending'"))
     op.create_table('workflow_executions',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('execution_id', sa.Text(), nullable=False),
@@ -1598,6 +1600,7 @@ def downgrade() -> None:
     op.drop_index('ix_workflow_executions_user_id_started_at', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_conversation_id', table_name='workflow_executions', postgresql_where=sa.text('conversation_id IS NOT NULL'))
     op.drop_table('workflow_executions')
+    op.drop_index('ix_user_onboarding_personalization_pending_updated_at', table_name='user_onboarding', postgresql_where=sa.text("phase = 'personalization_pending'"))
     op.drop_index(op.f('ix_user_onboarding_holo_conversation_id'), table_name='user_onboarding')
     op.drop_index(op.f('ix_user_onboarding_getting_started_conversation_id'), table_name='user_onboarding')
     op.drop_index(op.f('ix_user_onboarding_first_message_conversation_id'), table_name='user_onboarding')
@@ -1676,6 +1679,7 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_user_id_created_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_created_at', table_name='workflows')
+    op.drop_index('ix_workflows_explore', table_name='workflows', postgresql_where=sa.text('is_explore'))
     op.drop_index('ix_workflows_trigger_composio_trigger_ids', table_name='workflows', postgresql_using='gin')
     op.drop_index('ix_workflows_source_todo_id', table_name='workflows', postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.drop_index('ix_workflows_slug', table_name='workflows', postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
