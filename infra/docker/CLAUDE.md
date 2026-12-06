@@ -107,4 +107,5 @@ promtail     → loki (healthy)
 - **RabbitMQ requires `observability/rabbitmq-enabled-plugins`** to be present (in dev compose). This file enables the Prometheus plugin.
 - **Grafana default credentials**: admin / changeme (dev), admin / `$GRAFANA_ADMIN_PASSWORD` (prod). Set `GRAFANA_ADMIN_PASSWORD` in `.env` before production deployment.
 - **PostgreSQL database name is `langgraph`** (not `gaia` or `postgres`).
+- **`gaia-postgres` is Debian (glibc); its data directories used to be alpine (musl).** The two sort text differently, so a musl-made btree on text is out of order under glibc. `postgres/gaia-entrypoint.sh` rebuilds the btrees of any database with a NULL `datcollversion` (musl records none) on a socket-only server before Postgres serves, then records the version, so it runs once per data directory: self-host `gaia update`, dev volumes and prod alike. `postgres/test-musl-adoption.sh` proves it (ci.yml `docker-image`).
 - **Voice agent caches HuggingFace models** in the `voice_agent_models` named volume. First start downloads models and is slow. In prod, `HF_HUB_OFFLINE=1` prevents re-downloads.

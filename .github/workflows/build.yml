@@ -700,7 +700,7 @@ jobs:
             "$IMAGE@sha256:${digests[0]}" "$IMAGE@sha256:${digests[1]}"
           docker buildx imagetools inspect "$IMAGE:$GIT_SHA"
 
-  # GAIA's Postgres (postgres:18-alpine + pgvector), consumed by the self-host
+  # GAIA's Postgres (postgres:18-bookworm + pgvector), consumed by the self-host
   # stack and production. Both platforms build in one job under QEMU: pgvector is
   # a ~30 s compile, and the layer cache in GHCR keeps a rebuild to the layers
   # that changed. Phase rules as docker-web: phase=build pushes only :<sha>, and

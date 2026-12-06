@@ -1302,7 +1302,8 @@ jobs:
           status: ${{ job.status }}
           name: coverage
 
-  # ── Docker image build — proves the api image still builds, and times it ──
+  # ── Docker images — proves the api image still builds (and times it), and that
+  # gaia-postgres adopts a data directory made on its old alpine base ──
   # On the home box this uses the persistent shared `gaia-ci` builder created
   # by gaia-infra:self-hosted-runner/setup.sh (a warm build is ~40s against
   # 14-29 minutes cold). The image is not pushed — build.yml owns releases.
@@ -1331,14 +1332,17 @@ jobs:
         if: ${{ !startsWith(runner.name, 'gaia-home-') }}
       - name: Playwright pin matches uv.lock
         id: playwright-pin
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/audit.sh playwright-pin
       - name: Baked models match app/constants/memory.py
         id: model-pin
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/audit.sh model-pin
       - name: Build api image (timed, not pushed)
         id: build
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash --noprofile --norc -eo pipefail {0}
         env:
           # The box's persistent shared builder. Passed as --builder, never
@@ -1357,6 +1361,13 @@ jobs:
           echo "::group::stages >= 5 s"
           awk '/^#[0-9]+ \[/{name[$1]=$0} /^#[0-9]+ DONE/{split($3,t,"s"); if (t[1]+0>=5) printf "%6.1fs  %s\n", t[1], substr(name[$1],1,110)}' "$RUNNER_TEMP/docker-build.log"
           echo "::endgroup::"
+      # A data directory made on the old alpine gaia-postgres must come up with valid
+      # text indexes under this image (its entrypoint rebuilds them once).
+      - name: gaia-postgres adopts an alpine data directory
+        id: postgres-musl-adoption
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:postgres-image')
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        run: bash infra/docker/postgres/test-musl-adoption.sh
       # The persistent builder idles at ~1.8 GB RSS; stopping it gives the RAM
       # back to the test lanes. Only when no other instance is mid-build.
       - name: Stop the persistent builder when idle (the box)

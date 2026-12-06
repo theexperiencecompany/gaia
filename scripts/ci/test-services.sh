@@ -66,7 +66,7 @@ source "$(dirname "$0")/lib/runner-host.sh"
 # shellcheck source=scripts/ci/lib/service-images.sh
 source "$(dirname "$0")/lib/service-images.sh"
 
-# GAIA's Postgres (postgres:18-alpine + pgvector) is built here, not pulled: the
+# GAIA's Postgres (postgres:18-bookworm + pgvector) is built here, not pulled: the
 # published image does not exist for a PR that changes its Dockerfile.
 POSTGRES_IMAGE="gaia-postgres:ci"
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
