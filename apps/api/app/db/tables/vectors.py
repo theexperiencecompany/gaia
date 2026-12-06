@@ -9,12 +9,13 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
+from app.db.tables.columns import FILES_FILE_ID, TODOS_ID, USERS_ID
 
 
 class CatalogEmbedding(Base):
@@ -47,9 +48,13 @@ class TodoEmbedding(Base):
 
     __tablename__ = "todo_embeddings"
 
-    todo_id: Mapped[str] = mapped_column(String, primary_key=True)
+    todo_id: Mapped[str] = mapped_column(
+        String, ForeignKey(TODOS_ID, ondelete="CASCADE"), primary_key=True
+    )
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
     priority: Mapped[str] = mapped_column(String(16), nullable=False)
     project_id: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -71,9 +76,13 @@ class CanvasEmbedding(Base):
 
     __tablename__ = "canvas_embeddings"
 
-    todo_id: Mapped[str] = mapped_column(String, primary_key=True)
+    todo_id: Mapped[str] = mapped_column(
+        String, ForeignKey(TODOS_ID, ondelete="CASCADE"), primary_key=True
+    )
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
     title: Mapped[str] = mapped_column(String, nullable=False)
     completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -98,8 +107,12 @@ class DocumentEmbedding(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
-    file_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    file_id: Mapped[str] = mapped_column(
+        String, ForeignKey(FILES_FILE_ID, ondelete="CASCADE"), nullable=False
+    )
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

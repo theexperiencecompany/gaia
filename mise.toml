@@ -515,7 +515,7 @@ env = { LOG_LEVEL = "ERROR" }
 run = "uv run --frozen --group backend alembic revision --autogenerate"
 
 [tasks."db:check"]
-description = "Fail when the table models and the migrations disagree: migrates this machine's test-services Postgres to head, then alembic check (works in a worktree with no apps/api/.env)"
+description = "Fail when the table models and the migrations disagree: migrates this machine's test-services Postgres to head, then alembic check, then compares the constraints, indexes, columns and comments a migrated database and a create_all database report (works in a worktree with no apps/api/.env)"
 env = { LOG_LEVEL = "ERROR" }
 run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh check"
 

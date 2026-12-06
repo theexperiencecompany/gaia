@@ -262,7 +262,9 @@ class MemoryEpisodeEmbedding(Base):
         UUID(as_uuid=True), ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True
     )
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
@@ -279,7 +281,9 @@ class MemoryConversationChunk(Base):
     #: {user_id}:{source_id}:{index}, the id ingestion has always given a chunk.
     id: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
     source_id: Mapped[str] = mapped_column(String, nullable=False)
     #: The user's local date the conversation happened.
     date: Mapped[date] = mapped_column(Date, nullable=False)

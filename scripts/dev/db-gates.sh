@@ -3,7 +3,8 @@
 # has every setting the app's import chain needs (`mise db:check`, `mise db:lint`).
 #
 #   check  migrate the lane's Postgres to head, then `alembic check` (models and
-#          migrations agree)
+#          migrations agree), then schema_parity.py for what alembic check skips:
+#          CHECK expressions, index definitions, defaults and comments
 #   lint   squawk over `alembic upgrade 0001_baseline:head --sql`. The SQL is written to
 #          a file first: piped straight in, a failed generation reached squawk as empty
 #          input and reported "Found 0 issues" with exit 0.
@@ -11,13 +12,15 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
-alembic=("$uv_bin" run --frozen --group backend alembic)
+# The suite's fake secrets, so a newly required deployment secret cannot break a gate.
+alembic=("$uv_bin" run --frozen --group backend python scripts/alembic_offline.py)
 cd "$repo_root/apps/api"
 
 case "${1:-}" in
   check)
     "${alembic[@]}" upgrade head
     "${alembic[@]}" check
+    "$uv_bin" run --frozen --group backend python scripts/schema_parity.py
     ;;
   lint)
     sql_file="$(mktemp)"

@@ -13,12 +13,15 @@ from typing import Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn, mapped_column
 
 from shared.py.ids import OBJECT_ID_PATTERN
 
 #: The conversation key every table naming a conversation references.
 CONVERSATION_ID = "conversations.conversation_id"
+TODOS_ID = "todos.id"
+FILES_FILE_ID = "files.file_id"
 
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
@@ -39,23 +42,35 @@ def literal_members(model: type[BaseModel], field: str) -> list[str]:
     return [str(getattr(value, "value", value)) for value in get_args(annotation)]
 
 
+_PREPARER = postgresql.dialect().identifier_preparer
+
+
+def _identifier(column: str) -> str:
+    """Quote a column name only where Postgres needs it, as a reserved word like end does."""
+    return _PREPARER.quote(column)
+
+
 def _sql_list(values: Iterable[str]) -> str:
     return ", ".join("'" + value.replace("'", "''") + "'" for value in sorted(set(values)))
 
 
 def one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule."""
-    return CheckConstraint(f"{column} IN ({_sql_list(values)})", name=column)
+    return CheckConstraint(f"{_identifier(column)} IN ({_sql_list(values)})", name=column)
 
 
 def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     """CHECK that every element of a text[] column is one of values."""
-    return CheckConstraint(f"{column} <@ ARRAY[{_sql_list(values)}]::text[]", name=column)
+    return CheckConstraint(
+        f"{_identifier(column)} <@ ARRAY[{_sql_list(values)}]::text[]", name=column
+    )
 
 
 def object_id(column: str = "id") -> CheckConstraint:
     """CHECK that column holds an ObjectId-format id."""
-    return CheckConstraint(f"{column} ~ '{OBJECT_ID_PATTERN.pattern}'", name=f"{column}_object_id")
+    return CheckConstraint(
+        f"{_identifier(column)} ~ '{OBJECT_ID_PATTERN.pattern}'", name=f"{column}_object_id"
+    )
 
 
 def user_id_column() -> MappedColumn[str]:

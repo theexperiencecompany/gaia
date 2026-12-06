@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.log_tags import LogTag
@@ -114,7 +114,7 @@ async def upsert_todo_embeddings(
 
 
 async def store_todo_embedding(todo: TodoDocument) -> bool:
-    """Embed a todo and upsert its vector row. Returns success; a failure is logged and repaired by reindex_vectors."""
+    """Embed a todo and upsert its vector row. Returns success; a failure is logged and repaired by the vector catch-up."""
     log.set(operation="store_todo_embedding", todo_id=todo.id, user_id=todo.user_id)
     try:
         embeddings = await embed_batch([create_todo_content_for_embedding(todo)])
@@ -128,26 +128,6 @@ async def store_todo_embedding(todo: TodoDocument) -> bool:
             error=str(e),
             error_type=type(e).__name__,
             user_id=todo.user_id,
-        )
-        return False
-
-
-async def delete_todo_embedding(todo_id: str) -> bool:
-    """Delete a todo's vector rows under every model. Returns success."""
-    try:
-        async with get_db_session() as session:
-            await session.execute(
-                delete(TodoEmbedding).where(TodoEmbedding.todo_id == str(todo_id))
-            )
-            await session.commit()
-        log.info(f"{LogTag.VECTOR} Deleted embedding for todo", todo_id=todo_id)
-        return True
-    except Exception as e:
-        log.error(
-            f"{LogTag.VECTOR} Error deleting embedding for todo",
-            todo_id=todo_id,
-            error=str(e),
-            error_type=type(e).__name__,
         )
         return False
 
@@ -176,7 +156,7 @@ async def _nearest_todo_ids(
 async def semantic_search_todos(
     query: str,
     user_id: str,
-    top_k: int = 10,
+    top_k: int,
     filters: TodoSearchFilters = _NO_FILTERS,
 ) -> list[TodoResponse]:
     """Semantic-search a user's todos with optional filters; an embed or database error raises."""
@@ -221,14 +201,14 @@ def _positional_scores(
 async def hybrid_search_todos(
     query: str,
     user_id: str,
-    top_k: int = 10,
-    semantic_weight: float = 0.7,
+    top_k: int,
+    semantic_weight: float,
     filters: TodoSearchFilters = _NO_FILTERS,
 ) -> list[TodoResponse]:
     """Hybrid search combining semantic and traditional results.
 
     semantic_weight (0.0-1.0) weights the semantic ranking. A semantic search
-    error raises; the traditional half is the Mongo text search, asked for explicitly.
+    error raises; the traditional half is the todo text search.
     """
     semantic_results = await semantic_search_todos(
         query=query, user_id=user_id, top_k=top_k, filters=filters

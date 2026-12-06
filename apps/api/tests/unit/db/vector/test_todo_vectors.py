@@ -10,7 +10,6 @@ import pytest
 from app.db.vector.todo_vectors import (
     TodoSearchFilters,
     create_todo_content_for_embedding,
-    delete_todo_embedding,
     hybrid_search_todos,
     semantic_search_todos,
     store_todo_embedding,
@@ -77,17 +76,12 @@ class TestCreateTodoContentForEmbedding:
 
     def test_all_fields_present(self) -> None:
         todo = _make_todo_data()
-        result = create_todo_content_for_embedding(todo)
 
-        assert "Title: Buy groceries" in result
-        assert "Description: Milk, eggs, bread" in result
-        assert "Labels: shopping, personal" in result
-        assert "Priority: high" in result
-        assert "Project ID: proj_123" in result
-        assert "Status: pending" in result
-        assert "Subtasks: Get milk, Get eggs" in result
-        # Parts are separated by " | "
-        assert result.count(" | ") == 6
+        assert create_todo_content_for_embedding(todo) == (
+            "Title: Buy groceries | Description: Milk, eggs, bread | Labels: shopping, personal"
+            " | Priority: high | Project ID: proj_123 | Status: pending"
+            " | Subtasks: Get milk, Get eggs"
+        )
 
     def test_empty_or_missing_fields_only_present_fields_included(self) -> None:
         todo = _make_todo_data(
@@ -162,7 +156,7 @@ class TestCreateTodoContentForEmbedding:
 
 
 # ===========================================================================
-# store_todo_embedding / delete_todo_embedding
+# store_todo_embedding
 # ===========================================================================
 
 MODULE = "app.db.vector.todo_vectors"
@@ -195,30 +189,6 @@ class TestStoreTodoEmbedding:
             patch(f"{MODULE}.upsert_todo_embeddings", AsyncMock(side_effect=RuntimeError("pg"))),
         ):
             assert await store_todo_embedding(_make_todo_data(id=TODO_ID)) is False
-
-
-class TestDeleteTodoEmbedding:
-    async def test_success_returns_true(self) -> None:
-        session = MagicMock()
-        session.execute = AsyncMock()
-        session.commit = AsyncMock()
-        context = MagicMock()
-        context.__aenter__ = AsyncMock(return_value=session)
-        context.__aexit__ = AsyncMock(return_value=False)
-        with patch(f"{MODULE}.get_db_session", return_value=context):
-            assert await delete_todo_embedding(TODO_ID) is True
-
-        (statement,) = session.execute.await_args.args
-        compiled = statement.compile()
-        assert str(compiled) == (
-            "DELETE FROM todo_embeddings WHERE todo_embeddings.todo_id = :todo_id_1"
-        )
-        assert compiled.params == {"todo_id_1": TODO_ID}
-        session.commit.assert_awaited_once()
-
-    async def test_database_failure_returns_false(self) -> None:
-        with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
-            assert await delete_todo_embedding(TODO_ID) is False
 
 
 # ===========================================================================
@@ -261,7 +231,7 @@ class TestSemanticSearchTodos:
         }
         self.mock_repo.get = AsyncMock(side_effect=lambda todo_id, user_id: docs[todo_id])
 
-        results = await semantic_search_todos("query", USER_ID)
+        results = await semantic_search_todos("query", USER_ID, top_k=10)
 
         assert [r.title for r in results] == ["First", "Second"]
         assert all(isinstance(r, TodoResponse) for r in results)
@@ -270,12 +240,12 @@ class TestSemanticSearchTodos:
 
     async def test_no_matches_returns_empty_list(self) -> None:
         self.nearest.return_value = []
-        assert await semantic_search_todos("nonexistent", USER_ID) == []
+        assert await semantic_search_todos("nonexistent", USER_ID, top_k=10) == []
 
     async def test_a_match_missing_from_the_repository_is_skipped(self) -> None:
         self.nearest.return_value = [new_object_id()]
         self.mock_repo.get = AsyncMock(return_value=None)
-        assert await semantic_search_todos("query", USER_ID) == []
+        assert await semantic_search_todos("query", USER_ID, top_k=10) == []
 
     async def test_user_filters_and_top_k_reach_the_vector_query(self) -> None:
         self.nearest.return_value = []
@@ -289,7 +259,7 @@ class TestSemanticSearchTodos:
         self.nearest.side_effect = RuntimeError("embed down")
 
         with pytest.raises(RuntimeError, match="embed down"):
-            await semantic_search_todos("query", USER_ID)
+            await semantic_search_todos("query", USER_ID, top_k=10)
 
 
 # ===========================================================================
@@ -321,7 +291,7 @@ class TestHybridSearchTodos:
                 return_value=[trad_todo],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
             assert len(results) == 2
             result_ids = [r.id for r in results]
             assert "sem_1" in result_ids
@@ -342,7 +312,7 @@ class TestHybridSearchTodos:
                 return_value=[],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID, semantic_weight=0.9)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.9)
             assert len(results) == 1
             assert results[0].id == "sem_1"
 
@@ -361,7 +331,7 @@ class TestHybridSearchTodos:
                 return_value=[trad_todo],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
             assert len(results) == 1
             assert results[0].id == "trad_1"
 
@@ -380,7 +350,7 @@ class TestHybridSearchTodos:
                 return_value=[shared_todo],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
             assert len(results) == 1
             assert results[0].id == "shared_1"
 
@@ -402,7 +372,7 @@ class TestHybridSearchTodos:
             ),
         ):
             # semantic_weight=0.7 (default)
-            results = await hybrid_search_todos("query", USER_ID)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
             assert results[0].id == "sem"
 
     async def test_a_failing_traditional_search_raises(self) -> None:
@@ -419,7 +389,7 @@ class TestHybridSearchTodos:
             ),
             pytest.raises(RuntimeError, match="search service down"),
         ):
-            await hybrid_search_todos("query", USER_ID)
+            await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
 
     async def test_a_failing_semantic_search_raises(self) -> None:
         with (
@@ -435,7 +405,7 @@ class TestHybridSearchTodos:
             ),
             pytest.raises(RuntimeError, match="embed down"),
         ):
-            await hybrid_search_todos("query", USER_ID)
+            await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
 
     async def test_filters_applied_to_traditional_results(self) -> None:
         completed_todo = _make_todo_response(
@@ -458,7 +428,11 @@ class TestHybridSearchTodos:
             ),
         ):
             results = await hybrid_search_todos(
-                "query", USER_ID, filters=TodoSearchFilters(completed=True)
+                "query",
+                USER_ID,
+                filters=TodoSearchFilters(completed=True),
+                top_k=10,
+                semantic_weight=0.7,
             )
             result_ids = [r.id for r in results]
             assert "t1" in result_ids
@@ -481,7 +455,11 @@ class TestHybridSearchTodos:
             ),
         ):
             results = await hybrid_search_todos(
-                "query", USER_ID, filters=TodoSearchFilters(priority=Priority.HIGH)
+                "query",
+                USER_ID,
+                filters=TodoSearchFilters(priority=Priority.HIGH),
+                top_k=10,
+                semantic_weight=0.7,
             )
             assert all(r.priority == Priority.HIGH for r in results)
             assert [r.id for r in results] == ["h1"]
@@ -503,7 +481,11 @@ class TestHybridSearchTodos:
             ),
         ):
             results = await hybrid_search_todos(
-                "query", USER_ID, filters=TodoSearchFilters(project_id="proj_1")
+                "query",
+                USER_ID,
+                filters=TodoSearchFilters(project_id="proj_1"),
+                top_k=10,
+                semantic_weight=0.7,
             )
             assert len(results) == 1
             assert results[0].id == "t1"
@@ -523,7 +505,7 @@ class TestHybridSearchTodos:
                 return_value=todos[3:],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID, top_k=3)
+            results = await hybrid_search_todos("query", USER_ID, top_k=3, semantic_weight=0.7)
             assert len(results) <= 3
 
     async def test_empty_results_from_both_returns_empty(self) -> None:
@@ -539,7 +521,7 @@ class TestHybridSearchTodos:
                 return_value=[],
             ),
         ):
-            results = await hybrid_search_todos("query", USER_ID)
+            results = await hybrid_search_todos("query", USER_ID, top_k=10, semantic_weight=0.7)
             assert results == []
 
 
@@ -563,7 +545,9 @@ class TestHybridSearchWiring:
                 return_value=[],
             ) as traditional,
         ):
-            await hybrid_search_todos("the query", USER_ID, top_k=4, filters=filters)
+            await hybrid_search_todos(
+                "the query", USER_ID, top_k=4, filters=filters, semantic_weight=0.7
+            )
 
         semantic.assert_awaited_once_with(
             query="the query", user_id=USER_ID, top_k=4, filters=filters
@@ -585,7 +569,7 @@ class TestHybridSearchWiring:
                 return_value=traditional,
             ),
         ):
-            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.6)
+            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.6, top_k=10)
 
         assert [todo.id for todo in results] == ["s1", "t1", "s2", "t2"]
 
@@ -605,7 +589,7 @@ class TestHybridSearchWiring:
                 return_value=[traditional_only, shared],
             ),
         ):
-            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.5)
+            results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.5, top_k=10)
 
         assert [todo.id for todo in results] == ["shared", "t1", "s1"]
 

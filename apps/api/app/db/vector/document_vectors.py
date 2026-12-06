@@ -57,12 +57,6 @@ async def replace_file_vectors(
             )
 
 
-async def delete_file_vectors(file_id: str) -> None:
-    """Remove every vector row of a file."""
-    async with unit_of_work() as uow:
-        await uow.execute(delete(DocumentEmbedding).where(DocumentEmbedding.file_id == file_id))
-
-
 async def search_documents(
     query: str, user_id: str, file_ids: Sequence[str], limit: int
 ) -> list[DocumentHit]:

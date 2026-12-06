@@ -33,11 +33,7 @@ from app.services.files.sandbox import (
     workspace_upload_name,
     write_summary_sidecar,
 )
-from app.services.files.store import (
-    delete_from_index,
-    index_file,
-    insert_metadata,
-)
+from app.services.files.store import index_file
 from app.services.files.summaries import (
     process_summary,
     render_summary_markdown,
@@ -215,10 +211,9 @@ class FileService:
                 sandbox_path=sandbox_path,
                 conversation_id=conversation_id,
             )
-            await asyncio.gather(
-                insert_metadata(metadata),
-                index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary),
-            )
+            # The vectors reference the file row, so they are written after it.
+            await file_repository.create(metadata)
+            await index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary)
             log.info("[files] upload complete file_id", file_id=upload.file_id)
 
             capture(
@@ -322,7 +317,6 @@ class FileService:
                 user_id=user_id,
             )
 
-        await delete_from_index(file_id)
         if file_data.sandbox_path and file_data.conversation_id:
             await delete_upload(
                 user_id=user_id,

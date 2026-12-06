@@ -1,7 +1,7 @@
 """Unit tests for app.db.vector.canvas_vectors: the failure contracts around the Postgres store.
 
 The SQL itself (revision guard, completed flag, scoping) is proved on a real database in
-tests/integration/real/test_user_vectors_real.py.
+tests/contracts/postgres/test_vector_stores.py.
 """
 
 from datetime import UTC, datetime
