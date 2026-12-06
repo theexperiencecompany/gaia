@@ -19,7 +19,7 @@ from sqlalchemy import (
     literal_column,
     select,
 )
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.errors import RepositoryError
@@ -37,9 +37,8 @@ _KEY = (ScoutRecipeRow.integration_id, ScoutRecipeRow.tool_fingerprint, ScoutRec
 
 
 def _failed_user_ids_subquery() -> ColumnElement[object]:
-    ordered = aggregate_order_by(_Failure.user_id, _Failure.updated_at, _Failure.user_id)
     return (
-        select(func.jsonb_agg(ordered, type_=JSONB))
+        select(func.jsonb_agg(_Failure.user_id, type_=JSONB))
         .where(_Failure.recipe_id == _OUTER_RECIPE_ID)
         .scalar_subquery()
         .label(_FAILED_USER_IDS)

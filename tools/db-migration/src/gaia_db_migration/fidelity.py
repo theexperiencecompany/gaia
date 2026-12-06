@@ -122,6 +122,16 @@ def carries_data(value: object) -> bool:
     return True
 
 
+def _compare_as_set(
+    stored: list[object], kept: set[object] | frozenset[object], path: str
+) -> Iterator[Finding]:
+    """Compare a stored list with the set a model kept: order is meaningless, a collapsed duplicate is not."""
+    if len(stored) != len(kept):
+        yield Finding(path, "duplicates dropped by the model")
+    elif canonical(set(stored)) != canonical(kept):
+        yield Finding(path, "value changed by the model")
+
+
 def _compare(stored: object, kept: object, path: str) -> Iterator[Finding]:
     if isinstance(stored, Mapping) and isinstance(kept, Mapping):
         for key, child in stored.items():
@@ -131,6 +141,9 @@ def _compare(stored: object, kept: object, path: str) -> Iterator[Finding]:
                     yield Finding(child_path, "dropped by the model")
                 continue
             yield from _compare(child, kept[key], child_path)
+        return
+    if isinstance(stored, list) and isinstance(kept, set | frozenset):
+        yield from _compare_as_set(stored, kept, path)
         return
     if isinstance(stored, list) and isinstance(kept, list | tuple):
         if len(stored) != len(kept):

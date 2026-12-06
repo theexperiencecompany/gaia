@@ -129,3 +129,16 @@ def test_an_unloaded_target_fails_loud() -> None:
         apply_references(
             {"user_id": "u1"}, [Reference(("user_id",), USERS, OnMissing.DROP)], KeyIndex()
         )
+
+
+class _Members(BaseModel):
+    member_ids: set[str]
+
+
+def test_a_list_stored_in_any_order_parses_faithfully_into_a_set() -> None:
+    assert parse(_Members, {"member_ids": ["b", "a", "c"]}).member_ids == {"a", "b", "c"}
+
+
+def test_a_duplicate_a_set_collapses_is_named() -> None:
+    with pytest.raises(UnfaithfulParseError, match="member_ids: duplicates dropped by the model"):
+        parse(_Members, {"member_ids": ["a", "b", "a"]})
