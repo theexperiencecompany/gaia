@@ -32,6 +32,7 @@ RELEASE_REPOS = (
 # Bounds a re-run test that never sees its gate pass; the passing case takes two polls,
 # about a second each on a loaded box, so 5 s timed one out under the full harness run.
 RERUN_WAIT_SECONDS = "60"
+RELEASE_TAG = "cli-v0.9.0"
 
 # `imagetools inspect <ref>` succeeds when <ref> is in $PRESENT, or when it is
 # listed in $LATE as "<ref> <n>" and has been inspected more than n times.
@@ -100,14 +101,16 @@ class GitHubState:
     main_runs: MainRuns = field(default_factory=lambda: {1: GATE_PASSED})
     pr_runs: MainRuns = field(default_factory=dict)
     dispatch_runs: MainRuns = field(default_factory=dict)
-    build_dispatched: bool = False
+    build_dispatched_on: str = ""
 
 
 def _write_main_runs(workspace: Path, runs_by_event: dict[str, MainRuns]) -> None:
     fixtures = workspace / "gh"
     for event, runs in runs_by_event.items():
         (fixtures / f"runs-{event}.json").write_text(
-            json.dumps({"workflow_runs": [{"id": run_id} for run_id in runs]})
+            json.dumps(
+                {"workflow_runs": [{"id": run_id, "head_branch": RELEASE_TAG} for run_id in runs]}
+            )
         )
     for run_id, jobs in (item for runs in runs_by_event.values() for item in runs.items()):
         (fixtures / f"jobs-{run_id}.json").write_text(
@@ -177,7 +180,11 @@ def _run(
         },
     )
     (workspace / "gh" / "build-runs.json").write_text(
-        json.dumps({"workflow_runs": [{"id": 5}] if state.build_dispatched else []})
+        json.dumps(
+            {"workflow_runs": [{"id": 5, "head_branch": state.build_dispatched_on}]}
+            if state.build_dispatched_on
+            else {"workflow_runs": []}
+        )
     )
     (workspace / "present.txt").write_text("".join(f"{r}\n" for r in state.present))
     (workspace / "late.txt").write_text("".join(f"{r} {n}\n" for r, n in state.late.items()))
@@ -689,10 +696,28 @@ def test_a_release_commit_already_dispatched_is_not_dispatched_twice(workspace: 
     _run(
         workspace,
         "wait-quality-gate",
-        github=GitHubState(main_runs={}, dispatch_runs={9: GATE_PASSED}, build_dispatched=True),
+        github=GitHubState(
+            main_runs={}, dispatch_runs={9: GATE_PASSED}, build_dispatched_on=RELEASE_TAG
+        ),
         env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"},
     )
     assert _dispatches(workspace) == []
+
+
+def test_a_build_dispatched_from_master_does_not_stand_in_for_the_release_images(
+    workspace: Path,
+) -> None:
+    """A default build.yml dispatch on the sha publishes no release images; only one on the tag counts."""
+    tag = _tag_head(workspace, RELEASE_TAG)
+    _run(
+        workspace,
+        "wait-quality-gate",
+        github=GitHubState(
+            main_runs={}, dispatch_runs={9: GATE_PASSED}, build_dispatched_on="master"
+        ),
+        env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"},
+    )
+    assert _dispatches(workspace) == [f"RUN build.yml --ref {RELEASE_TAG} -f release_images=true"]
 
 
 def test_a_retry_dispatches_the_build_a_failed_first_attempt_never_started(

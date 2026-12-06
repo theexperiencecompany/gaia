@@ -624,7 +624,7 @@ ensure_release_verification() {
   local workflow
   for workflow in ci.yml build.yml; do
     existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&event=workflow_dispatch" \
-      --jq '.workflow_runs | length') ||
+      --jq "[.workflow_runs[] | select(.head_branch == \"$ref\")] | length") ||
       ci_die "could not read $workflow's dispatched runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
     if ((existing > 0)); then
       echo "$workflow was already dispatched on $sha"
