@@ -35,9 +35,11 @@ below fail when they drift; run them, never hand-check.
    `mise db:revision -- -m "<what changed>"`. Read and edit the result; autogenerate misses
    CHECK expressions, server defaults and comments.
 2. Name it `NNNN_<what>.py`, next number after the newest file, `down_revision` the previous.
-3. Never edit a migration that has shipped; add a new one.
-4. Large tables: `CREATE INDEX CONCURRENTLY` inside `op.get_context().autocommit_block()`;
-   add a column nullable or with a constant default; never rewrite a table in one lock.
+3. Never edit a migration that has shipped; add a new one. Until the migration branch ships,
+   a table's indexes live in the revision that creates the table.
+4. The app migrates at startup inside one transaction (`bootstrap_schema` in
+   `app/db/postgresql.py`), so `autocommit_block()` and `CREATE INDEX CONCURRENTLY` fail
+   there. Add a column nullable or with a constant default; never rewrite a table in one lock.
 
 ## Add a finder and its index
 
