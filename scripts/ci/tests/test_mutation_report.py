@@ -304,6 +304,18 @@ def test_survivors_names_the_foreign_file_in_a_record_directory(tmp_path: Path) 
     assert "Traceback" not in result.stderr
 
 
+def test_survivors_reads_the_record_directory_mutation_one_writes(tmp_path: Path) -> None:
+    """mutation:one leaves each module's durations sidecar beside its record; that is not foreign."""
+    records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])
+    sidecar = records / f"{BOT_SLUG}{report_lib.DURATIONS_SUFFIX}"
+    sidecar.write_text(json.dumps({BOT_MODULE: 12.5}))
+
+    result = _run(["survivors", str(records)])
+
+    assert result.returncode == 0, result.stderr
+    assert f"{BOT_MODULE}:{BOT_ARGS_LINE}" in result.stdout
+
+
 def test_survivors_names_unreadable_json_in_a_record_directory(tmp_path: Path) -> None:
     """A truncated download is a one-line error, not a JSONDecodeError traceback."""
     records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])

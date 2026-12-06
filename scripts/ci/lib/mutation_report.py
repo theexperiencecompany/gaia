@@ -923,12 +923,17 @@ def _record_from_dict(data: dict[str, object], path: Path) -> ModuleVerdict:
         raise SystemExit(f"mutation: {path} is not a mutation record (bad {exc})") from exc
 
 
+#: The per-module timing sidecar a shard writes beside its log and record.
+DURATIONS_SUFFIX = ".durations.json"
+
+
 def load_verdicts(source: Path, api_prefix: str) -> list[ModuleVerdict]:
     """Read records from shard.verdict.json, a directory of them, or a shard log."""
     if source.is_dir():
         return [
             verdict
             for path in sorted(source.glob("*.json"))
+            if not path.name.endswith(DURATIONS_SUFFIX)
             for verdict in _verdicts_from_json(path)
         ]
     if source.suffix == ".json":

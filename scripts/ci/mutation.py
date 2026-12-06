@@ -805,7 +805,7 @@ def cmd_shard(_args: list[str]) -> int:
     # Both names derive from SHARD_LOG: `local` runs one shard per module in
     # one directory, and fixed names would overwrite each other's record.
     shard_verdict = Path(_without_log_suffix(log_path) + ".verdict.json")
-    shard_durations = Path(_without_log_suffix(log_path) + ".durations.json")
+    shard_durations = Path(_without_log_suffix(log_path) + report.DURATIONS_SUFFIX)
     record_dir = Path(_without_log_suffix(log_path) + ".records")
     shutil.rmtree(record_dir, ignore_errors=True)
     record_dir.mkdir(parents=True)
