@@ -2464,17 +2464,14 @@ class TestReopenOfATakenRef:
 
 @pytest.fixture
 def reopen_seams() -> Iterator[SimpleNamespace]:
-    """Patch what a landed reopen does to a tracked todo: activity entry, search flag, sync."""
+    """Patch what a landed reopen does to a tracked todo: activity entry and sync."""
     with (
         patch(
             "app.services.todos.todo_service.record_todo_activity", new_callable=AsyncMock
         ) as record,
-        patch(
-            "app.services.todos.todo_service.set_canvas_completed", new_callable=AsyncMock
-        ) as flag,
         patch("app.services.todos.todo_service.schedule_gaia_tasks_sync") as sync,
     ):
-        yield SimpleNamespace(record=record, flag=flag, sync=sync)
+        yield SimpleNamespace(record=record, sync=sync)
 
 
 def _tracked(todo_id: str, *, completed: bool) -> TodoDocument:
@@ -2487,7 +2484,7 @@ def _tracked(todo_id: str, *, completed: bool) -> TodoDocument:
 
 
 class TestAReopenedTrackedTodoIsOpenAgain:
-    """Completion logged the todo and hid its canvas from active search; a reopen undoes both."""
+    """Completion logged the todo; a reopen logs it open again."""
 
     async def test_unticking_a_tracked_todo_logs_the_reopen_and_shows_its_canvas_again(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
@@ -2503,7 +2500,6 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         reopen_seams.record.assert_awaited_once_with(
             FAKE_TODO_ID, FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
         )
-        reopen_seams.flag.assert_awaited_once_with(FAKE_TODO_ID, completed=False)
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)
 
     async def test_a_bulk_reopen_settles_only_the_tracked_todos_it_reopened(
@@ -2525,7 +2521,6 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         reopen_seams.record.assert_awaited_once_with(
             "a", FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
         )
-        reopen_seams.flag.assert_awaited_once_with("a", completed=False)
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)
 
     async def test_a_reopen_with_no_completed_tracked_todo_touches_no_tracked_state(
@@ -2545,7 +2540,6 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         )
 
         reopen_seams.record.assert_not_awaited()
-        reopen_seams.flag.assert_not_awaited()
         reopen_seams.sync.assert_not_called()
 
     async def test_a_reopen_that_does_not_land_leaves_the_todo_as_completed(
@@ -2562,7 +2556,6 @@ class TestAReopenedTrackedTodoIsOpenAgain:
             )
 
         reopen_seams.record.assert_not_awaited()
-        reopen_seams.flag.assert_not_awaited()
 
 
 class TestReopenWatchesTheRefAgain:

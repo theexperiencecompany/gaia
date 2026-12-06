@@ -42,20 +42,16 @@ _THREAD = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18c2f0a9b7d4e61
 
 
 @pytest.fixture(autouse=True)
-def canvas_reopened() -> Iterator[AsyncMock]:
-    """Patch the offline seams, yielding the search-index flag a reopen clears."""
+def _offline_seams() -> Iterator[None]:
+    """Patch the offline seams: search indexing and the workspace syncs."""
     with (
-        patch(
-            "app.services.todos.todo_service.set_canvas_completed", new_callable=AsyncMock
-        ) as flag,
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
-        patch("app.services.tracked_todo_service.set_canvas_completed", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
         patch("app.services.todos.todo_service.schedule_gaia_tasks_sync"),
     ):
-        yield flag
+        yield
 
 
 async def _stored(user_id: str) -> list[TodoDocument]:
@@ -97,7 +93,7 @@ async def test_concurrent_creates_for_one_thread_make_one_watched_todo(user_id: 
 
 
 async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
-    user_id: str, canvas_reopened: AsyncMock
+    user_id: str,
 ) -> None:
     await _create(user_id)
     (first,) = await _stored(user_id)
@@ -129,7 +125,6 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
     assert "# Reply to Sam about the lease" in todo.canvas_content
     assert "Sam has the signed lease" in todo.canvas_content
     assert todo.activity_content.index("Sam replied") < todo.activity_content.index("[reopened]")
-    canvas_reopened.assert_awaited_once_with(todo.id, completed=False)
 
 
 async def test_a_reopened_todo_starts_with_its_retry_budget_back(user_id: str) -> None:
@@ -324,7 +319,7 @@ async def test_a_bulk_reopen_with_one_taken_thread_reopens_nothing(user_id: str)
 
 
 async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_again(
-    user_id: str, canvas_reopened: AsyncMock
+    user_id: str,
 ) -> None:
     first = await _create(user_id)
     await TrackedTodoService.complete_tracked_todo(
@@ -337,7 +332,6 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
     assert not todo.completed
     assert todo.vfs_path == build_vfs_label(todo.id)
     assert todo.activity_content is not None and "[reopened]" in todo.activity_content
-    canvas_reopened.assert_awaited_once_with(todo.id, completed=False)
     assert sorted(s.trigger_name for s in todo.trigger_subscriptions) == sorted(
         [GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME]
     )

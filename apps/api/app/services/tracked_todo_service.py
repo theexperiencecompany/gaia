@@ -37,7 +37,6 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
 from app.db.vector.canvas_vectors import (
     CanvasRow,
-    set_canvas_completed,
     update_canvas_embedding,
 )
 from app.models.scheduler_models import DeactivationReason
@@ -425,7 +424,6 @@ class TrackedTodoService:
             CanvasRow(
                 todo_id=todo_id,
                 user_id=user_id,
-                title=title,
                 text="\n\n".join(p for p in (canvas_content, activity_content) if p),
             )
         )
@@ -556,8 +554,6 @@ class TrackedTodoService:
                 vfs_path=build_vfs_label(todo_id),
             ),
         )
-
-        await set_canvas_completed(todo_id, completed=True)
 
         # A completed todo must stop watching. Teardown lives here rather than at
         # the callers (tool, sweep, worker) so no completion path can forget it.

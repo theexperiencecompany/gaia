@@ -21,7 +21,6 @@ from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.db.unit_of_work import unit_of_work
-from app.db.vector.canvas_vectors import set_canvas_completed
 from app.db.vector.todo_vectors import (
     TodoSearchFilters,
     changes_embedded_text,
@@ -316,7 +315,6 @@ async def reopening_todos(
     reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
     for todo_id in reopened_tracked:
         await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
-        await set_canvas_completed(todo_id, completed=False)
     if reopened_tracked:
         schedule_gaia_tasks_sync(user_id)
 
