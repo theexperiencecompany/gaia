@@ -212,7 +212,7 @@ class TestGetConversation:
         # Scoped by the caller's user_id.
         assert mock_repo.get.call_args.kwargs["user_id"] == USER_ID
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user):
         mock_repo.get.return_value = None
         with pytest.raises(HTTPException) as exc_info:
             await get_conversation("nonexistent", test_user)
@@ -435,7 +435,7 @@ class TestDeleteConversation:
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
