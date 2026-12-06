@@ -1,6 +1,6 @@
 """test-services.sh: topology choice, reconciliation and namespace hygiene.
 
-``docker`` and ``curl`` are stubbed with recorders, so these exercise the real
+``docker`` is stubbed with a recorder, so these exercise the real
 script — its fingerprinting, its flock-guarded reconcile loop and its SQL —
 without a Docker daemon. Each test names a defect that shipped:
 
@@ -11,14 +11,16 @@ without a Docker daemon. Each test names a defect that shipped:
   since been sized for 1200;
 * ``reset`` is best-effort and a cancelled job never runs it at all, yet
   ``prepare`` trusted the namespace it inherited to be clean;
-* the five service image digests lived in three files at once.
+* the four service image digests lived in three files at once.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import time
 
@@ -57,6 +59,14 @@ case "$1" in
     for a in "$@"; do rm -f "$REC/label-$a"; done
     exit 0 ;;
   exec)
+    # $REC/rabbit-hangs holds how many more rabbitmqctl calls hang, as a wedged broker's do.
+    case "$*" in *rabbitmqctl*)
+      left="$(cat "$REC/rabbit-hangs" 2>/dev/null || echo 0)"
+      if [ "$left" -gt 0 ]; then
+        echo $((left - 1)) > "$REC/rabbit-hangs"
+        exec sleep 30
+      fi ;;
+    esac
     # $REC/hang-<command> makes that command never answer, like a wedged broker.
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
@@ -74,27 +84,13 @@ esac
 exit 0
 """
 
-CURL_STUB = """\
-#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$REC/curl.log"
-case "$*" in
-  *heartbeat*) echo '{"nanosecond heartbeat":1}'; exit 0 ;;
-  *collections*limit*)
-    # $REC/chroma-down stands in for Chroma refusing the connection.
-    [ -f "$REC/chroma-down" ] && exit 7
-    echo '[]'; exit 0 ;;
-esac
-exit 0
-"""
-
 
 def make_env(tmp_path: Path, **extra: str) -> dict[str, str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    for name, body in (("docker", DOCKER_STUB), ("curl", CURL_STUB)):
-        p = bin_dir / name
-        p.write_text(body)
-        p.chmod(0o755)
+    p = bin_dir / "docker"
+    p.write_text(DOCKER_STUB)
+    p.chmod(0o755)
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -189,7 +185,7 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert not any("--restart" in line for line in runs)
 
 
@@ -197,7 +193,7 @@ def test_the_box_gives_every_container_a_restart_policy(tmp_path: Path) -> None:
     proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 5
+    assert len(runs) == 4
     assert all("--restart unless-stopped" in line for line in runs)
 
 
@@ -258,15 +254,14 @@ def test_prepare_drops_and_recreates_the_lane_database(tmp_path: Path) -> None:
     assert "CREATE DATABASE gaia_test_r4 OWNER gaia" in log
 
 
-def test_prepare_clears_the_other_four_namespaces(tmp_path: Path) -> None:
+def test_prepare_clears_the_other_three_namespaces(tmp_path: Path) -> None:
     proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0
     log = docker_log(tmp_path)
     assert "flushdb" in log  # Redis stripe
     assert "dropDatabase" in log  # Mongo lane databases
-    assert "delete_vhost r4" in log  # RabbitMQ, before add_vhost
-    assert "add_vhost r4" in log
-    assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
+    assert "delete_vhost" in log  # RabbitMQ, before the import that makes them again
+    assert "import_definitions" in log
 
 
 @pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
@@ -284,14 +279,49 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
 
 
-def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -> None:
-    # Read as "no collections", an unreachable Chroma let the lane start on the
-    # last lane's leftover data, failing in ways that look like test pollution.
-    (tmp_path / "chroma-down").touch()
+def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
+    # The definitions are the import's last argument, after the `sh -c` script's "_" $0.
+    [imported] = _rabbit_calls(tmp_path, "import_definitions")
+    definitions = json.loads(imported.split(" _ ", 1)[1])
+    granted = {grant["vhost"]: grant["user"] for grant in definitions["permissions"]}
+    assert [vhost["name"] for vhost in definitions["vhosts"]] == list(granted)
+    return granted
+
+
+def test_prepare_gives_the_lane_and_each_of_its_workers_their_own_vhost(tmp_path: Path) -> None:
+    # Two browser stacks on one vhost took each other's bot deliveries, so the slice ran serial.
     proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode != 0
-    assert "ChromaDB" in proc.stderr
-    assert "no collections" not in proc.stdout
+    assert proc.returncode == 0, proc.stderr
+    workers = [f"r4_gw{n}" for n in range(16)]
+    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["r4", *workers], "guest")
+    written_lane = (tmp_path / "gaia-test-services-4.env").read_text()
+    assert "GAIA_RABBITMQ_VHOST_BASE=r4" in written_lane
+    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written_lane
+
+
+def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
+    tmp_path: Path,
+) -> None:
+    proc = run(tmp_path, "prepare", RUNNER_NAME="GitHub Actions 1")
+    assert proc.returncode == 0, proc.stderr
+    workers = [f"gaia_test_gw{n}" for n in range(16)]
+    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["/", *workers], "guest")
+    written = (tmp_path / "gaia-test-services-3.env").read_text()
+    assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
+    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written
+
+
+@pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
+def test_the_lane_deletes_its_vhost_and_its_workers_and_no_other_lanes(
+    tmp_path: Path, command: tuple[str, str]
+) -> None:
+    proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    found = re.search(r"grep -xE '(.+?)'", docker_log(tmp_path))
+    assert found is not None
+    lane = re.compile(f"^(?:{found.group(1)})$")
+    names = ["r4", "r4_gw0", "r4_gw15", "r40", "r41_gw0", "r4_other", "/", "gaia_test_gw0"]
+    assert [name for name in names if lane.match(name)] == ["r4", "r4_gw0", "r4_gw15"]
 
 
 @pytest.mark.parametrize(
@@ -323,14 +353,6 @@ def test_mongo_readiness_and_clean_use_the_real_server_not_the_init_one(
     assert all("-u gaia -p gaia" in ln for ln in mongo_calls)
 
 
-def test_reset_warns_but_succeeds_when_chroma_cannot_list(tmp_path: Path) -> None:
-    (tmp_path / "chroma-down").touch()
-    proc = run(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    assert "::warning::ChromaDB" in proc.stderr
-    assert "no collections" not in proc.stdout
-
-
 def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
     gh_env = tmp_path / "github.env"
     gh_env.touch()
@@ -347,7 +369,6 @@ def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
     for key in (
         "DATABASE_URL=postgresql://gaia:gaia@localhost:25432/gaia_test_r4",
         "GAIA_REDIS_DB_BASE=136",  # 8 + 4 * 32
-        "GAIA_CHROMA_COLLECTION_SUFFIX=_r4",
         "RABBITMQ_URL=amqp://guest:guest@localhost:25673/r4",
     ):
         assert key in written
@@ -381,9 +402,9 @@ def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: P
     assert "DROP DATABASE IF EXISTS gaia_test WITH (FORCE)" in log
     assert "CREATE DATABASE gaia_test OWNER gaia" in log
     assert "seq 0 31" in log  # every Redis DB the per-job server has
-    assert "delete_vhost /" in log
-    assert "add_vhost /" in log
-    assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
+    deleted = re.search(r"grep -xE '(.+?)'", log)
+    assert deleted is not None and re.fullmatch(deleted.group(1), "/")
+    assert "/" in _provisioned_vhosts(tmp_path)
     found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", log)
     assert found is not None
     job = re.compile(found.group(1))
@@ -450,11 +471,174 @@ def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
     assert run(tmp_path, "exec", "--", "bash", "-c", "exit 7").returncode == 7
 
 
+def _popen_exec(tmp_path: Path, command: str) -> subprocess.Popen[str]:
+    # A parent shell reaps the run the moment it ends, as mise does; a zombie still answers kill -0.
+    return subprocess.Popen(
+        ["bash", "-c", 'bash "$0" exec -- bash -c "$1"; exit $?', str(SCRIPT), command],
+        env=make_env(tmp_path),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=CI.parent.parent,
+        start_new_session=True,
+    )
+
+
+def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    started = tmp_path / "started"
+    first = _popen_exec(tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done")
+    second: subprocess.Popen[str] | None = None
+    try:
+        for _ in range(100):
+            if started.exists():
+                break
+            time.sleep(0.1)
+        assert started.exists(), "first run never reached its command"
+        drops_before = docker_log(tmp_path).count("DROP DATABASE")
+        second = _popen_exec(tmp_path, "echo second-ran")
+        time.sleep(3)
+        assert second.poll() is None, "second run did not wait for the lane"
+        assert docker_log(tmp_path).count("DROP DATABASE") == drops_before, (
+            "second run wiped the lane mid-run"
+        )
+        release.touch()
+        first.communicate(timeout=60)
+        out, err = second.communicate(timeout=60)
+        assert second.returncode == 0, err
+        assert "second-ran" in out
+        assert "waiting for it to finish" in err
+    finally:
+        release.touch()
+        for proc in (first, second):
+            if proc is not None and proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate()
+
+
+def test_the_lane_lock_is_owned_by_the_command_itself(tmp_path: Path) -> None:
+    # A SIGKILL to a supervising shell would leave the command running on a lane that looks free.
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    proc = run(tmp_path, "exec", "--", "bash", "-c", f'echo "$$ $(readlink {lock})"')
+    assert proc.returncode == 0, proc.stderr
+    command_pid, owner = proc.stdout.strip().splitlines()[-1].split()
+    assert owner == command_pid
+
+
+def test_exec_takes_over_a_lane_whose_owner_died(tmp_path: Path) -> None:
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("999999")
+    proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
+    assert proc.returncode == 0, proc.stderr
+    assert str(lock.readlink()) != "999999"
+
+
+def test_waiters_on_a_dead_owners_lane_run_one_after_the_other(tmp_path: Path) -> None:
+    """Two waiters reaping the same dead lock must not delete the lock the first one just took."""
+    (tmp_path / "gaia-test-services-lane-3.lock").symlink_to("999999")
+    log = tmp_path / "order.log"
+    body = f"echo start >> {log}; sleep 1; echo end >> {log}"
+    procs = [_popen_exec(tmp_path, body) for _ in range(2)]
+    try:
+        for proc in procs:
+            proc.communicate(timeout=120)
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+    assert [proc.returncode for proc in procs] == [0, 0]
+    assert log.read_text().split() == ["start", "end", "start", "end"]
+
+
+def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> None:
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("999999")
+    mutex = tmp_path / "gaia-test-services-lane-3.lock.reap"
+    mutex.mkdir()
+    two_minutes_ago = time.time() - 120
+    os.utime(mutex, (two_minutes_ago, two_minutes_ago))
+    proc = run(tmp_path, "exec", "--", "bash", "-c", "echo ran")
+    assert proc.returncode == 0, proc.stderr
+    assert str(lock.readlink()) != "999999"
+    assert not mutex.exists()
+
+
 def test_exec_without_a_command_is_a_usage_error(tmp_path: Path) -> None:
     assert run(tmp_path, "exec").returncode == 2
 
 
 # --- the RabbitMQ probe that a root exec poisons ----------------------------
+
+
+def _rabbit_calls(tmp_path: Path, command: str) -> list[str]:
+    return [
+        line
+        for line in docker_log(tmp_path).splitlines()
+        if line.startswith("exec") and command in line
+    ]
+
+
+def _hang_rabbit(tmp_path: Path, calls: int) -> None:
+    (tmp_path / "rabbit-hangs").write_text(f"{calls}\n")
+
+
+def test_every_rabbitmqctl_call_carries_its_own_timeout(tmp_path: Path) -> None:
+    proc = run(tmp_path, "prepare", RUNNER_NAME="gaia-home-1", GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1")
+    assert proc.returncode == 0, proc.stderr
+    calls = [line for line in docker_log(tmp_path).splitlines() if "rabbitmqctl" in line]
+    assert calls
+    for line in calls:
+        assert line.count("rabbitmqctl") == line.count("rabbitmqctl --timeout 1 -q"), line
+
+
+def test_a_rabbitmq_call_that_hangs_once_is_retried_and_the_lane_prepares(
+    tmp_path: Path,
+) -> None:
+    _hang_rabbit(tmp_path, 1)
+    proc = run(
+        tmp_path,
+        "prepare",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert len(_rabbit_calls(tmp_path, "list_vhosts")) == 2
+    assert (
+        "RabbitMQ: deleting the vhosts under r3 on lane 3 gave no answer in 2s (attempt 1/2)"
+        in proc.stderr
+    )
+
+
+def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane(
+    tmp_path: Path,
+) -> None:
+    _hang_rabbit(tmp_path, 2)
+    proc = run(
+        tmp_path,
+        "prepare",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode != 0
+    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
+    assert _rabbit_calls(tmp_path, "import_definitions") == []
+    assert not (tmp_path / "gaia-test-services-3.env").exists()
+
+
+def test_a_hung_rabbitmq_teardown_warns_but_never_reds_the_lane(tmp_path: Path) -> None:
+    _hang_rabbit(tmp_path, 2)
+    proc = run(
+        tmp_path,
+        "reset",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
@@ -511,31 +695,6 @@ def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path)
     proc, _ = run_bounded(tmp_path, "up", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 1
     assert "Redis" in proc.stderr
-
-
-def test_a_vhost_command_that_never_answers_fails_loud(tmp_path: Path) -> None:
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    (tmp_path / "hang-add_vhost").touch()
-    proc, _ = run_bounded(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 1
-    assert "vhost r4" in proc.stderr
-
-
-def test_a_vhost_delete_that_never_answers_fails_prepare_loud(tmp_path: Path) -> None:
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    (tmp_path / "hang-delete_vhost").touch()
-    proc, _ = run_bounded(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 1
-    assert "delete_vhost r4" in proc.stderr
-
-
-def test_a_vhost_delete_that_never_answers_only_warns_on_teardown(tmp_path: Path) -> None:
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    (tmp_path / "hang-delete_vhost").touch()
-    proc, elapsed = run_bounded(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    assert elapsed < HANG_BOUND_SECS
-    assert "vhost r4 was already absent (or delete failed" in proc.stdout
 
 
 # --- one home for the image pins --------------------------------------------

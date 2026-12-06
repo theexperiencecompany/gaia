@@ -722,6 +722,11 @@ class RecordingEffects:
         self._record(EffectCall("cancel_work", cancel.task_ids))
         return WorkCancelled(pending_task_ids=list(cancel.task_ids))
 
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        self.addressed.append((conversation_id, user_id))
+        self._record(EffectCall("stop_browser"))
+        return WorkCancelled()
+
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
     ) -> None:

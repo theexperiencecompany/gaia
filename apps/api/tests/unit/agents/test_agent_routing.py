@@ -24,6 +24,7 @@ from app.constants.agents import (
     leading_agent_tag,
 )
 from app.constants.general import FINISH_TASK_NAME
+from app.constants.llm import STOP_ANSWER_METADATA_KEY
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -377,6 +378,23 @@ class TestFinishGateWiring:
             ):
                 refused.append(text)
         return refused
+
+    @pytest.mark.asyncio
+    async def test_a_stop_answered_in_place_of_the_model_is_never_sent_back(self):
+        """A browser or budget stop ends the run: sending it back would only ask the model to go on."""
+        stop = AIMessage(content="I couldn't reach shop.test: ERR_CONNECTION_REFUSED")
+        stop.response_metadata[STOP_ANSWER_METADATA_KEY] = True
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[stop, AIMessage(content="Trying another site.")])
+        )
+
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="check shop.test")]},
+            config={"configurable": {"thread_id": "gate-stop"}},
+        )
+
+        assert self._refusals(result) == []
+        assert result["messages"][-1].content == stop.content
 
     @staticmethod
     def _finish(outcome: str | None = "schedule") -> AIMessage:

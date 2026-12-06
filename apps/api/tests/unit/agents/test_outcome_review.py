@@ -22,7 +22,7 @@ from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
-from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
+from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.override.langgraph_bigtool.utils import State
 
@@ -66,142 +66,6 @@ def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> li
 
 
 class TestReviewOutcome:
-    @pytest.mark.regression
-    def test_a_redeemed_approval_that_started_a_browser_job_backs_schedule(self) -> None:
-        """Regression: after an approved browser task started, the run had no outcome that fit and told the user to retry."""
-        # The redeem's answer as captured on a live run.
-        started = (
-            "Executed 'ap_1' (executed): Browser task started in the background (job j1). "
-            "It has NOT finished, so do not report an outcome."
-        )
-        review = review_outcome(
-            [
-                _task(),
-                *_answered(
-                    "execute", {"tool_name": "approve", "data": {"id": "ap_1"}}, "c1", started
-                ),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-
-    def test_a_refusal_that_echoes_the_started_phrase_does_not_back_schedule(self) -> None:
-        refused = (
-            "I can't open ftp://x.com/Browser task started in the background (job j1): "
-            "only public http(s) sites are reachable."
-        )
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", refused),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert not review.verified
-
-    def test_a_browser_task_started_directly_backs_schedule(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-
-    @pytest.mark.regression
-    def test_a_run_that_only_started_a_browser_job_leaves_its_result_to_the_job(self) -> None:
-        """Regression: the start was narrated as a second message beside comms' own (conv 5a9dac9f)."""
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.result_follows
-
-    def test_a_run_that_did_other_work_beside_the_browser_start_still_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_call("create_calendar_event", {}, "c0"),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-        assert not review.result_follows
-
-    def test_a_run_whose_other_work_failed_beside_the_browser_start_still_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_call("create_calendar_event", {}, "c0", error=True),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert not review.result_follows
-
-    def test_a_browser_start_a_fold_took_away_still_leaves_the_result_to_the_job(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        folded = WorkRecord(
-            request_id="request-1",
-            call={"name": "browser_task", "args": {"task": "t"}, "id": "c1", "type": "tool_call"},
-            result=started,
-        )
-
-        review = review_outcome([_task(), *_finish("schedule")], folded=[folded])
-
-        assert review.verified
-        assert review.result_follows
-
-    def test_other_work_a_fold_took_away_still_means_the_run_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        folded = WorkRecord(
-            request_id="request-1",
-            call={"name": "create_calendar_event", "args": {}, "id": "c0", "type": "tool_call"},
-            result="created",
-        )
-
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ],
-            folded=[folded],
-        )
-
-        assert review.verified
-        assert not review.result_follows
-
-    def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
-        refused = "A browser task is already running in this conversation (job j0)."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", refused),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review == OutcomeReview(
-            OutcomeState.SCHEDULE,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
-        )
-
     def test_no_declared_outcome_is_never_verified(self) -> None:
         review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish(None)])
 
@@ -400,36 +264,6 @@ class TestReviewRun:
         assert not review_state(State(messages=thread)).verified
 
 
-class TestARunWokenToTellABackgroundResult:
-    """A finished browser job wakes a run whose whole job is telling its result: no tool call is owed."""
-
-    @staticmethod
-    def _woken(*reply: AnyMessage) -> State:
-        result = HumanMessage(
-            content=wrap_agent_payload(
-                AgentTag.BROWSER_RESULT, "Browser job j1 finished: the page says Hello World!"
-            )
-        )
-        return State(messages=[HumanMessage(content="tell the user the result"), result, *reply])
-
-    def test_its_plain_report_may_end_the_run(self) -> None:
-        """Regression: the gate refused the report forever, so the result never reached the user."""
-        assert finish_gate(self._woken(AIMessage(content="The page says Hello World!"))) is None
-
-    def test_its_done_is_backed_by_the_result_it_tells(self) -> None:
-        assert review_state(self._woken(*_finish("done"))).verified
-
-    def test_a_stopped_job_backs_nothing(self) -> None:
-        stopped = HumanMessage(
-            content=wrap_agent_payload(AgentTag.BROWSER_STOPPED, "Browser job j1 was stopped.")
-        )
-        state = State(
-            messages=[HumanMessage(content="tell the user"), stopped, AIMessage(content="stopped")]
-        )
-
-        assert finish_gate(state) == "no work call succeeded"
-
-
 class TestAFoldKeepsTheWorkItRemoves:
     """A worker folds past 64k; the calls it folds away must still back the run's outcome."""
 
@@ -502,18 +336,6 @@ class TestAFoldKeepsTheWorkItRemoves:
         [record] = record_folded_work(thread, steps, kept=[])
 
         assert record["result"] == "a" * 600
-
-    def test_a_folded_browser_start_still_backs_schedule(self) -> None:
-        request = HumanMessage(content="log me in", id="request-1")
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        steps = _answered("browser_task", {"task": "t"}, "c1", started)
-        for index, message in enumerate(steps):
-            message.id = f"step-{index}"
-        folded = record_folded_work([request, *steps], steps, kept=[])
-
-        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
-
-        assert review_state(after_fold).verified
 
     def test_a_folded_rearm_keeps_a_briefed_todo_awake(self) -> None:
         request = HumanMessage(

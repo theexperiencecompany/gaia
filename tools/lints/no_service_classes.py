@@ -57,8 +57,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "PaymentWebhookService",
         # Holds channel-adapter + action-handler registries.
         "NotificationService",
-        # Holds a Chroma collection name — thin state, convertible follow-up.
-        "GaiaKnowledgeService",
     }
 )
 

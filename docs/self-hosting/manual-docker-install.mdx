@@ -63,8 +63,6 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
     MONGO_DB=mongodb://mongo:27017/gaia
     REDIS_URL=redis://redis:6379
     POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-    CHROMADB_HOST=chromadb
-    CHROMADB_PORT=8000
     RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     AGENT_SECRET=$(openssl rand -hex 32)
     BOT_SESSION_TOKEN_SECRET=$(openssl rand -hex 32)
@@ -109,7 +107,7 @@ Set these in `packages/cli/selfhost/.env`, then run `docker compose -f docker-co
 
 | Variable | What it does | Default |
 | --- | --- | --- |
-| `GAIA_VERSION` | The image tag for the API, worker and web app | `latest` |
+| `GAIA_VERSION` | The image tag for the API and web app | `latest` |
 | `WEB_HOST_PORT` | The port GAIA is served on | `3000` |
 | `HTTPS_HOST_PORT` | The HTTPS port | `3443` |
 | `GAIA_DOMAIN` | A domain to serve over HTTPS with an automatic certificate | Unset: plain HTTP |
@@ -181,12 +179,10 @@ Updates, backups and restores have manual steps too: see [Upgrades](/self-hostin
   | --- | --- |
   | `proxy` | Caddy, the only service with a host port. Sends `/api/v1/*` and `/health/ready` to the API and everything else to the web app |
   | `gaia-web` | The Next.js web app |
-  | `gaia-backend` | The FastAPI API |
-  | `arq_worker` | Background jobs: reminders, workflows, email. Same image as the API |
+  | `gaia-backend` | The FastAPI API, which also runs the background jobs: reminders, workflows, email |
   | `mongo` | Accounts, chats, settings and saved provider keys |
-  | `postgres` | Agent state |
+  | `postgres` | Agent state, plus the vectors for memory and search |
   | `redis` | Cache, sessions and the job queue |
-  | `chromadb` | Vectors for memory and search |
   | `rabbitmq` | Message broker |
 </Accordion>
 

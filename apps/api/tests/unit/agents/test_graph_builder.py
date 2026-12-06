@@ -20,6 +20,7 @@ from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_no
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.ask_user_tool import asks_user
+from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
@@ -52,7 +53,7 @@ def _apply_patches(stack: ExitStack, overrides: dict | None = None):
 
     defaults = {
         f"{_MOD}.init_llm": MagicMock(return_value=mock_llm),
-        f"{_MOD}.get_tools_store": AsyncMock(return_value=MagicMock(name="store")),
+        f"{_MOD}.get_catalog_store": AsyncMock(return_value=MagicMock(name="store")),
         f"{_MOD}.get_tool_registry": AsyncMock(
             return_value=MagicMock(get_tool_dict=MagicMock(return_value={"tool_a": MagicMock()})),
         ),
@@ -441,9 +442,6 @@ class TestBuildCommsGraph:
             assert kwargs["tools_config"].initial_tool_ids == [
                 "call_executor",
                 "cancel_executor",
-                "browser_step_done",
-                "stop_browser_task",
-                "tell_browser_task",
                 "find_integrations",
                 "search_public_workflows",
                 web_search_tool.name,
@@ -702,7 +700,8 @@ class TestBuildExecutorGraph:
                 "update_skill",
                 "get_user_instructions",
                 "update_user_instructions",
-                "browser_task",
+                BrowserTool.OPEN,
+                "search_memory",
                 "create_artifact",
                 "read_run_record",
                 "write_playbook",
@@ -742,6 +741,7 @@ class TestBuildExecutorGraph:
                     "message_subagent",
                     "cancel_subagent",
                     "update_user_instructions",
+                    *BROWSER_SESSION_TOOLS,
                     "ask_user",
                 },
                 tool_runtime_config=runtime_config,
@@ -1036,7 +1036,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_comms_graph
 
@@ -1051,7 +1051,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_executor_graph
 
@@ -1090,3 +1090,14 @@ class TestCommsToolRegistry:
             registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
             assert registry["find_integrations"] is find_integrations
             assert registry["search_public_workflows"] is search_public_workflows
+
+
+class TestExecutorToolDict:
+    def test_the_executors_todo_tools_are_built_for_the_executor_source(self) -> None:
+        from app.agents.core.graph_builder.build_graph import executor_tool_dict
+
+        registry = MagicMock(get_tool_dict=MagicMock(return_value={}))
+        with patch(f"{_MOD}.create_todo_tools", return_value=[]) as todo_tools:
+            executor_tool_dict(registry)
+
+        todo_tools.assert_called_once_with(source="executor")

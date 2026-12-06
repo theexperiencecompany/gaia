@@ -10,15 +10,12 @@ so a navigation that interrupts it cannot erase it.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 import json
-from time import perf_counter
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from browser_use.llm.exceptions import ModelError
-from browser_use.llm.messages import BaseMessage, SystemMessage, UserMessage
-from browser_use.llm.views import ChatInvokeCompletion
 from pydantic import BaseModel, Field
 
 from app.constants.browser import (
@@ -37,6 +34,14 @@ from app.constants.browser import (
     JevStop,
 )
 from app.constants.log_tags import LogTag
+from app.services.browser.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.driver.chat_model import TextModelError
 from app.services.browser.jev.decision import (
     GENERATE,
     NONE_VALUE,
@@ -54,37 +59,29 @@ from app.services.browser.jev.decision import (
 from app.services.browser.jev.gateway import JevDecider, JevEvaluation, JevGatewayError
 from app.services.browser.jev.page import (
     Covered,
-    EngineScriptError,
     FieldUnfocused,
+    FinalStepWithheld,
     Frame,
-    NavigationFailed,
+    JevActionKind,
     PageAction,
     PageLoading,
-    PageScriptError,
     PageState,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
     controls,
     typed_text,
 )
 from app.services.browser.jev.questions import TEXT_VALUE
-from app.services.browser.jev.secrets import (
+from app.services.browser.metering import MeterFn, ModelCall
+from app.services.browser.secrets import (
     RunSecrets,
     SecretWithheld,
     holds_placeholder,
     is_placeholder,
 )
-from app.services.browser.ledger import (
-    BurstRecord,
-    CallComponent,
-    ExecutedAction,
-    ModelCall,
-    RunLedger,
-)
-from app.services.browser.run_contract import FlagFn
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
+
+#: Whether something is waiting (a stop, a user message); asked between Jev decisions.
+FlagFn = Callable[[], Awaitable[bool]]
 
 #: Why a burst ended, and what the agent is told about it.
 _Ending = tuple[JevStop, str]
@@ -121,10 +118,6 @@ _CYCLE_STEPS = 4
 _NO_TARGET = "Jev chose an operation with no target on this page; nothing was executed."
 
 
-def _elapsed_ms(started: float) -> int:
-    return round((perf_counter() - started) * 1000)
-
-
 class _TextValue(BaseModel):
     text: str | None = Field(default=None, max_length=JEV_TEXT_VALUE_MAX_CHARS)
 
@@ -138,17 +131,15 @@ class JevTab(Protocol):
         self, action: PageAction, page: PageState, text: str | None = None
     ) -> str | None: ...
 
-    async def navigate(self, url: str) -> None: ...
-
     async def follow_new_tab(self) -> bool: ...
 
 
 class ValueWriter(Protocol):
     """The tiny model as Jev asks it: one structured answer."""
 
-    async def ainvoke(
-        self, messages: list[BaseMessage], output_format: type[_TextValue]
-    ) -> ChatInvokeCompletion[_TextValue]: ...
+    async def answer(
+        self, system: str, user: str, output_format: type[_TextValue]
+    ) -> _TextValue: ...
 
 
 class LoadStalls(Protocol):
@@ -200,8 +191,6 @@ class BurstResult:
     steps: list[JevStep]
     url: str
     title: str
-    #: The final page's visible text, as Jev read it.
-    text: str
     #: Frames on the final page whose text Jev did not read: cross-origin, or still loading.
     hidden_frames: list[str]
     #: Controls on the final page beyond what the snapshot reads.
@@ -249,9 +238,9 @@ class _Burst:
 
 @dataclass(frozen=True)
 class BurstContext:
-    """What every burst shares with the run around it: its ledger, secrets, stopped loads and signals."""
+    """What every burst shares with the run around it: its meter, secrets, stopped loads and signals."""
 
-    ledger: RunLedger
+    meter: MeterFn
     secrets: RunSecrets
     stalls: LoadStalls
     #: Asked between decisions: whether the run must stop, and whether the user sent a message.
@@ -273,7 +262,7 @@ class JevRunner:
         self._page = page
         self._client = client
         self._text_model = text_model
-        self._ledger = run.ledger
+        self._meter = run.meter
         self._secrets = run.secrets
         self._stalls = run.stalls
         self._should_stop = run.should_stop
@@ -281,13 +270,12 @@ class JevRunner:
         #: A value the text model wrote that no input took yet, by the context it was written for.
         self._pending_text: tuple[str, str] | None = None
 
-    async def burst(self, goal: str, done_when: str, start_url: str | None) -> BurstResult:
-        """Run Jev on goal from the current page (or start_url) until done_when holds or it stops; every step it took is reported."""
+    async def burst(self, goal: str, done_when: str) -> BurstResult:
+        """Run Jev on goal from the current page until done_when holds or it stops; every step it took is reported."""
         state = _Burst(goal=goal, done_when=done_when)
         try:
-            opening = await self._open(start_url) if start_url else None
             state.page = await self._page.observe()
-            stop, detail = opening or await self._run(state)
+            stop, detail = await self._run(state)
         except PageUnresponsive as exc:
             stop, detail = JevStop.UNRESPONSIVE, str(exc)
         except PageLoading as exc:
@@ -301,18 +289,10 @@ class JevRunner:
             stop, detail = JevStop.ENGINE_SCRIPT_ERROR, str(exc)
         except PageScriptError as exc:
             stop, detail = JevStop.PAGE_SCRIPT_ERROR, str(exc)
+        except FinalStepWithheld as exc:
+            stop, detail = JevStop.FINAL_STEP, str(exc)
         log.info(f"{LogTag.BROWSER} Jev burst ended", stop=stop.value, actions=len(state.steps))
         result = self._result(state, stop, detail)
-        self._ledger.burst_ended(
-            BurstRecord(
-                goal=result.goal,
-                done_when=result.done_when,
-                stop=result.stop.value,
-                detail=result.detail,
-                actions=tuple(step.describe() for step in result.steps),
-                url=result.url,
-            )
-        )
         return result
 
     def _result(self, state: _Burst, stop: JevStop, detail: str) -> BurstResult:
@@ -327,7 +307,6 @@ class JevRunner:
             steps=state.steps,
             url=final_url,
             title=mask(final.title) if final else "",
-            text=self._secrets.excerpt(final.text, final.text_cut) if final else "",
             hidden_frames=[mask(src) for src in _hidden_frames(final.frames)] if final else [],
             omitted_controls=final.omitted_actions if final else 0,
         )
@@ -355,9 +334,8 @@ class JevRunner:
 
     async def _decide(self, state: _Burst) -> Decision:
         state.decisions += 1
-        started = perf_counter()
         decision = await decide(self._client, self._situation(state))
-        self._record_call(decision.evaluation, _elapsed_ms(started))
+        self._record_call(decision.evaluation)
         return decision
 
     async def _execute(self, state: _Burst, decision: Decision) -> _Ending | None:
@@ -365,7 +343,6 @@ class JevRunner:
         operation = decision.operation
         if operation in (JevOperation.DONE, JevOperation.BLOCKED):
             return await self._conclude(state, operation)
-        started = perf_counter()
         try:
             performed = await self._perform(state, decision)
         except Covered:
@@ -377,13 +354,13 @@ class JevRunner:
         except FieldUnfocused as exc:
             # The click that should have focused the field was sent; the step says what it did.
             if decision.target is not None:
-                self._record(state, decision, self._named(decision.target), started)
+                self._record(state, decision, self._named(decision.target))
             return JevStop.FIELD_UNFOCUSED, str(exc)
         if not isinstance(performed, _Performed):
             return performed
         state.stale = state.covered = 0
         before = state.current
-        step = self._record(state, decision, performed, started)
+        step = self._record(state, decision, performed)
         # Recorded before observing: a navigation interrupting the read must not erase the action.
         state.page = await self._page.observe()
         # A person follows the tab a click opens; the read above waited for the click to settle.
@@ -454,22 +431,13 @@ class JevRunner:
             return None
         return (
             JEV_SECRET_DIFFERS
-            if action["kind"] == "secret"
+            if action["kind"] == JevActionKind.SECRET
             else json.dumps(self._secrets.mask(held))
         )
 
-    def _record(
-        self, state: _Burst, decision: Decision, performed: _Performed, started: float
-    ) -> JevStep:
-        """Record an executed action in the ledger and the burst, before the page is read again."""
+    def _record(self, state: _Burst, decision: Decision, performed: _Performed) -> JevStep:
+        """Record an executed action in the burst, before the page is read again."""
         operation = decision.operation
-        self._ledger.executed(
-            ExecutedAction(
-                component=CallComponent.JEV,
-                description=self._secrets.redact(f"{operation.value} {performed.label}"),
-                duration_ms=_elapsed_ms(started),
-            )
-        )
         step = JevStep(
             operation=operation,
             label=performed.label,
@@ -483,17 +451,6 @@ class JevRunner:
         )
         state.steps.append(step)
         return step
-
-    async def _open(self, url: str) -> _Ending | None:
-        """Open url; return why the burst ends when the page could not be opened."""
-        try:
-            await self._page.navigate(url)
-        except NavigationFailed as exc:
-            return self._load_stalled() or (
-                JevStop.NAVIGATION_FAILED,
-                self._secrets.mask(f"{url} could not be opened: {exc}"),
-            )
-        return None
 
     def _load_stalled(self) -> _Ending | None:
         """Return why the burst ends when the browser stopped loads that never answered."""
@@ -516,19 +473,17 @@ class JevRunner:
 
     async def _option_for(self, state: _Burst, dropdown: PageAction) -> PageAction:
         """Return the chosen dropdown set to the option the goal asks for."""
-        started = perf_counter()
         option, evaluation = await choose_option(self._client, self._situation(state), dropdown)
-        self._record_call(evaluation, _elapsed_ms(started))
+        self._record_call(evaluation)
         return option
 
     async def _value_for(self, state: _Burst, action: PageAction) -> tuple[str, str] | None:
         """Return what to type into action, as (shown, typed); None when the goal gives no value."""
         situation = self._situation(state)
-        started = perf_counter()
         choice, evaluation = await choose_value(
             self._client, situation, action, self._secrets.names
         )
-        self._record_call(evaluation, _elapsed_ms(started))
+        self._record_call(evaluation)
         if choice == NONE_VALUE:
             return None
         if is_placeholder(choice):
@@ -558,18 +513,15 @@ class JevRunner:
         if self._pending_text is not None and self._pending_text[0] == masked:
             return self._pending_text[1]
         try:
-            completion = await asyncio.wait_for(
-                self._text_model.ainvoke(
-                    [SystemMessage(content=TEXT_VALUE), UserMessage(content=masked)],
-                    output_format=_TextValue,
-                ),
+            written = await asyncio.wait_for(
+                self._text_model.answer(TEXT_VALUE, masked, _TextValue),
                 timeout=JEV_TEXT_TIMEOUT_SECONDS,
             )
-        except (TimeoutError, ModelError) as exc:
+        except (TimeoutError, TextModelError) as exc:
             raise JevDecisionError(
                 f"The value could not be written ({type(exc).__name__})."
             ) from exc
-        value = completion.completion.text
+        value = written.text
         if value and holds_placeholder(value):
             # A secret is typed only as itself, on its own site, never inside a written value.
             raise JevDecisionError(JEV_SECRET_WRITTEN)
@@ -591,14 +543,11 @@ class JevRunner:
             left=frozenset(state.left),
         )
 
-    def _record_call(self, evaluation: JevEvaluation, latency_ms: int) -> None:
+    def _record_call(self, evaluation: JevEvaluation) -> None:
         usage = evaluation.usage
-        self._ledger.add(
+        self._meter(
             ModelCall(
-                component=CallComponent.JEV,
-                provider=evaluation.provider,
                 model=self._client.model,
-                latency_ms=latency_ms,
                 input_tokens=usage.input_tokens if usage else 0,
                 output_tokens=usage.output_tokens if usage else 0,
                 cost_usd=evaluation.gateway_cost_usd,

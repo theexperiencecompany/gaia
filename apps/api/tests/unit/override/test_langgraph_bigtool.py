@@ -138,7 +138,7 @@ def _make_llm() -> MagicMock:
 
 
 def _openrouter_wire_runnable() -> MagicMock:
-    """Build a MagicMock that _is_openrouter_wire recognizes as OpenRouter-wire.
+    """Build a MagicMock that is_openrouter_wire recognizes as OpenRouter-wire.
 
     _bind_session_id binds the sticky key only onto such a client (spec
     ChatOpenRouter with openrouter_api_base unset); a plain MagicMock is not
@@ -1228,6 +1228,23 @@ class TestBindSessionId:
         openrouter.bind.assert_called_once_with(session_id="conv-1")
         assert isinstance(bound, RunnableBinding)
         assert "session_id" not in bound.kwargs
+
+    @pytest.mark.regression
+    def test_an_opencode_client_gets_the_sticky_key_as_its_session_header(self) -> None:
+        """OpenCode's gateway 400s MissingSessionID on a request without x-opencode-session."""
+        opencode = ChatOpenAI(
+            model="deepseek-v4.1-flash",
+            api_key=SecretStr("sk-test"),
+            base_url="https://opencode.ai/zen/go/v1",
+        ).bind_tools([])
+
+        bound = _bind_session_id(
+            opencode, {"provider": LLMProviderName.CUSTOM, "session_id": "conv-1"}, "executor_agent"
+        )
+
+        assert isinstance(bound, RunnableBinding)
+        assert bound.kwargs["extra_headers"] == {"x-opencode-session": "conv-1-executor_agent"}
+        assert "prompt_cache_key" not in bound.kwargs
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("agent", ["comms_agent", "executor_agent"])
@@ -2795,7 +2812,7 @@ class TestCreateAgentWiring:
         assert finish.afunc is afinish_task_node
 
         # Retrieval retries are deliberate (pure reads); dropping the policy
-        # turns one transient Chroma hiccup into a failed run.
+        # turns one transient pgvector hiccup into a failed run.
         assert builder.nodes["select_tools"].retry_policy is retry_sentinel
 
 

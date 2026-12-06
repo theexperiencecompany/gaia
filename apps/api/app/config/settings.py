@@ -32,7 +32,7 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BrowserAgentEffort
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -46,6 +46,8 @@ from app.constants.short_links import SHORTLINK_WEB_ROUTE
 from shared.py.wide_events import log
 
 MIN_LINK_CONTENT_SIGNING_KEY_LENGTH = 32
+#: The shortest HS256 secret takeover_token signs live-view takeover links with.
+MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH = 32
 
 load_dotenv()
 
@@ -167,7 +169,6 @@ class Settings(BrowserHostSettings):
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
     DUMMY_IP: str = "8.8.8.8"
-    WORKER_TYPE: str = "unknown"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -272,7 +273,7 @@ class Settings(BrowserHostSettings):
     # Jev "System One" decision policy (TypeSafe AI): each step's decision is a
     # single Jev evaluation over the page's indexed element table, not a
     # generative chat completion. Screenshots are never sent to Jev.
-    BROWSER_USE_JEV_MODEL: str = "~typesafe/jev-latest"
+    JEV_MODEL: str = "~typesafe/jev-latest"
     # Which gateway serves Jev decisions: "openrouter" (default) or "vercel"
     # (Vercel AI Gateway). Hot-swappable at boot: both speak the same
     # {model, state, questions} decisions shape.
@@ -283,35 +284,7 @@ class Settings(BrowserHostSettings):
     # Text helper for the loop, called only when a decision needs a typed value.
     # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
     # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
-    BROWSER_USE_JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    # The browser agent's model, the same for every user whatever their chat lane: it
-    # steers and signs off while Jev does the stepping. Served by OpenRouter.
-    BROWSER_AGENT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    BROWSER_AGENT_REASONING_EFFORT: BrowserAgentEffort = "low"
-    # Browser-Use's flash mode: the agent writes only its memory and actions, no evaluation of
-    # its last step and no next goal or plan. Browser-Use turns it on only for its own trained
-    # model; on ours the agent stopped noticing it was looping (38 steps on GitHub's code page).
-    BROWSER_AGENT_FLASH_MODE: bool = False
-
-    # Hard limits — everything is bounded so no browser task can run away. The
-    # agent's step count is only Browser-Use's required backstop: a run ends on
-    # the agent's finish or its time and cost budgets.
-    BROWSER_USE_MAX_STEPS: int = 100
-    BROWSER_USE_MAX_ACTIONS_PER_STEP: int = 5
-    BROWSER_USE_TASK_TIMEOUT_SECONDS: int = 600
-    # How long a paused run waits for the user's handoff step (a login, a CAPTCHA).
-    # The one source: the job deadline, its TTLs and the relay's wait all derive
-    # from it (job_lifetime.py); resolving sooner resumes at once.
-    BROWSER_USE_HANDOFF_TIMEOUT_SECONDS: int = 600
-    # Active work budget for a single step. A handoff waits after its step ends,
-    # outside this budget, so a step is never killed while the user completes one.
-    BROWSER_USE_STEP_TIMEOUT_SECONDS: int = 180
-    # Stream per-step screenshots into the chat card / bot messages.
-    BROWSER_USE_STREAM_SCREENSHOTS: bool = True
-
-    # There is no automatic CAPTCHA solver: when set, the agent gets an action to
-    # hand a CAPTCHA to the user, who solves it in live-view before it continues.
-    BROWSER_USE_SOLVE_CAPTCHA: bool = True
+    JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 
@@ -319,10 +292,13 @@ class Settings(BrowserHostSettings):
     # CDP with an authenticated screencast live view. Reached internally by
     # service name; override locally to http://localhost:8930.
 
-    # The Chromium host when BROWSER_HOST_URL runs Obscura: every default user's run
-    # opens here and Obscura runs fall back here. It runs BROWSER_ENGINE=chromium with
+    # The Chromium host every browser opens on when BROWSER_HOST_URL runs Obscura;
+    # unset, browsers open on BROWSER_HOST_URL. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
-    BROWSER_FALLBACK_HOST_URL: str | None = None
+    BROWSER_CHROME_HOST_URL: str | None = None
+    # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
+    # browser stack tier shortens it to reach the cap inside a test.
+    BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
 
     # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
     # login (storage_state) at rest in Mongo. Infisical-provided in production;
@@ -458,8 +434,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database & Message Queue Connections
     # ----------------------------------------------
-    CHROMADB_HOST: str | None = None
-    CHROMADB_PORT: int | None = None
     POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 
@@ -732,6 +706,26 @@ class Settings(BrowserHostSettings):
             raise RuntimeError(problem)
         log.error(f"{LogTag.STARTUP} link content origin turned off", problem=problem)
         self.LINK_CONTENT_URL_TEMPLATE = None
+        return self
+
+    @model_validator(mode="after")
+    def _browser_takeover_links_can_be_signed(self) -> Self:
+        """Refuse a deployment with a browser host and no secret to sign its takeover links.
+
+        Raises RuntimeError rather than ValueError so pydantic does not fold a
+        boot refusal into a field ValidationError.
+        """
+        secret = self.BROWSER_TAKEOVER_TOKEN_SECRET or ""
+        if (
+            self.deployment.browser_automation
+            and len(secret) < MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH
+        ):
+            raise RuntimeError(
+                f"BROWSER_TAKEOVER_TOKEN_SECRET must be set ({MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH}+ "
+                "characters) whenever a browser "
+                "host runs: it signs the live-view takeover links. Generate one with "
+                "`openssl rand -hex 32`."
+            )
         return self
 
     @model_validator(mode="before")

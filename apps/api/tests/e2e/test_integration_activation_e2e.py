@@ -84,7 +84,7 @@ def _run_executor(model: BindableToolsFakeModel, registry: MagicMock):
     return (
         patch(f"{_BUILD_MOD}.get_tool_registry", new_callable=AsyncMock, return_value=registry),
         patch(
-            f"{_BUILD_MOD}.get_tools_store", new_callable=AsyncMock, return_value=InMemoryStore()
+            f"{_BUILD_MOD}.get_catalog_store", new_callable=AsyncMock, return_value=InMemoryStore()
         ),
         patch(f"{_BUILD_MOD}.get_retrieve_tools_function", return_value=_fake_retrieve_tools),
         patch(f"{_BUILD_MOD}.get_checkpointer_manager", new_callable=AsyncMock, return_value=None),

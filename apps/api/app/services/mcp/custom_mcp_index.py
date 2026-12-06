@@ -6,10 +6,9 @@ from typing import Protocol
 
 from langgraph.store.base import BaseStore, PutOp
 
+from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
-
-SUBAGENTS_NAMESPACE = ("subagents",)
 
 
 class IndexedToolSummary(Protocol):
@@ -64,7 +63,7 @@ async def index_custom_mcp_as_subagent(
     rich_description = " ".join(parts)
 
     put_op = PutOp(
-        namespace=SUBAGENTS_NAMESPACE,
+        namespace=(SUBAGENTS_NAMESPACE,),
         key=integration_id,
         value={
             "id": integration_id,

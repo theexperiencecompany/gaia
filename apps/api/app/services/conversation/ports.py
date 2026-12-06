@@ -299,6 +299,10 @@ class Effects(Protocol):
         """Cancel exactly the effect's tasks and close its approvals; return what that came to."""
         ...
 
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        """Release the conversation's browser when no run drives it; return whether it was closed."""
+        ...
+
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
     ) -> None:

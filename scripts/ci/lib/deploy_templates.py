@@ -85,6 +85,10 @@ class Merged(dict[str, Any]):
         super().__init__(own)
         self.base = base
 
+    def __bool__(self) -> bool:
+        """Count as present with no entries of its own: the anchor it merges is the content."""
+        return True
+
 
 # ─── Shared: what the compose file says that no platform template carries ───
 
@@ -163,20 +167,17 @@ COOLIFY_SERVICES = {
     "gaia-web": "gaia-web",
     "gaia-migrate": "gaia-migrate",
     "gaia-backend": "gaia-backend",
-    "arq_worker": "arq-worker",
     "migrate": "migrate",
-    "chromadb": "chromadb",
     "postgres": "postgres",
     "redis": "redis",
     "mongo": "mongo",
     "rabbitmq": "rabbitmq",
 }
-COOLIFY_APP_SERVICES = {"migrate", "gaia-migrate", "gaia-backend", "arq_worker"}
+COOLIFY_APP_SERVICES = {"migrate", "gaia-migrate", "gaia-backend"}
 COOLIFY_VOLUMES = {
     "models_cache": "models-cache",
     "workspace": "workspace",
     "files": "files",
-    "chroma_data": "chroma-data",
     "pgdata": "pgdata",
     "redis_data": "redis-data",
     "mongo_data": "mongo-data",
@@ -203,8 +204,6 @@ COOLIFY_BACKEND_ENV: YamlMap = {
     "MONGO_DB": "mongodb://mongo:27017/gaia",
     "REDIS_URL": "redis://redis:6379",
     "POSTGRES_URL": "postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph",
-    "CHROMADB_HOST": "chromadb",
-    "CHROMADB_PORT": 8000,
     "RABBITMQ_URL": "amqp://guest:${SERVICE_PASSWORD_RABBITMQ}@rabbitmq:5672/",
 }
 #: Optional: a provider key at deploy time, else the /setup wizard.
@@ -346,11 +345,7 @@ def build_coolify(compose: YamlMap, secrets: list[str]) -> tuple[str, YamlMap]:
     shared_env = Anchored(
         "backend_environment",
         {
-            **{
-                k: v
-                for k, v in backend_env.items()
-                if k != "WORKER_TYPE" and k not in HOST_GATEWAY_ENV
-            },
+            **{k: v for k, v in backend_env.items() if k not in HOST_GATEWAY_ENV},
             **COOLIFY_BACKEND_ENV,
             **{name: COOLIFY_SECRETS[name] for name in secrets},
             **COOLIFY_PROVIDER_ENV,
@@ -391,21 +386,18 @@ RENDER_PLANS = {
     "proxy": "0.5c-512mb",
     "gaia-web": "0.5c-512mb",
     "gaia-backend": "2c-4g",
-    "arq_worker": "2c-4g",
     "mongo": "1c-2g",
     "rabbitmq": "0.5c-512mb",
-    "chromadb": "0.5c-512mb",
 }
 #: The Render disk (name, GB) each datastore's compose volume becomes.
 RENDER_DISKS = {
     "mongo_data": ("mongo-data", 10),
     "rabbitmq_data": ("rabbitmq-data", 1),
-    "chroma_data": ("chroma-data", 5),
 }
-RENDER_DATASTORES = ("mongo", "rabbitmq", "chromadb")
+RENDER_DATASTORES = ("mongo", "rabbitmq")
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
-#: Render has no one-shot service: these run, in order, as the backend's and the worker's
+#: Render has no one-shot service: these run, in order, as the backend's
 #: pre-deploy command, the release step first, as on GAIA Cloud.
 RENDER_PRE_DEPLOY_SERVICES = ("migrate", "gaia-migrate")
 #: Every compose service, as a Render service or Render's own managed one.
@@ -413,7 +405,6 @@ RENDER_SERVICES = {
     "proxy",
     "gaia-web",
     "gaia-backend",
-    "arq_worker",
     *RENDER_PRE_DEPLOY_SERVICES,
     *RENDER_DATASTORES,
     "redis",
@@ -421,7 +412,7 @@ RENDER_SERVICES = {
 }
 
 #: Values only known once the private services exist: Render cannot compose a
-#: URL from a private hostname. The worker copies them from the backend.
+#: URL from a private hostname.
 RENDER_AFTER_FIRST_DEPLOY = {
     "MONGO_DB": "mongodb://<gaia-mongo internal address>/gaia — fill in after the\nfirst deploy.",
     "RABBITMQ_URL": "amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after\nthe first deploy.",
@@ -458,16 +449,14 @@ def _render_image(service: YamlMap) -> YamlMap:
 
 def _render_app_group(services: YamlMap, secrets: list[str]) -> list[Any]:
     backend_env = _env_map(services["gaia-backend"]["environment"])
-    chroma_env = _env_map(services["chromadb"]["environment"])
     group: list[Any] = [
         {"key": "ENV", "value": "selfhost"},
         {"key": "AUTH_MODE", "value": "local"},
         {"key": "PYTHONUNBUFFERED", "value": str(backend_env["PYTHONUNBUFFERED"])},
         {"key": "PYTHONPATH", "value": backend_env["PYTHONPATH"]},
-        {"key": "CHROMADB_PORT", "value": str(chroma_env["CHROMA_SERVER_PORT"])},
         Note(
-            "A Render disk attaches to one service, so the backend and the worker\n"
-            "cannot share a files volume: files go to Cloudinary instead.",
+            "A Render disk attaches to one service, so the backend's files\n"
+            "volume cannot be shared: files go to Cloudinary instead.",
             {"key": "BLOB_STORE", "value": "cloudinary"},
         ),
         {"key": "CLOUDINARY_CLOUD_NAME", "sync": False},
@@ -489,14 +478,8 @@ def _render_web_server_group(secrets: list[str]) -> list[Any]:
     return [{"key": name, "generateValue": True} for name in secrets if name in shared]
 
 
-def _render_app_env(services: YamlMap, name: str) -> list[Any]:
-    """List the group, the service's own WORKER_TYPE, then each connection; the worker copies the backend's."""
-    env = _env_map(services[name]["environment"])
-    own = [
-        {"key": key, "value": env[key]}
-        for key in ("WORKER_TYPE", "GAIA_SERVICE_NAME")
-        if key in env
-    ]
+def _render_app_env() -> list[Any]:
+    """List the app groups, then each connection the backend needs."""
     wiring: list[Any] = [
         {
             "key": "POSTGRES_URL",
@@ -506,14 +489,10 @@ def _render_app_env(services: YamlMap, name: str) -> list[Any]:
             "key": "REDIS_URL",
             **_from_service("keyvalue", "gaia-redis", property="connectionString"),
         },
-        {"key": "CHROMADB_HOST", **_from_service("pserv", "gaia-chromadb", property="host")},
     ]
     for key, comment in RENDER_AFTER_FIRST_DEPLOY.items():
-        if name == "gaia-backend":
-            wiring.append(Note(comment, {"key": key, "sync": False}))
-        else:
-            wiring.append({"key": key, **_from_service("pserv", "gaia-backend", envVarKey=key)})
-    return [{"fromGroup": "gaia-app"}, {"fromGroup": RENDER_WEB_SERVER_GROUP}, *own, *wiring]
+        wiring.append(Note(comment, {"key": key, "sync": False}))
+    return [{"fromGroup": "gaia-app"}, {"fromGroup": RENDER_WEB_SERVER_GROUP}, *wiring]
 
 
 def _render_datastore(services: YamlMap, name: str) -> YamlMap:
@@ -536,7 +515,6 @@ def build_render(compose: YamlMap, secrets: list[str]) -> tuple[str, YamlMap]:
     """Build the Render Blueprint: a Render service per compose service, wired by Render's references."""
     services = compose["services"]
     _require_all("Render", "service", services, RENDER_SERVICES)
-    worker = services["arq_worker"]
     pre_deploy = " && ".join(
         " ".join(services[name]["command"]) for name in RENDER_PRE_DEPLOY_SERVICES
     )
@@ -591,17 +569,7 @@ def build_render(compose: YamlMap, secrets: list[str]) -> tuple[str, YamlMap]:
                     RENDER_PLANS["gaia-backend"],
                 ),
                 "preDeployCommand": pre_deploy,
-                "envVars": _render_app_env(services, "gaia-backend"),
-            },
-            {
-                "type": "worker",
-                "name": "gaia-worker",
-                "runtime": "image",
-                "image": _render_image(worker),
-                "plan": RENDER_PLANS["arq_worker"],
-                "dockerCommand": " ".join(worker["command"]),
-                "preDeployCommand": pre_deploy,
-                "envVars": _render_app_env(services, "arq_worker"),
+                "envVars": _render_app_env(),
             },
             *(_render_datastore(services, name) for name in RENDER_DATASTORES),
             {

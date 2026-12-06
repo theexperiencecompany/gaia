@@ -36,7 +36,7 @@ def _delete_seams(invalidate: AsyncMock) -> Iterator[MagicMock]:
         patch(f"{_MODULE}.drop_local_sessions", AsyncMock()),
         patch(f"{_MODULE}.get_db_session", return_value=db_context),
         patch(f"{_MODULE}.invalidate_mcp_tools_cache", invalidate),
-        patch(f"{_MODULE}.cleanup_integration_chroma_data", AsyncMock()),
+        patch(f"{_MODULE}.cleanup_integration_catalog", AsyncMock()),
         patch(f"{_MODULE}.log") as mock_log,
     ):
         yield mock_log

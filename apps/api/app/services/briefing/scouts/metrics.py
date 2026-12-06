@@ -24,8 +24,6 @@ SCOUT_TURN_TOTAL = register_once(
     ),
 )
 
-ALL_SCOUT_COLLECTORS: Final[tuple[Counter, ...]] = (SCOUT_TURN_TOTAL,)
-
 
 def record_scout_turn(result: ScoutResult) -> None:
     """Count one scout's turn by its outcome and skip reason."""

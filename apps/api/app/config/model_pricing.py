@@ -89,15 +89,15 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.0012,
         cached_input_cost_per_1k=0.000006,
     ),
-    # BROWSER_AGENT_MODEL / BROWSER_USE_JEV_TEXT_MODEL, and DEFAULT_MODEL_NAME until
-    # 2026-11-02: historical llm_call events still meter at the rate actually served.
+    # JEV_TEXT_MODEL, the retired browser agent's model, and DEFAULT_MODEL_NAME
+    # until 2026-11-02: historical llm_call events still meter at the rate actually served.
     "deepseek/deepseek-v4-flash-0731": ModelPricing(
         input_cost_per_1k=0.00004,
         output_cost_per_1k=0.00008,
         cached_input_cost_per_1k=0.000016,
     ),
     # HIL_JUDGE_MODEL_NAME — the approval gate's judge (+ eval winner 42/50) —
-    # and BROWSER_USE_JEV_TEXT_MODEL, the text helper that writes typed values
+    # and JEV_TEXT_MODEL, the text helper that writes typed values
     # for Jev's decisions. Live 2026-09-20: $0.30/$2.50/$0.03 per 1M in/out/cached.
     "google/gemini-3.5-flash-lite": ModelPricing(
         input_cost_per_1k=0.0003,
@@ -126,7 +126,7 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.00012852,
         cached_input_cost_per_1k=0.000012852,
     ),
-    # BROWSER_USE_JEV_MODEL, TypeSafe's decision model, served by OpenRouter.
+    # JEV_MODEL, TypeSafe's decision model, served by OpenRouter.
     # $0.042 per 1M input tokens, nothing for output (a decision returns choices,
     # not generated tokens). Confirmed billed 1.722e-05 for 410 in / 38 out tokens.
     "~typesafe/jev-latest": ModelPricing(

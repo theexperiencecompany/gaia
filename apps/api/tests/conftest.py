@@ -9,7 +9,14 @@ Provides:
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    MutableMapping,
+)
 import contextlib
 from contextlib import asynccontextmanager
 import importlib
@@ -44,6 +51,7 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 from app.config.posthog import init_posthog
 from app.core.lazy_loader import MissingKeyStrategy, providers
 from app.db.redis import redis_cache
+from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
     SubscriptionStatus,
@@ -57,7 +65,7 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
 # via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
-# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/ChromaDB.
+# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/pgvector.
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 
@@ -136,7 +144,6 @@ _REDIS_COMMAND_RESULTS: dict[str, object] = {
     "hset": 1,
     "hgetall": {},
     "publish": 0,
-    "xadd": "0-0",
     "xread": [],
     "eval": None,
 }
@@ -309,7 +316,9 @@ _CREDENTIAL_ENV_RE = re.compile(r"(API_KEY|TOKEN|SECRET|_KEY|_SECRET)")
 # Keys the harness provisions with fake values at import time: test
 # fixtures, not developer secrets, backing code paths the suite exercises.
 # Blanking them would break the suite, not make it safer.
-_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET"})
+_HERMETIC_ALLOWLIST = frozenset(
+    {"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET"}
+)
 
 # Live-credential tiers declare the keys their tests need via
 # HERMETIC_ALLOW_KEYS (comma-separated) in their own conftest, before the
@@ -332,6 +341,18 @@ _HERMETIC_FAKE_KEYS = {
 }
 
 
+def fence_credentials(environ: MutableMapping[str, str], allowed: frozenset[str]) -> None:
+    """Blank every credential not allowed, then give each fake key its fake unless a real one is allowed and set."""
+    for key in list(environ):
+        if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
+            environ[key] = ""
+    # After the blanking pass: fake keys match the regex, and a declared live key
+    # (a real-model tier's GOOGLE_API_KEY) must reach the run, not its fake.
+    for key, fake in _HERMETIC_FAKE_KEYS.items():
+        if key not in allowed or not environ.get(key):
+            environ[key] = fake
+
+
 @pytest.fixture(autouse=True)
 def _no_captured_loop_carryover() -> Iterator[None]:
     """Forget a server loop a test captured (unified_startup does); the next test's loop is new, that one closed."""
@@ -344,6 +365,13 @@ def _no_arq_pool_carryover() -> Iterator[None]:
     """Forget the process ARQ pool a test built; its connections belong to that test's loop, which closes."""
     yield
     RedisPoolManager._pool = None
+
+
+@pytest.fixture(autouse=True)
+def _no_hosted_query_carryover() -> Iterator[None]:
+    """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
+    yield
+    embeddings_engine._hosted_queries.clear()
 
 
 @pytest.fixture
@@ -391,6 +419,22 @@ def _delivery_alert_fence() -> Iterator[None]:
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _catalog_seed_fence() -> Iterator[None]:
+    """Keep the catalog store provider from embedding the whole production catalog on first access.
+
+    The seed embeds ~230 documents on the local model: minutes under xdist, where every worker
+    starts it at once, and cancelled with the test's loop before it finishes, so the next test
+    starts it again. A test that needs catalog content seeds the namespace it reads.
+    """
+    with (
+        patch("app.db.vector.catalog_provider.seed_tool_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_trigger_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_knowledge_catalog", AsyncMock()),
+    ):
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _rate_limiting_fence() -> Iterator[None]:
     """Mock the tiered limiter and the subscription lookup for the whole session."""
     for p in _rate_limiting_patches:
@@ -418,15 +462,8 @@ def _hermetic_environment() -> Iterator[None]:
     get_settings.cache_clear() reload (see _create_test_app) sees no secrets.
     """
     snapshot = os.environ.copy()
-    allowed = _hermetic_allowed_keys()
     try:
-        for key in list(os.environ):
-            if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
-                os.environ[key] = ""
-        # After the blanking pass: fake keys must survive it (they match the
-        # regex), and must be deterministic regardless of the developer's .env.
-        for key, fake in _HERMETIC_FAKE_KEYS.items():
-            os.environ[key] = fake
+        fence_credentials(os.environ, _hermetic_allowed_keys())
         os.environ["TZ"] = "UTC"
         # glibc reads TZ once and caches it; without tzset the box's own zone
         # (IST) stays in force and every naive datetime.now() is hours off UTC.
@@ -434,10 +471,6 @@ def _hermetic_environment() -> Iterator[None]:
         os.environ["LANG"] = "C.UTF-8"
         os.environ["LC_ALL"] = "C.UTF-8"
         os.environ["PYTHONHASHSEED"] = "0"
-        # worker/lifecycle/startup.py setdefaults GAIA_SERVICE_NAME=arq_worker
-        # at import; pinning it here keeps a test importing that chain (e.g.
-        # test_worker_smoke) from leaking the var and tripping the pollution guard.
-        os.environ.setdefault("GAIA_SERVICE_NAME", "")
         yield
     finally:
         os.environ.clear()

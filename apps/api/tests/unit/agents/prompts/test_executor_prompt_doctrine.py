@@ -1,5 +1,7 @@
 """The executor prompt teaches activation for every integration, per-user MCP included."""
 
+import re
+
 import pytest
 
 from app.agents.context.text import BACKGROUND_EXECUTION_BANNER
@@ -15,7 +17,10 @@ def _lines_containing(needle: str) -> list[str]:
 @pytest.mark.unit
 class TestExecutorPromptDoctrine:
     def test_no_handoff_is_taught(self) -> None:
-        assert _lines_containing("handoff") == []
+        """The retired handoff tool, not browser_handoff, which hands the user a live browser."""
+        assert [
+            line for line in _lines_containing("handoff") if re.search(r"\bhandoff\b", line)
+        ] == []
 
     def test_no_subagent_routing_id_survives(self) -> None:
         assert _lines_containing("subagent:") == []

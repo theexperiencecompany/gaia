@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
+from app.constants.browser import BrowserTool
 from app.constants.general import RUN_ENDING_TOOLS
 
 
@@ -160,9 +161,9 @@ PROVIDER_NAME_METADATA_KEY = "provider_name"
 # OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
 # key, and the response_metadata key openrouter_provider_name_patch copies it to.
 OPENROUTER_BYOK_KEY = "is_byok"
-# The response_metadata flag on the reply the budget wall writes in place of a
-# model call; the accounting middleware meters nothing for a reply carrying it.
-BUDGET_STOP_METADATA_KEY = "budget_stop"
+# The response_metadata flag on a reply code writes in place of a model call (the
+# budget wall, a browser run's stop); the accounting middleware meters nothing for it.
+STOP_ANSWER_METADATA_KEY = "stop_answer"
 # What a ledger run's last call is told: its tools are gone, so it answers from what it read.
 LEDGER_WRAPUP_NOTICE = (
     "[System notice: this run has spent its budget and its tools are gone. Give your "
@@ -266,7 +267,7 @@ TOOL_TIMEOUT_EXEMPT_TOOLS = frozenset(
         "cancel_executor",
         "spawn_subagent",
         "deep_research",
-        "browser_task",
+        *BrowserTool,
         # bash carries its own deadline down (the e2b server-side command timeout,
         # capped at BASH_MAX_TIMEOUT_SECONDS); bounding it here capped every command
         # at 120s while the tool advertised 300 and killed code-mode execute() calls.
@@ -408,6 +409,9 @@ ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
+# OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.
+OPENCODE_HOST = "opencode.ai"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
 
 # Per-plan model policy (hardcoded; not user-selectable). Both tiers run the SAME
 # model today, so the pro monthly-budget degrade in resolve_lane has nothing to

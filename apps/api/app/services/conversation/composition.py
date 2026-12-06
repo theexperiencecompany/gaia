@@ -9,7 +9,7 @@ import asyncio
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
-from app.agents.core.background.work_cancel import cancel_named_work
+from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.agents.llm.client import init_llm
 from app.agents.middleware.factory import create_comms_history_fold
 from app.config.settings import settings
@@ -114,6 +114,10 @@ class RuntimeEffects:
             approval_ids=cancel.approval_ids,
             by=cancel.by,
         )
+
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        """Release the browser waiting between runs, as the Stop that covered no work asks."""
+        return await stop_idle_browser(conversation_id, user_id)
 
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals

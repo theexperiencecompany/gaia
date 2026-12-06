@@ -6,9 +6,11 @@ URL flows through the resolved provider config into init_openrouter_llm;
 production is protected by the boot guard, not by a silent client-side drop.
 """
 
+from pathlib import Path
 import re
 from types import SimpleNamespace
 
+from dotenv import dotenv_values
 from pydantic import SecretStr, ValidationError
 import pytest
 
@@ -35,6 +37,7 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import LLM_MODEL_PROFILES
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.wide_events import log
+from tests.helpers import required_settings_stubs
 
 
 @pytest.fixture(autouse=True)
@@ -240,15 +243,14 @@ def test_init_openrouter_base_url_enforcement_is_the_boot_guard(monkeypatch):
     assert captured["base_url"] == "http://localhost:9797"
 
 
+#: A required key's stand-in, long enough for every key with a minimum length (a signing secret).
 def _prod_settings(**overrides):
     """Build production settings with every required key stubbed.
 
     Direct construction (not get_settings()) so the test exercises only the
     validators — no ambient .env, no missing-key noise.
     """
-    dummies: dict[str, object] = {"ENV": DeploymentKind.PRODUCTION}
-    for name in required_keys(baseline_profile(DeploymentKind.PRODUCTION)):
-        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else "x"
+    dummies = required_settings_stubs(DeploymentKind.PRODUCTION)
     dummies.update(overrides)
     return Settings(**dummies)
 
@@ -405,6 +407,34 @@ def test_a_blank_sandbox_execute_secret_reads_as_unset():
     assert _prod_settings(SANDBOX_EXECUTE_TOKEN_SECRET="").SANDBOX_EXECUTE_TOKEN_SECRET is None
 
 
+def test_copying_the_env_example_sets_no_comment_as_a_value():
+    """Dotenv reads KEY=  # note as the value "# note": a copied template once set a public takeover secret."""
+    example = dotenv_values(Path(__file__).parents[3] / ".env.example")
+
+    assert {key: value for key, value in example.items() if (value or "").startswith("#")} == {}
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("blank", [None, "", "x" * 31], ids=["unset", "empty", "too-short"])
+def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank):
+    """A takeover link is minted per handoff, so a missing or short signing secret would only fail mid-conversation, after the browser already ran."""
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"BROWSER_TAKEOVER_TOKEN_SECRET must be set \(32\+ characters\) whenever a browser "
+            r"host runs: it signs the live-view takeover links\. Generate one with "
+            r"`openssl rand -hex 32`\."
+        ),
+    ):
+        _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
+
+
+def test_a_selfhost_without_a_browser_boots_without_the_takeover_secret(monkeypatch):
+    monkeypatch.delenv("BROWSER_TAKEOVER_TOKEN_SECRET")
+
+    assert _selfhost_settings("local").BROWSER_TAKEOVER_TOKEN_SECRET is None
+
+
 def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     """Every chat LLM must carry its context-window profile: fractional-token middleware reads it at graph build and raises otherwise."""
     captured: dict[str, object] = {}
@@ -545,7 +575,8 @@ def test_production_boots_with_only_the_datastores_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Master warned and booted on a missing production key; refusing would take
-    # GAIA Cloud down on deploy for one unset integration id.
+    # GAIA Cloud down on deploy for one unset integration id. The takeover secret is the
+    # one exception: its absence breaks every browser handoff, so it refuses (tested below).
     _clear_required_env(monkeypatch, DeploymentKind.PRODUCTION)
 
     settings_obj = Settings(
@@ -553,6 +584,7 @@ def test_production_boots_with_only_the_datastores_set(
         AUTH_MODE="workos",
         MONGO_DB="mongodb://mongo:27017",
         REDIS_URL="redis://redis:6379",
+        BROWSER_TAKEOVER_TOKEN_SECRET="x" * 32,
     )
 
     assert settings_obj.deployment.kind is DeploymentKind.PRODUCTION

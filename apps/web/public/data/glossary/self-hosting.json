@@ -25,7 +25,7 @@
   "faqs": [
     {
       "question": "Is it hard to self-host GAIA?",
-      "answer": "No. GAIA provides Docker Compose configurations for easy deployment. You can have the entire stack running on your own server with a few commands. The infrastructure includes PostgreSQL, MongoDB, Redis, ChromaDB, and RabbitMQ, all containerized and preconfigured."
+      "answer": "No. GAIA provides Docker Compose configurations for easy deployment. You can have the entire stack running on your own server with a few commands. The infrastructure includes PostgreSQL, MongoDB, Redis, and RabbitMQ, all containerized and preconfigured."
     },
     {
       "question": "What are the hardware requirements for self-hosting GAIA?",

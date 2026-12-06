@@ -1,7 +1,7 @@
 """One open tracked todo per Gmail thread, watched both ways, against real Mongo + Redis.
 
 Composio is not reached: both Gmail triggers are account-level, so registering a
-watch stores it on the todo and calls nothing upstream. The ChromaDB embeddings
+watch stores it on the todo and calls nothing upstream. The pgvector embeddings
 and the VFS projection are the patched seams.
 """
 
@@ -50,11 +50,9 @@ def canvas_reopened() -> Iterator[AsyncMock]:
             "app.services.todos.todo_service.set_canvas_completed", new_callable=AsyncMock
         ) as flag,
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.set_canvas_completed", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),

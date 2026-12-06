@@ -95,11 +95,12 @@ def test_a_module_that_is_slow_to_import_is_over_budget_and_names_what_costs(
 
 @pytest.mark.usefixtures("package")
 def test_a_cheap_module_is_left_alone() -> None:
-    measured = cost.measure("app.constants.cheap", Path(sys.executable))
+    """Judged as the lint judges it: one starved read (an empty package at 399 ms) is re-measured."""
+    python = Path(sys.executable)
+    measured = cost.measure("app.constants.cheap", python)
 
     assert measured.error == ""
-    assert measured.cost_ms < cost.MODULE_BUDGET_MS, measured
-    assert cost.over_budget([measured]) == []
+    assert cost.over_budget(cost.confirm(cost.over_budget([measured]), python)) == []
 
 
 def test_a_module_that_cannot_be_imported_fails_rather_than_measuring_zero(

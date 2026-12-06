@@ -106,7 +106,6 @@ class ChatWorkStopped(ServerEvent):
     pending_tasks: int
     subagents: int
     approvals: int
-    browser_jobs: int
 
 
 class ChatBackgroundUpdateResolved(ServerEvent):

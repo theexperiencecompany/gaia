@@ -13,7 +13,7 @@
     "LLM memory augmentation"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA is a memory-augmented AI system. Its LLM reasoning is augmented by ChromaDB for semantic memory retrieval, PostgreSQL for structured episodic memory, MongoDB for flexible document memory, and graph-based memory for relational context.",
+  "howGaiaUsesIt": "GAIA is a memory-augmented AI system. Its LLM reasoning is augmented by pgvector for semantic memory retrieval, PostgreSQL for structured episodic memory, MongoDB for flexible document memory, and graph-based memory for relational context.",
   "relatedTerms": [
     "agent-memory",
     "retrieval-augmented-generation",

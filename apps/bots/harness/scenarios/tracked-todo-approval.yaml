@@ -2,7 +2,7 @@
 # chat, so the question reaches Telegram on its own: once, with a link to approve
 # it in the app, and never an invitation to reply YES, which answers nothing there.
 #
-#   mise dev --sim   (plus `nx worker api` for the scheduler)
+#   mise dev --sim   (its API runs the scheduler)
 #   nx run bot-harness:sim -- run apps/bots/harness/scenarios/tracked-todo-approval.yaml
 name: tracked todo approval
 emulate: telegram

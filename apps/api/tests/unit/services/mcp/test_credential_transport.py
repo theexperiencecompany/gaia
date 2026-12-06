@@ -248,7 +248,7 @@ class TestEditCustomServer:
         repository.update = AsyncMock()
         with (
             patch(f"{_CRUD}.integration_repository", repository),
-            patch(f"{_CRUD}.cleanup_integration_chroma_data", AsyncMock()) as cleanup,
+            patch(f"{_CRUD}.cleanup_integration_catalog", AsyncMock()) as cleanup,
             pytest.raises(CredentialsNeedHttpsError, match=REFUSAL),
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
@@ -278,7 +278,7 @@ class TestEditCustomServer:
         repository.update = AsyncMock(return_value=stored)
         with (
             patch(f"{_CRUD}.integration_repository", repository),
-            patch(f"{_CRUD}.cleanup_integration_chroma_data", AsyncMock()),
+            patch(f"{_CRUD}.cleanup_integration_catalog", AsyncMock()),
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
 

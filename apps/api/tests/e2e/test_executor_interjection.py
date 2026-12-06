@@ -17,12 +17,11 @@ from typing import Any
 from unittest.mock import patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 import pytest
 
 from app.agents.core.background import executor_channel as channel
 from app.agents.core.background.executor_channel import ExecutorInbox
-from app.constants.agents import AgentTag, leading_agent_tag
 from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from tests.e2e._harness.graph_run import (
@@ -151,38 +150,3 @@ class TestMidRunInterjection:
             for m in state.values["messages"]
             if getattr(m, "additional_kwargs", None) and m.additional_kwargs.get(INBOX_ENTRY_ID)
         ]
-
-
-#: What a finished background browser job lands in the inbox for the run it wakes.
-BROWSER_RESULT = "Browser job j1 finished: the page says Hello World!"
-#: The woken run's report of that result, its whole job.
-REPORT = "The page says Hello World!"
-
-
-class TestARunWokenForABrowserResult:
-    async def test_its_report_ends_the_run_with_no_tool_call_owed(self, inbox) -> None:
-        """A finished job's result is the work the woken run tells: the finish gate passes its plain report."""
-        await inbox.append("entry-1", BROWSER_RESULT, AgentTag.BROWSER_RESULT)
-        async with executor_graph([REPORT]) as graph:
-            config = _executor_config()
-            async for _ in graph.astream(
-                {"messages": [HumanMessage(content="tell the user the result")], "todos": []},
-                stream_mode=["updates"],
-                config=config,
-            ):
-                pass
-            state = await graph.aget_state(config)
-            calls = scripted_model_of(graph).chat_messages_log
-
-        messages = state.values["messages"]
-        refusals = [
-            m
-            for m in messages
-            if isinstance(m, HumanMessage)
-            and leading_agent_tag(str(m.content)) is AgentTag.FINISH_GATE
-        ]
-        assert refusals == []
-        assert len(calls) == 1
-        assert BROWSER_RESULT in " ".join(str(m.content) for m in calls[0])
-        assert isinstance(messages[-1], AIMessage)
-        assert messages[-1].content == REPORT

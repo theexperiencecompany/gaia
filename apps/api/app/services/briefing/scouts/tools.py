@@ -15,7 +15,6 @@ from langchain_core.tools import BaseTool
 from app.agents.core.subagents.provider_subagents import register_composio_subagent_tools
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.tools.core.registry import get_composio_service, get_tool_registry
-from app.agents.tools.core.store import get_tools_store
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import (
@@ -25,6 +24,7 @@ from app.constants.scouts import (
     SCOUTED_ELSEWHERE,
 )
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_store import get_catalog_store
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.subagent_models import Subagent
 from app.services.hil.read_only import is_read_only
@@ -196,7 +196,7 @@ async def bound_tools(tools: ScoutTools) -> dict[str, BaseTool]:
     """
     if len(tools.read_only) <= SCOUT_MAX_BOUND_TOOLS:
         return tools.read_only
-    store = await get_tools_store()
+    store = await get_catalog_store()
     namespace = await _index_namespace(tools.integration_id)
     hits = await store.asearch((namespace,), query=SCOUT_TOOL_QUERY, limit=tools.total)
     ranked = list(dict.fromkeys(str(hit.key) for hit in hits if str(hit.key) in tools.read_only))

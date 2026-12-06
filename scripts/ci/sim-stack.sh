@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # sim-stack.sh — the sim stack a browser e2e lane boots and drives: the API,
-# the ARQ worker and the web dev server against the scripted LLM stub, with the
-# dev auth bypass on (what `mise dev --sim` plus `nx worker api` run locally).
+# (which runs the ARQ queues in-process) and the web dev server against the
+# scripted LLM stub, with the dev auth bypass on (what `mise dev --sim` runs locally).
 #
 # Subcommands:
 #   up    Put mongosh on PATH (the screen fixtures write Mongo through it),
-#         start the stub, API, worker and web, wait until each answers (the
-#         worker by polling its queue), and
+#         start the stub, API and web, wait until each answers (the API's
+#         queue worker by its ARQ health key), and
 #         publish the endpoints the Playwright and bot harnesses read to $GITHUB_ENV.
 #
 # Env contract:
@@ -14,7 +14,7 @@
 #         MONGO_DB / MONGO_DB_NAME and the other service URLs
 #         (test-services.sh prepare), GITHUB_ENV, GITHUB_PATH, RUNNER_TEMP,
 #         BOOT_TIMEOUT_SECONDS (default 600: a cold boot indexes the tool
-#         store in Chroma, which has taken over 180s).
+#         catalog, which has taken over 180s).
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -24,7 +24,6 @@ source "$(dirname "$0")/lib/pinned-release.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# Off 8000: the per-job ChromaDB container publishes there.
 API_PORT=18400
 WEB_PORT=3000
 LLM_STUB_PORT=9797
@@ -68,11 +67,11 @@ _await() {
   ci_ok "$name: answering on $url after ${SECONDS}s"
 }
 
-# Waits until the ARQ worker polls its queue (its health key is written) while its process lives:
-# a worker that dies at startup otherwise leaves every job-driven spec failing for the whole run.
-_await_worker() {
+# Waits until the API's ARQ queue worker polls its queue (its health key is written) while the API lives:
+# a queue that never starts otherwise leaves every job-driven spec failing for the whole run.
+_await_queue_worker() {
   local pid="$1"
-  (cd "$REPO_ROOT/apps/api" && WORKER_PID="$pid" BOOT_SECONDS="${BOOT_TIMEOUT_SECONDS:-600}" \
+  (cd "$REPO_ROOT/apps/api" && API_PID="$pid" BOOT_SECONDS="${BOOT_TIMEOUT_SECONDS:-600}" \
     LOG_LEVEL=ERROR uv run --frozen --no-sync python - << 'PY'
 import os
 import sys
@@ -87,15 +86,15 @@ client = redis.Redis.from_url(settings.REDIS_URL)
 deadline = time.monotonic() + float(os.environ["BOOT_SECONDS"])
 while not client.exists(WorkerSettings.health_check_key):
     try:
-        os.kill(int(os.environ["WORKER_PID"]), 0)
+        os.kill(int(os.environ["API_PID"]), 0)
     except ProcessLookupError:
-        sys.exit("the ARQ worker exited while starting (see worker.log)")
+        sys.exit("the API exited before its ARQ queue worker started (see api.log)")
     if time.monotonic() > deadline:
-        sys.exit(f"the ARQ worker did not poll its queue within {os.environ['BOOT_SECONDS']}s (see worker.log)")
+        sys.exit(f"the API's ARQ queue worker did not poll its queue within {os.environ['BOOT_SECONDS']}s (see api.log)")
     time.sleep(2)
 PY
-  ) || ci_die "the ARQ worker never served its queue"
-  ci_ok "worker: polling its queue after ${SECONDS}s"
+  ) || ci_die "the API's ARQ queue worker never served its queue"
+  ci_ok "queue worker: polling its queue after ${SECONDS}s"
 }
 
 cmd_up() {
@@ -132,17 +131,16 @@ cmd_up() {
   # The bot API key the harness authenticates with, and the bot session token secret.
   export GAIA_BOT_API_KEY="sim-bot-api-key-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
   export BOT_SESSION_TOKEN_SECRET="sim-bot-session-secret-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
+  export BROWSER_TAKEOVER_TOKEN_SECRET="sim-browser-takeover-secret-xxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
 
-  local stub api worker web
+  local stub api web
   stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)
   _await llm-stub "$stub" "http://localhost:$LLM_STUB_PORT/health"
   api=$(_start api "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
     uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" --log-level info --no-access-log)
-  worker=$(_start worker "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
-    arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG)
   web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
   _await api "$api" "http://localhost:$API_PORT/health"
-  _await_worker "$worker"
+  _await_queue_worker "$api"
   _await web "$web" "http://localhost:$WEB_PORT/"
 
   {

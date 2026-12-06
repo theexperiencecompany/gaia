@@ -45,8 +45,8 @@ async def nothing_to_report(
 ) -> bool:
     """Return whether batch is only work with nothing for the user yet.
 
-    That is work whose result follows from the browser job it started, or a todo run that found
-    nothing, in a report written as the todo's guidance forms it; any other input needs a reply.
+    That is a todo run that found nothing, in a report written as the todo's guidance forms it;
+    any other input needs a reply.
     """
     silent_todos = {
         work.id
@@ -54,8 +54,7 @@ async def nothing_to_report(
         if work.nothing_for_user and run.report_form is TodoReportForm.AS_WRITTEN
     }
     return all(
-        isinstance(logged.entry, WorkFinished)
-        and (logged.entry.result_follows or logged.entry.id in silent_todos)
+        isinstance(logged.entry, WorkFinished) and logged.entry.id in silent_todos
         for logged in batch.waking
     )
 
