@@ -13,9 +13,6 @@ nx run api:sync                        # uv sync --frozen --group backend --grou
 # Dev server (hot reload, port 8000)
 nx dev api
 
-# ARQ background worker
-nx worker api
-
 # Lint / format / type-check
 nx lint api                            # ruff check
 nx run api:lint:fix                    # ruff check --fix
@@ -37,7 +34,7 @@ nx run api:test:coverage
 The agent system uses two compiled LangGraph graphs registered via `GraphManager` / `ProviderRegistry`:
 
 - **`comms_agent`** — thin front-door agent. Statically bound to a small fixed tool set (no semantic retrieval): `call_executor` / `cancel_executor`, the three browser-task reply tools (`browser_step_done` / `stop_browser_task` / `tell_browser_task`, which act on a browser task already running), the memory tools, the two discovery tools (`find_integration`, `search_public_workflows`) that read catalogues, and the open-web tools `web_search_tool` / `fetch_webpages` (comms runs quick outside-world lookups itself; everything touching the user's own data or accounts still delegates via `call_executor`). Connecting an integration is delegated to the executor, which owns the connect card. Handles user-facing chat (streaming or silent).
-- **`executor_agent`** — full-tool agent. Receives tasks from `comms_agent` via the `call_executor` tool. Has access to the entire tool registry retrieved from ChromaDB.
+- **`executor_agent`** — full-tool agent. Receives tasks from `comms_agent` via the `call_executor` tool. Has access to the entire tool registry retrieved from the catalog store (pgvector).
 
 Both graphs are built in `app/agents/core/graph_builder/build_graph.py` and registered during startup via `build_graphs()`.
 
@@ -70,7 +67,7 @@ Tool-use validity is not a hook: `ainvoke_llm`/`invoke_llm` pass every message l
 
 ### Tools
 
-`app/agents/tools/core/registry.py` — central tool registry backed by ChromaDB for semantic retrieval. Tools that the executor agent may need are retrieved at inference time, not statically bound.
+`app/agents/tools/core/registry.py` — central tool registry backed by the pgvector catalog store for semantic retrieval. Tools that the executor agent may need are retrieved at inference time, not statically bound.
 
 ## Code Style
 
@@ -163,7 +160,7 @@ The OpenAPI document is a build output (`apps/api/openapi.json`, written by `mis
 - **Every router is mounted with `tags=[...]`**, because the operation id is `<router_tag>_<function_name>` (`app/core/openapi.py`), not FastAPI's path-derived default: moving a route must not rename the client type generated from it. Ids must be unique — an alias path served by the same handler is `include_in_schema=False`.
 - **Errors are `ErrorEnvelope`** (`app/schemas/errors.py`): every non-2xx body — `AppError`, `HTTPException` (string or structured `detail`), validation, the crash handler, the middlewares — renders `{message, code?, why?, fix?, errors?, ...context}` through `error_response`, and every router mount declares it for 4xx/5xx/422 via `ERROR_RESPONSES`. Put the machine-readable value in `code`; nothing nests under `detail` any more.
 
-After changing a route or a model, run `mise api:types` and commit both artifacts (the prek hook does it on commit); the CI `api-schema` lane regenerates and fails on drift.
+After changing a route or a model, run `mise api:types` and commit both artifacts (the pre-push `mise ci:local` and CI fail on drift if you forget); the CI `api-schema` lane regenerates and fails on drift.
 
 ## Entitlements — Every New Route Is Paywalled Until You Say Otherwise
 
@@ -549,9 +546,8 @@ assert f"{LLMProviderKey.GEMINI}" == "gemini_llm"   # renders as the value
 | Store          | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **MongoDB**    | All user data: conversations, todos, reminders, workflows, notes, files, payments, integrations, etc. DB name is `GAIA`. Access is through the typed, cache-integrated domain repositories in `app.db.repositories` — only a repository touches its collection (enforced by the `repository-boundaries` lint). Repositories resolve the lazy async (Motor) collections via the internal accessor in `app.db.mongodb.collections`; services never import `<name>_collection` directly.                                                                                                                                                                                                       |
-| **PostgreSQL** | LangGraph checkpointer (conversation thread state / memory). Also general relational data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **PostgreSQL** | LangGraph checkpointer (conversation thread state / memory). Also general relational data and every vector, through pgvector: memory, the tool and trigger catalog (`app/db/vector/`), and todo, canvas, document and public-integration embeddings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Redis**      | Caching (hand-rolled in `app/db/redis.py` + `app/decorators/caching.py` — not `fastapi-cache2`), SSE stream channels, rate limiter counters, stream cancellation flags. Entity and query caching for repository-managed data is automatic inside the repository base (generation-based invalidation) — services never call `get_cache`/`set_cache`/`delete_cache` for it. The `@Cacheable`/`@CacheInvalidator` decorators (`app/decorators/caching.py`) remain the pattern only for non-entity caching (web search, favicons, provider metadata, OAuth status aggregation) — see `get_all_integrations_status()` in oauth_service.py. **Do NOT try to cache Composio tool objects in Redis** — they contain dynamically-generated Pydantic models and `functools.partial` closures that are not pickleable. Cache these in-memory on the `ComposioService` singleton instead (keyed by `(tool_name, user_id, hook_flags)` with a TTL). |
-| **ChromaDB**   | Vector store for tool retrieval (which tools the executor should use), trigger embeddings, and public integration descriptions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **RabbitMQ**   | Event publishing for cross-service messaging (bots, voice agent).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Testing
@@ -666,11 +662,11 @@ Self-host sets `local_workspace`: files live in a Docker volume. Code runs in lo
 
 ## Pre-commit Hooks & Security Scanners
 
-The API pre-commit config (`.pre-commit-config.yaml`) runs: **ruff**, **ruff-format**, **bandit**, **pip-audit**, **mypy**, and **gaia-python-lints** (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
+The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, **mypy** and **gaia-python-lints** on the staged files (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
 
 ### Bandit
 
-Bandit runs `uvx bandit -r app` on every commit. When it flags a genuine false positive:
+Bandit runs in the pre-push `mise ci:local` and in CI. When it flags a genuine false positive:
 
 1. Confirm it is actually a false positive — read the rule, understand why Bandit is triggering.
 2. Suppress inline using `# nosec B<rule_id>` (prefer explicit rule IDs over bare `# nosec`).
@@ -704,7 +700,7 @@ nx run-many -t lint --projects=web,desktop
 - **LangGraph checkpointer**: Uses PostgreSQL (`langgraph-checkpoint-postgres`) in production, falls back to in-memory `InMemorySaver` if the checkpointer manager is unavailable.
 - **Background memory storage**: memory ingestion (`memory_node.py`) is fire-and-forget on the end-of-graph hook. Spawn it — and all fire-and-forget work — via `spawn_background_task()` (`app/utils/background_tasks.py`) so the task isn't garbage-collected mid-flight (see Anti-Patterns).
 - **`UJSONResponse`** is the default response class (faster JSON serialization), and `error_response` (`app/schemas/errors.py`) uses it too — success and failure bodies go through one serializer so they cannot drift. The dump is in JSON mode, so an error may carry a datetime or a UUID.
-- **The exception handlers live in `app/core/exception_handlers.py`**, registered by `register_exception_handlers` on both FastAPI apps (the API and the embedding sidecar). A crash is converted to the envelope by `UnhandledExceptionMiddleware` *inside* CORS; the handler Starlette runs in `ServerErrorMiddleware` is a last resort, and its body is unreadable cross-origin by construction.
+- **The exception handlers live in `app/core/exception_handlers.py`**, registered by `register_exception_handlers` on the FastAPI app. A crash is converted to the envelope by `UnhandledExceptionMiddleware` *inside* CORS; the handler Starlette runs in `ServerErrorMiddleware` is a last resort, and its body is unreadable cross-origin by construction.
 - **`ENABLE_LAZY_LOADING=true`** (default) means startup blocks until services initialize. Setting it to `false` makes the server start immediately and warm up in the background — safe for requests because `LazyLoader` uses per-provider locks.
 - **Context-assembly sections are the one deliberate exception to "fail loud" (root `CLAUDE.md`).** Every fetcher in `app/agents/context/fetchers.py` catches broadly and returns `""` instead of raising — a context section is enrichment, and failing a user's whole turn because a memory recall or a knowledge-base lookup timed out trades a degraded answer for no answer. The exception is narrow and enforced: only these fetchers and `assemble_context`'s outer catch swallow; every swallow still calls `log.warning`/`log.error` so the failure is visible in the wide event, and a persistent failure degrades to a byte-stable empty block rather than a different one every call (which would itself invalidate the prompt cache). Do not generalize this pattern to other services — see `app/agents/context/fetchers.py`'s module docstring for the full reasoning.
 - **Sandbox user has no `sudo`.** The `gaia-coder` template strips the sandbox user from the `sudo` and `wheel` groups (see `apps/api/scripts/build_e2b_template.py`). Drive root-needing operations (mount.sh, accesslog tail) through e2b's `sbx.commands.run(..., user="root")` parameter — never prefix shell commands with `sudo` in API code, the call will fail. JuiceFS itself runs under `/etc/gaia/jfs_launcher.py` which marks the daemon non-dumpable (`PR_SET_DUMPABLE=0`) so its `/proc/<pid>/{environ,cmdline}` are unreadable to the unprivileged user. `/proc` is mounted `hidepid=invisible` so even PID enumeration is denied. Verify after template rebuilds with `apps/api/scripts/verify_sandbox_hardening.sh`.

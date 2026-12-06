@@ -20,7 +20,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 A stored playbook stopped at a step during replay (a tool error, a missing $steps field, a disconnected integration). The agent took over and delivered that fire, so the user got a result, but the workflow is now healing and costs a full agent run per fire. Find the workflow in the worker's wide events (playbook.reason=replay_stopped) and read the failure it logged.

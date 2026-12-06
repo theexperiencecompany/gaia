@@ -20,7 +20,7 @@ export interface paths {
         post?: never;
         /**
          * Delete File Endpoint
-         * @description Delete a file from Cloudinary, MongoDB, and ChromaDB.
+         * @description Delete a file from the blob store, MongoDB, and the vector index.
          */
         delete: operations["file_delete_file_endpoint"];
         options?: never;
@@ -14197,7 +14197,7 @@ export interface components {
         MemorySearchResult: {
             /**
              * Degraded
-             * @description Whether the embedding sidecar failed fast and recall ran without dense search or the reranker; such a result is never cached
+             * @description Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached
              * @default false
              */
             degraded: boolean;

@@ -14,12 +14,18 @@ import pytest
 from app.agents.context import fetchers
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
+from app.config.settings import settings
 from app.constants.memory import (
     FAST_RECALL_MAX_TOKENS,
+    FAST_RECALL_MIN_SIMILARITY,
+    FAST_RECALL_SEMANTIC_K,
     MEMORY_RECALL_BLOCK_LIMIT,
+    MEMORY_VECTOR_MODEL,
     PRECOMPUTED_RECALL_LIMIT,
 )
-from app.memory import fast_recall, pg_store
+from app.embeddings import hosted
+from app.embeddings.engine import start_query_embedding
+from app.memory import fast_recall, pg_store, retrieval as memory_retrieval, vector_store
 from app.memory.engine import memory_engine
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.utils.background_tasks import spawn_background_task
@@ -304,3 +310,72 @@ async def test_a_failing_lane_costs_only_its_own_section() -> None:
         block = await fetchers.build_fast_recall_block(_comms_ctx())
 
     assert block == ""
+
+
+class TestSemanticIds:
+    """The hosted-model vector lookup behind the fast lane's semantic leg."""
+
+    async def test_hits_are_returned_as_ids_from_the_hosted_model_above_the_floor(self) -> None:
+        nearest = AsyncMock(return_value=[("m1", 0.9), ("m2", 0.7)])
+        has = AsyncMock(return_value=True)
+        embed = AsyncMock(return_value=[0.5])
+        with (
+            patch.object(hosted, "configured", return_value=True),
+            patch.object(vector_store, "has_memories", new=has),
+            patch.object(fast_recall, "embed_query", new=embed),
+            patch.object(vector_store, "nearest_memories", new=nearest),
+        ):
+            ids = await fast_recall._semantic_ids("u1", QUERY)
+
+        assert ids == ["m1", "m2"]
+        embed.assert_awaited_once_with(QUERY, interactive=True)
+        has.assert_awaited_once_with("u1", MEMORY_VECTOR_MODEL)
+        nearest.assert_awaited_once_with(
+            "u1",
+            MEMORY_VECTOR_MODEL,
+            [0.5],
+            FAST_RECALL_SEMANTIC_K,
+            min_similarity=FAST_RECALL_MIN_SIMILARITY,
+        )
+
+    async def test_without_an_openai_key_nothing_is_searched(self) -> None:
+        has = AsyncMock(return_value=True)
+        with (
+            patch.object(hosted, "configured", return_value=False),
+            patch.object(vector_store, "has_memories", new=has),
+        ):
+            assert await fast_recall._semantic_ids("u1", QUERY) == []
+        has.assert_not_awaited()
+
+    async def test_a_user_with_no_hosted_vectors_is_not_embedded_for(self) -> None:
+        query_vector = AsyncMock(return_value=[0.5])
+        with (
+            patch.object(hosted, "configured", return_value=True),
+            patch.object(vector_store, "has_memories", new=AsyncMock(return_value=False)),
+            patch.object(fast_recall, "embed_query", new=query_vector),
+        ):
+            assert await fast_recall._semantic_ids("u1", QUERY) == []
+        query_vector.assert_not_awaited()
+
+
+class TestOneEmbeddingPerTurn:
+    async def test_the_fast_lane_and_the_deep_recall_of_one_message_share_one_hosted_call(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", "production")
+        embedded: list[str] = []
+
+        async def embed_query(text: str) -> list[float]:
+            embedded.append(text)
+            return [0.5]
+
+        monkeypatch.setattr(hosted, "configured", lambda: True)
+        monkeypatch.setattr(hosted, "embed_query", embed_query)
+        monkeypatch.setattr(vector_store, "has_memories", AsyncMock(return_value=True))
+        monkeypatch.setattr(vector_store, "nearest_memories", AsyncMock(return_value=[]))
+
+        start_query_embedding(QUERY)
+        await fast_recall._semantic_ids("u1", QUERY)
+        assert await memory_retrieval._embed_query_interactive(QUERY) == [0.5]
+
+        assert embedded == [QUERY]

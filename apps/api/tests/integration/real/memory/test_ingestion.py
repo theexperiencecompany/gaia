@@ -1,7 +1,7 @@
 """Ingestion end-to-end — retain pipelines against real stores.
 
 Extraction is canned per test (ExtractedMemoryBatch); embeddings,
-reconciliation thresholds, Postgres writes, Chroma upserts and the entity
+reconciliation thresholds, Postgres writes, pgvector upserts and the entity
 graph all run for real. Every assertion reads persisted state back out of
 the stores, not just the RetainResult counters.
 """
@@ -23,14 +23,14 @@ from tests.integration.real.memory.llm import (
     make_fact,
 )
 from tests.integration.real.memory.store import (
-    chroma_user_vector_ids,
-    chroma_vector_metadata,
     count_entity_links,
     fetch_edges,
     fetch_entities,
     fetch_episode_rows,
     fetch_memory_rows,
     linked_entity_ids,
+    memory_vector_ids,
+    vector_matches,
 )
 
 pytestmark = pytest.mark.memory
@@ -91,13 +91,9 @@ async def test_full_retain_persists_facts_graph_and_journal(
     ].importance == pytest.approx(0.9)
     assert by_content["Arjun is vegetarian."].category_path == "food-preferences"
 
-    # Chroma agrees row-for-row, with filterable metadata.
-    vector_ids = set(await chroma_user_vector_ids(memory_user))
-    assert vector_ids == {str(row.id) for row in rows}
-    metadata = await chroma_vector_metadata(str(by_content["Arjun is vegetarian."].id))
-    assert metadata is not None
-    assert metadata["category_path"] == "food-preferences"
-    assert metadata["is_latest"] is True and metadata["is_forgotten"] is False
+    # Every row has a vector, and each is matchable by vector search.
+    assert await memory_vector_ids(memory_user) == {row.id for row in rows}
+    assert await vector_matches(memory_user, by_content["Arjun is vegetarian."].id)
 
     entities = await fetch_entities(memory_user)
     assert {entity.name for entity in entities} == {"Arjun", "Nadia", "TechNova"}
@@ -209,7 +205,7 @@ async def test_retain_with_zero_facts_and_entries_is_a_clean_noop(
     assert await fetch_memory_rows(memory_user) == []
     assert await fetch_entities(memory_user) == []
     assert await fetch_episode_rows(memory_user) == []
-    assert await chroma_user_vector_ids(memory_user) == []
+    assert await memory_vector_ids(memory_user) == set()
     assert memory_user not in consolidation._waiters, "no-op must not schedule consolidation"
     pending = await real_redis.get(CONSOLIDATION_PENDING_KEY.format(user_id=memory_user))
     assert pending is None

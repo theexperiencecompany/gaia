@@ -80,17 +80,6 @@ class SettingsValidator:
 
         self.register_group(
             SettingsGroup(
-                name="ChromaDB Connection",
-                keys=["CHROMADB_HOST", "CHROMADB_PORT"],
-                description="ChromaDB vector database connection",
-                affected_features="Vector storage and semantic search capabilities",
-                all_required=True,
-                docs_url="https://docs.trychroma.com/",
-            )
-        )
-
-        self.register_group(
-            SettingsGroup(
                 name="RabbitMQ Connection",
                 keys=["RABBITMQ_URL"],
                 description="RabbitMQ message queue connection",

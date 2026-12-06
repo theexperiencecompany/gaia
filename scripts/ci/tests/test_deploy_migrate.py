@@ -19,7 +19,6 @@ SCRIPT = CI / "deploy.sh"
 MIGRATE_PY = CI.parent.parent / "apps/api/scripts/migrate_conversations.py"
 IMAGE = "ghcr.io/theexperiencecompany/gaia:2611.21.abc1234"
 BACKEND = "gaia-prod_gaia-backend"
-WORKER = "gaia-prod_arq_worker"
 ENV_SECRET = "mongodb://user:hunter2@mongo/gaia"
 
 TEMPLATE_ENV = ["ENV=production", f"MONGO_HINT={ENV_SECRET}"]
@@ -71,7 +70,7 @@ elif args[:2] == ["service", "create"]:
     env_file = Path(args[args.index("--env-file") + 1])
     (state / f"env-{kind}").write_text(env_file.read_text())
     (state / f"writers-at-{kind}").write_text(
-        json.dumps({s: running(s) for s in ("gaia-prod_gaia-backend", "gaia-prod_arq_worker")})
+        json.dumps({s: running(s) for s in ("gaia-prod_gaia-backend",)})
     )
     (state / f"job-{name}").write_text(kind)
 elif args[:2] == ["service", "ps"] and "--quiet" in args:
@@ -117,9 +116,8 @@ def _swarm(
     state = tmp_path / "state"
     state.mkdir()
     (state / "template").write_text(json.dumps(TEMPLATE))
-    for svc, replicas in ((BACKEND, backend_replicas), (WORKER, 1)):
-        (state / f"replicas-{svc}").write_text(str(replicas))
-        (state / f"running-{svc}").write_text(str(replicas))
+    (state / f"replicas-{BACKEND}").write_text(str(backend_replicas))
+    (state / f"running-{BACKEND}").write_text(str(backend_replicas))
     (state / "outcome-release").write_text(release)
     (state / "outcome-check").write_text(check)
     (state / "outcome-catch-up").write_text(catch_up)
@@ -195,11 +193,11 @@ def test_a_needed_catch_up_runs_with_the_writers_stopped_and_leaves_them_down(
         "rm release",
         "create check",
         "rm check",
-        f"scale {BACKEND}=0 {WORKER}=0",
+        f"scale {BACKEND}=0",
         "create catch-up",
         "rm catch-up",
     ]
-    assert json.loads((state / "writers-at-catch-up").read_text()) == {BACKEND: 0, WORKER: 0}
+    assert json.loads((state / "writers-at-catch-up").read_text()) == {BACKEND: 0}
     assert outputs == {"catch_up": "needed", "writers_down": "true"}
 
 
@@ -212,10 +210,10 @@ def test_a_failed_catch_up_restores_the_writers_replicas_and_fails(tmp_path: Pat
         "rm release",
         "create check",
         "rm check",
-        f"scale {BACKEND}=0 {WORKER}=0",
+        f"scale {BACKEND}=0",
         "create catch-up",
         "rm catch-up",
-        f"scale {BACKEND}=2 {WORKER}=1",
+        f"scale {BACKEND}=2",
     ]
     assert "the catch-up job failed (exit 1)" in result.stderr
     assert (state / f"running-{BACKEND}").read_text() == "2"
@@ -252,7 +250,7 @@ def test_a_job_past_its_timeout_fails_is_removed_and_restores_the_writers(tmp_pa
     result, calls, _ = _migrate(tmp_path, state, MIGRATE_CATCH_UP_TIMEOUT_SECS="0")
     assert result.returncode != 0
     assert "did not finish within 0s (task running)" in result.stderr
-    assert _steps(calls)[-2:] == ["rm catch-up", f"scale {BACKEND}=2 {WORKER}=1"]
+    assert _steps(calls)[-2:] == ["rm catch-up", f"scale {BACKEND}=2"]
 
 
 def test_writers_that_do_not_stop_block_the_catch_up(tmp_path: Path) -> None:
@@ -261,7 +259,7 @@ def test_writers_that_do_not_stop_block_the_catch_up(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "not migrating under a live writer" in result.stderr
     assert "create catch-up" not in _steps(calls)
-    assert _steps(calls)[-1] == f"scale {BACKEND}=2 {WORKER}=1"
+    assert _steps(calls)[-1] == f"scale {BACKEND}=2"
 
 
 def test_jobs_run_the_new_image_with_the_backends_secrets_networks_and_env(tmp_path: Path) -> None:

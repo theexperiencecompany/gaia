@@ -37,7 +37,6 @@ from app.agents.tools.browser_chat_tools import (
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
-from app.agents.tools.core.store import get_tools_store
 from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
 )
@@ -59,6 +58,7 @@ from app.constants.general import ASK_USER_TOOL_NAME, COMMS_AGENT_NAME, FINISH_T
 from app.constants.graphs import GraphName
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
+from app.db.vector.catalog_store import get_catalog_store
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -135,7 +135,7 @@ async def build_executor_graph(
 
     tool_registry, store = await asyncio.gather(
         get_tool_registry(),
-        get_tools_store(),
+        get_catalog_store(),
     )
 
     todo_tools = create_todo_tools(source="executor")
@@ -259,7 +259,7 @@ async def build_comms_graph(
         chat_llm = init_llm()
 
     tool_registry = comms_tools()
-    store = await get_tools_store()
+    store = await get_catalog_store()
 
     middleware = create_comms_middleware(
         lookup_tools=frozenset(lookup.name for lookup in COMMS_LOOKUPS), chat_llm=chat_llm

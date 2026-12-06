@@ -13,13 +13,13 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 4. MongoDB       — every collection with a matching ``user_id`` (+ GridFS,
                    ``support_requests`` by email, ``bot_sessions`` by platform
                    link, ``link_reports`` by reporter, ``users`` doc last)
-5. PostgreSQL    — memory graph, OAuth/MCP credentials, bridge devices, and the
-                   LangGraph checkpoint threads of the user's conversations
-6. ChromaDB      — every collection, ``where={"user_id": ...}``
-7. JuiceFS       — the user's workspace directory (propagates to R2)
-8. Redis         — keys containing the uid (rate limits, caches, budgets)
-9. Resend        — marketing-audience contact
-10. WorkOS        — the login identity, last
+5. PostgreSQL    — memory graph, OAuth/MCP credentials, bridge devices, the
+                   todo, canvas, document and conversation-chunk vectors, and
+                   the LangGraph checkpoint threads of the user's conversations
+6. JuiceFS       — the user's workspace directory (propagates to R2)
+7. Redis         — keys containing the uid (rate limits, caches, budgets)
+8. Resend        — marketing-audience contact
+9. WorkOS        — the login identity, last
 
 PostHog person deletion is a manual follow-up: the server only holds the
 capture token, not the personal API key that deletion requires. Langfuse traces
@@ -52,8 +52,6 @@ import shutil
 import sys
 from typing import Any, TypeAlias
 
-import chromadb
-from chromadb.api.types import GetResult
 from composio_client import Composio
 from e2b import AsyncSandbox
 import gridfs
@@ -69,9 +67,11 @@ from workos import AsyncWorkOSClient
 from app.config.settings import settings
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME, object_id_filter
 from app.db.repositories.users import user_repository
+from app.models.memory_db_models import MemoryConversationChunk
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
+from app.models.vector_db_models import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from app.services.briefing.edition_image import delete_edition
 from app.services.links.content import delete_snapshot
 from app.services.platform_link_service import linked_platforms_of
@@ -80,9 +80,8 @@ from app.utils.email_utils import canonical_email
 UID_RE = re.compile(r"^[0-9a-f]{24}$")
 JFS_USERS_ROOT = Path("/mnt/jfs/users")
 
-# Postgres tables owned per-user. Order matters only for readability: the
-# memory_* FKs cascade (see app/models/memory_db_models.py), but deleting
-# edges/entities before memories keeps the reported counts exact.
+# Per-user Postgres tables. memory_* FKs cascade, but edges/entities first keeps counts exact;
+# the vector tables have no FK, so each is deleted by name.
 PG_USER_TABLES = (
     "memory_graph_edges",
     "memory_entities",
@@ -93,6 +92,10 @@ PG_USER_TABLES = (
     "mcp_credentials",
     "bridge_device_mcp_servers",
     "bridge_devices",
+    TodoEmbedding.__tablename__,
+    CanvasEmbedding.__tablename__,
+    DocumentEmbedding.__tablename__,
+    MemoryConversationChunk.__tablename__,
 )
 
 MongoDatabase: TypeAlias = Database[dict[str, Any]]
@@ -148,20 +151,6 @@ def _pg_inventory(conn: psycopg.Connection[TupleRow], uid: str) -> dict[str, int
     return {k: v for k, v in counts.items() if v}
 
 
-def _chroma_inventory(client: chromadb.api.ClientAPI, uid: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for col in client.list_collections():
-        # chromadb >= 0.6.3 returns Collection objects (never bare names).
-        name = col.name
-        got: GetResult = client.get_collection(name).get(
-            where={"user_id": uid}, limit=200_000, include=[]
-        )
-        n = len(got.get("ids") or [])
-        if n:
-            counts[name] = n
-    return counts
-
-
 def _redis_user_keys(client: redislib.Redis, uid: str) -> list[str]:
     return sorted(key.decode() for key in client.scan_iter(match=f"*{uid}*", count=1000))
 
@@ -182,7 +171,6 @@ class _Footprint:
 
     db: MongoDatabase
     pg: psycopg.Connection[TupleRow]
-    chroma: chromadb.api.ClientAPI
     redis_client: redislib.Redis
     composio: Composio
     workos: AsyncWorkOSClient
@@ -193,7 +181,6 @@ class _Footprint:
     composio_accounts: list[Any]
     sandbox_ids: list[str]
     workos_users: Sequence[Any]
-    chroma_counts: dict[str, int]
     redis_keys: list[str]
     jfs_path: Path
     link_snapshots: list[LinkSnapshot]
@@ -205,13 +192,11 @@ async def _build_footprint(
 ) -> _Footprint:
     """Open clients, gather the per-user inventory, and print it."""
     pg = psycopg.connect(settings.POSTGRES_URL)
-    chroma = chromadb.HttpClient(host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT)
     redis_client = redislib.Redis.from_url(settings.REDIS_URL)
     composio = Composio(api_key=settings.COMPOSIO_KEY)
     workos = AsyncWorkOSClient(api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID)
 
     mongo_counts = _mongo_inventory(db, uid, canonical_email(args.email))
-    chroma_counts = _chroma_inventory(chroma, uid)
     redis_keys = _redis_user_keys(redis_client, uid)
     jfs_path = JFS_USERS_ROOT / uid
     if jfs_path.parent != JFS_USERS_ROOT or not UID_RE.match(jfs_path.name):
@@ -239,7 +224,6 @@ async def _build_footprint(
 
     print("mongo:", mongo_counts or "none")
     print("postgres:", _pg_inventory(pg, uid) or "none")
-    print("chroma:", chroma_counts or "none")
     print(f"redis: {len(redis_keys)} keys")
     print(f"juicefs: {jfs_path} exists={jfs_path.exists()}")
     print(f"composio: {[(a.id, a.toolkit.slug, a.status) for a in composio_accounts]}")
@@ -253,7 +237,6 @@ async def _build_footprint(
     return _Footprint(
         db=db,
         pg=pg,
-        chroma=chroma,
         redis_client=redis_client,
         composio=composio,
         workos=workos,
@@ -264,7 +247,6 @@ async def _build_footprint(
         composio_accounts=composio_accounts,
         sandbox_ids=sandbox_ids,
         workos_users=workos_users,
-        chroma_counts=chroma_counts,
         redis_keys=redis_keys,
         jfs_path=jfs_path,
         link_snapshots=link_snapshots,
@@ -375,14 +357,7 @@ def _delete_postgres_data(d: _Footprint) -> None:
 
 
 def _delete_local_stores(d: _Footprint) -> None:
-    """Chroma vectors, JuiceFS workspace (propagates to R2), Redis keys."""
-    for name, count in d.chroma_counts.items():
-        try:
-            d.chroma.get_collection(name).delete(where={"user_id": d.uid})
-            _step("chroma", f"{name}: deleted {count}")
-        except Exception as e:
-            _fail(f"chroma:{name}", e)
-
+    """JuiceFS workspace (propagates to R2), Redis keys."""
     try:
         if d.jfs_path.exists():
             shutil.rmtree(d.jfs_path)
@@ -426,7 +401,6 @@ async def _verify_removal(d: _Footprint) -> int:
     remnants: dict[str, Any] = {
         "mongo": _mongo_inventory(d.db, d.uid, d.email),
         "postgres": _pg_inventory(d.pg, d.uid),
-        "chroma": _chroma_inventory(d.chroma, d.uid),
         "redis": _redis_user_keys(d.redis_client, d.uid),
         "juicefs": d.jfs_path.exists(),
         "composio": [

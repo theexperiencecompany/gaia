@@ -1,4 +1,4 @@
-"""A CLI release pins the gaia, gaia-web and self-host bot images built from its own release commit.
+"""A CLI release pins the gaia, gaia-web, gaia-postgres and self-host bot images built from its own release commit.
 
 `gaia update` pins GAIA_VERSION=v<CLI version>; tagging that from :latest pinned
 whatever master last deployed, not the code the CLI was released with. The pin
@@ -21,7 +21,14 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RELEASE_SH = REPO_ROOT / "scripts" / "ci" / "release.sh"
 NAMESPACE = "ghcr.io/theexperiencecompany"
-RELEASE_REPOS = ("gaia", "gaia-web", "gaia-bot-telegram", "gaia-bot-discord", "gaia-bot-slack")
+RELEASE_REPOS = (
+    "gaia",
+    "gaia-web",
+    "gaia-postgres",
+    "gaia-bot-telegram",
+    "gaia-bot-discord",
+    "gaia-bot-slack",
+)
 # Bounds a re-run test that never sees its gate pass; the passing case takes two polls,
 # about a second each on a loaded box, so 5 s timed one out under the full harness run.
 RERUN_WAIT_SECONDS = "60"
@@ -485,7 +492,7 @@ def test_any_other_commit_leaves_the_image_build_to_affected(workspace: Path) ->
     assert _cli_release_images(workspace) == "required=false"
 
 
-SELFHOST_BOT_REPOS = RELEASE_REPOS[2:]
+SELFHOST_BOT_REPOS = RELEASE_REPOS[3:]
 
 
 def _arm64_digests(*, without: str = "") -> str:

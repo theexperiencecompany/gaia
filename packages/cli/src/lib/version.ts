@@ -20,3 +20,6 @@ export function releaseImageTag(
 }
 
 export const GAIA_RELEASE_IMAGE_TAG = releaseImageTag(process.env, CLI_VERSION);
+
+/** The GHCR namespace every GAIA image is published under. */
+export const GAIA_IMAGE_NAMESPACE = "theexperiencecompany";

@@ -287,7 +287,7 @@ async def migrate_connect_approvals(approvals: AsyncIOMotorCollection, *, apply:
 
 
 async def _run(args: argparse.Namespace) -> None:
-    boot_process("arq_worker")
+    boot_process()
     database = MongoDB(settings.MONGO_DB, MONGO_DATABASE_NAME).database
     user_integrations = database.user_integrations
     resolved = await resolve_auth_configs()

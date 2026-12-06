@@ -2,6 +2,9 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta, tzinfo
+from pathlib import Path
+import subprocess
+import sys
 from typing import Any
 from unittest.mock import AsyncMock
 import uuid
@@ -291,3 +294,67 @@ class TestLegacyEmailTrigger:
         stored = await raw_collection.find_one({"_id": legacy["_id"]})
         assert stored is not None
         assert (stored["delivery"], "notify_on_completion" in stored) == ("silent", False)
+
+
+class TestChunkMigrationGuard:
+    """An install that skipped the release which copied chunks out of ChromaDB must stop, not lose them."""
+
+    @pytest.fixture
+    async def guard(self, raw_collection, monkeypatch: pytest.MonkeyPatch):
+        markers = _release_of(raw_collection, monkeypatch, ("require_chunk_migration",))
+        monkeypatch.setattr(
+            post_deploy,
+            "get_async_collection",
+            lambda name: raw_collection,
+        )
+        has_memories = AsyncMock(return_value=False)
+        monkeypatch.setattr(post_deploy, "_has_memories", has_memories)
+        yield has_memories
+        await markers.drop()
+
+    async def test_existing_conversations_without_the_marker_stop_the_release(
+        self, raw_collection, guard: AsyncMock
+    ) -> None:
+        await raw_collection.insert_one({"conversation_id": "c1", "user_id": "u1"})
+
+        with pytest.raises(
+            RuntimeError, match="skipped the release that moved conversation history"
+        ):
+            await post_deploy.run_post_deploy(apply=True)
+
+    async def test_existing_memories_without_the_marker_stop_the_release(
+        self, guard: AsyncMock
+    ) -> None:
+        guard.return_value = True
+
+        with pytest.raises(RuntimeError, match="gaia update"):
+            await post_deploy.run_post_deploy(apply=True)
+
+    async def test_the_marker_lets_an_existing_install_through(
+        self, raw_collection, guard: AsyncMock
+    ) -> None:
+        await raw_collection.insert_one({"conversation_id": "c1", "user_id": "u1"})
+        guard.return_value = True
+        await post_deploy.deploy_steps.insert_one(
+            {"_id": post_deploy.CHUNK_MIGRATION_MARKER, "applied_at": datetime.now(UTC)}
+        )
+
+        assert await post_deploy.run_post_deploy(apply=True) == ["require_chunk_migration"]
+
+    async def test_a_fresh_install_passes(self, guard: AsyncMock) -> None:
+        assert await post_deploy.run_post_deploy(apply=True) == ["require_chunk_migration"]
+
+
+def test_the_release_command_boots_the_providers_its_steps_read() -> None:
+    """A fresh release process reaches Postgres and the embedders, as deploy.sh migrate runs it."""
+    api_root = Path(__file__).resolve().parents[2]
+    finished = subprocess.run(
+        [sys.executable, "-m", "scripts.post_deploy"],
+        cwd=api_root,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+
+    assert finished.returncode == 0, finished.stderr[-2000:]

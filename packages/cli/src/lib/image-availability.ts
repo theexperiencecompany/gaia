@@ -6,13 +6,13 @@
 
 import * as os from "node:os";
 import type { SelfhostBot } from "./bots.js";
+import { GAIA_IMAGE_NAMESPACE } from "./version.js";
 
 const REGISTRY = "https://ghcr.io";
-const NAMESPACE = "theexperiencecompany";
 const REQUEST_TIMEOUT_MS = 8_000;
 
 /** The repos every self-host release must publish. */
-const APP_IMAGES = ["gaia", "gaia-web"] as const;
+const APP_IMAGES = ["gaia", "gaia-web", "gaia-postgres"] as const;
 
 const MANIFEST_ACCEPT = [
   "application/vnd.oci.image.index.v1+json",
@@ -33,7 +33,7 @@ interface ManifestIndex {
 
 async function registryToken(repo: string): Promise<string> {
   const res = await fetch(
-    `${REGISTRY}/token?scope=repository:${NAMESPACE}/${repo}:pull`,
+    `${REGISTRY}/token?scope=repository:${GAIA_IMAGE_NAMESPACE}/${repo}:pull`,
     { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
   );
   if (!res.ok)
@@ -46,7 +46,7 @@ async function registryGet(
   pathPart: string,
   token: string,
 ): Promise<Response> {
-  return fetch(`${REGISTRY}/v2/${NAMESPACE}/${repo}/${pathPart}`, {
+  return fetch(`${REGISTRY}/v2/${GAIA_IMAGE_NAMESPACE}/${repo}/${pathPart}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: MANIFEST_ACCEPT },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -90,13 +90,21 @@ export type ReleaseImageGap =
   | { kind: "not-published"; image: string }
   | { kind: "wrong-cpu"; image: string; arch: string };
 
-/** The first of a release's images (bots included) missing for this CPU; null when all exist. */
+/**
+ * The first of a release's images (bots included) missing for this CPU; null when all exist.
+ * `appImages` defaults to what a current release publishes; an installed release's own
+ * compose names the images it actually runs.
+ */
 export async function findReleaseImageGap(
   tag: string,
   bots: readonly SelfhostBot[] = [],
   arch: string = dockerArch(),
+  appImages: readonly string[] = APP_IMAGES,
 ): Promise<ReleaseImageGap | null> {
-  const repos = [...APP_IMAGES, ...bots.map((bot) => `gaia-bot-${bot}`)];
+  const repos = new Set([
+    ...appImages,
+    ...bots.map((bot) => `gaia-bot-${bot}`),
+  ]);
   for (const repo of repos) {
     const archs = await publishedArchitectures(repo, tag);
     if (archs.length === 0)

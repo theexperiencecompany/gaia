@@ -93,9 +93,9 @@ class TestPublishCustomIntegration:
 
     async def test_a_failed_search_index_update_still_clears_the_caches(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
-        mock_deps.index.side_effect = RuntimeError("chroma down")
+        mock_deps.index.side_effect = RuntimeError("vector store down")
 
-        with pytest.raises(RuntimeError, match="chroma down"):
+        with pytest.raises(RuntimeError, match="vector store down"):
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         mock_deps.pages.assert_awaited_once_with(PublicPageDomain.INTEGRATIONS)
@@ -123,12 +123,13 @@ class TestPublishCustomIntegration:
         }
         assert mock_deps.repo.publish.await_args.kwargs["created_by"] == USER_ID
         assert mock_deps.repo.publish.await_args.kwargs["slug"] == "my-integration"
-        # The validator and the Chroma index take the dumped tools, not the
+        # The validator takes the dumped tools and the vector index the stored
         # models: a None here publishes an integration whose tools are
         # unsearchable and unvalidated, with nothing else going wrong.
         dumped = [{"name": "lookup", "description": "Look things up"}]
         assert mock_deps.validate.await_args.kwargs["tools"] == dumped
-        assert mock_deps.index.await_args.kwargs["tools"] == dumped
+        indexed = mock_deps.index.await_args.kwargs["tools"]
+        assert [tool.model_dump() for tool in indexed] == dumped
         mock_deps.invalidate.assert_awaited_once_with(USER_ID)
 
     async def test_404_when_integration_missing(self, mock_deps):

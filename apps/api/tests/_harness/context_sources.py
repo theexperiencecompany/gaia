@@ -3,7 +3,7 @@
 A section's *text* is the thing under test; the store it reads from is not. This
 module pins each of those reads to a declared value and — just as importantly —
 fences the real clients underneath them, so a section that grows a new read
-fails loudly here instead of quietly reaching Mongo/Redis/Chroma in a unit test
+fails loudly here instead of quietly reaching Mongo/Redis in a unit test
 and passing for the wrong reason.
 """
 
@@ -21,7 +21,6 @@ from app.models.presence_models import PresenceSnapshot
 from app.models.todo_models import TodoDocument
 from app.services.browser.chat_task import ChatBrowserTasks
 from app.services.delivery.chat_channel import InApp, ProactiveTarget
-from app.services.gaia_knowledge_service import KnowledgeResult
 
 
 def memory(content: str, *, mentioned: str | None = None) -> MemoryEntry:
@@ -32,8 +31,8 @@ def memory(content: str, *, mentioned: str | None = None) -> MemoryEntry:
     )
 
 
-def knowledge(content: str) -> KnowledgeResult:
-    return KnowledgeResult(content=content, relevance_score=1.0, metadata={})
+def knowledge(content: str) -> str:
+    return content
 
 
 @dataclass(frozen=True)
@@ -42,7 +41,7 @@ class ContextSources:
 
     core_memory: str = ""
     memories: list[MemoryEntry] = field(default_factory=list)
-    gaia_knowledge: list[KnowledgeResult] = field(default_factory=list)
+    gaia_knowledge: list[str] = field(default_factory=list)
     tracked_todos: str = ""
     skills: str = ""
     #: ``get_connected_integrations_named`` shape: ``[{"id": ..., "name": ...}]``.
@@ -75,7 +74,7 @@ _FENCED_CLIENTS = (
     "app.db.mongodb.collections.get_async_collection",
     "app.db.redis.get_cache",
     "app.db.redis.set_cache",
-    "app.db.chroma.chromadb.ChromaClient.get_langchain_client",
+    "app.db.vector.catalog_store.get_catalog_store",
     "app.agents.llm.client.init_llm",
 )
 
@@ -119,7 +118,7 @@ def fake_context_sources(sources: ContextSources) -> Iterator[None]:
         )
         enter(
             patch(
-                "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+                "app.agents.context.fetchers.search_knowledge",
                 AsyncMock(return_value=list(sources.gaia_knowledge)),
             )
         )

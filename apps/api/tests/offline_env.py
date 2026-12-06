@@ -52,8 +52,6 @@ os.environ.setdefault(
 # The self-host profile's infra-only required set (capability_requirements.py): the
 # schema export boots under ENV=selfhost, so these need hermetic values too.
 # setdefault-only — a test or export that sets them wins.
-os.environ.setdefault("CHROMADB_HOST", "localhost")
-os.environ.setdefault("CHROMADB_PORT", "8001")
 os.environ.setdefault(
     "INTERNAL_API_TOKEN", "test-internal-token-" + "x" * 32
 )  # pragma: allowlist secret
@@ -90,9 +88,9 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["LANGFUSE_HOST"] = ""
 
-# chromadb's telemetry client is a background network thread that makes the process
-# fork-hostile: mutmut forking a child hit SIGTRAP (exit -5) before it wrote a byte,
-# so every mutant of chroma_store came back "suspicious" and was ungradeable.
+# A telemetry client is a background network thread that makes the process fork-hostile:
+# mutmut forking a child hit SIGTRAP (exit -5) before it wrote a byte, so every mutant
+# came back "suspicious" and was ungradeable.
 os.environ["ANONYMIZED_TELEMETRY"] = "false"
 # darwin getproxies() hits the non-fork-safe SystemConfiguration framework, segfaulting
 # a mutmut child that builds an httpx client there. A non-empty proxy var short-circuits

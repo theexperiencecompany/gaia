@@ -1,19 +1,17 @@
 # gaia-target-down: fires when a user-facing scrape target stops reporting, one alert per job.
-# arq_worker and voice_agent have their own rules and must not alert here; jfs_meta_redis
+# voice_agent has its own rule and must not alert here; jfs_meta_redis
 # must, because the monitoring rule excludes it. The no-series path is Grafana-only
 # (noDataState: Alerting) and is not modelled by promtool.
 rule_files: [../gaia-rules.yaml]
 evaluation_interval: 1m
 
 tests:
-  - name: gaia-target-down fires for the API and the JuiceFS metadata exporter, not the worker
+  - name: gaia-target-down fires for the API and the JuiceFS metadata exporter, not the voice agent
     interval: 1m
     input_series:
       - series: 'up{job="gaia-api",instance="gaia-backend:80"}'
         values: '0x30'
       - series: 'up{job="jfs_meta_redis",instance="jfs_redis_exporter:9121"}'
-        values: '0x30'
-      - series: 'up{job="arq_worker",instance="arq_worker:9100"}'
         values: '0x30'
       - series: 'up{job="voice_agent",instance="voice-agent-worker:9102"}'
         values: '0x30'

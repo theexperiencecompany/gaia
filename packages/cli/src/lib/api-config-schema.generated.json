@@ -60,34 +60,6 @@
     ]
   },
   {
-    "name": "ChromaDB Connection",
-    "description": "ChromaDB vector database connection",
-    "affectedFeatures": "Vector storage and semantic search capabilities",
-    "requiredInProd": true,
-    "allRequired": true,
-    "docsUrl": "https://docs.trychroma.com/",
-    "alternativeGroup": null,
-    "selfhostSetup": true,
-    "variables": [
-      {
-        "name": "CHROMADB_HOST",
-        "required": false,
-        "category": "ChromaDB Connection",
-        "description": "ChromaDB vector database connection",
-        "affectedFeatures": "Vector storage and semantic search capabilities",
-        "docsUrl": "https://docs.trychroma.com/"
-      },
-      {
-        "name": "CHROMADB_PORT",
-        "required": false,
-        "category": "ChromaDB Connection",
-        "description": "ChromaDB vector database connection",
-        "affectedFeatures": "Vector storage and semantic search capabilities",
-        "docsUrl": "https://docs.trychroma.com/"
-      }
-    ]
-  },
-  {
     "name": "RabbitMQ Connection",
     "description": "RabbitMQ message queue connection",
     "affectedFeatures": "Asynchronous task processing and job queue",

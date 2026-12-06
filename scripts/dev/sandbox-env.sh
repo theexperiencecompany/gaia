@@ -20,12 +20,11 @@
 export ENV=development
 
 # Deliberately NOT setting GAIA_SERVICE_NAME. Each service names itself via
-# os.environ.setdefault at its own entrypoint (apps/api/app/workers/lifecycle/
-# startup.py -> arq_worker, apps/voice-agent/src/agent.py -> voice-agent-worker);
-# the API falls back to gaia-backend. Exporting it here would win over every one
-# of those defaults and silently relabel the worker and the voice agent as
-# gaia-backend — which is exactly what happened, and what production does not do,
-# since no compose file sets it either.
+# os.environ.setdefault at its own entrypoint (apps/voice-agent/src/agent.py ->
+# voice-agent-worker); the API falls back to gaia-backend. Exporting it here would
+# win over that default and silently relabel the voice agent as gaia-backend —
+# which is exactly what happened, and what production does not do, since no
+# compose file sets it either.
 
 # Dev auth bypass. The target email must resolve to a real Mongo user or every
 # request 401s ("Dev bypass target has no Mongo user"). Mint it once the API is
@@ -44,8 +43,6 @@ export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:?DEV_USER did not resolve from mise.tom
 export MONGO_DB="mongodb://localhost:27017/gaia_local?serverSelectionTimeoutMS=2000&connectTimeoutMS=2000"
 export REDIS_URL="redis://localhost:6379/0"
 export RABBITMQ_URL="amqp://guest:guest@localhost:5672/"
-export CHROMADB_HOST=127.0.0.1
-export CHROMADB_PORT=8080
 
 # Required by settings validation; all fake. WORKOS_COOKIE_PASSWORD and the
 # secrets have minimum-length constraints, hence the padding.

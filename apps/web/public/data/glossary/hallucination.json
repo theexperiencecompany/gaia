@@ -14,7 +14,7 @@
     "GAIA hallucination"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA minimizes hallucination by grounding responses in retrieved data. When answering questions about your emails, tasks, or projects, GAIA first retrieves relevant content from ChromaDB and injects it into the prompt as context.",
+  "howGaiaUsesIt": "GAIA minimizes hallucination by grounding responses in retrieved data. When answering questions about your emails, tasks, or projects, GAIA first retrieves relevant content from pgvector and injects it into the prompt as context.",
   "relatedTerms": [
     "retrieval-augmented-generation",
     "prompt-engineering",

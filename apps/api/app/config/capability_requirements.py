@@ -31,8 +31,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         capability="fail_fast: the full infrastructure and the machine secrets",
         applies=lambda profile: profile.fail_fast,
         keys=(
-            "CHROMADB_HOST",
-            "CHROMADB_PORT",
             "POSTGRES_URL",
             "RABBITMQ_URL",
             "AGENT_SECRET",
@@ -96,6 +94,11 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         capability="hosted_models",
         applies=lambda profile: profile.hosted_models,
         keys=("OPENROUTER_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"),
+    ),
+    CapabilityRequirement(
+        capability="hosted_embeddings: memory embeds with OpenAI",
+        applies=lambda profile: profile.hosted_embeddings,
+        keys=("OPENAI_API_KEY",),
     ),
     CapabilityRequirement(
         capability="catalog_composio_auth_configs: the catalog's Composio project",

@@ -17433,7 +17433,7 @@
         "properties": {
           "degraded": {
             "default": false,
-            "description": "Whether the embedding sidecar failed fast and recall ran without dense search or the reranker; such a result is never cached",
+            "description": "Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached",
             "title": "Degraded",
             "type": "boolean"
           },
@@ -58553,7 +58553,7 @@
     },
     "/api/v1/{file_id}": {
       "delete": {
-        "description": "Delete a file from Cloudinary, MongoDB, and ChromaDB.",
+        "description": "Delete a file from the blob store, MongoDB, and the vector index.",
         "operationId": "file_delete_file_endpoint",
         "parameters": [
           {

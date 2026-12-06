@@ -167,7 +167,6 @@ class Settings(BrowserHostSettings):
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
     DUMMY_IP: str = "8.8.8.8"
-    WORKER_TYPE: str = "unknown"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -458,8 +457,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database & Message Queue Connections
     # ----------------------------------------------
-    CHROMADB_HOST: str | None = None
-    CHROMADB_PORT: int | None = None
     POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 

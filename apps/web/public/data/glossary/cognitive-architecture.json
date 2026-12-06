@@ -13,7 +13,7 @@
     "AI system architecture"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA's cognitive architecture is built on LangGraph, with distinct components for perception (reading emails, calendar events, messages), memory (ChromaDB, PostgreSQL, MongoDB, graph memory), reasoning (LLM-based decision making), planning (workflow orchestration), and action (MCP tool calls). This structured architecture makes GAIA's behavior predictable, debuggable, and extensible.",
+  "howGaiaUsesIt": "GAIA's cognitive architecture is built on LangGraph, with distinct components for perception (reading emails, calendar events, messages), memory (pgvector, PostgreSQL, MongoDB, graph memory), reasoning (LLM-based decision making), planning (workflow orchestration), and action (MCP tool calls). This structured architecture makes GAIA's behavior predictable, debuggable, and extensible.",
   "relatedTerms": [
     "langgraph",
     "ai-agent",

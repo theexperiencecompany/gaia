@@ -2171,7 +2171,7 @@
       },
       {
         "question": "¿GAIA tiene búsqueda semántica como Mem?",
-        "answer": "Sí. GAIA utiliza ChromaDB para realizar búsquedas semánticas basadas en vectores en tu conocimiento, conversaciones y datos de herramientas conectadas, proporcionando una calidad de búsqueda similar a Mem pero con fuentes de datos más amplias."
+        "answer": "Sí. GAIA utiliza pgvector para realizar búsquedas semánticas basadas en vectores en tu conocimiento, conversaciones y datos de herramientas conectadas, proporcionando una calidad de búsqueda similar a Mem pero con fuentes de datos más amplias."
       },
       {
         "question": "¿GAIA captura notas de reuniones automáticamente, a diferencia de Mem?",

@@ -65,7 +65,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     Postgres table, which another xdist worker's fixture would wipe mid-test.
 #   * node: only bridge drives the real `gaia bridge` CLI via tsx.
 #   * browser runs 2 workers, each booting a whole stack (API, worker, two hosts):
-#     measured on 4 pinned cores against a fresh Postgres, Chroma and Mongo,
+#     measured on 4 pinned cores against a fresh Postgres and Mongo,
 #     2:40 for the 13 scenarios; 15 min leaves the GitHub VM a slow boot and a
 #     flake-gate rerun. Building Obscura is not in it: ci.yml's obscura-bin job
 #     builds it (cold: tens of minutes) and the engine slices wait on that job.
@@ -245,11 +245,13 @@ cmd_shared_suite() {
 # and isolated, and the slice runs exclude `-m schemathesis` (the plugin costs
 # ~2 s of import per xdist worker on lanes that never use it). It rides the
 # integration slice because that is the lane with the services up.
+# A fresh database makes the server embed the builtin catalog on CPU before it serves:
+# 130 tools took 223 s on a 4-vCPU runner (run 47527397702), the whole seed past 300 s.
 cmd_contract_fuzz() {
   cd "$REPO_ROOT/apps/api"
-  USE_REAL_SERVICES=1 bash "$SCRIPT_DIR/pytest.sh" flake-gate \
+  USE_REAL_SERVICES=1 SCHEMA_FUZZ_BOOT_TIMEOUT=900 bash "$SCRIPT_DIR/pytest.sh" flake-gate \
     uv run --frozen pytest tests/integration/real/test_schemathesis.py -q --tb=short \
-    -m schemathesis -p schemathesis --override-ini=addopts=--strict-markers --timeout=600
+    -m schemathesis -p schemathesis --override-ini=addopts=--strict-markers --timeout=1200
   ci_ok "Schemathesis: OK"
 }
 
