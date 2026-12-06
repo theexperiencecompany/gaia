@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -18,6 +18,8 @@ from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
+from app.services.storage._vfs_common import TodoProjectionMeta
+from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
 from shared.py.ids import new_object_id
 
@@ -268,3 +270,47 @@ def make_reply_item(text: str, *, reply_id: str = "r1", seq: int = 1) -> ReplyIt
         retry_target=None,
         files=(),
     )
+
+
+class TodoProjectionFields(TypedDict, total=False):
+    """The todo meta fields a projection test sets; the rest keep their defaults."""
+
+    completed: bool
+    priority: str
+    due_date: datetime | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> TodoProjectionMeta:
+    return {
+        "title": title,
+        "completed": False,
+        "completed_at": None,
+        "priority": "none",
+        "due_date": None,
+        "due_date_timezone": None,
+        "labels": [],
+        "project_id": None,
+        "created_at": None,
+        "updated_at": None,
+        **fields,
+    }
+
+
+def make_user_todo_projection(
+    doc_id: str,
+    title: str = "Buy milk",
+    *,
+    description: str | None = None,
+    **fields: Unpack[TodoProjectionFields],
+) -> UserTodoProjection:
+    return {
+        "id": doc_id,
+        "meta": {
+            **todo_projection_meta(title, **fields),
+            "description": description,
+            "subtasks": [],
+            "workflow_id": None,
+        },
+    }

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.config.settings import settings
-from app.constants.browser import BrowserRunFailure, BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.db.repositories.browser_profiles import BrowserProfilesRepository
 from app.db.repositories.browser_tasks import BrowserTasksRepository
 from app.db.repositories.e2b_sandboxes import E2bSandboxesRepository
@@ -171,9 +171,7 @@ class TestBrowserTasks:
         return BrowserTasksRepository()
 
     async def test_a_task_reads_back_with_its_ordered_steps(self, repo):
-        created = await repo.create(
-            _task(failure=BrowserRunFailure.GOAL_NOT_ACHIEVED, success=False)
-        )
+        created = await repo.create(_task(end=BrowserEnd.RUN_FAILED, success=False))
 
         assert await repo.get(created.id, user_id=USER) == created
         assert created.step_goals == ["open", "search"]

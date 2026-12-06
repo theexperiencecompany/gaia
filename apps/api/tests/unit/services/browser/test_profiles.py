@@ -22,13 +22,15 @@ def _doc(
     updated_at: datetime = datetime(2026, 1, 1, tzinfo=UTC),
     **provenance: str | None,
 ) -> BrowserProfileDocument:
-    return BrowserProfileDocument(
-        id="000000000000000000000000",
-        user_id=user_id,
-        domain=domain,
-        storage_state_blob="blob",
-        updated_at=updated_at,
-        **provenance,
+    return BrowserProfileDocument.model_validate(
+        {
+            "id": "000000000000000000000000",
+            "user_id": user_id,
+            "domain": domain,
+            "storage_state_blob": "blob",
+            "updated_at": updated_at,
+            **provenance,
+        }
     )
 
 

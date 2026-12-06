@@ -158,7 +158,7 @@ def test_google_docs_share_doc_routes_through_proxy() -> None:
         result = tools["CUSTOM_SHARE_DOC"](
             ShareDocInput(
                 document_id="doc-1",
-                recipients=[ShareRecipient(email="x@y.z", role="writer")],  # type: ignore[call-arg]  # docs model declares send_notification with a positional Field default invisible to dataclass_transform
+                recipients=[ShareRecipient(email="x@y.z", role="writer")],
             ),
             EXECUTE_REQUEST,
             AUTH_CREDS,
