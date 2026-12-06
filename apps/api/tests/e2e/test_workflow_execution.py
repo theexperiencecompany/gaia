@@ -77,7 +77,7 @@ from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome
 from tests.e2e._harness.graph_run import asked
 from tests.e2e.conftest import build_gaia_test_graph
-from tests.helpers import BindableToolsFakeModel, users_get
+from tests.helpers import BindableToolsFakeModel, ensure_postgres_conversation, users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
 
 
@@ -519,6 +519,7 @@ class TestWorkflowExecutionFailurePropagation:
 
         owner = await user_repository.create(UserDocument(email=f"{uuid4()}@example.com"))
         records = _StoredRuns(owner.id)
+        await ensure_postgres_conversation(pg_engine, "conv-workflow-1", owner.id)
 
         recorded_stats: list[bool] = []
 

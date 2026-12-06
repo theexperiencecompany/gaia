@@ -235,6 +235,10 @@ class TestConversationDeletionCleanup:
 
         with (
             patch(
+                "app.services.conversation_service.conversation_repository.chat_ids_for_user",
+                AsyncMock(return_value=conv_ids),
+            ),
+            patch(
                 "app.services.conversation_service.conversation_repository.delete_all_chats_for_user",
                 mock_delete_all,
             ),
@@ -267,7 +271,7 @@ class TestConversationDeletionCleanup:
         """If the user has no conversations, bulk delete must raise 404."""
         with (
             patch(
-                "app.services.conversation_service.conversation_repository.delete_all_chats_for_user",
+                "app.services.conversation_service.conversation_repository.chat_ids_for_user",
                 AsyncMock(return_value=[]),
             ),
             pytest.raises(HTTPException) as exc_info,
