@@ -9,7 +9,7 @@ fact, instead of only the (possibly wrong) dollar amount surviving.
 """
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date as calendar_date, datetime
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Double, func, literal, select, update as sql_update
@@ -24,7 +24,7 @@ from shared.py.ids import new_object_id
 class UsageDailyDocument(UserScopedDocument):
     """One user's rollup row for one UTC day."""
 
-    date: str
+    date: calendar_date
     count: int = 0
     cost: float = 0.0
     aux_cost: float = 0.0
@@ -90,9 +90,9 @@ class UsageDailyRepository(UserScopedPostgresRepository[UsageDailyDocument, Usag
     uses_object_id = True
 
     async def increment(
-        self, user_id: str, day: str, delta: UsageDailyIncrement, *, charged: bool = True
+        self, user_id: str, day: calendar_date, delta: UsageDailyIncrement, *, charged: bool = True
     ) -> None:
-        """Add delta to the user's rollup row for day (YYYY-MM-DD), creating the row on first use.
+        """Add delta to the user's rollup row for day (UTC), creating the row on first use.
 
         charged=False books spend/tokens under the aux_* columns instead, so the charged columns
         stay an exact mirror of the Redis budget windows. The action count is never split: the
@@ -125,7 +125,9 @@ class UsageDailyRepository(UserScopedPostgresRepository[UsageDailyDocument, Usag
             )
         )
 
-    async def apply_true_cost(self, user_id: str, date: str, actuals: TrueCostActuals) -> bool:
+    async def apply_true_cost(
+        self, user_id: str, date: calendar_date, actuals: TrueCostActuals
+    ) -> bool:
         """Stamp the reconstructed provider spend onto an EXISTING rollup row.
 
         Never touches cost/aux_cost, since budget enforcement already acted on those; the
@@ -145,19 +147,23 @@ class UsageDailyRepository(UserScopedPostgresRepository[UsageDailyDocument, Usag
         )
         return matched > 0
 
-    async def counts_since(self, user_id: str, since_day: str) -> dict[str, int]:
+    async def counts_since(
+        self, user_id: str, since_day: calendar_date
+    ) -> dict[calendar_date, int]:
         """Return the user's per-day action counts from since_day (inclusive) on."""
         rows = await self.rollups_since(user_id, since_day)
         return {row.date: row.count for row in rows}
 
-    async def rollups_since(self, user_id: str, since_day: str) -> list[UsageDailyDocument]:
+    async def rollups_since(
+        self, user_id: str, since_day: calendar_date
+    ) -> list[UsageDailyDocument]:
         """Return the user's full rollup rows from since_day (inclusive) on, oldest first."""
         return await self._find(
             UsageDailyRow.user_id == user_id, UsageDailyRow.date >= since_day, sort=[("date", 1)]
         )
 
     async def rank_thresholds(
-        self, window_start: str, rank_fractions: Mapping[str, float]
+        self, window_start: calendar_date, rank_fractions: Mapping[str, float]
     ) -> dict[str, float]:
         """Cross-user activity thresholds at each top-X% RANK position.
 
@@ -185,7 +191,7 @@ class UsageDailyRepository(UserScopedPostgresRepository[UsageDailyDocument, Usag
             return {}
         return {key: float(row[key]) for key in rank_fractions}
 
-    async def user_window_totals(self, window_start: str) -> list[tuple[str, int]]:
+    async def user_window_totals(self, window_start: calendar_date) -> list[tuple[str, int]]:
         """Every user's summed action count since window_start, one pass."""
         rows = await self._rows(
             select(UsageDailyRow.user_id, func.sum(UsageDailyRow.count).label("total"))

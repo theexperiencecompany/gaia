@@ -1,6 +1,6 @@
 """The last_active_at backfill: a dry run writes nothing, and --apply only ever moves a user forward."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
@@ -24,10 +24,10 @@ async def usage(make_user: MakeUser) -> None:
     await user_repository.set_last_active(BEHIND, BEHIND_LAST_ACTIVE)
     await user_repository.set_last_active(AHEAD, AHEAD_LAST_ACTIVE)
     for user_id, day, delta in (
-        (BEHIND, "2026-11-15", UsageDailyIncrement(count=3)),
-        (BEHIND, "2026-11-10", UsageDailyIncrement(count=1)),
-        (BEHIND, "2026-11-18", UsageDailyIncrement(cost=0.4)),
-        (AHEAD, "2026-11-01", UsageDailyIncrement(count=2)),
+        (BEHIND, date(2026, 11, 15), UsageDailyIncrement(count=3)),
+        (BEHIND, date(2026, 11, 10), UsageDailyIncrement(count=1)),
+        (BEHIND, date(2026, 11, 18), UsageDailyIncrement(cost=0.4)),
+        (AHEAD, date(2026, 11, 1), UsageDailyIncrement(count=2)),
     ):
         await usage_daily_repository.increment(user_id, day, delta)
 

@@ -4,6 +4,7 @@ Two invariants, both of them money: charged cost/*_tokens and aux_* (uncharged C
 """
 
 from collections.abc import Iterator
+from datetime import date
 import os
 import time
 from unittest.mock import AsyncMock, patch
@@ -29,7 +30,7 @@ from app.services.usage_activity import (
 from shared.py.wide_events import log
 
 USER = "user-activity-1"
-TODAY = "2026-03-04"
+TODAY = date(2026, 3, 4)
 FROZEN = "2026-03-04T09:30:00+00:00"
 
 
@@ -219,7 +220,7 @@ class TestRecordCost:
         with time_machine.travel("2026-03-04T23:30:00+00:00", tick=False):
             await record_cost(USER, _spend(0.02), charged=True)
 
-        assert increment.await_args.args[1] == "2026-03-04"  # not the local 03-05
+        assert increment.await_args.args[1] == date(2026, 3, 4)  # not the local 03-05
 
     async def test_a_db_failure_never_reaches_the_caller(self, increment: AsyncMock) -> None:
         # record_cost runs after a model call has already completed and been
@@ -256,7 +257,11 @@ class TestGetActivity:
     async def test_reports_one_entry_per_day_ending_today(self, rollups: AsyncMock) -> None:
         result = await get_activity(USER, 3)
 
-        assert [day.date for day in result.days] == ["2026-03-02", "2026-03-03", "2026-03-04"]
+        assert [day.date for day in result.days] == [
+            date(2026, 3, 2),
+            date(2026, 3, 3),
+            date(2026, 3, 4),
+        ]
 
     async def test_a_days_tokens_are_input_plus_output_only(self, rollups: AsyncMock) -> None:
         # Cached and reasoning tokens are reported so the input number is
@@ -288,13 +293,13 @@ class TestGetActivity:
 
         quiet = (await get_activity(USER, 2)).days[0]
 
-        assert quiet.date == "2026-03-03"
+        assert quiet.date == date(2026, 3, 3)
         assert (quiet.count, quiet.tokens, quiet.input_tokens, quiet.output_tokens) == (0, 0, 0, 0)
         assert (quiet.cached_tokens, quiet.reasoning_tokens) == (0, 0)
 
     async def test_totals_sum_the_whole_window(self, rollups: AsyncMock) -> None:
         rollups.return_value = [
-            _row("2026-03-03", count=2, input_tokens=300, output_tokens=120),
+            _row(date(2026, 3, 3), count=2, input_tokens=300, output_tokens=120),
             _row(TODAY, count=5, input_tokens=200, output_tokens=80),
         ]
 
@@ -336,7 +341,7 @@ class TestGetActivity:
         # over-reads the grid the percentile is then computed from.
         await get_activity(USER, 2)
 
-        rollups.assert_awaited_once_with(USER, "2026-03-03")
+        rollups.assert_awaited_once_with(USER, date(2026, 3, 3))
 
     async def test_an_earned_tier_and_its_percentile_reach_the_response(
         self, rollups: AsyncMock
@@ -368,8 +373,8 @@ class TestGetActivity:
         self, rollups: AsyncMock
     ) -> None:
         rollups.return_value = [
-            _row("2026-03-01", count=1),
-            _row("2026-03-03", count=1),
+            _row(date(2026, 3, 1), count=1),
+            _row(date(2026, 3, 3), count=1),
             _row(TODAY, count=1),
         ]
 

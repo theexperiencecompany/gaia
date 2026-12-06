@@ -1,11 +1,12 @@
 """The per-call LLM cost ledger, its per-user daily rollup and the hourly feature-usage snapshots."""
 
-from datetime import datetime
+from datetime import date as calendar_date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Double,
     ForeignKey,
@@ -97,7 +98,7 @@ class UsageDailyRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    date: Mapped[str] = mapped_column(Text, nullable=False)
+    date: Mapped[calendar_date] = mapped_column(Date, nullable=False)
     count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
     aux_cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")

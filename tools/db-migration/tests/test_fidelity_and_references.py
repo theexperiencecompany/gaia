@@ -1,5 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
+from gaia_db_migration.build import plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, parse
 from gaia_db_migration.references import KeyIndex, apply_references
 from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
@@ -160,3 +161,18 @@ def test_a_stored_value_the_model_now_derives_moves_when_the_derivation_agrees()
 def test_a_stored_value_the_derivation_contradicts_is_named() -> None:
     with pytest.raises(UnfaithfulParseError, match="status: value changed by the model"):
         parse(_Call, {"error_family": None, "status": "error"})
+
+
+class _Day(BaseModel):
+    day: date
+
+
+def test_a_day_stored_as_iso_text_parses_faithfully_into_a_date() -> None:
+    assert parse(_Day, {"day": "2026-12-06"}).day == date(2026, 12, 6)
+
+
+def test_a_day_is_written_back_to_mongo_as_its_iso_text() -> None:
+    assert plain({"day": date(2026, 12, 6), "at": datetime(2026, 12, 6, tzinfo=UTC)}) == {
+        "day": "2026-12-06",
+        "at": datetime(2026, 12, 6, tzinfo=UTC),
+    }

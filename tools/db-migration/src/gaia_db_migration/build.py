@@ -7,7 +7,7 @@ shape by construction. A collection with child tables passes the function that a
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Generic, TypeVar
 
@@ -196,9 +196,11 @@ def mongo_id(row_id: str) -> object:
 
 
 def plain(value: object) -> object:
-    """Return a dumped value as BSON stores it: enum values, lists for tuples and sets."""
+    """Return a dumped value as BSON stores it: enum values, lists for tuples and sets, days as ISO text."""
     if isinstance(value, Enum):
         return plain(value.value)
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value.isoformat()
     if isinstance(value, Mapping):
         return {str(key): plain(child) for key, child in value.items()}
     if isinstance(value, list | tuple | set | frozenset):
