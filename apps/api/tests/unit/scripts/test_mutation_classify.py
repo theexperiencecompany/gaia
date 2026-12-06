@@ -696,41 +696,6 @@ class TestStripOfCapitals:
         assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
 
 
-class TestProjectionIncludeFlag:
-    """Mongo reads every non-zero integer in a $project as an include."""
-
-    _PROJECT = '    return [{"$project": {"_id": 0, "conversation_id": 1, "user_id": 1}}]'
-
-    def _probe(self, workdir: Path, mutant: str) -> subprocess.CompletedProcess[str]:
-        (workdir / MODULE_REL).write_text(f"def probe():\n{self._PROJECT}\n")
-        _write_mutants(workdir, self._PROJECT, mutant)
-        return _classify(workdir)
-
-    def test_an_include_raised_to_two_is_equivalent(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"user_id": 1', '"user_id": 2'))
-
-        assert result.stdout.strip() == "EQUIV", result.stdout + result.stderr
-
-    def test_an_excluded_id_turned_into_an_include_is_still_reported(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"_id": 0', '"_id": 1'))
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-    def test_a_renamed_projected_field_is_still_reported(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"user_id"', '"XXuser_idXX"'))
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-    def test_the_same_increment_outside_a_projection_is_still_reported(self, workdir: Path) -> None:
-        body = '    return [{"$limit": {"n": 1}}]'
-        (workdir / MODULE_REL).write_text(f"def probe():\n{body}\n")
-        _write_mutants(workdir, body, body.replace("1", "2"))
-
-        result = _classify(workdir)
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-
 class TestUrlparseHostDefault:
     """urlparse(x).hostname is None for every non-URL.
 

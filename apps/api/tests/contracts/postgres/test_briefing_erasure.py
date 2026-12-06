@@ -7,9 +7,11 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_factories import make_briefing_payload
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BriefingBag, BriefItemSource
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -83,7 +85,7 @@ async def _brief_rows(user_id: str) -> None:
             source=BriefItemSource.WORKFLOW,
             source_id="wf-1",
             source_title="Digest",
-            conversation_id="conv-1",
+            conversation_id=f"conv-{user_id}",
             text="held",
         )
     )
@@ -106,11 +108,12 @@ async def _brief_rows(user_id: str) -> None:
 
 
 async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
-    make_user: MakeUser,
+    make_user: MakeUser, pg_engine: AsyncEngine
 ) -> None:
     _failures.clear()
     for user_id in (GONE, KEPT):
         await make_user(user_id)
+        await ensure_postgres_conversation(pg_engine, f"conv-{user_id}", user_id)
         await _brief_rows(user_id)
     shared = await scout_recipes_repository.store(
         ScoutRecipeDocument(integration_id="linear", tool_fingerprint="fp", learned_at=AT)
