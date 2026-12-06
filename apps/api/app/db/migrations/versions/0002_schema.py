@@ -87,6 +87,17 @@ ADOPTED_OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
+#: (table, column) the adopted vector tables copied from the todo they embed; the todo owns them now.
+COPIED_TODO_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("todo_embeddings", "completed"),
+    ("todo_embeddings", "priority"),
+    ("todo_embeddings", "project_id"),
+    ("canvas_embeddings", "title"),
+    ("canvas_embeddings", "completed"),
+    ("canvas_embeddings", "completed_at"),
+)
+
+
 def _on_delete(column: str, action: str) -> str:
     """SET NULL clears only the reference, so the row keeps its user_id."""
     return f"SET NULL ({column})" if action == "SET NULL" else action
@@ -1663,6 +1674,8 @@ def upgrade() -> None:
             f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
             [referenced_column, "user_id"], ondelete="CASCADE", postgresql_not_valid=True,
         )
+    for table, column in COPIED_TODO_COLUMNS:
+        op.drop_column(table, column)
     for table, key in ADOPTED_OWNER_KEYS:
         op.create_unique_constraint(f"{table}_{key}_user_id_key", table, [key, "user_id"])
     for table, column, referenced, on_delete in ADOPTED_OWNED_REFERENCES:
@@ -1681,6 +1694,12 @@ def downgrade() -> None:
         )
     for table, key in ADOPTED_OWNER_KEYS:
         op.drop_constraint(f"{table}_{key}_user_id_key", table, type_="unique")
+    op.add_column("todo_embeddings", sa.Column("completed", sa.Boolean(), nullable=False, server_default="false"))
+    op.add_column("todo_embeddings", sa.Column("priority", sa.String(length=16), nullable=False, server_default="none"))
+    op.add_column("todo_embeddings", sa.Column("project_id", sa.String(), nullable=True))
+    op.add_column("canvas_embeddings", sa.Column("title", sa.String(), nullable=False, server_default=""))
+    op.add_column("canvas_embeddings", sa.Column("completed", sa.Boolean(), nullable=False, server_default="false"))
+    op.add_column("canvas_embeddings", sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True))
     for table, column, _, _ in VECTOR_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
     for table, column, _ in CONVERSATION_KEYS:

@@ -1,14 +1,12 @@
 """Unit tests for app.db.vector.canvas_vectors: the failure contracts around the Postgres store.
 
-The SQL itself (revision guard, completed flag, scoping) is proved on a real database in
+The SQL itself (revision guard, the todo's completion, scoping) is proved on a real database in
 tests/contracts/postgres/test_vector_stores.py.
 """
 
-from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import time_machine
 
 from app.constants.memory import HOSTED_EMBEDDING_MODEL
 from app.db.vector import canvas_vectors
@@ -16,7 +14,6 @@ from app.db.vector.canvas_vectors import (
     CanvasRow,
     delete_canvas_embedding,
     search_canvas_context,
-    set_canvas_completed,
     update_canvas_embedding,
 )
 from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows
@@ -24,7 +21,7 @@ from tests._harness.pg_session import compiled, executed, new_session, patched_s
 MODULE = "app.db.vector.canvas_vectors"
 MODEL = HOSTED_EMBEDDING_MODEL.name
 _SESSION = f"{MODULE}.get_db_session"
-ROW = CanvasRow(todo_id="todo-1", user_id="user-1", title="Plan", text="canvas body")
+ROW = CanvasRow(todo_id="todo-1", user_id="user-1", text="canvas body")
 
 
 @pytest.mark.unit
@@ -55,10 +52,6 @@ class TestFailureContracts:
         with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
             assert await delete_canvas_embedding("todo-1") is False
 
-    async def test_a_failed_completion_stamp_does_not_raise(self) -> None:
-        with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
-            await set_canvas_completed("todo-1", completed=True)
-
     async def test_a_search_failure_raises_instead_of_returning_nothing(self) -> None:
         with (
             patch(f"{MODULE}.embed_query", AsyncMock(side_effect=RuntimeError("embed down"))),
@@ -84,15 +77,11 @@ class TestUpsertCanvasEmbeddings:
     async def test_a_row_is_stored_with_its_snippet_and_only_replaces_an_older_revision(
         self,
     ) -> None:
-        done_at = datetime(2026, 12, 1, tzinfo=UTC)
         row = CanvasRow(
             todo_id="todo-1",
             user_id="user-1",
-            title="Plan",
             text="x" * (canvas_vectors.SNIPPET_CHARS + 5),
             revision="2026-12-01T00:00:00+00:00",
-            completed=True,
-            completed_at=done_at,
         )
         session = new_session(MagicMock())
 
@@ -102,12 +91,11 @@ class TestUpsertCanvasEmbeddings:
         (statement,) = executed(session)
         sql, params = compiled(statement)
         assert sql == (
-            "INSERT INTO canvas_embeddings (todo_id, model, user_id, title, completed, "
-            "completed_at, revision, snippet, embedding, updated_at) VALUES "
-            "(%(todo_id_m0)s, %(model_m0)s, %(user_id_m0)s, %(title_m0)s, "
-            "%(completed_m0)s, %(completed_at_m0)s, %(revision_m0)s, %(snippet_m0)s, "
+            "INSERT INTO canvas_embeddings (todo_id, model, user_id, revision, snippet, "
+            "embedding, updated_at) VALUES "
+            "(%(todo_id_m0)s, %(model_m0)s, %(user_id_m0)s, %(revision_m0)s, %(snippet_m0)s, "
             "%(embedding_m0)s, now()) "
-            "ON CONFLICT (todo_id, model) DO UPDATE SET title = excluded.title, "
+            "ON CONFLICT (todo_id, model) DO UPDATE SET "
             "revision = excluded.revision, snippet = excluded.snippet, "
             "embedding = excluded.embedding, updated_at = now() "
             "WHERE canvas_embeddings.revision IS NULL OR excluded.revision IS NULL "
@@ -117,10 +105,7 @@ class TestUpsertCanvasEmbeddings:
             "todo_id_m0": "todo-1",
             "model_m0": MODEL,
             "user_id_m0": "user-1",
-            "title_m0": "Plan",
             "revision_m0": "2026-12-01T00:00:00+00:00",
-            "completed_m0": True,
-            "completed_at_m0": done_at,
             "snippet_m0": "x" * canvas_vectors.SNIPPET_CHARS,
             "embedding_m0": [0.5, 0.25],
         }
@@ -150,47 +135,16 @@ class TestCanvasRowWrites:
         assert params == {"todo_id_1": "todo-1"}
         session.commit.assert_awaited_once()
 
-    @time_machine.travel(datetime(2026, 12, 4, 9, 30, tzinfo=UTC), tick=False)
-    async def test_completing_stamps_the_completion_time(self) -> None:
-        session = new_session(MagicMock())
-
-        with patched_session(_SESSION, session):
-            await set_canvas_completed("todo-1", completed=True)
-
-        sql, params = compiled(executed(session)[0])
-        assert sql == (
-            "UPDATE canvas_embeddings SET completed=%(completed)s, "
-            "completed_at=%(completed_at)s, updated_at=now() "
-            "WHERE canvas_embeddings.todo_id = %(todo_id_1)s"
-        )
-        assert params == {
-            "completed": True,
-            "completed_at": datetime(2026, 12, 4, 9, 30, tzinfo=UTC),
-            "todo_id_1": "todo-1",
-        }
-        session.commit.assert_awaited_once()
-
-    async def test_reopening_keeps_the_last_completion_time(self) -> None:
-        session = new_session(MagicMock())
-
-        with patched_session(_SESSION, session):
-            await set_canvas_completed("todo-1", completed=False)
-
-        sql, params = compiled(executed(session)[0])
-        assert sql == (
-            "UPDATE canvas_embeddings SET completed=%(completed)s, updated_at=now() "
-            "WHERE canvas_embeddings.todo_id = %(todo_id_1)s"
-        )
-        assert params == {"completed": False, "todo_id_1": "todo-1"}
-
 
 @pytest.mark.unit
 class TestSearchCanvasContext:
     SEARCH = (
-        "SELECT canvas_embeddings.todo_id, canvas_embeddings.title, canvas_embeddings.snippet, "
-        "canvas_embeddings.completed, "
+        "SELECT canvas_embeddings.todo_id, todos.title, canvas_embeddings.snippet, "
+        "todos.completed, "
         "%(param_1)s - (canvas_embeddings.embedding <=> %(embedding_1)s) AS similarity "
-        "FROM canvas_embeddings WHERE canvas_embeddings.user_id = %(user_id_1)s "
+        "FROM canvas_embeddings JOIN todos ON todos.id = canvas_embeddings.todo_id "
+        "AND todos.user_id = canvas_embeddings.user_id "
+        "WHERE canvas_embeddings.user_id = %(user_id_1)s "
         "AND canvas_embeddings.model = %(model_1)s"
     )
 
@@ -237,8 +191,7 @@ class TestSearchCanvasContext:
 
         sql, _ = compiled(executed(session)[0])
         assert sql == (
-            self.SEARCH
-            + " AND canvas_embeddings.completed IS false ORDER BY similarity DESC LIMIT %(param_2)s"
+            self.SEARCH + " AND todos.completed IS false ORDER BY similarity DESC LIMIT %(param_2)s"
         )
 
     async def test_rows_become_matches_with_a_score_rounded_to_three_places(self) -> None:

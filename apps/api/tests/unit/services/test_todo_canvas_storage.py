@@ -96,11 +96,8 @@ class TestScheduleReindex:
             CanvasRow(
                 todo_id=TODO_ID,
                 user_id=USER_ID,
-                title="Ship the thing",
                 text="c\n\na",
                 revision=doc.updated_at.isoformat(),
-                completed=True,
-                completed_at=done_at,
             ),
         )
 

@@ -29,7 +29,7 @@ from app.db.vector.todo_vectors import TodoSearchFilters
 from app.embeddings.engine import active_model
 from app.models.files_models import DocumentPageModel, DocumentSummaryModel, FileDocument
 from app.models.integration_models import StoredIntegrationTool
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.files import store as files_store
 from shared.py.ids import new_object_id
 
@@ -173,7 +173,7 @@ async def test_a_late_index_write_for_a_deleted_todo_is_refused(
 
     assert not await todo_vectors.store_todo_embedding(todo)
     assert not await canvas_vectors.update_canvas_embedding(
-        CanvasRow(todo.id, user_id, "plan", "flight plan", revision="2026-01-01T00:00:00+00:00")
+        CanvasRow(todo.id, user_id, "flight plan", revision="2026-01-01T00:00:00+00:00")
     )
     assert await _count(pg_engine, TodoEmbedding, TodoEmbedding.todo_id == todo.id) == 0
     assert await _count(pg_engine, CanvasEmbedding, CanvasEmbedding.todo_id == todo.id) == 0
@@ -181,10 +181,8 @@ async def test_a_late_index_write_for_a_deleted_todo_is_refused(
 
 async def test_a_canvas_write_with_an_older_revision_is_dropped(user_id: str) -> None:
     todo_id = (await _todo(user_id, "plan")).id
-    newer = CanvasRow(todo_id, user_id, "plan", "garden plan", revision="2026-02-01T00:00:00+00:00")
-    older = CanvasRow(
-        todo_id, user_id, "stale", "flight notes", revision="2026-01-01T00:00:00+00:00"
-    )
+    newer = CanvasRow(todo_id, user_id, "garden plan", revision="2026-02-01T00:00:00+00:00")
+    older = CanvasRow(todo_id, user_id, "flight notes", revision="2026-01-01T00:00:00+00:00")
 
     assert await canvas_vectors.update_canvas_embedding(newer)
     assert await canvas_vectors.update_canvas_embedding(older)
@@ -193,15 +191,15 @@ async def test_a_canvas_write_with_an_older_revision_is_dropped(user_id: str) ->
     assert (match["title"], match["snippet"]) == ("plan", "garden plan")
 
 
-async def test_completing_a_canvas_hides_it_from_active_searches_and_a_rewrite_keeps_that(
+async def test_completing_the_todo_hides_its_canvas_from_active_searches_and_a_rewrite_keeps_that(
     user_id: str,
 ) -> None:
     todo_id = (await _todo(user_id, "plan")).id
-    row = CanvasRow(todo_id, user_id, "plan", "invoice plan", revision="2026-01-01T00:00:00+00:00")
+    row = CanvasRow(todo_id, user_id, "invoice plan", revision="2026-01-01T00:00:00+00:00")
     await canvas_vectors.update_canvas_embedding(row)
-    await canvas_vectors.set_canvas_completed(todo_id, completed=True)
+    await todo_repository.update(todo_id, user_id=user_id, update=TodoUpdate(completed=True))
     await canvas_vectors.update_canvas_embedding(
-        CanvasRow(todo_id, user_id, "plan", "invoice plan v2", revision="2026-01-02T00:00:00+00:00")
+        CanvasRow(todo_id, user_id, "invoice plan v2", revision="2026-01-02T00:00:00+00:00")
     )
 
     everything = await canvas_vectors.search_canvas_context("invoice", user_id)

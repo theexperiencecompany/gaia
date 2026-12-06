@@ -125,7 +125,6 @@ def mock_deps():
     with (
         patch(f"{_MOD}.TodoService.create_todo", new_callable=AsyncMock) as m_create,
         patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as m_store,
-        patch(f"{_MOD}.set_canvas_completed", new_callable=AsyncMock) as m_mark,
         patch(f"{_MOD}.schedule_gaia_tasks_sync", new_callable=MagicMock) as m_sync,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as m_pool,
         # create=True: append_activity is imported into the service only on
@@ -143,7 +142,6 @@ def mock_deps():
             open_state=m_open_state,
             create=m_create,
             store=m_store,
-            mark=m_mark,
             sync=m_sync,
             pool=m_pool,
             append_activity=m_append_activity,
@@ -547,7 +545,6 @@ class TestReopenForItsRef:
         )
         row = seams.index.await_args.args[0]
         assert row.todo_id == _REOPENED_ID and row.user_id == USER_ID
-        assert row.title == seams.doc.title
         assert row.text.startswith(seams.doc.canvas_content or "")
         (user, event), _ = seams.capture.call_args
         assert user == UserId(USER_ID)
@@ -874,7 +871,7 @@ class TestCreateTrackedTodo:
 
         mock_deps.store.assert_awaited_once()
         row = mock_deps.store.call_args.args[0]
-        assert (row.todo_id, row.user_id, row.title) == (TODO_ID, USER_ID, "Prepare Q3 report")
+        assert (row.todo_id, row.user_id) == (TODO_ID, USER_ID)
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     async def test_a_new_todo_is_inserted_with_the_description_project_and_priority_given(
@@ -1504,7 +1501,6 @@ class TestCompleteTrackedTodo:
         assert update.completed is True
         assert update.completed_at is not None
         assert update.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"
-        mock_deps.mark.assert_awaited_once_with(TODO_ID, completed=True)
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     @pytest.mark.parametrize("by", list(TodoCompleter))

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -57,9 +57,6 @@ class TodoEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    priority: Mapped[str] = mapped_column(String(16), nullable=False)
-    project_id: Mapped[str | None] = mapped_column(String, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
@@ -86,9 +83,6 @@ class CanvasEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    title: Mapped[str] = mapped_column(String, nullable=False)
-    completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revision: Mapped[str | None] = mapped_column(String, nullable=True)
     snippet: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)

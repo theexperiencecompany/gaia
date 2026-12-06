@@ -9,6 +9,7 @@ from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_distance
 from app.db.postgresql import get_db_session
 from app.db.repositories.todos import todo_repository
+from app.db.tables.productivity import TodoRow
 from app.db.tables.vectors import TodoEmbedding
 from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.models.todo_models import Priority, TodoDocument, TodoResponse, TodoUpdate
@@ -89,9 +90,6 @@ async def upsert_todo_embeddings(
                 "todo_id": todo.id,
                 "model": active_model().name,
                 "user_id": todo.user_id,
-                "completed": todo.completed,
-                "priority": todo.priority.value,
-                "project_id": todo.project_id,
                 "embedding": list(embedding),
             }
             for todo, embedding in zip(todos, embeddings, strict=True)
@@ -102,9 +100,6 @@ async def upsert_todo_embeddings(
             statement.on_conflict_do_update(
                 index_elements=[TodoEmbedding.todo_id, TodoEmbedding.model],
                 set_={
-                    "completed": statement.excluded.completed,
-                    "priority": statement.excluded.priority,
-                    "project_id": statement.excluded.project_id,
                     "embedding": statement.excluded.embedding,
                     "updated_at": func.now(),
                 },
@@ -137,18 +132,23 @@ async def _nearest_todo_ids(
 ) -> list[str]:
     """Return the ids of the user's todos nearest the query, best first."""
     distance = cosine_distance(TodoEmbedding.embedding, await embed_query(query))
+    # The filters read the todo itself, so a vector never answers with a stale copy of it.
     statement = (
         select(TodoEmbedding.todo_id)
+        .join(
+            TodoRow,
+            (TodoRow.id == TodoEmbedding.todo_id) & (TodoRow.user_id == TodoEmbedding.user_id),
+        )
         .where(TodoEmbedding.user_id == str(user_id), TodoEmbedding.model == active_model().name)
         .order_by(distance)
         .limit(top_k)
     )
     if filters.completed is not None:
-        statement = statement.where(TodoEmbedding.completed.is_(filters.completed))
+        statement = statement.where(TodoRow.completed.is_(filters.completed))
     if filters.priority and filters.priority != Priority.NONE.value:
-        statement = statement.where(TodoEmbedding.priority == filters.priority)
+        statement = statement.where(TodoRow.priority == filters.priority)
     if filters.project_id:
-        statement = statement.where(TodoEmbedding.project_id == str(filters.project_id))
+        statement = statement.where(TodoRow.project_id == str(filters.project_id))
     async with get_db_session() as session:
         return list((await session.execute(statement)).scalars())
 

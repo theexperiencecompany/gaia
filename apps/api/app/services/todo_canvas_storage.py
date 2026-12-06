@@ -45,11 +45,8 @@ def canvas_row(doc: TodoDocument) -> CanvasRow | None:
     return CanvasRow(
         todo_id=doc.id,
         user_id=doc.user_id,
-        title=doc.title,
         text=text,
         revision=doc.updated_at.isoformat() if doc.updated_at is not None else None,
-        completed=doc.completed,
-        completed_at=doc.completed_at,
     )
 
 
