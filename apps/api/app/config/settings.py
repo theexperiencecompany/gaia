@@ -296,6 +296,8 @@ class Settings(BrowserHostSettings):
     # unset, browsers open on BROWSER_HOST_URL. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
     BROWSER_CHROME_HOST_URL: str | None = None
+    # Retired name of BROWSER_CHROME_HOST_URL, read only to refuse a deployment still setting it.
+    BROWSER_FALLBACK_HOST_URL: str | None = None
     # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
     # browser stack tier shortens it to reach the cap inside a test.
     BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
@@ -706,6 +708,16 @@ class Settings(BrowserHostSettings):
             raise RuntimeError(problem)
         log.error(f"{LogTag.STARTUP} link content origin turned off", problem=problem)
         self.LINK_CONTENT_URL_TEMPLATE = None
+        return self
+
+    @model_validator(mode="after")
+    def _refuse_the_retired_chrome_host_name(self) -> Self:
+        """Refuse BROWSER_FALLBACK_HOST_URL: ignored, it silently moved every browser off the Chrome host."""
+        if self.BROWSER_FALLBACK_HOST_URL is not None:
+            raise RuntimeError(
+                "BROWSER_FALLBACK_HOST_URL was renamed to BROWSER_CHROME_HOST_URL; "
+                "set the new name and remove the old one."
+            )
         return self
 
     @model_validator(mode="after")
