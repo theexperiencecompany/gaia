@@ -65,7 +65,6 @@ from app.config.settings import settings
 from app.constants.llm import (
     AGENT_REASONING,
     AUX_SESSION_SUFFIX,
-    CLOUDFLARE_AI_API_URL,
     CLOUDFLARE_MAX_OUTPUT_TOKENS,
     CLOUDFLARE_REASONING_EFFORT,
     COMMS_REASONING_EFFORT,
@@ -130,6 +129,7 @@ from app.services.llm_metering import (
 )
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
+    cloudflare_api_url,
     is_usable,
     on_local_invalidation,
     resolve,
@@ -617,11 +617,6 @@ def init_openai_llm() -> LanguageModelLike:
     return llm.configurable_fields(model_name=_MODEL_FIELD, reasoning=_REASONING_FIELD)
 
 
-def _cloudflare_openai_url(config: ProviderConfig) -> str:
-    """Return Workers AI's OpenAI-wire API root for a config whose account_id is already required."""
-    return CLOUDFLARE_AI_API_URL.format(account_id=config.account_id)
-
-
 @lazy_provider(
     name=LLMProviderKey.CLOUDFLARE,
     required_keys=[],
@@ -648,7 +643,7 @@ def init_cloudflare_llm() -> LanguageModelLike:
             max_completion_tokens=CLOUDFLARE_MAX_OUTPUT_TOKENS,
             max_retries=0,
             api_key=SecretStr(str(config.api_key)),
-            base_url=_cloudflare_openai_url(config),
+            base_url=cloudflare_api_url(config),
         )
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
@@ -971,7 +966,7 @@ def one_shot_client(
                 model,
                 temperature,
                 api_key=str(config.api_key),
-                base_url=_cloudflare_openai_url(config),
+                base_url=cloudflare_api_url(config),
                 # Workers AI takes OpenAI's none/low for this model, and no "minimal".
                 reasoning_effort=OPENAI_REASONING_EFFORT[reasoning or ReasoningLevel.OFF],
                 # A one-shot streams too under astream_events, onto the same doubled usage.
