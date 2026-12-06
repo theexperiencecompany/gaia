@@ -42,6 +42,8 @@ DEFAULT_INTERVAL_S = 30
 # One budget per wait (gate, queue, deploy), as `mise ci:watch` uses.
 DEFAULT_MAX_WAIT_S = 3600
 DEFAULT_TIMEOUT_S = 45
+# A push's CI run shows up within seconds; one still missing after this never started.
+NO_RUN_GRACE_S = 120
 MAX_THREADS = 100
 MERGE_GROUP_BRANCH = "gh-readonly-queue/{base}/pr-{number}-"
 MERGED_REMOVAL = "merged"
@@ -159,7 +161,27 @@ def poll(read: Callable[[], T | None], what: str, budget: Budget) -> T:
         time.sleep(budget.interval)
 
 
-def gate_passed(repo: ci_remote.Repo, pr: PrState) -> bool | None:
+class RunWatch:
+    """Fails a wait on a head no gate run exists for, once the grace a fresh push needs has passed."""
+
+    def __init__(self) -> None:
+        self.missing_since: float | None = None
+
+    def check(self, pr: PrState, report: Json) -> None:
+        if report["gate_runs"]:
+            self.missing_since = None
+            return
+        now = time.monotonic()
+        if self.missing_since is None:
+            self.missing_since = now
+        if now - self.missing_since >= NO_RUN_GRACE_S:
+            raise ShipError(
+                f"no CI run exists for {report['head']['sha']}: close and reopen the PR or push "
+                f"(#{pr.number})"
+            )
+
+
+def gate_passed(repo: ci_remote.Repo, pr: PrState, watch: RunWatch) -> bool | None:
     """Return True once the PR's quality-gate passed, None while it is still coming."""
     target = ci_remote.Target(pr.head, pr.number)
     report, _ = ci_remote.snapshot_once(repo, target, with_stack=False)
@@ -167,6 +189,7 @@ def gate_passed(repo: ci_remote.Repo, pr: PrState) -> bool | None:
     if report["blocking_red"] or meta.get("mergeable") == "CONFLICTING":
         print(json.dumps(ci_remote.compact_report(report), indent=2))
         raise ShipError(f"#{pr.number} cannot pass its gate: see the report above")
+    watch.check(pr, report)
     gate = [c for c in report["checks"] if c["name"] == ci_remote.GATE_CHECK]
     return True if gate and all(c["status"] == "passed" for c in gate) else None
 
@@ -284,7 +307,12 @@ def ship(repo: ci_remote.Repo, numbers: list[int], budget: Budget) -> int:
             continue
         if not pr.in_queue:
             print(f"#{number}: waiting for {ci_remote.GATE_CHECK}")
-            poll(lambda pr=pr: gate_passed(repo, pr), f"#{number}'s {ci_remote.GATE_CHECK}", budget)
+            watch = RunWatch()
+            poll(
+                lambda pr=pr, watch=watch: gate_passed(repo, pr, watch),
+                f"#{number}'s {ci_remote.GATE_CHECK}",
+                budget,
+            )
             # Threads can be opened while the gate runs, and the queue refuses those.
             pr = read_pr(repo, number)
             refuse_unshippable(pr)

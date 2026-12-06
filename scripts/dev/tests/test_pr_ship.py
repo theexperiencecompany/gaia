@@ -83,14 +83,26 @@ class Queue:
         return Reply(body={"data": {"repository": {"pullRequest": state}}})
 
 
-GATE_PENDING = {"pr": {"mergeable": "MERGEABLE"}, "blocking_red": [], "checks": []}
+HEAD_SHA = "e" * 40
+GATE_PENDING = {
+    "pr": {"mergeable": "MERGEABLE"},
+    "head": {"sha": HEAD_SHA},
+    "gate_runs": 1,
+    "blocking_red": [],
+    "checks": [],
+}
+GATE_NO_RUN = {**GATE_PENDING, "gate_runs": 0}
 GATE_GREEN = {
     "pr": {"mergeable": "MERGEABLE"},
+    "head": {"sha": HEAD_SHA},
+    "gate_runs": 1,
     "blocking_red": [],
     "checks": [{"name": "quality-gate", "status": "passed"}],
 }
 GATE_RED = {
     "pr": {"mergeable": "MERGEABLE"},
+    "head": {"sha": HEAD_SHA},
+    "gate_runs": 1,
     "blocking_red": ["lint-python"],
     "checks": [{"name": "lint-python", "status": "failed"}],
 }
@@ -220,6 +232,26 @@ def test_a_red_gate_prints_the_status_report_and_never_enqueues(
     assert '"lint-python"' in captured.out
     assert "#7 cannot pass its gate" in captured.err
     assert queue.enqueued == []
+
+
+def test_a_head_no_ci_run_exists_for_fails_fast_instead_of_waiting_out_the_budget(
+    ship, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression for #2144: a push GitHub dropped left pr:ship waiting an hour on a gate never created."""
+    queue = Queue(pr_node())
+    code, _ = ship(queue, Ci([GATE_NO_RUN]))
+    assert code == 1
+    assert (
+        f"no CI run exists for {HEAD_SHA}: close and reopen the PR or push"
+        in capsys.readouterr().err
+    )
+    assert queue.enqueued == []
+
+
+def test_a_ci_run_that_appears_within_the_grace_of_a_fresh_push_is_waited_for(ship) -> None:
+    queue = Queue(pr_node(), pr_node(), pr_node(), pr_node(in_queue=True), pr_node(state="MERGED"))
+    code, _ = ship(queue, Ci([GATE_NO_RUN, GATE_PENDING, GATE_GREEN]))
+    assert code == 0
 
 
 def test_an_ejection_prints_the_reason_and_the_merge_groups_lanes(
