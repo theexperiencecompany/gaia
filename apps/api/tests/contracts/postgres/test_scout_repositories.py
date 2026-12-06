@@ -145,7 +145,11 @@ class TestScoutRecipes:
         again = await recipes.store(_recipe().model_copy(update={"learned_at": _START + _DAY}))
 
         assert again.id == first.id
-        assert (again.learned_at, again.watch, again.failed_user_ids) == (_START + _DAY, None, [])
+        assert (again.learned_at, again.watch, again.failed_user_ids) == (
+            _START + _DAY,
+            None,
+            set(),
+        )
         async with pg_engine.connect() as connection:
             count = await connection.scalar(text("SELECT count(*) FROM scout_recipes"))
         assert count == 1
@@ -163,9 +167,9 @@ class TestScoutRecipes:
         await recipes.add_failed_user(recipe.id, U1)
         counted = await recipes.add_failed_user(recipe.id, U2)
 
-        assert counted is not None and counted.failed_user_ids == [U1, U2]
+        assert counted is not None and counted.failed_user_ids == {U1, U2}
         other = await recipes.store(_recipe(fingerprint="fp-2"))
-        assert (await recipes.get(other.id)).failed_user_ids == []
+        assert (await recipes.get(other.id)).failed_user_ids == set()
 
     async def test_failing_a_recipe_that_is_gone_returns_none(self, recipes):
         assert await recipes.add_failed_user(new_object_id(), U1) is None

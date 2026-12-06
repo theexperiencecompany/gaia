@@ -132,7 +132,7 @@ async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
     assert await _pg_inventory(KEPT) == kept_before
     assert (await briefing_state_repository.state_for(KEPT)).shuffle_bags != {}
     still_shared = await scout_recipes_repository.get(shared.id)
-    assert still_shared is not None and still_shared.failed_user_ids == []
+    assert still_shared is not None and still_shared.failed_user_ids == set()
 
 
 pytestmark = pytest.mark.usefixtures("pg_engine")

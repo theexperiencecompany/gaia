@@ -235,7 +235,7 @@ class Scouts:
 
     async def add_failed_user(self, recipe_id: str, user_id: str) -> ScoutRecipeDocument | None:
         recipe = self.recipes[recipe_id]
-        failed = sorted({*recipe.failed_user_ids, user_id})
+        failed = {*recipe.failed_user_ids, user_id}
         self.recipes[recipe_id] = recipe.model_copy(update={"failed_user_ids": failed})
         return self.recipes[recipe_id]
 
@@ -1128,7 +1128,7 @@ class TestSharedRecipes:
 
         [first] = await service.run_scouts(USER)
         scouts.recipes[recipe.id or ""] = scouts.recipes[recipe.id or ""].model_copy(
-            update={"failed_user_ids": [USER_ID, "other-0", "other-1"]}
+            update={"failed_user_ids": {USER_ID, "other-0", "other-1"}}
         )
         [second] = await service.run_scouts(USER)
 

@@ -255,7 +255,7 @@ class ScoutRecipeDocument(StoredDocument):
     user_id: str | None = None
     watch: ScoutWatch | None = None
     learned_at: datetime
-    failed_user_ids: list[str] = Field(default_factory=list)
+    failed_user_ids: set[str] = Field(default_factory=set)
 
 
 class ScoutRecipeUpdate(BaseModel):
