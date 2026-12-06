@@ -18,6 +18,7 @@ import uuid
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
+import tests.offline_env  # noqa: F401 -- hermetic settings before the app import; this tool never touches Postgres
 
 from gaia_db_migration.model_policy import collection_models
 from gaia_db_migration.paths import ARRAY_MARKER

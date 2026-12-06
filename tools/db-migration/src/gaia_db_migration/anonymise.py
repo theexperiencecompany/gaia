@@ -14,6 +14,7 @@ import hmac
 import random
 import re
 import secrets
+import string
 from typing import Any
 
 from faker.providers.lorem.en_US import Provider as LoremProvider
@@ -102,8 +103,10 @@ class Anonymiser:
         seed = self._seed(value)
         if rule is StringRule.FAKE_EMAIL:
             return f"user-{seed[:8].hex()}@{FAKE_EMAIL_DOMAIN}"
-        if rule is StringRule.IDENTIFIER or not any(char.isspace() for char in value):
+        if rule is StringRule.IDENTIFIER:
             return fake_token(seed, len(value))
+        if not any(char.isspace() for char in value):
+            return fake_like(seed, value)
         return fake_words(seed, len(value))
 
 
@@ -118,6 +121,22 @@ def fake_token(seed: bytes, length: int) -> str:
         number, digit = divmod(number, len(TOKEN_ALPHABET))
         chars.append(TOKEN_ALPHABET[digit])
     return "".join(chars)
+
+
+def fake_like(seed: bytes, value: str) -> str:
+    """Return a fake of value's shape: each letter a letter of its case, each digit a digit, the rest kept.
+
+    One-word free text keeps passing the validators that read its shape ("one line of words").
+    """
+    rng = random.Random(seed)
+    return "".join(
+        rng.choice(string.ascii_uppercase if char.isupper() else string.ascii_lowercase)
+        if char.isalpha()
+        else rng.choice(string.digits)
+        if char.isdigit()
+        else char
+        for char in value
+    )
 
 
 def fake_words(seed: bytes, length: int) -> str:

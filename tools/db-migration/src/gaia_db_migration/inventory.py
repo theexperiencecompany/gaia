@@ -13,6 +13,7 @@ from pathlib import Path
 
 from bson import Binary, Decimal128, Int64, ObjectId, Regex, Timestamp, json_util
 from pymongo.database import Database
+import tests.offline_env  # noqa: F401 -- hermetic settings before the app import; this tool never touches Postgres
 
 from gaia_db_migration.paths import walk
 from gaia_db_migration.source import RawDocument, connect_read_only

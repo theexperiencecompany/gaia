@@ -15,6 +15,7 @@ from pathlib import Path
 from bson import json_util
 from bson.json_util import CANONICAL_JSON_OPTIONS
 from pymongo.database import Database
+import tests.offline_env  # noqa: F401 -- hermetic settings before the app import; this tool never touches Postgres
 
 from gaia_db_migration.plan import ARCHIVE_ACTION, decisions
 from gaia_db_migration.source import RawDocument, connect_read_only
