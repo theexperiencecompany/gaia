@@ -1,12 +1,15 @@
-"""Create the tables for every collection moving from Mongo, and their rollback triggers.
+"""Create every table moving from Mongo, and key the tables that predate Alembic to them.
 
 Each table moved from a Mongo collection gets the two temporary rollback triggers
 (app/db/tables/rollback_log.py), keyed on the column that names the Mongo document a row
-belongs to.
+belongs to. A key added to a table that predates Alembic, or one whose rows the transfer
+loads before the rows they name, is added NOT VALID: rows written before cutover are checked
+once the transfer has loaded what they reference (VALIDATE CONSTRAINT then), and every new
+write is checked now.
 
-Revision ID: 0002_mongo_tables
+Revision ID: 0002_schema
 Revises: 0001_baseline
-Create Date: 2026-12-04 22:14:49.996017
+Create Date: 2026-12-06
 """
 
 from collections.abc import Sequence
@@ -22,10 +25,50 @@ from app.db.tables.rollback_log import (
     detach_triggers,
 )
 
-revision: str = '0002_mongo_tables'
+revision: str = '0002_schema'
 down_revision: str | Sequence[str] | None = '0001_baseline'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
+
+#: The tables created before Alembic whose user_id references users.
+USER_OWNED_TABLES = (
+    "memories",
+    "memory_embeddings",
+    "memory_episode_embeddings",
+    "memory_conversation_chunks",
+    "todo_embeddings",
+    "canvas_embeddings",
+    "document_embeddings",
+    "memory_entities",
+    "memory_graph_edges",
+    "memory_episodes",
+    "memory_documents",
+    "bridge_devices",
+    "bridge_device_mcp_servers",
+    "oauth_tokens",
+    "mcp_credentials",
+)
+#: (table, column, ON DELETE) for each key to conversations(conversation_id). A row that
+#: belongs to its chat goes with it; a row that only came from a chat outlives it.
+CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("bot_sessions", "conversation_id", "CASCADE"),
+    ("files", "conversation_id", "CASCADE"),
+    ("artifacts", "conversation_id", "CASCADE"),
+    ("pending_brief_items", "conversation_id", "CASCADE"),
+    ("user_onboarding", "first_message_conversation_id", "SET NULL"),
+    ("user_onboarding", "getting_started_conversation_id", "SET NULL"),
+    ("user_onboarding", "holo_conversation_id", "SET NULL"),
+    ("notifications", "request_conversation_id", "SET NULL"),
+    ("todos", "source_conversation_id", "SET NULL"),
+    ("reminders", "source_conversation_id", "SET NULL"),
+    ("workflow_executions", "conversation_id", "SET NULL"),
+)
+#: (table, column, referenced table, referenced column) for each vector's key to what it embeds.
+VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
+    ("todo_embeddings", "todo_id", "todos", "id"),
+    ("canvas_embeddings", "todo_id", "todos", "id"),
+    ("document_embeddings", "file_id", "files", "file_id"),
+)
 
 #: Each Mongo-born table and the column naming the Mongo document its row belongs to: the
 #: row's own id, or for a table split out of a document, the parent document's key.
@@ -1347,6 +1390,7 @@ def upgrade() -> None:
     sa.Column('external_ref_account', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='When the user or GAIA last acted on the todo; a note repair leaves it'),
     sa.Column('search_tsv', postgresql.TSVECTOR(), sa.Computed("to_tsvector('english', title || ' ' || coalesce(description, ''))", persisted=True), nullable=True),
     sa.CheckConstraint("completed_by IN ('gaia', 'system', 'trigger', 'user')", name=op.f('todos_completed_by_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('todos_delivery_check')),
@@ -1574,8 +1618,37 @@ def upgrade() -> None:
         for statement in attach_triggers(table, document_id_column):
             op.execute(statement)
 
+    op.create_table(
+        "deploy_steps",
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("applied_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.PrimaryKeyConstraint("name", name=op.f("deploy_steps_pkey")),
+    )
+    for table in USER_OWNED_TABLES:
+        op.create_foreign_key(
+            f"{table}_user_id_fkey", table, "users", ["user_id"], ["id"],
+            ondelete="CASCADE", postgresql_not_valid=True,
+        )
+    for table, column, on_delete in CONVERSATION_KEYS:
+        op.create_foreign_key(
+            f"{table}_{column}_fkey", table, "conversations", [column], ["conversation_id"],
+            ondelete=on_delete, postgresql_not_valid=True,
+        )
+    for table, column, referenced, referenced_column in VECTOR_KEYS:
+        op.create_foreign_key(
+            f"{table}_{column}_fkey", table, referenced, [column], [referenced_column],
+            ondelete="CASCADE", postgresql_not_valid=True,
+        )
+
 
 def downgrade() -> None:
+    for table, column, _, _ in VECTOR_KEYS:
+        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
+    for table, column, _ in CONVERSATION_KEYS:
+        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
+    for table in USER_OWNED_TABLES:
+        op.drop_constraint(f"{table}_user_id_fkey", table, type_="foreignkey")
+    op.drop_table("deploy_steps")
     for table in MONGO_DOCUMENT_ID:
         for statement in detach_triggers(table):
             op.execute(statement)
