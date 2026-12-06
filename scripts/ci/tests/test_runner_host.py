@@ -321,19 +321,32 @@ STALE_SHA = "d" * 40
 QUEUE_REF = "gh-readonly-queue/master/pr-1505-" + LIVE_SHA
 
 
-def queue_reply(*live: str) -> Reply:
-    nodes = [{"headCommit": {"oid": sha}} for sha in live]
+def queue_reply(*live: str, state: str = "AWAITING_CHECKS") -> Reply:
+    nodes = [
+        {"position": i, "state": state, "headCommit": {"oid": sha}}
+        for i, sha in enumerate(live, start=1)
+    ]
     entries = {"totalCount": len(nodes), "nodes": nodes}
     return Reply(200, {"data": {"repository": {"mergeQueue": {"entries": entries}}}})
 
 
+def rules_reply(strategy: str) -> Reply:
+    """Master's rules as `rules/branches/master` returns them, with the queue grouping strategy."""
+    queue = {"type": "merge_queue", "parameters": {"grouping_strategy": strategy}}
+    return Reply(200, [{"type": "required_status_checks", "parameters": {}}, queue])
+
+
 def queue_cancel(
-    github: FakeGitHub, runs: list[dict[str, object]], queue: Reply
+    github: FakeGitHub,
+    runs: list[dict[str, object]],
+    queue: Reply,
+    rules: Reply = rules_reply("ALLGREEN"),
 ) -> subprocess.CompletedProcess[str]:
     def listing(req: Request) -> Reply:
         matching = [r for r in runs if r["status"] == req.query.get("status")]
         return Reply(200, {"workflow_runs": matching})
 
+    github.on("GET", r"/rules/branches/master$", rules)
     github.on("GET", r"/repos/[^/]+/[^/]+/actions/runs$", responder=listing)
     github.on("POST", r"/graphql$", queue)
     github.on("POST", r"/runs/\d+/force-cancel$", Reply(202, {}))
@@ -365,7 +378,7 @@ def test_a_merge_group_run_whose_entry_left_the_queue_is_cancelled(github: FakeG
     proc = queue_cancel(github, runs, queue_reply(LIVE_SHA))
     assert proc.returncode == 0, proc.stderr
     assert sorted(cancelled_runs(github)) == ["90", "91"]
-    listings = [r for r in github.requests if r.method == "GET"]
+    listings = [r for r in github.requests if r.path.endswith("/actions/runs")]
     assert {r.query["event"] for r in listings} == {"merge_group"}
     # Runs are read before the queue, so a group created in between is never in the listing.
     graphql = next(i for i, r in enumerate(github.requests) if r.path.endswith("/graphql"))
@@ -383,6 +396,50 @@ def test_the_current_merge_group_run_is_never_cancelled(github: FakeGitHub) -> N
     runs = [{"id": 100, "status": "in_progress", "head_sha": STALE_SHA}]
     proc = queue_cancel(github, runs, queue_reply(LIVE_SHA))
     assert proc.returncode == 0, proc.stderr
+    assert cancelled_runs(github) == []
+
+
+HEAD_SHA = "e" * 40
+BUILT_RUNS: list[dict[str, object]] = [
+    {"id": 90, "status": "in_progress", "head_sha": LIVE_SHA},
+    {"id": 91, "status": "queued", "head_sha": STALE_SHA},
+    {"id": 92, "status": "in_progress", "head_sha": HEAD_SHA},
+]
+
+
+def test_allgreen_keeps_every_built_entrys_run(github: FakeGitHub) -> None:
+    """Under ALLGREEN every built group must pass on its own, so none of their runs is spare."""
+    proc = queue_cancel(github, BUILT_RUNS, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA))
+    assert proc.returncode == 0, proc.stderr
+    assert cancelled_runs(github) == []
+
+
+def test_headgreen_cancels_the_runs_of_built_entries_behind_the_head(github: FakeGitHub) -> None:
+    """Under HEADGREEN only the last built group's checks decide the merge; the others are spare."""
+    runs = [*BUILT_RUNS, {"id": 100, "status": "in_progress", "head_sha": LIVE_SHA}]
+    proc = queue_cancel(
+        github, runs, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA), rules_reply("HEADGREEN")
+    )
+    assert proc.returncode == 0, proc.stderr
+    # 100 is this run: its group is not the head, yet it never cancels itself.
+    assert sorted(cancelled_runs(github)) == ["90", "91"]
+
+
+def test_headgreen_leaves_entries_not_yet_built_alone(github: FakeGitHub) -> None:
+    runs = [{"id": 90, "status": "queued", "head_sha": LIVE_SHA}]
+    queue = queue_reply(LIVE_SHA, HEAD_SHA, state="QUEUED")
+    proc = queue_cancel(github, runs, queue, rules_reply("HEADGREEN"))
+    assert proc.returncode == 0, proc.stderr
+    assert cancelled_runs(github) == []
+
+
+def test_a_branch_with_no_merge_queue_rule_cancels_nothing_and_fails(github: FakeGitHub) -> None:
+    runs = [{"id": 90, "status": "in_progress", "head_sha": STALE_SHA}]
+    no_queue = Reply(200, [{"type": "required_status_checks", "parameters": {}}])
+    proc = queue_cancel(github, runs, queue_reply(LIVE_SHA), no_queue)
+    assert proc.returncode == 1
+    assert "::error::" in proc.stderr
+    assert "merge_queue rule" in proc.stderr
     assert cancelled_runs(github) == []
 
 
