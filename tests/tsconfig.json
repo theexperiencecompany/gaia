@@ -14,6 +14,7 @@
   "include": [
     "**/*.ts",
     "../e2e.config.ts",
+    "../e2e.explore.config.ts",
     "../e2e.selfhost.config.ts",
     "../e2e.worker.config.ts"
   ],

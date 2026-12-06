@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:55:39.917Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap checkbox \"Mark Renew the passport complete\"",
+        "target": {
+          "role": "checkbox",
+          "name": "Mark Renew the passport complete"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/todos.e2e.ts::todos::completes%20a%20todo%20and%20leaves%20its%20neighbor%20active",
+      "targetId": "web",
+      "instructionDigest": "cf6c45d42fb307f4493d4a85356c4d6197cb61734d7797855e0fb79417bc0357",
+      "paramsDigest": "6412129310938f71b5ad39ae9716ac10b8d3d74e7004a41c993823f69c370a9b",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Tapped the \"Mark Renew the passport complete\" checkbox on /todos. The task's checkbox is now checked and the header count dropped from \"2 tasks\" to \"1 task\", while its neighbor \"Book the dentist\" remains in the list with its checkbox unchecked (active).",
+    "startPath": "/todos",
+    "endPath": "/todos",
+    "endAnchors": [
+      {
+        "text": "1 task"
+      },
+      {
+        "role": "checkbox",
+        "name": "Mark Renew the passport complete",
+        "states": [
+          "checked"
+        ]
+      },
+      {
+        "role": "heading",
+        "name": "First steps"
+      },
+      {
+        "text": "Say hi"
+      },
+      {
+        "text": "Hand GAIA its first job"
+      },
+      {
+        "text": "Connect an integration"
+      },
+      {
+        "text": "Add Gmail, Calendar or Notion"
+      },
+      {
+        "text": "Link a messaging app"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "2 tasks"
+      },
+      {
+        "role": "checkbox",
+        "name": "Mark Renew the passport complete"
+      }
+    ],
+    "endWaitMs": 21605,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

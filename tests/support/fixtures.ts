@@ -22,9 +22,11 @@ export async function signInFreshAccount(
     browser,
     request,
   }: { app: { baseUrl: string }; browser: Browser; request: APIRequest },
-  { pro }: { pro: boolean },
+  {
+    pro,
+    email = `e2e-${randomUUID()}@example.test`,
+  }: { pro: boolean; email?: string },
 ): Promise<Account> {
-  const email = `e2e-${randomUUID()}@example.test`;
   const created = await request.post(apiUrl("/api/v1/dev/users"), {
     json: { email, name: "E2E" },
   });

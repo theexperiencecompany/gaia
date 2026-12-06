@@ -65,7 +65,7 @@ export const SIM_ENABLED = ["1", "true", "yes"].includes(
 // Driving and observing a conversation the way a user sees it
 // ---------------------------------------------------------------------------
 
-const COMPOSER_PLACEHOLDER = "What can I do for you today?";
+export const COMPOSER_PLACEHOLDER = "What can I do for you today?";
 
 /** The start of the server's line under a reply the model broke (REPLY_FAILURE_LINE[MODEL_ERROR]). */
 export const MODEL_ERROR_LINE = /couldn't finish that reply/;

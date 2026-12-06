@@ -264,6 +264,10 @@ run = "pnpm nx run web:e2e-screen"
 description = "Run the fast e2e suite against a running `mise dev --sim` stack. Agent steps replay from .e2e/cache and run live on OpenCode Go when a recording no longer matches (OPENCODE_API_KEY, e.g. in .env.e2e.local); a passing live step re-records, so commit the cache it changed. Screen runs on the merge queue; payments need the Dodo test secrets."
 run = "E2E_SIM=1 pnpm exec e2e run --exclude-tag \"screen,payments\""
 
+[tasks."e2e:explore"]
+description = "Let the agent explore the running `mise dev --sim` stack toward a goal and report bugs, signed in as a Pro explorer account that can seed todos. Costs model calls (OPENCODE_API_KEY); findings are claims, so check each screenshot. Usage: mise e2e:explore 'Hunt for stale counts in todos'"
+run = "E2E_SIM=1 pnpm exec e2e explore --config e2e.explore.config.ts --session explorer --agent explorer"
+
 [tasks."e2e:worker"]
 description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."
 run = "pnpm exec e2e run --config e2e.worker.config.ts"

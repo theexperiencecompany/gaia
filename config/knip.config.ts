@@ -264,6 +264,7 @@ const config: KnipConfig = {
         "scripts/openui/generate-prompts.ts",
         // The e2e config and its specs are launched by the runner, never imported.
         "e2e.config.ts",
+        "e2e.explore.config.ts",
         "e2e.selfhost.config.ts",
         "e2e.worker.config.ts",
         "tests/**/*.e2e.ts",

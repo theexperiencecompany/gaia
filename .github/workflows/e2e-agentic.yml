@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   e2e:
@@ -111,7 +112,9 @@ jobs:
         shell: python3 scripts/ci/verdict.py check --lane e2e-agentic -- bash -e {0}
         # The screen family runs in its own sharded merge-queue lane
         # (web-e2e-screen); `payments` needs both Dodo secrets.
-        run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}" --reporter list,junit
+        run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Upload the report
         if: ${{ !cancelled() }}

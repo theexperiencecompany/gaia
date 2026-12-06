@@ -1277,6 +1277,8 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
+      # e2e's GitHub reporter posts the run as one PR comment.
+      pull-requests: write
 
   # ── Coverage gate — wherever the whole suite runs, off the slices' path ───
   # A PR HAS NO COVERAGE GATE, deliberately: its slices run a test-impact

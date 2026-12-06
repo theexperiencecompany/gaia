@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
+import { github } from "@e2e-dev/github";
 import { htmlReporter } from "@e2e-dev/html-reporter";
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
+import { liveStepWarnings } from "./tests/support/live-steps";
 import { agentModel } from "./tests/support/model";
 
 /**
@@ -50,6 +52,7 @@ export default {
   workers: 1,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
-  reporters: ["list", "junit", htmlReporter()],
+  // github() posts one PR comment per run from Actions and is silent elsewhere.
+  reporters: ["list", "junit", htmlReporter(), github(), liveStepWarnings()],
   trace: "retain-on-failure",
 } satisfies E2EConfig;
