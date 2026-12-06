@@ -20,10 +20,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.notifications import ProactiveMessageClass
 from app.db.postgresql import Base
 from app.db.tables.columns import (
-    CONVERSATION_ID,
+    OnDelete,
     members,
     object_id,
     one_of,
+    owned_reference,
     updated_at_column,
     user_id_column,
 )
@@ -70,13 +71,17 @@ class NotificationRow(Base):
         Text, nullable=False, server_default="routine"
     )
     # The notification is history: a deleted chat leaves it, naming no conversation.
-    request_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    request_conversation_id: Mapped[str | None] = mapped_column(Text)
     request_message: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "request_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
         object_id(),
         one_of("status", members(NotificationStatus)),
         one_of("request_source", members(NotificationSourceEnum)),

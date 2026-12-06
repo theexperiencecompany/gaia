@@ -22,10 +22,12 @@ from app.constants.todos import TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
-    CONVERSATION_ID,
+    OnDelete,
     members,
     object_id,
     one_of,
+    owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
@@ -58,6 +60,7 @@ class ProjectRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owner_key(),
         object_id(),
         Index("ix_projects_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_projects_user_id_is_default", "user_id", "is_default"),
@@ -78,11 +81,9 @@ class TodoRow(Base):
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_date_timezone: Mapped[str | None] = mapped_column(Text)
     priority: Mapped[str] = mapped_column(Text, nullable=False, server_default="none")
-    project_id: Mapped[str | None] = mapped_column(Text, ForeignKey("projects.id"))
+    project_id: Mapped[str | None] = mapped_column(Text)
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    workflow_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey("workflows.id", ondelete="SET NULL")
-    )
+    workflow_id: Mapped[str | None] = mapped_column(Text)
     workflow_activated: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
@@ -92,9 +93,7 @@ class TodoRow(Base):
     gaia_retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     references: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
-    parent_todo_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE")
-    )
+    parent_todo_id: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     pause_reason: Mapped[str | None] = mapped_column(Text)
     waiting_on: Mapped[str | None] = mapped_column(Text)
@@ -112,9 +111,7 @@ class TodoRow(Base):
         JSONB,
         comment="Inbox desk: the ISO day each one-time question was first asked, kept per key",
     )
-    source_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    source_conversation_id: Mapped[str | None] = mapped_column(Text)
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text)
     external_ref_account: Mapped[str | None] = mapped_column(Text)
@@ -132,6 +129,16 @@ class TodoRow(Base):
     )
 
     __table_args__ = (
+        owner_key(),
+        owned_reference(
+            "source_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
+        owned_reference("parent_todo_id", "todos", OnDelete.CASCADE),
+        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
+        owned_reference("project_id", "projects", OnDelete.NO_ACTION),
         object_id(),
         one_of("priority", members(Priority)),
         one_of("delivery", members(WorkflowDelivery)),
@@ -341,9 +348,7 @@ class ReminderRow(Base):
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
     stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    source_conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    source_conversation_id: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,
@@ -355,6 +360,12 @@ class ReminderRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "source_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
         object_id(),
         one_of("agent", members(AgentType)),
         one_of("status", members(ScheduledTaskStatus)),

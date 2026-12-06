@@ -24,12 +24,14 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
-    CONVERSATION_ID,
     USERS_ID,
+    OnDelete,
     literal_members,
     members,
     object_id,
     one_of,
+    owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
@@ -100,9 +102,7 @@ class WorkflowRow(Base):
     total_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     successful_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     is_todo_workflow: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    source_todo_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="SET NULL", use_alter=True)
-    )
+    source_todo_id: Mapped[str | None] = mapped_column(Text)
     is_system_workflow: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
@@ -127,6 +127,8 @@ class WorkflowRow(Base):
     )
 
     __table_args__ = (
+        owner_key(),
+        owned_reference("source_todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("trigger_type", members(TriggerType)),
         one_of("deactivated_reason", members(DeactivationReason)),
@@ -216,17 +218,13 @@ class WorkflowExecutionRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     execution_id: Mapped[str] = mapped_column(Text, nullable=False)
-    workflow_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
-    )
+    workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="running")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_seconds: Mapped[float | None] = mapped_column(Float)
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="SET NULL")
-    )
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(Text)
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
@@ -239,6 +237,10 @@ class WorkflowExecutionRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.SET_NULL, parent_key="conversation_id"
+        ),
+        owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
         object_id(),
         one_of("status", literal_members(WorkflowExecution, "status")),
         UniqueConstraint("execution_id"),
@@ -265,9 +267,7 @@ class PlaybookRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     playbook_id: Mapped[str] = mapped_column(Text, nullable=False)
-    workflow_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
-    )
+    workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False)
     steps: Mapped[list[dict[str, object]]] = mapped_column(
@@ -287,6 +287,7 @@ class PlaybookRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
         object_id(),
         one_of("last_run_status", members(PlaybookRunStatus)),
         UniqueConstraint("playbook_id"),

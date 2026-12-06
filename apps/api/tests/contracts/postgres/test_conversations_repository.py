@@ -926,10 +926,9 @@ async def test_a_second_chat_for_the_same_todo_loses_the_create(
 
     assert await repo.try_create(_doc(owner, todo_id=todo_id)) is True
     assert await repo.try_create(_doc(owner, todo_id=todo_id)) is False
-    # Unbound chats, and another user's chat naming that todo, never collide.
+    # Unbound chats never collide.
     assert await repo.try_create(_doc(owner)) is True
     assert await repo.try_create(_doc(owner)) is True
-    assert await repo.try_create(_doc(other, todo_id=todo_id)) is True
 
 
 async def test_deleting_todos_deletes_only_their_chats(
@@ -938,7 +937,7 @@ async def test_deleting_todos_deletes_only_their_chats(
     one, two, three = [await _todo(pg_engine, owner) for _ in range(3)]
     first, second = _doc(owner, todo_id=one), _doc(owner, todo_id=two)
     kept, chat = _doc(owner, todo_id=three), _doc(owner)
-    foreign = _doc(other, todo_id=one)
+    foreign = _doc(other, todo_id=await _todo(pg_engine, other))
     for doc in (first, second, kept, chat, foreign):
         await repo.create(doc)
 
@@ -961,7 +960,7 @@ async def test_retitling_todos_retitles_only_their_chats_and_marks_them_for_sync
         _doc(owner, todo_id=two, description="Watch canary"),
         _doc(owner, description="Watch staging"),
     ]
-    foreign = _doc(other, todo_id=one, description="Watch staging")
+    foreign = _doc(other, todo_id=await _todo(pg_engine, other), description="Watch staging")
     for doc in (bound, *untouched, foreign):
         await repo.create(doc)
 

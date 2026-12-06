@@ -15,7 +15,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
-from app.db.tables.columns import FILES_FILE_ID, TODOS_ID, USERS_ID
+from app.db.tables.columns import (
+    USERS_ID,
+    OnDelete,
+    owned_reference,
+)
 
 
 class CatalogEmbedding(Base):
@@ -48,9 +52,7 @@ class TodoEmbedding(Base):
 
     __tablename__ = "todo_embeddings"
 
-    todo_id: Mapped[str] = mapped_column(
-        String, ForeignKey(TODOS_ID, ondelete="CASCADE"), primary_key=True
-    )
+    todo_id: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -63,7 +65,10 @@ class TodoEmbedding(Base):
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    __table_args__ = (Index("ix_todo_embeddings_user_model", "user_id", "model"),)
+    __table_args__ = (
+        owned_reference("todo_id", "todos", OnDelete.CASCADE),
+        Index("ix_todo_embeddings_user_model", "user_id", "model"),
+    )
 
 
 class CanvasEmbedding(Base):
@@ -76,9 +81,7 @@ class CanvasEmbedding(Base):
 
     __tablename__ = "canvas_embeddings"
 
-    todo_id: Mapped[str] = mapped_column(
-        String, ForeignKey(TODOS_ID, ondelete="CASCADE"), primary_key=True
-    )
+    todo_id: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -93,7 +96,10 @@ class CanvasEmbedding(Base):
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    __table_args__ = (Index("ix_canvas_embeddings_user_model", "user_id", "model"),)
+    __table_args__ = (
+        owned_reference("todo_id", "todos", OnDelete.CASCADE),
+        Index("ix_canvas_embeddings_user_model", "user_id", "model"),
+    )
 
 
 class DocumentEmbedding(Base):
@@ -110,9 +116,7 @@ class DocumentEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    file_id: Mapped[str] = mapped_column(
-        String, ForeignKey(FILES_FILE_ID, ondelete="CASCADE"), nullable=False
-    )
+    file_id: Mapped[str] = mapped_column(String, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -120,6 +124,7 @@ class DocumentEmbedding(Base):
     )
 
     __table_args__ = (
+        owned_reference("file_id", "files", OnDelete.CASCADE, parent_key="file_id"),
         Index("ix_document_embeddings_user_model", "user_id", "model"),
         Index("ix_document_embeddings_file_id", "file_id"),
     )

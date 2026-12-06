@@ -21,13 +21,14 @@ from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, Brie
 from app.constants.desk_buckets import DeskBucket
 from app.db.postgresql import Base
 from app.db.tables.columns import (
-    CONVERSATION_ID,
     USERS_ID,
+    OnDelete,
     each_one_of,
     literal_members,
     members,
     object_id,
     one_of,
+    owned_reference,
     updated_at_column,
     user_id_column,
 )
@@ -176,14 +177,15 @@ class PendingBriefItemRow(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
-    conversation_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
-    )
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         object_id(),
         one_of("source", members(BriefItemSource)),
         Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),

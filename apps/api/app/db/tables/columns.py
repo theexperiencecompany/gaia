@@ -7,12 +7,20 @@ altered when it grows.
 
 from collections.abc import Iterable
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 import types
 from typing import Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn, mapped_column
 
@@ -25,6 +33,15 @@ FILES_FILE_ID = "files.file_id"
 
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
+OWNER = "user_id"
+
+
+class OnDelete(StrEnum):
+    """What deleting a parent does to a row that references it."""
+
+    CASCADE = "CASCADE"
+    SET_NULL = "SET NULL"
+    NO_ACTION = "NO ACTION"
 
 
 def members(enum: type[Enum]) -> list[str]:
@@ -70,6 +87,34 @@ def object_id(column: str = "id") -> CheckConstraint:
     """CHECK that column holds an ObjectId-format id."""
     return CheckConstraint(
         f"{_identifier(column)} ~ '{OBJECT_ID_PATTERN.pattern}'", name=f"{column}_object_id"
+    )
+
+
+def owner_key(key: str = "id") -> UniqueConstraint:
+    """Declare the (key, user_id) pair an owned reference points at."""
+    return UniqueConstraint(key, OWNER)
+
+
+def owned_reference(
+    column: str,
+    parent: str,
+    on_delete: OnDelete,
+    *,
+    parent_key: str = "id",
+    use_alter: bool = False,
+) -> ForeignKeyConstraint:
+    """Point at parent through (column, user_id), so a row only names a parent of its own user.
+
+    SET NULL clears only column, so the row keeps its user_id.
+    """
+    action = (
+        f"{OnDelete.SET_NULL} ({column})" if on_delete is OnDelete.SET_NULL else on_delete.value
+    )
+    return ForeignKeyConstraint(
+        [column, OWNER],
+        [f"{parent}.{parent_key}", f"{parent}.{OWNER}"],
+        ondelete=action,
+        use_alter=use_alter,
     )
 
 

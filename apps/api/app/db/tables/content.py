@@ -19,11 +19,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
-    CONVERSATION_ID,
     USERS_ID,
+    OnDelete,
     members,
     object_id,
     one_of,
+    owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
@@ -86,13 +88,15 @@ class FileRow(Base):
     )
     sandbox_path: Mapped[str | None] = mapped_column(Text)
     # A chat's files and artifacts go with the chat.
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE")
-    )
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owner_key("file_id"),
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         object_id(),
         UniqueConstraint("file_id"),
         Index("ix_files_user_id_conversation_id", "user_id", "conversation_id"),
@@ -108,9 +112,7 @@ class ArtifactRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     # A chat's files and artifacts go with the chat.
-    conversation_id: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE")
-    )
+    conversation_id: Mapped[str | None] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     program: Mapped[str] = mapped_column(Text, nullable=False)
@@ -121,6 +123,9 @@ class ArtifactRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         object_id(),
         one_of("kind", members(ArtifactKind)),
         Index("ix_artifacts_user_id_created_at", "user_id", "created_at"),
