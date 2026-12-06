@@ -9,7 +9,11 @@ import httpx
 import pytest
 
 from app.constants import memory as memory_constants
-from app.constants.memory import HOSTED_EMBEDDING_RETRIES, MEMORY_VECTOR_MODEL
+from app.constants.memory import (
+    HOSTED_EMBEDDING_MODEL,
+    HOSTED_EMBEDDING_RETRIES,
+    MEMORY_VECTOR_MODEL,
+)
 from app.embeddings import hosted
 
 
@@ -101,7 +105,17 @@ async def test_documents_retry_a_retryable_status_with_exponential_backoff() -> 
 
     assert vectors == [[1.0], [2.0]]
     assert [call.args[0] for call in sleep.await_args_list] == [1, 2]
-    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": [[1], [1]]}] * 3
+    assert (
+        bodies
+        == [
+            {
+                "model": MEMORY_VECTOR_MODEL,
+                "input": [[1], [1]],
+                "dimensions": HOSTED_EMBEDDING_MODEL.dims,
+            }
+        ]
+        * 3
+    )
 
 
 async def test_documents_retry_a_dropped_connection_then_raise_the_last_one() -> None:
@@ -139,8 +153,33 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
     ):
         await hosted.embed_query("hi")
 
-    assert bodies == [{"model": MEMORY_VECTOR_MODEL, "input": [[2]]}]
+    assert bodies == [
+        {"model": MEMORY_VECTOR_MODEL, "input": [[2]], "dimensions": HOSTED_EMBEDDING_MODEL.dims}
+    ]
     sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("configured_base", "expected_url"),
+    [
+        (None, "https://api.openai.com/v1/embeddings"),
+        ("http://localhost:9797/api/v1/", "http://localhost:9797/api/v1/embeddings"),
+    ],
+)
+async def test_the_embeddings_url_is_openais_unless_a_dev_base_is_set(
+    monkeypatch: pytest.MonkeyPatch, configured_base: str | None, expected_url: str
+) -> None:
+    monkeypatch.setattr(hosted.settings, "OPENAI_EMBEDDINGS_BASE_URL", configured_base)
+    urls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return _reply([[1.0]])
+
+    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
+        await hosted.embed_query("hi")
+
+    assert urls == [expected_url]
 
 
 async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:

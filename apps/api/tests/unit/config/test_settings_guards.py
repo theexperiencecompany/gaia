@@ -54,6 +54,7 @@ DEV_OVERRIDE_VARS = (
     "DEV_AUTH_BYPASS_EMAIL",
     "DEV_UNLIMITED_RATE_LIMITS",
     "OPENROUTER_BASE_URL",
+    "OPENAI_EMBEDDINGS_BASE_URL",
     "GAIA_SIM_MODE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
@@ -88,6 +89,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("DEV_AUTH_BYPASS_EMAIL", "dev@gaia.local"),
         ("DEV_UNLIMITED_RATE_LIMITS", "1"),
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
+        ("OPENAI_EMBEDDINGS_BASE_URL", "http://localhost:9797/api/v1"),
         ("GAIA_SIM_MODE", "1"),
     ],
 )
