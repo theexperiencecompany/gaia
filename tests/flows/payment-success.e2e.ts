@@ -2,13 +2,14 @@ import type { ErrorEnvelope } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
 import { apiUrl } from "../support/flows/api";
 import {
-  type CheckoutSession,
   checkoutSessionsFor,
   deleteProcessedWebhooks,
+  openCheckout,
   planFor,
   postDodoWebhook,
   readPlans,
   type SubscriptionStatus,
+  subscriptionEvent,
   subscriptionsFor,
   test,
 } from "../support/flows/payments";
@@ -27,47 +28,13 @@ test.describe("payment success", { tags: ["payments"] }, () => {
     const freeTodoRead = await request.get(TODO_SURFACE, { headers: auth });
     const freeRefusal = await freeTodoRead.json<ErrorEnvelope>();
 
-    const sessionResponse = await request.post(
-      apiUrl("/api/v1/payments/checkout-session"),
-      {
-        headers: auth,
-        json: { billing_cycle: "monthly", source: "pricing_card" },
-      },
-    );
-    const sessionBody = await sessionResponse.text();
-    expect(sessionResponse.status, sessionBody).toBe(200);
-    const checkout = JSON.parse(sessionBody) as CheckoutSession;
-    expect(checkout.payment_link).toBe(
-      `https://test.checkout.dodopayments.com/session/${checkout.subscription_id}`,
-    );
-
+    const checkout = await openCheckout(request, freshAccount);
     const now = new Date();
-    const event = {
-      business_id: "gaia-e2e",
-      type: "subscription.active",
-      timestamp: now.toISOString(),
-      data: {
-        subscription_id: checkout.subscription_id,
-        product_id: monthly.dodo_product_id,
-        customer: {
-          customer_id: `cus_e2e_${freshAccount.userId}`,
-          email: freshAccount.email,
-          name: "E2E Payments",
-        },
-        billing: { country: "US" },
-        status: "active",
-        currency: monthly.currency,
-        quantity: 1,
-        recurring_pre_tax_amount: monthly.amount,
-        payment_frequency_count: 1,
-        payment_frequency_interval: "Month",
-        subscription_period_count: 1,
-        subscription_period_interval: "Month",
-        created_at: now.toISOString(),
-        metadata: { user_id: freshAccount.userId },
-      },
-    };
-    const payload = JSON.stringify(event);
+    const payload = subscriptionEvent(
+      "subscription.active",
+      { account: freshAccount, checkout, plan: monthly },
+      now,
+    );
     const webhookId = `e2e-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const timestampSeconds = Math.floor(now.getTime() / 1000);
 
