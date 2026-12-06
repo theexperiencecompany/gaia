@@ -1,5 +1,6 @@
 """Read-only access to the source MongoDB: a login that can write is refused before any read."""
 
+from datetime import UTC
 import os
 from typing import Any, TypeAlias
 
@@ -28,8 +29,9 @@ def connect_read_only() -> Database[RawDocument]:
     uri = os.environ.get(SOURCE_URI_ENV)
     if not uri:
         raise SourceConfigError(f"{SOURCE_URI_ENV} is not set")
+    # BSON dates are UTC instants; read them as aware datetimes, as the app's models require.
     client: MongoClient[RawDocument] = MongoClient(
-        uri, appname=APP_NAME, readPreference="secondaryPreferred"
+        uri, appname=APP_NAME, readPreference="secondaryPreferred", tz_aware=True, tzinfo=UTC
     )
     status = client.admin.command("connectionStatus")
     roles = {role["role"] for role in status["authInfo"]["authenticatedUserRoles"]}

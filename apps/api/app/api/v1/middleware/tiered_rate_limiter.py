@@ -320,7 +320,7 @@ class TieredRateLimiter:
             if all_feature_usage:
                 snapshot = UserUsageSnapshot(
                     user_id=user_id,
-                    plan_type=(user_plan.value if hasattr(user_plan, "value") else str(user_plan)),
+                    plan_type=user_plan,
                     features=all_feature_usage,
                 )
                 await UsageService.save_usage_snapshot(snapshot)

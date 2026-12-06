@@ -249,7 +249,7 @@ class SubscriptionDocument(StoredDocument):
     dodo_subscription_id: str
     user_id: str
     product_id: str | None = None
-    status: str = "pending"
+    status: SubscriptionStatus = SubscriptionStatus.PENDING
     quantity: int | None = None
     #: Dodo billing fields the web reads off the status endpoint.
     currency: str | None = None
@@ -289,7 +289,7 @@ class SubscriptionUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
-    status: str | None = None
+    status: SubscriptionStatus | None = None
     product_id: str | None = None
     quantity: int | None = None
     recurring_pre_tax_amount: int | None = None

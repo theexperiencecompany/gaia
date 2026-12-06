@@ -281,7 +281,7 @@ def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     update's set fields, so a date the event omits must stay out of the update
     rather than write null over the stored value.
     """
-    desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE.value)
+    desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE)
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
@@ -299,7 +299,7 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     """
     desired = SubscriptionUpdate(cancel_at_next_billing_date=data.cancel_at_next_billing_date)
     if not data.cancel_at_next_billing_date:
-        desired.status = SubscriptionStatus.CANCELLED.value
+        desired.status = SubscriptionStatus.CANCELLED
     if data.cancelled_at:
         desired.cancelled_at = data.cancelled_at
     if data.next_billing_date is not None:
@@ -308,7 +308,7 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
 
 
 def _lapsed_state(status: SubscriptionStatus, _data: DodoSubscriptionData) -> SubscriptionUpdate:
-    return SubscriptionUpdate(status=status.value)
+    return SubscriptionUpdate(status=status)
 
 
 def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
@@ -499,7 +499,7 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
             dodo_subscription_id=data.subscription_id,
             user_id=user_id,
             product_id=data.product_id,
-            status=SubscriptionStatus.ACTIVE.value,
+            status=SubscriptionStatus.ACTIVE,
             quantity=data.quantity,
             currency=data.currency,
             recurring_pre_tax_amount=data.recurring_pre_tax_amount,
@@ -522,7 +522,7 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
 
 async def _after_activation(event: SubscriptionEvent, user_id: str) -> None:
     """Fire what a newly created subscription owes, once it committed."""
-    _capture_transition(event, user_id, SubscriptionUpdate(status=SubscriptionStatus.ACTIVE.value))
+    _capture_transition(event, user_id, SubscriptionUpdate(status=SubscriptionStatus.ACTIVE))
     identify_user(
         UserId(user_id),
         paid_person_properties(SubscriptionStatus.ACTIVE, cancel_at_period_end=False),

@@ -38,7 +38,8 @@ from gaia_db_migration.spec import Row
 EXTERNAL_REFERENCES = text(
     "SELECT DISTINCT confrelid::regclass::text, conrelid::regclass::text FROM pg_constraint "
     "WHERE contype = 'f' AND confrelid::regclass::text = ANY(:owned) "
-    "AND NOT (conrelid::regclass::text = ANY(:owned))"
+    "AND NOT (conrelid::regclass::text = ANY(:owned)) "
+    "AND NOT (conrelid::regclass::text = ANY(:derived))"
 )
 NOT_VALID = text(
     "SELECT conrelid::regclass::text, conname FROM pg_constraint "
@@ -117,29 +118,33 @@ def row_problems(name: str, row: Row) -> list[str]:
     return problems
 
 
-def records(name: str, rows: Sequence[Row]) -> tuple[list[str], list[tuple[object, ...]]]:
-    """Return the COPY column list and records for rows.
+#: One COPY's column list and the records it carries.
+CopyGroup = tuple[list[str], list[tuple[object, ...]]]
+
+
+def record_groups(name: str, rows: Sequence[Row]) -> list[CopyGroup]:
+    """Return the COPY column lists and records for rows, one group per set of defaults they leave.
 
     A column some rows leave out is NULL in those rows: the repository's mapping sets an
-    optional group's columns only when the group is there. A column with a default every row
-    must set or every row must leave out, because COPY cannot ask for the default per row.
+    optional group's columns only when the group is there. A column with a server default is
+    named only in the COPY of the rows that set it, so Postgres fills the default in the rest.
     """
-    columns = sorted({column for row in rows for column in row})
-    unknown = set(columns) - set(loaded_columns(name))
+    named = {column for row in rows for column in row}
+    unknown = named - set(loaded_columns(name))
     if unknown:
         raise ValueError(f"{name}: rows set columns the table does not have: {sorted(unknown)}")
     target = table(name)
-    defaulted = {c for c in columns if target.c[c].server_default is not None}
+    defaulted = {c for c in named if target.c[c].server_default is not None}
     json_columns = {c.name for c in target.columns if isinstance(c.type, JSONB)}
-    out: list[tuple[object, ...]] = []
+    by_defaults: dict[frozenset[str], list[Row]] = {}
     for row in rows:
-        unset = defaulted - row.keys()
-        if unset:
-            raise ValueError(
-                f"{name}: a row leaves {sorted(unset)} to their default unlike the rest"
-            )
-        out.append(tuple(encode(row.get(c), c in json_columns) for c in columns))
-    return columns, out
+        by_defaults.setdefault(frozenset(defaulted & row.keys()), []).append(row)
+    groups: list[CopyGroup] = []
+    for set_defaults, members in by_defaults.items():
+        columns = sorted((named - defaulted) | set_defaults)
+        out = [tuple(encode(row.get(c), c in json_columns) for c in columns) for row in members]
+        groups.append((columns, out))
+    return groups
 
 
 async def head_of(connection: AsyncConnection) -> str | None:
@@ -154,12 +159,12 @@ async def require_head(connection: AsyncConnection, head: str) -> None:
 
 
 async def externally_referenced(
-    connection: AsyncConnection, owned: Sequence[str]
+    connection: AsyncConnection, owned: Sequence[str], derived: Sequence[str]
 ) -> dict[str, list[str]]:
-    """Return each owned table a table the transfer does not own references, and by whom."""
+    """Return each owned table a table the transfer neither owns nor clears as derived references."""
     found: dict[str, list[str]] = {}
     for referenced, referencing in await connection.execute(
-        EXTERNAL_REFERENCES, {"owned": list(owned)}
+        EXTERNAL_REFERENCES, {"owned": list(owned), "derived": list(derived)}
     ):
         found.setdefault(str(referenced), []).append(str(referencing))
     return found
@@ -181,9 +186,9 @@ async def _driver(connection: AsyncConnection) -> asyncpg.Connection:
 async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> None:
     if not rows:
         return
-    columns, out = records(name, rows)
     driver = await _driver(connection)
-    await driver.copy_records_to_table(name, records=out, columns=columns)
+    for columns, out in record_groups(name, rows):
+        await driver.copy_records_to_table(name, records=out, columns=columns)
 
 
 async def _without_update_stamp(connection: AsyncConnection, name: str, enable: bool) -> None:
@@ -203,7 +208,7 @@ async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row], ke
     if not rows:
         return
     target = table(name)
-    columns, out = records(name, rows)
+    groups = record_groups(name, rows)
     staging_name = f"staging_{name}"
     await connection.execute(
         text(
@@ -211,7 +216,10 @@ async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row], ke
         )
     )
     driver = await _driver(connection)
-    await driver.copy_records_to_table(staging_name, records=out, columns=columns)
+    for group_columns, out in groups:
+        await driver.copy_records_to_table(staging_name, records=out, columns=group_columns)
+    # Every staged row carries every named column: a default the row left out is filled in.
+    columns = sorted({c for group_columns, _ in groups for c in group_columns})
     staging = Table(staging_name, MetaData(), *(Column(c.name, c.type) for c in target.columns))
     stale = (
         await connection.execute(

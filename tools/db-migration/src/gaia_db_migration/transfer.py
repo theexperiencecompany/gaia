@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from app.config.settings import settings
 from app.db.postgresql import _adapt_url_for_asyncpg
 from app.db.schema_migrations import alembic_config
+from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.pipeline import Prepared, prepare
@@ -58,6 +59,14 @@ class SpecCounts:
     deduped: int = 0
     superseded: int = 0
     seconds: float = 0.0
+
+
+#: Vectors of the rows the transfer replaces: cleared with them, rebuilt by the vector catch-up.
+DERIVED_TABLES = (
+    TodoEmbedding.__tablename__,
+    CanvasEmbedding.__tablename__,
+    DocumentEmbedding.__tablename__,
+)
 
 
 @dataclass
@@ -277,8 +286,12 @@ async def transfer(
     started = time.perf_counter()
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())
-        run.external = set(await load.externally_referenced(connection, list(writers)))
-        await load.truncate(connection, [t for t in cleared if t not in run.external])
+        run.external = set(
+            await load.externally_referenced(connection, list(writers), DERIVED_TABLES)
+        )
+        await load.truncate(
+            connection, [*DERIVED_TABLES, *(t for t in cleared if t not in run.external)]
+        )
         run.index = await target_keys(connection, {k for k in run.wanted if k.table not in cleared})
     for keyset in run.wanted:
         if keyset.table in cleared:

@@ -9,6 +9,7 @@ replaced like any other string and counted by path, so a personal value never re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 import hashlib
 import hmac
 import random
@@ -100,6 +101,8 @@ class Anonymiser:
             if not self.guard.is_personal(value):
                 return value
             self.replaced[path] += 1
+        if rule is None and is_timestamp(value):
+            return value
         seed = self._seed(value)
         if rule is StringRule.FAKE_EMAIL:
             return f"user-{seed[:8].hex()}@{FAKE_EMAIL_DOMAIN}"
@@ -108,6 +111,15 @@ class Anonymiser:
         if not any(char.isspace() for char in value):
             return fake_like(seed, value)
         return fake_words(seed, len(value))
+
+
+def is_timestamp(value: str) -> bool:
+    """Whether a string is an ISO-8601 date or time, which holds no personal text to hide."""
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def fake_token(seed: bytes, length: int) -> str:

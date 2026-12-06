@@ -18652,11 +18652,8 @@ export interface components {
             quantity?: number | null;
             /** Recurring Pre Tax Amount */
             recurring_pre_tax_amount?: number | null;
-            /**
-             * Status
-             * @default pending
-             */
-            status?: string;
+            /** @default pending */
+            status?: components["schemas"]["SubscriptionStatus"];
             /** Subscription Period Count */
             subscription_period_count?: number | null;
             /** Subscription Period Interval */

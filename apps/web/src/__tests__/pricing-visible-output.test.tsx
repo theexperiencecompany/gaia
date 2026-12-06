@@ -173,7 +173,7 @@ const LIVE_CATALOGUE = [ENTERPRISE, PRO_MONTHLY, PRO_YEARLY];
 const FOUNDER_OFFER = { discountCode: "THANKYOU40", discountPercent: 40 };
 
 /** A subscription row as Dodo localised it: ZAR, while the catalogue is USD. */
-const ZAR_SUBSCRIPTION = {
+const ZAR_SUBSCRIPTION: NonNullable<UserSubscriptionStatus["subscription"]> = {
   id: "sub_row_1",
   dodo_subscription_id: "sub_zar",
   user_id: "user_1",
