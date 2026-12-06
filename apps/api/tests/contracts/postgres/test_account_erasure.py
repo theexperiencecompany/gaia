@@ -13,6 +13,8 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_conversation
 
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.db.repositories.device_tokens import DeviceTokensRepository
@@ -41,7 +43,7 @@ users = UserRepository()
 AT = datetime(2026, 6, 1, tzinfo=UTC)
 
 
-async def _owner_of_everything() -> UserDocument:
+async def _owner_of_everything(engine: AsyncEngine) -> UserDocument:
     user = await users.create(UserDocument(email=f"{new_object_id()}@gaia.dev", name="Gone"))
     await users.complete_onboarding(
         user.id,
@@ -50,12 +52,14 @@ async def _owner_of_everything() -> UserDocument:
         preferences=OnboardingPreferences(profession="eng"),
     )
     await users.link_platform(user.id, "telegram", {"id": f"tg-{user.id}"}, AT)
+    conversation_id = new_object_id()
+    await ensure_postgres_conversation(engine, conversation_id, user.id)
     await BotSessionsRepository().claim_session(
         session_key=f"telegram:tg-{user.id}:tg-{user.id}",
         platform="telegram",
         platform_user_id=f"tg-{user.id}",
         channel_id=None,
-        candidate_conversation_id=new_object_id(),
+        candidate_conversation_id=conversation_id,
         timestamp=AT,
     )
     await DeviceTokensRepository().register(
@@ -98,9 +102,11 @@ def _footprint(user: UserDocument) -> _Footprint:
     )
 
 
-async def test_the_postgres_phase_leaves_nothing_of_the_user_and_spares_everyone_else() -> None:
+async def test_the_postgres_phase_leaves_nothing_of_the_user_and_spares_everyone_else(
+    pg_engine: AsyncEngine,
+) -> None:
     _failures.clear()
-    gone, kept = await _owner_of_everything(), await _owner_of_everything()
+    gone, kept = await _owner_of_everything(pg_engine), await _owner_of_everything(pg_engine)
     before = await _pg_inventory(gone.id)
     kept_before = await _pg_inventory(kept.id)
     assert {

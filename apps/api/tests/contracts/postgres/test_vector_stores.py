@@ -14,6 +14,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from tests.contracts.postgres.conftest import MakeUser
 
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.db.repositories.files import file_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
@@ -25,7 +26,7 @@ from app.db.tables.vectors import (
 from app.db.vector import canvas_vectors, document_vectors, public_integration_store, todo_vectors
 from app.db.vector.canvas_vectors import CanvasRow
 from app.db.vector.todo_vectors import TodoSearchFilters
-from app.embeddings.engine import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL, active_model
+from app.embeddings.engine import active_model
 from app.models.files_models import DocumentPageModel, DocumentSummaryModel, FileDocument
 from app.models.integration_models import StoredIntegrationTool
 from app.models.todo_models import TodoDocument

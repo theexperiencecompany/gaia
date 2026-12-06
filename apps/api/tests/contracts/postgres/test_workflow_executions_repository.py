@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import RepositoryError
@@ -106,8 +107,9 @@ class TestCore:
         assert await repo.get_for_user(created.execution_id, OTHER) is None
 
     async def test_complete_writes_the_outcome_and_the_duration_from_the_start(
-        self, repo: WorkflowExecutionsRepository, workflow_id: str
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, pg_engine: AsyncEngine
     ) -> None:
+        await ensure_postgres_conversation(pg_engine, "conv_1", OWNER)
         started = datetime.now(UTC) - timedelta(seconds=90)
         created = await repo.create(_execution(workflow_id, started_at=started))
 

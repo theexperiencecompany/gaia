@@ -218,6 +218,7 @@ class TestConversationDeletionCleanup:
                 "app.services.conversation_service.conversation_repository.delete",
                 AsyncMock(return_value=False),
             ),
+            patch("app.services.conversation_service.revoke_conversation_links", AsyncMock()),
             pytest.raises(HTTPException) as exc_info,
         ):
             await delete_conversation("nonexistent", FAKE_USER)
@@ -234,6 +235,10 @@ class TestConversationDeletionCleanup:
         delete_artifacts = AsyncMock()
 
         with (
+            patch(
+                "app.services.conversation_service.conversation_repository.chat_ids_for_user",
+                AsyncMock(return_value=conv_ids),
+            ),
             patch(
                 "app.services.conversation_service.conversation_repository.delete_all_chats_for_user",
                 mock_delete_all,
@@ -267,7 +272,7 @@ class TestConversationDeletionCleanup:
         """If the user has no conversations, bulk delete must raise 404."""
         with (
             patch(
-                "app.services.conversation_service.conversation_repository.delete_all_chats_for_user",
+                "app.services.conversation_service.conversation_repository.chat_ids_for_user",
                 AsyncMock(return_value=[]),
             ),
             pytest.raises(HTTPException) as exc_info,

@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.repositories.bot_sessions import BotSessionsRepository
@@ -39,9 +41,10 @@ async def test_a_webhook_record_is_kept_thirty_days_and_a_stuck_claim_two() -> N
     assert await webhooks.get("claiming") is not None
 
 
-async def test_a_bot_session_quiet_past_its_retention_is_purged() -> None:
+async def test_a_bot_session_quiet_past_its_retention_is_purged(pg_engine: AsyncEngine) -> None:
     sessions = BotSessionsRepository()
     for key, age in (("quiet", timedelta(days=31)), ("live", timedelta(days=1))):
+        await ensure_postgres_conversation(pg_engine, key, "6812f0b3c9a14e2b7d5a9c01")
         await sessions.claim_session(
             session_key=key,
             platform="telegram",
