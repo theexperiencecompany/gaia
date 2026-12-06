@@ -24,7 +24,6 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.store.base import BaseStore
-from psycopg_pool import AsyncConnectionPool
 import pytest
 
 from app.agents.core.graph_builder import build_graph as build_graph_module
@@ -44,12 +43,8 @@ from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
 from tests.helpers import (
     create_fake_llm,
-    pg_advisory_lock,
 )
-
-POSTGRES_TEST_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/gaia_test"
-)
+from tests.integration.agents.conftest import POSTGRES_TEST_URL
 
 # The hooks build_comms_graph declares, in run order. manage_system_prompts_node
 # runs last so the request it builds is the one the model sees.
@@ -232,42 +227,6 @@ def _apply_patches_with_checkpointer(
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-async def pg_checkpointer():
-    """Create a real AsyncPostgresSaver backed by test PostgreSQL.
-
-    Sets up the checkpoint tables and yields the checkpointer.
-    Cleans up the connection pool on teardown.
-    Real-infra tier: skips at setup without dialing when USE_REAL_SERVICES is
-    not explicitly "1"; when opted in, a missing Postgres is a loud failure.
-    """
-    connection_kwargs = {
-        "autocommit": True,
-        "prepare_threshold": 0,
-    }
-    pool = AsyncConnectionPool(
-        conninfo=POSTGRES_TEST_URL,
-        max_size=5,
-        kwargs=connection_kwargs,
-        open=False,
-        timeout=10,
-    )
-    if os.environ.get("USE_REAL_SERVICES") != "1":
-        # Not opted in: skip without ever dialing localhost (hermetic run).
-        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
-    # Opted in (e.g., CI): a missing Postgres propagates
-    # as a loud failure instead of a skip.
-    await pool.open(wait=True, timeout=10)
-
-    checkpointer = AsyncPostgresSaver(conn=pool)
-    async with pg_advisory_lock(POSTGRES_TEST_URL):
-        await checkpointer.setup()
-
-    yield checkpointer
-
-    await pool.close()
 
 
 @pytest.fixture

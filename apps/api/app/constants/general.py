@@ -64,6 +64,9 @@ CHECKPOINT_PRUNE_MIN_CHECKPOINTS = 2
 # Upper bound on orphan (deleted-conversation) threads swept per run.
 CHECKPOINT_ORPHAN_SWEEP_MAX_THREADS = 2000
 
+# Threads per transaction when stripping superseded channel state from ancestors.
+CHECKPOINT_STRIP_BATCH_THREADS = 200
+
 # How long a finished spawn's thread is kept before the nightly sweep reclaims it.
 # It only has to outlive its parent turn's replay window, and HIL_APPROVAL_TIMEOUT_SECONDS
 # caps a pause at hours — days of margin buys post-hoc inspection of what a spawn did.
