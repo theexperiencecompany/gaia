@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.26.0...api-v0.27.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* CHROMADB_HOST, CHROMADB_PORT and GAIA_CHROMA_COLLECTION_SUFFIX are gone and the chromadb compose service is removed. A self-host install that has not run CLI 0.8.0 must update through CLI 0.8.0 first: that release copies conversation chunks out of ChromaDB, and this one refuses to start until it has. Keep the gaia-selfhost_chroma_data volume until then; after that it is orphaned and can be deleted.
+
+### Features
+
+* **browser:** the executor drives the browser itself; delete the Browser-Use job path ([#2088](https://github.com/theexperiencecompany/gaia/issues/2088)) ([08d7297](https://github.com/theexperiencecompany/gaia/commit/08d72977cf639a2f8678340bbd45de6ed2bf0a96))
+* remove ChromaDB ([b5e92d3](https://github.com/theexperiencecompany/gaia/commit/b5e92d357734ef6522bd7750fc77089878d6f1e2))
+
+
+### Bug Fixes
+
+* **agents:** a question goes out once; a bare yes is not an answer to which-one ([#2145](https://github.com/theexperiencecompany/gaia/issues/2145)) ([ffddfc7](https://github.com/theexperiencecompany/gaia/commit/ffddfc72802c9ad5f52383a092ad02a1b786a39e))
+* **api:** refuse to boot without the browser takeover secret; approval card names the real reason ([#2136](https://github.com/theexperiencecompany/gaia/issues/2136)) ([403ba3b](https://github.com/theexperiencecompany/gaia/commit/403ba3b421e0707c7bbcd561227b5dd8f2e1c117))
+* **browser:** close pre-log browser_task approvals on the ledger in the drain ([#2162](https://github.com/theexperiencecompany/gaia/issues/2162)) ([5905ac1](https://github.com/theexperiencecompany/gaia/commit/5905ac1e6a258cedfbb722a988f92226d84759d6))
+* **deploy:** the browser job drain reads approvals through the ledger repository, with a real-services test ([#2163](https://github.com/theexperiencecompany/gaia/issues/2163)) ([e12b3cc](https://github.com/theexperiencecompany/gaia/commit/e12b3cc78f3c726fac4bd1b1cda00bf533ce998e))
+* **memory:** bound the reranker's memory to its batch and input cap ([#2159](https://github.com/theexperiencecompany/gaia/issues/2159)) ([d514e8a](https://github.com/theexperiencecompany/gaia/commit/d514e8a5ed2d9efb2b2980883f0e605b5498012b))
+* **memory:** cut hosted embedding inputs to OpenAI's token limits ([#2149](https://github.com/theexperiencecompany/gaia/issues/2149)) ([1a27762](https://github.com/theexperiencecompany/gaia/commit/1a2776221cfe039562bdc024432ac01424396aec))
+* **observability:** send Langfuse spans in batches of 32 ([#2160](https://github.com/theexperiencecompany/gaia/issues/2160)) ([e9e5231](https://github.com/theexperiencecompany/gaia/commit/e9e523148f670778b2230ef3583432843867509c))
+* **onboarding:** the day-zero hello waits up to 10 minutes for the user's first task to finish ([3627a6c](https://github.com/theexperiencecompany/gaia/commit/3627a6cdbd26d603199341e6b94b2f89e6fe2941))
+* **tests:** a service test's Mongo rows and a browser stack's claim die with it ([#2166](https://github.com/theexperiencecompany/gaia/issues/2166)) ([8801fa9](https://github.com/theexperiencecompany/gaia/commit/8801fa965d20c58dd16ae3421dbb7615c7cced0c))
+
 ## [0.26.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.25.0...api-v0.26.0) (2026-12-05)
 
 
