@@ -430,6 +430,7 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "memory_conversation_chunks",
         ("user_id", "source_id"),
     ),
+    ("ix_memory_entity_links_entity_id", "memory_entity_links", ("entity_id",)),
     ("ix_catalog_embeddings_model_namespace", "catalog_embeddings", ("model", "namespace")),
     ("ix_todo_embeddings_user_model", "todo_embeddings", ("user_id", "model")),
     ("ix_canvas_embeddings_user_model", "canvas_embeddings", ("user_id", "model")),
