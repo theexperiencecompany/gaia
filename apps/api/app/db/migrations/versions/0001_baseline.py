@@ -422,6 +422,10 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     ("ix_bridge_device_mcp_servers_user_id", "bridge_device_mcp_servers", ("user_id",)),
     ("ix_memory_graph_edges_user_id", "memory_graph_edges", ("user_id",)),
+    # Behind the foreign keys: deleting a memory or an entity finds its edges without a scan.
+    ("ix_memory_graph_edges_source_entity_id", "memory_graph_edges", ("source_entity_id",)),
+    ("ix_memory_graph_edges_target_entity_id", "memory_graph_edges", ("target_entity_id",)),
+    ("ix_memory_graph_edges_memory_id", "memory_graph_edges", ("memory_id",)),
     ("ix_memory_embeddings_user_model", "memory_embeddings", ("user_id", "model")),
     ("ix_memory_episode_embeddings_user_model", "memory_episode_embeddings", ("user_id", "model")),
     ("ix_memory_conversation_chunks_user_model", "memory_conversation_chunks", ("user_id", "model")),
@@ -481,6 +485,62 @@ def _adopt_legacy_columns() -> None:
         )
 
 
+#: Each adopted parent's (key, user_id) pair that an owned reference points at.
+_OWNER_KEYS: tuple[tuple[str, str], ...] = (
+    ("memories", "id"),
+    ("memory_entities", "id"),
+    ("memory_episodes", "id"),
+    ("bridge_devices", "id"),
+)
+#: (table, column, parent, ON DELETE) for each adopted reference that carries its owner, so a
+#: row can only name a parent of its own user; SET NULL clears only the reference.
+_OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
+    ("memory_embeddings", "memory_id", "memories", "CASCADE"),
+    ("memory_episode_embeddings", "episode_id", "memory_episodes", "CASCADE"),
+    ("memory_graph_edges", "memory_id", "memories", "SET NULL"),
+    ("memory_graph_edges", "source_entity_id", "memory_entities", "CASCADE"),
+    ("memory_graph_edges", "target_entity_id", "memory_entities", "CASCADE"),
+    ("bridge_device_mcp_servers", "device_id", "bridge_devices", "CASCADE"),
+)
+#: Columns the vector tables copied from the todo they embed; the todo owns them.
+_COPIED_TODO_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("todo_embeddings", "completed"),
+    ("todo_embeddings", "priority"),
+    ("todo_embeddings", "project_id"),
+    ("canvas_embeddings", "title"),
+    ("canvas_embeddings", "completed"),
+    ("canvas_embeddings", "completed_at"),
+)
+
+
+def _once(constraint: str, statement: str) -> str:
+    """Wrap an ADD CONSTRAINT so it runs only where the constraint is not there yet."""
+    return (
+        "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+        f"WHERE conname = '{constraint}') THEN {statement}; END IF; END $$"
+    )
+
+
+def _adopt_owned_shape() -> None:
+    """Bring the adopted tables to the shape this schema owns: owner-carrying keys, no copies."""
+    for table, column in _COPIED_TODO_COLUMNS:
+        op.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS {column}")
+    for table, key in _OWNER_KEYS:
+        name = f"{table}_{key}_user_id_key"
+        op.execute(_once(name, f"ALTER TABLE {table} ADD CONSTRAINT {name} UNIQUE ({key}, user_id)"))
+    for table, column, parent, on_delete in _OWNED_REFERENCES:
+        name = f"{table}_{column}_user_id_fkey"
+        action = f"SET NULL ({column})" if on_delete == "SET NULL" else on_delete
+        op.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {table}_{column}_fkey")
+        op.execute(
+            _once(
+                name,
+                f"ALTER TABLE {table} ADD CONSTRAINT {name} FOREIGN KEY ({column}, user_id) "
+                f"REFERENCES {parent} (id, user_id) ON DELETE {action}",
+            )
+        )
+
+
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     # Superseded by memory_embeddings; a build before pgvector left it behind.
@@ -489,6 +549,7 @@ def upgrade() -> None:
     _create_tables()
     _create_indexes()
     _adopt_legacy_columns()
+    _adopt_owned_shape()
 
 
 def downgrade() -> None:
