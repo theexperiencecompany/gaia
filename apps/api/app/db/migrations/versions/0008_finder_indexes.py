@@ -40,10 +40,11 @@ def upgrade() -> None:
                 columns,
                 postgresql_where=sa.text(predicate),
                 postgresql_concurrently=True,
+                if_not_exists=True,
             )
 
 
 def downgrade() -> None:
     with op.get_context().autocommit_block():
         for name, table, _, _ in INDEXES:
-            op.drop_index(name, table_name=table, postgresql_concurrently=True)
+            op.drop_index(name, table_name=table, postgresql_concurrently=True, if_exists=True)
