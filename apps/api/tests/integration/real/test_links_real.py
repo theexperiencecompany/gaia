@@ -908,14 +908,15 @@ class TestDeletingTheSource:
         workspace: Workspace,
         content_origin: None,
     ) -> None:
-        await conversation_repository.create(
-            ConversationDocument(
-                user_id=OWNER.user_id,
-                conversation_id="conv-1",
-                source=ConversationSource.WEB,
-                createdAt="2026-11-01T00:00:00Z",
+        for conversation_id in ("conv-1", "conv-2"):
+            await conversation_repository.create(
+                ConversationDocument(
+                    user_id=OWNER.user_id,
+                    conversation_id=conversation_id,
+                    source=ConversationSource.WEB,
+                    createdAt="2026-11-01T00:00:00Z",
+                )
             )
-        )
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
         cid = (await _stored(file_slug)).snapshot.content_id
         artifact_id = await _artifact("conv-1")

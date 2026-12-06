@@ -525,8 +525,7 @@ async def test_deleting_a_bot_conversation_drops_what_its_bot_was_owed(sends: Se
     await delete_conversation(bot_chat, user)
 
     session_key = BotService.build_session_key("telegram", platform_user_id, None)
-    orphaned = await bot_session_repository.get_by_session_key(session_key)
-    assert orphaned is not None and orphaned.conversation_id is None
+    assert await bot_session_repository.get_by_session_key(session_key) is None
     assert [
         a for a in await list_active_bot_conversations("telegram") if a.conversation_id == bot_chat
     ] == []
