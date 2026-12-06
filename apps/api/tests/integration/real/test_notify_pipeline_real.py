@@ -346,13 +346,7 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     conversation_id = f"conv-{new_object_id()}"
-    await conversation_repository.create(
-        ConversationDocument(
-            conversation_id=conversation_id,
-            user_id=str(LINKED_OID),
-            source=ConversationSource.TELEGRAM,
-        )
-    )
+    await _telegram_chat_its_bot_follows(conversation_id)
     for _ in range(2):
         await notify_approval_pending(_approval(str(LINKED_OID), conversation_id))
 
@@ -415,7 +409,8 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     """A run's question takes the approvals' path: no bot follows a todo's chat, so it goes to the user's chat app."""
-    todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), "todo-1", "Sync Notion")
+    todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
+    todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), todo.id or "", "Sync Notion")
     asked = await _asked(LINKED_OID, todo_chat)
 
     # A run resumed after a crash replays the same ask call.
@@ -437,7 +432,12 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
 async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_link_to_it(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    todo_chat = await get_or_create_todo_conversation(str(UNLINKED_OID), "todo-1", "Sync Notion")
+    todo = await todo_repository.create(
+        TodoDocument(user_id=str(UNLINKED_OID), title="Sync Notion")
+    )
+    todo_chat = await get_or_create_todo_conversation(
+        str(UNLINKED_OID), todo.id or "", "Sync Notion"
+    )
     asked = await _asked(UNLINKED_OID, todo_chat)
 
     await notify_question_pending(asked, "call-ask-1")

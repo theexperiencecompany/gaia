@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.models.hil_models import ApprovalProposal
 from shared.py.approvals import ApprovalOutcome
-from tests.helpers import drop_postgres_user, ensure_postgres_user
+from tests.helpers import drop_postgres_user, ensure_postgres_conversation, ensure_postgres_user
 
 pytestmark = [pytest.mark.integration, pytest.mark.service, pytest.mark.usefixtures("arq_pool")]
 
@@ -22,6 +22,7 @@ async def owner(pg_engine: AsyncEngine) -> AsyncIterator[str]:
     """Yield the approvals' owner; dropping its users row takes its ledger rows with it."""
     await drop_postgres_user(pg_engine, USER_ID)
     await ensure_postgres_user(pg_engine, USER_ID)
+    await ensure_postgres_conversation(pg_engine, CONVERSATION_ID, USER_ID)
     yield USER_ID
     await drop_postgres_user(pg_engine, USER_ID)
 
