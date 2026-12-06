@@ -76,6 +76,7 @@ fi
 echo "$2" >> "$GH_CALLS"
 case "$2" in
   */actions/workflows/ci.yml/runs\\?*) file="$GH_FIXTURES/runs-${2##*event=}.json" ;;
+  */actions/workflows/build.yml/runs\\?*) file="$GH_FIXTURES/build-runs.json" ;;
   */actions/runs/*/jobs*) id="${2#*/actions/runs/}"; file="$GH_FIXTURES/jobs-${id%%/*}.json" ;;
   */actions/runs/*) file="$GH_FIXTURES/run-${2##*/}.json" ;;
   *) echo "gh stub: unexpected path $2" >&2; exit 1 ;;
@@ -99,6 +100,7 @@ class GitHubState:
     main_runs: MainRuns = field(default_factory=lambda: {1: GATE_PASSED})
     pr_runs: MainRuns = field(default_factory=dict)
     dispatch_runs: MainRuns = field(default_factory=dict)
+    build_dispatched: bool = False
 
 
 def _write_main_runs(workspace: Path, runs_by_event: dict[str, MainRuns]) -> None:
@@ -173,6 +175,9 @@ def _run(
             "pull_request": state.pr_runs,
             "workflow_dispatch": state.dispatch_runs,
         },
+    )
+    (workspace / "gh" / "build-runs.json").write_text(
+        json.dumps({"workflow_runs": [{"id": 5}] if state.build_dispatched else []})
     )
     (workspace / "present.txt").write_text("".join(f"{r}\n" for r in state.present))
     (workspace / "late.txt").write_text("".join(f"{r} {n}\n" for r, n in state.late.items()))
@@ -684,10 +689,23 @@ def test_a_release_commit_already_dispatched_is_not_dispatched_twice(workspace: 
     _run(
         workspace,
         "wait-quality-gate",
-        github=GitHubState(main_runs={}, dispatch_runs={9: GATE_PASSED}),
+        github=GitHubState(main_runs={}, dispatch_runs={9: GATE_PASSED}, build_dispatched=True),
         env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"},
     )
     assert _dispatches(workspace) == []
+
+
+def test_a_retry_dispatches_the_build_a_failed_first_attempt_never_started(
+    workspace: Path,
+) -> None:
+    tag = _tag_head(workspace, "cli-v0.9.0")
+    _run(
+        workspace,
+        "wait-quality-gate",
+        github=GitHubState(main_runs={}, dispatch_runs={9: GATE_PASSED}),
+        env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"},
+    )
+    assert _dispatches(workspace) == ["RUN build.yml --ref cli-v0.9.0 -f release_images=true"]
 
 
 def test_the_pin_accepts_a_dispatched_gate_on_the_release_commit(workspace: Path) -> None:

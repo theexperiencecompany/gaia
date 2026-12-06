@@ -618,15 +618,22 @@ ensure_release_verification() {
   if ((existing > 0)); then
     return 0
   fi
-  existing=$(gh api "$api&event=workflow_dispatch" --jq '.workflow_runs | length') ||
-    ci_die "could not read ci.yml's dispatched runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
-  if ((existing > 0)); then
-    echo "ci.yml was already dispatched on $sha"
-    return 0
-  fi
-  echo "$sha had no ci.yml push run (not its push's head); dispatching ci.yml and build.yml on $ref"
-  gh workflow run ci.yml --ref "$ref"
-  gh workflow run build.yml --ref "$ref" -f release_images=true
+  echo "$sha had no ci.yml push run (not its push's head); verifying it on $ref"
+  # Each workflow is checked on its own, so a retry after one dispatch failed
+  # still dispatches the other.
+  local workflow
+  for workflow in ci.yml build.yml; do
+    existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&event=workflow_dispatch" \
+      --jq '.workflow_runs | length') ||
+      ci_die "could not read $workflow's dispatched runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
+    if ((existing > 0)); then
+      echo "$workflow was already dispatched on $sha"
+    elif [[ "$workflow" == build.yml ]]; then
+      gh workflow run build.yml --ref "$ref" -f release_images=true
+    else
+      gh workflow run ci.yml --ref "$ref"
+    fi
+  done
 }
 
 # A merge right after the release superseded its runs; the release still needs
