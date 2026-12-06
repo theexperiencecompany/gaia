@@ -37,13 +37,8 @@ import {
   Analytics,
   type AnalyticsContext,
   type AnalyticsId,
-  type BotEventName,
-  type EventProperties,
-  parseUserId,
-  platformIdentity,
 } from "../../analytics";
 import type { ActiveBotConversation } from "../../api/generated";
-import { RETRY_POLICY } from "../../retry";
 import { GaiaClient } from "../api";
 import { renderCardText } from "../cards/render-text";
 import type { Card } from "../cards/types";
@@ -67,7 +62,6 @@ import {
 import type { LinkState } from "../link-codes.types";
 import { BOT_OUTCOME, type BotOutcome, recordInbound } from "../metrics";
 import type {
-  AuthStatus,
   BotCommand,
   BotConfig,
   CardTarget,
@@ -76,7 +70,6 @@ import type {
   OutboundNotifications,
   PlatformName,
 } from "../types";
-import { retryTransientPlatformCall } from "../utils/delivery-errors";
 import {
   BOT_FAILURE_REASON,
   type BotFailureReason,
@@ -93,7 +86,6 @@ import {
   hashLogIdentifier,
   sanitizeErrorForLog,
 } from "../utils/logger";
-import { OUTBOUND_FILE_LIMITS, withMimeExtension } from "../utils/media";
 import type {
   IncomingAttachment,
   MediaBatchOutcome,
@@ -102,33 +94,24 @@ import {
   REACTION_OUTCOME,
   type ReactionOutcome,
 } from "../utils/reaction-outcome";
-import { withTimeout } from "../utils/timeout";
 import { wideLog, withWideEvent } from "../utils/wide-events";
 import { ArrivalOrder } from "./arrival-order";
 import { BotServer } from "./base-server";
 import { recordDeliveryReport } from "./delivery-report";
 import { buildFollowSurface } from "./follow-surface";
+import { UserIdentities } from "./identity";
 import { resolveIncomingMedia } from "./incoming-media";
+import {
+  deliverOutboundFile,
+  type OutboundDeliveryDeps,
+  type OutboundFile,
+  type RunUpload,
+} from "./outbound-delivery";
 import { listActiveUntilAnswered } from "./resume-list";
-
-/**
- * Ceiling on the link-status check that runs ahead of a user's message (welcome gate, one-tap
- * code). Past it the message goes on as if the check failed, rather than waiting on the API.
- */
-const LINK_STATE_CHECK_TIMEOUT_MS = 2_000;
 
 /** A refusal the user gets a prompt for is the product working, so only a lost reply counts as failed. */
 function inboundOutcome(reason: BotFailureReason): BotOutcome {
   return isLostReply(reason) ? BOT_OUTCOME.FAILED : BOT_OUTCOME.OK;
-}
-
-/** An outbound artifact, fetched and within the platform's cap, ready to upload. */
-export interface OutboundFile {
-  data: Buffer;
-  /** The envelope's declared type, else what the server sent. */
-  mime: string;
-  filename: string;
-  caption: string | undefined;
 }
 
 /**
@@ -177,15 +160,13 @@ export abstract class BaseBotAdapter {
   /** Server-side PostHog analytics. No-op when POSTHOG_PROJECT_TOKEN is absent. */
   protected analytics: Analytics = new Analytics(undefined);
 
-  /**
-   * Resolved PostHog distinct_id per platform user, for the life of the process.
-   *
-   * A cache, not a source of truth: the link state lives in MongoDB behind
-   * `checkAuthStatus`. It exists because the id is needed on every event and an
-   * HTTP round trip per capture would put the analytics path in the latency
-   * budget of every message.
-   */
-  private readonly distinctIdCache = new Map<string, AnalyticsId>();
+  /** Each platform user's distinct_id, link state and welcome, cached for the process. */
+  private readonly identities = new UserIdentities(() => ({
+    platform: this.platform,
+    gaia: this.gaia,
+    analytics: this.analytics,
+    logger: this.logger,
+  }));
 
   /** Shared structured logger for adapter lifecycle and command execution. */
   protected logger: BotLogger = createBotLogger("shared", "base-adapter");
@@ -439,29 +420,48 @@ export abstract class BaseBotAdapter {
    * step photos always go to the requester's DM: its live link and screenshots
    * are private.
    */
-  protected async deliverOutboundFile(
+  protected deliverOutboundFile(
     destinationId: string,
     attachment: OutboundAttachment,
     isChannel: boolean,
-    runUpload: (upload: () => Promise<void>) => Promise<void> = (upload) =>
-      upload(),
+    runUpload: RunUpload = (upload) => upload(),
   ): Promise<void> {
-    const artifact = await this.fetchOutboundArtifact(
+    return deliverOutboundFile(
+      this.outboundDelivery,
       destinationId,
       attachment,
       isChannel,
+      runUpload,
     );
-    if (!artifact) return; // too large — fetchOutboundArtifact already replied
-    const mime = attachment.content_type ?? artifact.contentType;
-    const file: OutboundFile = {
-      data: artifact.data,
-      mime,
-      filename: withMimeExtension(attachment.filename, mime),
-      caption: attachment.caption ?? undefined,
+  }
+
+  /** The adapter's sends, read fresh: gaia and analytics are set at boot. */
+  private get outboundDelivery(): OutboundDeliveryDeps {
+    return {
+      platform: this.platform,
+      gaia: this.gaia,
+      analytics: this.analytics,
+      resolveDistinctId: (id) => this.resolveDistinctId(id),
+      deliverOutbound: (id, text, isChannel) =>
+        this.deliverOutbound(id, text, isChannel),
+      sendOutboundFile: (id, file, isChannel) =>
+        this.sendOutboundFile(id, file, isChannel),
+      sendPhotoFromUrl: (id, url, caption) =>
+        this.sendPhotoFromUrl(id, url, caption),
     };
-    await runUpload(() =>
-      this.sendOutboundFile(destinationId, file, isChannel),
-    );
+  }
+
+  /**
+   * Sends a photo the platform downloads from `url` itself, sparing the bot the
+   * download and re-upload; false when it will not, so the bytes go instead. This
+   * default is for platforms that take no photo by URL.
+   */
+  protected sendPhotoFromUrl(
+    _destinationId: string,
+    _url: string,
+    _caption: string,
+  ): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   /** Uploads one fetched artifact through the platform's SDK. */
@@ -470,65 +470,6 @@ export abstract class BaseBotAdapter {
     file: OutboundFile,
     isChannel: boolean,
   ): Promise<void>;
-
-  /**
-   * Fetches an outbound artifact's bytes, enforcing this platform's file-size
-   * cap. Returns the bytes, or `null` after sending a short "too large" note via
-   * {@link deliverOutbound} when the artifact exceeds the limit — so an oversized
-   * file tells the user instead of silently dead-lettering on a rejected upload.
-   */
-  private async fetchOutboundArtifact(
-    destinationId: string,
-    attachment: OutboundAttachment,
-    isChannel: boolean,
-  ): Promise<{ data: Buffer; contentType: string } | null> {
-    const ctx = { platform: this.platform, platformUserId: destinationId };
-    const artifact = await retryTransientPlatformCall(
-      () =>
-        attachment.url != null
-          ? this.gaia.downloadAttachmentUrl(attachment.url, ctx)
-          : this.gaia.downloadArtifact(
-              attachment.conversation_id,
-              attachment.path,
-              ctx,
-            ),
-      RETRY_POLICY.OWN_API,
-    );
-    const limit = OUTBOUND_FILE_LIMITS[this.platform];
-    if (artifact.data.length > limit) {
-      // `platform` is already on every line's envelope — repeating it as a
-      // field collides with the reserved key and lands as `ctx_platform`.
-      wideLog.warning("outbound_file_too_large", {
-        attachment_filename: attachment.filename,
-        bytes: artifact.data.length,
-        limit,
-      });
-      wideLog.fail(BOT_FAILURE_REASON.FILE_TOO_LARGE);
-      // A generated artifact the user never receives. Captured, not just
-      // logged: this is a product failure with a per-platform size cause, and
-      // its rate is the signal for raising a limit or chunking the output.
-      this.analytics.capture(
-        await this.resolveDistinctId(destinationId),
-        "bot:file_delivered",
-        {
-          success: false,
-          reason: "too_large",
-          bytes: artifact.data.length,
-          limit,
-        },
-      );
-      await this.deliverOutbound(
-        destinationId,
-        renderForPlatform(
-          `I generated *${attachment.filename}*, but it's too large to send on ${this.platform} (max ${Math.floor(limit / (1024 * 1024))} MB).`,
-          this.platform,
-        ),
-        isChannel,
-      );
-      return null;
-    }
-    return artifact;
-  }
 
   /**
    * Attaches `emoji` natively to an existing platform message in place of
@@ -697,73 +638,9 @@ export abstract class BaseBotAdapter {
     };
   }
 
-  /** Unlinked users greeted this process, deduped so the welcome does not repeat on every message. */
-  private readonly welcomedUsers = new Set<string>();
-  /**
-   * Users last seen linked this process, so the welcome gate on every message costs a known-linked
-   * user no round-trip. Only the welcome gate reads it: {@link linkState} always asks, and keeps
-   * this in step with the answer, so a user who unlinked and comes back with a one-tap code is
-   * seen as unlinked and their code redeemed.
-   */
-  private readonly linkedUsers = new Set<string>();
-
-  /**
-   * The PostHog distinct_id for a platform user: their stable GAIA user id once linked,
-   * otherwise `"<platform>:<platformUserId>"`. Keying on the GAIA id joins bot activity to the
-   * same profile as web/API (the backend attributes `bot.py::chat` the same way); {@link alias}
-   * later folds an unlinked user's history in. A failed lookup degrades to the platform id
-   * (recoverable) rather than dropping the event.
-   */
-  protected async resolveDistinctId(
-    platformUserId: string,
-  ): Promise<AnalyticsId> {
-    const cached = this.distinctIdCache.get(platformUserId);
-    if (cached) return cached;
-
-    const platformDistinctId = platformIdentity(this.platform, platformUserId);
-    let status: AuthStatus;
-    try {
-      status = await this.checkAuthStatusBounded(platformUserId);
-    } catch (error) {
-      this.logger.error(
-        "analytics_identity_resolve_failed",
-        { user_hash: hashLogIdentifier(platformUserId) },
-        error,
-      );
-      return platformDistinctId;
-    }
-    return (
-      this.recordLinkedIdentity(platformUserId, status) ?? platformDistinctId
-    );
-  }
-
-  /** The user's auth status, bounded: every caller sits on a user's message path. */
-  private checkAuthStatusBounded(platformUserId: string): Promise<AuthStatus> {
-    return withTimeout(
-      this.gaia.checkAuthStatus(this.platform, platformUserId),
-      LINK_STATE_CHECK_TIMEOUT_MS,
-      "auth_check_timeout",
-    );
-  }
-
-  /**
-   * Caches a linked user's GAIA id from any auth-status answer, aliasing the pre-link platform
-   * id onto it the first time this process sees them linked. Null while unlinked.
-   */
-  private recordLinkedIdentity(
-    platformUserId: string,
-    status: AuthStatus,
-  ): AnalyticsId | null {
-    if (!status.user_id) return null;
-    const cached = this.distinctIdCache.get(platformUserId);
-    if (cached) return cached;
-    const userId = parseUserId(status.user_id);
-    this.analytics.alias(
-      platformIdentity(this.platform, platformUserId),
-      userId,
-    );
-    this.distinctIdCache.set(platformUserId, userId);
-    return userId;
+  /** The PostHog distinct_id for a platform user; see {@link UserIdentities.resolveDistinctId}. */
+  protected resolveDistinctId(platformUserId: string): Promise<AnalyticsId> {
+    return this.identities.resolveDistinctId(platformUserId);
   }
 
   /**
@@ -790,7 +667,7 @@ export abstract class BaseBotAdapter {
       async () => {
         const startMs = Date.now();
         const analytics = this.analyticsFor(request.platformUserId);
-        this.captureOnceResolved(analytics, "bot:message_received", {
+        this.identities.captureOnceResolved(analytics, "bot:message_received", {
           interaction_type: "chat",
           message_length: request.message.length,
         });
@@ -814,7 +691,7 @@ export abstract class BaseBotAdapter {
             surface,
             onAuthError,
           );
-          this.captureOnceResolved(analytics, "bot:error", {
+          this.identities.captureOnceResolved(analytics, "bot:error", {
             context: "chat:post",
             duration_ms: Date.now() - startMs,
           });
@@ -899,37 +776,22 @@ export abstract class BaseBotAdapter {
     );
   }
 
-  /**
-   * The adapter's surface as a follower renders to it: files and notices go to the
-   * channel, or the user's DM when channelId is null, through the same platform
-   * sends a backend message uses; a browser run's progress always goes to the DM.
-   * A reaction the platform accepted is captured as bot:reaction_delivered.
-   */
+  /** The adapter's surface as a follower renders to it; see {@link buildFollowSurface}. */
   private followSurface(
     surface: ConversationSurface,
     platformUserId: string,
     channelId: string | null,
   ): FollowSurface {
-    return buildFollowSurface({
+    return buildFollowSurface(
+      {
+        delivery: this.outboundDelivery,
+        outboundNotifications: this.outboundNotifications,
+        analyticsFor: (id) => this.analyticsFor(id),
+      },
       surface,
-      platform: this.platform,
       platformUserId,
       channelId,
-      gaia: this.gaia,
-      outboundNotifications: this.outboundNotifications,
-      deliverOutbound: (dest, text, toChannel) =>
-        this.deliverOutbound(dest, text, toChannel),
-      deliverOutboundFile: (dest, attachment, toChannel, runUpload) =>
-        this.deliverOutboundFile(dest, attachment, toChannel, runUpload),
-      recordNativeReaction: async (userId) => {
-        const analytics = await this.analyticsFor(userId);
-        analytics.client.capture(
-          analytics.distinctId,
-          "bot:reaction_delivered",
-          { success: true, surface: "live", delivery: "native" },
-        );
-      },
-    });
+    );
   }
 
   /** One follower per conversation a message was posted into, reading its events through gaia. */
@@ -1001,62 +863,14 @@ export abstract class BaseBotAdapter {
     };
   }
 
-  /** Captures an event once the user's identity resolves, so the lookup never holds the message. */
-  private captureOnceResolved<E extends BotEventName>(
-    analytics: Promise<AnalyticsContext>,
-    event: E,
-    properties: EventProperties[E],
-  ): void {
-    void analytics.then(
-      ({ client, distinctId }) => client.capture(distinctId, event, properties),
-      (error: unknown) =>
-        this.logger.error("analytics_capture_dropped", { event }, error),
-    );
+  /** Whether a platform user is linked, asked fresh; see {@link UserIdentities.linkState}. */
+  protected linkState(userId: string): Promise<LinkState> {
+    return this.identities.linkState(userId);
   }
 
-  /**
-   * Whether a platform user is linked to a GAIA account, asked fresh each time. The check sits
-   * ahead of the user's message, so it is bounded: a failed or slow check is `unknown`, not
-   * `unlinked`, and callers pick their own safe default from that.
-   */
-  protected async linkState(userId: string): Promise<LinkState> {
-    try {
-      const status = await this.checkAuthStatusBounded(userId);
-      this.recordLinkedIdentity(userId, status);
-      if (!status.authenticated) {
-        this.linkedUsers.delete(userId);
-        return "unlinked";
-      }
-      this.linkedUsers.add(userId);
-      return "linked";
-    } catch (error) {
-      this.logger.error(
-        "welcome_auth_check_failed",
-        { user_hash: hashLogIdentifier(userId) },
-        error,
-      );
-      return "unknown";
-    }
-  }
-
-  /**
-   * Welcome gate shared by adapters that greet a user on first contact (Discord DM embed,
-   * WhatsApp and iMessage text). Greets ONLY while the GAIA account is unlinked — driven by the
-   * persistent auth status (MongoDB), not process memory, which fixes a bug where a restart
-   * re-greeted already-linked users. For an unlinked user it still fires at most once per
-   * process; a failed check greets no one.
-   */
-  protected async shouldSendWelcome(userId: string): Promise<boolean> {
-    if (this.welcomedUsers.has(userId) || this.linkedUsers.has(userId)) {
-      return false;
-    }
-    // Mark in-flight before the await so two concurrent first messages can't
-    // both pass the check and send duplicate welcomes. Cleared again whenever
-    // the user turns out to be linked or the check fails.
-    this.welcomedUsers.add(userId);
-    if ((await this.linkState(userId)) === "unlinked") return true;
-    this.welcomedUsers.delete(userId);
-    return false;
+  /** Whether to greet a user on first contact; see {@link UserIdentities.shouldSendWelcome}. */
+  protected shouldSendWelcome(userId: string): Promise<boolean> {
+    return this.identities.shouldSendWelcome(userId);
   }
 
   /**

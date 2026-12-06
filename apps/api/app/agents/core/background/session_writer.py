@@ -56,13 +56,6 @@ def _collect(session: StreamSession, data: dict[str, object]) -> None:
     session.tool_events.append({"reasoning": dict(reasoning)})
 
 
-def collect_frame(stream_id: str, data: dict[str, object]) -> None:
-    """Add one frame to its stream's session collector, when the stream has a session."""
-    session = get_session(stream_id)
-    if session is not None:
-        _collect(session, data)
-
-
 def make_session_writer(stream_id: str) -> Callable[[dict[str, object]], None]:
     """Return the stream_writer execute_subagent_stream() expects, collecting into the stream's session."""
 

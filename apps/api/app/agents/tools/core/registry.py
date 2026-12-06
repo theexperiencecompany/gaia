@@ -7,6 +7,7 @@ from langchain_core.tools import BaseTool
 
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
+from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.oauth_models import OAuthIntegration
@@ -332,7 +333,7 @@ class ToolRegistry:
         from app.agents.tools import (
             account_tools,
             artifact_tool,
-            browser_tool,
+            browser_tools,
             context_tool,
             desktop_tools,
             download_tool,
@@ -519,13 +520,12 @@ class ToolRegistry:
             tools=[context_tool.gather_context],
             risk=CategoryRisk(destructive_tools=set()),
         )
-        # browser_task is gated by HIL: the executor must get user approval before
-        # spinning up a browser ("do you want me to use a browser for this?").
+        # browser_submit is gated by HIL: the user approves each final step it takes.
         if settings.deployment.browser_automation:
             self._add_category(
-                "browser",
-                tools=[browser_tool.browser_task],
-                risk=CategoryRisk(destructive_tools={"browser_task"}),
+                BROWSER_TOOL_CATEGORY,
+                tools=browser_tools.tools,
+                risk=CategoryRisk(destructive_tools={BrowserTool.SUBMIT}),
             )
         # Desktop-executed tools live in their own space so discovery can be
         # gated to conversations that originate from the desktop app. They act on

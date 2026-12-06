@@ -1,10 +1,12 @@
 /**
  * A browser run on a chat platform, rendered from its work item's cards: each new
- * step as a photo with its caption, a pending hand-off with its take-over link, a
- * note shown on the session card, and the recap link once the run ends.
+ * step as a photo under the caption the API wrote for it, a pending hand-off as the
+ * ask the API wrote for this chat, a note shown on the session card, and the recap
+ * link once the run ends.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
- * drives their browser and a step photo can show a signed-in page.
+ * drives their browser and a step photo can show a signed-in page. The step is
+ * answered in the chat that asked; the API's ask says where.
  */
 
 import type { ToolTimeline } from "../../api/generated";
@@ -43,20 +45,18 @@ export function browserCards(timeline: ToolTimeline): BrowserTaskSnapshot[] {
   return cardData(timeline, BROWSER_CARD_TOOL).filter(isSnapshot);
 }
 
+/** Whether a run's browser is still open: it showed cards and none of them is its result yet. */
+export const browserStillOpen = (
+  cards: readonly BrowserTaskSnapshot[],
+): boolean => cards.length > 0 && cards.every((card) => card.kind !== "result");
+
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
-
-const stepCaption = (shown: number, goal: string): string => {
-  const label = goal.trim().replace(/\.$/, "");
-  return label ? `Step ${shown} · ${label}` : `Step ${shown}`;
-};
 
 /** One run's progress on the platform: what it already showed, so a card arrives once. */
 export class BrowserProgress {
   /** How many of the run's cards were rendered or were history when the follow opened. */
   private seen = 0;
-  /** Steps shown, which number the captions: the run's own index counts blank tabs and repeats. */
-  private stepsShown = 0;
   /** The page and frame of the last step shown; the same again shows nothing. */
   private lastFrame: string | null = null;
 
@@ -105,19 +105,14 @@ export class BrowserProgress {
   private async step(step: BrowserStepSnapshot): Promise<void> {
     // The pre-navigation blank tab has no photo worth sending, but its goal still says where the run is headed.
     if (isBlankTab(step.url)) {
-      if (step.goal.trim()) {
-        this.stepsShown += 1;
-        await this.notify([stepCaption(this.stepsShown, step.goal)]);
-      }
+      if (step.goal) await this.notify([step.goal]);
       return;
     }
     const frame = step.frame_digest ? `${step.url} ${step.frame_digest}` : null;
     if (frame !== null && frame === this.lastFrame) return;
     this.lastFrame = frame;
-    this.stepsShown += 1;
-    const caption = stepCaption(this.stepsShown, step.goal);
-    if (step.screenshot) await this.photo(step.screenshot, caption);
-    else await this.notify([caption]);
+    if (step.screenshot) await this.photo(step.screenshot, step.goal);
+    else if (step.goal) await this.notify([step.goal]);
   }
 
   /** A photo the platform would not take goes as its caption and link; only a gone chat stops the run. */
@@ -136,7 +131,7 @@ export class BrowserProgress {
     if (handoff.status !== "pending") return;
     // The user may change the page in the live view: the next step is shown whatever it looks like.
     this.lastFrame = null;
-    // The API writes the ask (browser/handoff_notify.py); a chat-platform run's pending card carries it.
+    // The API writes the ask for the chat it is shown in (browser/handoff_notify.py).
     if (handoff.chat_ask?.length) await this.notify(handoff.chat_ask);
   }
 }

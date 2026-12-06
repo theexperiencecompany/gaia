@@ -14,8 +14,6 @@ from typing import TypeVar
 from pydantic import JsonValue
 
 from app.constants.chat import (
-    BROWSER_GROUP_PREFIX,
-    BROWSER_TASK_TOOL_NAME,
     GROUPED_TOOL_CARDS,
     SUBAGENT_GROUP_TOOL_NAME,
     TOOL_CALLS_CARD,
@@ -205,18 +203,6 @@ class _Matcher:
     taken: int = 0
     emitted: set[str] = field(default_factory=set)
 
-    def browser(self, call: _Json) -> _Json | None:
-        call_id = _text(call.get("tool_call_id"))
-        wanted = f"{BROWSER_GROUP_PREFIX}{call_id}"
-        return next(
-            (
-                g
-                for g in self.every
-                if call_id and g.get("subagent_id") == wanted and wanted not in self.emitted
-            ),
-            None,
-        )
-
     def opened_by(self, call: _Json) -> _Json | None:
         if _is_handoff(call):
             message = _text(call.get("message")).lower()
@@ -251,10 +237,6 @@ def _backend_steps(calls: list[_Json], raw_groups: list[_Json]) -> list[_Step]:
 
     for call in calls:
         if _text(call.get("tool_call_id")) in grouped_calls:
-            continue
-        if call.get("tool_name") == BROWSER_TASK_TOOL_NAME and (browser := match.browser(call)):
-            _attach(browser, call)
-            emit(browser)
             continue
         if _is_handoff(call) or _is_spawn(call):
             if (opened := match.opened_by(call)) is not None:

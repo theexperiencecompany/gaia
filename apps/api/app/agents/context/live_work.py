@@ -1,8 +1,7 @@
 """Turn-start context for comms: the work running beside the chat.
 
-A background executor run and a browser task both outlive the turn that started
-them. Comms is told, once at the start of each turn it answers, what each is doing
-now: the facts are written into the thread with that turn, so the request stays
+A background executor run outlives the turn that started it. Comms is told, once
+at the start of each turn it answers, what runs: the facts are written into the thread with that turn, so the request stays
 append-only and every later turn keeps them as history.
 """
 
@@ -12,11 +11,8 @@ from app.agents.context.section_context import SectionContext
 from app.agents.core.background.executor_progress import describe_progress, read_progress
 from app.agents.core.background.executor_queue import read_executor_activity
 from app.agents.core.background.running_registry import RunningSubagents
-from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.log_tags import LogTag
-from app.models.chat_models import ConversationSource
 from app.models.executor_activity_models import ExecutorActivity
-from app.services.browser.chat_task import ChatBrowserTasks, ChatTurn, chat_browser_tasks
 from shared.py.wide_events import log
 
 
@@ -55,41 +51,3 @@ async def build_executor_status_block(ctx: SectionContext) -> str:
     except Exception:
         log.error(f"{LogTag.AGENT} Executor status unavailable")
         return ""
-
-
-def describe_browser_tasks(tasks: ChatBrowserTasks) -> str:
-    """Write each task's facts: whether it runs or waits on the user, and for what."""
-    lines: list[str] = []
-    for job in tasks.running:
-        paused = tasks.paused
-        if paused is not None and paused.job_id == job.job_id:
-            lines.append(
-                "Paused, waiting for the user to finish a step in the live view: "
-                f"{paused.reason}. Task: {job.task}"
-            )
-        else:
-            lines.append(f"Running. Task: {job.task}")
-    return "\n".join(lines)
-
-
-async def build_browser_task_block(ctx: SectionContext) -> str:
-    """Return a <browser_task> block while a browser task this chat controls has not ended.
-
-    Only a turn answering the user's own message gets one: the user answers a
-    task in chat ("done", "stop"), and a background run has nobody typing.
-    """
-    if ctx.execution_mode == "background" or not ctx.conversation_id or not ctx.user_id:
-        return ""
-    turn = ChatTurn(
-        conversation_id=ctx.conversation_id,
-        user_id=ctx.user_id,
-        source=ConversationSource.coerce(ctx.source),
-    )
-    try:
-        tasks = await chat_browser_tasks(turn)
-    except Exception:
-        log.error(f"{LogTag.BROWSER} Browser task status unavailable")
-        return ""
-    if not tasks.running:
-        return ""
-    return wrap_agent_payload(AgentTag.BROWSER_TASK, describe_browser_tasks(tasks))

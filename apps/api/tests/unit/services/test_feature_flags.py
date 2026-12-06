@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
-from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, kill_switch_key
+from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, kill_switch_key
 from app.config.settings import Settings, settings as app_settings
 from app.constants.analytics import ANALYTICS_DAY_TIMEZONE
 from app.constants.error_codes import FEATURE_KILLED
@@ -161,6 +161,7 @@ class TestBooleansOnly:
             answer_type=type(variant).__name__,
         )
 
+    @pytest.mark.usefixtures("user_toggle_flags")
     async def test_a_kill_switch_answering_a_variant_is_ignored_and_named(
         self, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
@@ -170,8 +171,8 @@ class TestBooleansOnly:
             patch("app.services.feature_flags.log") as mock_log,
             patch("app.services.feature_flags._stored_choice", AsyncMock(return_value=True)),
         ):
-            assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
-        assert mock_log.warning.call_args.kwargs["flag"] == "BROWSER_OBSCURA_KILL"
+            assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
+        assert mock_log.warning.call_args.kwargs["flag"] == "AGENT_LAB_KILL"
 
 
 class TestFlags:
@@ -460,32 +461,12 @@ def _queried_keys(client: MagicMock) -> list[str]:
 
 
 @pytest.fixture
-def stored_user() -> Iterator[AsyncMock]:
+def stored_user(user_toggle_flags: None) -> Iterator[AsyncMock]:
     with patch("app.services.feature_flags.user_repository.get", new_callable=AsyncMock) as get:
         yield get
 
 
 class TestUserFlagRegistry:
-    @pytest.mark.parametrize(
-        ("flag", "label"),
-        [
-            (FeatureFlag.BROWSER_OBSCURA, "Obscura browser engine"),
-            (FeatureFlag.BROWSER_JEV, "Jev page operator"),
-        ],
-    )
-    def test_the_browser_flags_are_user_facing_experiments_off_by_default(
-        self, flag: FeatureFlag, label: str
-    ) -> None:
-        spec = FEATURE_FLAGS[flag]
-        assert spec.default() is False
-        assert spec.user_toggle is not None
-        assert spec.user_toggle.label == label
-        assert spec.user_toggle.stage is FeatureStage.EXPERIMENTAL
-
-    def test_only_the_browser_flags_are_user_facing(self) -> None:
-        user_facing = [flag for flag, spec in FEATURE_FLAGS.items() if spec.user_toggle]
-        assert user_facing == [FeatureFlag.BROWSER_OBSCURA, FeatureFlag.BROWSER_JEV]
-
     def test_every_user_facing_flag_carries_settings_copy(self) -> None:
         for spec in FEATURE_FLAGS.values():
             if spec.user_toggle is not None:
@@ -504,26 +485,24 @@ class TestEvaluationOrder:
         mock_client: MagicMock,
         evaluated: MagicMock,
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": choice})
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA": not choice})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": choice})
+        _posthog_serves(mock_client, {"AGENT_LAB": not choice})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is choice
-        assert "BROWSER_OBSCURA" not in _queried_keys(mock_client)
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is choice
+        assert "AGENT_LAB" not in _queried_keys(mock_client)
         stored_user.assert_awaited_once_with(USER_ID)
 
     async def test_the_choice_counts_in_the_exposure_denominator(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
         _posthog_serves(mock_client, {})
 
-        await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID)
+        await is_enabled(FeatureFlag.AGENT_LAB, USER_ID)
 
         assert evaluated.call_args.args == (
             UserId(USER_ID),
-            FeatureFlagEvaluated(
-                flag="BROWSER_OBSCURA", enabled=True, fallback_reason="user_choice"
-            ),
+            FeatureFlagEvaluated(flag="AGENT_LAB", enabled=True, fallback_reason="user_choice"),
         )
 
     @pytest.mark.parametrize("choices", [None, {}], ids=["never_chose", "chose_other_flags"])
@@ -535,10 +514,10 @@ class TestEvaluationOrder:
         evaluated: MagicMock,
     ) -> None:
         stored_user.return_value = _user_with_choices(choices)
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA": True})
+        _posthog_serves(mock_client, {"AGENT_LAB": True})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
-        mock_client.get_feature_flag.assert_any_call("BROWSER_OBSCURA", USER_ID)
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
+        mock_client.get_feature_flag.assert_any_call("AGENT_LAB", USER_ID)
 
     async def test_without_a_choice_or_rollout_the_default_is_off(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
@@ -546,15 +525,15 @@ class TestEvaluationOrder:
         stored_user.return_value = _user_with_choices(None)
         mock_client.get_feature_flag.return_value = None
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is False
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is False
 
     async def test_a_missing_user_falls_through_to_posthog(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
         stored_user.return_value = None
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA": True})
+        _posthog_serves(mock_client, {"AGENT_LAB": True})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
 
     async def test_an_internal_flag_ignores_a_stored_choice(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
@@ -568,20 +547,20 @@ class TestEvaluationOrder:
     async def test_no_user_reads_no_choice(
         self, stored_user: AsyncMock, mock_client: MagicMock
     ) -> None:
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, None) is False
+        assert await is_enabled(FeatureFlag.AGENT_LAB, None) is False
         stored_user.assert_not_awaited()
 
     async def test_a_choice_that_cannot_be_read_falls_back_to_the_rollout_and_is_logged(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
         stored_user.side_effect = RepositoryError("mongo down")
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": False, "BROWSER_OBSCURA": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": False, "AGENT_LAB": True})
 
         with patch("app.services.feature_flags.log") as mock_log:
-            assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
+            assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
         mock_log.warning.assert_called_once_with(
             "Feature flag stored choice unreadable, the rollout decides",
-            flag="BROWSER_OBSCURA",
+            flag="AGENT_LAB",
             error="mongo down",
             error_type="RepositoryError",
         )
@@ -593,36 +572,36 @@ class TestKillSwitch:
     async def test_kill_switch_beats_a_stored_choice(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": True, "BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": True, "AGENT_LAB": True})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is False
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is False
         assert evaluated.call_args.args == (
             UserId(USER_ID),
-            FeatureFlagEvaluated(flag="BROWSER_OBSCURA", enabled=False, fallback_reason="killed"),
+            FeatureFlagEvaluated(flag="AGENT_LAB", enabled=False, fallback_reason="killed"),
         )
 
     async def test_kill_switch_beats_a_rollout(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
         stored_user.return_value = _user_with_choices(None)
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": True, "BROWSER_OBSCURA": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": True, "AGENT_LAB": True})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is False
-        assert "BROWSER_OBSCURA" not in _queried_keys(mock_client)
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is False
+        assert "AGENT_LAB" not in _queried_keys(mock_client)
 
     async def test_posthog_down_leaves_the_kill_switch_off_and_the_choice_stands(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
         mock_client.get_feature_flag.side_effect = TimeoutError("posthog down")
 
         with patch("app.services.feature_flags.log") as mock_log:
-            assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
+            assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
         mock_log.warning.assert_called_once_with(
             "Feature flag kill switch check failed, leaving it disengaged",
-            flag="BROWSER_OBSCURA",
-            kill_switch="BROWSER_OBSCURA_KILL",
+            flag="AGENT_LAB",
+            kill_switch="AGENT_LAB_KILL",
             error="posthog down",
             error_type="TimeoutError",
         )
@@ -632,28 +611,28 @@ class TestKillSwitch:
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
         """The switch exists on the dashboard only once pulled; its absence warned on every evaluation."""
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
         _posthog_serves(mock_client, {})
 
         with patch("app.services.feature_flags.log") as mock_log:
-            assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
+            assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
         mock_log.warning.assert_not_called()
 
     async def test_unconfigured_posthog_leaves_the_kill_switch_off(
         self, stored_user: AsyncMock, no_client: None, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
 
     async def test_an_unset_kill_switch_is_off(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": False})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": False})
 
-        assert await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID) is True
-        assert _queried_keys(mock_client) == ["BROWSER_OBSCURA_KILL"]
+        assert await is_enabled(FeatureFlag.AGENT_LAB, USER_ID) is True
+        assert _queried_keys(mock_client) == ["AGENT_LAB_KILL"]
 
     async def test_an_internal_flag_has_no_kill_switch(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
@@ -667,17 +646,17 @@ class TestKillSwitch:
         kill_keys = {
             kill_switch_key(flag) for flag, spec in FEATURE_FLAGS.items() if spec.user_toggle
         }
-        assert kill_switch_key(FeatureFlag.BROWSER_OBSCURA) == "BROWSER_OBSCURA_KILL"
+        assert kill_switch_key(FeatureFlag.AGENT_LAB) == "AGENT_LAB_KILL"
         assert kill_keys.isdisjoint({flag.value for flag in FeatureFlag})
 
     async def test_a_kill_engaged_mid_day_is_not_deduped_into_the_earlier_choice_event(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
         _posthog_serves(mock_client, {})
-        await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID)
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": True})
-        await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID)
+        await is_enabled(FeatureFlag.AGENT_LAB, USER_ID)
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": True})
+        await is_enabled(FeatureFlag.AGENT_LAB, USER_ID)
 
         choice_key, killed_key = (call.kwargs["dedupe"].key for call in evaluated.call_args_list)
         assert choice_key != killed_key
@@ -685,8 +664,8 @@ class TestKillSwitch:
 
 class TestRetiredChoices:
     def test_a_stored_key_for_a_removed_flag_does_not_fail_the_user_read(self) -> None:
-        user = _user_with_choices({"BROWSER_OBSCURA": True, "SOME_RETIRED_FLAG": True})
-        assert user.feature_flags == {FeatureFlag.BROWSER_OBSCURA: True}
+        user = _user_with_choices({"AGENT_LAB": True, "SOME_RETIRED_FLAG": True})
+        assert user.feature_flags == {FeatureFlag.AGENT_LAB: True}
 
 
 class TestWideEventCarriesTheValueInEffect:
@@ -710,24 +689,24 @@ class TestWideEventCarriesTheValueInEffect:
     async def test_a_kill(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": True})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": True})
         async with captured_wide_event() as event:
-            await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID)
-        assert event["flags"] == {"BROWSER_OBSCURA": False}
+            await is_enabled(FeatureFlag.AGENT_LAB, USER_ID)
+        assert event["flags"] == {"AGENT_LAB": False}
 
     async def test_a_stored_choice(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.return_value = _user_with_choices({"BROWSER_OBSCURA": True})
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA": False})
+        stored_user.return_value = _user_with_choices({"AGENT_LAB": True})
+        _posthog_serves(mock_client, {"AGENT_LAB": False})
         async with captured_wide_event() as event:
-            await is_enabled(FeatureFlag.BROWSER_OBSCURA, USER_ID)
-        assert event["flags"] == {"BROWSER_OBSCURA": True}
+            await is_enabled(FeatureFlag.AGENT_LAB, USER_ID)
+        assert event["flags"] == {"AGENT_LAB": True}
 
 
 @pytest.fixture
-def stored_choice() -> Iterator[AsyncMock]:
+def stored_choice(user_toggle_flags: None) -> Iterator[AsyncMock]:
     with patch(
         "app.services.feature_flags.user_repository.set_feature_flag", new_callable=AsyncMock
     ) as store:
@@ -756,10 +735,10 @@ class TestSetUserFlagRefusals:
     async def test_a_killed_flag_refuses_the_choice(
         self, mock_client: MagicMock, stored_choice: AsyncMock
     ) -> None:
-        _posthog_serves(mock_client, {"BROWSER_OBSCURA_KILL": True})
+        _posthog_serves(mock_client, {"AGENT_LAB_KILL": True})
 
         with pytest.raises(AppError) as refused:
-            await set_user_flag(USER_ID, "BROWSER_OBSCURA", True)
+            await set_user_flag(USER_ID, "AGENT_LAB", True)
 
         assert (refused.value.status_code, refused.value.code) == (409, FEATURE_KILLED)
         assert (refused.value.message, refused.value.why, refused.value.fix) == (
@@ -767,7 +746,7 @@ class TestSetUserFlagRefusals:
             FEATURE_KILLED_WHY,
             FEATURE_KILLED_FIX,
         )
-        assert refused.value.meta == {"flag": "BROWSER_OBSCURA"}
+        assert refused.value.meta == {"flag": "AGENT_LAB"}
         stored_choice.assert_not_awaited()
 
     async def test_a_user_with_no_document_is_not_found(
@@ -777,7 +756,7 @@ class TestSetUserFlagRefusals:
         stored_choice.return_value = False
 
         with pytest.raises(AppError) as refused:
-            await set_user_flag(USER_ID, "BROWSER_OBSCURA", True)
+            await set_user_flag(USER_ID, "AGENT_LAB", True)
 
         assert refused.value.status_code == 404
         assert (refused.value.message, refused.value.why) == (
@@ -785,7 +764,7 @@ class TestSetUserFlagRefusals:
             FEATURE_USER_NOT_FOUND_WHY,
         )
         assert refused.value.meta == {"user_id": USER_ID}
-        stored_choice.assert_awaited_once_with(USER_ID, FeatureFlag.BROWSER_OBSCURA, True)
+        stored_choice.assert_awaited_once_with(USER_ID, FeatureFlag.AGENT_LAB, True)
 
     async def test_a_stored_choice_is_answered_available_with_the_value(
         self, mock_client: MagicMock, stored_choice: AsyncMock
@@ -797,6 +776,6 @@ class TestSetUserFlagRefusals:
             patch("app.services.feature_flags.capture"),
             patch("app.services.feature_flags.identify_user"),
         ):
-            answer = await set_user_flag(USER_ID, "BROWSER_OBSCURA", False)
+            answer = await set_user_flag(USER_ID, "AGENT_LAB", False)
 
         assert (answer.enabled, answer.available, answer.unavailable_reason) == (False, True, None)

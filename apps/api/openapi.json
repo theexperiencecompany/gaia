@@ -4525,8 +4525,7 @@
         "description": "The agent paused at a sensitive step and needs the human to take over.",
         "properties": {
           "category": {
-            "$ref": "#/components/schemas/SensitiveCategory",
-            "default": "none"
+            "$ref": "#/components/schemas/SensitiveCategory"
           },
           "chat_ask": {
             "items": {
@@ -4557,6 +4556,21 @@
             "default": null,
             "title": "Live View Url"
           },
+          "login_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Login Note"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/HandoffMode"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -4584,6 +4598,8 @@
         },
         "required": [
           "handoff_id",
+          "category",
+          "mode",
           "reason",
           "status"
         ],
@@ -4741,13 +4757,6 @@
             "title": "Kind",
             "type": "string"
           },
-          "redirects": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Redirects",
-            "type": "array"
-          },
           "replay_url": {
             "anyOf": [
               {
@@ -4775,13 +4784,6 @@
           "summary": {
             "title": "Summary",
             "type": "string"
-          },
-          "user_notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "User Notes",
-            "type": "array"
           }
         },
         "required": [
@@ -4841,9 +4843,10 @@
         "type": "object"
       },
       "BrowserSessionStatus": {
-        "description": "Lifecycle state of a browser session: working, then how it ended.",
+        "description": "Lifecycle state of a browser session: working, waiting on the user, then how it ended.",
         "enum": [
           "running",
+          "awaiting_user",
           "completed",
           "failed",
           "cancelled"
@@ -4942,15 +4945,6 @@
         ],
         "title": "BrowserStepSnapshot",
         "type": "object"
-      },
-      "BrowserStopOutcome": {
-        "description": "What a stop came to, as the job's ending of record says.",
-        "enum": [
-          "stopped",
-          "already_ended"
-        ],
-        "title": "BrowserStopOutcome",
-        "type": "string"
       },
       "BrowserTaskDataCard": {
         "description": "One tool card: stored on messages and log entries, and streamed in frames.\n\nEvery key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.\ndata is open on purpose: each tool owns the JSON its card reads.",
@@ -5120,7 +5114,7 @@
         "type": "object"
       },
       "BrowserTaskFrame": {
-        "description": "One recap frame: a step screenshot plus what the agent was doing.",
+        "description": "One recap frame: a step screenshot plus what the browser was doing.",
         "properties": {
           "caption": {
             "anyOf": [
@@ -13112,6 +13106,15 @@
         "title": "HandoffDecisionResponse",
         "type": "object"
       },
+      "HandoffMode": {
+        "description": "How the user settles a handoff: on the page in the live browser, or by replying in chat.",
+        "enum": [
+          "take_over",
+          "reply"
+        ],
+        "title": "HandoffMode",
+        "type": "string"
+      },
       "HandoffStatus": {
         "description": "State of a live-view handoff: pending, completed, cancelled, expired, or failed.",
         "enum": [
@@ -14571,6 +14574,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "rule_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.",
+            "title": "Rule Value"
           }
         },
         "required": [
@@ -33886,13 +33901,11 @@
             "title": "Approval Ids",
             "type": "array"
           },
-          "browser_jobs": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/BrowserStopOutcome"
-            },
-            "description": "Browser jobs reached, with what each stop came to.",
-            "title": "Browser Jobs",
-            "type": "object"
+          "browser_closed": {
+            "default": false,
+            "description": "The conversation's live browser was closed.",
+            "title": "Browser Closed",
+            "type": "boolean"
           },
           "executor_spared": {
             "default": false,
@@ -33950,8 +33963,8 @@
           "pending_task_ids",
           "subagent_ids",
           "approval_ids",
-          "browser_jobs",
-          "replay_ids"
+          "replay_ids",
+          "browser_closed"
         ],
         "title": "WorkCancelled",
         "type": "object"

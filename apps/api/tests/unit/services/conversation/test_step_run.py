@@ -5,7 +5,8 @@ import asyncio
 import pytest
 
 from app.agents.core.comms_ledger import named
-from app.models.conversation_frame_models import ResponseEvent, RetractFrame
+from app.constants.chat import TOOL_CALLS_CARD
+from app.models.conversation_frame_models import ResponseEvent, RetractFrame, ToolDataEvent
 from app.models.conversation_log_models import (
     CommsPhase,
     Entry,
@@ -29,7 +30,7 @@ from app.services.conversation.ports import (
     Streamed,
 )
 from app.services.conversation.step import advance
-from app.utils.hot_path import after_first_text
+from app.utils.hot_path import after_reply_shown
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import fired, stop, user
@@ -250,19 +251,45 @@ async def test_a_message_after_a_stop_never_joins_the_run() -> None:
     assert [item.answers for item in await settles(rt)] == [("u1",), ("u2",)]
 
 
-async def test_the_first_text_releases_the_writes_waiting_on_it() -> None:
+async def test_a_reply_its_text_opens_releases_the_writes_waiting_on_it() -> None:
     rt = Runtime()
     released: list[bool] = []
 
     async def note_whether_released() -> None:
         try:
-            await asyncio.wait_for(after_first_text(), timeout=1)
+            await asyncio.wait_for(after_reply_shown(), timeout=1)
         except TimeoutError:
             released.append(False)
         else:
             released.append(True)
 
     rt.runner.script([text("hi"), Do(note_whether_released), Finished(Replied("hi"))])
+    await send(rt, user("u1"))
+    await run(rt)
+    assert released == [True]
+
+
+async def test_a_reply_a_tool_card_opens_releases_the_writes_waiting_on_it() -> None:
+    rt = Runtime()
+    released: list[bool] = []
+
+    async def note_whether_released() -> None:
+        try:
+            await asyncio.wait_for(after_reply_shown(), timeout=1)
+        except TimeoutError:
+            released.append(False)
+        else:
+            released.append(True)
+
+    card = ToolDataEvent(
+        tool_data={
+            "tool_name": TOOL_CALLS_CARD,
+            "data": {"tool_name": "fetch", "tool_call_id": "c1"},
+        }
+    )
+    rt.runner.script(
+        [Streamed(payload=card), Do(note_whether_released), text("hi"), Finished(Replied("hi"))]
+    )
     await send(rt, user("u1"))
     await run(rt)
     assert released == [True]

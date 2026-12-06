@@ -12,6 +12,7 @@ import json
 
 from langchain_core.messages import AnyMessage, ToolCall, ToolMessage
 
+from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import RUN_ENDING_TOOLS
 from app.models.workflow_execution_models import ToolResultEnvelope, carries_no_data, parse_result
@@ -91,7 +92,8 @@ def successful_call_lines(messages: Sequence[AnyMessage]) -> list[str]:
             # needed a fallback for a missing id.
             if not name or name in RUN_ENDING_TOOLS or call_id not in results:
                 continue
-            args = {key: _truncated_arg(value) for key, value in (call.get("args") or {}).items()}
+            shown = shown_tool_args(name, call.get("args") or {})
+            args = {key: _truncated_arg(value) for key, value in shown.items()}
             line = f"{name}({_compact_json(args)})"
             # ``parsed_result`` answers None for content that is not JSON, which
             # means "cannot say", not "returned nothing" — a tool that replies

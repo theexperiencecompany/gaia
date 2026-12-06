@@ -26,7 +26,6 @@ async def press_stop(conversation_id: str, user_id: str) -> ConversationStopResp
             pending_tasks=len(work.pending_task_ids),
             subagents=len(work.subagent_ids),
             approvals=len(work.approval_ids),
-            browser_jobs=len(work.browser_jobs),
         ),
     )
     return result

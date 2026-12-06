@@ -52,11 +52,11 @@ from app.constants.agents import (
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
 from app.constants.llm import (
-    BUDGET_STOP_METADATA_KEY,
     DEV_MODEL_OPTIONS,
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_SIGNAL_KWARG,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
@@ -839,7 +839,7 @@ class TestProcessUpdatesPayload:
     async def test_a_budget_stop_is_the_runs_answer_not_a_silent_end(self):
         """The wall answers without a model, so no token streams: its stop text must still be the result."""
         stop = "You've used this month's AI usage allowance, so chat, workflows and tracked todos are paused until December 8, when it resets."
-        wall = AIMessage(content=stop, response_metadata={BUDGET_STOP_METADATA_KEY: True})
+        wall = AIMessage(content=stop, response_metadata={STOP_ANSWER_METADATA_KEY: True})
         run = _make_run()
 
         with patch("app.agents.core.subagents.subagent_runner.log"), self._entries([]):
@@ -848,6 +848,22 @@ class TestProcessUpdatesPayload:
 
         assert outcome.text == stop
         assert outcome.answered
+
+    @pytest.mark.asyncio
+    async def test_only_a_models_own_message_marked_as_a_stop_is_the_stop_answer(self):
+        """An ordinary reply is no stop's text, and a marker on anything but an AI message names none."""
+        reply = AIMessage(content="an ordinary reply")
+        marked_tool = ToolMessage(
+            content="not a model's words",
+            tool_call_id="tc-1",
+            response_metadata={STOP_ANSWER_METADATA_KEY: True},
+        )
+        run = _make_run()
+
+        with patch("app.agents.core.subagents.subagent_runner.log"), self._entries([]):
+            await _process_updates_payload(run, {"agent": {"messages": [reply, marked_tool]}})
+
+        assert run.stop_answer is None
 
     @pytest.mark.asyncio
     async def test_only_tool_bearing_messages_are_captured(self):

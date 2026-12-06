@@ -9,12 +9,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
 
-from pydantic import BaseModel, ConfigDict
-
 from app.constants.hil_descriptions import (
     HIL_CHANGE_JOIN,
     HIL_CHANGE_LEAD,
-    HIL_DEFAULT_ASK,
     HIL_DEFAULT_CONFIRM,
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
@@ -35,16 +32,6 @@ from app.utils.general_utils import clip_text
 _Scalar = str | int | float
 # A field key "events[].summary" reads summary from every item of the events list.
 _EACH = "[]."
-_BROWSER_ACTION = "Start a browser task"
-_BROWSER_LEAD_CHARS = 140
-
-
-class _BrowserTaskArgs(BaseModel):
-    """The one browser_task argument the description reads."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    task: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,8 +64,6 @@ def describe_call(
     amended_args is the call the user approved with a change; the facts that differ from it
     are the changes, and the question leads with them.
     """
-    if tool_name == "browser_task":
-        return _describe_browser_task(args)
     spec = _spec(tool_name, args, integration_name)
     facts = _facts(spec, args, clock)
     phrase = _phrase(spec, facts)
@@ -105,8 +90,6 @@ def describe_call(
 
 def describe_action(tool_name: str, integration_name: str | None) -> str:
     """Name the kind of action a tool takes, e.g. Send an email, without reading its arguments."""
-    if tool_name == "browser_task":
-        return _BROWSER_ACTION
     return _spec(tool_name, {}, integration_name).action
 
 
@@ -182,31 +165,6 @@ def _change_note(changes: list[ApprovalDetail]) -> str | None:
         return None
     said = HIL_CHANGE_JOIN.join(f"{_lower_first(c.label)} to {c.value}" for c in changes)
     return f"{HIL_CHANGE_LEAD} {said}"
-
-
-def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
-    """Describe a browser task by its task text: the first sentence, or a clipped lead."""
-    task = _BrowserTaskArgs.model_validate(args).task.strip()
-    question = f"{HIL_DEFAULT_ASK} {_lower_first(_BROWSER_ACTION)}?"
-    if not task:
-        return ApprovalDescription(
-            action=_BROWSER_ACTION,
-            headline=_BROWSER_ACTION,
-            question=question,
-            confirm="start it",
-            details=[],
-        )
-    first = task.split(". ")[0].strip().rstrip(".")
-    concise = (
-        first if 0 < len(first) <= _BROWSER_LEAD_CHARS else clip_text(task, _BROWSER_LEAD_CHARS)
-    )
-    return ApprovalDescription(
-        action=_BROWSER_ACTION,
-        headline=f"{_BROWSER_ACTION}: {concise}",
-        question=question,
-        confirm="start it",
-        details=[ApprovalDetail(label="Task", value=_whole(task), expandable=True)],
-    )
 
 
 def _values(args: Mapping[str, object], key: str) -> list[str]:

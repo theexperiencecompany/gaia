@@ -52,7 +52,6 @@ from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
-from app.workers.browser_worker import build_browser_worker
 from app.workers.queue_workers import start_queue_workers, stop_queue_workers
 from shared.py.wide_events import log, log_context
 
@@ -65,7 +64,7 @@ async def _start_background_jobs(
     start_dead_letter_tap(background_jobs)
     start_queue_workers(
         background_jobs,
-        (build_main_worker, build_browser_worker, build_brief_worker, build_scout_worker),
+        (build_main_worker, build_brief_worker, build_scout_worker),
     )
 
 

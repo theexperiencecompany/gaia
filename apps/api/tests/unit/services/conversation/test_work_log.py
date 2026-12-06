@@ -38,6 +38,7 @@ from tests.unit.services.conversation.log_helpers import asked, stop, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     USER,
+    EffectCall,
     Runtime,
 )
 
@@ -335,8 +336,11 @@ async def test_gaias_stop_covers_what_came_before_its_batch_and_cancels_that_wor
 
 async def test_gaias_stop_with_nothing_running_cancels_nothing(rt: Runtime) -> None:
     step = await step_answering(rt, "u1")
+    rt.effects.addressed.clear()
     assert await record_gaia_stop(step, CONVERSATION, USER, "x") == WorkCancelled()
     assert [call.name for call in rt.effects.calls if call.name == "cancel_work"] == []
+    assert EffectCall("stop_browser") in rt.effects.calls
+    assert rt.effects.addressed == [(CONVERSATION, USER)]
 
 
 async def test_live_work_lists_only_the_approvals_its_own_tasks_wait_on(rt: Runtime) -> None:

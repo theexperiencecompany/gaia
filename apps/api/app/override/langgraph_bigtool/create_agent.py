@@ -7,7 +7,6 @@ Type/lint errors here are expected: adapted from an external library.
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import dataclasses
-import hashlib
 import math
 from typing import Any, TypedDict, cast
 
@@ -43,12 +42,11 @@ from pydantic import TypeAdapter
 from app.agents.core.outcome_review import finish_gate
 from app.agents.llm.client import (
     LLMInvokeOptions,
-    _is_openai_wire,
-    _is_openrouter_wire,
     ainvoke_llm,
     invoke_llm,
 )
 from app.agents.llm.lane import ModelLane
+from app.agents.llm.wire import bind_sticky_session
 from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
@@ -67,9 +65,9 @@ from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
-    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -180,24 +178,7 @@ def _bind_session_id(
     byte-identical resend of comms' own request still hit 99.9% seconds later.
     """
     # Must run AFTER bind_tools, which rebuilds the runnable and drops outer bindings.
-    # Each key goes only to the client that speaks it, judged by the real client rather
-    # than the configured provider: any other endpoint rejects it and fails the call.
-    key = _agent_sticky_key(model_configurations, agent_name)
-    if key and _is_openrouter_wire(llm_with_tools):
-        return llm_with_tools.bind(session_id=key)
-    if key and _is_openai_wire(llm_with_tools):
-        return llm_with_tools.bind(prompt_cache_key=_fit_openai_cache_key(key))
-    return llm_with_tools
-
-
-def _fit_openai_cache_key(key: str) -> str:
-    """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
-
-    A digest of the same key is the same digest, so the chain still lands on one cache.
-    """
-    if len(key) <= OPENAI_PROMPT_CACHE_KEY_MAX_CHARS:
-        return key
-    return hashlib.sha256(key.encode()).hexdigest()
+    return bind_sticky_session(llm_with_tools, _agent_sticky_key(model_configurations, agent_name))
 
 
 def _agent_sticky_key(
@@ -849,7 +830,12 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         # winding-down run's report, end where they stop.
         gated = deps.require_finish_to_end and not agent_configurable(config).get("winding_down")
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
-            if gated and (_owes_playbook_decision(state) or finish_gate(state) is not None):
+            # A stop code answered in place of the model ends here: nothing is left to finish.
+            if (
+                gated
+                and not _answered_by_a_stop(last_message)
+                and (_owes_playbook_decision(state) or finish_gate(state) is not None)
+            ):
                 return NUDGE_CONTINUE_NODE
             return "end_graph_hooks" if deps.end_graph_hooks else END
         bound_names = _get_bound_tool_names(deps, state)
@@ -886,6 +872,12 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         return destinations
 
     return should_continue
+
+
+def _answered_by_a_stop(message: AnyMessage) -> bool:
+    return isinstance(message, AIMessage) and bool(
+        message.response_metadata.get(STOP_ANSWER_METADATA_KEY)
+    )
 
 
 def _after_tools(

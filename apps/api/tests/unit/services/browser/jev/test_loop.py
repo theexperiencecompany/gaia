@@ -3,30 +3,34 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 import itertools
 import json
 from typing import Any
 from unittest.mock import MagicMock
 
-from browser_use.llm.exceptions import ModelError
-from browser_use.llm.messages import BaseMessage
-from browser_use.llm.views import ChatInvokeCompletion
 import pytest
 
 from app.constants.browser import (
     JEV_BURST_MAX_ACTIONS,
     JEV_SECRET_DIFFERS,
-    JEV_SECRET_MASK,
-    JEV_SECRET_NAME_TYPED,
     JEV_SECRET_WRITTEN,
     JEV_STALE_LIMIT,
     JEV_UNCHANGED_LIMIT,
+    SECRET_NAME_TYPED,
     JevOperation,
     JevStop,
 )
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
+from app.services.browser.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.driver.chat_model import TextModelError
 from app.services.browser.jev import loop as loop_mod
 from app.services.browser.jev.decision import (
     GENERATE,
@@ -45,25 +49,15 @@ from app.services.browser.jev.gateway import (
 from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner, JevStep
 from app.services.browser.jev.page import (
     Covered,
-    EngineScriptError,
     FieldUnfocused,
-    NavigationFailed,
+    FinalStepWithheld,
+    JevActionKind,
     PageAction,
     PageLoading,
-    PageScriptError,
     PageState,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
 )
-from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.ledger import (
-    BurstRecord,
-    CallComponent,
-    ExecutedAction,
-    ModelCall,
-    RunLedger,
-)
+from app.services.browser.metering import ModelCall
+from app.services.browser.secrets import RunSecrets
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.jev.conftest import (
     BUTTON,
@@ -79,11 +73,11 @@ pytestmark = pytest.mark.unit
 
 SECRET = "hunter2-secret"
 MASKED = "<secret>password</secret>"
-SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down", delta=560)
+SCROLL = PageAction(id="scroll_down", kind=JevActionKind.SCROLL, label="Scroll down", delta=560)
 
 
 def _secrets(site: str = "site.test") -> RunSecrets:
-    return RunSecrets({"password": BrowserTaskSecret(value=SECRET, site=site)})
+    return RunSecrets({"password": BrowserSecret(value=SECRET, site=site)})
 
 
 class _Stalls:
@@ -170,30 +164,29 @@ class _TextModel:
         self._text = text
         self._hangs = hangs
         self._raises = raises
-        self.asked: list[tuple[list[BaseMessage], type[loop_mod._TextValue]]] = []
+        #: Each question: its system prompt, its user message and the answer's shape.
+        self.asked: list[tuple[str, str, type[loop_mod._TextValue]]] = []
 
-    async def ainvoke(
-        self, messages: list[BaseMessage], output_format: type[loop_mod._TextValue]
-    ) -> ChatInvokeCompletion[loop_mod._TextValue]:
-        self.asked.append((messages, output_format))
+    async def answer(
+        self, system: str, user: str, output_format: type[loop_mod._TextValue]
+    ) -> loop_mod._TextValue:
+        self.asked.append((system, user, output_format))
         if self._hangs:
             await asyncio.Event().wait()
         if self._raises is not None:
             raise self._raises
         text = self._text.pop(0) if isinstance(self._text, list) else self._text
-        return ChatInvokeCompletion(completion=output_format(text=text), usage=None)
+        return output_format(text=text)
 
 
 @dataclass
 class _Run:
     runner: JevRunner
     jev: _Jev
-    ledger: RunLedger
+    metered: list[ModelCall]
 
-    async def burst(
-        self, goal: str = "go next", start_url: str | None = None, done_when: str = "next is open"
-    ) -> BurstResult:
-        return await self.runner.burst(goal, done_when, start_url)
+    async def burst(self, goal: str = "go next", done_when: str = "next is open") -> BurstResult:
+        return await self.runner.burst(goal, done_when)
 
 
 def _flag(value: bool) -> Callable[[], Awaitable[bool]]:
@@ -225,28 +218,21 @@ def _run(
     monkeypatch.setattr(loop_mod, "decide", jev.decide)
     monkeypatch.setattr(loop_mod, "choose_value", jev.choose_value)
     monkeypatch.setattr(loop_mod, "choose_option", jev.choose_option)
-    ledger = RunLedger()
+    metered: list[ModelCall] = []
     around = around or _Around()
     runner = JevRunner(
         page=page,
         client=MagicMock(model="jev"),
         text_model=text_model or _TextModel(),
         run=BurstContext(
-            ledger=ledger,
+            meter=metered.append,
             secrets=secrets or RunSecrets({}),
             stalls=around.stalls,
             should_stop=around.should_stop,
             user_waiting=around.user_waiting,
         ),
     )
-    return _Run(runner, jev, ledger)
-
-
-@pytest.fixture(autouse=True)
-def _clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Advance the loop's clock one second per reading, so every measured call takes 1000 ms."""
-    ticks: Iterator[float] = itertools.count(0.0, 1.0)
-    monkeypatch.setattr(loop_mod, "perf_counter", lambda: next(ticks))
+    return _Run(runner, jev, metered)
 
 
 def _pages(*urls: str) -> list[PageState]:
@@ -285,7 +271,7 @@ async def test_a_burst_ends_when_jev_judges_the_goal_done_and_reports_what_it_di
             page_changed=True,
         )
     ]
-    assert (result.url, result.title, result.text) == ("https://site.test/b", "Site", "done page")
+    assert (result.url, result.title) == ("https://site.test/b", "Site")
     assert page.acted == ["e1"]
 
 
@@ -372,7 +358,9 @@ async def test_actions_that_change_nothing_end_the_burst(monkeypatch: pytest.Mon
 async def test_toggling_the_page_between_two_states_ends_the_burst(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    menu = PageAction(id="e9", node=9, kind="click", label="Menu", role="button", value="")
+    menu = PageAction(
+        id="e9", node=9, kind=JevActionKind.CLICK, label="Menu", role="button", value=""
+    )
     shut, opened = (replace(page_state(), text=text, fingerprint=text) for text in ("shut", "open"))
     page = FakePage(shut, opened, shut, opened, shut)
     run = _run(monkeypatch, page, *[decision(JevOperation.CLICK, menu)] * 4)
@@ -386,7 +374,9 @@ async def test_toggling_the_page_between_two_states_ends_the_burst(
 async def test_repeating_one_move_on_a_page_that_changes_each_time_is_progress_not_a_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    add = PageAction(id="e9", node=9, kind="click", label="Add to cart", role="button", value="")
+    add = PageAction(
+        id="e9", node=9, kind=JevActionKind.CLICK, label="Add to cart", role="button", value=""
+    )
     carts = [replace(page_state(url="https://shop.test/"), text=f"{n} in cart") for n in range(5)]
     carts = [replace(cart, fingerprint=cart.text) for cart in carts]
     page = FakePage(*carts)
@@ -443,36 +433,6 @@ async def test_a_page_the_browser_stopped_loading_ends_the_burst_with_why(
     assert [step.label for step in result.steps] == ["Next"]
 
 
-async def test_an_address_that_cannot_be_opened_ends_the_burst_on_the_page_it_was_on(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakePage(page_state(), navigate_fails=NavigationFailed("net::ERR_NAME_NOT_RESOLVED"))
-    gone = f"https://gone.test/?pw={SECRET}"
-    run = _run(monkeypatch, page, secrets=_secrets("gone.test"))
-
-    result = await run.burst("search gone.test", start_url=gone)
-
-    assert result.stop is JevStop.NAVIGATION_FAILED
-    assert f"https://gone.test/?pw={MASKED}" in result.detail
-    assert "ERR_NAME_NOT_RESOLVED" in result.detail
-    assert SECRET not in result.detail
-    assert result.url == "https://site.test/a"
-
-
-async def test_a_burst_given_a_start_address_opens_it_before_jev_decides(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    home, start = _pages("home", "start")
-    page = FakePage(home, start)
-    run = _run(monkeypatch, page, decision(JevOperation.DONE))
-
-    result = await run.burst(start_url="https://site.test/start")
-
-    assert page.navigated == ["https://site.test/start"]
-    assert run.jev.decided[0]["page"].url == start.url
-    assert result.url == start.url
-
-
 async def test_a_field_the_goal_gives_no_value_for_asks_the_agent_naming_the_field(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -512,17 +472,16 @@ async def test_a_tab_that_goes_away_mid_burst_ends_it_with_every_step_it_took(
 async def test_a_blank_tab_with_no_page_to_open_ends_the_burst_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression: from about:blank with no start_url, Jev reopened about:blank to its action budget."""
-    wait = PageAction(id="wait", kind="wait", label="Wait for the page to update")
+    """Regression: from about:blank, Jev reopened about:blank to its action budget."""
+    wait = PageAction(id="wait", kind=JevActionKind.WAIT, label="Wait for the page to update")
     blank = replace(page_state(url="about:blank"), actions=[wait])
-    page = FakePage(blank, *_pages("a", "b"))
+    page = FakePage(blank)
     run = _run(monkeypatch, page, decision(JevOperation.DONE))
 
     stranded = await run.burst("search the docs")
-    started = await run.burst("search the docs", "https://site.test/a")
 
     assert (stranded.stop, stranded.steps) == (JevStop.NO_PAGE, [])
-    assert (started.stop, started.url) == (JevStop.DONE, "https://site.test/a")
+    assert run.jev.decided == []
 
 
 @pytest.mark.parametrize(
@@ -544,23 +503,6 @@ async def test_a_tab_with_a_control_or_on_the_web_is_decided_on_though_nothing_i
     assert result.stop is JevStop.DONE
 
 
-async def test_a_start_address_on_a_tab_that_is_gone_ends_the_burst_with_no_page(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakePage(page_state(), navigate_fails=TabUnavailable("Target tab-1 has detached"))
-    run = _run(monkeypatch, page)
-
-    result = await run.burst("go", "https://site.test/a")
-
-    assert (result.stop, result.url, result.title, result.text) == (
-        JevStop.TAB_UNAVAILABLE,
-        "",
-        "",
-        "",
-    )
-    assert (result.steps, result.hidden_frames, result.omitted_controls) == ([], [], 0)
-
-
 async def test_a_field_that_did_not_take_focus_ends_the_burst_with_the_click_it_took(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -574,13 +516,25 @@ async def test_a_field_that_did_not_take_focus_ends_the_burst_with_the_click_it_
     assert result.detail == str(unfocused)
 
 
+async def test_a_final_step_jev_chose_ends_the_burst_with_why_it_was_not_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    withheld = FinalStepWithheld("Clicking Pay is a final step: the user decides it.")
+    page = FakePage(page_state(), act_raises=withheld)
+    run = _run(monkeypatch, page, decision(JevOperation.CLICK, BUTTON))
+
+    result = await run.burst("pay")
+
+    assert (result.stop, result.detail) == (JevStop.FINAL_STEP, str(withheld))
+
+
 async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     size = PageAction(
         id="e7",
         node=7,
-        kind="select",
+        kind=JevActionKind.SELECT,
         label="Size",
         role="combobox",
         value="m",
@@ -616,11 +570,10 @@ async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(
     # A blank written value is no value.
     assert result.stop is JevStop.NEEDS_INPUT
     assert len(text_model.asked) == 2
-    asked = json.loads(str(text_model.asked[0][0][1].content))
+    asked = json.loads(text_model.asked[0][1])
     assert run.jev.optioned == [
         (run.runner._client, "https://site.test/a", "sign up as the first programmer", [], MASKED)
     ]
-    assert {call.latency_ms for call in run.ledger.calls} == {1000}
     assert asked == {
         "goal": "sign up as the first programmer",
         "field": describe_field(FIELD),
@@ -638,16 +591,16 @@ async def test_a_page_the_burst_outran_resets_only_when_an_input_lands(
     clicks = [decision(JevOperation.CLICK, BUTTON)] * (2 * JEV_STALE_LIMIT)
     run = _run(monkeypatch, page, *clicks, decision(JevOperation.DONE))
 
-    result = await run.burst(start_url="https://site.test/start")
+    result = await run.burst()
 
     assert (result.stop, len(result.steps)) == (JevStop.DONE, 2)
 
 
 LINK_TO_B = PageAction(
-    id="e9", node=9, kind="click", label="B", role="link", href="https://site.test/b"
+    id="e9", node=9, kind=JevActionKind.CLICK, label="B", role="link", href="https://site.test/b"
 )
 LINK_TO_C = PageAction(
-    id="e10", node=10, kind="click", label="C", role="link", href="https://site.test/c"
+    id="e10", node=10, kind=JevActionKind.CLICK, label="C", role="link", href="https://site.test/c"
 )
 
 
@@ -716,7 +669,7 @@ async def test_a_gateway_failure_choosing_a_value_ends_the_burst_with_its_steps(
     ("text_model", "failure"),
     [
         (_TextModel(hangs=True), "TimeoutError"),
-        (_TextModel(raises=ModelError("busy")), "ModelError"),
+        (_TextModel(raises=TextModelError("ModelProviderError")), "TextModelError"),
     ],
 )
 async def test_a_value_the_text_model_never_writes_ends_the_burst_with_nothing_typed(
@@ -793,7 +746,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
     link = PageAction(
         id="e4",
         node=4,
-        kind="click",
+        kind=JevActionKind.CLICK,
         label=f"Signed in as {SECRET}",
         role="link",
         ident=SECRET,
@@ -801,12 +754,17 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         value=SECRET,
     )
     named = PageAction(
-        id="e5", node=5, kind="fill", label=f"Name for {SECRET}", role="textbox", value=SECRET
+        id="e5",
+        node=5,
+        kind=JevActionKind.FILL,
+        label=f"Name for {SECRET}",
+        role="textbox",
+        value=SECRET,
     )
     choice = PageAction(
         id="e6",
         node=6,
-        kind="select",
+        kind=JevActionKind.SELECT,
         label="Account",
         role="combobox",
         value="a",
@@ -848,9 +806,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
             {"src": "", "same_origin": False, "loaded": False, "visible": True},
         ],
     )
-    page = FakePage(
-        page_state(url="about:blank"), first, page_state(url="https://site.test/b"), final
-    )
+    page = FakePage(first, page_state(url="https://site.test/b"), final)
     jev = _RecordingJev(
         ["TYPE_TEXT", "CLICK", "DONE"],
         type_text_target=lambda ids: ids[0],
@@ -863,7 +819,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         client=jev,
         text_model=text_model,
         run=BurstContext(
-            ledger=RunLedger(),
+            meter=lambda call: None,
             secrets=_secrets(),
             stalls=_Stalls(),
             should_stop=_flag(False),
@@ -871,18 +827,14 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         ),
     )
 
-    result = await runner.burst(f"rename {SECRET} to Ada", "the name is Ada", home)
-    assert (result.text, result.hidden_frames) == (
-        "bye ",
-        [f"https://pay.test/?u={MASKED}", "https://site.test/slow"],
-    )
+    result = await runner.burst(f"rename {SECRET} to Ada", "the name is Ada")
+    assert result.hidden_frames == [f"https://pay.test/?u={MASKED}", "https://site.test/slow"]
 
-    sent = [*jev.sent, *(message.content for message in text_model.asked[0][0])]
+    system, user, _ = text_model.asked[0]
+    sent = [*jev.sent, system, user]
     assert len(jev.sent) == 4
     assert not [request for request in sent if SECRET[:7] in request]
     assert SECRET[:7] not in repr(result)
-    # Shown masked, opened as it is.
-    assert page.navigated == [home]
 
 
 async def test_a_page_that_changed_since_it_was_read_is_read_again_before_jev_decides(
@@ -954,36 +906,7 @@ async def test_a_secret_is_typed_into_the_page_and_never_into_what_the_agent_rea
     assert page.typed == [SECRET]
     assert SECRET not in repr(result)
     assert result.steps[0].text == MASKED
-    assert (result.url, result.text) == (f"https://site.test/b?pw={MASKED}", f"welcome {MASKED}")
-
-
-async def test_each_burst_lands_in_the_run_ledger_as_the_agent_reads_it_with_secrets_masked(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    landed = page_state(url=f"https://site.test/b?pw={SECRET}")
-    run = _run(
-        monkeypatch,
-        FakePage(page_state(), landed),
-        decision(JevOperation.TYPE_TEXT, PASSWORD),
-        decision(JevOperation.DONE),
-        value=MASKED,
-        secrets=_secrets(),
-    )
-
-    result = await run.burst(f"log in with {MASKED}", done_when="the account page shows")
-
-    assert run.ledger.bursts == [
-        BurstRecord(
-            goal=f"log in with {MASKED}",
-            done_when="the account page shows",
-            stop=JevStop.DONE.value,
-            detail=result.detail,
-            actions=(result.steps[0].describe(),),
-            url=f"https://site.test/b?pw={MASKED}",
-        )
-    ]
-    assert f'= "{MASKED}"' in run.ledger.bursts[0].actions[0]
-    assert SECRET not in repr(run.ledger.bursts)
+    assert result.url == f"https://site.test/b?pw={MASKED}"
 
 
 async def test_a_password_field_holding_something_else_never_shows_what(
@@ -1067,7 +990,7 @@ async def test_a_secrets_name_is_never_typed_as_its_value(
 
     assert (result.stop, result.detail) == (
         JevStop.SECRET_WITHHELD,
-        JEV_SECRET_NAME_TYPED.format(name="password"),
+        SECRET_NAME_TYPED.format(name="password"),
     )
     assert (page.typed, result.steps) == ([], [])
     [warning] = event["warnings"]
@@ -1100,7 +1023,7 @@ async def test_each_step_names_its_target_where_a_link_points_and_the_page_it_wa
     link = PageAction(
         id="e4",
         node=4,
-        kind="click",
+        kind=JevActionKind.CLICK,
         label="Docs",
         role="link",
         ident="docs-link",
@@ -1193,10 +1116,12 @@ async def test_a_click_that_opens_a_tab_continues_on_that_tab(
     assert result.steps[0].page_changed is True
 
 
-async def test_every_jev_call_and_action_lands_in_the_run_ledger_with_secrets_hidden(
+async def test_every_jev_call_is_metered_as_it_lands(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pay = PageAction(id="e1", node=1, kind="click", label=f"Pay {SECRET}", role="button")
+    pay = PageAction(
+        id="e1", node=1, kind=JevActionKind.CLICK, label=f"Pay {SECRET}", role="button"
+    )
     evaluation = JevEvaluation(
         answers={},
         provider="vercel",
@@ -1216,14 +1141,9 @@ async def test_every_jev_call_and_action_lands_in_the_run_ledger_with_secrets_hi
 
     await run.burst()
 
-    assert run.ledger.calls == [
-        ModelCall(CallComponent.JEV, "vercel", "jev", 1000, 12, 3, 0.002),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-    ]
-    assert run.ledger.actions == [
-        ExecutedAction(CallComponent.JEV, f"CLICK Pay {JEV_SECRET_MASK}", 1000),
-        # Choosing the value was part of typing it.
-        ExecutedAction(CallComponent.JEV, "TYPE_TEXT Name", 3000),
+    assert run.metered == [
+        ModelCall("jev", 12, 3, 0.002),
+        ModelCall("jev", 0, 0, None),
+        ModelCall("jev", 0, 0, None),
+        ModelCall("jev", 0, 0, None),
     ]
