@@ -28,7 +28,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, app_relative
 
 RULE = "repository-boundaries"
 WHY = "services reach the database through typed repositories; rows and untyped dicts must not cross the boundary"
@@ -82,16 +82,6 @@ CACHE_CALL_ALLOWLIST: frozenset[str] = frozenset(
         "services/mcp/mcp_tools_service.py",
     }
 )
-
-
-def _app_relative(path: Path) -> str | None:
-    """Path relative to the ``app/`` package root, e.g. ``services/notes_service.py``."""
-    posix = path.as_posix()
-    marker = "/app/"
-    idx = posix.rfind(marker)
-    if idx == -1:
-        return posix if posix.startswith("app/") else None
-    return posix[idx + len(marker) :]
 
 
 def _cache_imports(tree: ast.Module) -> list[tuple[int, str]]:
@@ -203,7 +193,7 @@ def check(files: list[Path]) -> list[Violation]:
     """Flag repository-boundary violations (imports, signatures, hand-caching) in ``files``."""
     violations: list[Violation] = []
     for path in files:
-        app_rel = _app_relative(path)
+        app_rel = app_relative(path)
         if app_rel is None:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))

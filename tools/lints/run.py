@@ -50,6 +50,8 @@ import no_silent_fallback
 import repository_boundaries
 import route_contract
 import sql_boundary
+import sql_reserved_words
+import table_registry
 import tool_dump_boundary
 import wide_events_logging
 
@@ -59,6 +61,8 @@ RULES = (
     wide_events_logging,
     repository_boundaries,
     sql_boundary,
+    table_registry,
+    sql_reserved_words,
     comms_graph_owner,
     no_silent_fallback,
     tool_dump_boundary,
