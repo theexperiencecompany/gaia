@@ -1592,8 +1592,7 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     report["advice"] = collect_advice(report, target.branch)
     conflicting = bool(pr_meta) and pr_meta["mergeable"] == "CONFLICTING"
     report["merge_blocked"] = conflicting or bool(report["blocking_red"])
-    red = counts["failed"] or counts["error"] or counts["timeout"] or report["early_failures"]
-    return report, (1 if (red or conflicting) else 0)
+    return report, (1 if report["merge_blocked"] else 0)
 
 
 COMPACT_TAIL_LINES = 12
