@@ -41,6 +41,7 @@ from app.constants.browser import (
     PRIVATE_HOST_REFUSED,
     BrowserEngine,
 )
+from app.constants.log_tags import LogTag
 from app.services.browser.driver.chat_model import MeteredChatModel
 from app.services.browser.driver.secret_guard import (
     SensitiveData,
@@ -56,8 +57,10 @@ from app.services.browser.driver.vocabulary import (
     extract_call,
     step_call,
 )
-from app.services.browser.steps import BrowserStep, Navigate
+from app.services.browser.exceptions import BrowserAutomationError
+from app.services.browser.steps import BrowserStep, Navigate, PageContext
 from app.utils.url_safety import http_origin, private_address_of
+from shared.py.wide_events import log
 
 # A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
 # A form reports its controls, frames, default button (what Enter presses) and toggles' texts;
@@ -219,6 +222,25 @@ LOAD_SCRIPT = """(() => {
     url: document.URL,
     error_code: code ? (code.innerText || code.textContent || '').trim() : '',
     status: (load && load.responseStatus) || 0,
+  };
+})()"""
+# What the page says of itself for a step's caption (steps.PageContext): its title, visible
+# headings, site name and any "Step 2 of 3" it states, read from its text, never a field's value.
+PAGE_CONTEXT_SCRIPT = """(() => {
+  const line = el => ((el && (el.innerText || el.textContent)) || '').replace(/\\s+/g, ' ').trim();
+  const headings = [...document.querySelectorAll('h1, h2, h3, legend, [role=heading]')]
+    .filter(el => el.getClientRects().length && !el.closest('[contenteditable]'))
+    .map(line).filter(Boolean).slice(0, 5);
+  const site = document.querySelector('meta[property="og:site_name"]');
+  const text = document.body ? document.body.innerText.slice(0, 10000) : '';
+  const at = text.match(/\\b(?:step|page)\\s+(\\d+)\\s*(?:of|\\/)\\s*(\\d+)\\b/i);
+  return {
+    title: (document.title || '').trim(),
+    headings,
+    site_name: site ? (site.getAttribute('content') || '').trim() : '',
+    url: document.URL,
+    step: at ? Number(at[1]) : 0,
+    steps: at ? Number(at[2]) : 0,
   };
 })()"""
 #: The type attribute of a password <input>.
@@ -575,8 +597,15 @@ class PageDriver:
     def focused_tab(self) -> str | None:
         return self._session.agent_focus_target_id
 
-    async def title(self) -> str | None:
-        return await self._session.document_title()
+    async def page_context(self) -> PageContext:
+        """Read what the page says of itself (PAGE_CONTEXT_SCRIPT); an empty context when it does not answer."""
+        try:
+            read = await self.tab.evaluate(PAGE_CONTEXT_SCRIPT)
+        except BrowserAutomationError as exc:
+            # A page navigating away answers no read; the caption then names no page.
+            log.warning(f"{LogTag.BROWSER} Page context not read", error_type=type(exc).__name__)
+            return PageContext()
+        return PageContext.model_validate(read)
 
     async def restore_fields(self, fields: list[FieldValue]) -> int:
         """Put recorded field values back on this page by their labels, as typing would; return how many landed."""

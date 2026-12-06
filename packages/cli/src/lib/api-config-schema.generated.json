@@ -504,6 +504,26 @@
     ]
   },
   {
+    "name": "Browser Takeover Links",
+    "description": "Signing secret for the browser live-view takeover links",
+    "affectedFeatures": "Taking over a running browser from chat",
+    "requiredInProd": true,
+    "allRequired": true,
+    "docsUrl": null,
+    "alternativeGroup": null,
+    "selfhostSetup": false,
+    "variables": [
+      {
+        "name": "BROWSER_TAKEOVER_TOKEN_SECRET",
+        "required": false,
+        "category": "Browser Takeover Links",
+        "description": "Signing secret for the browser live-view takeover links",
+        "affectedFeatures": "Taking over a running browser from chat",
+        "docsUrl": null
+      }
+    ]
+  },
+  {
     "name": "Dodo Payments",
     "description": "Dodo payment processing service",
     "affectedFeatures": "Payment processing and subscription management",

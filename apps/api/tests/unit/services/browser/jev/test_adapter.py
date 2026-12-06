@@ -485,7 +485,7 @@ class TestFormBurst:
         assert driver.acted == []
         assert lines[:2] == ["1. Filled Name", "2. Filled Email"]
         [card] = act_cards
-        assert card.caption == "Filled Name and Email"
+        assert card.caption == "Filled Name and Email on Cart"
 
     async def test_a_select_joins_the_burst_and_a_click_after_it_runs_on_its_own(
         self, seams: _Seams, act_cards: list[_Card]
@@ -544,7 +544,10 @@ class TestFormBurst:
         assert [name for name, _, _ in driver.acted] == ["input", "input"]
         assert "unfinished" in lines[0]
         assert lines[1:] == ["1. Filled Name", "2. Filled Email"]
-        assert [card.caption for card in act_cards] == ["Filled Name", "Filled Email"]
+        assert [card.caption for card in act_cards] == [
+            "Filled Name on Cart",
+            "Filled Email on Cart",
+        ]
 
     async def test_one_field_runs_on_its_own(self, seams: _Seams, act_cards: list[_Card]) -> None:
         driver = _form_driver()

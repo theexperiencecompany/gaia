@@ -33,7 +33,7 @@ from app.services.browser.exceptions import BrowserSessionGone
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
-from app.services.browser.steps import BrowserStep
+from app.services.browser.steps import BrowserStep, PageContext
 from app.services.browser.store import BrowserRecord
 
 
@@ -233,6 +233,8 @@ class FakeDriver:
         self.label_fields: dict[int, int] = {}
         #: How the page's last load went; None reads as the current URL loaded with a 200.
         self.loaded: PageLoad | None = None
+        #: What the page says of itself, as page_context reads it.
+        self.context = PageContext(title="Cart")
 
     async def load(self) -> PageLoad:
         return self.loaded or PageLoad(url=self.current_url, error_code="", status=200)
@@ -276,8 +278,8 @@ class FakeDriver:
     def focused_tab(self) -> str | None:
         return self.focused
 
-    async def title(self) -> str | None:
-        return "Cart"
+    async def page_context(self) -> PageContext:
+        return self.context
 
     async def focused_element(self) -> PageElement | None:
         return self.focused_on

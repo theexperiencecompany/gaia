@@ -494,6 +494,7 @@
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
+@source "../../../features/browser/stores/browserCardRegistryStore.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";
 @source "../../../features/calendar/api/calendarApi.ts";
 @source "../../../features/calendar/api/queryKeys.ts";

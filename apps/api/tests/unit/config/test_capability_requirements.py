@@ -10,7 +10,7 @@ from app.config.deployment import DeploymentKind, baseline_profile
 # without them, as it always has; only self-host refuses a missing key.
 PRODUCTION_REQUIRED = frozenset(
     {
-        "AGENT_SECRET", "BLOG_BEARER_TOKEN", "BOT_SESSION_TOKEN_SECRET",
+        "AGENT_SECRET", "BLOG_BEARER_TOKEN", "BOT_SESSION_TOKEN_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET",
         "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET",
         "CLOUDINARY_CLOUD_NAME", "COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET",
         "DEEPGRAM_API_KEY", "DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_PAYMENTS_SECRET",

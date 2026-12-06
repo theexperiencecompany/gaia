@@ -174,12 +174,13 @@ def _note_guess(browser: LiveBrowser, step: BrowserStep, label: str | None) -> N
 
 async def _show_card(browser: LiveBrowser, shown: list[BrowserAction]) -> None:
     driver = browser.driver
+    page = (await driver.page_context()).redacted(browser.secrets.redact)
     show_step(
         browser,
-        caption=caption(shown, Tense.PAST),
+        caption=caption(shown, Tense.PAST, page),
         actions=shown,
         url=await driver.url(),
-        title=await driver.title(),
+        title=page.title or None,
         photo=await photograph(browser),
     )
 

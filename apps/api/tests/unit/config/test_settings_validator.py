@@ -253,6 +253,17 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         False,
     ),
     _ExpectedGroup(
+        "Browser Takeover Links",
+        ["BROWSER_TAKEOVER_TOKEN_SECRET"],
+        "Signing secret for the browser live-view takeover links",
+        "Taking over a running browser from chat",
+        True,
+        True,
+        None,
+        None,
+        False,
+    ),
+    _ExpectedGroup(
         "Dodo Payments",
         ["DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_PAYMENTS_SECRET"],
         "Dodo payment processing service",
@@ -362,6 +373,25 @@ async def test_missing_posthog_is_not_warned_about_in_production() -> None:
     warned = {warning["group_name"]: warning["severity"] for warning in event["warnings"]}
     assert POSTHOG_GROUP not in warned
     assert warned["MongoDB Connection"] == "CRITICAL"
+
+
+async def test_a_missing_chromium_host_override_is_not_critical_in_production() -> None:
+    """BROWSER_CHROME_HOST_URL falls back to BROWSER_HOST_URL, so leaving it unset must not page anyone."""
+    validator = SettingsValidator()
+    validator.configure(show_warnings=True, profile=baseline_profile(DeploymentKind.PRODUCTION))
+    validator.validate_settings(
+        SimpleNamespace(
+            BROWSER_HOST_URL="http://browser-host:8930",
+            BROWSER_HOST_KEY="key",
+            BROWSER_TAKEOVER_TOKEN_SECRET="x" * 64,
+        )
+    )
+
+    async with captured_wide_event() as event:
+        validator.log_validation_results()
+
+    critical = {w["group_name"] for w in event["warnings"] if w["severity"] == "CRITICAL"}
+    assert critical.isdisjoint({"Browser Host", "Browser Takeover Links"})
 
 
 async def test_missing_posthog_is_warned_about_outside_production() -> None:

@@ -5,6 +5,7 @@ from itertools import pairwise
 
 from hypothesis import given, strategies as st
 from pydantic import JsonValue
+import pytest
 
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.services.conversation.tool_timeline import tool_timeline
@@ -256,6 +257,21 @@ def test_grouped_cards_fold_into_one_card_each_ahead_of_the_single_cards() -> No
         ("weather_data-T1#1", blank),
     ]
     assert tool_timeline(cards).steps == ()
+
+
+@pytest.mark.regression
+def test_a_grouped_card_is_stamped_with_its_newest_member() -> None:
+    """A continuation joining this item after another run on its browser must read as the newer card."""
+    cards: list[ToolDataEntry] = [
+        {"tool_name": "browser_task_data", "data": {"n": 1}, "timestamp": "2026-12-05T10:00:00Z"},
+        {"tool_name": "browser_task_data", "data": {"n": 2}, "timestamp": None},
+        {"tool_name": "browser_task_data", "data": {"n": 3}, "timestamp": "2026-12-05T10:05:00Z"},
+        {"tool_name": "browser_task_data", "data": {"n": 4}, "timestamp": ""},
+    ]
+
+    [shown] = tool_timeline(cards).cards
+
+    assert shown.card["timestamp"] == "2026-12-05T10:05:00Z"
 
 
 def test_a_subagent_group_card_that_is_not_an_object_shows_as_its_own_card() -> None:

@@ -23,6 +23,7 @@ from app.constants.browser import (
     BROWSER_LOGGED_RESULTS,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
+    SUBMIT_DONE_CHECK,
     UNSAFE_URL,
     BrowserEnd,
     BrowserTool,
@@ -113,6 +114,7 @@ async def _driving(config: RunnableConfig) -> AsyncIterator[LiveBrowser]:
     if browser is None:
         raise BrowserNotOpen(NO_BROWSER_OPEN)
     async with browser.in_use():
+        await cards.show_session(browser, browser.record.task)
         yield browser
 
 
@@ -145,8 +147,7 @@ async def browser_open(
         }
     )
     async with browser.in_use():
-        if created:
-            await cards.show_session(browser, task)
+        await cards.show_session(browser, task)
         lines = await open_page(browser, opening)
         snapshot = await take_snapshot(browser)
     return _answer(BrowserTool.OPEN, lines, browser, snapshot)
@@ -192,7 +193,10 @@ async def browser_submit(
         except ApprovalNoLongerHolds as left:
             browser.outcome = StepOutcome.APPROVAL_NO_LONGER_HOLDS
             return _said(BrowserTool.SUBMIT, browser, str(left))
+        went_through = browser.outcome is StepOutcome.DONE
         snapshot = await take_snapshot(browser)
+    if went_through:
+        snapshot = f"{snapshot}\n{SUBMIT_DONE_CHECK}"
     return _answer(BrowserTool.SUBMIT, lines, browser, snapshot)
 
 

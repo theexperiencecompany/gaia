@@ -3,10 +3,12 @@ from typing import Literal
 from pydantic import TypeAdapter, ValidationError
 import pytest
 
+from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserAction
 from app.services.browser.steps import (
     STEP_BY_KIND,
     BrowserStep,
+    PageContext,
     StepKind,
     Tense,
     caption,
@@ -201,3 +203,196 @@ def test_a_step_with_no_actions_has_no_caption() -> None:
 def test_every_step_kind_names_the_class_that_validates_it(kind: StepKind) -> None:
     step = STEP_BY_KIND[kind]
     assert step.model_fields["action"].annotation == Literal[kind]
+
+
+# --- captions on a page: where the step was, from what the page says of itself -------
+
+_APPLICATION = PageContext(
+    title="Founder Program Application",
+    headings=("Founder Program Application", "Your company"),
+    url="https://apply.example.test/founders",
+    step=2,
+    steps=3,
+)
+
+
+def _done(page: PageContext, *actions: BrowserAction) -> str:
+    return caption(list(actions), Tense.PAST, page)
+
+
+def test_filling_fields_names_them_and_the_page_never_their_values() -> None:
+    shown = _done(
+        _APPLICATION,
+        _act("type", "Name", text="Aryan Randeriya"),
+        _act("type", "Email", text="aryan@example.test"),
+        _act("type", "Role", text="Founder and CEO"),
+    )
+
+    assert shown == "Filled Name, Email and Role on Founder Program Application"
+    assert not {"Aryan", "aryan@example.test", "CEO"} & set(shown.replace(",", "").split())
+
+
+@pytest.mark.parametrize(
+    ("page", "shown"),
+    [
+        (_APPLICATION, "Moved to page 2 of 3: Your company"),
+        (
+            PageContext(title="Apply", headings=("Your company",)),
+            "Moved to the next page: Your company",
+        ),
+        (PageContext(step=2, steps=3), "Moved to page 2 of 3"),
+        (PageContext(title="Apply", headings=("Apply",)), "Moved to the next page"),
+        (PageContext(step=4, steps=3), "Moved to the next page"),
+        (PageContext(step=0, steps=3), "Moved to the next page"),
+    ],
+)
+def test_moving_on_names_the_page_position_and_section_the_page_states(
+    page: PageContext, shown: str
+) -> None:
+    assert _done(page, _act("click", "Next")) == shown
+
+
+def test_choosing_an_option_names_it_with_its_field_and_the_page() -> None:
+    shown = _done(_APPLICATION, _act("select", "Category", option="AI / ML"))
+
+    assert shown == 'Chose "AI / ML" for Category on Founder Program Application'
+
+
+def test_an_option_from_a_secret_is_masked() -> None:
+    shown = _done(_APPLICATION, _act("select", "Plan", option="<secret>plan</secret>"))
+
+    assert shown == f'Chose "{SECRET_MASK}" for Plan on Founder Program Application'
+    assert "plan</secret>" not in shown
+
+
+def test_filling_a_secret_field_names_the_field_never_the_secret() -> None:
+    shown = _done(
+        PageContext(title="Sign in to GitHub"),
+        _act("type", "Username", text="<secret>user</secret>"),
+        _act("type", "Password", text="hunter2"),
+    )
+
+    assert shown == "Filled Username and Password on Sign in to GitHub"
+    assert "hunter2" not in shown
+    assert "secret" not in shown
+
+
+@pytest.mark.parametrize(
+    ("page", "tense", "shown"),
+    [
+        (
+            PageContext(url="https://www.github.com/session"),
+            Tense.PAST,
+            "Started signing in to github.com",
+        ),
+        (
+            PageContext(url="https://github.com/", site_name="GitHub"),
+            Tense.PRESENT,
+            "Signing in to GitHub",
+        ),
+        (PageContext(), Tense.PAST, "Started signing in"),
+    ],
+)
+def test_clicking_sign_in_reads_as_an_attempt_never_as_signed_in(
+    page: PageContext, tense: Tense, shown: str
+) -> None:
+    """A Sign in click may only open the form: the caption must not claim the sign-in worked."""
+    assert caption([_act("click", "Sign in")], tense, page) == shown
+
+
+@pytest.mark.parametrize(("tense", "verb"), [(Tense.PRESENT, "Opening"), (Tense.PAST, "Opened")])
+def test_opening_a_page_names_its_title_not_its_host(tense: Tense, verb: str) -> None:
+    page = PageContext(title="Founder Program Application", url="https://apply.example.test/")
+    opened = [_act("navigate", url="https://apply.example.test/")]
+
+    assert caption(opened, tense, page) == f"{verb} Founder Program Application"
+
+
+def test_opening_a_page_with_no_title_names_its_heading() -> None:
+    page = PageContext(headings=("Your company",), url="http://localhost:8765/form")
+
+    assert _done(page, _act("navigate", url="http://localhost:8765/form")) == "Opened Your company"
+
+
+@pytest.mark.parametrize(
+    ("actions", "shown"),
+    [
+        ([_act("navigate", url="http://localhost:8765/form")], "Opened the page"),
+        ([_act("type", "Name", text="Ada")], "Filled Name"),
+        ([_act("select", "Plan", option="Pro")], 'Chose "Pro" for Plan'),
+        ([_act("click", "Next")], "Moved to the next page"),
+    ],
+)
+def test_a_page_that_says_nothing_of_itself_reads_without_it(
+    actions: list[BrowserAction], shown: str
+) -> None:
+    said = _done(PageContext(title="  ", url="http://localhost:8765/form"), *actions)
+
+    assert said == shown
+    assert "None" not in said
+    assert "localhost" not in said
+
+
+def test_a_long_title_and_heading_are_cut_to_keep_the_caption_one_short_line() -> None:
+    page = PageContext(title="Apply " * 60, headings=("Section " * 60,), step=1, steps=9)
+
+    for actions in ([_act("navigate", url="https://x.test")], [_act("click", "Next")]):
+        shown = _done(page, *actions)
+        assert len(shown) <= 80
+        assert shown.endswith("…")
+
+
+@pytest.mark.parametrize(
+    ("title", "named"),
+    [
+        (
+            "Founder Program Application: Your company, okay!",
+            "Founder Program Application: Your company, okay!",
+        ),
+        (
+            "Founder Program Application: Your company, step two of three",
+            "Founder Program Application: Your company…",
+        ),
+        (
+            "Launch Application for the tall crew at SpaceX payloads",
+            "Launch Application for the tall crew at SpaceX…",
+        ),
+    ],
+    ids=["exactly-the-limit-is-kept-whole", "cut-before-the-dangling-comma", "cut-on-a-space"],
+)
+def test_a_page_name_is_cut_at_the_last_whole_word_without_trailing_punctuation(
+    title: str, named: str
+) -> None:
+    assert PageContext(title=title).name() == named
+
+
+def test_a_page_with_no_title_and_only_blank_headings_has_no_name() -> None:
+    assert PageContext(title=" ", headings=("", "  ")).name() == ""
+
+
+@pytest.mark.parametrize(
+    ("step", "steps", "shown"),
+    [(1, 3, "page 1 of 3"), (3, 3, "page 3 of 3"), (0, 3, ""), (4, 3, "")],
+)
+def test_a_page_position_holds_from_its_first_page_to_its_last(
+    step: int, steps: int, shown: str
+) -> None:
+    assert PageContext(step=step, steps=steps).position() == shown
+
+
+def test_a_redacted_page_masks_a_held_value_in_everything_it_says_of_itself() -> None:
+    page = PageContext(
+        title="Vault: hunter2\n  login",
+        headings=("Your hunter2 key",),
+        site_name="hunter2 bank",
+        url="https://bank.test/?pw=hunter2",
+    )
+
+    masked = page.redacted(lambda text: text.replace("hunter2", "*"))
+
+    assert masked == PageContext(
+        title="Vault: * login",
+        headings=("Your * key",),
+        site_name="* bank",
+        url="https://bank.test/?pw=*",
+    )

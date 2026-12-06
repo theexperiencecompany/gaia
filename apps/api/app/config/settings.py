@@ -46,6 +46,8 @@ from app.constants.short_links import SHORTLINK_WEB_ROUTE
 from shared.py.wide_events import log
 
 MIN_LINK_CONTENT_SIGNING_KEY_LENGTH = 32
+#: The shortest HS256 secret takeover_token signs live-view takeover links with.
+MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH = 32
 
 load_dotenv()
 
@@ -704,6 +706,26 @@ class Settings(BrowserHostSettings):
             raise RuntimeError(problem)
         log.error(f"{LogTag.STARTUP} link content origin turned off", problem=problem)
         self.LINK_CONTENT_URL_TEMPLATE = None
+        return self
+
+    @model_validator(mode="after")
+    def _browser_takeover_links_can_be_signed(self) -> Self:
+        """Refuse a deployment with a browser host and no secret to sign its takeover links.
+
+        Raises RuntimeError rather than ValueError so pydantic does not fold a
+        boot refusal into a field ValidationError.
+        """
+        secret = self.BROWSER_TAKEOVER_TOKEN_SECRET or ""
+        if (
+            self.deployment.browser_automation
+            and len(secret) < MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH
+        ):
+            raise RuntimeError(
+                f"BROWSER_TAKEOVER_TOKEN_SECRET must be set ({MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH}+ "
+                "characters) whenever a browser "
+                "host runs: it signs the live-view takeover links. Generate one with "
+                "`openssl rand -hex 32`."
+            )
         return self
 
     @model_validator(mode="before")

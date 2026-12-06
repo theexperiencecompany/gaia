@@ -17,15 +17,17 @@ import pytest
 from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.services.browser.driver import page as driver_mod
+from app.services.browser.driver.cdp import PageUnresponsive
 from app.services.browser.driver.chat_model import MeteredChatModel
 from app.services.browser.driver.page import (
+    PAGE_CONTEXT_SCRIPT,
     FieldValue,
     PageDriver,
     _page_read,
 )
 from app.services.browser.driver.session import GaiaBrowserSession
 from app.services.browser.driver.tab import CdpTab
-from app.services.browser.steps import Click, Navigate, Press, StepKind, Type
+from app.services.browser.steps import Click, Navigate, PageContext, Press, StepKind, Type
 
 # --- _page_read ------------------------------------------------------------------
 
@@ -476,11 +478,46 @@ async def test_any_other_result_is_left_as_browser_use_gave_it(
     await driver.disconnect()
 
 
-async def test_url_focused_tab_and_title_are_the_sessions() -> None:
+async def test_url_and_focused_tab_are_the_sessions() -> None:
     driver, _ = _driver()
     assert await driver.url() == "https://shop.test/cart"
     assert driver.focused_tab() == "TARGET00AB12"
-    assert await driver.title() == "Cart"
+    await driver.disconnect()
+
+
+async def test_page_context_is_what_the_page_says_of_itself() -> None:
+    driver, session = _driver()
+    session.value = {
+        "title": "Apply",
+        "headings": ["Apply", "Your company"],
+        "site_name": "",
+        "url": "https://apply.test/",
+        "step": 2,
+        "steps": 3,
+    }
+    page = await driver.page_context()
+    assert page == PageContext(
+        title="Apply",
+        headings=("Apply", "Your company"),
+        url="https://apply.test/",
+        step=2,
+        steps=3,
+    )
+    [(_, params, _)] = session.sent
+    assert params["expression"] == PAGE_CONTEXT_SCRIPT
+    await driver.disconnect()
+
+
+async def test_a_page_that_does_not_answer_gives_an_empty_page_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    driver, _ = _driver()
+
+    async def unresponsive(expression: str) -> object:
+        raise PageUnresponsive(expression)
+
+    monkeypatch.setattr(driver.tab, "evaluate", unresponsive)
+    assert await driver.page_context() == PageContext()
     await driver.disconnect()
 
 

@@ -285,6 +285,15 @@ class SettingsValidator:
                 selfhost_setup=False,
             )
         )
+        self.register_group(
+            SettingsGroup(
+                name="Browser Takeover Links",
+                keys=["BROWSER_TAKEOVER_TOKEN_SECRET"],
+                description="Signing secret for the browser live-view takeover links",
+                affected_features="Taking over a running browser from chat",
+                selfhost_setup=False,
+            )
+        )
 
         # Payment Processing
         self.register_group(
