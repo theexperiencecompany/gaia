@@ -1021,9 +1021,11 @@ jobs:
       # ── Test impact selection (PR pushes only, never bridge or browser) ──
       # The bridge slice is one serial file; the browser slice runs the app in
       # child processes coverage never traces. The merge queue and master run
-      # every slice whole: they are the last word before and after a merge.
+      # every slice whole: they are the last word before and after a merge. The
+      # queue fetches the map too, only to tell whether a failure is one its
+      # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: github.event_name == 'pull_request' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch

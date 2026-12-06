@@ -15,7 +15,10 @@
 #                            already passed) keeps none; unset or `full` keeps every slice.
 #   slice                    Run one test-python slice, either whole or on the
 #                            test-impact selection this job's `test_impact.py
-#                            select` wrote. Reads its inputs from the env.
+#                            select` wrote. Reads its inputs from the env. In
+#                            the merge queue a red run's failures the diff
+#                            cannot reach are retried once (`test_impact.py
+#                            retry-scope` decides) and named in the verdict.
 #   shared-suite             Run libs/shared/py/tests (the unit-b slice's "after").
 #   contract-fuzz            Run the schemathesis API fuzz (integration's "after").
 #   flake-gate <cmd...>      Run a pytest command under pytest-rerunfailures: a
@@ -31,7 +34,8 @@
 #
 # Env contract:
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
-#                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP.
+#                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
+#                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
 #   flake-gate        FLAKE_GATE_SELECTION=1 when a test-impact selection chose the
 #                     tests (an empty run then passes); the arguments ARE the
 #                     pytest command line.
@@ -163,6 +167,13 @@ cmd_slice() {
   local SEED_SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
   local SEED=$((16#${SEED_SHA:0:8}))
   EXTRA+=("--randomly-seed=$SEED" "--hypothesis-seed=$SEED")
+  # Per job, emptied first: its lastfailed is what the queue's retry reads, and
+  # the box's persistent .pytest_cache holds every earlier job's failures.
+  local CACHE="$SCRATCH/pytest-cache-$SLICE"
+  rm -rf "$CACHE"
+  EXTRA+=(-o "cache_dir=$CACHE")
+  # The retry below runs without coverage: it must not erase the slice's data.
+  local RETRY_EXTRA=(${EXTRA[@]+"${EXTRA[@]}"})
   # Coverage only where something reads it: the master gate and the test-impact
   # map. A PR run is report-only by design (selection makes the total
   # meaningless), and tracing costs ~35 CPU-points per lane — pure waste there.
@@ -207,6 +218,34 @@ cmd_slice() {
   # lane cancelled at its cap lost everything it had said (the browser slice, 19 min, blank).
   cpu_slots_release "$N_SLOTS"
 
+  # The merge queue retries, once, failures the group's diff cannot reach
+  # (test_impact.py retry-scope decides), in a fresh serial process: nothing the
+  # first run's worker held in memory survives into it.
+  local RETRY_IDS="$SCRATCH/pytest-$SLICE-retry.txt" RETRY_JUNIT="$SCRATCH/pytest-$SLICE-retry.xml"
+  local RETRIED=()
+  rm -f "$RETRY_JUNIT"
+  # A decider that crashes retries nothing; the slice stays red and says why.
+  if [ "$rc" -ne 0 ] && ! (cd "$REPO_ROOT" && python3 "$SCRIPT_DIR/test_impact.py" retry-scope \
+      --slice "$SLICE" --lastfailed "$CACHE/v/cache/lastfailed" --out "$RETRY_IDS"); then
+    printf '::error::%s\n' "test_impact.py retry-scope crashed (traceback above); nothing was retried" >&2
+    rm -f "$RETRY_IDS"
+  fi
+  if [ "$rc" -ne 0 ] && [ -s "$RETRY_IDS" ]; then
+    local RETRY_TESTS=()
+    while IFS= read -r line; do [ -n "$line" ] && RETRY_TESTS+=("$line"); done <"$RETRY_IDS"
+    local retry_rc=0
+    set +e
+    uv run --frozen pytest -n 0 "${RETRY_TESTS[@]}" ${RETRY_EXTRA[@]+"${RETRY_EXTRA[@]}"} \
+      --tb=short -q --junitxml="$RETRY_JUNIT" 2>&1 | stdbuf -oL cut -c-20000
+    retry_rc=${PIPESTATUS[0]}
+    set -e
+    RETRIED=(--retried "$RETRY_JUNIT" --run-id "${GITHUB_RUN_ID:-local}")
+    if [ "$retry_rc" -eq 0 ]; then
+      ci_warn "merge queue: ${#RETRY_TESTS[@]} test(s) the diff cannot reach failed, then passed on one retry (run ${GITHUB_RUN_ID:-local}): ${RETRY_TESTS[*]}"
+      rc=0
+    fi
+  fi
+
   # The verdict, from the JUnit the run already wrote: every failed test at its
   # own file and line, with the assertion tail attached. Before this, the only
   # statement this lane made about itself was the last hundred lines of a 20k
@@ -216,7 +255,7 @@ cmd_slice() {
   # renders nowhere.
   uv run --no-project "$SCRIPT_DIR/verdict.py" pytest-verdict \
     "$JUNIT" --lane "test-python/$SLICE" \
-    --path-prefix apps/api/ --exit-code "$rc"
+    --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"}
 
   [ "$rc" -eq 0 ] || exit "$rc"
   ci_ok "Python tests ($SLICE): OK (xdist=$XDIST_N coverage=${COVERAGE:-off})"
