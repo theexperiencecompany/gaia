@@ -505,6 +505,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('user_id', name=op.f('e2b_sandboxes_user_id_key'))
     )
     op.create_index('ix_e2b_sandboxes_last_used_at', 'e2b_sandboxes', ['last_used_at'], unique=False)
+    op.create_index('ix_e2b_sandboxes_template_id_state', 'e2b_sandboxes', ['template_id', 'state'], unique=False)
     op.create_table('email_verdicts',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1002,7 +1003,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
     op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
-    op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore'))
+    op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore IS TRUE'))
     op.create_index('ix_workflows_user_id_activated_created_at', 'workflows', ['user_id', 'activated', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', 'workflows', ['user_id', 'activated', 'trigger_type', 'trigger_enabled'], unique=False)
     op.create_index('ix_workflows_user_id_created_at', 'workflows', ['user_id', sa.literal_column('created_at DESC')], unique=False)
@@ -1679,7 +1680,7 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_user_id_created_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_created_at', table_name='workflows')
-    op.drop_index('ix_workflows_explore', table_name='workflows', postgresql_where=sa.text('is_explore'))
+    op.drop_index('ix_workflows_explore', table_name='workflows', postgresql_where=sa.text('is_explore IS TRUE'))
     op.drop_index('ix_workflows_trigger_composio_trigger_ids', table_name='workflows', postgresql_using='gin')
     op.drop_index('ix_workflows_source_todo_id', table_name='workflows', postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.drop_index('ix_workflows_slug', table_name='workflows', postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
@@ -1745,6 +1746,7 @@ def downgrade() -> None:
     op.drop_table('integrations')
     op.drop_index('ix_email_verdicts_created_at', table_name='email_verdicts')
     op.drop_table('email_verdicts')
+    op.drop_index('ix_e2b_sandboxes_template_id_state', table_name='e2b_sandboxes')
     op.drop_index('ix_e2b_sandboxes_last_used_at', table_name='e2b_sandboxes')
     op.drop_table('e2b_sandboxes')
     op.drop_index('ix_device_tokens_user_id_is_active', table_name='device_tokens')
