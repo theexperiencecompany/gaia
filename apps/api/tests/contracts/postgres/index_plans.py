@@ -1,10 +1,10 @@
-"""Every filtered read a repository issues in the contract suite is served by an index.
+"""Every filtered read app/db issues in the contract suite is served by an index.
 
-pg_engine records each statement a repository method sends and, when the test ends, EXPLAINs it
-with sequential scans disabled. With them disabled the planner reads a whole table only when no
-index can answer the filter, so a Seq Scan, or an index walked end to end with the predicate left
-as a Filter, names a finder with no supporting index, whatever the row counts and statistics.
-An unfiltered scan reads every row by design and is not judged.
+pg_engine records each statement a repository (or a retention sweep or vector store) sends and,
+when the test ends, EXPLAINs it with sequential scans disabled. Then the planner reads a whole
+table only when no index can answer the filter, so a Seq Scan, or an index walked end to end with
+the filter left over, names a finder with no supporting index whatever the row counts. An
+unfiltered scan reads every row by design and is not judged.
 """
 
 from __future__ import annotations
@@ -12,22 +12,47 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 import json
+from pathlib import Path
+import re
 import sys
 from types import FrameType
 
 from greenlet import getcurrent, greenlet
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-_REPOSITORIES = "/app/db/repositories/"
+_DB_LAYER = "/app/db/"
 #: The wrappers repository decorators put around a finder (translation.py, cache.py).
 _DECORATOR_WRAPPERS = frozenset({"wrapper"})
 _EXPLAINABLE = ("SELECT", "WITH", "UPDATE", "DELETE", "INSERT")
 _INDEX_SCANS = frozenset({"Index Scan", "Index Only Scan"})
+_WORD = re.compile(r"[a-z_][a-z0-9_]*")
 
 #: Tables that stay a handful of rows, where reading all of them is the cheapest plan there is.
-SMALL_TABLES: frozenset[str] = frozenset()
+SMALL_TABLES: frozenset[str] = frozenset(
+    {
+        # Self-host member invites: one row per invite an instance admin sends.
+        "auth_invites",
+    }
+)
+
+#: Finders that read a whole table by design, each with why no index is wanted.
+WHOLE_TABLE_FINDERS: Mapping[str, str] = {
+    "AnalyticsGroundTruth.subscriptions_cancelled_between": "the reconcile script's monthly count",
+    "BotSessionsRepository.list_legacy_dm_sessions": "the one-shot legacy DM merge script",
+    "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
+    "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
+    "UserRepository.find_by_email_ignoring_case": "the account deletion script's lookup",
+    "WorkflowsRepository.replace_explore_templates": "the explore seed script",
+    # Case-insensitive substring searches: no btree index answers '%term%'.
+    "IntegrationsRepository.community_search": "substring search of public integration tools",
+    "IntegrationsRepository.count_community_search": "substring search of public integration tools",
+    "IntegrationsRepository.find_by_id_prefix_or_name": "case-insensitive id prefix or name",
+    "WorkflowsRepository.find_public_matching": "regex search of public templates",
+    "WorkflowsRepository.find_public_by_step_category": "regex search of public step categories",
+    "WorkflowsRepository.count_public_by_step_category": "regex search of public step categories",
+}
 
 DriverParameters = Sequence[object] | Mapping[str, object]
 
@@ -74,16 +99,16 @@ def _stack() -> Iterator[FrameType]:
 
 
 def _repository_caller() -> str | None:
-    """Name the outermost repository method on the call stack, if any."""
+    """Name the outermost app/db function on the call stack (a repository finder), if any."""
     outermost: FrameType | None = None
     for frame in _stack():
         filename = frame.f_code.co_filename
-        if _REPOSITORIES in filename and frame.f_code.co_name not in _DECORATOR_WRAPPERS:
+        if _DB_LAYER in filename and frame.f_code.co_name not in _DECORATOR_WRAPPERS:
             outermost = frame
     if outermost is None:
         return None
     owner = outermost.f_locals.get("self")
-    prefix = type(owner).__name__ if owner is not None else outermost.f_code.co_filename
+    prefix = type(owner).__name__ if owner is not None else Path(outermost.f_code.co_filename).stem
     return f"{prefix}.{outermost.f_code.co_name}"
 
 
@@ -117,29 +142,64 @@ def _scan_nodes(plan: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
             yield from _scan_nodes(child)
 
 
-def unindexed_scans(
-    issued: IssuedStatement, plan: Mapping[str, object], partial_indexes: frozenset[str]
-) -> list[UnindexedScan]:
-    """Return the plan's filtered scans that read a whole table outside SMALL_TABLES.
+@dataclass(frozen=True)
+class IndexCatalog:
+    """What the database's indexes can serve: partial indexes, and each table's leading columns."""
 
-    A partial index walked with no condition reads only the rows its predicate admits, which
-    the planner prefers on near-empty tables over an index that does match, so it is not judged.
-    """
+    partial: frozenset[str]
+    leading: Mapping[str, frozenset[str]]
+
+    def walk_is_judged(self, node: Mapping[str, object], predicate: str) -> bool:
+        """Return whether an index walked with no condition means no index serves the filter.
+
+        On near-empty tables the planner may walk a partial index, or any index, rather than
+        descend one that matches; neither is a missing index when some index of the table
+        leads with a column the filter names.
+        """
+        if node.get("Index Name") in self.partial:
+            return False
+        names = set(_WORD.findall(predicate))
+        return not names & self.leading.get(str(node.get("Relation Name")), frozenset())
+
+
+def unindexed_scans(
+    issued: IssuedStatement, plan: Mapping[str, object], catalog: IndexCatalog
+) -> list[UnindexedScan]:
+    """Return the plan's filtered whole-table reads outside SMALL_TABLES and WHOLE_TABLE_FINDERS."""
+    if issued.finder in WHOLE_TABLE_FINDERS:
+        return []
     found: list[UnindexedScan] = []
     for node in _scan_nodes(plan):
         kind = str(node.get("Node Type"))
         table = str(node.get("Relation Name"))
         predicate = node.get("Filter")
-        whole_index = (
-            kind in _INDEX_SCANS
-            and "Index Cond" not in node
-            and node.get("Index Name") not in partial_indexes
-        )
-        whole_table = kind == "Seq Scan" or whole_index
-        if whole_table and predicate is not None and table not in SMALL_TABLES:
+        if predicate is None or table in SMALL_TABLES:
+            continue
+        walked = kind in _INDEX_SCANS and "Index Cond" not in node
+        if kind == "Seq Scan" or (walked and catalog.walk_is_judged(node, str(predicate))):
             scan = kind if kind == "Seq Scan" else f"{kind} of {node.get('Index Name')}"
             found.append(UnindexedScan(issued.finder, table, scan, str(predicate), issued.sql))
     return found
+
+
+async def _index_catalog(connection: AsyncConnection) -> IndexCatalog:
+    partial = await connection.execute(
+        text("SELECT indexrelid::regclass::text FROM pg_index WHERE indpred IS NOT NULL")
+    )
+    leading = await connection.execute(
+        text(
+            "SELECT i.indrelid::regclass::text, a.attname FROM pg_index i "
+            "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] "
+            "WHERE i.indpred IS NULL"
+        )
+    )
+    columns: dict[str, set[str]] = {}
+    for table, column in leading:
+        columns.setdefault(str(table), set()).add(str(column))
+    return IndexCatalog(
+        partial=frozenset(str(name) for name in partial.scalars()),
+        leading={table: frozenset(names) for table, names in columns.items()},
+    )
 
 
 async def explain_unindexed(
@@ -149,15 +209,12 @@ async def explain_unindexed(
     found: list[UnindexedScan] = []
     async with engine.connect() as connection:
         await connection.execute(text("SET enable_seqscan = off"))
-        partial = await connection.execute(
-            text("SELECT indexrelid::regclass::text FROM pg_index WHERE indpred IS NOT NULL")
-        )
-        partial_indexes = frozenset(str(name) for name in partial.scalars())
+        catalog = await _index_catalog(connection)
         for issued in statements:
             result = await connection.exec_driver_sql(
                 f"EXPLAIN (FORMAT JSON) {issued.sql}", issued.parameters
             )
             document = result.scalar_one()
             plans = json.loads(document) if isinstance(document, str) else document
-            found.extend(unindexed_scans(issued, plans[0]["Plan"], partial_indexes))
+            found.extend(unindexed_scans(issued, plans[0]["Plan"], catalog))
     return found

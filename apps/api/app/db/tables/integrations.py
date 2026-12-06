@@ -113,7 +113,6 @@ class IntegrationRow(Base):
         ),
         UniqueConstraint("integration_id"),
         Index("ix_integrations_category", "category"),
-        Index("ix_integrations_is_featured_display_priority", "is_featured", "display_priority"),
         Index("ix_integrations_source_is_public_created_at", "source", "is_public", "created_at"),
         Index(
             "ix_integrations_is_public_clone_count_published_at",

@@ -181,6 +181,12 @@ class UserOnboardingRow(Base):
             "(starting_jobs_fingerprint IS NULL) = (starting_jobs_chips IS NULL)",
             name="starting_jobs_whole",
         ),
+        # The cleanup sweep's users stuck at personalization (find_stuck_personalization).
+        Index(
+            "ix_user_onboarding_personalization_pending_updated_at",
+            "updated_at",
+            postgresql_where=text(f"phase = '{OnboardingPhase.PERSONALIZATION_PENDING.value}'"),
+        ),
     )
 
 

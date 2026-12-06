@@ -103,5 +103,4 @@ class E2bSandboxRow(Base):
         one_of("state", members(E2bSandboxState)),
         UniqueConstraint("user_id"),
         Index("ix_e2b_sandboxes_last_used_at", "last_used_at"),
-        Index("ix_e2b_sandboxes_shard_id_state", "shard_id", "state"),
     )
