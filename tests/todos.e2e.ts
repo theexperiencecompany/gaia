@@ -68,4 +68,18 @@ test.describe("todos", () => {
     expect((await mine.json<TodoRecord>()).completed).toBe(true);
     expect((await other.json<TodoRecord>()).completed).toBe(false);
   });
+
+  test("completing a todo updates the sidebar counts without a reload", async ({
+    app,
+    screen,
+    todo,
+  }) => {
+    await app.open("/todos");
+    await screen.getByRole("button", "Inbox 2").waitFor();
+
+    await screen.getByRole("checkbox", `Mark ${todo.title} complete`).tap();
+
+    await expect(screen.getByRole("button", "Inbox 1")).toBeVisible();
+    await expect(screen.getByRole("button", "Completed 1")).toBeVisible();
+  });
 });
