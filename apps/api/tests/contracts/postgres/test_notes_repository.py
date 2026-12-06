@@ -57,7 +57,7 @@ class TestNotesCrud:
             "<p>buy milk</p>",
             "buy milk",
         )
-        assert (created.auto_created, created.needs_reindex) == (True, False)
+        assert created.auto_created is True
         assert created.created_at is not None and created.updated_at is not None
         assert before <= created.created_at == created.updated_at <= datetime.now(UTC)
         assert await repo.get(created.id, user_id=OWNER) == created
@@ -81,16 +81,10 @@ class TestNotesCrud:
     async def test_update_writes_only_the_set_fields(self, repo):
         created = await repo.create(_note("orig"))
 
-        updated = await repo.update(
-            created.id, user_id=OWNER, update=NoteUpdate(plaintext="new", needs_reindex=True)
-        )
+        updated = await repo.update(created.id, user_id=OWNER, update=NoteUpdate(plaintext="new"))
 
         assert updated is not None
-        assert (updated.content, updated.plaintext, updated.needs_reindex) == (
-            "<p>orig</p>",
-            "new",
-            True,
-        )
+        assert (updated.content, updated.plaintext) == ("<p>orig</p>", "new")
         assert updated.created_at == created.created_at
         assert updated.updated_at is not None and created.updated_at is not None
         assert updated.updated_at > created.updated_at

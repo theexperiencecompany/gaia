@@ -435,7 +435,7 @@ class TestDeleteConversation:
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
@@ -444,6 +444,7 @@ class TestDeleteConversation:
     async def test_delete_all_cleans_up_each_conversation_like_a_single_delete(
         self, mock_repo, test_user, leftovers
     ):
+        mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
@@ -456,7 +457,7 @@ class TestDeleteConversation:
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
-        mock_repo.delete_all_chats_for_user.return_value = []
+        mock_repo.chat_ids_for_user.return_value = []
         with pytest.raises(HTTPException) as exc_info:
             await delete_all_conversations(test_user)
         assert exc_info.value.status_code == 404
@@ -780,6 +781,7 @@ class TestTrackedTodoChat:
             await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
 
     async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
+        mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
         mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])

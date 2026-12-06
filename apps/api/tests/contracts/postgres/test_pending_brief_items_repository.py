@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BriefItemSource
 from app.db.repositories.pending_brief_items import PendingBriefItemsRepository
@@ -14,6 +16,7 @@ from app.models.brief_models import PendingBriefItemDocument
 _START = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 OWNER = "6812f0b3c9a14e2b7d5a9201"
 SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9202"
+CONVERSATION_ID = "conv-1"
 
 
 def _item(user_id: str, minutes: int, text: str) -> PendingBriefItemDocument:
@@ -22,16 +25,17 @@ def _item(user_id: str, minutes: int, text: str) -> PendingBriefItemDocument:
         source=BriefItemSource.WORKFLOW,
         source_id="wf-1",
         source_title="Morning digest",
-        conversation_id="conv-1",
+        conversation_id=CONVERSATION_ID,
         text=text,
         created_at=_START + timedelta(minutes=minutes),
     )
 
 
 @pytest.fixture
-async def repo(make_user: MakeUser) -> PendingBriefItemsRepository:
+async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> PendingBriefItemsRepository:
     for user_id in (OWNER, SOMEONE_ELSE):
         await make_user(user_id)
+    await ensure_postgres_conversation(pg_engine, CONVERSATION_ID, OWNER)
     return PendingBriefItemsRepository()
 
 

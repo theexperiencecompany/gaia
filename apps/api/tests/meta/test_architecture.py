@@ -20,6 +20,8 @@ os.environ.setdefault("ENV", "development")
 logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
+#: Alembic entry points: they run a migration on import and only import inside an alembic run.
+ALEMBIC_ENTRY_MODULES = frozenset({"app.db.migrations.env"})
 
 
 def _git_tracked_py_files() -> list[Path]:
@@ -38,7 +40,7 @@ def test_every_app_module_imports_cleanly() -> None:
         if not all(part.isidentifier() for part in parts):
             continue
         module = ".".join(parts)
-        if module.split(".")[-1] == "__init__":
+        if module.split(".")[-1] == "__init__" or module in ALEMBIC_ENTRY_MODULES:
             continue
         try:
             importlib.import_module(module)
