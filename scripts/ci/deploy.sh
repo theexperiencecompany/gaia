@@ -48,8 +48,8 @@
 #   verify-commit               Fail unless prod's /health (and each bot's,
 #                               when bots were deployed) serves the commit
 #                               baked into the deployed image. Writes commit=.
-#   verify-alert-rules          Fail unless the rules file in the running
-#                               grafana task carries exactly the uids in the
+#   verify-alert-rules          Fail unless the rules the running Grafana
+#                               has loaded are exactly the uids in the
 #                               repo's alert-rules.yaml.
 #   changelog                   Commit subjects PREVIOUS..COMMIT (changes=).
 #   unwedge                     Force-cancel master runs parked on a deployment
@@ -841,7 +841,7 @@ cmd_verify_commit() {
   echo "commit=$apps_sha" >> "$GITHUB_OUTPUT"
 }
 
-# alert_rule_uid_diff <expected uids> <shipped uids> — newline lists in, one
+# alert_rule_uid_diff <expected uids> <loaded uids> — newline lists in, one
 # `missing <uid>` / `extra <uid>` line per difference out; empty when equal.
 alert_rule_uid_diff() {
   comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | sed 's/^/missing /'
@@ -849,7 +849,7 @@ alert_rule_uid_diff() {
 }
 
 _GRAFANA_SERVICE="gaia-prod_grafana"
-_GRAFANA_RULES_FILE="/etc/grafana/provisioning/alerting/alert-rules.yaml"
+_GRAFANA_RULES_API="http://localhost:3000/api/v1/provisioning/alert-rules"
 
 # alert_rule_uids — the rule uids in the rules file on stdin. Every rule opens its
 # list item with its uid; yq is not on every runner that runs this.
@@ -857,32 +857,37 @@ alert_rule_uids() {
   sed -nE 's/^[[:space:]]*-[[:space:]]+uid:[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]*$/\1/p'
 }
 
-# shipped_alert_rule_uids — the uids in the rules file the running grafana task was
-# built with. Read off the image, so no Grafana login is involved.
-shipped_alert_rule_uids() {
+# loaded_alert_rule_uids — the uids of the rules the running Grafana has loaded,
+# read from its own API inside the container. File provisioning never deletes a
+# rule that left the file, so the image's copy of the file is not what fires.
+loaded_alert_rule_uids() {
   local cid
   cid=$(docker --context prod ps -q --filter "label=com.docker.swarm.service.name=$_GRAFANA_SERVICE")
   # none is a task not up yet, two is Swarm mid-roll: neither is the release to judge
   [[ "$(grep -c . <<< "$cid")" == 1 ]] || return 1
-  docker --context prod exec "$cid" cat "$_GRAFANA_RULES_FILE" | alert_rule_uids
+  # shellcheck disable=SC2016 # expanded inside the grafana container
+  docker --context prod exec "$cid" sh -c \
+    'curl -sf -u "${GF_SECURITY_ADMIN_USER:-admin}:$(cat "$GF_SECURITY_ADMIN_PASSWORD__FILE")" "$0"' \
+    "$_GRAFANA_RULES_API" \
+    | python3 -c 'import json, sys; print("\n".join(rule["uid"] for rule in json.load(sys.stdin)))'
 }
 
 cmd_verify_alert_rules() {
   local file="${ALERT_RULES_FILE:-infra/docker/observability/grafana/provisioning/alerting/alert-rules.yaml}"
   [[ -s "$file" ]] || ci_die "deploy verify-alert-rules: $file is missing or empty"
-  local expected shipped="" diff
+  local expected loaded="" diff
   expected=$(alert_rule_uids < "$file")
   [[ -n "$expected" ]] || ci_die "deploy verify-alert-rules: $file declares no rule uids"
   local deadline=$(( $(date +%s) + ${GRAFANA_VERIFY_TIMEOUT_SECS:-120} ))
   # the old task still answers while Swarm rolls the new one, so a difference is retried too
-  until shipped=$(shipped_alert_rule_uids) && diff=$(alert_rule_uid_diff "$expected" "$shipped") && [[ -z "$diff" ]]; do
+  until loaded=$(loaded_alert_rule_uids) && diff=$(alert_rule_uid_diff "$expected" "$loaded") && [[ -z "$diff" ]]; do
     if (( $(date +%s) >= deadline )); then
-      [[ -n "$shipped" ]] || ci_die "deploy verify-alert-rules: the $_GRAFANA_SERVICE task has no rules at $_GRAFANA_RULES_FILE"
-      ci_die "deploy verify-alert-rules: the running Grafana image carries different rules than $file: ${diff//$'\n'/, }"
+      [[ -n "$loaded" ]] || ci_die "deploy verify-alert-rules: the $_GRAFANA_SERVICE task has no rules loaded"
+      ci_die "deploy verify-alert-rules: the running Grafana has loaded different rules than $file: ${diff//$'\n'/, } (a rule removed from the file stays loaded until its uid is under deleteRules)"
     fi
     sleep "${GRAFANA_VERIFY_POLL_SECS:-5}"
   done
-  ci_ok "deploy verify-alert-rules: the running Grafana image carries exactly the $(wc -l <<< "$expected" | tr -d ' ') rules in $file"
+  ci_ok "deploy verify-alert-rules: the running Grafana has loaded exactly the $(wc -l <<< "$expected" | tr -d ' ') rules in $file"
 }
 
 # cmd_freshness — is this run still master's tip? Only the tip writes prod: a

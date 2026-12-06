@@ -90,6 +90,14 @@ apiVersion: 1
 # that does not report inodes) — a silent dead rule that `up{job="node"}` cannot
 # see. `for` absorbs an exporter restart.
 
+# Rules removed from this file, deleted from Grafana on its next start (file
+# provisioning never deletes a rule on its own). Drop an entry one release later.
+deleteRules:
+  - orgId: 1
+    uid: gaia-arq-worker-down
+  - orgId: 1
+    uid: gaia-chromadb-down
+
 groups:
   - orgId: 1
     name: gaia-critical
