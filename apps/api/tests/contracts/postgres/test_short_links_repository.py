@@ -7,7 +7,9 @@ from datetime import UTC, datetime
 import uuid
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.short_links import ShortLinksRepository
@@ -50,10 +52,23 @@ def _file(conversation_id: str, path: str) -> WorkspaceFileTarget:
     )
 
 
+#: Each conversation a workspace-file link names, and the one user who owns it.
+CONVERSATION_OWNERS = {
+    "conv-1": USER,
+    "conv-2": USER,
+    "c1": OWNER,
+    "c2": OWNER,
+    "c10": OWNER,
+    "o1": OTHER,
+}
+
+
 @pytest.fixture
-async def repo(make_user: MakeUser) -> ShortLinksRepository:
+async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> ShortLinksRepository:
     for user in (USER, OWNER, OWNER_A, OWNER_B, U, SOMEONE_ELSE, OTHER):
         await make_user(user)
+    for conversation_id, owner in CONVERSATION_OWNERS.items():
+        await ensure_postgres_conversation(pg_engine, conversation_id, owner)
     return ShortLinksRepository()
 
 
@@ -85,8 +100,8 @@ class TestShortLinksLiveTargetUniqueness:
 
     async def test_two_owners_sharing_a_target_each_hold_their_own_live_link(self, repo, make_doc):
         """A target is only unique per owner: one user's link never blocks another's mint."""
-        await repo.create(make_doc(user_id=OWNER_A, target=_file("conv-1", "r.html")))
-        theirs = await repo.create(make_doc(user_id=OWNER_B, target=_file("conv-1", "r.html")))
+        await repo.create(make_doc(user_id=OWNER_A, target=_todo("shared")))
+        theirs = await repo.create(make_doc(user_id=OWNER_B, target=_todo("shared")))
         assert await repo.get_by_slug(theirs.slug) is not None
 
     async def test_a_second_live_link_to_one_workspace_file_is_rejected(self, repo, make_doc):
@@ -264,7 +279,7 @@ class TestShortLinksWorkspaceFilesInAConversation:
         for conversation_id, path in (("c1", "a.png"), ("c1", "b/c.md"), ("c2", "a.png")):
             await repo.create(make_doc(user_id=OWNER, target=_file(conversation_id, path)))
         await repo.create(make_doc(user_id=OWNER, target=_file("c10", "a.png")))
-        await repo.create(make_doc(user_id=OTHER, target=_file("c1", "z.png")))
+        await repo.create(make_doc(user_id=OTHER, target=_file("o1", "z.png")))
         await repo.create(make_doc(user_id=OWNER, target=_todo("c1")))
         dead = await repo.create(make_doc(user_id=OWNER, target=_file("c1", "d.md")))
         await repo.revoke(OWNER, dead.slug, RevokeReason.OWNER)
@@ -375,10 +390,10 @@ class TestInsertUnlessTaken:
         assert await repo.get_live_for_target(USER, _todo("t2")) is None
 
     async def test_a_target_with_a_live_link_inserts_nothing(self, repo, make_doc):
-        live = await repo.create(make_doc(target=_file("c1", "r.html")))
+        live = await repo.create(make_doc(target=_file("conv-1", "r.html")))
 
-        assert await repo.insert_unless_taken(make_doc(target=_file("c1", "r.html"))) is None
-        assert await repo.get_live_for_target(USER, _file("c1", "r.html")) == live
+        assert await repo.insert_unless_taken(make_doc(target=_file("conv-1", "r.html"))) is None
+        assert await repo.get_live_for_target(USER, _file("conv-1", "r.html")) == live
 
 
 class TestSnapshotColumns:
