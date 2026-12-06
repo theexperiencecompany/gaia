@@ -2000,6 +2000,29 @@ def test_fail_fast_does_not_stop_at_a_red_check_that_does_not_block_merge(
     assert "FAIL  react-doctor  [not required for merge]" in out
 
 
+def test_a_red_check_merge_does_not_wait_for_leaves_a_green_watch_green(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: pr:ship failed after a green deploy because SonarCloud was red on master."""
+    wire(SequencedGh([[REACT_DOCTOR_RED, SONAR_RED, PASSED_CHECK, *REQUIRED_GREEN]]))
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 0
+    assert "FAIL  SonarCloud Code Analysis  [not required for merge]" in capsys.readouterr().out
+
+
+def test_a_failed_deploy_in_its_own_workflow_run_still_fails_the_watch(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dispatched build.yml deploy is not a gate run, but its failure is the ship's."""
+    deploy_job = dict(
+        FAILED_CHECK,
+        name="trigger-deploy",
+        html_url="https://github.com/o/r/actions/runs/88/job/8801",
+    )
+    fake = wire(SequencedGh([[deploy_job, *REQUIRED_GREEN]]))
+    fake.workflow_runs = [CI_RUN, workflow_run(88, 4, "Docker Build & Push", "build.yml")]
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack", "master"]) == 1
+
+
 def test_a_red_lane_of_the_gates_workflow_trips_fail_fast_before_the_gate_job_exists(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
