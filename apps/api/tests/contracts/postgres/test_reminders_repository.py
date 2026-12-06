@@ -218,6 +218,17 @@ class TestRemindersScheduler:
         assert await repo.claim_for_execution(rem.id) is False
         assert (await repo.get(rem.id)).status == ReminderStatus.EXECUTING
 
+    async def test_of_racing_duplicate_jobs_exactly_one_claims_the_fire(self, repo):
+        armed = (datetime.now(UTC) - timedelta(minutes=1)).replace(microsecond=0)
+        rem = await repo.create(_reminder(scheduled_at=armed, status=ReminderStatus.SCHEDULED))
+
+        claims = await asyncio.gather(
+            *(repo.claim_for_execution(rem.id, expected_scheduled_at=armed) for _ in range(12))
+        )
+
+        assert claims.count(True) == 1
+        assert (await repo.get(rem.id)).status == ReminderStatus.EXECUTING
+
     async def test_claim_pin_rejects_a_stale_occurrence(self, repo):
         """Status alone is not enough for RECURRING: two pods' jobs for the same overdue reminder must not both claim it once one has re-armed the row for the next occurrence."""
         first_run = (datetime.now(UTC) - timedelta(minutes=5)).replace(microsecond=0)

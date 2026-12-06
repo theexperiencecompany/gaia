@@ -21,7 +21,7 @@ from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL, InboxDeskAsk
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import TodosRepository
-from app.db.tables.productivity import TodoRow, TodoTriggerSubscriptionRow
+from app.db.tables.productivity import TodoRow, TodoSubtaskRow, TodoTriggerSubscriptionRow
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
@@ -1348,6 +1348,83 @@ class TestAppendTextField:
         )
         untouched = await repo.get_by_id(created.id)
         assert untouched is not None and untouched.activity_content == "- a"
+
+
+RACERS = 12
+
+
+class TestConcurrentWrites:
+    """Writes Mongo made atomic ($push, $addToSet, field-level $set) lose nothing when they race."""
+
+    async def test_racing_subtask_adds_all_land_in_distinct_positions(
+        self, repo, make_doc, pg_engine
+    ):
+        created = await repo.create(make_doc(user_id=USER_U))
+
+        await asyncio.gather(
+            *(
+                repo.add_subtask(
+                    created.id, user_id=USER_U, subtask=SubTask(id=f"s{n}", title=f"step {n}")
+                )
+                for n in range(RACERS)
+            )
+        )
+
+        stored = await repo.get_by_id(created.id)
+        assert stored is not None
+        assert sorted(s.id for s in stored.subtasks) == sorted(f"s{n}" for n in range(RACERS))
+        async with pg_engine.connect() as connection:
+            positions = await connection.scalars(
+                select(TodoSubtaskRow.position).where(TodoSubtaskRow.todo_id == created.id)
+            )
+            assert sorted(positions) == list(range(RACERS))
+
+    async def test_racing_label_adds_lose_no_label(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U, labels=["base"]))
+
+        await asyncio.gather(
+            *(
+                repo.add_labels(created.id, user_id=USER_U, labels=[f"l{n}", "shared"])
+                for n in range(RACERS)
+            )
+        )
+
+        stored = await repo.get_by_id(created.id)
+        assert stored is not None
+        assert sorted(stored.labels) == sorted(
+            ["base", "shared", *(f"l{n}" for n in range(RACERS))]
+        )
+
+    async def test_racing_note_appends_all_land(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U1))
+
+        await asyncio.gather(
+            *(
+                repo.append_text_field(
+                    created.id, USER_U1, field="activity_content", suffix=f"\n- {n}"
+                )
+                for n in range(RACERS)
+            )
+        )
+
+        stored = await repo.get_by_id(created.id)
+        assert stored is not None and stored.activity_content is not None
+        assert sorted(stored.activity_content.split("\n")) == sorted(
+            f"- {n}" for n in range(RACERS)
+        )
+
+    async def test_a_completion_racing_an_edit_keeps_both(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U, title="draft", priority=Priority.LOW))
+
+        await asyncio.gather(
+            repo.update(created.id, user_id=USER_U, update=TodoUpdate(completed=True)),
+            repo.update(created.id, user_id=USER_U, update=TodoUpdate(title="final")),
+            repo.update(created.id, user_id=USER_U, update=TodoUpdate(priority=Priority.HIGH)),
+        )
+
+        stored = await repo.get_by_id(created.id)
+        assert stored is not None
+        assert (stored.completed, stored.title, stored.priority) == (True, "final", Priority.HIGH)
 
 
 class TestReplaceNoteFields:
