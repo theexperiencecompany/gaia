@@ -160,4 +160,6 @@ def fake_words(seed: bytes, length: int) -> str:
         word = rng.choice(WORDS)
         parts.append(word)
         size += len(word) + 1
-    return " ".join(parts)[:length]
+    cut = " ".join(parts)[:length]
+    # A cut on a space would end on whitespace that a one-line validator strips.
+    return cut[:-1] + rng.choice(string.ascii_lowercase) if cut.endswith(" ") else cut
