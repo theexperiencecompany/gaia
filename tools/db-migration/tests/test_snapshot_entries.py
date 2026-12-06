@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from bson import ObjectId
-from gaia_db_migration.anonymise import Anonymiser
+from gaia_db_migration.anonymise import Anonymiser, fake_words
 from gaia_db_migration.model_policy import collection_models, policy_for
 from gaia_db_migration.pii import PiiGuard
 from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS, StoredEntryEnvelope
@@ -107,3 +107,11 @@ def test_a_timestamp_held_as_text_stays_a_timestamp(anonymiser: Anonymiser) -> N
     stored = {"createdAt": "2026-03-07T09:41:12.334392+00:00"}
 
     assert anonymiser.document(stored, policy_for((_Head,))) == stored
+
+
+@pytest.mark.parametrize("length", range(1, 120))
+def test_faked_words_never_end_on_whitespace_a_one_line_validator_would_strip(length: int) -> None:
+    faked = fake_words(f"seed-{length}".encode(), length)
+
+    assert len(faked) == length
+    assert faked == " ".join(faked.split())

@@ -100,7 +100,12 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection("email_verdicts", email_verdict_repository, Rules(references=(OWNED,))),
     collection("signal_memory", signal_memory_repository, Rules(references=(OWNED,))),
     collection("browser_profiles", browser_profile_repository, Rules(references=(OWNED,))),
-    collection("browser_tasks", browser_task_repository, Rules(references=(OWNED,))),
+    collection(
+        "browser_tasks",
+        browser_task_repository,
+        # The deleted Browser-Use run path's failure reason; #2088 removed it from the record.
+        Rules(references=(OWNED,), dropped=frozenset({"failure"})),
+    ),
     collection("e2b_sandboxes", e2b_sandbox_repository, Rules(references=(OWNED,))),
     collection(
         "pending_brief_items",

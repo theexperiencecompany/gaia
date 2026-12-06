@@ -22,6 +22,7 @@ from app.db.tables.conversations import ConversationRow
 from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import LoggedEntry
 from app.models.conversation_models import ConversationDocument
+from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY
 from gaia_db_migration.build import Rules, Shape, collection, mongo_id, plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
 from gaia_db_migration.mapping.keys import (
@@ -213,6 +214,10 @@ class StoredEntry(BaseModel):
     logged: LoggedEntry
 
 
+#: The legacy notify flag a run's trigger folds into its workflow_delivery on read.
+ENTRY_FOLDED_FIELDS = frozenset({f"run.trigger.{LEGACY_RUN_NOTIFY_KEY}"})
+
+
 def _entry(document: RawDocument) -> StoredEntry:
     envelope_keys = set(StoredEntryEnvelope.model_fields)
     try:
@@ -221,7 +226,7 @@ def _entry(document: RawDocument) -> StoredEntry:
         )
         entry_fields = {k: v for k, v in document.items() if k not in envelope_keys and k != "_id"}
         entry = ENTRY_ADAPTER.validate_python(entry_fields)
-        parse(type(entry), entry_fields)
+        parse(type(entry), entry_fields, dropped=ENTRY_FOLDED_FIELDS)
     except UnfaithfulParseError as error:
         raise _unfaithful(error) from None
     except ValidationError as error:

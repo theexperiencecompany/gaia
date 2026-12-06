@@ -7,9 +7,9 @@ import pytest
 from tests.unit.services.conversation import log_helpers
 
 
-def _stored(**extra: object) -> dict[str, object]:
+def _stored(entry: dict[str, object] | None = None, **extra: object) -> dict[str, object]:
     return {
-        **log_helpers.opened("e-reply").model_dump(mode="json"),
+        **(entry or log_helpers.opened("e-reply").model_dump(mode="json")),
         "_id": ObjectId(),
         "conversation_id": "c-1",
         "user_id": "6a857e12040c9ae55b0b805d",
@@ -34,3 +34,16 @@ def test_an_entry_whose_outputs_retention_cleared_keeps_the_marker(dropped: bool
 def test_an_entry_the_model_refuses_is_quarantined_naming_the_field() -> None:
     with pytest.raises(Quarantined, match=r"entry\.reply\.surprise: extra_forbidden"):
         ENTRY_SPEC.move(_stored(surprise=1))
+
+
+@pytest.mark.parametrize(("notified", "delivery"), [(True, "now"), (False, "silent")])
+def test_a_run_logged_with_the_legacy_notify_flag_moves_as_its_delivery(
+    notified: bool, delivery: str
+) -> None:
+    fired = log_helpers.fired("e-fired").model_dump(mode="json")
+    trigger = {k: v for k, v in fired["run"]["trigger"].items() if k != "workflow_delivery"}
+    fired["run"]["trigger"] = {**trigger, "workflow_notify_on_completion": notified}
+
+    (row,) = ENTRY_SPEC.move(_stored(fired)).rows["conversation_entries"]
+
+    assert row["body"]["run"]["trigger"]["workflow_delivery"] == delivery
