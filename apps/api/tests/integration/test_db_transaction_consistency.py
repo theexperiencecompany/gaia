@@ -218,6 +218,7 @@ class TestConversationDeletionCleanup:
                 "app.services.conversation_service.conversation_repository.delete",
                 AsyncMock(return_value=False),
             ),
+            patch("app.services.conversation_service.revoke_conversation_links", AsyncMock()),
             pytest.raises(HTTPException) as exc_info,
         ):
             await delete_conversation("nonexistent", FAKE_USER)

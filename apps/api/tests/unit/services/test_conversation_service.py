@@ -212,7 +212,7 @@ class TestGetConversation:
         # Scoped by the caller's user_id.
         assert mock_repo.get.call_args.kwargs["user_id"] == USER_ID
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.get.return_value = None
         with pytest.raises(HTTPException) as exc_info:
             await get_conversation("nonexistent", test_user)
@@ -781,6 +781,7 @@ class TestTrackedTodoChat:
             await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
 
     async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
+        mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
         mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])
