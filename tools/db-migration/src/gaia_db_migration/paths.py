@@ -4,6 +4,8 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 ARRAY_MARKER = "[]"
+#: Stands for any key of a map in a rule's path.
+MAP_KEY = "*"
 
 
 def walk(document: Mapping[str, Any], prefix: str = "") -> Iterator[tuple[str, object]]:

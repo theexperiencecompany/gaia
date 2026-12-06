@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 from pymongo import MongoClient
 from pymongo.collection import Collection
 from pymongo.database import Database
+import tests.offline_env  # noqa: F401 -- hermetic settings before the app import; this tool never touches Postgres
 import yaml
 
 from gaia_db_migration.anonymise import Anonymiser, schema_keys

@@ -65,3 +65,36 @@ def test_an_anonymised_entry_keeps_its_kind_and_validates_as_its_variant(
     assert type(parsed) is type(entry)
     assert anonymised["kind"] == stored["kind"]
     assert anonymised["seq"] == stored["seq"]
+
+
+class _Linked(BaseModel):
+    connected_at: dict[str, datetime]
+    nicknames: dict[str, str]
+
+
+def test_a_maps_values_follow_the_value_type_whatever_the_key(anonymiser: Anonymiser) -> None:
+    stored = {
+        "connected_at": {"telegram": "2026-11-02T09:00:00+00:00"},
+        "nicknames": {"telegram": "Arjun on the phone"},
+    }
+
+    anonymised = anonymiser.document(stored, policy_for((_Linked,)))
+
+    assert anonymised["connected_at"] == stored["connected_at"]
+    assert anonymised["nicknames"]["telegram"] != "Arjun on the phone"
+    _Linked.model_validate(anonymised)
+
+
+@pytest.mark.parametrize("word", ["Developer", "QA-lead", "SRE2026", "FounderCEO"])
+def test_a_one_word_free_text_keeps_the_shape_of_its_characters(
+    word: str, anonymiser: Anonymiser
+) -> None:
+    class _Profile(BaseModel):
+        profession: str
+
+    faked = anonymiser.document({"profession": word}, policy_for((_Profile,)))["profession"]
+
+    assert faked != word
+    assert [(c.isalpha(), c.isdigit(), c.isupper()) for c in faked] == [
+        (c.isalpha(), c.isdigit(), c.isupper()) for c in word
+    ]

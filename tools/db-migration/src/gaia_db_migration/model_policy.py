@@ -18,7 +18,7 @@ from pydantic import BaseModel, EmailStr
 
 from app.db import repositories
 from app.db.repositories.postgres_base import _PostgresBase
-from gaia_db_migration.paths import ARRAY_MARKER
+from gaia_db_migration.paths import ARRAY_MARKER, MAP_KEY
 from gaia_db_migration.stored_models import (
     ENTRY_VARIANTS,
     StoredConversationHead,
@@ -55,13 +55,27 @@ class CollectionPolicy(Protocol):
 
 @dataclass(frozen=True)
 class ModelPolicy:
-    """Rules read off a document model, by stored path, and every path it declares a field at."""
+    """Rules read off a document model, by stored path, and every path it declares a field at.
+
+    A path segment MAP_KEY stands for any key of a dict field, so a map's values follow its value type.
+    """
 
     rules: dict[str, Rule]
     declared: frozenset[str]
 
     def rule(self, path: str) -> Rule | None:
-        return self.rules.get(path)
+        exact = self.rules.get(path)
+        if exact is not None:
+            return exact
+        segments = path.split(".")
+        return next(
+            (
+                rule
+                for pattern, rule in self.rules.items()
+                if MAP_KEY in pattern and _matches(pattern.split("."), segments)
+            ),
+            None,
+        )
 
     def declares(self, path: str) -> bool:
         return path in self.declared
@@ -86,6 +100,15 @@ class _Walk:
     rules: dict[str, Rule]
     declared: set[str] = field(default_factory=set)
     visiting: set[type] = field(default_factory=set)
+
+
+def _matches(pattern: list[str], segments: list[str]) -> bool:
+    """Whether a stored path's segments fit a rule's, where a MAP_KEY segment takes any key."""
+    return len(pattern) == len(segments) and all(
+        expected == actual
+        or (expected.startswith(MAP_KEY) and actual.endswith(expected.removeprefix(MAP_KEY)))
+        for expected, actual in zip(pattern, segments, strict=True)
+    )
 
 
 def is_identifier(field_name: str) -> bool:
@@ -164,6 +187,8 @@ def _collect(annotation: object, path: str, name: str, walk: _Walk) -> None:
         for arg in args:
             if arg is not Ellipsis:
                 _collect(arg, f"{path}{ARRAY_MARKER}", name, walk)
+    elif origin is dict:
+        _collect(args[1], f"{path}.{MAP_KEY}", name, walk)
     elif origin is Literal:
         _add_members(walk.rules, path, frozenset(str(arg) for arg in args))
     elif origin is None:
