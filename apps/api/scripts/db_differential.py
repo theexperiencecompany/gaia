@@ -3,9 +3,9 @@
 The baseline (default origin/master, the Mongo-era code) is checked out under /tmp; both stacks
 boot through scripts/dev/sim-stack.sh with the dev auth bypass and the scripted LLM, on local
 containers only. Each run mints a fresh user on both. Ids become <capture name> or <id>, run-time
-timestamps <now…>; fixed inputs (due dates, schedules) compare exactly. Every difference must be in
-ACCEPTED_CHANGES with its reason, or the run exits 1. Both stacks are stopped and their databases
-dropped at the end unless --keep-up.
+timestamps <now…>; other timestamps (due dates, schedules) compare to the minute. The run exits 1
+on a difference ACCEPTED_CHANGES does not explain or a step either stack answers with a 5xx. Both
+stacks are stopped and their databases dropped at the end unless --keep-up.
 
     mise db:differential                       # boot both, diff, tear down
     mise db:differential -- --keep-up          # leave both stacks running
@@ -63,7 +63,8 @@ BOOT_ENV = {
 _LOCAL_ORIGIN = re.compile(r"http://localhost:\d+")
 _ID_KEY = re.compile(r"(^id$|_id$|_ids$|^ids$)")
 _ID_VALUE = re.compile(
-    r"\b([0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|wf_[0-9a-f]{12})\b"
+    r"(?<![0-9a-f])([0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    r"|wf_[0-9a-f]{12})(?![0-9a-f])"
 )
 _TIMESTAMP = re.compile(
     r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
@@ -466,7 +467,35 @@ def scenario() -> list[Step]:
 
 
 #: (step, path) -> why the two stacks are meant to differ there. Anything else is a regression.
-ACCEPTED_CHANGES: dict[tuple[str, str], str] = {}
+_NOTE_FIELDS_DROPPED = (
+    "notes run on Postgres (910c1baec0): title and description left NoteResponse; nothing wrote"
+    " them and no client read them, so master's always-null keys are simply gone"
+)
+_DODO_FIELDS_KEPT = (
+    "billing runs on Postgres (b78cb390b5): the subscription row keeps Dodo's period, frequency"
+    " and checkout metadata, so the status response gains these optional fields (null on a dev grant)"
+)
+ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
+    **{
+        (step, f"{prefix}.{field}"): _NOTE_FIELDS_DROPPED
+        for step, prefix in (
+            ("notes.create", "$"),
+            ("notes.get", "$"),
+            ("notes.update", "$"),
+            ("notes.list", "$[0]"),
+        )
+        for field in ("title", "description")
+    },
+    **{
+        ("payments.subscription_status", f"$.subscription.{field}"): _DODO_FIELDS_KEPT
+        for field in (
+            "metadata",
+            "payment_frequency_count",
+            "subscription_period_count",
+            "subscription_period_interval",
+        )
+    },
+}
 
 
 def _substitute(value: JsonValue, captures: Captures) -> JsonValue:
@@ -733,21 +762,29 @@ def compare(
     return record, found
 
 
-def _summarise(found: list[Difference], report: Path) -> int:
+def _summarise(record: list[dict[str, JsonValue]], found: list[Difference], report: Path) -> int:
     unexplained = [d for d in found if d.key() not in ACCEPTED_CHANGES]
     stale = sorted(set(ACCEPTED_CHANGES) - {d.key() for d in found})
+    # A step both stacks fail the same way compares equal yet proves nothing about the surface.
+    unexercised = [
+        step
+        for step in record
+        if max(cast(list[int], step["status"])) >= httpx.codes.INTERNAL_SERVER_ERROR
+    ]
     print(f"\n{len(found)} differences, {len(found) - len(unexplained)} accepted; report: {report}")
+    for step in unexercised:
+        print(f"  UNEXERCISED {step['step']}: answered {step['status']}")
     for d in unexplained:
         print(
             f"  UNEXPLAINED {d.step} {d.path}: baseline={json.dumps(d.baseline)[:160]} candidate={json.dumps(d.candidate)[:160]}"
         )
     for step, path in stale:
         print(f"  STALE accepted change no longer seen: {step} {path}")
-    return 1 if unexplained or stale else 0
+    return 1 if unexplained or stale or unexercised else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Boot (or reuse) both stacks, compare them, tear down what was booted; exit 1 on an unexplained difference."""
+    """Boot (or reuse) both stacks, compare them, tear down what was booted; exit 1 on an unexplained difference or a step that errored."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -784,7 +821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _tear_down(checkout)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(record, indent=2, sort_keys=True))
-    return _summarise(found, args.report)
+    return _summarise(record, found, args.report)
 
 
 if __name__ == "__main__":
