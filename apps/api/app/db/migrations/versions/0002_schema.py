@@ -62,7 +62,6 @@ CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
     ("reminders", "source_conversation_id", "SET NULL"),
     ("workflow_executions", "conversation_id", "SET NULL"),
     ("browser_tasks", "conversation_id", "CASCADE"),
-    ("short_links", "target_conversation_id", "CASCADE"),
 )
 #: (table, column, referenced table, referenced column) for each vector's key to what it embeds.
 VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (

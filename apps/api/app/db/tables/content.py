@@ -146,6 +146,7 @@ class ShortLinkRow(Base):
     # target_deleted state), so none of its ids is a FK.
     target_type: Mapped[str] = mapped_column(Text, nullable=False)
     target_id: Mapped[str | None] = mapped_column(Text)
+    # No foreign key: a link outlives its chat as the tombstone that answers 410 for it.
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
     target_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -169,13 +170,6 @@ class ShortLinkRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        # A link into a deleted chat's workspace points at nothing, so it goes with the chat.
-        owned_reference(
-            "target_conversation_id",
-            "conversations",
-            OnDelete.CASCADE,
-            parent_key="conversation_id",
-        ),
         object_id(),
         one_of("target_type", members(ShortLinkTargetType)),
         one_of("revoked_reason", members(RevokeReason)),

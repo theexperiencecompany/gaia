@@ -62,11 +62,16 @@ from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
 from shared.py.analytics import UserId
 from tests.conftest import FAKE_USER
-from tests.helpers import drop_postgres_user, ensure_postgres_user
+from tests.helpers import (
+    drop_postgres_user,
+    ensure_postgres_conversation,
+    ensure_postgres_user,
+)
 
 pytestmark = pytest.mark.service
 
 OWNER = FAKE_USER
+WORKSPACE_CONVERSATION = "conv-1"
 RECIPIENT = AuthenticatedUser(
     user_id="507f1f77bcf86cd799439022", email="friend@example.com", auth_provider="workos"
 )
@@ -111,6 +116,8 @@ async def _clean(real_redis, pg_engine: AsyncEngine) -> AsyncIterator[None]:
     for user in (OWNER, RECIPIENT, STRANGER):
         await drop_postgres_user(pg_engine, user.user_id)
         await ensure_postgres_user(pg_engine, user.user_id)
+    # The owner's workspace files live in this conversation; a link to one names it.
+    await ensure_postgres_conversation(pg_engine, WORKSPACE_CONVERSATION, OWNER.user_id)
     yield
     for user in (OWNER, RECIPIENT, STRANGER):
         await drop_postgres_user(pg_engine, user.user_id)
@@ -163,7 +170,7 @@ class Workspace:
     def write(self, name: str, data: bytes) -> dict[str, str]:
         """Write a file and return its target as the API takes it."""
         (self.root / name).write_bytes(data)
-        return {"type": FILE, "conversation_id": "conv-1", "path": name}
+        return {"type": FILE, "conversation_id": WORKSPACE_CONVERSATION, "path": name}
 
 
 @pytest.fixture
@@ -908,7 +915,7 @@ class TestDeletingTheSource:
         workspace: Workspace,
         content_origin: None,
     ) -> None:
-        for conversation_id in ("conv-1", "conv-2"):
+        for conversation_id in ("conv-2",):
             await conversation_repository.create(
                 ConversationDocument(
                     user_id=OWNER.user_id,
