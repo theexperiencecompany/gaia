@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A PR checks out its merge commit; HEAD^1 is the base it explores against.
+          fetch-depth: 2
 
       # Installs Node + pnpm deps and starts the test services (Mongo, Redis,
       # Postgres, Chroma, RabbitMQ) the API boots against.
@@ -116,6 +118,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      # Non-blocking: after a green run, the agent explores what the PR changed
+      # and posts its findings as a PR comment of their own. The planner skips a
+      # change no user can see, and a finding never fails the lane.
+      - name: Explore what the PR changed
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 9
+        run: >-
+          pnpm exec e2e explore --config e2e.explore.config.ts
+          --session explorer --agent explorer
+          --changed-since HEAD^1 --max-steps 3 --timeout 420000
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       - name: Upload the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -126,6 +142,8 @@ jobs:
             .e2e/junit.xml
             .e2e/results
             .e2e/timelines
+            .e2e/explore/report.json
+            .e2e/explore/results
           if-no-files-found: warn
           retention-days: 14
 

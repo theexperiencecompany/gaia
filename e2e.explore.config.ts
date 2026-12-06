@@ -1,3 +1,4 @@
+import { github } from "@e2e-dev/github";
 import type { E2EConfig } from "e2e";
 import base from "./e2e.config";
 import { explorerTools } from "./tests/support/explorer";
@@ -26,5 +27,5 @@ export default {
     },
   },
   output: ".e2e/explore",
-  reporters: ["list"],
+  reporters: ["list", github()],
 } satisfies E2EConfig;
