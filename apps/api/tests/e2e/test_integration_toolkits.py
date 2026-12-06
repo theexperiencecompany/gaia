@@ -68,6 +68,7 @@ from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
 from tests.helpers import BindableToolsFakeModel
+from tests.integration_account_factories import EXPIRED_AT
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -108,7 +109,10 @@ def _accounts_record(
         else IntegrationStatus.EXPIRED,
         accounts=[
             IntegrationAccount(
-                id=ACCOUNT_ID, connected_account_id=ACCOUNT_ID, label="me", status=status
+                id=ACCOUNT_ID,
+                connected_account_id=ACCOUNT_ID,
+                label="me",
+                expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
             )
         ],
         primary_account_id=ACCOUNT_ID,

@@ -98,7 +98,6 @@ async def create_workflow(
 
     try:
         # Strip system fields — these are set by the provisioner only
-        request.is_system_workflow = False
         request.source_integration = None
         request.system_workflow_key = None
         # Default integration_ids to the user's connected integrations so

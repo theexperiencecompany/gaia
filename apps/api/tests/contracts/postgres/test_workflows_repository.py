@@ -415,9 +415,7 @@ class TestListing:
         newer = await repo.create(_workflow(created_at=NOW))
         todo = await repo.create(_workflow(is_todo_workflow=True, created_at=NOW))
         (unlisted_key,) = sorted(UNLISTED_KEYS)[:1]
-        await repo.create(
-            _workflow(is_system_workflow=True, system_workflow_key=unlisted_key, created_at=NOW)
-        )
+        await repo.create(_workflow(system_workflow_key=unlisted_key, created_at=NOW))
         await repo.create(_workflow(user_id=OTHER))
 
         listed = await repo.list_for_user(OWNER, unlisted_keys=UNLISTED_KEYS)
@@ -435,7 +433,7 @@ class TestListing:
         self, repo: WorkflowsRepository
     ) -> None:
         await repo.create(_workflow())
-        await repo.create(_workflow(is_system_workflow=True, system_workflow_key="gmail:triage"))
+        await repo.create(_workflow(system_workflow_key="gmail:triage"))
 
         assert await repo.count_for_user(OWNER, unlisted_keys=()) == 2
         assert (
@@ -485,9 +483,9 @@ class TestListing:
     ) -> None:
         """The sweep paused the brief of a user who read it in Telegram, so briefs stopped."""
         own = await repo.create(_workflow())
-        triage = await repo.create(_workflow(is_system_workflow=True, system_workflow_key="triage"))
+        triage = await repo.create(_workflow(system_workflow_key="triage"))
         for key in BRIEFING_RHYTHM_WORKFLOW_KEYS:
-            await repo.create(_workflow(is_system_workflow=True, system_workflow_key=key))
+            await repo.create(_workflow(system_workflow_key=key))
         await repo.create(_workflow(activated=False))
 
         pausable = await repo.find_activated_for_user(OWNER, excluding_keys=UNPAUSABLE_KEYS)
@@ -699,7 +697,7 @@ class TestTriggersAndSystem:
         assert updated.trigger_config.composio_trigger_ids == ["new1", "new2"]
 
     async def test_system_workflow_finders(self, repo: WorkflowsRepository) -> None:
-        system = await repo.create(_workflow(is_system_workflow=True, system_workflow_key="k1"))
+        system = await repo.create(_workflow(system_workflow_key="k1"))
         plain = await repo.create(_workflow())
 
         assert await repo.find_system_workflow(OWNER, "k1") == system
@@ -715,12 +713,10 @@ class TestTriggersAndSystem:
         self, repo: WorkflowsRepository
     ) -> None:
         running, paused, switched_off = [
-            await repo.create(
-                _workflow(user_id=user, is_system_workflow=True, system_workflow_key="k")
-            )
+            await repo.create(_workflow(user_id=user, system_workflow_key="k"))
             for user in (OWNER, OTHER, SYSTEM_USER_ID)
         ]
-        await repo.create(_workflow(is_system_workflow=True, system_workflow_key="k2"))
+        await repo.create(_workflow(system_workflow_key="k2"))
         await repo.deactivate(paused.id, OTHER, reason=DeactivationReason.USER_DORMANT)
         await repo.deactivate(switched_off.id, SYSTEM_USER_ID)
 
@@ -733,7 +729,6 @@ class TestTriggersAndSystem:
         created = await repo.create(
             _workflow(
                 title="Old",
-                is_system_workflow=True,
                 scheduled_at=NOW - timedelta(days=1),
                 repeat="0 0 * * *",
                 total_executions=4,
@@ -774,7 +769,7 @@ class TestTriggersAndSystem:
     ) -> None:
         """A non-schedule definition leaves nothing armable, or a stale repeat keeps re-arming it."""
         created = await repo.create(
-            _workflow(is_system_workflow=True, scheduled_at=NOW, repeat="0 3 * * *")
+            _workflow(system_workflow_key="k", scheduled_at=NOW, repeat="0 3 * * *")
         )
 
         updated = await repo.reset_system_workflow(
@@ -796,12 +791,10 @@ class TestUniqueKeys:
     async def test_a_second_system_workflow_under_one_key_is_refused(
         self, repo: WorkflowsRepository
     ) -> None:
-        await repo.create(_workflow(is_system_workflow=True, system_workflow_key="k"))
-        await repo.create(
-            _workflow(user_id=OTHER, is_system_workflow=True, system_workflow_key="k")
-        )
+        await repo.create(_workflow(system_workflow_key="k"))
+        await repo.create(_workflow(user_id=OTHER, system_workflow_key="k"))
         with pytest.raises(AlreadyExistsError):
-            await repo.create(_workflow(is_system_workflow=True, system_workflow_key="k"))
+            await repo.create(_workflow(system_workflow_key="k"))
 
     async def test_a_second_system_owned_template_under_one_key_is_refused(
         self, repo: WorkflowsRepository

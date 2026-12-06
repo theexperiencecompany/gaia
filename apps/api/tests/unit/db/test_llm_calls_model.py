@@ -157,7 +157,6 @@ def test_token_counts_and_cost_default_to_zero_not_none() -> None:
         charge_to_budget=True,
         model_requested="deepseek/deepseek-v4-flash",
         cost_source="table",
-        status="error",
         error_family="timeout",
     )
 

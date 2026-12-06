@@ -19,6 +19,7 @@ import pytest
 
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_expiry import AccountExpired
+from tests.integration_account_factories import EXPIRED_AT
 
 
 def _endpoint():
@@ -436,7 +437,7 @@ class TestComposioConnectionEvents:
                 id="ca_xxxxxxxxxxxx",
                 connected_account_id="ca_xxxxxxxxxxxx",
                 label="me",
-                status="expired",
+                expired_at=EXPIRED_AT,
             ),
             account_count=1,
             was_primary=True,

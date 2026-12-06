@@ -17,7 +17,11 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 import pytest
 from tests._harness.context_sources import knowledge, memory
 from tests.helpers import captured_wide_event
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.integration_account_factories import (
+    EXPIRED_AT,
+    make_integration_account,
+    make_integration_record,
+)
 
 from app.agents.context.fetchers import (
     NEW_USER_CONVERSATION_LIMIT,
@@ -424,7 +428,7 @@ class TestConnectedIntegrationsManifest:
                         id="ca_2",
                         connected_account_id="ca_2",
                         label="me@gmail.com",
-                        status=IntegrationStatus.EXPIRED,
+                        expired_at=EXPIRED_AT,
                     ),
                 ],
                 primary_account_id="ca_1",

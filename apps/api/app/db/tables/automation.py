@@ -103,9 +103,6 @@ class WorkflowRow(Base):
     successful_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     is_todo_workflow: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     source_todo_id: Mapped[str | None] = mapped_column(Text)
-    is_system_workflow: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
     integration_ids: Mapped[list[str]] = mapped_column(

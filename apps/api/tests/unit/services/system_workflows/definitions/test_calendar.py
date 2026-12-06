@@ -29,7 +29,6 @@ class TestCalendarSystemWorkflows:
             assert isinstance(built, CreateWorkflowRequest)
             # A mismatch would provision a workflow nothing can find again.
             assert built.system_workflow_key == key
-            assert built.is_system_workflow is True
             assert built.source_integration == "googlecalendar"
             assert built.steps
 

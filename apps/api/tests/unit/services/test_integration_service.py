@@ -109,6 +109,7 @@ from app.services.integrations.user_integrations import (
 from app.utils.redis_utils import RedisPoolManager
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import EXPIRED_AT
 
 # ---------------------------------------------------------------------------
 # Shared constants & helpers
@@ -2896,7 +2897,10 @@ def _slack_accounts(*statuses: IntegrationAccountStatus) -> UserIntegrationDocum
         status=IntegrationStatus.CONNECTED,
         accounts=[
             IntegrationAccount(
-                id=f"acct_{i}", connected_account_id=f"ca_{i}", label=f"acct {i}", status=status
+                id=f"acct_{i}",
+                connected_account_id=f"ca_{i}",
+                label=f"acct {i}",
+                expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
             )
             for i, status in enumerate(statuses)
         ],

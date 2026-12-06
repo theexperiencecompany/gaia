@@ -18,7 +18,6 @@ from prometheus_client import REGISTRY
 from pydantic import AliasChoices, AliasPath, ValidationError
 import pytest
 
-from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount
 from app.models.webhook_models import ComposioWebhookEvent
 from app.services.composio.webhook_metrics import (
@@ -28,6 +27,7 @@ from app.services.composio.webhook_metrics import (
 )
 from app.services.integrations.integration_expiry import AccountExpired
 from tests.helpers import series_labels
+from tests.integration_account_factories import EXPIRED_AT
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
@@ -334,7 +334,7 @@ class TestTheBackgroundExpiry:
             id="acct_1",
             connected_account_id="ca_1",
             label="a@b.c",
-            status=IntegrationStatus.EXPIRED,
+            expired_at=EXPIRED_AT,
         )
         return AccountExpired(
             account=account,

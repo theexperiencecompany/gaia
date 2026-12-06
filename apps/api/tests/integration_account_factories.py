@@ -1,5 +1,7 @@
 """Integration account factories, kept apart so suites that never touch accounts import none of their schema."""
 
+from datetime import UTC, datetime
+
 from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import (
     IntegrationAccount,
@@ -11,6 +13,10 @@ from app.models.integration_models import (
 def provider_account_id(account_id: str) -> str:
     """Return the provider's id for a test account; never GAIA's, so mixing the two up fails."""
     return f"composio_{account_id}"
+
+
+#: When a factory-built expired account lost its grant.
+EXPIRED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def make_integration_account(
@@ -28,7 +34,7 @@ def make_integration_account(
         label=label or f"{account_id}@acme.com",
         nickname=nickname,
         identity=identity or {},
-        status=status,
+        expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
     )
 
 

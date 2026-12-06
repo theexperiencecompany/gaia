@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.integration_account_factories import EXPIRED_AT
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.db.repositories.user_integrations import UserIntegrationsRepository
@@ -175,7 +176,7 @@ class TestSetStatusStamps:
 
     async def test_every_account_dead_stamps_the_expiry_and_a_revival_clears_it(self, repo):
         dead = IntegrationAccount(
-            id="ca_1", connected_account_id="ca_1", label="a", status="expired"
+            id="ca_1", connected_account_id="ca_1", label="a", expired_at=EXPIRED_AT
         )
         await repo.save_accounts(
             U,
@@ -265,7 +266,7 @@ class TestConcurrentAccountWrites:
                     id="ca_1", connected_account_id="ca_1", label="a", nickname="Old"
                 ),
                 IntegrationAccount(
-                    id="ca_2", connected_account_id="ca_2", label="b", status="expired"
+                    id="ca_2", connected_account_id="ca_2", label="b", expired_at=EXPIRED_AT
                 ),
             ],
             primary_account_id="ca_1",

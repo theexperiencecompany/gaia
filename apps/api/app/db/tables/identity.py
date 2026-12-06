@@ -66,7 +66,6 @@ class UserRow(Base):
     chat_channel_priority: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     starred_voice_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     selected_voice_id: Mapped[str | None] = mapped_column(Text)
-    email_memory_processed: Mapped[bool | None] = mapped_column(Boolean)
     email_memory_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_memory_count: Mapped[int | None] = mapped_column(Integer)
     integration_scan_states: Mapped[dict[str, object] | None] = mapped_column(

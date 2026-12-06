@@ -54,7 +54,6 @@ def _brief_workflow(user_id: str, key: str) -> WorkflowDocument:
         description="Your morning brief.",
         prompt="Generate the user's daily briefing.",
         delivery=WorkflowDelivery.SILENT,
-        is_system_workflow=True,
         system_workflow_key=key,
         activated=True,
         trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 7 * * *"),
@@ -169,7 +168,6 @@ class TestTellMeNow:
                 "id": "wf-digest",
                 "title": "Digest",
                 "delivery": WorkflowDelivery.BRIEF,
-                "is_system_workflow": False,
                 "system_workflow_key": None,
             }
         )
