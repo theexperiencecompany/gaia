@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from pymongo.database import Database
 
 from app.db.repositories.integrations import integration_repository
-from app.db.repositories.user_integrations import user_integration_repository
+from app.db.repositories.user_integrations import account_values, user_integration_repository
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.models.integration_models import (
     Integration,
@@ -107,7 +107,7 @@ def refuse_legacy_connected_account(document: RawDocument) -> RawDocument:
 def integration_accounts(doc: UserIntegrationDocument, row: Row) -> TableRows:
     return {
         "user_integration_accounts": [
-            {"user_integration_id": str(row["id"]), "position": position, **account.model_dump()}
+            {"user_integration_id": str(row["id"]), "position": position, **account_values(account)}
             for position, account in enumerate(doc.accounts)
         ]
     }
