@@ -52,7 +52,7 @@ async def _has_memories() -> bool:
 
 async def _has_data_to_migrate() -> bool:
     """Whether the install holds any memory or conversation, so a fresh install has nothing to carry over."""
-    return await _has_memories() or await conversation_repository.count() > 0
+    return await _has_memories() or await conversation_repository.any_exist()
 
 
 async def require_chunk_migration(**_: bool) -> None:

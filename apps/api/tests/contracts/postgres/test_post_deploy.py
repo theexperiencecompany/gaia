@@ -9,7 +9,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.factories import make_user_id
-from tests.helpers import ensure_postgres_user, worker_redis_url
+from tests.helpers import ensure_postgres_conversation, ensure_postgres_user, worker_redis_url
 
 from app.config.settings import settings
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK, WorkflowDelivery
@@ -164,3 +164,16 @@ async def test_a_workflow_a_release_step_arms_is_queued_in_arq_at_once(
     assert armed == [True]
     assert await redis.keys(f"arq:job:{EXECUTE_WORKFLOW_TASK}:{workflow_id}:*") != []
     assert workflow_scheduler.arq_pool is None
+
+
+async def test_a_fresh_install_releases_without_the_chunk_migration(pg_engine: AsyncEngine) -> None:
+    await post_deploy.require_chunk_migration(apply=True)
+
+
+async def test_an_install_holding_a_conversation_refuses_to_release_without_the_chunk_migration(
+    pg_engine: AsyncEngine,
+) -> None:
+    await ensure_postgres_conversation(pg_engine, "c-held", make_user_id())
+
+    with pytest.raises(RuntimeError, match="ChromaDB"):
+        await post_deploy.require_chunk_migration(apply=True)
