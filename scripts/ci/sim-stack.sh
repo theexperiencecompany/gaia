@@ -116,6 +116,9 @@ cmd_up() {
   # The suites drive the one dev user far faster than a person: past the per-user request ceiling.
   export DEV_UNLIMITED_RATE_LIMITS=1
   export OPENROUTER_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
+  # Hosted memory embeddings are asked of the stub, on a stub OpenAI key.
+  export OPENAI_EMBEDDINGS_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
+  export OPENAI_API_KEY="sk-stub-dev" # pragma: allowlist secret
   # JEV (the approval reply classifier, reactions) is asked on the OpenRouter key, at the
   # stub's Decisions route; an unscripted call is refused there like an unpaid account.
   export OPENROUTER_API_KEY="sk-stub-dev" # pragma: allowlist secret
