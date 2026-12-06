@@ -18,9 +18,18 @@ from app.utils.sites import PLACEHOLDER, on_site
 
 
 def _encodings(value: str) -> set[str]:
-    """Return every form a value takes: as typed, on one line as a caption shows it, and URL-encoded."""
-    one_line = " ".join(value.split())
-    return {value, quote_plus(value), quote(value)} | ({one_line} if one_line else set())
+    """Return the forms a value takes exactly: as typed, and as a URL encodes it."""
+    return {value, quote_plus(value), quote(value)}
+
+
+def _forms(values: dict[str, str]) -> dict[str, str]:
+    """Map each form of each value to its name; an exact form wins over another value's one-line form.
+
+    The one-line form (whitespace collapsed) is how a caption shows a value split across lines.
+    """
+    one_line = {" ".join(value.split()): name for name, value in values.items()}
+    exact = {form: name for name, value in values.items() for form in _encodings(value)}
+    return {**{form: name for form, name in one_line.items() if form}, **exact}
 
 
 class _Replacer:
@@ -46,17 +55,11 @@ class _Replacer:
 
 
 def _masked_by_name(values: dict[str, str]) -> _Replacer:
-    return _Replacer(
-        {
-            form: f"<secret>{name}</secret>"
-            for name, value in values.items()
-            for form in _encodings(value)
-        }
-    )
+    return _Replacer({form: f"<secret>{name}</secret>" for form, name in _forms(values).items()})
 
 
 def _masked(values: Iterable[str]) -> _Replacer:
-    return _Replacer({form: SECRET_MASK for value in values for form in _encodings(value)})
+    return _Replacer(dict.fromkeys(_forms({value: value for value in values}), SECRET_MASK))
 
 
 class SecretWithheld(BrowserAutomationError):

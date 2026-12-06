@@ -164,3 +164,20 @@ def test_a_process_missing_a_named_secret_withholds_every_value() -> None:
     secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     secrets.hold_unmaskable(["pw", "key"], ["Ada", ""])
     assert "Ada" not in secrets.mask("Ada")
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {"spaced": "open  sesame", "plain": "open sesame"},
+        {"plain": "open sesame", "spaced": "open  sesame"},
+    ],
+    ids=["spaced-first", "plain-first"],
+)
+def test_a_secrets_exact_value_keeps_its_own_name_over_anothers_collapsed_spacing(
+    held: dict[str, str],
+) -> None:
+    secrets = _secrets(**held)
+
+    assert secrets.mask("open sesame") == "<secret>plain</secret>"
+    assert secrets.mask("open  sesame") == "<secret>spaced</secret>"
