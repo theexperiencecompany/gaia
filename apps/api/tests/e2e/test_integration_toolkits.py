@@ -144,17 +144,21 @@ def server_loop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     async def capture() -> None:
         capture_running_loop()
 
-    run(capture())
     client = None
-    if os.environ.get("USE_REAL_SERVICES") == "1":
-        client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
-        monkeypatch.setattr(redis_cache, "redis", client)
-    yield
-    if client is not None:
-        run(client.aclose())
-    loop.call_soon_threadsafe(loop.stop)
-    thread.join()
-    loop.close()
+    try:
+        run(capture())
+        if os.environ.get("USE_REAL_SERVICES") == "1":
+            client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
+            monkeypatch.setattr(redis_cache, "redis", client)
+        yield
+    finally:
+        try:
+            if client is not None:
+                run(client.aclose())
+        finally:
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join()
+            loop.close()
 
 
 # =============================================================================
