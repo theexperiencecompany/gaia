@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 import importlib
 import json
+import os
 from pathlib import Path
+import threading
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -40,6 +43,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import StreamMode
 import pytest
+from redis.asyncio import Redis
 from typing_extensions import TypedDict
 
 from app.agents.core.graph_builder.build_graph import (
@@ -53,6 +57,7 @@ from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
 from app.constants.integrations import IntegrationStatus
+from app.db.redis import redis_cache
 from app.models.integration_models import (
     IntegrationAccount,
     IntegrationAccountStatus,
@@ -60,6 +65,7 @@ from app.models.integration_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
+from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
 from tests.helpers import BindableToolsFakeModel
 
@@ -117,6 +123,38 @@ def account_record() -> Any:
         AsyncMock(return_value=_accounts_record()),
     ) as lookup:
         yield lookup
+
+
+@pytest.fixture
+def server_loop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give the sync tool bodies the one server loop production gives them, not a fresh loop per call.
+
+    A fresh loop per call strands the pooled Redis client's connection on a loop that has closed.
+    """
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+
+    async def on_loop(coro: Any) -> Any:
+        return await coro
+
+    def run(coro: Any) -> Any:
+        return asyncio.run_coroutine_threadsafe(on_loop(coro), loop).result()
+
+    async def capture() -> None:
+        capture_running_loop()
+
+    run(capture())
+    client = None
+    if os.environ.get("USE_REAL_SERVICES") == "1":
+        client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
+        monkeypatch.setattr(redis_cache, "redis", client)
+    yield
+    if client is not None:
+        run(client.aclose())
+    loop.call_soon_threadsafe(loop.stop)
+    thread.join()
+    loop.close()
 
 
 # =============================================================================
@@ -814,6 +852,7 @@ class TestCalendarGetEvent:
             )
 
 
+@pytest.mark.usefixtures("server_loop")
 class TestCalendarCreateEvent:
     def test_an_event_is_created_immediately_with_no_draft_step(self, tools):
         """Creation is immediate: the approval card is the confirmation, so there is no draft mode."""
