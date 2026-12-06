@@ -511,12 +511,13 @@ def _substitute(value: JsonValue, captures: Captures) -> JsonValue:
 def _dig(body: JsonValue, path: PathKey) -> str:
     node = body
     for key in path:
-        if (isinstance(key, int) and isinstance(node, list)) or (
-            isinstance(key, str) and isinstance(node, dict)
-        ):
-            node = node[key]
-        else:
-            raise KeyError(f"no {key!r} in {json.dumps(node)[:200]}")
+        match key, node:
+            case int(), list():
+                node = node[key]
+            case str(), dict():
+                node = node[key]
+            case _:
+                raise KeyError(f"no {key!r} in {json.dumps(node)[:200]}")
     if not isinstance(node, str):
         raise TypeError(f"capture {path} is {node!r}, not an id string")
     return node
@@ -772,8 +773,8 @@ def _summarise(record: list[dict[str, JsonValue]], found: list[Difference], repo
         if max(cast(list[int], step["status"])) >= httpx.codes.INTERNAL_SERVER_ERROR
     ]
     print(f"\n{len(found)} differences, {len(found) - len(unexplained)} accepted; report: {report}")
-    for step in unexercised:
-        print(f"  UNEXERCISED {step['step']}: answered {step['status']}")
+    for errored in unexercised:
+        print(f"  UNEXERCISED {errored['step']}: answered {errored['status']}")
     for d in unexplained:
         print(
             f"  UNEXPLAINED {d.step} {d.path}: baseline={json.dumps(d.baseline)[:160]} candidate={json.dumps(d.candidate)[:160]}"
