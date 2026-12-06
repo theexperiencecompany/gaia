@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, app_relative
 
 RULE = "sql-boundary"
 WHY = "SQL, sessions and connections live in app/db/; services reach Postgres through repositories and a unit of work"
@@ -57,16 +57,6 @@ SQL_BOUNDARY_ALLOWLIST: frozenset[str] = frozenset(
 )
 
 
-def _app_relative(path: Path) -> str | None:
-    """Path relative to the app/ package root, e.g. services/notes_service.py."""
-    posix = path.as_posix()
-    marker = "/app/"
-    idx = posix.rfind(marker)
-    if idx == -1:
-        return posix if posix.startswith("app/") else None
-    return posix[idx + len(marker) :]
-
-
 def _offending_imports(tree: ast.Module) -> list[tuple[int, str]]:
     hits: list[tuple[int, str]] = []
     for node in ast.walk(tree):
@@ -92,7 +82,7 @@ def check(files: list[Path]) -> list[Violation]:
     """Flag SQL driver imports and connection accessors outside app/db/ in files."""
     violations: list[Violation] = []
     for path in files:
-        app_rel = _app_relative(path)
+        app_rel = app_relative(path)
         if app_rel is None or app_rel.startswith(_ALLOWED_DIRS):
             continue
         if app_rel in SQL_BOUNDARY_ALLOWLIST:
