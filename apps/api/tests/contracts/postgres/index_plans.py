@@ -37,8 +37,9 @@ SMALL_TABLES: frozenset[str] = frozenset(
     }
 )
 
-#: Finders that read a whole table by design, each with why no index is wanted.
-WHOLE_TABLE_FINDERS: Mapping[str, str] = {
+#: Finders the check does not judge, each with why: a whole-table read by design, or a plan
+#: that only near-empty tables produce.
+UNJUDGED_FINDERS: Mapping[str, str] = {
     "AnalyticsGroundTruth.subscriptions_cancelled_between": "the reconcile script's monthly count",
     "BotSessionsRepository.list_legacy_dm_sessions": "the one-shot legacy DM merge script",
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
@@ -52,6 +53,9 @@ WHOLE_TABLE_FINDERS: Mapping[str, str] = {
     "WorkflowsRepository.find_public_matching": "regex search of public templates",
     "WorkflowsRepository.find_public_by_step_category": "regex search of public step categories",
     "WorkflowsRepository.count_public_by_step_category": "regex search of public step categories",
+    # On empty tables the planner walks open todos instead of starting from
+    # ix_todo_trigger_subscriptions_expires_at, which serves the sweep's filter.
+    "TodosRepository.list_with_expired_subscriptions": "the trigger-expiry sweep's join order",
 }
 
 DriverParameters = Sequence[object] | Mapping[str, object]
@@ -165,8 +169,8 @@ class IndexCatalog:
 def unindexed_scans(
     issued: IssuedStatement, plan: Mapping[str, object], catalog: IndexCatalog
 ) -> list[UnindexedScan]:
-    """Return the plan's filtered whole-table reads outside SMALL_TABLES and WHOLE_TABLE_FINDERS."""
-    if issued.finder in WHOLE_TABLE_FINDERS:
+    """Return the plan's filtered whole-table reads outside SMALL_TABLES and UNJUDGED_FINDERS."""
+    if issued.finder in UNJUDGED_FINDERS:
         return []
     found: list[UnindexedScan] = []
     for node in _scan_nodes(plan):
