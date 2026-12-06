@@ -1,10 +1,10 @@
 """Merge each email-keyed PostHog person into the person of the GAIA user who owns that email.
 
-A merge is $merge_dangerously on the Mongo id with the email as alias, sent
+A merge is $merge_dangerously on the GAIA user id with the email as alias, sent
 through the live pipeline. The survivor's properties win a merge, so when the
 email person is the older one its first-touch properties ($initial_* and
 first_seen) are set on the survivor afterwards. Only an exact, case-folded,
-unambiguous users.email match is merged; a person that already holds a Mongo
+unambiguous users.email match is merged; a person that already holds a GAIA
 id is skipped, so a re-run merges nothing twice.
 """
 
@@ -19,11 +19,9 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from pymongo.database import Database
-
+from app.db.repositories.analytics_ground_truth import UserEmail
 from shared.py.analytics import UserId, is_user_id
 
-from .mongo import Document
 from .posthog_api import REPO_ROOT, PostHogReader, Sender, hogql_complete
 
 MERGE_EVENT = "$merge_dangerously"
@@ -84,7 +82,7 @@ class MergePlan:
     ambiguous: list[str]
     # A merge moves every alias's activity, so one alias no user holds needs a human.
     unowned_aliases: list[str]
-    # Users whose history sits on a person left unmerged, out of reach of a Mongo-id lookup.
+    # Users whose history sits on a person left unmerged, out of reach of a user-id lookup.
     held_users: set[str]
 
     def summary(self) -> str:
@@ -102,11 +100,11 @@ def normalise_email(email: str) -> str:
     return email.strip().casefold()
 
 
-def users_by_email(users: Iterable[Document]) -> dict[str, set[str]]:
+def users_by_email(users: Iterable[UserEmail]) -> dict[str, set[str]]:
     """Map each normalised users.email to the ids holding it."""
     owners: defaultdict[str, set[str]] = defaultdict(set)
     for user in users:
-        owners[normalise_email(str(user["email"]))].add(str(user["_id"]))
+        owners[normalise_email(user.email)].add(user.user_id)
     return owners
 
 
@@ -188,9 +186,8 @@ def email_persons(read: PostHogReader) -> list[EmailPerson]:
     ]
 
 
-def plan(read: PostHogReader, db: Database[Document]) -> MergePlan:
+def plan(read: PostHogReader, users: Iterable[UserEmail]) -> MergePlan:
     """Read every email person and match it to a GAIA user."""
-    users = db.users.find({"email": {"$type": "string"}}, {"email": 1})
     return match(email_persons(read), users_by_email(users))
 
 

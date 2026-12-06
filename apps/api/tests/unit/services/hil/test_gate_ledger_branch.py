@@ -144,7 +144,7 @@ class TestLedgerBranch:
     ) -> None:
         """Regression for review finding 8: the row was registered first, so a failed log append left a live row with no card."""
         ledger = _ledger()
-        logged_work.side_effect = ConnectionError("mongo blip")
+        logged_work.side_effect = ConnectionError("db blip")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -329,7 +329,7 @@ class TestLedgerBranch:
 
     async def test_ledger_failure_fails_closed_without_interrupt(self) -> None:
         ledger = _ledger()
-        ledger.find_live = AsyncMock(side_effect=ConnectionError("mongo down"))
+        ledger.find_live = AsyncMock(side_effect=ConnectionError("db down"))
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -640,7 +640,7 @@ class TestLedgerRegistration:
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_registry_failure_is_reported_and_denies(self, gate_seams: GateSeams) -> None:
-        gate_seams.ledger.register.side_effect = RuntimeError("mongo down")
+        gate_seams.ledger.register.side_effect = RuntimeError("db down")
 
         result = await gate.decide_tool_call(gated_request())
 
@@ -651,7 +651,7 @@ class TestLedgerRegistration:
         assert "Ledger gate failed; denying" in gate_seams.log.error.call_args.args[0]
         assert gate_seams.log.error.call_args.kwargs == {
             "name": GATED_TOOL,
-            "error": "mongo down",
+            "error": "db down",
             "error_type": "RuntimeError",
         }
 
@@ -1119,7 +1119,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.policy.return_value = "auto"
-        gate_seams.instructions.side_effect = ConnectionError("mongo down")
+        gate_seams.instructions.side_effect = ConnectionError("db down")
 
         await gate.decide_tool_call(gated_request())
 
@@ -1179,7 +1179,7 @@ class TestLedgerAutoMode:
     async def test_unreadable_instructions_are_not_judged_and_say_why(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.instructions.side_effect = ConnectionError("mongo down")
+        gate_seams.instructions.side_effect = ConnectionError("db down")
 
         decision = await gate._judge(gated_request(), _JUDGED_RUN, _call(GATED_TOOL), "Email", None)
 
@@ -1201,7 +1201,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.policy.return_value = "auto"
-        gate_seams.instructions.side_effect = ConnectionError("mongo down")
+        gate_seams.instructions.side_effect = ConnectionError("db down")
 
         result = await gate.decide_tool_call(gated_request())
 
@@ -1324,7 +1324,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.policy.return_value = "auto"
-        gate_seams.ledger.recent_tool_outcomes.side_effect = RuntimeError("mongo down")
+        gate_seams.ledger.recent_tool_outcomes.side_effect = RuntimeError("db down")
 
         await gate.decide_tool_call(gated_request())
 
@@ -1333,7 +1333,7 @@ class TestLedgerAutoMode:
         assert warnings == {
             f"{LogTag.HIL} auto history unavailable; judging without memory": {
                 "tool_name": GATED_TOOL,
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
             },
         }

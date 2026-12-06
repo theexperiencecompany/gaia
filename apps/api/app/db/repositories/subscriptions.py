@@ -22,6 +22,10 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
     update_model = SubscriptionUpdate
     uses_object_id = True
 
+    async def list_all(self) -> list[SubscriptionDocument]:
+        """Every subscription row, for an operator backfill that reads them all."""
+        return await self._find()
+
     async def get_active_for_user(self, user_id: str) -> SubscriptionDocument | None:
         return await self._find_one(SubscriptionRow.user_id == user_id, _ACTIVE)
 

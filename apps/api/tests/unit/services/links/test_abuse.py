@@ -1,8 +1,8 @@
 """Guessing lockout, reports, suspension and takedown of heygaia.link links.
 
 Redis is a per-test fakeredis; the repositories, analytics capture, email
-sender and snapshot store are mocked at their seams. The report collection's
-one-per-reporter index runs over real Mongo in tests/contracts/test_link_reports_repository.py.
+sender and snapshot store are mocked at their seams. The report table's
+one-per-reporter index runs over real Postgres in tests/contracts/test_link_reports_repository.py.
 """
 
 from collections.abc import Awaitable, Iterator

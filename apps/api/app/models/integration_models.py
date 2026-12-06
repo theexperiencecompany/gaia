@@ -22,7 +22,7 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import StoredDocument, UserScopedDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
 
@@ -135,7 +135,7 @@ class ComposioConfigDoc(BaseModel):
     toolkit: str
 
 
-class Integration(MongoDocument):
+class Integration(StoredDocument):
     """A row of the integrations table: a custom or published integration, addressed by integration_id.
 
     Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.
@@ -222,13 +222,13 @@ class IntegrationWithCreator(Integration):
 
 class UserIntegration(BaseModel):
     """
-    User integration document model for MongoDB 'user_integrations' collection.
+    User integration document model for the user_integrations table.
 
     Tracks which integrations a user has added to their workspace
     and their connection status.
     """
 
-    user_id: str = Field(..., description="User's MongoDB ObjectId as string")
+    user_id: str = Field(..., description="User's ObjectId as string")
     integration_id: str = Field(..., description="Reference to integration")
     status: IntegrationStatus = Field(
         IntegrationStatus.CREATED,
@@ -284,8 +284,8 @@ class ConnectOutcome(BaseModel):
 
 
 class UserIntegrationDocument(UserScopedDocument):
-    """Storage model for the ``user_integrations`` collection — one document per
-    ``(user_id, integration_id)`` (unique index). The Mongo ``_id`` (ObjectId) is
+    """Storage model for the ``user_integrations`` table — one row per
+    ``(user_id, integration_id)`` (unique index). The row id is
     incidental; access is always by the business pair."""
 
     integration_id: str

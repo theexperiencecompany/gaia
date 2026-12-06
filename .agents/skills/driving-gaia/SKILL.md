@@ -1,6 +1,6 @@
 ---
 name: driving-gaia
-description: Operate the running GAIA app as an agent — boot the right stack, authenticate with zero login via the dev bypass, drive the REST/SSE API and bots directly, script the LLM deterministically, and verify outcomes in Mongo instead of trusting stdout. The cookbook for end-to-end testing a change against a live stack.
+description: Operate the running GAIA app as an agent — boot the right stack, authenticate with zero login via the dev bypass, drive the REST/SSE API and bots directly, script the LLM deterministically, and verify outcomes in Postgres instead of trusting stdout. The cookbook for end-to-end testing a change against a live stack.
 ---
 
 # Driving GAIA
@@ -40,7 +40,7 @@ missing services rather than on anything you changed. Bring the same backing
 services up natively instead:
 
 ```bash
-sudo ./scripts/dev/sandbox-services.sh up      # mongo, redis, rabbitmq, postgres, chroma
+sudo ./scripts/dev/sandbox-services.sh up      # redis, rabbitmq, postgres, chroma
 ./scripts/dev/sandbox-services.sh seed         # the rows the API refuses to boot without
 ./scripts/dev/sandbox-services.sh status
 source scripts/dev/sandbox-env.sh              # no .env in a fresh sandbox; also exports DEV_USER from mise.toml
@@ -55,15 +55,13 @@ curl -X POST localhost:8000/api/v1/dev/users \
   -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\",\"name\":\"Dev User\"}"
 ```
 
-Three things that will cost you an hour if you don't know them, all encoded in
-those scripts: the app reads the database `MONGO_DB_NAME` names (`GAIA` when
-unset), not the one in `MONGO_DB`'s path, so seeding the URI's database leaves
-startup validation still failing; RabbitMQ must run as the `rabbitmq` user, not root; and
+Two things that will cost you an hour if you don't know them, both encoded in
+those scripts: RabbitMQ must run as the `rabbitmq` user, not root; and
 `LOG_FORMAT=json` makes `configure_file_logging()` a no-op, so logs go to
 stdout and `apps/api/logs/` stays empty — that is correct behavior, not a
 broken sink (see `reading-gaia-logs`).
 
-**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, ARQ metrics, bots), its own Mongo database (`MONGO_DB_NAME=gaia_wt<offset>`), a private Redis (ARQ queue, streams, worker health key) and its own RabbitMQ vhost. mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `GAIA` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
+**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, ARQ metrics, bots), its own Postgres database (`POSTGRES_URL=.../gaia_wt<offset>`), a private Redis (ARQ queue, streams, worker health key) and its own RabbitMQ vhost. mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `postgres` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
 
 **WorkOS keys.** `DevelopmentSettings` still requires `WORKOS_API_KEY` / `WORKOS_CLIENT_ID` / `WORKOS_COOKIE_PASSWORD` even under the bypass (WorkOS is never called). Dummy values are fine locally; missing ones fail startup.
 
@@ -71,7 +69,7 @@ broken sink (see `reading-gaia-logs`).
 
 ## 2. Become a user — the dev auth bypass (zero login)
 
-The bypass is enabled by the `--agent` / `--sim` flag, not by editing `.env`. `mise dev --agent`, `mise dev --sim`, and `mise dev:vm --agent` (or `--sim`) each export `DEV_AUTH_BYPASS_EMAIL=$DEV_USER` for the API process. Every API request then authenticates as that Mongo user — no WorkOS, no cookies, no login flow (`apps/api/app/api/v1/middleware/auth.py`, `_dispatch_dev_bypass`). The web app gets this worktree's API URL from `.env.worktree` (`NEXT_PUBLIC_API_BASE_URL`) and is authenticated on page load. Development only: the flags run `scripts/dev/assert-not-prod.sh` and abort if `ENV=production`, and `get_settings()` refuses to boot with the var set in prod regardless.
+The bypass is enabled by the `--agent` / `--sim` flag, not by editing `.env`. `mise dev --agent`, `mise dev --sim`, and `mise dev:vm --agent` (or `--sim`) each export `DEV_AUTH_BYPASS_EMAIL=$DEV_USER` for the API process. Every API request then authenticates as that user — no WorkOS, no cookies, no login flow (`apps/api/app/api/v1/middleware/auth.py`, `_dispatch_dev_bypass`). The web app gets this worktree's API URL from `.env.worktree` (`NEXT_PUBLIC_API_BASE_URL`) and is authenticated on page load. Development only: the flags run `scripts/dev/assert-not-prod.sh` and abort if `ENV=production`, and `get_settings()` refuses to boot with the var set in prod regardless.
 
 `apps/api/.env` keeps `DEV_AUTH_BYPASS_EMAIL` **commented out** on purpose so plain `mise dev` is a real login flow — enable the bypass through the `--agent`/`--sim` flag (pass `DEV_USER=<email>` to change the identity), don't hardcode it back into `.env`.
 
@@ -99,7 +97,7 @@ API=http://localhost:${API_PORT:-8000}/api/v1
 # Mint — idempotent find-or-create via the real signup path (store_user_info).
 curl -sfS -X POST "$API/dev/users" -H 'content-type: application/json' \
   -d '{"email":"delivered+alice@resend.dev","name":"Alice"}'
-# → {"id":"<mongo_id>","email":"delivered+alice@resend.dev","name":"Alice"}
+# → {"id":"<user_id>","email":"delivered+alice@resend.dev","name":"Alice"}
 
 # Seed — real service calls (create_todo, create_conversation_service,
 # PlatformLinkService.link_account); also marks onboarding complete so specs
@@ -120,7 +118,7 @@ curl -sfS -X DELETE "$API/dev/users/delivered+alice@resend.dev"
 
 Under `mise dev --sim` (one switch: `GAIA_SIM_MODE=1`, read by settings — every LLM factory resolves to the stub; real keys in `.env` stay untouched and unused), the model is replaced by `tools/llm-stub` — an OpenRouter-wire-compatible server that scripts from the **newest user message carrying directives** (the graph appends context slots as trailing user messages; the stub skips them) and emits them in order (`tools/llm-stub/directives.py`, `wire.py`). No scenario files, no cost, fully deterministic.
 
-**When to use sim mode** — verifying plumbing, not intelligence: does a tool call flow comms → executor → real tool → Mongo; does the SSE stream shape render; does a bot/Playwright flow work end to end; any test that must pass identically every run with no credentials.
+**When to use sim mode** — verifying plumbing, not intelligence: does a tool call flow comms → executor → real tool → Postgres; does the SSE stream shape render; does a bot/Playwright flow work end to end; any test that must pass identically every run with no credentials.
 **When NOT to use it** — anything judging real model behavior: prompt changes, tool-selection quality, response tone/format, memory extraction quality, model regressions. The stub does exactly what the directive says and nothing else, so "the agent chose the right tool" is meaningless under sim. Use `mise dev --agent` with real keys for those, and expect nondeterminism.
 
 ```text
@@ -153,7 +151,7 @@ Stub knobs: `LLM_STUB_PORT` (default 9797) / `LLM_STUB_HOST` (default 127.0.0.1)
 
 All routes under `/api/v1`. Under the bypass, add `-H 'X-Dev-User: <email>'` to act as a specific seeded user; omit it to be `DEV_AUTH_BYPASS_EMAIL`.
 
-**Chat (send a message, follow its events).** `POST /api/v1/conversations/{id}/messages` (`app/api/v1/endpoints/conversations.py`). Body is `SendMessageRequest` (`app/models/conversation_send_models.py`): a client-minted `message_id` (a resend is a no-op) and `text`; the conversation id is client-minted too and is created on its first message. It returns 202 with the message's `seq`; the reply arrives on the conversation's events stream and **persists to Mongo whether or not anyone is listening**.
+**Chat (send a message, follow its events).** `POST /api/v1/conversations/{id}/messages` (`app/api/v1/endpoints/conversations.py`). Body is `SendMessageRequest` (`app/models/conversation_send_models.py`): a client-minted `message_id` (a resend is a no-op) and `text`; the conversation id is client-minted too and is created on its first message. It returns 202 with the message's `seq`; the reply arrives on the conversation's events stream and **persists to Postgres whether or not anyone is listening**.
 
 ```bash
 CONV=$(uuidgen)
@@ -177,17 +175,22 @@ curl -sfS -X POST "http://localhost:${API_PORT:-8000}/api/v1/todos" \
   -d '{"title":"from curl"}'
 ```
 
-**Verify it landed — check Mongo, not stdout.** The API's database is `$MONGO_DB_NAME` (`app/db/mongodb/mongodb.py`): `gaia_wt<offset>` in a linked worktree (`.env.worktree`), `GAIA` in the main checkout. Resolve the user id from the mint/seed response, then:
+**Verify it landed — check Postgres, not stdout.** The API's database is the one `POSTGRES_URL` names: `gaia_wt<offset>` in a linked worktree (`.env.worktree`), `postgres` in the main checkout (`apps/api/.env`). The dev compose runs it in the `postgres` container and the host has no `psql`, so query through the container. Resolve the user id from the mint/seed response, then:
 
 ```bash
 # this shell may not have .env.worktree loaded (mise loads it only for tasks)
 [ -f .env.worktree ] && set -a && . ./.env.worktree && set +a
-mongosh "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --quiet --eval \
-  'db.todos.countDocuments({user_id:"<USER_ID>"})'
-# chat persisted → the conversation + messages exist:
-mongosh "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --quiet --eval \
-  'db.conversations.find({user_id:"<USER_ID>"}).sort({_id:-1}).limit(1).toArray()'
+DB="${POSTGRES_URL##*/}"; DB="${DB:-postgres}"
+docker exec postgres psql -U postgres -d "$DB" -Atc \
+  "select count(*) from todos where user_id = '<USER_ID>'"
+# chat persisted → the newest conversation and its entries exist:
+docker exec postgres psql -U postgres -d "$DB" -c \
+  "select id, description, created_at from conversations where user_id = '<USER_ID>' order by created_at desc limit 1"
+docker exec postgres psql -U postgres -d "$DB" -c \
+  "select count(*) from conversation_entries where user_id = '<USER_ID>'"
 ```
+
+Tables and columns are in `apps/api/app/db/tables/`; in a native sandbox (no Docker) run the same SQL with `psql "$POSTGRES_URL"`.
 
 ---
 
@@ -203,7 +206,7 @@ curl -sfS -X POST "http://localhost:${API_PORT:-8000}/api/v1/dev/executor" \
 ```
 
 - Runs reuse the exact production preparation (`prepare_executor_execution`), so a direct run cannot drift from what comms hands the executor.
-- Response `{user_id, conversation_id, thread_id, agent, message}` — `message` is the final text to assert on; verify side effects in Mongo (§4).
+- Response `{user_id, conversation_id, thread_id, agent, message}` — `message` is the final text to assert on; verify side effects in Postgres (§4).
 - Multi-turn: pass the returned `conversation_id` back on the next call — the derived agent thread is reused, so the executor keeps its history.
 - Sim directives (§3) work unchanged in `task`; under `--sim` the executor's `retrieve_tools` hop is handled automatically, same as via chat.
 - Failures are loud: unknown email → 404 naming the mint fix.

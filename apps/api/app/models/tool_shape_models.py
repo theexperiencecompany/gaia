@@ -12,10 +12,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 
 
-class ToolOutputShapeDocument(MongoDocument):
+class ToolOutputShapeDocument(StoredDocument):
     tool_name: str
     # "global" for catalog tools; "mcp:<integration_id>" for MCP tools (see
     # ResolvedTool.shape_scope). One record per (scope, tool_name).

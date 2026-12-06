@@ -12,7 +12,6 @@ import json
 from typing import TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import httpx
 import pytest
 from sqlalchemy import text
@@ -53,6 +52,7 @@ from app.services.workflow.notifications import WorkflowRunResult, notify_workfl
 from app.tasks.reminder_tasks import _execute_static_reminder
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.conversation_wire import ReplyOutcome
+from shared.py.ids import new_object_id
 from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
@@ -65,8 +65,8 @@ from tests.unit.services.conversation.runtime_doubles import (
 
 pytestmark = pytest.mark.service
 
-LINKED_OID = ObjectId("6acc0dac0cc0a00000000201")
-UNLINKED_OID = ObjectId("6acc0dac0cc0a00000000202")
+LINKED_OID = "6acc0dac0cc0a00000000201"
+UNLINKED_OID = "6acc0dac0cc0a00000000202"
 TELEGRAM_USER_ID = "tg-notify-1"
 DEVICE_TOKEN = "ExponentPushToken[notify-pipeline]"
 
@@ -142,7 +142,7 @@ async def _no_tick() -> None:
 
 @pytest.fixture(autouse=True)
 def _runtime() -> None:
-    """Install the real Mongo conversation log and the production bot wake; nothing a Notice appends runs a step."""
+    """Install the real Postgres conversation log and the production bot wake; nothing a Notice appends runs a step."""
     install_runtime_ports(
         RuntimePorts(
             log=ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC)),
@@ -159,7 +159,7 @@ def _runtime() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _users(real_redis, conversations_collection, arq_pool):
+async def _users(real_redis, conversation_owners, arq_pool):
     user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
     for user_id in user_ids:
         await user_repository.delete(user_id)
@@ -202,7 +202,7 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
 
 def _reminder(user_id: str) -> ReminderModel:
     return ReminderModel(
-        _id=str(ObjectId()),
+        _id=new_object_id(),
         user_id=user_id,
         agent=AgentType.STATIC,
         payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
@@ -245,7 +245,7 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
-    pg_engine: AsyncEngine, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     for _ in range(2):
         await notify_workflow_result(
@@ -275,7 +275,7 @@ async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
-    pg_engine: AsyncEngine, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     todo = await todo_repository.create(TodoDocument(user_id=str(oid), title="Watch flight prices"))
     finished = FinishedTodoRun(
@@ -322,7 +322,7 @@ def _approval(user_id: str, conversation_id: str) -> GatedApproval:
 async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the_prompt_to_its_bot(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    conversation_id = f"conv-{ObjectId()}"
+    conversation_id = f"conv-{new_object_id()}"
     await conversation_repository.create(
         ConversationDocument(
             conversation_id=conversation_id,
@@ -349,7 +349,7 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
-    pg_engine: AsyncEngine, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     """Regression for bug 30: no bot follows a todo's own chat, so its approvals never reached Telegram."""
     todo = await todo_repository.create(TodoDocument(user_id=str(oid), title="Renew passport"))

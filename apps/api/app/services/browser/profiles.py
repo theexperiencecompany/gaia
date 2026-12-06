@@ -16,7 +16,7 @@ async def list_saved_logins(user_id: str) -> list[BrowserLoginResponse]:
     """Domains the user has a saved browser login for, most recently used first.
 
     Each carries expires_at (last use plus the TTL) so the UI can count down to
-    the Mongo TTL that auto-forgets unused session data.
+    the retention sweep that auto-forgets unused session data.
     """
     docs = await browser_profile_repository.list_for_user(user_id, sort=[("updated_at", -1)])
     return [

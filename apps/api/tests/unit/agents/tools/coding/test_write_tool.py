@@ -323,13 +323,13 @@ async def test_maybe_write_task_file_logs_unexpected_failure_exactly() -> None:
     with (
         patch(
             f"{MODULE}.gaia_task_files.resolve",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
         out = await _maybe_write_task_file(TASK_REL, WRITER, "x", TASK_ABS, 1, None)
 
-    assert out == "Error writing todo notes: mongo down"
+    assert out == "Error writing todo notes: database down"
     mock_log.error.assert_called_once_with(
         "write task file failed", error_type="RuntimeError", exc_info=True
     )

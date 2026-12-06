@@ -124,7 +124,7 @@ def list_filter(
     """Return the WHERE clauses of a filtered or text list query.
 
     Clauses are keyed by the field they constrain, so a later rule replaces an earlier one on
-    that field as the Mongo filter's keys did: a due range replaces has_due_date, and
+    that field: a due range replaces has_due_date, and
     overdue=True replaces the completed and due-date filters.
     """
     by_field: dict[str, ColumnElement[bool]] = {

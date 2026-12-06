@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.hil import STANDING_PERMISSION_MAX_CHARS, ApprovalDecision, PermissionScope
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 # The three global approval modes. The default applies at read time to every user
@@ -67,9 +67,8 @@ class HILPreferences(BaseModel):
     standing_permissions: list[StandingPermission] = Field(default_factory=list)
 
 
-class HILToolRiskRecord(MongoDocument):
-    """Cached LLM classification for one CUSTOM-integration tool (Mongo
-    ``hil_tool_risk``), for durability across restarts/processes.
+class HILToolRiskRecord(StoredDocument):
+    """Cached LLM classification for one CUSTOM-integration tool, for durability across restarts/processes.
 
     Supported/internal tools are never stored here — they resolve straight from
     the tool registry's ``destructive`` flag.
@@ -82,8 +81,8 @@ class HILToolRiskRecord(MongoDocument):
     classified_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class ToolReadOnlyVerdict(MongoDocument):
-    """The cheap model's cached read-only verdict on one tool (Mongo tool_read_only_verdicts).
+class ToolReadOnlyVerdict(StoredDocument):
+    """The cheap model's cached read-only verdict on one tool.
 
     Keyed by tool_hash over name, description and input schema, and by the classifier (model
     and prompt) that judged it: a change to either re-classifies.
@@ -176,7 +175,7 @@ class ApprovalProposal(BaseModel):
     task_id: str | None = None
 
 
-class ApprovalLedgerDocument(MongoDocument, ApprovalProposal):
+class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
     """One entry in the executor-free approval ledger (``approval_ledger``).
 
     Uncached: rows are decision state read at low volume. A pending row leaves by a

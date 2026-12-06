@@ -4,7 +4,6 @@ from collections.abc import Callable, Iterator
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import FastAPI
 import httpx
 import pytest
@@ -21,6 +20,7 @@ from app.services.mcp.mcp_token_store import (
 )
 from app.utils import local_auth_utils
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE, issue_session_token
+from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
 from tests.helpers import hostile_jwts
 
@@ -736,7 +736,7 @@ class TestMCPOAuthCallbackEndpoint:
 # ---------------------------------------------------------------------------
 
 _SESSION_SECRET = "mcp-callback-session-secret-" + "s" * 16  # pragma: allowlist secret
-_SESSION_USER_ID = str(ObjectId())
+_SESSION_USER_ID = new_object_id()
 _SESSION_TOKEN_VERSION = 2
 
 
@@ -862,7 +862,7 @@ class TestMcpOAuthCallbackStateAuth:
     ) -> None:
         """The phishing case: someone else's provider link, opened by a signed-in victim."""
         get_client, exchange = callback_seams
-        state = await MCPTokenStore(str(ObjectId())).create_oauth_state("test-integration", "v")
+        state = await MCPTokenStore(new_object_id()).create_oauth_state("test-integration", "v")
         nonce = await bind_oauth_state_to_browser(state) if bound else None
         session = await issue_session_token(_SESSION_USER_ID, _SESSION_TOKEN_VERSION)
 
@@ -877,7 +877,7 @@ class TestMcpOAuthCallbackStateAuth:
         self, session_app: FastAPI, callback_seams: tuple[AsyncMock, AsyncMock]
     ) -> None:
         get_client, exchange = callback_seams
-        state = await MCPTokenStore(str(ObjectId())).create_oauth_state("test-integration", "v")
+        state = await MCPTokenStore(new_object_id()).create_oauth_state("test-integration", "v")
 
         response = await self._callback(session_app, state)
 

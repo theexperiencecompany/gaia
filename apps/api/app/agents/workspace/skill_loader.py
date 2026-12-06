@@ -156,7 +156,7 @@ def load_builtin_skills() -> tuple[BuiltinSkill, ...]:
 
     Cached — the directory only changes on deploy. Bodies live in process
     memory per replica (~30 skills, a few hundred KB); switch to a
-    Redis/Mongo read-through cache if that ever grows to thousands.
+    Redis read-through cache if that ever grows to thousands.
     """
     if not _BUILTIN_ROOT.is_dir():
         return ()

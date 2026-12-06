@@ -618,7 +618,7 @@ class TestCheckAuthStatus:
         new_callable=AsyncMock,
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
-    async def test_auth_status_falls_back_to_mongo_id(
+    async def test_auth_status_falls_back_to_user_id(
         self,
         mock_auth: AsyncMock,
         mock_get_user: AsyncMock,

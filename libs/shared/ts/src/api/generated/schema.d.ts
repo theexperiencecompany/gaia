@@ -20,7 +20,7 @@ export interface paths {
         post?: never;
         /**
          * Delete File Endpoint
-         * @description Delete a file from Cloudinary, MongoDB, and ChromaDB.
+         * @description Delete a file from Cloudinary, Postgres, and ChromaDB.
          */
         delete: operations["file_delete_file_endpoint"];
         options?: never;
@@ -11388,7 +11388,7 @@ export interface components {
         };
         /**
          * FileDeletedResponse
-         * @description Result of removing a file from Mongo, Cloudinary, and the vector index.
+         * @description Result of removing a file from Postgres, Cloudinary, and the vector index.
          */
         FileDeletedResponse: {
             /**
@@ -11409,10 +11409,10 @@ export interface components {
         };
         /**
          * FileDocument
-         * @description An uploaded file's metadata as stored in the ``files`` collection.
+         * @description An uploaded file's metadata as stored in the ``files`` table.
          *
-         *     User-scoped and addressed by the business ``file_id`` (a UUID); the Mongo
-         *     ``_id`` (ObjectId) rides along as ``id`` because the update endpoint still
+         *     User-scoped and addressed by the business ``file_id`` (a UUID); the row's
+         *     ObjectId-format id rides along as ``id`` because the update endpoint still
          *     returns it. ``updated_at`` is stamped by the base on every write.
          */
         FileDocument: {
@@ -14637,8 +14637,8 @@ export interface components {
          * NotificationRecord
          * @description Persisted notification with its original request and per-channel statuses.
          *
-         *     Identity is the UUID ``id`` (not Mongo's ``_id``); the notification repository
-         *     sets ``identity_field = "id"``.
+         *     Identity is the UUID ``id``, stored in the ``notification_id`` column; the notification
+         *     repository sets ``identity_field = "notification_id"``.
          */
         NotificationRecord: {
             /** Archived At */
@@ -18080,7 +18080,7 @@ export interface components {
          * Skill
          * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.
+         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.
          */
         Skill: {
             /**

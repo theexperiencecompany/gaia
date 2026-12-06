@@ -20,7 +20,6 @@ from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
@@ -30,6 +29,7 @@ from app.services.payments.subscription_events import resume_paywall_pauses_safe
 from app.services.reminder_service import ReminderScheduler
 from app.tasks.reminder_tasks import PAYWALL_FEATURE_REMINDER
 from app.utils.notification.orchestrator import Notified
+from shared.py.ids import new_object_id
 
 pytestmark = pytest.mark.e2e
 
@@ -46,7 +46,7 @@ def _make_scheduler() -> ReminderScheduler:
 
 def _make_reminder(**overrides) -> ReminderModel:
     data = {
-        "_id": str(ObjectId()),
+        "_id": new_object_id(),
         "user_id": USER_ID,
         "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Standup", body="Join now").model_dump(),
@@ -63,7 +63,7 @@ def _make_reminder(**overrides) -> ReminderModel:
 
 
 class _MemoryReminderStore:
-    """The reminders collection, in process.
+    """The reminders table, in process.
 
     Carries the claim semantics the repository contract suite certifies: a
     claim flips SCHEDULED->EXECUTING atomically, so a second claimant loses."""

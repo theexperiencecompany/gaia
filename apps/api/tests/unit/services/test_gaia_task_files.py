@@ -8,7 +8,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 
 from app.constants import todos as todo_constants
@@ -26,6 +25,7 @@ from app.services.gaia_task_files import (
     write_file,
 )
 from app.services.gaia_tasks_fs import project_gaia_task
+from shared.py.ids import is_object_id
 
 _MOD = "app.services.gaia_task_files"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -78,7 +78,7 @@ def mock_repo():
         m.get = AsyncMock(return_value=None)
         m.find_tracked_by_short_id = AsyncMock(return_value=[])
         m.list_active_gaia_tracked_since = AsyncMock(return_value=[])
-        m.is_valid_id = ObjectId.is_valid
+        m.is_valid_id = is_object_id
         yield m
 
 
@@ -237,7 +237,7 @@ class TestWriteFile:
         ):
             yield canvas, activity, syslog
 
-    async def test_canvas_write_goes_to_mongo_and_audits(self, writers):
+    async def test_canvas_write_goes_to_the_repository_and_audits(self, writers):
         canvas, activity, syslog = writers
         doc = _doc()
 
@@ -394,7 +394,7 @@ class TestWriteFile:
             TODO_ID, USER_ID, appended, expected_updated_at=doc.updated_at
         )
 
-    async def test_activity_write_goes_to_mongo(self, writers):
+    async def test_activity_write_goes_to_the_repository(self, writers):
         canvas, activity, syslog = writers
         doc = _doc()
         appended = f"{doc.activity_content}\n- 2026-09-02T10:00:00+00:00 replied"

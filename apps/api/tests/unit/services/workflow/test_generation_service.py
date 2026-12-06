@@ -613,7 +613,7 @@ class TestCollectCustomIntegrationCategories:
             patch(
                 "app.services.integrations.my_integrations.get_my_integrations",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("db down"),
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
@@ -630,7 +630,7 @@ class TestCollectCustomIntegrationCategories:
         kwargs = mock_log.warning.call_args.kwargs
         assert kwargs == {
             "user_id": "user-1",
-            "error": "mongo down",
+            "error": "db down",
             "error_type": "RuntimeError",
         }
 

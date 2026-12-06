@@ -8,7 +8,7 @@ way the chat forks into a second conversation carrying none of the history.
 Shared by the offline migration (merge_legacy_dm_bot_sessions) and the lazy
 per-user merge the chat path runs when a bot flags a message as a DM — a
 DM-channel key is indistinguishable from a guild/channel key until then.
-Message histories are NOT merged; the losing conversation stays in Mongo,
+Message histories are NOT merged; the losing conversation stays in the database,
 unreferenced.
 """
 

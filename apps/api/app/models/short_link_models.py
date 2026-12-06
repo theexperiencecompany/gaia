@@ -26,7 +26,7 @@ from pydantic import (
 )
 
 from app.constants.briefing import BriefingKind
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import StoredDocument, UserScopedDocument
 from app.models.message_models import SafePathId
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.workflow_execution_models import WorkflowExecutionStatus
@@ -469,7 +469,7 @@ class StopSharingResult(ResponseModel):
     revoked: bool
 
 
-class LinkReport(MongoDocument):
+class LinkReport(StoredDocument):
     """One viewer reporting one link, stored in link_reports; a viewer counts once per link."""
 
     model_config = ConfigDict(extra="ignore", from_attributes=True)

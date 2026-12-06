@@ -50,7 +50,6 @@ from app.helpers.lifespan_helpers import (
     close_reminder_scheduler,
     close_websocket_async,
     close_workflow_scheduler,
-    init_mongodb_async,
     init_reminder_service,
     init_websocket_broadcast_listener,
     init_workflow_service,
@@ -194,7 +193,7 @@ def boot_process(context: Literal["main_app", "arq_worker"]) -> None:
 
     The loop is captured first, on the loop the async clients are built on, so a
     worker thread (a sync Composio custom tool) dispatches back onto it instead of
-    stranding a Motor or Redis client on a fresh loop.
+    stranding a Redis client on a fresh loop.
     """
     capture_running_loop()
     install_fetched_mail_bucketer(desk_bucketed_views)
@@ -222,7 +221,6 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
     # In development and in the ARQ worker these initialize during startup;
     # in production FastAPI they're scheduled to initialize in the background.
     eager_services = [
-        StartupService(init_mongodb_async, "mongodb", required=True),
         StartupService(redis_cache.verify_connection, "redis", required=True),
         StartupService(init_reminder_service, "reminder_service", required=True),
         StartupService(init_workflow_service, "workflow_service", required=True),

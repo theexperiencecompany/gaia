@@ -308,51 +308,47 @@ def clear_cache():
 
 ```python
 # Production: app/services/conversation_service.py
-async def update_messages(conversation_id: str, messages: list[MessageModel]) -> None:
-    await conversations_collection.update_one(
-        {"_id": ObjectId(conversation_id)},
-        {
-            "$push": {"messages": {"$each": [m.model_dump() for m in messages]}},
-            "$currentDate": {"updatedAt": True},
-        },
-    )
+async def rename_conversation(conversation_id: str, user_id: str, title: str) -> None:
+    async with (await get_postgresql_engine()).begin() as conn:
+        await conn.execute(
+            update(conversations)
+            .where(conversations.c.id == conversation_id, conversations.c.user_id == user_id)
+            .values(description=title.strip(), updated_at=func.now())
+        )
 
-# ANTI-PATTERN — test reimplements the $push logic instead of calling update_messages
-async def test_conversation_saves_messages(mongo_db):
-    coll = mongo_db["conversations"]
-    await coll.insert_one({"_id": ObjectId("abc"), "messages": []})
-
-    # Test manually does what update_messages does — duplicates production logic
-    await coll.update_one(
-        {"_id": ObjectId("abc")},
-        {"$push": {"messages": {"$each": [{"role": "user", "content": "hi"}]}}},
-    )
-    doc = await coll.find_one({"_id": ObjectId("abc")})
-    assert len(doc["messages"]) == 1
+# ANTI-PATTERN — test reimplements the UPDATE instead of calling rename_conversation
+async def test_conversation_is_renamed(pg_engine, conversation):
+    async with pg_engine.begin() as conn:
+        # Test manually does what rename_conversation does — duplicates production logic
+        await conn.execute(
+            update(conversations)
+            .where(conversations.c.id == conversation)
+            .values(description="Trip")
+        )
+        row = (await conn.execute(select(conversations).where(conversations.c.id == conversation))).one()
+    assert row.description == "Trip"
 ```
 
-**Why it's dangerous**: If you rename the field, change the query shape, or introduce a bug in `update_messages`, this test still passes — it never called `update_messages`. Deleting the production function leaves the test green.
+**Why it's dangerous**: If you rename the column, drop the user_id filter, or introduce a bug in `rename_conversation`, this test still passes — it never called `rename_conversation`. Deleting the production function leaves the test green.
 
-**The tell**: The test contains `$push`, `model_dump()`, `$currentDate`, or any other logic that lives inside the function being tested. If you see production-style query syntax inside a test, you've duplicated instead of called.
+**The tell**: The test contains `update(...)`, `.values(...)`, `model_dump()` or any other logic that lives inside the function being tested. If you see production-style query syntax inside a test, you've duplicated instead of called.
 
-**Fix**: Call the real function. Patch only its external dependency (the collection).
+**Fix**: Call the real function against a real database. Only the engine is swapped in (the `pg_engine` fixture patches `get_postgresql_engine`).
 
 ```python
 from app.services.conversation_service import update_messages
 
-async def test_update_messages_appends_to_conversation(mongo_db, monkeypatch):
-    import app.services.conversation_service as conv_svc
-    coll = mongo_db["conversations"]
-    monkeypatch.setattr(conv_svc, "conversations_collection", coll)
+async def test_rename_conversation_sets_the_trimmed_title(pg_engine, conversation):
+    await rename_conversation(conversation, UID, "  Trip  ")   # calls the real function
 
-    conv_id = str(ObjectId())
-    await coll.insert_one({"_id": ObjectId(conv_id), "messages": []})
+    async with pg_engine.connect() as conn:
+        row = (await conn.execute(select(conversations).where(conversations.c.id == conversation))).one()
+    assert row.description == "Trip"   # proves the strip ran
 
-    msg = MessageModel(role="user", content="hello")
-    await update_messages(conv_id, [msg])   # calls the real function
+async def test_rename_conversation_ignores_another_users_conversation(pg_engine, conversation):
+    await rename_conversation(conversation, "someone-else", "Hijack")
 
-    doc = await coll.find_one({"_id": ObjectId(conv_id)})
-    assert len(doc["messages"]) == 1
-    assert doc["messages"][0]["content"] == "hello"
-    assert "updatedAt" in doc   # proves $currentDate ran
+    async with pg_engine.connect() as conn:
+        row = (await conn.execute(select(conversations).where(conversations.c.id == conversation))).one()
+    assert row.description != "Hijack"   # proves the user_id filter ran
 ```

@@ -142,7 +142,7 @@ def test_a_meta_hash_is_a_sha256_hex_digest() -> None:
 
 
 def test_the_same_meta_in_a_different_key_order_hashes_the_same() -> None:
-    # Mongo does not promise field order. Without canonical ordering every doc
+    # The database does not promise field order. Without canonical ordering every doc
     # looks changed on every sync and the whole tree is rewritten each turn.
     assert hash_meta_only({"title": "a", "completed": False}) == hash_meta_only(
         {"completed": False, "title": "a"}
@@ -163,7 +163,7 @@ def test_a_changed_meta_value_changes_the_hash() -> None:
 
 
 def test_a_datetime_in_meta_is_hashed_by_value_rather_than_raising() -> None:
-    # meta carries created_at/updated_at/due_date straight from Mongo. A plain
+    # meta carries created_at/updated_at/due_date straight from the database. A plain
     # json.dumps raises TypeError on these and kills every sync.
     early = hash_meta_only({"updated_at": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
     later = hash_meta_only({"updated_at": datetime(2026, 8, 3, 11, 0, tzinfo=UTC)})
@@ -214,7 +214,7 @@ def test_the_body_hash_of_an_empty_task_is_still_stable() -> None:
 
 
 def test_the_catalog_signature_ignores_the_order_docs_arrive_in() -> None:
-    # Mongo returns docs in query order. An order-sensitive signature would
+    # The database returns rows in query order. An order-sensitive signature would
     # trigger a full re-materialization on an unrelated reordering.
     assert catalog_signature({"a": "1", "b": "2"}) == catalog_signature({"b": "2", "a": "1"})
 
@@ -425,7 +425,7 @@ def test_removing_a_path_that_does_not_exist_is_a_no_op(tmp_path: Path) -> None:
 def test_a_plain_file_is_left_completely_untouched_by_remove_tree(tmp_path: Path) -> None:
     # Without the is_dir() guard, rmtree's failure on a non-directory routes into the onerror
     # hook, which chmods the path to 0644 while swallowing the error — a projected 0444 body
-    # would silently become agent-writable and could be edited out of sync with Mongo.
+    # would silently become agent-writable and could be edited out of sync with the database.
     stray = tmp_path / "canvas.md"
     write_readonly_body(stray, "body")
     remove_tree(stray)
@@ -588,7 +588,7 @@ def test_content_with_windows_line_endings_is_not_rewritten_on_every_sync(
 
 def test_a_projected_body_is_written_read_only(tmp_path: Path) -> None:
     # 0444 is what makes a raw `Edit` from the agent fail loudly instead of
-    # silently desyncing the projection from Mongo.
+    # silently desyncing the projection from the database.
     target = tmp_path / "canvas.md"
     write_readonly_body(target, "body")
     assert target.read_text(encoding="utf-8") == "body"
@@ -719,7 +719,7 @@ def test_meta_is_indented_for_human_reading() -> None:
 
 
 def test_a_datetime_in_meta_is_serialized_rather_than_raising() -> None:
-    # due_date/created_at come straight off the Mongo document; a bare
+    # due_date/created_at come straight off the stored row; a bare
     # json.dumps raises TypeError and the whole materialization dies.
     body = meta_body({"due_date": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
     assert "2026-08-03" in json.loads(body)["due_date"]
@@ -744,7 +744,7 @@ def test_a_doc_never_updated_since_creation_sorts_by_its_creation_time() -> None
 
 
 def test_a_null_updated_at_falls_back_to_the_creation_time() -> None:
-    # Mongo stores the field as null rather than omitting it.
+    # The database stores the field as null rather than omitting it.
     meta: dict[str, Any] = {"updated_at": None, "created_at": datetime(2026, 8, 3, 9, 0)}
     assert updated_at_key(meta) == "2026-08-03T09:00:00"
 
@@ -763,7 +763,7 @@ def test_updated_at_wins_over_created_at() -> None:
 
 
 def test_a_datetime_and_a_string_timestamp_sort_in_true_chronological_order() -> None:
-    # index.md mixes Mongo datetimes and already-stringified timestamps in one sort; str(datetime)
+    # index.md mixes database datetimes and already-stringified timestamps in one sort; str(datetime)
     # yields a space instead of "T", which sorts below every ISO string on the same date.
     docs: list[dict[str, Any]] = [
         {"updated_at": datetime(2026, 8, 3, 12, 0)},

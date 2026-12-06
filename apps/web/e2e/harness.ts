@@ -17,10 +17,8 @@ const API_PORT = process.env.API_PORT ?? "8000";
 
 /**
  * The seeded dev user — `DEV_USER`, defined once in `mise.toml` [env] and shared
- * with `mise seed` / `mise dev --sim`. Ports are per-worktree but Mongo is
- * shared, so two worktrees running e2e against the same `DEV_USER` clobber each
- * other's data — run one worktree at a time, or export a distinct `DEV_USER` for
- * both this suite and that worktree's API.
+ * with `mise seed` / `mise dev --sim`. Ports and the Postgres database are
+ * per-worktree, so two worktrees can run e2e as the same `DEV_USER`.
  */
 export function devUser(): string {
   const email = process.env.DEV_USER;

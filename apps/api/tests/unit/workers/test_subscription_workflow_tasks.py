@@ -163,7 +163,7 @@ class TestAPaywallResumeThatFailsIsRetriedByTheSameTask:
         stuck = _paused_reminder("64b64b64b64b64b64b64b64a")
         fine = _paused_reminder("64b64b64b64b64b64b64b64b")
         find = AsyncMock(side_effect=[[stuck, fine], [stuck]])
-        update = AsyncMock(side_effect=[ConnectionError("mongo blip"), fine, stuck])
+        update = AsyncMock(side_effect=[ConnectionError("database blip"), fine, stuck])
         pool = object()
         with (
             patch(f"{_REMINDERS}.reminder_repository.find_paused_for_reason", find),

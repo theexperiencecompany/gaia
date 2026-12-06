@@ -10,17 +10,15 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 2. E2B           — kill the user's sandboxes
 3. Link content  — the bytes of every snapshot the user's shared links pinned,
                    and every brief's edition image
-4. MongoDB       — every collection not yet moved to Postgres with a matching
-                   ``user_id``
-5. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
+4. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
                    support requests and link reports they filed, the LangGraph checkpoint threads of the
                    user's conversations, then the users row, whose deletion
                    cascades to every row it owns
-6. ChromaDB      — every collection, ``where={"user_id": ...}``
-7. JuiceFS       — the user's workspace directory (propagates to R2)
-8. Redis         — keys containing the uid (rate limits, caches, budgets)
-9. Resend        — marketing-audience contact
-10. WorkOS        — the login identity, last
+5. ChromaDB      — every collection, ``where={"user_id": ...}``
+6. JuiceFS       — the user's workspace directory (propagates to R2)
+7. Redis         — keys containing the uid (rate limits, caches, budgets)
+8. Resend        — marketing-audience contact
+9. WorkOS        — the login identity, last
 
 PostHog person deletion is a manual follow-up: the server only holds the
 capture token, not the personal API key that deletion requires. Langfuse traces
@@ -51,7 +49,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import Any, TypeAlias
+from typing import Any
 
 import chromadb
 from chromadb.api.types import GetResult
@@ -59,17 +57,15 @@ from composio_client import Composio
 from e2b import AsyncSandbox
 import psycopg
 from psycopg.rows import TupleRow
-from pymongo import MongoClient
-from pymongo.database import Database
 import redis as redislib
 import resend
 from workos import AsyncWorkOSClient
 
 from app.config.settings import settings
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefings import briefing_repository
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.short_links import short_link_repository
@@ -85,8 +81,6 @@ from app.utils.email_utils import canonical_email
 
 UID_RE = re.compile(r"^[0-9a-f]{24}$")
 JFS_USERS_ROOT = Path("/mnt/jfs/users")
-
-MongoDatabase: TypeAlias = Database[dict[str, Any]]
 
 _failures: list[str] = []
 
@@ -105,17 +99,6 @@ async def _resolve_user(email: str) -> UserDocument:
     if len(matches) != 1:
         sys.exit(f"ABORT: email resolved to {len(matches)} users, need exactly 1")
     return matches[0]
-
-
-def _mongo_inventory(db: MongoDatabase, uid: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for name in sorted(db.list_collection_names()):
-        if name.startswith("fs."):
-            continue
-        n = db[name].count_documents({"user_id": uid})
-        if n:
-            counts[name] = n
-    return counts
 
 
 async def _pg_inventory(uid: str) -> dict[str, int]:
@@ -150,7 +133,6 @@ def _like_escape(value: str) -> str:
 class _Footprint:
     """Open clients plus everything teardown and verification need for one user."""
 
-    db: MongoDatabase
     pg: psycopg.Connection[TupleRow]
     chroma: chromadb.api.ClientAPI
     redis_client: redislib.Redis
@@ -170,9 +152,7 @@ class _Footprint:
     edition_keys: list[str]
 
 
-async def _build_footprint(
-    args: argparse.Namespace, db: MongoDatabase, user: UserDocument, uid: str
-) -> _Footprint:
+async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: str) -> _Footprint:
     """Open clients, gather the per-user inventory, and print it."""
     pg = psycopg.connect(settings.POSTGRES_URL)
     chroma = chromadb.HttpClient(host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT)
@@ -180,7 +160,6 @@ async def _build_footprint(
     composio = Composio(api_key=settings.COMPOSIO_KEY)
     workos = AsyncWorkOSClient(api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID)
 
-    mongo_counts = _mongo_inventory(db, uid)
     chroma_counts = _chroma_inventory(chroma, uid)
     redis_keys = _redis_user_keys(redis_client, uid)
     jfs_path = JFS_USERS_ROOT / uid
@@ -189,15 +168,12 @@ async def _build_footprint(
 
     composio_accounts = list(getattr(composio.connected_accounts.list(user_ids=[uid]), "items", []))
     sandbox_ids = await e2b_sandbox_repository.sandbox_ids_for_user(uid)
-    conversation_ids = [
-        str(i) for i in db.conversations.distinct("conversation_id", {"user_id": uid})
-    ]
+    conversation_ids = await conversation_repository.ids_for_user(uid)
     platform_links = linked_platforms_of(user)
     link_snapshots = await short_link_repository.pinned_snapshots(uid)
     edition_keys = await briefing_repository.edition_keys_of(uid)
     workos_users = (await workos.user_management.list_users(email=args.email)).data
 
-    print("mongo:", mongo_counts or "none")
     print("postgres:", await _pg_inventory(uid) or "none")
     print("chroma:", chroma_counts or "none")
     print(f"redis: {len(redis_keys)} keys")
@@ -211,7 +187,6 @@ async def _build_footprint(
     print(f"workos: {[(u.id, u.email) for u in workos_users]}")
 
     return _Footprint(
-        db=db,
         pg=pg,
         chroma=chroma,
         redis_client=redis_client,
@@ -265,17 +240,6 @@ async def _delete_link_content(d: _Footprint) -> None:
             _step("link_content", f"deleted brief edition {key}")
         except Exception as e:
             _fail(f"link_content:edition:{key}", e)
-
-
-def _delete_mongo_data(d: _Footprint) -> None:
-    """Delete the user's rows from every collection still in Mongo."""
-    try:
-        for name in sorted(d.db.list_collection_names()):
-            n = d.db[name].delete_many({"user_id": d.uid}).deleted_count
-            if n:
-                _step("mongo", f"{name}: deleted {n}")
-    except Exception as e:
-        _fail("mongo", e)
 
 
 async def _delete_postgres_data(d: _Footprint) -> None:
@@ -372,7 +336,6 @@ async def _delete_workos_identity(d: _Footprint) -> None:
 async def _verify_removal(d: _Footprint) -> int:
     print("\n=== verification ===")
     remnants: dict[str, Any] = {
-        "mongo": _mongo_inventory(d.db, d.uid),
         "postgres": await _pg_inventory(d.uid),
         "chroma": _chroma_inventory(d.chroma, d.uid),
         "redis": _redis_user_keys(d.redis_client, d.uid),
@@ -399,7 +362,6 @@ async def _verify_removal(d: _Footprint) -> int:
 async def _run(args: argparse.Namespace) -> int:
     email = canonical_email(args.email)
 
-    db: MongoDatabase = MongoClient(settings.MONGO_DB)[MONGO_DATABASE_NAME]
     user = await _resolve_user(email)
     uid = user.id
     if not UID_RE.match(uid):
@@ -414,7 +376,7 @@ async def _run(args: argparse.Namespace) -> int:
 
     print(f"=== mode: {'EXECUTE' if args.execute else 'DRY-RUN'} ===\n")
 
-    d = await _build_footprint(args, db, user, uid)
+    d = await _build_footprint(args, user, uid)
 
     if not args.execute:
         print(
@@ -428,7 +390,6 @@ async def _run(args: argparse.Namespace) -> int:
     # the login identity last (see module docstring).
     await _revoke_external_access(d)
     await _delete_link_content(d)
-    _delete_mongo_data(d)
     await _delete_postgres_data(d)
     _delete_local_stores(d)
     _remove_resend_contact(d)

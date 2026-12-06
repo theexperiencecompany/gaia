@@ -1,6 +1,6 @@
 """The durable usage rollup: what record_cost books, and what get_activity shows.
 
-Two invariants, both of them money: charged cost/*_tokens and aux_* (uncharged COGS) must land in disjoint fields, or a crossed wire eats a user's allowance or hides real spend from the budget wall; and tokens must survive a pricing failure, since record_llm_call books cost_usd=0 on a pricing miss, so gating the rollup on cost alone would drop the raw usage needed to re-price it. The repository's own $inc semantics are proven against real Mongo in tests/contracts/test_usage_daily_repository.py; everything inside usage_activity runs for real.
+Two invariants, both of them money: charged cost/*_tokens and aux_* (uncharged COGS) must land in disjoint fields, or a crossed wire eats a user's allowance or hides real spend from the budget wall; and tokens must survive a pricing failure, since record_llm_call books cost_usd=0 on a pricing miss, so gating the rollup on cost alone would drop the raw usage needed to re-price it. The repository's own $inc semantics are proven against real Postgres in tests/contracts/test_usage_daily_repository.py; everything inside usage_activity runs for real.
 """
 
 from collections.abc import Iterator
@@ -102,13 +102,13 @@ class TestCountDailyActions:
 
         increment.assert_not_awaited()
 
-    async def test_a_mongo_failure_is_logged_never_raised(self, increment: AsyncMock) -> None:
+    async def test_a_db_failure_is_logged_never_raised(self, increment: AsyncMock) -> None:
         increment.side_effect = RepositoryError("count write failed")
 
         with patch.object(log, "warning") as warned:
             await count_daily_actions(USER)
 
-        assert warned.call_args.args == ("[MONGO] count_daily_actions failed",)
+        assert warned.call_args.args == ("[POSTGRES] count_daily_actions failed",)
         assert warned.call_args.kwargs == {
             "user": {"id": USER},
             "error": "count write failed",
@@ -221,7 +221,7 @@ class TestRecordCost:
 
         assert increment.await_args.args[1] == "2026-03-04"  # not the local 03-05
 
-    async def test_a_mongo_failure_never_reaches_the_caller(self, increment: AsyncMock) -> None:
+    async def test_a_db_failure_never_reaches_the_caller(self, increment: AsyncMock) -> None:
         # record_cost runs after a model call has already completed and been
         # billed by the provider; raising here would fail a request the user
         # has already paid for.

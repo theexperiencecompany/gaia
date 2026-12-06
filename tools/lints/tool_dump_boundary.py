@@ -4,15 +4,15 @@ Issue #917: ``search_reminders_tool`` fed a python-mode dump to stdlib
 ``json.dumps`` and returned "Object of type datetime is not JSON serializable"
 on every call, while ``workflow_tool`` shipped the same crash in its
 stream-writer payloads. Pydantic's two dump modes have opposite contracts —
-python mode keeps native ``datetime`` objects (the Mongo write path needs them),
+python mode keeps native ``datetime`` objects (the repository write path takes them),
 JSON mode produces ISO strings — and the modes differ by three invisible
 characters at the call site. Inside the agent tools tree every dump crosses into
 model/SSE text, so there is exactly one correct mode and the lint demands it
 explicitly instead of trusting review to notice its absence.
 
 Scope is deliberately the tools tree: service-layer dumps legitimately stay in
-python mode because repositories persist them as BSON dates (the scheduler's
-``$lte`` recovery scans match on them). A tool that ever truly needs python
+python mode because repositories persist them as timestamptz values (the scheduler's
+recovery scans compare on them). A tool that ever truly needs python
 objects can compute them without crossing the serialization boundary.
 """
 
@@ -121,7 +121,7 @@ def check(files: list[Path]) -> list[Violation]:
                     detail=detail,
                     fix=(
                         'pass mode="json" so datetime fields cross into model/stream '
-                        "text as ISO strings. (Mongo-bound dumps belong in the "
+                        "text as ISO strings. (Persisted dumps belong in the "
                         "service/repository layer, not under app/agents/tools/.)"
                     ),
                 )

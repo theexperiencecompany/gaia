@@ -2,7 +2,7 @@
 
 Each public method orchestrates the concern-specific helpers (store, sandbox,
 summaries) into one readable flow. Durable storage (the blob store) and metadata
-(Mongo) are authoritative; vector indexing and the sandbox mirror are best-effort.
+(Postgres) are authoritative; vector indexing and the sandbox mirror are best-effort.
 """
 
 import asyncio
@@ -111,7 +111,7 @@ def _build_file_metadata(
     sandbox_path: str | None,
     conversation_id: str | None,
 ) -> FileDocument:
-    """Assemble the authoritative Mongo document for an uploaded file."""
+    """Assemble the authoritative database document for an uploaded file."""
     now = datetime.now(UTC)
     return FileDocument(
         file_id=upload.file_id,
@@ -143,7 +143,7 @@ class FileService:
     ) -> FileDocument:
         """Validate, store, summarize, and mirror an upload into the session.
 
-        The blob store + Mongo (metadata) always persist. The summary, the
+        The blob store + Postgres (metadata) always persist. The summary, the
         vector index, and the sandbox copy + .summary.md sidecar are layered on
         top; the latter two need JuiceFS and degrade gracefully without it.
         """
@@ -207,7 +207,7 @@ class FileService:
                 else None
             )
 
-            # 3. Persist authoritative metadata (Mongo) + vector index (Chroma).
+            # 3. Persist authoritative metadata (Postgres) + vector index (Chroma).
             metadata = _build_file_metadata(
                 upload,
                 user_id=user_id,
@@ -259,7 +259,7 @@ class FileService:
     ) -> list[MessageFileData]:
         """Return this turn's uploads as server-owned context, in request order.
 
-        Mongo is authoritative here: filename, summary, mimetype and workspace
+        Postgres is authoritative here: filename, summary, mimetype and workspace
         path all come from the stored document, never from the inbound payload.
         Files the user does not own, or that belong to another conversation,
         are omitted; an upload not yet attached to any is this turn's to attach.
@@ -306,7 +306,7 @@ class FileService:
     @staticmethod
     @CacheInvalidator(key_patterns=[FILES_CACHE_PATTERN])
     async def delete(file_id: str, user_id: str | None) -> FileDeletedResponse:
-        """Delete a file from Mongo, the blob store, and the vector index."""
+        """Delete a file from Postgres, the blob store, and the vector index."""
         log.info("[files] delete start file_id", file_id=file_id)
         if user_id is None:
             raise HTTPException(status_code=400, detail="User ID is required")

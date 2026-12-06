@@ -8,7 +8,7 @@ returning ask for them under an always_allow user; the write tool refusing
 account/** paths inside a graph turn, naming the owning mutation tool.
 
 Mocked: the LLM, in-memory store/checkpointer, and the repo/service seams
-(Mongo, ElevenLabs, platform links) each tool owns. Deleting account_tools.py
+(Postgres, ElevenLabs, platform links) each tool owns. Deleting account_tools.py
 or core/mutations.py fails these tests.
 """
 

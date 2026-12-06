@@ -134,10 +134,10 @@ class TestListConversations:
         assert resp.status_code == 422
 
     @pytest.mark.regression
-    async def test_list_rejects_page_that_would_overflow_the_mongo_skip(
+    async def test_list_rejects_page_that_would_overflow_the_offset(
         self, client: AsyncClient
     ) -> None:
-        """A page too large is a 422, not a 500: schemathesis drove skip to 10534517480782774985, past int64 max, which BSON cannot encode."""
+        """A page too large is a 422, not a 500: schemathesis drove skip to 10534517480782774985, past int64 max, which the database driver cannot encode."""
         resp = await client.get("/api/v1/conversations?limit=55&page=191536681468777728")
 
         assert resp.status_code == 422
@@ -181,7 +181,7 @@ class TestGetConversation:
         assert body["conversation_id"] == "conv_123"
         assert (body["items"], body["has_older"], body["state"]["head"]) == ([], False, 0)
         assert "metadata" not in body
-        # The Mongo _id is excluded from the response model — it must not
+        # The row id is excluded from the response model — it must not
         # reach the client.
         assert "id" not in body
 

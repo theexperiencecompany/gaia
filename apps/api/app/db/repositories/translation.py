@@ -1,7 +1,7 @@
 """Wraps every public repository coroutine so a driver error leaves it as a RepositoryError.
 
-Each backend base names its own translator (Mongo's PyMongoError, Postgres's SQLAlchemyError);
-the wrapping, the outermost-call rule and the wide-event stamp are shared here. Only the
+The Postgres base names its translator (SQLAlchemyError and the asyncpg errors);
+the wrapping, the outermost-call rule and the wide-event stamp live here. Only the
 outermost public call translates, so a repository body still sees the driver's own errors
 from the repository calls it nests.
 """

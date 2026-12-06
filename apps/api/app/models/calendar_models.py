@@ -17,7 +17,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
 
@@ -630,7 +630,7 @@ class EventUpdateRequest(BaseModel):
     )
 
 
-class CalendarPreferencesDocument(MongoDocument):
+class CalendarPreferencesDocument(StoredDocument):
     """A user's calendar preferences: the ids of the calendars they have selected. One per user."""
 
     user_id: str

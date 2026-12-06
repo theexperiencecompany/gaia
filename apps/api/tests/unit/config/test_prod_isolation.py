@@ -230,7 +230,6 @@ _SELFHOST_INFRA_FIELDS = {
     # The required set must stay infra connection material plus machine-local
     # secrets — anything else sneaking back into the required set breaks the
     # minimal `gaia up` boot.
-    "MONGO_DB",
     "REDIS_URL",
     "CHROMADB_HOST",
     "CHROMADB_PORT",
@@ -259,7 +258,7 @@ def test_selfhost_minimal_infra_only_construct():
     settings_obj = Settings(_env_file=None, **kwargs)
 
     assert settings_obj.ENV == "selfhost"
-    assert settings_obj.MONGO_DB == "x"
+    assert settings_obj.POSTGRES_URL == "x"
 
 
 def test_selfhost_minimal_construct_with_local_auth():
@@ -277,15 +276,15 @@ def test_selfhost_minimal_construct_with_local_auth():
     assert settings_obj.AUTH_MODE == "local"
 
 
-def test_selfhost_missing_mongo_db_raises(monkeypatch):
-    """Refuse to construct without MONGO_DB; it is the one infra value with no default."""
+def test_selfhost_missing_postgres_url_raises(monkeypatch):
+    """Refuse to construct without POSTGRES_URL; the database has no default."""
 
-    monkeypatch.delenv("MONGO_DB", raising=False)
-    kwargs = {name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "MONGO_DB"}
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    kwargs = {name: "x" for name in _SELFHOST_INFRA_FIELDS if name != "POSTGRES_URL"}
     kwargs["CHROMADB_PORT"] = 0
     kwargs["ENV"] = "selfhost"
 
-    with pytest.raises(ValidationError, match="MONGO_DB"):
+    with pytest.raises(ValidationError, match="POSTGRES_URL"):
         Settings(_env_file=None, **kwargs)
 
 
@@ -504,7 +503,7 @@ def test_production_boot_with_a_missing_capability_key_boots_and_flags_it(monkey
 
 
 def test_selfhost_boot_with_a_missing_required_setting_refuses(monkeypatch):
-    """A self-hosted instance without MONGO_DB fails at boot, not at its first query."""
+    """A self-hosted instance without POSTGRES_URL fails at boot, not at its first query."""
     from pydantic import ValidationError
 
     from app.config.settings import get_settings
@@ -513,10 +512,10 @@ def test_selfhost_boot_with_a_missing_required_setting_refuses(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     for name, value in _SELFHOST_INFRA_ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("MONGO_DB")
+    monkeypatch.delenv("POSTGRES_URL")
     monkeypatch.setenv("ENV", "selfhost")
 
-    with pytest.raises(ValidationError, match="MONGO_DB"):
+    with pytest.raises(ValidationError, match="POSTGRES_URL"):
         get_settings()
 
 

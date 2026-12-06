@@ -241,6 +241,6 @@ class TestOnboardingFinishesWithTheLink:
         self, side_effects, onboarding_finish_on_link: AsyncMock
     ) -> None:
         """The link is already written, so the caller must spend its single-use credential."""
-        onboarding_finish_on_link.side_effect = RuntimeError("mongo down")
+        onboarding_finish_on_link.side_effect = RuntimeError("db down")
         with pytest.raises(PostLinkSideEffectError):
             await complete_platform_link(USER_ID, "whatsapp", "wa-1")

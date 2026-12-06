@@ -26,7 +26,7 @@ from app.models.reminder_models import (
 from app.models.scheduler_models import DeactivationReason
 from app.utils.occurrence import occurrence_bounds
 
-#: Insertion order, as Mongo listed them.
+#: Insertion order.
 _OLDEST_FIRST = [("created_at", 1), ("id", 1)]
 _FINISHED = (ReminderStatus.COMPLETED.value, ReminderStatus.CANCELLED.value)
 

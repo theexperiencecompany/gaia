@@ -163,7 +163,7 @@ describe("placeBundle", () => {
     );
     write(install, "apps/api/.env", "INSTANCE_SECRET=keep");
     write(install, "infra/docker/.env", "GAIA_VERSION=v1.0.0");
-    write(install, "backups/2026-10-01/mongo.archive", "data");
+    write(install, "backups/2026-10-01/postgres.sql", "data");
 
     const previous = readBundleManifest(install)?.files ?? [];
     const staging = path.join(root, "s2");
@@ -181,7 +181,7 @@ describe("placeBundle", () => {
     expect(read("infra/docker/docker-compose.selfhost.yml")).toBe("new");
     expect(read("apps/api/.env")).toBe("INSTANCE_SECRET=keep");
     expect(read("infra/docker/.env")).toBe("GAIA_VERSION=v1.0.0");
-    expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
+    expect(read("backups/2026-10-01/postgres.sql")).toBe("data");
     expect(
       fs.existsSync(path.join(install, "infra/docker/selfhost/retired.yml")),
     ).toBe(false);

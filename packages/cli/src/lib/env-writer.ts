@@ -89,7 +89,6 @@ export function writeEnvFile(repoPath: string, values: EnvValues): void {
   ];
 
   const KNOWN_PREFIXES = [
-    "MONGO",
     "REDIS",
     "POSTGRES",
     "CHROMADB",
@@ -212,11 +211,9 @@ const DOCKER_PORT_VAR_MAP: Record<number, string> = {
   8000: "API_HOST_PORT",
   5432: "POSTGRES_HOST_PORT",
   6379: "REDIS_HOST_PORT",
-  27017: "MONGO_HOST_PORT",
   5672: "RABBITMQ_HOST_PORT",
   15672: "RABBITMQ_MGMT_PORT",
   8080: "CHROMADB_HOST_PORT",
-  8083: "MONGO_EXPRESS_HOST_PORT",
   3000: "WEB_HOST_PORT",
   3443: "HTTPS_HOST_PORT",
 };
@@ -456,13 +453,7 @@ export function patchDockerComposePorts(repoRoot: string): void {
     { varName: "CHROMADB_HOST_PORT", hostPort: 8080, containerPort: 8000 },
     { varName: "POSTGRES_HOST_PORT", hostPort: 5432, containerPort: 5432 },
     { varName: "REDIS_HOST_PORT", hostPort: 6379, containerPort: 6379 },
-    { varName: "MONGO_HOST_PORT", hostPort: 27017, containerPort: 27017 },
     { varName: "RABBITMQ_HOST_PORT", hostPort: 5672, containerPort: 5672 },
-    {
-      varName: "MONGO_EXPRESS_HOST_PORT",
-      hostPort: 8083,
-      containerPort: 8081,
-    },
     { varName: "WEB_HOST_PORT", hostPort: 3000, containerPort: 3000 },
   ];
 

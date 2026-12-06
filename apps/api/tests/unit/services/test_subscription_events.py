@@ -677,7 +677,7 @@ class TestSideEffectsNeverFailTheEvent:
             patch(
                 f"{PAUSE}.reactivate_workflows_for_restored_subscription",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo exploded"),
+                side_effect=RuntimeError("db exploded"),
             ),
             patch(f"{EVENTS_MODULE}.log") as mock_log,
             patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock),
@@ -687,7 +687,7 @@ class TestSideEffectsNeverFailTheEvent:
 
         mock_log.error.assert_called_once_with(
             "[PAYMENT] Failed to reactivate workflows for restored subscription",
-            error="mongo exploded",
+            error="db exploded",
             error_type="RuntimeError",
             user_id=FAKE_USER_ID,
         )
@@ -695,7 +695,7 @@ class TestSideEffectsNeverFailTheEvent:
     async def test_a_reminder_resume_failure_still_resumes_the_todos_and_is_queued(
         self, mock_paywall_resume
     ) -> None:
-        mock_paywall_resume.reminders.side_effect = RuntimeError("mongo exploded")
+        mock_paywall_resume.reminders.side_effect = RuntimeError("db exploded")
         pool = object()
         with (
             patch(f"{EVENTS_MODULE}.log") as mock_log,
@@ -738,7 +738,7 @@ class TestSideEffectsNeverFailTheEvent:
             patch(
                 f"{PAUSE}.deactivate_workflows_for_lapsed_subscription",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo exploded"),
+                side_effect=RuntimeError("db exploded"),
             ),
             patch(f"{EVENTS_MODULE}.log") as mock_log,
             patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock),
@@ -748,7 +748,7 @@ class TestSideEffectsNeverFailTheEvent:
 
         mock_log.error.assert_called_once_with(
             "[PAYMENT] Failed to deactivate workflows for lapsed subscription",
-            error="mongo exploded",
+            error="db exploded",
             error_type="RuntimeError",
             user_id=FAKE_USER_ID,
         )
@@ -933,7 +933,7 @@ class TestResolveSubscriptionOwner:
 
 @pytest.mark.unit
 class TestDesiredState:
-    """What each event kind says the row should now have — exact fields, since the repository writes them as $set."""
+    """What each event kind says the row should now have — exact fields, since the repository writes them as one update."""
 
     def test_activation_and_renewal_carry_the_billing_dates(self) -> None:
         for kind in (SubscriptionEventKind.ACTIVATED, SubscriptionEventKind.RENEWED):

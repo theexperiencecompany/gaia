@@ -19,7 +19,6 @@ from arq.constants import (
     result_key_prefix,
 )
 from arq.jobs import Job, JobStatus
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 
@@ -65,6 +64,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStarted,
     OnboardingStep,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 SERVICE = "app.services.onboarding.onboarding_service"
@@ -83,7 +83,7 @@ def mock_repo() -> Iterator[MagicMock]:
 
 @pytest.fixture
 def sample_user_id() -> str:
-    return str(ObjectId())
+    return new_object_id()
 
 
 @pytest.fixture
@@ -350,7 +350,7 @@ class TestCompleteOnboarding:
         with (
             patch(
                 f"{SERVICE}.seed_first_conversation",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("db down")),
             ),
             patch(f"{SERVICE}.log") as log,
         ):
@@ -359,7 +359,7 @@ class TestCompleteOnboarding:
         log.warning.assert_called_once_with(
             f"{LogTag.ONBOARDING} complete_onboarding failed to seed the first conversation",
             user_id=sample_user_id,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
 
@@ -395,7 +395,7 @@ class TestCompleteOnboarding:
 
         with patch(
             f"{SERVICE}.seed_first_conversation",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("db down")),
         ):
             result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
@@ -902,13 +902,13 @@ class TestResetOnboarding:
             patch(f"{SERVICE}.todo_repository") as todos,
             patch(f"{SERVICE}.log") as log,
         ):
-            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("mongo down"))
+            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("db down"))
             counts = await reset_onboarding(sample_user_id)
 
         assert counts.todos_deleted == 0
         log.warning.assert_called_once_with(
             f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
             user_id=sample_user_id,
         )
@@ -1487,7 +1487,7 @@ class TestUpdateOnboardingPreferences:
         prefs = OnboardingPreferences(response_style="brief")
         await update_onboarding_preferences(sample_user_id, prefs)
 
-        # The repository writes model_dump(exclude_unset=True) as the $set, so the
+        # The repository writes model_dump(exclude_unset=True) as the update, so the
         # unsent fields must be absent from the model's set-fields, not merely None.
         patch_arg = mock_repo.update_onboarding_preferences.call_args[0][1]
         assert patch_arg.model_dump(exclude_unset=True) == {"response_style": "brief"}
@@ -1601,7 +1601,7 @@ class TestOnboardingServiceLogPins:
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.get.side_effect = RuntimeError("mongo down")
+        mock_repo.get.side_effect = RuntimeError("db down")
         with pytest.raises(HTTPException) as exc_info:
             await get_user_onboarding_status(sample_user_id)
 

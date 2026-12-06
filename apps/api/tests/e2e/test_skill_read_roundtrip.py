@@ -26,7 +26,7 @@ LOCATION = re.compile(r"Location:\s*(\S+)")
 
 @pytest.fixture(autouse=True)
 def _stores():
-    """Mongo, Redis and the workspace-ownership probe.
+    """Postgres, Redis and the workspace-ownership probe.
 
     user_owns_regular_file decides whether a user's own copy shadows the
     system one; it is the only JuiceFS touch on this path and False is the

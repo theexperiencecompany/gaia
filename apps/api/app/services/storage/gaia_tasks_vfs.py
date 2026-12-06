@@ -1,6 +1,6 @@
 """Gaia-tasks VFS catalog materialization for /workspace/gaia-tasks/.
 
-MongoDB is the source of truth; the on-disk tree is a hash-gated projection
+Postgres is the source of truth; the on-disk tree is a hash-gated projection
 — steady-state syncs do zero I/O because the catalog marker
 (.gaia/gaia-tasks.v) and per-doc markers (.gaia/gaia-tasks/<id>.v)
 short-circuit unchanged content.
@@ -73,7 +73,7 @@ class GaiaTaskMeta(TodoProjectionMeta):
 
 
 class GaiaTaskProjection(VfsProjection):
-    """In-memory shape passed from the Mongo glue to the materializer."""
+    """In-memory shape passed from the Postgres glue to the materializer."""
 
     canvas: str
     activity: str
@@ -94,7 +94,7 @@ def per_doc_signature(doc: GaiaTaskProjection) -> str:
 
 
 # ====================================================================
-# marker accessors (re-exported as named public API for the Mongo glue)
+# marker accessors (re-exported as named public API for the Postgres glue)
 # ====================================================================
 
 

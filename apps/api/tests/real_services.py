@@ -1,6 +1,6 @@
 """The one real-services gate, loaded by the root conftest.
 
-A test marked real_services runs when USE_REAL_SERVICES=1 and Mongo + Redis answer,
+A test marked real_services runs when USE_REAL_SERVICES=1 and Postgres + Redis answer,
 fails at setup naming the dead service when opted in but unreachable, and otherwise
 skips, with a single terminal-summary line saying why.
 """
@@ -16,9 +16,9 @@ import pytest
 
 REAL_SERVICES_MARK = "real_services"
 _OPT_IN = "USE_REAL_SERVICES"
-_SKIP_REASON = f"requires {_OPT_IN}=1 with real Mongo + Redis up"
+_SKIP_REASON = f"requires {_OPT_IN}=1 with real Postgres + Redis up"
 _PROBE_TIMEOUT_SECONDS = 2.0
-_SERVICES = (("Mongo", "MONGO_DB", 27017), ("Redis", "REDIS_URL", 6379))
+_SERVICES = (("Postgres", "DATABASE_URL", 5432), ("Redis", "REDIS_URL", 6379))
 _PROBE_RESULT = pytest.StashKey[str | None]()
 
 
@@ -29,7 +29,7 @@ def mark_real_services(items: Iterable[pytest.Item]) -> None:
 
 
 def _seed_addresses(url: str, default_port: int) -> list[tuple[str, int]]:
-    """Return every host:port in the URL, a Mongo seed list (host-a:1,host-b:2) included."""
+    """Return every host:port in the URL, a multi-host list (host-a:1,host-b:2) included."""
     hosts = urlsplit(url).netloc.rpartition("@")[2].split(",")
     addresses = []
     for host in hosts:
@@ -86,6 +86,6 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     if skipped:
         terminalreporter.write_line(
             f"{len(skipped)} real-services tests skipped: {_OPT_IN} is unset. Run `mise run "
-            f"test:python:real`, or set {_OPT_IN}=1 with Mongo + Redis up.",
+            f"test:python:real`, or set {_OPT_IN}=1 with Postgres + Redis up.",
             yellow=True,
         )

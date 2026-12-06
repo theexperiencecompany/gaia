@@ -2,7 +2,7 @@
 
 generate_file_summary returns one of three shapes depending on the file type
 (plain string for images/text, per-page models for documents). These helpers
-normalize that into the (description, page_wise_summary) pair stored in Mongo
+normalize that into the (description, page_wise_summary) pair stored in Postgres
 and render the human-readable <file>.summary.md sidecar.
 """
 
@@ -43,7 +43,7 @@ def render_summary_markdown(
 ) -> str:
     """Render a file's stored summary into the markdown sidecar body.
 
-    Pure projection of the Mongo-stored summary — the short description plus,
+    Pure projection of the stored summary — the short description plus,
     when present, the per-page content/summaries. No recompute.
     """
     parts: list[str] = [f"# Summary: {filename}", "", f"- Type: `{content_type}`", ""]

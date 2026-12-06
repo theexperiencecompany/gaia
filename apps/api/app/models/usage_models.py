@@ -31,10 +31,10 @@ class FeatureUsage(BaseModel):
 
 
 class UserUsageSnapshot(UserScopedDocument):
-    """A user's usage snapshot as stored in the ``usage_snapshots`` collection.
+    """A user's usage snapshot as stored in the ``usage_snapshots`` table.
 
-    User-scoped; ``id`` is the stringified Mongo ``_id``. ``created_at`` carries a
-    90-day TTL (see indexes). Snapshots are hourly-aggregated: a write merges into
+    User-scoped; ``id`` is the row's ObjectId-format id. ``created_at`` carries a
+    90-day retention (app/db/retention.py). Snapshots are hourly-aggregated: a write merges into
     the current hour's row and the base stamps ``updated_at``.
     """
 

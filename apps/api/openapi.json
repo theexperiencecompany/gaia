@@ -11654,7 +11654,7 @@
         "type": "object"
       },
       "FileDeletedResponse": {
-        "description": "Result of removing a file from Mongo, Cloudinary, and the vector index.",
+        "description": "Result of removing a file from Postgres, Cloudinary, and the vector index.",
         "properties": {
           "file_id": {
             "description": "Business id of the deleted file.",
@@ -11681,7 +11681,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` collection.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID); the Mongo\n``_id`` (ObjectId) rides along as ``id`` because the update endpoint still\nreturns it. ``updated_at`` is stamped by the base on every write.",
+        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID); the row's\nObjectId-format id rides along as ``id`` because the update endpoint still\nreturns it. ``updated_at`` is stamped by the base on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -18462,7 +18462,7 @@
         "type": "object"
       },
       "NotificationRecord": {
-        "description": "Persisted notification with its original request and per-channel statuses.\n\nIdentity is the UUID ``id`` (not Mongo's ``_id``); the notification repository\nsets ``identity_field = \"id\"``.",
+        "description": "Persisted notification with its original request and per-channel statuses.\n\nIdentity is the UUID ``id``, stored in the ``notification_id`` column; the notification\nrepository sets ``identity_field = \"notification_id\"``.",
         "properties": {
           "archived_at": {
             "anyOf": [
@@ -26167,7 +26167,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from MongoDocument.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",
@@ -58135,7 +58135,7 @@
     },
     "/api/v1/{file_id}": {
       "delete": {
-        "description": "Delete a file from Cloudinary, MongoDB, and ChromaDB.",
+        "description": "Delete a file from Cloudinary, Postgres, and ChromaDB.",
         "operationId": "file_delete_file_endpoint",
         "parameters": [
           {

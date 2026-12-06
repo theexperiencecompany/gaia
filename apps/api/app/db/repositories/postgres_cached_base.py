@@ -1,10 +1,10 @@
-"""The cached Postgres bases: the same key families and scope rules as cached_base.py, made transactional.
+"""The cached Postgres bases: entity and query caches that refresh only after commit.
 
 A write marks its scope written in the unit of work and refreshes the cache only after the unit
 commits (store the after image, bump the entity version, bump the generation), so a rollback never
 leaves an uncommitted row in Redis. Until then the unit's own reads of that scope go to Postgres,
 and are not published, since the cache holds committed state only. Reads elsewhere read through
-the entity cache exactly as the Mongo bases do. Scope is "global", or the document's user_id.
+the entity cache through the key families in cache.py. Scope is "global", or the document's user_id.
 """
 
 from __future__ import annotations

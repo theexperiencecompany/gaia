@@ -26,6 +26,7 @@ NATIVE_TABLES = frozenset(
     {
         "alembic_version",
         "row_tombstones",
+        "deploy_steps",
         "oauth_tokens",
         "mcp_credentials",
         "bridge_devices",

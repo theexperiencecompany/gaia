@@ -19,7 +19,7 @@ EXECUTOR = "executor"
 
 
 @pytest.fixture(autouse=True)
-def _no_mongo_no_cache():
+def _no_database_no_cache():
     """Double the two stores this function touches; everything else stays real.
 
     Cacheable wraps the function, so without stubbing the cache the first
@@ -99,12 +99,12 @@ class TestTheListedLocationIsReadable:
 
 
 class TestDegradation:
-    async def test_a_mongo_failure_still_leaves_the_builtins_listed(self):
-        """Builtins are fetched first precisely so a Mongo hiccup cannot hide them — a regression here would silently strip every shipped skill from the prompt while the turn otherwise succeeded."""
+    async def test_a_database_failure_still_leaves_the_builtins_listed(self):
+        """Builtins are fetched first precisely so a database hiccup cannot hide them — a regression here would silently strip every shipped skill from the prompt while the turn otherwise succeeded."""
         with patch.object(
             discovery,
             "get_skills_for_agent",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
             listing = await _text()
 

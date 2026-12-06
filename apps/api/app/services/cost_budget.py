@@ -231,7 +231,7 @@ async def record_model_call_usage(
     if rollup_user_id is not None:
         labeled.append(
             (
-                "mongo_cost_rollup",
+                "postgres_cost_rollup",
                 record_cost(rollup_user_id, spend, charged=charge_to_budget),
             )
         )

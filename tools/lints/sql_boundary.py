@@ -1,4 +1,4 @@
-"""SQL lives in app/db/ — enforce it, as repository-boundaries does for Mongo.
+"""SQL lives in app/db/: enforce it beside repository-boundaries.
 
 The Postgres repositories (app/db/repositories/postgres_base.py) and the unit of work
 (app/db/unit_of_work.py) are the only path to Postgres: a service opens a unit of work and calls

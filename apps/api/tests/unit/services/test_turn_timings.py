@@ -45,12 +45,12 @@ def test_a_step_records_its_time_and_the_store_calls_made_inside_it(clock: list[
     clock.extend([10.0, 10.25])
 
     with turn_step(TurnStep.SESSION):
-        record_store_call(Store.MONGO, 0.007)
+        record_store_call(Store.POSTGRES, 0.007)
     record_store_call(Store.REDIS, 0.001)
 
     assert timings.steps == {(TurnPhase.INGRESS, TurnStep.SESSION): 0.25}
     assert timings.stores == {
-        (TurnPhase.INGRESS, TurnStep.SESSION, Store.MONGO): StoreTally(calls=1, seconds=0.007),
+        (TurnPhase.INGRESS, TurnStep.SESSION, Store.POSTGRES): StoreTally(calls=1, seconds=0.007),
         (TurnPhase.INGRESS, TurnStep.OTHER, Store.REDIS): StoreTally(calls=1, seconds=0.001),
     }
 
@@ -84,7 +84,7 @@ def test_a_closed_turn_attributes_nothing_more(clock: list[float]) -> None:
     clock.extend([0.0, 1.0])
 
     with turn_step(TurnStep.ACCEPT):
-        record_store_call(Store.MONGO, 0.01)
+        record_store_call(Store.POSTGRES, 0.01)
 
     assert (timings.steps, timings.stores) == ({}, {})
 
@@ -101,14 +101,14 @@ def test_the_report_fills_other_with_the_phase_time_no_step_covers(clock: list[f
     timings = begin_turn_timings()
     clock.extend([0.0, 0.03])
     with turn_step(TurnStep.SESSION):
-        record_store_call(Store.MONGO, 0.007)
+        record_store_call(Store.POSTGRES, 0.007)
     record_store_call(Store.REDIS, 0.001)
 
     report = timings.report(TurnPhase.INGRESS, phase_seconds=0.1)
 
     assert list(report) == [TurnStep.SESSION, TurnStep.OTHER]
     assert report[TurnStep.SESSION].seconds == pytest.approx(0.03)
-    assert report[TurnStep.SESSION].stores == {Store.MONGO: StoreTally(calls=1, seconds=0.007)}
+    assert report[TurnStep.SESSION].stores == {Store.POSTGRES: StoreTally(calls=1, seconds=0.007)}
     assert report[TurnStep.OTHER].seconds == pytest.approx(0.07)
     assert report[TurnStep.OTHER].stores == {Store.REDIS: StoreTally(calls=1, seconds=0.001)}
 
@@ -137,7 +137,7 @@ async def test_a_task_spawned_by_the_request_records_into_the_same_turn() -> Non
 
 def test_outside_a_request_nothing_is_recorded() -> None:
     with turn_step(TurnStep.ACCEPT):
-        record_store_call(Store.MONGO, 0.01)
+        record_store_call(Store.POSTGRES, 0.01)
 
     assert turn_timings._turn.get() is None
 
@@ -148,18 +148,18 @@ def test_the_accept_closes_ingress_and_renders_it_for_the_wide_event(
     timings = begin_turn_timings(started=0.01)
     clock.extend([0.01, 0.03, 0.03, 0.05, 0.08])
     with turn_step(TurnStep.SESSION):
-        record_store_call(Store.MONGO, 0.007)
+        record_store_call(Store.POSTGRES, 0.007)
     with turn_step(TurnStep.ACCEPT):
-        record_store_call(Store.MONGO, 0.004)
-        record_store_call(Store.MONGO, 0.006)
+        record_store_call(Store.POSTGRES, 0.004)
+        record_store_call(Store.POSTGRES, 0.006)
 
     report = close_ingress()
 
     assert report is not None
     assert render_reports({TurnPhase.INGRESS: report}) == {
         "ingress": {
-            "session": {"ms": 20.0, "mongo_calls": 1, "mongo_ms": 7.0},
-            "accept": {"ms": 20.0, "mongo_calls": 2, "mongo_ms": 10.0},
+            "session": {"ms": 20.0, "postgres_calls": 1, "postgres_ms": 7.0},
+            "accept": {"ms": 20.0, "postgres_calls": 2, "postgres_ms": 10.0},
             "other": {"ms": 30.0},
         },
     }

@@ -3,7 +3,7 @@
 Each fake holds its rows in memory and answers the run's queries with the repository's own filters
 and order, so the run's real code runs over them in the hermetic unit tier. install() answers every
 public coroutine of a singleton from its fake and fails one the fake does not answer, so nothing
-reaches Mongo. Real store semantics are proven over real Mongo in tests/contracts and
+reaches Postgres. Real store semantics are proven over real Postgres in tests/contracts and
 tests/integration/real.
 """
 
@@ -16,12 +16,12 @@ from operator import attrgetter
 from typing import Any
 from unittest.mock import _Call, call
 
-from pymongo.errors import DuplicateKeyError
 import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
 from app.constants.integrations import IntegrationStatus
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.briefing_state_models import (
@@ -93,7 +93,7 @@ def _newest_first(docs: list[Any], key: Callable[[Any], datetime | None]) -> lis
 
 
 def _limited(docs: list[Any], limit: int) -> list[Any]:
-    """Apply a Mongo limit, where 0 is none."""
+    """Apply a row limit, where 0 is none."""
     return docs[:limit] if limit else docs
 
 
@@ -209,7 +209,7 @@ class InMemoryBriefings(Store):
         """Set the payload, link, edition and delivery; a new row starts undelivered and unopened."""
         twin = self._find(brief.user_id, brief.date, brief.kind)
         if twin is not None and twin.id != brief.id:
-            raise DuplicateKeyError("E11000 duplicate key error (user_id, date, kind)")
+            raise AlreadyExistsError("another brief holds (user_id, date, kind)")
         before = self.rows.get(brief.id)
         stored = brief.model_copy(
             update={

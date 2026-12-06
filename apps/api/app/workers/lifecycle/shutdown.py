@@ -28,7 +28,7 @@ async def shutdown(ctx: MutableMapping[str, object]) -> None:
 
         # First: its jobs' cancel paths still need the services torn down below.
         await stop_queue_workers(ctx)
-        # Running conversation steps settle while Mongo and Redis are still up; none start.
+        # Running conversation steps settle while Postgres and Redis are still up; none start.
         await drain_conversation_steps()
 
         await stop_dead_letter_tap(ctx)

@@ -1,6 +1,6 @@
 """Unit tests for the account-center workspace sync glue.
 
-Every source (payment provider, Redis-backed usage, Mongo user, user
+Every source (payment provider, Redis-backed usage, Postgres user, user
 instructions, ElevenLabs catalog, platform links, JuiceFS) is mocked at its seam; the logic under test
 is the projection assembly, the per-group failure isolation, and the
 changed-body-only materialization contract.
@@ -391,7 +391,7 @@ class TestProjectionBodies:
         )
 
     async def test_preferences_carry_the_onboarding_persona(self, sources) -> None:
-        """Profession and needs are what the agent reads; onboarding answers used to stop at Mongo."""
+        """Profession and needs are what the agent reads; onboarding answers."""
         with patch(
             f"{MODULE}.user_repository",
             get=AsyncMock(
@@ -591,7 +591,7 @@ class TestSourceFailureIsolation:
         async with captured_wide_event() as event:
             with patch(
                 f"{MODULE}.PlatformLinkService.get_linked_platforms",
-                new=AsyncMock(side_effect=RuntimeError("mongo down")),
+                new=AsyncMock(side_effect=RuntimeError("db down")),
             ):
                 await _build()
 
@@ -599,7 +599,7 @@ class TestSourceFailureIsolation:
         assert "linked accounts skipped" in error["msg"]
         assert error["user"] == {"id": USER_ID}
         assert error["error_type"] == "RuntimeError"
-        assert error["error"] == "mongo down"
+        assert error["error"] == "db down"
         assert error["preserved"] == sorted(
             f"{ACCOUNT_DIR}/{ACCOUNT_LINKED_ACCOUNTS_DIRNAME}/{p.value}.json" for p in Platform
         )

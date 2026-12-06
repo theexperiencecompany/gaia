@@ -42,7 +42,7 @@ def origin(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def recorded_activity() -> Iterator[AsyncMock]:
-    """Stand in for the activity middleware's write, which needs Mongo; for tests that drive the full app."""
+    """Stand in for the activity middleware's write, which needs the database; for tests that drive the full app."""
     with patch("app.api.v1.middleware.activity.mark_user_seen", new_callable=AsyncMock) as record:
         yield record
 
@@ -59,7 +59,7 @@ def _isolate_stream_registries() -> Iterator[None]:
 
 @pytest.fixture
 def stored_conversation_source() -> Iterator[AsyncMock]:
-    """Answer a conversation's stored surface (Telegram) without Mongo; set return_value to change it."""
+    """Answer a conversation's stored surface (Telegram) without the database; set return_value to change it."""
     with patch.object(
         conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     ) as get_source:

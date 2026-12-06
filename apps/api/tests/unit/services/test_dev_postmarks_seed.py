@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from unittest.mock import AsyncMock, _Call, patch
 
-from bson import ObjectId
 import pytest
 
 from app.config.settings import settings
@@ -37,6 +36,7 @@ from app.services.briefing.editions.artworks import artworks_for
 from app.services.dev_postmarks_seed import seed_dev_editions, seed_dev_postmarks
 from app.services.render.image import RenderedImage
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 
 MODULE = "app.services.dev_postmarks_seed"
 STORE = "app.services.briefing.store"
@@ -66,7 +66,7 @@ class Seeded:
 @pytest.fixture
 def user() -> UserDocument:
     return UserDocument.model_validate(
-        {"id": str(ObjectId()), "email": "dev@gaia.local", "name": "Ada"}
+        {"id": new_object_id(), "email": "dev@gaia.local", "name": "Ada"}
     )
 
 

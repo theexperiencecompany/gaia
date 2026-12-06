@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 from dodopayments.types import Subscription
 from fastapi import HTTPException
 import pytest
@@ -50,6 +49,7 @@ from app.services.payments.subscription_events import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import SubscriptionActivated
+from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 from tests.unit.services.conftest import (
@@ -74,7 +74,7 @@ OTHER_USER_ID = "507f1f77bcf86cd799439012"
 # ---------------------------------------------------------------------------
 
 SAMPLE_PLAN_DOC: dict[str, Any] = {
-    "_id": ObjectId(),
+    "_id": new_object_id(),
     "dodo_product_id": "prod_abc123",
     "name": "Pro Monthly",
     "plan_type": "pro",
@@ -106,7 +106,7 @@ SAMPLE_PLAN = PlanDocument(
 )
 
 # ---------------------------------------------------------------------------
-# Fixtures — mock all DB collections, Redis, external clients
+# Fixtures — mock all DB repositories, Redis, external clients
 # ---------------------------------------------------------------------------
 
 
@@ -312,7 +312,7 @@ class TestGetPlans:
     ):
         """Plans missing optional fields (description, max_users) still parse."""
         minimal_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             name="Basic",
             plan_type=PlanTier.PRO,
             amount=0,
@@ -339,7 +339,7 @@ class TestGetPlans:
     ):
         """GAIA is paid-only — a $0 'Free' row must never render as a card, even if the repository still returns it."""
         free_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             dodo_product_id="",
             name="Free",
             plan_type=PlanTier.FREE,
@@ -426,7 +426,7 @@ class TestGetPlans:
     ):
         """Enterprise is also $0 (contact-sales) — amount alone must not be the filter, or its card would vanish too."""
         enterprise_plan = PlanDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             dodo_product_id="",
             name="Enterprise",
             plan_type=PlanTier.ENTERPRISE,
@@ -532,7 +532,7 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
         mock_plan_repository.list_plans = AsyncMock(return_value=[])
-        mock_checkout_session_repository.create = AsyncMock(side_effect=Exception("mongo down"))
+        mock_checkout_session_repository.create = AsyncMock(side_effect=Exception("db down"))
 
         with patch("app.services.payments.payment_service.log") as mock_log:
             result = await payment_service.create_subscription(
@@ -544,7 +544,7 @@ class TestCreateSubscription:
         assert result.status == "payment_link_created"
         mock_log.error.assert_called_once_with(
             f"{LogTag.PAYMENT} Failed to record checkout session",
-            error="mongo down",
+            error="db down",
             error_type="Exception",
             user_id=FAKE_USER_ID,
             session_id="sess_001",

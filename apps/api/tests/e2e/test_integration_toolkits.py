@@ -70,7 +70,7 @@ importlib.import_module("app.patches")
 pytestmark = pytest.mark.e2e
 
 USER = "user-1"
-# The executor's own user id: analytics only accepts a Mongo ObjectId.
+# The executor's own user id: analytics only accepts an ObjectId.
 USER_OBJECT_ID = "65a1b2c3d4e5f60718293a4b"
 HOME_TZ = "Asia/Kolkata"
 PROXY_SEAM = "app.services.composio.proxy_client._get_composio"
@@ -518,7 +518,7 @@ class TestGmailFetchThroughTheExecutor:
             patch(f"{build}.get_tools_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
-            # The classifier needs Mongo and an LLM; reading the inbox is not destructive.
+            # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):
             model = _InboxAgent(responses=[])

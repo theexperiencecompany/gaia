@@ -5,7 +5,8 @@ login wrote users.last_active_at, so a bot-only or self-host user reads as never
 seen and the 30-day dormancy rule pauses their work the day it ships. Every metered
 action a user takes counts on usage_daily (count > 0; agent and brief runs only add
 cost), so the latest such day is a floor for when they were last active. The write
-only ever moves last_active_at forward ($max), so a re-run changes nothing.
+only ever moves last_active_at forward (a user already at or past it is skipped), so a
+re-run changes nothing.
 
     cd apps/api && uv run python -m scripts.backfill_last_active_at [--apply]
 """

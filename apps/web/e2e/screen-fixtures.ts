@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 import type { ScreenItem } from "../../../libs/shared/ts/src/conversation/types";
 import { API_BASE_URL } from "./harness";
 
-const MONGO_URI = process.env.E2E_MONGO_URI ?? "mongodb://localhost:27017/GAIA";
 const POSTGRES_URL =
   process.env.E2E_POSTGRES_URL ??
   "postgresql://postgres:postgres@localhost:5432/postgres";
@@ -104,24 +103,18 @@ async function conversationExists(id: string): Promise<boolean> {
   return response.ok;
 }
 
-export function seedInAppNotification(email: string, title: string): void {
-  // In chat, send_notification folds into the reply it would duplicate, so an
-  // in-app notification is stored the way the delivery service stores one.
-  const script = `
-    const user = db.users.findOne({ email: ${JSON.stringify(email)} });
-    if (!user) throw new Error("no dev user");
-    const id = new UUID().toString().replace(/^UUID\\("|"\\)$/g, "");
-    const now = new Date();
-    const channels = [{ channel_type: "inapp", status: "delivered", delivered_at: now,
-      error_message: null, retry_count: 0, skipped: false }];
-    const content = { title: ${JSON.stringify(title)}, body: "e2e", actions: [] };
-    db.notifications.insertOne({ id, user_id: String(user._id), status: "delivered",
-      created_at: now, delivered_at: now, read_at: null, channels,
-      original_request: { id, user_id: String(user._id), source: "workflow_completed",
-        type: "info", priority: 3, content, metadata: {}, created_at: now,
-        channels: [{ channel_type: "inapp", enabled: true, priority: 1, config: {} }],
-        message_class: "routine" } });`;
-  execFileSync("mongosh", [MONGO_URI, "--quiet", "--eval", script]);
+/**
+ * Deliver an in-app notification to the dev user through the dev seed. In chat,
+ * send_notification folds into the reply it would duplicate, so the seed stands in.
+ */
+export async function seedInAppNotification(
+  email: string,
+  title: string,
+): Promise<void> {
+  await api("/dev/seed", {
+    method: "POST",
+    body: JSON.stringify({ email, notifications: [title] }),
+  });
 }
 
 export function backdateApproval(conversationId: string): void {

@@ -1677,7 +1677,7 @@ class TestDecideLedgerBatchOutcomes:
         results: list[LedgerDecision | Exception] = [
             ApprovalRequestNotFoundError(),
             ApprovalRequestForbiddenError(),
-            RuntimeError("mongo down"),
+            RuntimeError("db down"),
             LedgerDecision(True, "ap_4", ApprovalOutcome.APPROVED, None),
             LedgerDecision(False, "ap_5", None, None),
             LedgerDecision(False, "ap_6", ApprovalOutcome.DENIED, None),
@@ -1728,7 +1728,7 @@ class TestDecideLedgerBatchOutcomes:
         assert _warned(seams.log.error) == {
             f"{LogTag.HIL} Ledger batch decision failed; that item stays pending": {
                 "approval_id": "ap_3",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
                 "user_id": USER_ID,
             }

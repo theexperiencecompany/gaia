@@ -30,7 +30,7 @@ When an integration is transitioned to `expired`, the system SHALL perform every
 
 - **WHEN** an integration is transitioned to `expired`
 - **THEN** the `USER_INTEGRATION_CACHE_PATTERNS` keys for that user are deleted
-- **AND** a subsequent `get_all_integrations_status()` call recomputes from Mongo rather than serving the cached `connected` result
+- **AND** a subsequent `get_all_integrations_status()` call recomputes from the database rather than serving the cached `connected` result
 
 #### Scenario: Proxy connected-account cache is dropped
 

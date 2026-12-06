@@ -31,6 +31,7 @@ import { printHeader } from "../../ui/header/header-lines.js";
 import type { CLIStore } from "../../ui/store.js";
 import {
   getRestoreCommands,
+  legacyBackupMessage,
   type RestoreOptions,
   resolveRestoreFiles,
   restoreParts,
@@ -44,7 +45,16 @@ function out(line = ""): void {
 
 async function printDryRun(options: RestoreOptions): Promise<void> {
   await printHeader({ showStatus: false });
-  const cmds = getRestoreCommands(resolveRestoreFiles(options));
+  const resolved = resolveRestoreFiles(options);
+  if (resolved.legacyMongoDump) {
+    const [cause, fix] = legacyBackupMessage(resolved.legacyMongoDump).split(
+      "\n",
+    );
+    out(`  ${MARK.fail} ${cause}`);
+    out(`    ${fix}`);
+    return;
+  }
+  const cmds = getRestoreCommands(resolved);
   if (cmds.length === 0) {
     out(`  ${MARK.fail} No backup to restore was given.`);
     out(
@@ -116,7 +126,6 @@ async function runRestoreFlow(
 
 export async function runRestoreCommand(
   options: {
-    mongo?: string;
     postgres?: string;
     env?: string;
     from?: string;
@@ -124,7 +133,6 @@ export async function runRestoreCommand(
   } = {},
 ): Promise<void> {
   const restoreOptions: RestoreOptions = {
-    mongoFile: options.mongo,
     postgresFile: options.postgres,
     apiEnvFile: options.env,
     fromDir: options.from,

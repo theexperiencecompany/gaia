@@ -24,15 +24,14 @@ LANGGRAPH_SETUP_LOCK_ATTEMPTS = 240
 # replacing one id's stored tools: the API and the worker both store a provider's tools at boot.
 INTEGRATION_TOOLS_LOCK_CLASS = 743_001_995
 
-# A transient Mongo failure is retried long enough to outlast a replica-set
-# election (~12s): 1+2+4+8s of backoff across five attempts.
-MONGO_TRANSIENT_RETRY_ATTEMPTS = 5
-MONGO_TRANSIENT_RETRY_INITIAL_SECONDS = 1.0
-MONGO_TRANSIENT_RETRY_MAX_SECONDS = 8.0
+# Lets one release runner apply the post-deploy steps at a time; held for the whole release.
+RELEASE_STEPS_LOCK_ID = 743_001_996
 
-# The server's codes for a write that would pass the 16 MB document cap: BSONObjectTooLarge,
-# and the two an update or upsert that grows a document past it has carried.
-MONGO_TOO_LARGE_CODES = frozenset({10334, 17419, 17420})
+# A transient database failure is retried long enough to outlast a primary failover
+# (~12s): 1+2+4+8s of backoff across five attempts.
+TRANSIENT_STORE_RETRY_ATTEMPTS = 5
+TRANSIENT_STORE_RETRY_INITIAL_SECONDS = 1.0
+TRANSIENT_STORE_RETRY_MAX_SECONDS = 8.0
 
 # arq's own 1s default is overrun by a booting worker's busy event loop on a loaded box.
 ARQ_REDIS_CONNECT_TIMEOUT_SECONDS = 10

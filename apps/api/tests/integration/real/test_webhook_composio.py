@@ -325,7 +325,7 @@ class TestComposioWebhookRouting:
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "success"
-        # The handler runs in a background task after the ack, behind a real Mongo
+        # The handler runs in a background task after the ack, behind a real Postgres
         # read of the user's accounts, so poll for it instead of asserting a race.
         for _ in range(200):
             if mock_handler.process_event.await_count:
@@ -348,7 +348,7 @@ class TestComposioConnectionEvents:
 
     @pytest.fixture(autouse=True)
     def pause(self):
-        """Mock the workflow layer at its own seam: left real it would query Mongo from the background task and abort the expiry these tests assert on."""
+        """Mock the workflow layer at its own seam: left real it would query Postgres from the background task and abort the expiry these tests assert on."""
         with patch.object(
             _endpoint(),
             "pause_workflows_for_expired_integration",

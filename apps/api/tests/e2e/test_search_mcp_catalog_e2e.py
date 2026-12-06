@@ -9,7 +9,7 @@ against the real resolver, the marketplace listing real static entries with
 custom ones merged in.
 
 Real: the search waterfall, the keyword join, the MCP endpoint branches, the
-marketplace assembly. Doubled: provider HTTP (fake providers), Mongo rows
+marketplace assembly. Doubled: provider HTTP (fake providers), Postgres rows
 (structured doubles), the MCP server (fake client), the tools store.
 """
 
@@ -159,7 +159,7 @@ class TestKeywordSearchJoinsBothRepositories:
         ):
             await search_messages("standup (9:30)?", FAKE_USER.user_id)
 
-        # An unescaped paren would reach Mongo as a regex group.
+        # An unescaped paren would reach Postgres as a regex group.
         assert seen["pattern"] == "standup\\ \\(9:30\\)\\?"
 
 

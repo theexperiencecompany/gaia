@@ -81,7 +81,7 @@ class TestPersistAndIndexTools:
         resolved.source = "platform"
 
         with (
-            patch(f"{_MODULE}.store_mcp_tools", AsyncMock(side_effect=RuntimeError("mongo down"))),
+            patch(f"{_MODULE}.store_mcp_tools", AsyncMock(side_effect=RuntimeError("db down"))),
             patch.object(client, "_index_platform_mcp_tools", AsyncMock()),
             patch(f"{_MODULE}.invalidate_user_integration_caches", AsyncMock()),
         ):
@@ -92,8 +92,8 @@ class TestPersistAndIndexTools:
             {
                 "msg": f"{LogTag.MCP} post-connect task failed",
                 "integration_id": INTEGRATION_ID,
-                "label": "store_tools_mongo",
-                "error": "mongo down",
+                "label": "store_tools_postgres",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         ]

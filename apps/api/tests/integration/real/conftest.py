@@ -4,14 +4,11 @@ Fixtures for service integration tests with real databases.
 The approach: patch the app's singletons to point at real test containers,
 then call production functions directly. No rewriting production logic.
 
-Root conftest.py globally patches _get_mongodb_instance to MagicMock. We work
-around that through one seam: app.db.repositories.base.get_async_collection,
-which every repository resolves on each call — patching it (see mongo_db)
-points the whole repository layer at a real per-test Motor client. Redis gets a
-real connection patched into redis_cache the same way.
+The repository layer reaches Postgres through one seam, get_postgresql_engine, which
+pg_engine points at a per-test engine. Redis gets a real connection patched into
+redis_cache the same way.
 
-The shared DB connection fixtures (mongodb_url, redis_url,
-postgres_url, mongo_db, real_redis, hil_approvals_collection)
+The shared DB connection fixtures (redis_url, postgres_url, pg_engine, real_redis)
 live in tests/integration/real/db_fixtures.py — the e2e suite's
 real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 """
@@ -64,9 +61,6 @@ from tests.helpers import (
     worker_redis_url,
 )
 from tests.integration.real.db_fixtures import (
-    hil_approvals_collection,
-    mongo_db,
-    mongodb_url,
     pg_engine,
     postgres_url,
     real_redis,
@@ -77,9 +71,6 @@ from tests.real_services import mark_real_services
 
 __all__ = [
     "edges",
-    "hil_approvals_collection",
-    "mongo_db",
-    "mongodb_url",
     "pg_engine",
     "postgres_url",
     "real_redis",
@@ -93,17 +84,6 @@ async def _autouse_pg_engine(pg_engine: AsyncEngine) -> None:
 
     The ported repositories (users, bot sessions, billing) read it on any path that touches them, and
     this conftest has no lifespan that registers the app's own engine provider.
-    """
-
-
-@pytest.fixture(autouse=True)
-async def _autouse_hil_approvals_collection(hil_approvals_collection) -> None:
-    """Every real-infra test gets a clean approvals collection.
-
-    The chat stream reads it on *every* turn — it checks whether the user's
-    message answers a pending approval before running the agent — so any test
-    that streams a message touches it. The shared fixture stays opt-in in
-    db_fixtures.py; this suite applies it to all tests.
     """
 
 
@@ -155,7 +135,7 @@ class ConversationOwners:
 
 
 @pytest.fixture
-async def conversations_collection(pg_engine: AsyncEngine) -> AsyncIterator[ConversationOwners]:
+async def conversation_owners(pg_engine: AsyncEngine) -> AsyncIterator[ConversationOwners]:
     """Return the owners of the Postgres conversations a test seeds, starting with the test identity.
 
     Every live request authenticates as FAKE_USER, so its users row is there before any route
@@ -253,11 +233,11 @@ class LiveApiServer:
 
 @pytest.fixture
 async def live_api_server(
-    real_redis: Redis, mongo_db, monkeypatch: pytest.MonkeyPatch
+    real_redis: Redis, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[LiveApiServer]:
     """Start a live, real GAIA API bound to a real localhost port.
 
-    Depends on real_redis and mongo_db so redis_cache.redis and the repository layer's Motor client are rebound to this test's event loop before the app starts — otherwise the device register path hits an earlier test's closed loop and raises RuntimeError: Event loop is closed.
+    Depends on real_redis and pg_engine so redis_cache.redis and the repository layer's engine are rebound to this test's event loop before the app starts — otherwise the device register path hits an earlier test's closed loop and raises RuntimeError: Event loop is closed.
     """
     from app.services.device import device_service
 
@@ -306,7 +286,7 @@ async def clean_bridge_tables(
 
 @pytest.fixture
 def make_conversation(
-    conversations_collection: ConversationOwners,
+    conversation_owners: ConversationOwners,
 ) -> Callable[..., Awaitable[str]]:
     """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries.
 
@@ -314,7 +294,7 @@ def make_conversation(
     """
 
     async def _make(user_id: str, conv_id: str | None = None, **overrides: object) -> str:
-        await conversations_collection.own(user_id)
+        await conversation_owners.own(user_id)
         conv_id = conv_id or f"conv_{new_object_id()}"
         messages = overrides.pop("messages", [])
         created_at = overrides.pop("createdAt", datetime.now(UTC))

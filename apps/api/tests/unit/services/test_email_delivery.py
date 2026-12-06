@@ -49,7 +49,7 @@ def mock_resend():
     """Fresh Resend module seams per test — call-history isolation matters.
 
     The credential-store resolver is bound to a stored key so no test touches
-    Mongo; the provider applies it before every send/contact call.
+    Postgres; the provider applies it before every send/contact call.
     """
     with (
         patch(f"{PROVIDER_MOD}.settings") as m_settings,

@@ -370,7 +370,7 @@ def test_matrix_only_offers_the_detector_mutatable_app_modules(tmp_path: Path) -
 # ---------------------------------------------------------------------------
 # Pools — a shard brings up the services only when its tests need them.
 #
-# The contract tier is in the mapped test set, and it needs live Mongo and
+# The contract tier is in the mapped test set, and it needs live Postgres and
 # Redis, which cost setup time and a test-services lane. The planner therefore
 # separates the two kinds of module and labels each shard `services` or `unit`;
 # the workflow conditions the services steps on that label. Mixing them would

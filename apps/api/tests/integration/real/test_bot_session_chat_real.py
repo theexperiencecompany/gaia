@@ -11,7 +11,6 @@ import asyncio
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -30,7 +29,7 @@ pytestmark = pytest.mark.service
 PLATFORM = "telegram"
 PLATFORM_USER_ID = "tg-session-chat-1"
 SESSION_KEY = BotService.build_session_key(PLATFORM, PLATFORM_USER_ID, None)
-OID = ObjectId("6acc0dac0cc0a00000000201")
+OID = "6acc0dac0cc0a00000000201"
 USER = make_authenticated_user(user_id=str(OID))
 
 

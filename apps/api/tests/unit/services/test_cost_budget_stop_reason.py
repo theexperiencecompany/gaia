@@ -67,7 +67,7 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
 
 @pytest.fixture(autouse=True)
 def no_rollup() -> Iterator[None]:
-    """Seeding spend uses the real Redis writer; the Mongo sibling is covered in test_usage_activity_rollup.py."""
+    """Seeding spend uses the real Redis writer; the Postgres sibling is covered in test_usage_activity_rollup.py."""
     with patch("app.services.cost_budget.record_cost", AsyncMock()):
         yield
 

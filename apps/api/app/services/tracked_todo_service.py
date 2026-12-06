@@ -1,5 +1,5 @@
 """
-Tracked todo service — Mongo-backed lifecycle for GAIA's working memory todos.
+Tracked todo service — Postgres-backed lifecycle for GAIA's working memory todos.
 
 A tracked todo is a regular todo with:
 - vfs_path (display label) set to /workspace/gaia-tasks/{todo_id}
@@ -685,7 +685,7 @@ class TrackedTodoService:
         and a fire whose todo has moved off its stamp is dropped as stale, which is
         how a reschedule retires the job ARQ cannot cancel. defer_until only delays it.
         """
-        # Mongo stores a naive datetime as UTC, so the stamp must name that instant.
+        # A naive datetime is read as UTC, so the stamp must name that instant.
         armed_for = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=UTC)
         stamp = occurrence_stamp(armed_for)
         pool = await RedisPoolManager.get_pool()

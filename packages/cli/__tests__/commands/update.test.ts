@@ -85,7 +85,7 @@ async function gitCheckoutInstall(): Promise<void> {
     OLD_COMPOSE_ENV,
     "GAIA_VERSION=v1.2.2\nWEB_HOST_PORT=3100\n",
   );
-  writeFile(install, "backups/2026-10-01/mongo.archive", "data");
+  writeFile(install, "backups/2026-10-01/postgres.sql", "data");
 }
 
 function releases(): Record<string, Buffer> {
@@ -130,7 +130,7 @@ describe("gaia update (release mode)", () => {
     expect(exists(".git")).toBe(false);
     expect(exists("apps/api/app/main.py")).toBe(false);
     expect(read("apps/api/.env")).toBe("INSTANCE_SECRET=keep");
-    expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
+    expect(read("backups/2026-10-01/postgres.sql")).toBe("data");
     expect(composeEnv()).toMatch(/^GAIA_VERSION=v1\.2\.3$/m);
     expect(pullSelfhostImages).toHaveBeenCalledWith(
       install,

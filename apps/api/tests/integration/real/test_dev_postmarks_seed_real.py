@@ -1,8 +1,7 @@
-"""Dev postmark seeding against real Postgres and Mongo: the rows the Postmarks page and brief page read."""
+"""Dev postmark seeding against real Postgres: the rows the Postmarks page and brief page read."""
 
 from collections.abc import AsyncIterator
 
-from bson import ObjectId
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -17,6 +16,7 @@ from app.services.briefing.postmarks import collected_postmarks
 from app.services.dev_postmarks_seed import seed_dev_postmarks
 from app.services.render.image import RenderedImage
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 from tests.helpers import drop_postgres_user, ensure_postgres_user
 
 SEEDED = 12
@@ -25,7 +25,7 @@ SEEDED = 12
 @pytest.fixture
 async def dev_user(pg_engine: AsyncEngine) -> AsyncIterator[UserDocument]:
     """Seed a users row for the dev user; dropping it takes the short links and briefings the seed minted."""
-    user = UserDocument.model_validate({"id": str(ObjectId()), "email": "dev@gaia.local"})
+    user = UserDocument.model_validate({"id": new_object_id(), "email": "dev@gaia.local"})
     await ensure_postgres_user(pg_engine, user.id)
     yield user
     await drop_postgres_user(pg_engine, user.id)
