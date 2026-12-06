@@ -270,7 +270,7 @@ def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.Com
     tests = tmp_path / "suite"
     tests.mkdir()
     (tests / "test_it.py").write_text(test_body)
-    env = {k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_NAME"}
+    env = dict(os.environ)
     if event:
         env["GITHUB_EVENT_NAME"] = event
     return subprocess.run(

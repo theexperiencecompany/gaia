@@ -17,6 +17,11 @@ shared state through the environment:
 A private pool with room for any request keeps the semaphore code path live,
 and a private verdict dir is the top rung so the real resolution still runs;
 tests that prove the lower rungs strip it themselves.
+
+Every other variable the lane scripts read from their job is cleared, so each test
+states its own inputs: the harness itself runs inside a CI job and under xdist, and
+a sandboxed slice that inherited PYTEST_XDIST_WORKER ran its serial retry as a
+worker (run 2165's harness-tests).
 """
 
 from __future__ import annotations
@@ -38,9 +43,35 @@ import pytest
 # GAIA_CPU_TOKENS rather than drop the key, which would inherit this one.
 PRIVATE_POOL_TOKENS = "64"
 
+# What the job running the harness exports, and the scripts under test read.
+INHERITED_JOB_ENV = (
+    "SLICE_NAME",
+    "SLICE_PATHS",
+    "SLICE_IGNORE",
+    "BASE_REF",
+    "MAP_DIR",
+    "TEST_IMPACT_ENABLED",
+    "CI_TIER",
+    "COVERAGE",
+    "FLAKE_GATE_SELECTION",
+    "GITHUB_OUTPUT",
+    "GITHUB_STEP_SUMMARY",
+    "GITHUB_REPOSITORY",
+    "GITHUB_HEAD_REF",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_RUN_ID",
+    "GITHUB_SHA",
+    "RUNNER_TEMP",
+    "PYTEST_XDIST_WORKER",
+    "PYTEST_XDIST_WORKER_COUNT",
+    "PYTEST_XDIST_TESTRUNUID",
+)
+
 
 @pytest.fixture(autouse=True)
 def _private_job_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in INHERITED_JOB_ENV:
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GAIA_CPU_SLOTS_DIR", str(tmp_path / "cpu-slots"))
     monkeypatch.setenv("GAIA_CPU_TOKENS", PRIVATE_POOL_TOKENS)
     monkeypatch.setenv("GAIA_VERDICT_DIR", str(tmp_path / "verdicts"))
