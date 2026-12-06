@@ -82,7 +82,6 @@ class SubscriptionRow(Base):
         UniqueConstraint("dodo_subscription_id"),
         Index("ix_subscriptions_user_id_status", "user_id", "status"),
         Index("ix_subscriptions_user_id_created_at", "user_id", "created_at"),
-        Index("ix_subscriptions_product_id", "product_id"),
         Index("ix_subscriptions_status", "status"),
     )
 

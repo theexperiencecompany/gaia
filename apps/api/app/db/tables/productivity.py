@@ -289,6 +289,11 @@ class TodoTriggerSubscriptionRow(Base):
         CheckConstraint("cooldown_seconds >= 0", name="cooldown_seconds_not_negative"),
         Index("ix_todo_trigger_subscriptions_id", "id"),
         Index(
+            "ix_todo_trigger_subscriptions_expires_at",
+            "expires_at",
+            postgresql_where=text("expires_at IS NOT NULL"),
+        ),
+        Index(
             "ix_todo_trigger_subscriptions_composio_trigger_ids",
             "composio_trigger_ids",
             postgresql_using="gin",
