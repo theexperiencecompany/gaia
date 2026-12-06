@@ -122,6 +122,21 @@ class TestSetStatusStamps:
         assert doc.expired_reason is None
         assert doc.connected_at is not None
 
+    async def test_racing_first_connects_upsert_one_record(self, repo, pg_engine):
+        """An OAuth callback and a connection webhook can both land the first connect at once."""
+        await asyncio.gather(*(repo.set_status(U, "gmail", status="connected") for _ in range(8)))
+
+        async with pg_engine.connect() as connection:
+            records = await connection.scalar(
+                text(
+                    "SELECT count(*) FROM user_integrations"
+                    " WHERE user_id = :u AND integration_id = 'gmail'"
+                ),
+                {"u": U},
+            )
+        assert records == 1
+        assert (await repo.get_for_user(U, "gmail")).status == "connected"
+
     async def test_saving_accounts_round_trips_them_with_their_primary(self, repo):
         await repo.create(_ui(U, "gmail", status="created"))
         accounts = [
