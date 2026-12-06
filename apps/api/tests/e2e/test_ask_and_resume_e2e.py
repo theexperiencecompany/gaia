@@ -31,7 +31,7 @@ import pytest
 
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
-from app.constants.hil import ReplyChoice
+from app.constants.hil import HIL_JEV_ANSWER_QUESTION_KEY
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
     QUESTION_ANSWERED_ACK,
@@ -42,7 +42,7 @@ from app.constants.waits import (
 from app.db.repositories.todos import todo_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.jev_models import JevReplyVerdict
+from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.conversation.send import submit_message
@@ -85,8 +85,10 @@ def _ask(question: str = QUESTION, **args: Any) -> Any:
 @contextmanager
 def _answers_read_as_answers() -> Iterator[None]:
     """Script the reply classifier's one call: the reply answers the question."""
-    verdict = JevReplyVerdict(choice=ReplyChoice.AMEND, confidence=0.95, probabilities={})
-    with patch(f"{QUESTION_REPLY}.ask_jev_reply", AsyncMock(return_value=([verdict], 10, 2))):
+    body = JevDecisionsResponse(
+        answers={HIL_JEV_ANSWER_QUESTION_KEY: JevNoulAnswer(type="noul", noul=0.95)}
+    )
+    with patch(f"{QUESTION_REPLY}.post_decisions", AsyncMock(return_value=body)):
         yield
 
 

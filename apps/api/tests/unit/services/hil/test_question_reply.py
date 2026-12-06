@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.chat import ConversationSource
-from app.constants.hil import ReplyChoice
+from app.constants.hil import HIL_JEV_ANSWER_LINE, HIL_JEV_ANSWER_QUESTION_KEY
 from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
-from app.models.jev_models import JevReplyVerdict
+from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.message_models import MessageDict
 from app.models.wait_models import WaitDocument
 from app.services.hil.question_reply import (
@@ -46,66 +46,63 @@ def _question(
     )
 
 
-def _reads(choice: ReplyChoice, confidence: float = 0.95) -> AsyncMock:
-    """Stand in for the JEV reply classifier, the one model call, reading the reply one way."""
-    verdict = JevReplyVerdict(choice=choice, confidence=confidence, probabilities={})
-    return AsyncMock(return_value=([verdict], 10, 2))
+ANSWERS, NO_ANSWER = 0.95, 0.03
+
+
+def _reads(probability: float) -> AsyncMock:
+    """Stand in for JEV, the one model call, giving P(the reply answers the question)."""
+    body = JevDecisionsResponse(
+        answers={HIL_JEV_ANSWER_QUESTION_KEY: JevNoulAnswer(type="noul", noul=probability)}
+    )
+    return AsyncMock(return_value=body)
+
+
+def _asked(classifier: AsyncMock) -> dict[str, object]:
+    """Return the Decisions state the one JEV call was sent."""
+    state, _questions = classifier.await_args.args
+    return state
 
 
 class TestAnswersQuestion:
-    async def test_a_plain_yes_or_no_is_an_answer_with_no_model(self) -> None:
-        with patch(f"{MODULE}.ask_jev_reply", AsyncMock()) as classifier:
-            assert await answers_question("yes", "Ship it?") is True
-            assert await answers_question("No.", "Ship it?") is True
+    async def test_a_bare_yes_to_a_pick_one_question_is_no_answer(self) -> None:
+        """Live Telegram: "yes" to "which Wayanad todo?" closed the question, so it was asked twice."""
+        with patch(f"{MODULE}.post_decisions", _reads(NO_ANSWER)) as classifier:
+            assert await answers_question("yes", "Which trip: Ooty or Munnar?") is False
 
-        classifier.assert_not_awaited()
-
-    async def test_a_yes_that_names_more_is_no_plain_answer_and_goes_to_the_classifier(
-        self,
-    ) -> None:
-        with patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.UNRELATED)) as classifier:
-            assert await answers_question("yes 2", "Ship it?") is False
-
-        classifier.assert_awaited_once()
-
-    async def test_the_classifier_reads_the_reply_after_the_turns_it_follows(self) -> None:
-        history: list[MessageDict] = [{"role": "assistant", "content": "Which database?"}]
-        with patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.AMEND)) as classifier:
-            await answers_question("the tasks one", "Which database?", history)
-            await answers_question("the tasks one", "Which database?")
-
-        assert [c.args[2] for c in classifier.await_args_list] == [history, []]
+        assert _asked(classifier) == {"question": "Which trip: Ooty or Munnar?", "reply": "yes"}
 
     @pytest.mark.parametrize(
-        ("choice", "answers"),
+        ("probability", "answers"),
         [
-            (ReplyChoice.APPROVE, True),
-            (ReplyChoice.AMEND, True),
-            (ReplyChoice.DENY, True),
-            (ReplyChoice.UNRELATED, False),
-            (ReplyChoice.LEAVE, False),
+            (HIL_JEV_ANSWER_LINE, True),
+            (ANSWERS, True),
+            (HIL_JEV_ANSWER_LINE - 0.01, False),
+            (NO_ANSWER, False),
         ],
     )
-    async def test_the_classifier_decides_whether_a_free_reply_answers(
-        self, choice: ReplyChoice, answers: bool
-    ) -> None:
-        with patch(f"{MODULE}.ask_jev_reply", _reads(choice)) as classifier:
+    async def test_jev_decides_against_the_line(self, probability: float, answers: bool) -> None:
+        with patch(f"{MODULE}.post_decisions", _reads(probability)):
             assert await answers_question("the tasks one", "Which database?") is answers
 
-        message, actions, _history = classifier.await_args.args
-        assert (message, actions) == (
-            "the tasks one",
-            {1: "Answer GAIA's question: Which database?"},
-        )
+    async def test_jev_reads_the_reply_after_the_turns_it_follows(self) -> None:
+        with patch(f"{MODULE}.post_decisions", _reads(ANSWERS)) as classifier:
+            await answers_question("the tasks one", "Which database?", HISTORY)
 
-    async def test_an_unsure_reading_is_no_answer(self) -> None:
-        with patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.AMEND, confidence=0.1)):
-            assert await answers_question("hmm the tasks one maybe", "Which database?") is False
+        assert _asked(classifier)["recent_conversation"] == HISTORY
 
-    async def test_a_classifier_failure_propagates_instead_of_reading_as_no_answer(self) -> None:
+    async def test_a_jev_failure_propagates_instead_of_reading_as_no_answer(self) -> None:
         with (
-            patch(f"{MODULE}.ask_jev_reply", AsyncMock(side_effect=RuntimeError("jev down"))),
+            patch(f"{MODULE}.post_decisions", AsyncMock(side_effect=RuntimeError("jev down"))),
             pytest.raises(RuntimeError, match="jev down"),
+        ):
+            await answers_question("the tasks one", "Which database?")
+
+    async def test_an_answer_with_no_probability_raises(self) -> None:
+        with (
+            patch(
+                f"{MODULE}.post_decisions", AsyncMock(return_value=JevDecisionsResponse(answers={}))
+            ),
+            pytest.raises(ValueError, match="no JEV noul answer"),
         ):
             await answers_question("the tasks one", "Which database?")
 
@@ -115,7 +112,7 @@ class TestInChat:
         """Every dispatch used to answer the open question, whatever the user said."""
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=_question())),
-            patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.UNRELATED)),
+            patch(f"{MODULE}.post_decisions", _reads(NO_ANSWER)),
         ):
             answered = await question_answered_in_chat(
                 USER, "chat-todo-1", "what's the weather tomorrow?"
@@ -127,18 +124,18 @@ class TestInChat:
         asked = _question()
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=asked)) as opened,
-            patch(f"{MODULE}.ask_jev_reply", _reads(ReplyChoice.AMEND)) as classifier,
+            patch(f"{MODULE}.post_decisions", _reads(ANSWERS)) as classifier,
         ):
             answered = await question_answered_in_chat(USER, "chat-todo-1", "the tasks one")
 
         assert answered is asked
-        assert classifier.await_args.args[1] == {1: "Answer GAIA's question: Which database?"}
+        assert _asked(classifier)["question"] == "Which database?"
         opened.assert_awaited_once_with(USER, "chat-todo-1")
 
     async def test_with_no_question_open_nothing_is_read(self) -> None:
         with (
             patch(f"{MODULE}.open_question_in", AsyncMock(return_value=None)),
-            patch(f"{MODULE}.ask_jev_reply", AsyncMock()) as classifier,
+            patch(f"{MODULE}.post_decisions", AsyncMock()) as classifier,
         ):
             assert await question_answered_in_chat(USER, "chat", "the tasks one") is None
 
@@ -155,11 +152,11 @@ class TestInTheBotChatItWasSentTo:
             yield source
 
     async def _reply(
-        self, message: str, sent: list[WaitDocument], reads: ReplyChoice = ReplyChoice.AMEND
+        self, message: str, sent: list[WaitDocument], reads: float = ANSWERS
     ) -> tuple[WaitDocument | None, AsyncMock, AsyncMock]:
         with (
             patch(f"{MODULE}.questions_sent_to", AsyncMock(return_value=sent)) as found,
-            patch(f"{MODULE}.ask_jev_reply", _reads(reads)) as classifier,
+            patch(f"{MODULE}.post_decisions", _reads(reads)) as classifier,
             patch(f"{MODULE}.resume_with_answer", AsyncMock(return_value=True)) as resumed,
         ):
             answered = await answer_from_bot_reply("tg-conv", USER, message, HISTORY)
@@ -181,9 +178,12 @@ class TestInTheBotChatItWasSentTo:
 
         assert answered is only
         resumed.assert_awaited_once_with(only, "the tasks one", "reply")
-        classifier.assert_awaited_once_with(
-            "the tasks one", {1: "Answer GAIA's question: Which database?"}, HISTORY
-        )
+        classifier.assert_awaited_once()
+        assert _asked(classifier) == {
+            "question": "Which database?",
+            "reply": "the tasks one",
+            "recent_conversation": HISTORY,
+        }
         source.assert_awaited_once_with("tg-conv", user_id=USER)
 
     async def test_a_bare_reply_answers_nothing_while_several_are_open(self) -> None:
@@ -196,7 +196,7 @@ class TestInTheBotChatItWasSentTo:
 
     async def test_a_bare_reply_that_is_a_new_request_answers_nothing(self) -> None:
         answered, resumed, _ = await self._reply(
-            "remind me to call mom", [_question()], reads=ReplyChoice.UNRELATED
+            "remind me to call mom", [_question()], reads=NO_ANSWER
         )
 
         assert answered is None

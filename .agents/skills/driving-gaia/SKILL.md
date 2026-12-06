@@ -244,6 +244,8 @@ pnpm nx run bot-harness:sim -- send --emulate telegram --user "$DEV_USER" --out 
 pnpm nx run bot-harness:sim -- run apps/bots/harness/scenarios/plain-reply.yaml --out run.jsonl
 ```
 
+**For real behaviour, use real Telegram.** `gaia-sim` proves plumbing; to see what a person sees with the real model, run the local API, the ARQ worker and the real dev bot (`scripts/dev/infisical-run.sh pnpm --dir apps/bots/telegram exec tsx src/index.ts`, one instance at a time or Telegram answers 409), then message it from a real account. On the founder's Mac that is `uv run --with telethon python ~/.local/share/gaia-tg/tgsend.py send "..."` / `replies --wait 60` / `last 10` (its README says how it logs in; it only talks to the dev bot). Start each test with `/new`: memory from an earlier run on the same user changes the answer.
+
 Flags (see `apps/bots/harness/src/cli.ts`):
 - `send`: `--emulate <discord|slack|telegram|whatsapp>` (required), `--user <email>` (required), `--out <file>` (optional), `--api <url>` (optional; default `$GAIA_API_URL` → `http://localhost:${API_PORT:-8000}`), `--channel <id>` (optional). The message is the trailing positional arg.
 - `run <scenario.yaml>`: `--out <file>`, `--api <url>`. Scenario schema lives in `apps/bots/harness/src/scenario.types.ts`; starters are in `apps/bots/harness/scenarios/` (`plain-reply.yaml`, `tool-call.yaml`, `multi-turn.yaml`).

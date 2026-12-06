@@ -9,9 +9,8 @@ production still holds their state, which the new code never reads or cleans:
 - the handoff keys under browser:handoff: (records, settled, wake, reply);
 - the browser-host session each live job still holds, found on its card feed and released
   so the host context does not wait out its lease;
-- the pending approvals of the deleted browser_task tool, closed as withdrawn: through the log
-  when it asked them, on the ledger alone when it never did (todo runs logged no approvals
-  before 2026-11), since no card shows one of those and nothing waits on it.
+- the pending approvals of the deleted browser_task tool, closed on the ledger as withdrawn;
+  a row from before the conversation log asked approvals has no card, so only its row closes.
 
 The browser_tasks collection is untouched: the new code keeps writing it.
 
@@ -135,23 +134,6 @@ async def _pending_browser_approvals() -> dict[tuple[str, str], list[str]]:
     return dict(grouped)
 
 
-async def _withdraw(conversation_id: str, user_id: str, approval_ids: list[str]) -> int:
-    """Withdraw these approvals through the log that asked them, or on the ledger alone; return how many closed."""
-    logged = [
-        approval_id
-        for approval_id in approval_ids
-        if await logged_request(conversation_id, user_id, approval_id) is not None
-    ]
-    withdrawn = await cancel_ledger_approvals(
-        conversation_id, user_id, logged, ApprovalOutcome.WITHDRAWN
-    )
-    unlogged = [approval_id for approval_id in approval_ids if approval_id not in logged]
-    for approval_id in unlogged:
-        if await approval_ledger_repository.settle(approval_id, ApprovalOutcome.WITHDRAWN):
-            withdrawn.append(approval_id)
-    return len(withdrawn)
-
-
 async def _release_session(session_id: str) -> bool:
     """Dispose the session on whichever host holds it; False when neither does."""
     for host_url in dict.fromkeys((chrome_host_url(), settings.BROWSER_HOST_URL)):
@@ -175,7 +157,23 @@ async def _drain(report: DrainReport) -> None:
     if report.keys:
         await redis_cache.client.delete(*sorted(report.keys))
     for (conversation_id, user_id), approval_ids in report.approvals.items():
-        report.withdrawn_approvals += await _withdraw(conversation_id, user_id, approval_ids)
+        await _withdraw(report, conversation_id, user_id, approval_ids)
+
+
+async def _withdraw(
+    report: DrainReport, conversation_id: str, user_id: str, approval_ids: list[str]
+) -> None:
+    """Withdraw the approvals through the log; one the log never asked has only its ledger row to close."""
+    logged: list[str] = []
+    for approval_id in approval_ids:
+        if await logged_request(conversation_id, user_id, approval_id) is not None:
+            logged.append(approval_id)
+        elif await approval_ledger_repository.settle(approval_id, ApprovalOutcome.WITHDRAWN):
+            report.withdrawn_approvals += 1
+    withdrawn = await cancel_ledger_approvals(
+        conversation_id, user_id, logged, ApprovalOutcome.WITHDRAWN
+    )
+    report.withdrawn_approvals += len(withdrawn)
 
 
 async def migrate(apply: bool) -> DrainReport:
