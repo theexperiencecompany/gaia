@@ -191,7 +191,12 @@ class MemoryEntityLink(Base):
         UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
     )
     entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("memory_entities.id", ondelete="CASCADE"), primary_key=True
+        UUID(as_uuid=True),
+        ForeignKey("memory_entities.id", ondelete="CASCADE"),
+        primary_key=True,
+        # Entity lookups (recall by entity, mention counts) filter on entity_id alone,
+        # which the (memory_id, entity_id) key cannot serve.
+        index=True,
     )
 
 
