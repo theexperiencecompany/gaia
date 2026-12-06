@@ -1,7 +1,7 @@
 import type { Agent } from "@e2e-dev/core/agent";
 
 /** The answers every onboarding flow gives, as the wizard labels them. */
-export const WIZARD_ANSWERS = {
+const WIZARD_ANSWERS = {
   profession: "Engineering",
   need: "Inbox out of control",
   source: "Friend or colleague",
