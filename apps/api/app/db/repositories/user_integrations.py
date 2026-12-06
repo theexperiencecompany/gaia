@@ -46,6 +46,11 @@ _OUTER_RECORD_ID: ColumnClause[str] = literal_column(f"{UserIntegrationRow.__tab
 _ACCOUNT_FIELDS = tuple(IntegrationAccount.model_fields)
 
 
+def account_values(account: IntegrationAccount) -> dict[str, object]:
+    """Return the user_integration_accounts columns an account is stored as; its status is derived."""
+    return account.model_dump(exclude=set(IntegrationAccount.model_computed_fields))
+
+
 def _accounts_subquery() -> ColumnElement[object]:
     pairs: list[object] = []
     for name in _ACCOUNT_FIELDS:
@@ -124,7 +129,7 @@ class UserIntegrationsRepository(
                     {
                         "user_integration_id": record_id,
                         "position": position,
-                        **account.model_dump(exclude=set(IntegrationAccount.model_computed_fields)),
+                        **account_values(account),
                     }
                     for position, account in enumerate(accounts)
                 ]
