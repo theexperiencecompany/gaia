@@ -40,8 +40,11 @@ Subcommands:
         The gate's verdict. Print the table every lane's JSON forms and exit 1
         if any lane failed, timed out, errored — or never reported at all.
     pytest-verdict <junit.xml> --lane L --exit-code N [--path-prefix P] [--out DIR]
+                   [--retried <retry junit.xml> --run-id N]
         Turn a pytest JUnit report into a verdict: one finding per failed test,
-        at its own file and line, with the assertion tail as the detail.
+        at its own file and line, with the assertion tail as the detail. With
+        --retried, it passes only when the merge queue's retry passed every
+        failure, and names each one RETRIED with the run.
     regression-proof-scope --services true|false <file> ...
         Print the changed test files one tier proves: false keeps those only
         service-free slices own (lint-python, every push), true the rest (the
@@ -1015,6 +1018,54 @@ def _failure_label(case: JUnitCase, accepted: bool) -> str:
     return "ERROR" if case.errored and not case.failed else "FAILED"
 
 
+def _report_retry(
+    opts: argparse.Namespace, cases: list[JUnitCase], broken: list[JUnitCase]
+) -> None:
+    """Report a slice whose failures the queue retried: passed only if the retry passed them all."""
+    try:
+        retry = _read_junit(opts.retried, opts.path_prefix)
+    except OSError:
+        retry = []
+    retry_broken = {c.name for c in retry if c.failed or c.errored}
+    retry_passed = {c.name for c in retry if not (c.failed or c.errored or c.skipped)}
+    healed = not opts.exit_code and {c.name for c in broken} <= retry_passed
+
+    def label(case: JUnitCase) -> str:
+        if case.name in retry_broken:
+            return "FAILED AGAIN ON RETRY"
+        return "RETRIED" if case.name in retry_passed else "FAILED"
+
+    findings: list[Finding] = [
+        {"file": c.file, "line": c.line, "message": f"{label(c)} {c.name}", "detail": c.detail}
+        for c in broken
+    ]
+    run = f"run {opts.run_id}" if opts.run_id else "this run"
+    if healed:
+        report(
+            opts.lane,
+            Status.PASS,
+            f"{len(cases)} test(s) ran; {len(broken)} failed, then passed on the merge queue's "
+            f"one retry ({run}) — the diff reaches none of them",
+            findings=findings,
+            advice=[
+                "Each RETRIED test is a flake to fix: its first failure is in the step's output."
+            ],
+            out_dir=opts.out,
+        )
+        return
+    report(
+        opts.lane,
+        Status.FAIL,
+        f"{len(broken)} of {len(cases)} test(s) did not pass, and the merge queue's retry "
+        f"({run}) did not pass them either",
+        findings=findings,
+        advice=[
+            "Reproduce one test at a time: `uv run pytest <nodeid> -p no:xdist -o addopts=''`."
+        ],
+        out_dir=opts.out,
+    )
+
+
 def cmd_pytest_verdict(args: list[str]) -> int:
     """Emit a slice's verdict from the JUnit report it already wrote."""
     parser = _verdict_parser("pytest-verdict", default_lane="")
@@ -1024,6 +1075,9 @@ def cmd_pytest_verdict(args: list[str]) -> int:
     # `pass` over a red step is worse than none. Required: a failed JUnit under
     # exit 0 means the flake gate accepted a rerun, which only the caller knows.
     parser.add_argument("--exit-code", type=int, required=True)
+    # The merge queue's one retry of failures the diff cannot reach (pytest.sh slice).
+    parser.add_argument("--retried", help="the retry's JUnit report")
+    parser.add_argument("--run-id", default="", help="the run the retry happened in")
     opts = parser.parse_args(args)
     if not opts.lane:
         parser.error("--lane is required")
@@ -1040,6 +1094,9 @@ def cmd_pytest_verdict(args: list[str]) -> int:
         return 0
 
     broken = [c for c in cases if c.failed or c.errored]
+    if opts.retried:
+        _report_retry(opts, cases, broken)
+        return 0
     # The JUnit is the first run's: the flake gate's rerun writes none, so a
     # failure it accepted is still recorded here under a step that exited 0.
     accepted = bool(broken) and not opts.exit_code
