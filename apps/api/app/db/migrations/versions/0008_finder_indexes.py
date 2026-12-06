@@ -1,9 +1,8 @@
 """Indexes for the finders whose filter no index served.
 
-The contract suite's EXPLAIN check found three sweeps reading whole tables: the trigger-expiry
-sweep over todo_trigger_subscriptions.expires_at, the cleanup sweep for onboarding stuck at
-personalization, and the explore-template listing. Each index is built CONCURRENTLY, so writes
-continue while it builds.
+The contract suite's EXPLAIN check found two reads of whole tables: the cleanup sweep for
+onboarding stuck at personalization, and the explore-template listing. Each index is built
+CONCURRENTLY, so writes continue while it builds.
 
 Revision ID: 0008_finder_indexes
 Revises: 0007_vector_foreign_keys
@@ -22,12 +21,6 @@ depends_on: str | Sequence[str] | None = None
 
 #: (index, table, columns, partial predicate)
 INDEXES: tuple[tuple[str, str, list[str], str], ...] = (
-    (
-        "ix_todo_trigger_subscriptions_expires_at",
-        "todo_trigger_subscriptions",
-        ["expires_at"],
-        "expires_at IS NOT NULL",
-    ),
     (
         "ix_user_onboarding_personalization_pending_updated_at",
         "user_onboarding",

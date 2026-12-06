@@ -189,8 +189,7 @@ async def _index_catalog(connection: AsyncConnection) -> IndexCatalog:
     leading = await connection.execute(
         text(
             "SELECT i.indrelid::regclass::text, a.attname FROM pg_index i "
-            "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] "
-            "WHERE i.indpred IS NULL"
+            "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]"
         )
     )
     columns: dict[str, set[str]] = {}
