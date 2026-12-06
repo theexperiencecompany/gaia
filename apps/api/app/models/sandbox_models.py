@@ -6,7 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 
 
 class E2bSandboxState(str, Enum):
@@ -21,7 +21,7 @@ class E2bSandboxState(str, Enum):
     DEAD = "dead"
 
 
-class E2bSandboxDocument(MongoDocument):
+class E2bSandboxDocument(StoredDocument):
     """A user's E2B sandbox record — one per user, keyed by ``user_id``.
 
     ``last_canary_ts`` is an ISO-format string; the other timestamps are datetimes.

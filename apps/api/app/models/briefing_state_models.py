@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefingBag, EditionChoice
 from app.models.brief_settings_models import BriefingSchedule
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 
 
 class BriefingWindDown(BaseModel):
@@ -45,7 +45,7 @@ class BagDraw(BaseModel):
     next_state: ShuffleBag
 
 
-class BriefingStateDocument(MongoDocument):
+class BriefingStateDocument(StoredDocument):
     """A user's briefing state as stored in briefing_state; a user with no row has every default.
 
     editions is keyed by family name, not EditionFamily: a stored family may since have

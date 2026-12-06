@@ -1,7 +1,7 @@
 """Repository for the notifications table and its per-channel delivery rows.
 
 Global, addressed by notification_id (the app's uuid, which the document calls id; the row's own
-id is the Mongo-era ObjectId). The request a notification was sent from is flattened into the
+id is an ObjectId-format id). The request a notification was sent from is flattened into the
 request_* columns, and its channel outcomes live in notification_channels, whose primary key
 (notification_id, channel_type) is what makes a channel's send claimable once. Both are composed
 back into the document in the statement that reads it.

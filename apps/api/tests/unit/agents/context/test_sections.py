@@ -481,7 +481,7 @@ class TestGlobalInstructions:
         async with captured_wide_event() as event:
             with patch(
                 "app.agents.context.sections.get_instructions",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
                 rendered = await section("global_instructions").fetch(ctx(AgentTier.COMMS))
 
@@ -490,7 +490,7 @@ class TestGlobalInstructions:
         assert warning["msg"] == f"{LogTag.AGENT} Failed to fetch user instructions"
         assert warning["scope"] == "global"
         assert warning["user_id"] == "user1"
-        assert warning["error"] == "mongo down"
+        assert warning["error"] == "database down"
         assert warning["error_type"] == "RuntimeError"
 
 

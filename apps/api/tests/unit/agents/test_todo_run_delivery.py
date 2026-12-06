@@ -676,12 +676,12 @@ def _finished(**fields: object) -> FinishedTodoRun:
 
 @contextmanager
 def _job_seams() -> Iterator[AsyncMock]:
-    """Queue finish jobs into a recorder and skip the Mongo retry's backoff sleeps."""
+    """Queue finish jobs into a recorder and skip the store retry's backoff sleeps."""
     enqueue = AsyncMock()
     with (
         patch.object(trd, "enqueue_worker_job", enqueue),
         patch.object(trd, "RedisPoolManager", MagicMock(get_pool=AsyncMock())),
-        patch("app.db.mongodb.retry.TRANSIENT_MONGO_RETRY.sleep", AsyncMock()),
+        patch("app.db.repositories.retry.TRANSIENT_STORE_RETRY.sleep", AsyncMock()),
         patch.object(auth_utils, "load_user_context", AsyncMock(return_value=USER)),
     ):
         yield enqueue

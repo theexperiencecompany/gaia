@@ -5,7 +5,6 @@ import contextlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 
@@ -13,6 +12,7 @@ from app.constants.files import BlobKind
 from app.models.user_models import ProfilePictureUpload, UserDocument, UserUpdateResponse
 from app.services.user_service import get_user_by_id, require_user, update_user_profile
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 
 UPDATED_AT = datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -39,7 +39,7 @@ def mock_repo() -> Iterator[tuple[AsyncMock, AsyncMock]]:
 @pytest.fixture
 def sample_user() -> UserDocument:
     return UserDocument(
-        id=str(ObjectId()),
+        id=new_object_id(),
         email="alice@example.com",
         name="Alice",
         picture="https://example.com/alice.jpg",
@@ -67,7 +67,7 @@ class TestGetUserById:
         mock_get, _ = mock_repo
         mock_get.return_value = None
 
-        result = await get_user_by_id(str(ObjectId()))
+        result = await get_user_by_id(new_object_id())
         assert result is None
 
     async def test_raises_404_on_exception(self, mock_repo):
@@ -173,7 +173,7 @@ class TestUpdateUserProfile:
     ):
         """A legacy account with no name/email degrades both to "" — not None, which would fail validation and 500."""
         mock_get, mock_update = mock_repo
-        bare = UserDocument(id=str(ObjectId()), email=None, name=None)
+        bare = UserDocument(id=new_object_id(), email=None, name=None)
         mock_get.return_value = bare
         mock_update.return_value = bare.model_copy(update={"updated_at": UPDATED_AT})
 
@@ -187,7 +187,7 @@ class TestUpdateUserProfile:
         mock_get.return_value = None
 
         with pytest.raises(HTTPException) as exc_info:
-            await update_user_profile(str(ObjectId()), name="New Name")
+            await update_user_profile(new_object_id(), name="New Name")
 
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
@@ -253,7 +253,7 @@ class TestUpdateUserProfile:
 
     async def test_public_id_handles_missing_email(self, mock_repo):
         mock_get, mock_update = mock_repo
-        user_no_email = UserDocument(id=str(ObjectId()), email=None, name="No Email")
+        user_no_email = UserDocument(id=new_object_id(), email=None, name="No Email")
         mock_get.return_value = user_no_email
         mock_update.return_value = user_no_email
 
@@ -310,7 +310,7 @@ class TestUpdateUserProfile:
         mock_get.side_effect = original
 
         with pytest.raises(HTTPException) as exc_info:
-            await update_user_profile(str(ObjectId()), name="Test")
+            await update_user_profile(new_object_id(), name="Test")
 
         assert exc_info.value.status_code == 500
         assert exc_info.value.detail == "Failed to update profile"

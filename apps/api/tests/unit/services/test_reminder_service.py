@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 import pytest
 import time_machine
 
@@ -44,6 +43,7 @@ from shared.py.analytics.catalog.reminders import (
     ReminderResumed,
     ReminderUpdated,
 )
+from shared.py.ids import new_object_id
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -54,7 +54,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
 @pytest.fixture
 def mock_repo():
-    """Patch the reminder_repository seam; Mongo shape and $set/filter details are proven in tests/contracts/test_reminders_repository.py."""
+    """Patch the reminder_repository seam; query and update details are proven in tests/contracts/test_reminders_repository.py."""
     with (
         patch(
             "app.services.reminder_service.reminder_repository.create", new_callable=AsyncMock
@@ -101,7 +101,7 @@ def mock_repo():
 
 def _reminder_document(**overrides) -> ReminderDocument:
     data = {
-        "id": str(ObjectId()),
+        "id": new_object_id(),
         "user_id": FAKE_USER_ID,
         "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Test Reminder", body="Don't forget!"),
@@ -141,7 +141,7 @@ def sample_payload():
 
 @pytest.fixture
 def sample_reminder_doc(future_time, sample_payload):
-    oid = ObjectId()
+    oid = new_object_id()
     return {
         "_id": str(oid),
         "user_id": FAKE_USER_ID,
@@ -175,7 +175,7 @@ class TestCreateReminder:
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
         m_schedule, _m_reschedule = mock_scheduler_base
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         request = CreateReminderRequest(
@@ -191,7 +191,7 @@ class TestCreateReminder:
     async def test_creates_recurring_reminder_with_cron(
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         request = CreateReminderRequest(
@@ -307,7 +307,7 @@ class TestCreateReminder:
     async def test_uses_cron_for_scheduled_at_when_only_repeat_given(
         self, scheduler, mock_repo, mock_scheduler_base, sample_payload
     ):
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         future = datetime.now(UTC) + timedelta(hours=2)
@@ -392,7 +392,7 @@ class TestCreateReminderIsIdempotent:
         assert same.startswith(REMINDER_CREATE_LOCK_PREFIX)
         assert await lease_name(FAKE_USER_ID, "Water") == same
         assert await lease_name(FAKE_USER_ID, "Stretch") != same
-        assert await lease_name(str(ObjectId()), "Water") != same
+        assert await lease_name(new_object_id(), "Water") != same
         assert await lease_name(FAKE_USER_ID, "Water", repeat="0 9 * * *") != same
 
     async def test_no_lease_fails_loud_instead_of_risking_a_twin(
@@ -417,7 +417,7 @@ class TestUpdateReminder:
         mock_repo.update_for_user.return_value = _reminder_document()
 
         result = await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
         )
 
         assert result is True
@@ -426,7 +426,7 @@ class TestUpdateReminder:
         mock_repo.update_for_user.return_value = None
 
         result = await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
         )
 
         assert result is False
@@ -440,7 +440,7 @@ class TestUpdateReminder:
         future = datetime.now(UTC) + timedelta(hours=2)
         update = ReminderUpdate(scheduled_at=future, status=ReminderStatus.SCHEDULED)
 
-        result = await scheduler.update_reminder(str(ObjectId()), update, FAKE_USER_ID)
+        result = await scheduler.update_reminder(new_object_id(), update, FAKE_USER_ID)
 
         assert result is True
         m_reschedule.assert_called_once()
@@ -455,7 +455,7 @@ class TestUpdateReminder:
         future = datetime.now(UTC) + timedelta(hours=2)
 
         await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(scheduled_at=future), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(scheduled_at=future), FAKE_USER_ID
         )
 
         m_reschedule.assert_not_called()
@@ -465,7 +465,7 @@ class TestUpdateReminder:
     ):
         mock_repo.update_for_user.return_value = _reminder_document()
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.update_reminder(
             oid, ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
         )
@@ -527,14 +527,14 @@ class TestGetReminder:
     async def test_get_task_returns_none_when_not_found(self, scheduler, mock_repo):
         mock_repo.get.return_value = None
 
-        result = await scheduler.get_task(str(ObjectId()))
+        result = await scheduler.get_task(new_object_id())
 
         assert result is None
 
     async def test_get_task_with_user_id_uses_owner_scoped_get(self, scheduler, mock_repo):
         mock_repo.get_for_user.return_value = None
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.get_task(oid, user_id=FAKE_USER_ID)
 
         mock_repo.get_for_user.assert_awaited_once_with(oid, FAKE_USER_ID)
@@ -544,7 +544,7 @@ class TestGetReminder:
         """get_reminder returns None when get_task returns a non-ReminderModel."""
         with patch.object(scheduler, "get_task", new_callable=AsyncMock) as m:
             m.return_value = "not a ReminderModel"
-            result = await scheduler.get_reminder(str(ObjectId()))
+            result = await scheduler.get_reminder(new_object_id())
 
         assert result is None
 
@@ -552,7 +552,7 @@ class TestGetReminder:
         reminder = _reminder_document()
         with patch.object(scheduler, "get_task", new_callable=AsyncMock) as m:
             m.return_value = reminder
-            result = await scheduler.get_reminder(str(ObjectId()))
+            result = await scheduler.get_reminder(new_object_id())
 
         assert result is reminder
 
@@ -624,7 +624,7 @@ class TestUpdateTaskStatus:
     async def test_threads_status_and_rearm_fields(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         result = await scheduler.update_task_status(
             oid, ScheduledTaskStatus.COMPLETED, TaskRearm(occurrence_count=5)
         )
@@ -646,7 +646,7 @@ class TestUpdateTaskStatus:
     async def test_no_extra_data_passes_none(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        await scheduler.update_task_status(str(ObjectId()), ScheduledTaskStatus.EXECUTING)
+        await scheduler.update_task_status(new_object_id(), ScheduledTaskStatus.EXECUTING)
 
         kwargs = mock_repo.set_status.call_args.kwargs
         assert kwargs["occurrence_count"] is None and kwargs["scheduled_at"] is None
@@ -654,14 +654,14 @@ class TestUpdateTaskStatus:
     async def test_returns_false_when_not_matched(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = False
 
-        result = await scheduler.update_task_status(str(ObjectId()), ScheduledTaskStatus.FAILED)
+        result = await scheduler.update_task_status(new_object_id(), ScheduledTaskStatus.FAILED)
 
         assert result is False
 
     async def test_passes_user_id_guard_when_provided(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.update_task_status(oid, ScheduledTaskStatus.CANCELLED, user_id=FAKE_USER_ID)
 
         assert mock_repo.set_status.call_args.kwargs["user_id"] == FAKE_USER_ID
@@ -805,7 +805,7 @@ class TestResume:
         failing = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 9 * * *")
         good = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 10 * * *")
         mock_repo.find_paused_for_reason.return_value = [failing, good]
-        mock_repo.update_for_user.side_effect = [ConnectionError("mongo down"), good]
+        mock_repo.update_for_user.side_effect = [ConnectionError("db down"), good]
 
         with (
             patch("app.services.reminder_service.log") as log,
@@ -819,7 +819,7 @@ class TestResume:
             "Paused reminder could not resume",
             reminder_id=failing.id,
             user_id=FAKE_USER_ID,
-            error="mongo down",
+            error="db down",
             error_type="ConnectionError",
         )
         assert log.set.call_args_list[-1] == call(
@@ -945,14 +945,14 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
         mock_repo.update_for_user.return_value = _reminder_document() if found else None
 
         await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(max_occurrences=5), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(max_occurrences=5), FAKE_USER_ID
         )
 
         assert [c.args[1] for c in mock_capture.call_args_list] == expected
 
     async def test_pausing_counts_a_pause_not_an_edit(self, scheduler, mock_repo, mock_capture):
         mock_repo.update_for_user.return_value = _reminder_document()
-        reminder_id = str(ObjectId())
+        reminder_id = new_object_id()
 
         assert await scheduler.pause(reminder_id, FAKE_USER_ID) is True
 
@@ -976,7 +976,7 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
     async def test_a_cancel_is_counted_only_when_it_cancelled_something(
         self, scheduler, mock_capture, cancelled, expected
     ):
-        reminder_id = str(ObjectId())
+        reminder_id = new_object_id()
         with patch.object(
             ReminderScheduler, "update_task_status", new_callable=AsyncMock, return_value=cancelled
         ) as set_status:

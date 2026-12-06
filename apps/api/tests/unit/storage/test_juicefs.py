@@ -775,7 +775,7 @@ async def test_uninstalling_a_skill_removes_only_that_skill(mount: Path) -> None
 
 
 async def test_uninstalling_a_skill_that_is_not_on_disk_is_a_no_op(mount: Path) -> None:
-    # Mongo and JuiceFS can disagree after a partial install; the uninstall must
+    # The database and JuiceFS can disagree after a partial install; the uninstall must
     # still clear the record rather than blowing up.
     (mount / "skills" / USER).mkdir(parents=True)
     await delete_user_skill(USER, "never-installed")

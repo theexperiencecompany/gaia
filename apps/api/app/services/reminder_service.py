@@ -171,10 +171,8 @@ class ReminderScheduler(BaseSchedulerService):
     async def _apply_update(self, reminder_id: str, update: ReminderUpdate, user_id: str) -> bool:
         """Update an existing reminder, rescheduling if scheduled_at changed.
 
-        Returns True when a matching reminder was found. (The prior direct-Mongo path
-        keyed on modified_count and returned False for a no-op update; the
-        repository reports found/not-found, so an idempotent no-op now succeeds —
-        the correct outcome.)
+        Returns True when a matching reminder was found; an idempotent no-op update
+        still succeeds.
         """
         log.set(reminder_id=reminder_id, reminder_user_id=user_id)
 

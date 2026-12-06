@@ -1,11 +1,11 @@
 ---
 name: reading-stream-recordings
-description: Read the frontend's on-disk stream recording to see what the browser actually received and rendered during a chat turn — the raw SSE frames in order plus each tool card's render outcome. Use when a card, bubble split, or approval didn't appear and Mongo/backend logs can't tell you why.
+description: Read the frontend's on-disk stream recording to see what the browser actually received and rendered during a chat turn — the raw SSE frames in order plus each tool card's render outcome. Use when a card, bubble split, or approval didn't appear and Postgres/backend logs can't tell you why.
 ---
 
 # Reading Stream Recordings
 
-Mongo shows the turn *after* it finished. Backend logs show what was *emitted*. Neither tells you what the browser received or what it did with it. The dev web app records both, to disk, on every turn.
+Postgres shows the turn *after* it finished. Backend logs show what was *emitted*. Neither tells you what the browser received or what it did with it. The dev web app records both, to disk, on every turn.
 
 Use this the moment a symptom is "the card / bubble / approval didn't show up".
 

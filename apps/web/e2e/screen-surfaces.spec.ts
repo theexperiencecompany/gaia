@@ -233,7 +233,7 @@ test.describe("screen surfaces", () => {
   }) => {
     const first = await (await browser.newContext()).newPage();
     const second = await (await browser.newContext()).newPage();
-    seedInAppNotification(devUser(), marker("notify"));
+    await seedInAppNotification(devUser(), marker("notify"));
     await first.goto("/c");
     await second.goto("/c");
     await expect

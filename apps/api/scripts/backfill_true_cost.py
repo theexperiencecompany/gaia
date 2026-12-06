@@ -52,7 +52,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import httpx
 from pydantic import BaseModel, Field
 
-from app.db.mongodb.mongodb import init_mongodb
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.usage_daily import TrueCostActuals, usage_daily_repository
 from scripts._events import finite_cost
@@ -281,7 +280,6 @@ async def backfill(days: int, cache_dir: Path, apply: bool) -> None:
     if not apply:
         print("\nDRY RUN — nothing was written (pass --apply to write)")
         return
-    init_mongodb()
     written, missing = await _apply(rows)
     print(f"\nAPPLIED — {written} rollup rows stamped, {missing} had no usage_daily row")
 

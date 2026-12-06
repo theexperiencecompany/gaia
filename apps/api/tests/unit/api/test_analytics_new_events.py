@@ -1219,7 +1219,7 @@ class TestInstructionsUpdate:
 
 
 class TestPostHogIdentityBinding:
-    """The middleware must bind the request to the stable Mongo user id.
+    """The middleware must bind the request to the stable user id.
 
     Captures pass their UserId explicitly, so none of the above would notice a
     middleware regression to an anonymous or wrong context identity, which is

@@ -9,7 +9,7 @@ Driving it through the loop (not calling the tool directly) matters because a
 rejection has to be something the *next model turn* can act on — only the loop
 shows the model gets a second turn with the catalog in front of it.
 
-Mocked: the LLM, Composio/Mongo (service seam), store and checkpointer.
+Mocked: the LLM, Composio/Postgres (service seam), store and checkpointer.
 Deleting matchable_fields.py or the validator's repair fails these tests.
 """
 

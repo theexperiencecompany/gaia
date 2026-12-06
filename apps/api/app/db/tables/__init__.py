@@ -12,6 +12,7 @@ from app.db.tables import (
     integrations,
     notifications,
     productivity,
+    release,
     rollback_log,
     usage,
 )
@@ -32,6 +33,7 @@ TABLE_MODULES = (
     content,
     notifications,
     browser_sandbox,
+    release,
     rollback_log,
 )
 metadata = Base.metadata

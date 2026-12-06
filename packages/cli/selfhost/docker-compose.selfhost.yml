@@ -76,29 +76,6 @@ services:
     networks:
       - gaia_network
 
-  mongo:
-    image: mongo:8.3.13
-    logging: *default_logging
-    volumes:
-      - mongo_data:/data/db
-    restart: on-failure
-    # Linux 6.19+ (Ubuntu 26.04): mongod refuses to start, or its TCMalloc
-    # crashes, unless rseq is off (SERVER-121912); the same pair as the dev compose.
-    environment:
-      GLIBC_TUNABLES: glibc.pthread.rseq=0
-    security_opt:
-      - seccomp:seccomp-mongo.json
-    healthcheck:
-      # A TCP probe: mongosh boots a Node shell per check (3-5s CPU every 10s).
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/27017"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   rabbitmq:
     image: rabbitmq:4.1.8-management
     logging: *default_logging
@@ -184,8 +161,6 @@ services:
           condition: service_healthy
         redis:
           condition: service_healthy
-        mongo:
-          condition: service_healthy
         rabbitmq:
           condition: service_healthy
       migrate:
@@ -245,8 +220,6 @@ services:
       - files:/var/lib/gaia/files
     depends_on:
       redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -330,7 +303,6 @@ volumes:
     name: gaia-selfhost_chroma_data
   pgdata:
   redis_data:
-  mongo_data:
   rabbitmq_data:
   models_cache:
   # Pinned: the API names it to the Docker daemon when it creates a sandbox.

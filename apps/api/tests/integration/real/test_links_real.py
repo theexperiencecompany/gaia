@@ -1,7 +1,7 @@
-"""heygaia.link end to end over REAL MongoDB and Redis: the real routes, service, registry and repositories.
+"""heygaia.link end to end over REAL Postgres and Redis: the real routes, service, registry and repositories.
 
 Each test shares something through the owner routes, opens it as one viewer or
-another, and reads the outcome back from Mongo and the snapshot store. Only the
+another, and reads the outcome back from Postgres and the snapshot store. Only the
 viewer's session (a dependency override), the analytics capture and the
 workspace file read (a tmp file standing in for JuiceFS) are replaced.
 """
@@ -105,22 +105,15 @@ def viewer(test_app: FastAPI) -> Iterator[Viewer]:
     test_app.dependency_overrides.pop(get_optional_user, None)
 
 
-_COLLECTIONS = ("conversations",)
-
-
 @pytest.fixture(autouse=True)
-async def _clean(mongo_db, real_redis, pg_engine: AsyncEngine) -> AsyncIterator[None]:
+async def _clean(real_redis, pg_engine: AsyncEngine) -> AsyncIterator[None]:
     """Start from no links: each user's row is fresh, and dropping it takes their links and reports."""
-    for name in _COLLECTIONS:
-        await mongo_db[name].delete_many({})
     for user in (OWNER, RECIPIENT, STRANGER):
         await drop_postgres_user(pg_engine, user.user_id)
         await ensure_postgres_user(pg_engine, user.user_id)
     yield
     for user in (OWNER, RECIPIENT, STRANGER):
         await drop_postgres_user(pg_engine, user.user_id)
-    for name in _COLLECTIONS:
-        await mongo_db[name].delete_many({})
 
 
 @pytest.fixture
@@ -448,9 +441,7 @@ class TestRevokeRotateExpire:
         assert stored.expires_at is not None
         assert abs((stored.expires_at - later).total_seconds()) < 1
 
-    async def test_a_deleted_target_says_so(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
-    ) -> None:
+    async def test_a_deleted_target_says_so(self, client: AsyncClient, viewer: Viewer) -> None:
         todo_id = await _todo()
         slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
         await todo_repository.delete(todo_id, user_id=OWNER.user_id)
@@ -916,7 +907,6 @@ class TestDeletingTheSource:
         viewer: Viewer,
         workspace: Workspace,
         content_origin: None,
-        mongo_db,
     ) -> None:
         await conversation_repository.create(
             ConversationDocument(

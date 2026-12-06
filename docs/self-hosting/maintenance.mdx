@@ -25,7 +25,6 @@ All your data lives in Docker volumes, so updates and restarts keep it.
   | Volume | Contents |
   | --- | --- |
   | `pgdata` | PostgreSQL data |
-  | `mongo_data` | MongoDB data |
   | `redis_data` | Redis data |
   | `chroma_data` | ChromaDB vectors |
   | `rabbitmq_data` | RabbitMQ messages |
@@ -58,8 +57,7 @@ gaia restore --from backups
 
 What is saved:
 
-- **MongoDB**: users, sessions, chats, settings, saved provider keys and the [instance secret](#the-instance-secret)
-- **PostgreSQL**: agent and conversation state
+- **PostgreSQL**: users, sessions, chats, settings, saved provider keys, agent state and the [instance secret](#the-instance-secret)
 - **Files and workspaces**: the `files` and `workspace` volumes
 - Your `apps/api/.env`
 
@@ -70,12 +68,12 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
   gaia backup --output /tmp/my-backups   # custom folder
   gaia backup --dry-run                  # show the commands without running them
   gaia restore --dry-run --from backups  # preview a restore
-  gaia restore --mongo backups/mongo-<stamp>.gz --postgres backups/postgres-<stamp>.sql --env backups/api-env-<stamp>.env
+  gaia restore --postgres backups/postgres-<stamp>.sql --env backups/api-env-<stamp>.env
   ```
 
   Each run's files share one UTC stamp, like `2026-08-27T09-30-00Z`, so a second backup never overwrites the first. A run that fails part-way leaves no files.
 
-  `gaia restore` puts `apps/api/.env` back first and restarts GAIA. That file holds `INSTANCE_SECRET`. With explicit `--mongo`, pass the same run's `--env` file, or the restore warns and keeps the current secret.
+  `gaia restore` puts `apps/api/.env` back first and restarts GAIA. That file holds `INSTANCE_SECRET`. With explicit `--postgres`, pass the same run's `--env` file, or the restore warns and keeps the current secret.
 </Accordion>
 
 <Accordion title="Backing up without the CLI">
@@ -84,17 +82,15 @@ Redis, ChromaDB and RabbitMQ are not backed up. They rebuild on their own.
   ```bash
   mkdir -p backups
   STAMP=$(date -u +%Y-%m-%dT%H-%M-%SZ)
-  docker compose -f docker-compose.selfhost.yml exec -T mongo mongodump --archive --gzip > backups/mongo-$STAMP.gz
   docker compose -f docker-compose.selfhost.yml exec -T postgres pg_dump -U postgres -d langgraph > backups/postgres-$STAMP.sql
   install -m 600 ../../apps/api/.env backups/api-env-$STAMP.env
   ```
 
-  For a fully consistent Mongo snapshot, run `stop gaia-backend arq_worker` before the dump and `start gaia-backend arq_worker` after. `pg_dump` is safe on a live stack.
+  `pg_dump` is safe on a live stack.
 
-  To restore MongoDB, then PostgreSQL (restart the app containers afterwards):
+  To restore PostgreSQL (restart the app containers afterwards):
 
   ```bash
-  docker compose -f docker-compose.selfhost.yml exec -T mongo mongorestore --archive --gzip --drop < backups/mongo-<stamp>.gz
   docker compose -f docker-compose.selfhost.yml exec postgres psql -U postgres -d langgraph -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
   cat backups/postgres-<stamp>.sql | docker compose -f docker-compose.selfhost.yml exec -T postgres psql -U postgres -d langgraph
   ```
@@ -156,6 +152,8 @@ This moves you to the GAIA release your CLI ships. Your data, `.env` files and `
 
   Every start, the manual `docker compose up` included, first runs the release's data updates in a one-off `migrate` container. The server and background jobs wait until it finishes. If it fails, they don't start: read `docker compose -f docker-compose.selfhost.yml logs migrate`, fix the cause, and start again. Each update runs once, so a second start skips what already finished.
 
+  An install from a release that stored its data in MongoDB keeps that data in the `mongo_data` volume after the update. Run `gaia db migrate` once to copy it into PostgreSQL: it starts a temporary MongoDB container on that volume, copies everything into the stack's PostgreSQL, then removes the container. A backup made by such a release holds a `mongo-<stamp>.gz` dump, which `gaia restore` refuses: restore it on the old release, update, then run `gaia db migrate`.
+
   An install made by an older `gaia up` is a git checkout. Its next `gaia update` converts it: tracked files and `.git` are removed, and your `.env` files and `backups/` stay. A checkout on a branch, or with local edits, is refused and pointed at `gaia update --git`. Contributors use `gaia update --git` to pull and rebuild from source.
 
   After an update that changes the embedding model, old vectors can go stale. Failures are logged and flagged for reindexing instead of stopping writes. Watch for them:
@@ -173,7 +171,7 @@ If you lose the secret, every session ends and every saved key becomes unreadabl
 
 <Accordion title="Rules for the secret">
   - `INSTANCE_SECRET` in `apps/api/.env` always wins over the stored value.
-  - Without it, GAIA keeps a generated secret in MongoDB (the `instance_settings` collection). Its only copy is in your Mongo backups.
+  - Without it, GAIA keeps a generated secret in PostgreSQL (the `instance_settings` table). Its only copy is in your PostgreSQL backups.
   - Set `INSTANCE_SECRET` before you save any provider keys. The value must match whatever encrypted them.
   - Never set a fresh random value on an instance whose keys were encrypted under another secret. It orphans every saved key.
 </Accordion>

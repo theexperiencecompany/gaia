@@ -139,7 +139,7 @@ def free_plan():
 async def authed_stack(restore_timeout_default):
     # Only the WorkOS SSO round trip is stubbed — the one step no automated
     # test can perform — so the paywall gate reads what the real auth path wrote.
-    # The activity write is stubbed too: it needs the Mongo this tier runs without.
+    # The activity write is stubbed too: it needs the database this tier runs without.
     with (
         patch(
             "app.api.v1.middleware.auth.authenticate_workos_session",

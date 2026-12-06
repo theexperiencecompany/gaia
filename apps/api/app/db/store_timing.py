@@ -1,7 +1,7 @@
 """Each store client reports its round trips to the current chat turn's timings.
 
-One hook per client, attached where the client is built: a Mongo command
-listener, SQLAlchemy cursor events on the Postgres engine, and a Redis client
+One hook per client, attached where the client is built: SQLAlchemy cursor
+events on the Postgres engine, and a Redis client
 whose commands and pipelines time themselves. Outside a request they record
 nothing (record_store_call finds no current turn).
 
@@ -11,7 +11,6 @@ its queries are not counted here; the agent_state step times them instead.
 
 import time
 
-from pymongo import monitoring
 from redis.asyncio.client import Pipeline, Redis
 from sqlalchemy import event
 from sqlalchemy.engine import Connection
@@ -21,19 +20,6 @@ from app.services.turn_timings import Store, record_store_call
 
 #: Connection.info key holding the start times of the statements in flight on it.
 _PG_STARTED = "turn_store_started"
-
-
-class MongoTurnListener(monitoring.CommandListener):
-    """Report every Mongo command, failed or not, with the driver's own duration."""
-
-    def started(self, event: monitoring.CommandStartedEvent) -> None:
-        """Nothing to record until the command ends."""
-
-    def succeeded(self, event: monitoring.CommandSucceededEvent) -> None:
-        record_store_call(Store.MONGO, event.duration_micros / 1_000_000)
-
-    def failed(self, event: monitoring.CommandFailedEvent) -> None:
-        record_store_call(Store.MONGO, event.duration_micros / 1_000_000)
 
 
 def _statement_started(conn: Connection, *_: object) -> None:

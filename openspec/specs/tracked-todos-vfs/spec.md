@@ -32,9 +32,9 @@ The system SHALL materialize one folder per active tracked todo at `{user_root}/
 - **AND** a sync runs
 - **THEN** the todo's folder follows the completed-within-30-days lifecycle above — it remains projected until `completed_at` falls outside the 30-day window
 
-### Requirement: Projected file contents mirror MongoDB fields exactly
+### Requirement: Projected file contents mirror the stored todo fields exactly
 
-For every projected todo folder, `canvas.md` SHALL contain the exact byte string of the Mongo `canvas_content` field, `log.md` SHALL contain the exact byte string of `log_content`, and `meta.json` SHALL contain a JSON object with the todo's metadata fields (`title`, `completed`, `completed_at`, `priority`, `due_date`, `due_date_timezone`, `labels`, `references`, `scheduled_at`, `recurrence`, `expires_at`, `project_id`, `created_at`, `updated_at`, `vfs_path`). All files SHALL be UTF-8 encoded.
+For every projected todo folder, `canvas.md` SHALL contain the exact byte string of the stored `canvas_content` field, `log.md` SHALL contain the exact byte string of `log_content`, and `meta.json` SHALL contain a JSON object with the todo's metadata fields (`title`, `completed`, `completed_at`, `priority`, `due_date`, `due_date_timezone`, `labels`, `references`, `scheduled_at`, `recurrence`, `expires_at`, `project_id`, `created_at`, `updated_at`, `vfs_path`). All files SHALL be UTF-8 encoded.
 
 #### Scenario: Empty canvas projects as an empty file
 
@@ -50,7 +50,7 @@ For every projected todo folder, `canvas.md` SHALL contain the exact byte string
 
 #### Scenario: Canvas edit is reflected on disk
 
-- **WHEN** `update_tracked_todo_canvas` commits a new `canvas_content` value to Mongo
+- **WHEN** `update_tracked_todo_canvas` commits a new `canvas_content` value to the database
 - **AND** the post-write sync completes
 - **THEN** `cat {user_root}/todos/{todo_id}/canvas.md` returns the new value byte-for-byte
 
@@ -67,7 +67,7 @@ For every projected todo folder, `canvas.md` SHALL contain the exact byte string
 
 - **WHEN** the executor agent (or any process inside the sandbox) attempts to open `canvas.md` for writing
 - **THEN** the open fails with `EACCES` / Permission denied
-- **AND** the Mongo `canvas_content` is unchanged
+- **AND** the stored `canvas_content` is unchanged
 
 #### Scenario: `GUIDE.md` and `index.md` remain writable
 
@@ -130,11 +130,11 @@ The system SHALL maintain a per-user marker file at `{user_root}/.gaia/todos.v` 
 
 ### Requirement: Mutations to tracked todos schedule a projection sync
 
-The system SHALL invoke a fire-and-forget `sync_user_todos(user_id)` at the end of every code path that commits a change to a tracked todo's Mongo document. Two direct hooks suffice because the rest cascade through these: (a) `create_tracked_todo` and `complete_tracked_todo` in `tracked_todo_service.py` (note: `archive_tracked_todo` already calls `complete_tracked_todo`, so it cascades); (b) `write_canvas` and `write_log` in `todo_canvas_storage.py` (note: `append_canvas` calls `write_canvas`, `append_log` calls `write_log`, so they cascade). The result is exactly one `schedule_sync` per Mongo `update_one` — no double-firing.
+The system SHALL invoke a fire-and-forget `sync_user_todos(user_id)` at the end of every code path that commits a change to a tracked todo's database row. Two direct hooks suffice because the rest cascade through these: (a) `create_tracked_todo` and `complete_tracked_todo` in `tracked_todo_service.py` (note: `archive_tracked_todo` already calls `complete_tracked_todo`, so it cascades); (b) `write_canvas` and `write_log` in `todo_canvas_storage.py` (note: `append_canvas` calls `write_canvas`, `append_log` calls `write_log`, so they cascade). The result is exactly one `schedule_sync` per database update — no double-firing.
 
 #### Scenario: Canvas append triggers a sync
 
-- **WHEN** `append_canvas(todo_id, user_id, "new line")` commits to Mongo
+- **WHEN** `append_canvas(todo_id, user_id, "new line")` commits to the database
 - **THEN** `schedule_sync(user_id)` is called before the function returns
 
 #### Scenario: Tool response does not block on sync
@@ -149,14 +149,14 @@ The system SHALL invoke a fire-and-forget `sync_user_todos(user_id)` at the end 
 
 ### Requirement: Bootstrap-time sync repairs drift
 
-The system SHALL call `sync_user_todos(user_id)` as part of `bootstrap_user_session`, after the existing skills materialization, so any drift between Mongo and the projection (caused by a missed fire-and-forget, a process restart, or a schema migration) self-heals on the next chat-turn entry.
+The system SHALL call `sync_user_todos(user_id)` as part of `bootstrap_user_session`, after the existing skills materialization, so any drift between the database and the projection (caused by a missed fire-and-forget, a process restart, or a schema migration) self-heals on the next chat-turn entry.
 
-#### Scenario: Crash between Mongo write and FS write self-heals next turn
+#### Scenario: Crash between database write and FS write self-heals next turn
 
-- **WHEN** the process crashes after Mongo commits a canvas update but before the post-write sync writes the file
+- **WHEN** the process crashes after the database commits a canvas update but before the post-write sync writes the file
 - **AND** the user starts a new chat turn
 - **THEN** `bootstrap_user_session` runs `sync_user_todos`
-- **AND** `cat {user_root}/todos/{todo_id}/canvas.md` returns the post-crash Mongo content
+- **AND** `cat {user_root}/todos/{todo_id}/canvas.md` returns the post-crash database content
 
 #### Scenario: Bootstrap sync runs after skills materialization
 
@@ -172,7 +172,7 @@ When the JuiceFS host mount is unavailable (`_is_mounted() == False`, e.g. nativ
 - **WHEN** the API runs without a JuiceFS mount and `schedule_sync(user_id)` is invoked from a tracked-todo write path
 - **THEN** the call returns successfully
 - **AND** no exception propagates to the tool caller
-- **AND** the Mongo write is not rolled back
+- **AND** the database write is not rolled back
 
 #### Scenario: Bootstrap still succeeds without JuiceFS
 

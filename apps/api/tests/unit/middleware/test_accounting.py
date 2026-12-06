@@ -70,7 +70,7 @@ _LANE: dict[str, object] = {
     "max_input_tokens": DEFAULT_MAX_TOKENS,
 }
 
-#: A real Mongo id: a budget stop records the refusal against it.
+#: A real ObjectId-format id: a budget stop records the refusal against it.
 USER_ID = "6812f0b3c9a14e2b7d5a91cd"
 
 CONFIG: dict[str, Any] = {
@@ -116,7 +116,7 @@ def _state(message: AIMessage) -> AgentState[Any]:
 def _accounting_env(config: dict[str, Any] = CONFIG):
     # Pricing + the budget write moved behind record_llm_call (llm_metering);
     # patch them there so these tests exercise the middleware against a fixed
-    # price and no real Redis/Mongo.
+    # price and no real Redis/Postgres.
     return (
         patch.object(accounting, "current_run_config", lambda: config),
         patch.object(llm_metering, "calculate_token_cost", _fixed_cost),

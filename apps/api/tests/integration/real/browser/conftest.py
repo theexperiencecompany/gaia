@@ -1,7 +1,7 @@
 """The browser stack tier: one whole stack per module, on that module's own event loop.
 
 The stack's servers and clients in this process (the fake models, the fixture
-site, the observer, the Redis and Motor clients its helpers use) live on the
+site, the observer, the Redis client its helpers use) live on the
 module's loop, so every test here runs on it too
 (pytest.mark.asyncio(loop_scope="module")). Real services only, like the
 rest of tests/integration/real; Chrome is required (CHROMIUM_BIN or
@@ -20,16 +20,6 @@ import pytest_asyncio
 
 from tests.integration.real.browser._stack.progress import Progress
 from tests.integration.real.browser._stack.stack import BrowserStack
-
-
-@pytest.fixture(autouse=True)
-def _autouse_hil_approvals_collection() -> None:
-    """Replace the real tier's per-test approvals collection, which this tier must not use.
-
-    That fixture repoints this process's repository layer at a per-worker database
-    on the test's own loop; the stack's processes use the stack's own database, which
-    the users this process seeds must share, and every scenario's user is new.
-    """
 
 
 @pytest.fixture(scope="session")

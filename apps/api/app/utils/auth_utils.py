@@ -151,7 +151,7 @@ def with_local_onboarding_completed(
 
     Local mode has no hosted pipeline so a stored False would lock the admin
     out of chat; workos deployments pass through untouched and nothing writes
-    back to Mongo.
+    back to the user row.
     """
     if onboarding is None or not settings.deployment.local_auth:
         return onboarding

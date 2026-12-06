@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
 
@@ -179,10 +179,10 @@ class SupportEmailNotification(BaseModel):
     attachments: list[SupportAttachment] = []
 
 
-class SupportRequestDocument(MongoDocument):
-    """A support request as stored in the ``support_requests`` collection.
+class SupportRequestDocument(StoredDocument):
+    """A support request as stored in the ``support_requests`` table.
 
-    ``id`` is a caller-minted UUID stored as the Mongo ``_id`` (string, not
+    ``id`` is a caller-minted UUID (string, not
     ObjectId). ``user_id`` is None for a visitor who wrote in without an account.
     ``updated_at`` is stamped by the base on every write.
     """

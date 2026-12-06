@@ -1,4 +1,4 @@
-"""UserRepository's child tables and locked JSONB writes on real Postgres: what the Mongo suite never had to prove.
+"""UserRepository's child tables and locked JSONB writes on real Postgres: the promises a relational store adds.
 
 A user's onboarding, reached steps and platform links are rows of their own, read back into the
 one UserDocument; deleting the user takes every row it owns. JSONB values changed key by key
@@ -11,7 +11,9 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.hil import PermissionScope
 from app.db.repositories.subscriptions import SubscriptionsRepository
@@ -190,9 +192,12 @@ class TestOwnership:
 
         assert {"memories", "oauth_tokens", "mcp_credentials", "bridge_devices"} <= owned
 
-    async def test_onboarding_names_a_conversation_still_kept_in_mongo(self) -> None:
+    async def test_onboarding_names_its_getting_started_conversation(
+        self, pg_engine: AsyncEngine
+    ) -> None:
         user = await _user()
         conversation_id = "11111111-2222-3333-4444-555555555555"
+        await ensure_postgres_conversation(pg_engine, conversation_id, user.id)
 
         stored = await repo.set_first_conversation_id(user.id, conversation_id)
 

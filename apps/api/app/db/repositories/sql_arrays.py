@@ -1,4 +1,4 @@
-"""SQL for text[] columns that Mongo updated with array operators, shared by the repositories that need it."""
+"""SQL for text[] columns updated with array operators, shared by the repositories that need it."""
 
 from typing import TypeVar
 

@@ -30,11 +30,9 @@ Dev compose (`docker-compose.yml`). The self-host compose publishes only the pro
 | PostgreSQL | 5432 | 5432 | `POSTGRES_HOST_PORT` |
 | Redis | 6379 | 6379 | `REDIS_HOST_PORT` |
 | JuiceFS metadata Redis | 6380 | 6379 | `JFS_META_REDIS_HOST_PORT` |
-| MongoDB | 27017 | 27017 | `MONGO_HOST_PORT` |
 | RabbitMQ AMQP | 5672 | 5672 | `RABBITMQ_HOST_PORT` |
 | RabbitMQ Management UI | 15672 | 15672 | `RABBITMQ_MGMT_PORT` |
 | RabbitMQ Prometheus | 15692 | 15692 | `RABBITMQ_PROM_PORT` |
-| Mongo Express | 8083 | 8081 | `MONGO_EXPRESS_HOST_PORT` |
 | Grafana | 4000 | 3000 | `GRAFANA_HOST_PORT` |
 | Loki | 3100 | 3100 | `LOKI_HOST_PORT` |
 | Proxy HTTP (selfhost only) | 3000 | 80 | `WEB_HOST_PORT` |
@@ -84,13 +82,13 @@ Services gated by profile (not started by default):
 - `observability` — `loki`, `promtail`, `grafana`
 - `all` — everything above
 
-Infrastructure services (postgres, redis, jfs-meta-redis, mongo, chromadb, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
+Infrastructure services (postgres, redis, jfs-meta-redis, chromadb, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
 
 ## Service Dependencies
 
 ```
-gaia-backend → chromadb, postgres, redis, jfs-meta-redis, mongo (all healthy)
-arq_worker   → redis, jfs-meta-redis, mongo (healthy)
+gaia-backend → chromadb, postgres, redis, jfs-meta-redis (all healthy)
+arq_worker   → redis, jfs-meta-redis, postgres (healthy)
 bots         → gaia-backend (healthy)
 voice-agent  → (no hard deps in dev; depends on gaia-backend in prod)
 grafana      → loki (healthy)
@@ -104,7 +102,7 @@ promtail     → loki (healthy)
 - **Self-host containers have no `container_name`** — address them via `docker compose -f docker-compose.selfhost.yml <cmd> <service>` so a `gaia-dev` stack can coexist with `gaia-selfhost`.
 - **`LOG_FORMAT=json` and `LOG_COLORIZE=false`** are hardcoded in the dev compose for Docker-hosted app services; Promtail expects NDJSON from stdout — do not change these. The selfhost compose sets neither and caps json-file logs at 10m × 3.
 - **The deploy templates are generated from the selfhost compose.** `deploy/coolify/gaia.yaml` (inline Caddyfile), `render.yaml` and `deploy/proxy.Dockerfile` are written by `scripts/ci/lib/deploy_templates.py` from `docker-compose.selfhost.yml`, `selfhost/Caddyfile` and the CLI's machine secrets (`packages/cli/src/lib/machine-secrets.json`). Never edit them by hand: change a source (or a platform table in the generator), run `mise deploy:templates`, commit the result. CI's api-schema lane (`checks.mjs deploy-templates`) fails on drift, and the generator fails loud on a compose service, key, volume or secret a platform table does not map.
-- **A release's data migrations finish before its API or worker starts.** `apps/api/scripts/post_deploy.py` is a one-off process, never a worker-start side effect: the `migrate` service in the selfhost and dev compose (the API and worker wait on it with `service_completed_successfully`, so every `gaia up`/`update`/`start`/`restore` and the Coolify template run it), Render's `preDeployCommand`, `nx dev api`/`nx worker api` through `api:migrate`, and on GAIA Cloud `deploy.sh migrate` before `deploy.sh stack` (order in `scripts/ci/CLAUDE.md`). A new migration joins `POST_DEPLOY_STEPS`; nothing else. The previous release keeps serving while the step runs, so a migration that moves a field is expand/contract: the expand copies into the new shape and leaves the old field (the new code reads only the new shape), and a separate contract step drops the old field a release later. **Next release's step:** `apps/api/scripts/contract_moved_fields.py` (todo `notify_on_run`, notification `metadata` once its typed details are copied) is written but not in `POST_DEPLOY_STEPS`; the first release after this one ships appends `("contract_moved_fields", contract)` to it.
+- **A release's data migrations finish before its API or worker starts.** `apps/api/scripts/post_deploy.py` is a one-off process, never a worker-start side effect: the `migrate` service in the selfhost and dev compose (the API and worker wait on it with `service_completed_successfully`, so every `gaia up`/`update`/`start`/`restore` and the Coolify template run it), Render's `preDeployCommand`, `nx dev api`/`nx worker api` through `api:migrate`, and on GAIA Cloud `deploy.sh migrate` before `deploy.sh stack` (order in `scripts/ci/CLAUDE.md`). A new migration joins `POST_DEPLOY_STEPS`; nothing else. Concurrent runs serialise on a session advisory lock, and each finished step is recorded as a `deploy_steps` row so a rerun skips it. The previous release keeps serving while the step runs, so a migration that moves a field is expand/contract: the expand copies into the new shape and leaves the old field (the new code reads only the new shape), and a separate contract step drops the old field a release later.
 - **Promtail mounts `apps/api/logs`** to ship logs from services running outside Docker (e.g., `nx dev api`). This directory is created automatically when file logging is enabled.
 - **`arq_worker` uses the same `gaia` image as `gaia-backend`** — build once, run both.
 - **Fortress is never in the `gaia` image.** `BROWSER_HOST_FORTRESS=true` needs the `gaia-fortress` image (`apps/api/Dockerfile`'s `fortress` target): in dev, `docker build -f apps/api/Dockerfile --target fortress -t gaia-fortress .` and `BROWSER_HOST_CHROME_IMAGE=gaia-fortress`. A host with the flag on and no Fortress refuses to start.

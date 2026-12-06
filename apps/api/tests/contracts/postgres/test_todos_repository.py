@@ -1,8 +1,7 @@
-"""Contract + finder tests for TodosRepository against real Mongo + Redis.
+"""Contract + finder tests for TodosRepository against real Postgres + Redis.
 
-Todos is the migration's stress test, so this file also exercises the base
-primitives it forced into existence: _apply_ops (array/positional/$unset),
-_bulk_set/_bulk_delete, and their user-scope enforcement.
+Todos is the heaviest repository, so this file also exercises the base
+primitives it relies on, bulk writes and their user-scope enforcement.
 """
 
 from __future__ import annotations
@@ -1632,7 +1631,7 @@ class TestListWithExpiredSubscriptions:
 
 
 class TestAddTriggerSubscription:
-    """The watch append is one atomic update that dedupes in Mongo, never a read-modify-write."""
+    """The watch append is one locked transaction that dedupes in Postgres, never a read-modify-write."""
 
     async def test_a_new_watch_joins_the_ones_already_there(self, repo, make_doc):
         first = _subscription(trigger_name="slack_new_message")
@@ -2321,7 +2320,7 @@ class TestTheTodoAsRows:
 
     @pytest.mark.regression
     async def test_a_text_search_that_excludes_overdue_todos_still_searches(self, repo, make_doc):
-        """Both filters were one $or key in Mongo, so overdue=False silently dropped the search."""
+        """Both filters shared one condition, so overdue=False silently dropped the search."""
         await repo.create(make_doc(user_id=USER_U, title="invoice for march"))
         await repo.create(make_doc(user_id=USER_U, title="groceries"))
 

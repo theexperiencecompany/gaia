@@ -182,7 +182,7 @@ class MCPClient:
         requires_auth: bool,
         auth_type: str,
     ) -> None:
-        """Update integration auth status in MongoDB after probe discovery.
+        """Update integration auth status in Postgres after probe discovery.
 
         Keeps the stored mcp_config in sync with the auth requirements actually
         discovered from the server, fixing stale requires_auth flags.
@@ -450,7 +450,7 @@ class MCPClient:
     async def _reset_to_disconnected(
         self, integration_id: str, *, status: IntegrationStatus = IntegrationStatus.CREATED
     ) -> None:
-        """Tear down a dead integration: Mongo status, PG creds, DCR client, Redis cache.
+        """Tear down a dead integration: status, PG creds, DCR client, Redis cache.
 
         Each step is swallowed so one failure doesn't block the rest.
         """
@@ -469,7 +469,7 @@ class MCPClient:
 
         await _swallow(
             update_user_integration_status(self.user_id, integration_id, status),
-            "mongo status reset",
+            "status reset",
         )
         await _swallow(
             self.token_store.delete_credentials(integration_id),
@@ -587,7 +587,7 @@ class MCPClient:
         return raw_tools
 
     async def _user_server_tool_names(self, leaving: str | None) -> dict[str, ServerToolNames]:
-        """Server-side tool names of the user's MCP integrations: warm ones from memory, other connected ones from Mongo.
+        """Server-side tool names of the user's MCP integrations: warm ones from memory, other connected ones from Postgres.
 
         leaving is being disconnected: its stored record can still read connected here.
         """
@@ -640,7 +640,7 @@ class MCPClient:
 
         def _evict() -> None:
             # Evict the in-memory cache to force a fresh _do_connect. Do NOT flip
-            # MongoDB status here — a hiccup is usually transient; _do_connect's
+            # stored status here — a hiccup is usually transient; _do_connect's
             # exception path resets status only if the reconnect proves the credentials dead.
             stale_client = self._clients.pop(iid, None)
             self._tools.pop(iid, None)
@@ -710,16 +710,16 @@ class MCPClient:
         integration_id: str,
         index_tools: list[BaseTool],
     ) -> None:
-        """Store the server's tool names in Mongo and index the tools in Chroma (off the connect path)."""
-        # Mongo and Chroma are shared by every user of the integration, so they
-        # hold user-independent identities: server names in Mongo (collision
+        """Store the server's tool names in Postgres and index the tools in Chroma (off the connect path)."""
+        # Postgres and Chroma are shared by every user of the integration, so they
+        # hold user-independent identities: server names in Postgres (collision
         # naming is recomputed from them per user), GAIA-reserved renames only in Chroma.
         tool_metadata = [
             RawToolMetadata(name=server_name, description=server_description)
             for server_name, server_description in map(server_identity, index_tools)
         ]
         labelled: list[tuple[str, Awaitable[object]]] = [
-            ("store_tools_mongo", store_mcp_tools(integration_id, tool_metadata))
+            ("store_tools_postgres", store_mcp_tools(integration_id, tool_metadata))
         ]
         # Custom MCPs use a URL-derived namespace and register a subagent doc;
         # platform MCPs use tool_space. index_tools_to_store's Redis cache dedupes across users.
@@ -894,7 +894,7 @@ class MCPClient:
 
     async def _do_connect(self, integration_id: str) -> list[BaseTool]:
         """Connect, with a single retry on auth failures (401, 405) that refreshes the token."""
-        # Resolve integration from platform config or MongoDB
+        # Resolve integration from platform config or the database
         resolved = await IntegrationResolver.resolve(integration_id)
         if not resolved or not resolved.mcp_config:
             raise MCPIntegrationNotFoundError(integration_id)
@@ -1256,7 +1256,7 @@ class MCPClient:
                 integration_id=integration_id,
             )
 
-        # Wipe persistent auth artifacts (Mongo status, PG creds, DCR client,
+        # Wipe persistent auth artifacts (status, PG creds, DCR client,
         # Redis OAuth cache) via the shared teardown helper.
         await self._reset_to_disconnected(integration_id)
 
@@ -1353,7 +1353,7 @@ class MCPClient:
         return client.get_session(integration_id)
 
     async def is_connected_db(self, integration_id: str) -> bool:
-        """Check if integration is connected (in MongoDB user_integrations)."""
+        """Check if integration is connected (in the user_integrations table)."""
         return await user_integration_repository.is_connected(self.user_id, integration_id)
 
     async def _connected_in_db(self, integration_id: str) -> bool:

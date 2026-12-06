@@ -2,7 +2,7 @@
 
 Real: the send route, the step and the comms graph, the executor graph on the Postgres
 checkpointer, the HIL gate and ledger, the decision route and the conversation log on
-Mongo, the events route's replay. Substituted: both graphs' model (scripted), the tool
+Postgres, the events route's replay. Substituted: both graphs' model (scripted), the tool
 store, the memory engine and the WebSocket fan-out (the e2e step stack).
 
 Not exercised: a real LLM, and a device holding the events stream open (the log replay
@@ -15,7 +15,6 @@ from typing import Any
 from uuid import uuid4
 
 from httpx import AsyncClient
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -75,13 +74,12 @@ async def _ask_and_park(
     return parked, requested
 
 
-@pytest.mark.usefixtures("mongo_db")
+@pytest.mark.usefixtures("pg_engine")
 class TestAnApprovalAChatMessagesWorkAsksFor:
     async def test_the_request_is_logged_on_the_messages_work_and_the_call_waits(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
         """Regression: a chat turn on the step carried no run identity, so the gate let every call through."""
@@ -106,7 +104,6 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
         await ask_before("create_flowchart")
@@ -137,7 +134,6 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
         await ask_before("create_flowchart")

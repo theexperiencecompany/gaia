@@ -100,8 +100,6 @@ LOCAL_ONLY_KEYS = {
     "tty",
     "stdin_open",
     "extra_hosts",
-    # seccomp-mongo.json is a file beside the compose file; neither platform ships it.
-    "security_opt",
 }
 
 #: The restart policy that marks a one-shot compose service (a pre-boot migration).
@@ -167,7 +165,6 @@ COOLIFY_SERVICES = {
     "chromadb": "chromadb",
     "postgres": "postgres",
     "redis": "redis",
-    "mongo": "mongo",
     "rabbitmq": "rabbitmq",
 }
 COOLIFY_APP_SERVICES = {"migrate", "gaia-backend", "arq_worker"}
@@ -178,7 +175,6 @@ COOLIFY_VOLUMES = {
     "chroma_data": "chroma-data",
     "pgdata": "pgdata",
     "redis_data": "redis-data",
-    "mongo_data": "mongo-data",
     "rabbitmq_data": "rabbitmq-data",
 }
 
@@ -199,7 +195,6 @@ COOLIFY_SECRETS = {
 COOLIFY_BACKEND_ENV: YamlMap = {
     "ENV": "selfhost",
     "AUTH_MODE": "local",
-    "MONGO_DB": "mongodb://mongo:27017/gaia",
     "REDIS_URL": "redis://redis:6379",
     "POSTGRES_URL": "postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph",
     "CHROMADB_HOST": "chromadb",
@@ -391,17 +386,15 @@ RENDER_PLANS = {
     "gaia-web": "0.5c-512mb",
     "gaia-backend": "2c-4g",
     "arq_worker": "2c-4g",
-    "mongo": "1c-2g",
     "rabbitmq": "0.5c-512mb",
     "chromadb": "0.5c-512mb",
 }
 #: The Render disk (name, GB) each datastore's compose volume becomes.
 RENDER_DISKS = {
-    "mongo_data": ("mongo-data", 10),
     "rabbitmq_data": ("rabbitmq-data", 1),
     "chroma_data": ("chroma-data", 5),
 }
-RENDER_DATASTORES = ("mongo", "rabbitmq", "chromadb")
+RENDER_DATASTORES = ("rabbitmq", "chromadb")
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
 #: Render has no one-shot service: these run, in order, as the backend's and the worker's
@@ -422,7 +415,6 @@ RENDER_SERVICES = {
 #: Values only known once the private services exist: Render cannot compose a
 #: URL from a private hostname. The worker copies them from the backend.
 RENDER_AFTER_FIRST_DEPLOY = {
-    "MONGO_DB": "mongodb://<gaia-mongo internal address>/gaia — fill in after the\nfirst deploy.",
     "RABBITMQ_URL": "amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after\nthe first deploy.",
     "OPENAI_API_KEY": "One AI provider key is enough; OPENAI_API_KEY is first-class. Leave\n"
     "it empty to configure a provider in the browser at /setup instead.",
@@ -444,7 +436,7 @@ def _from_service(kind: str, name: str, **ref: str) -> YamlMap:
 
 
 def _docker_hub(image: str) -> str:
-    """Spell an image with its registry, as Render needs: mongo:8 is docker.io/library/mongo:8."""
+    """Spell an image with its registry, as Render needs: redis:8 is docker.io/library/redis:8."""
     name = image.split(":", 1)[0]
     if "/" not in name:
         return f"docker.io/library/{image}"

@@ -11,7 +11,6 @@ import json
 import time
 from unittest.mock import AsyncMock
 
-from bson import ObjectId
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, FastAPI
@@ -23,6 +22,7 @@ from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser, UserDocument
+from shared.py.ids import new_object_id
 from tests.helpers import (
     WORKOS_TEST_KID,
     forge_jwt,
@@ -33,7 +33,7 @@ from tests.helpers import (
 )
 
 USER_EMAIL = "hosted@gaia.test"
-USER_ID = str(ObjectId())
+USER_ID = new_object_id()
 
 
 @pytest.fixture

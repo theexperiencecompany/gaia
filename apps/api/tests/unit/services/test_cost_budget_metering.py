@@ -54,7 +54,7 @@ def no_billing_day() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def rollup() -> Iterator[AsyncMock]:
-    """Stub the durable Mongo rollup — its own writes are covered elsewhere; here we only care WHICH bucket a call is booked into."""
+    """Stub the durable Postgres rollup — its own writes are covered elsewhere; here we only care WHICH bucket a call is booked into."""
     with patch.object(cost_budget, "record_cost", AsyncMock()) as mock:
         yield mock
 
@@ -105,7 +105,7 @@ class TestChargedSpend:
     ) -> None:
         """The month key needs the billing day; its lookup failing is a write failure, so it fails open."""
         log.reset()
-        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
+        lookup = AsyncMock(side_effect=ConnectionError("db down"))
         with patch.object(payment_service, "get_cached_billing_day", lookup):
             await record_model_call_usage(
                 USER, UsageDailyIncrement(cost=0.01), REQUEST, charge_to_budget=True
@@ -421,9 +421,9 @@ class TestTokenOnlyCalls:
         assert await get_request_tokens(REQUEST) == 58_000
 
     async def test_a_failed_rollup_is_named_in_the_warning(self, rollup: AsyncMock) -> None:
-        """Fail-open is only safe if the operation label tells you the durable Mongo write dropped, not the Redis pipeline."""
+        """Fail-open is only safe if the operation label tells you the durable Postgres write dropped, not the Redis pipeline."""
         log.reset()
-        rollup.side_effect = RuntimeError("mongo down")
+        rollup.side_effect = RuntimeError("db down")
 
         await record_model_call_usage(
             USER,
@@ -433,5 +433,5 @@ class TestTokenOnlyCalls:
         )
 
         failures = [w for w in log.get().get("warnings", []) if w.get("operation")]
-        assert [w["operation"] for w in failures] == ["mongo_cost_rollup"]
+        assert [w["operation"] for w in failures] == ["postgres_cost_rollup"]
         assert failures[0]["error_type"] == "RuntimeError"

@@ -223,7 +223,7 @@ def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[boo
 
 
 def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnElement[object]:
-    """Column's object with patch's keys set over it (Mongo's dotted $set on a subdocument)."""
+    """Column's object with patch's keys set over it (a jsonb || merge of a subdocument patch)."""
     base = func.coalesce(column, cast(literal({}, JSONB), JSONB))
     return base.op("||", return_type=JSONB)(cast(literal(dict(patch), JSONB), JSONB))
 

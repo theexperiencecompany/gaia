@@ -48,7 +48,7 @@ def gives_sub_todo_rules(
 
 
 async def get_user_tz(user_id: str) -> str:
-    """Look up the user's IANA timezone from MongoDB.
+    """Look up the user's IANA timezone from Postgres.
 
     NOTE: This is an uncached DB call per invocation. Acceptable for now —
     recurrence math runs at tool-call time, not in a tight loop. Refactor
@@ -352,7 +352,7 @@ async def apply_field_updates(
     notes: list[str],
 ) -> str | None:
     """Run each field validator in order, short-circuiting on the first error so the
-    async get_user_tz Mongo lookup in the recurrence validator never runs after an
+    async get_user_tz database lookup in the recurrence validator never runs after an
     earlier field already failed. Populates update_fields/notes in place.
 
     build_labels_update can never actually return an error today (there is no label

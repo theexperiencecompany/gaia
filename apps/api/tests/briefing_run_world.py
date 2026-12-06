@@ -685,11 +685,11 @@ class World:
 
     @property
     def briefs(self) -> dict[str, BriefingModel]:
-        """The briefings collection: each stored brief by id, as the run left it."""
+        """The briefings table: each stored brief by id, as the run left it."""
         return self.briefings.rows
 
     def track(self, work: TrackedWork) -> None:
-        """Store GAIA's tracked work as the todos collection holds it, each todo in its state."""
+        """Store GAIA's tracked work as the todos table holds it, each todo in its state."""
         self.todos.add(*completions(work.completed))
         self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.running))
         self.todos.add(
@@ -757,7 +757,7 @@ class World:
         self.bags[BriefingBag.STAMP_CITY] = ShuffleBag(order=[city, *others], index=0)
 
     def briefs_read(self, briefs: list[BriefingModel]) -> None:
-        """Have the briefings collection hold exactly these briefs."""
+        """Have the briefings table hold exactly these briefs."""
         self.briefs.clear()
         self.briefs.update({b.id: b for b in briefs})
 

@@ -55,7 +55,7 @@ _SINCE = datetime(2026, 10, 13, 8, tzinfo=UTC)
 
 
 class TestLatestActivitySince:
-    """Activity is the one last_active_at record, read fresh from Mongo."""
+    """Activity is the one last_active_at record, read fresh from the database."""
 
     @staticmethod
     def _dates(monkeypatch: pytest.MonkeyPatch, last_active_at: datetime | None) -> AsyncMock:
@@ -83,7 +83,7 @@ class TestLatestActivitySince:
 
         assert await wind_down.latest_activity_since(USER_ID, _SINCE) == _SINCE
 
-    async def test_a_naive_mongo_stamp_reads_as_utc(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_a_naive_db_stamp_reads_as_utc(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._dates(monkeypatch, datetime(2026, 10, 13, 11))
 
         assert await wind_down.latest_activity_since(USER_ID, _SINCE) == datetime(

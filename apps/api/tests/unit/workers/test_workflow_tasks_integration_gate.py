@@ -230,7 +230,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             patch(
                 f"{MODULE}.notification_service.notify",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
@@ -242,7 +242,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
         )
         assert mock_log.warning.call_args.kwargs == {
             "workflow_id": "wf-1",
-            "error": "mongo down",
+            "error": "database down",
             "error_type": "RuntimeError",
         }
 

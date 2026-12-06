@@ -11,7 +11,7 @@ scope (user_id for user-scoped repos, else "global"):
 Every write bumps the generation, which orphans all query caches for that scope
 at once — they still carry the old generation in their key. No pattern scans, no
 manual invalidation. A read publishes its entity only if no write bumped the version since
-it read Mongo. Redis being down degrades to "skip the cache", never "serve stale".
+it read the row. Redis being down degrades to "skip the cache", never "serve stale".
 Serialization rides the model= TypeAdapter path in app/db/redis.py.
 """
 

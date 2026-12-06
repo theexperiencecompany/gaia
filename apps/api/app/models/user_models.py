@@ -17,7 +17,7 @@ from pydantic import (
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.first_steps_models import FirstStepsState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
@@ -423,7 +423,7 @@ class OnboardingSubdocument(BaseModel):
     overlay_opacity: int = 40
 
 
-class UserDocument(MongoDocument, HoldsQuietHours):
+class UserDocument(StoredDocument, HoldsQuietHours):
     """A user: the users row with its onboarding and platform links (their own tables) composed in.
 
     quiet_hours and first_steps are composed from users columns; onboarding, platform_links and

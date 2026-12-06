@@ -279,7 +279,7 @@ class InMemoryConversationLog:
 async def screen_window(
     entries: Sequence[LoggedEntry], state: ConversationState, after: int | None, limit: int
 ) -> conversation_log_models.ScreenWindow:
-    """Return the screen window over a whole log in memory, read as the Mongo log reads it."""
+    """Return the screen window over a whole log in memory, read as the Postgres log reads it."""
     if not entries:
         return conversation_log_models.ScreenWindow(entries=[], start=1)
     newest = entries[-1].seq
@@ -805,7 +805,7 @@ _ACK: dict[ApprovalDecision, str] = {"approve": HIL_ACK_APPROVED, "deny": HIL_AC
 
 
 CONVERSATION = "c1"
-# A Mongo ObjectId: the step counts each reply on the user's analytics profile.
+# An ObjectId-format id: the step counts each reply on the user's analytics profile.
 USER = "65f1a2b3c4d5e6f708192a3b"
 
 

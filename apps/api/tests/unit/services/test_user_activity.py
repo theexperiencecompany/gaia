@@ -5,13 +5,13 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from pymongo.errors import ServerSelectionTimeoutError
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 import time_machine
 
 from app.constants.cache import LAST_ACTIVE_DEBOUNCE_SECONDS, LAST_ACTIVE_GATE_PREFIX
 from app.constants.user_activity import IDLE_AFTER, REACTIVATE_USER_TASK, ActivityStatus
+from app.db.repositories.errors import RepositoryError
 from app.models.scheduler_models import DeactivationReason
 from app.models.user_activity_models import UserActivityDates
 from app.services.user_activity.reactivation import reactivate_user
@@ -131,10 +131,10 @@ class TestRecordActivity:
         seam.log.set_ns.assert_called_once()
 
     @pytest.mark.parametrize("failing", ["status", "write"])
-    async def test_a_mongo_failure_still_fails_the_request(self, seam, failing):
-        getattr(seam, failing).side_effect = ServerSelectionTimeoutError("mongo down")
+    async def test_a_db_failure_still_fails_the_request(self, seam, failing):
+        getattr(seam, failing).side_effect = RepositoryError("database down")
 
-        with pytest.raises(ServerSelectionTimeoutError):
+        with pytest.raises(RepositoryError):
             await mark_user_seen("u1", EntrySurface.WEB)
 
         seam.log.error.assert_not_called()

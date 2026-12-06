@@ -15,7 +15,7 @@ async def _answers() -> None:
 
 
 async def _refuses() -> None:
-    raise ConnectionRefusedError("connect to mongo:27017 refused — secret-host")
+    raise ConnectionRefusedError("connect to chromadb:8000 refused — secret-host")
 
 
 async def _hangs() -> None:
@@ -28,7 +28,7 @@ def checks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         readiness,
         "DEPENDENCY_CHECKS",
-        {"postgres": _answers, "mongodb": _refuses, "redis": _hangs},
+        {"postgres": _answers, "chromadb": _refuses, "redis": _hangs},
     )
 
 
@@ -38,7 +38,7 @@ async def test_each_dependency_reports_its_own_outcome(checks: None) -> None:
     by_name = {d.name: d for d in result.dependencies}
     assert result.status == "not_ready"
     assert by_name["postgres"].ok is True
-    assert by_name["mongodb"].error_type == "ConnectionRefusedError"
+    assert by_name["chromadb"].error_type == "ConnectionRefusedError"
     assert by_name["redis"].error_type == "TimeoutError"
 
 
@@ -76,7 +76,7 @@ def _clock(monkeypatch: pytest.MonkeyPatch, *readings: float) -> None:
 async def test_latency_is_the_checks_own_wall_time_in_milliseconds(
     monkeypatch: pytest.MonkeyPatch, ping, ok: bool
 ) -> None:
-    monkeypatch.setattr(readiness, "DEPENDENCY_CHECKS", {"mongodb": ping})
+    monkeypatch.setattr(readiness, "DEPENDENCY_CHECKS", {"chromadb": ping})
     _clock(monkeypatch, 10.0, 10.0123456)
 
     [status] = (await readiness.check_readiness()).dependencies
@@ -91,8 +91,8 @@ async def test_each_failure_is_warned_naming_its_dependency(checks: None) -> Non
     assert sorted(event["warnings"], key=lambda w: w["dependency"]) == [
         {
             "msg": f"{LogTag.STARTUP} Readiness check failed",
-            "dependency": "mongodb",
-            "error": "connect to mongo:27017 refused — secret-host",
+            "dependency": "chromadb",
+            "error": "connect to chromadb:8000 refused — secret-host",
             "error_type": "ConnectionRefusedError",
         },
         {

@@ -91,7 +91,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         raise RuntimeError("Startup failed") from e
 
     finally:
-        # First, while Mongo and Redis are still up: running steps settle, none start.
+        # First, while Postgres and Redis are still up: running steps settle, none start.
         await drain_conversation_steps()
         remove_shutdown_signal()
         await stop_up_listener()

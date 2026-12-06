@@ -11,7 +11,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.constants.auth import MIN_PASSWORD_LENGTH
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.utils.email_utils import canonical_email
 
 ADMIN_CREDENTIAL_SLOT = "admin"
@@ -45,7 +45,7 @@ BcryptLimitedPassword = Annotated[
 NormalizedEmail = Annotated[EmailStr, AfterValidator(canonical_email)]
 
 
-class LocalCredentialDocument(MongoDocument):
+class LocalCredentialDocument(StoredDocument):
     """One row per local user in the auth_credentials collection.
 
     password_hash is a bcrypt hash, never the password. Only the first account's
@@ -76,7 +76,7 @@ class LocalCredentialUpdate(BaseModel):
     disabled_at: datetime | None = None
 
 
-class LocalInviteDocument(MongoDocument):
+class LocalInviteDocument(StoredDocument):
     """A single-use self-host invite link in auth_invites; only the token's SHA-256 is stored."""
 
     model_config = ConfigDict(extra="ignore")

@@ -7,7 +7,7 @@ from enum import Enum, StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import StoredDocument, UserScopedDocument
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -200,7 +200,7 @@ class UserSubscriptionStatus(ResponseModel):
 
 
 # Database Models (Internal)
-class PlanDocument(MongoDocument):
+class PlanDocument(StoredDocument):
     """A subscription plan as stored in the subscription_plans table.
 
     Global (not user-scoped); id is the row id. Seeded by scripts/payment_setup.py and
@@ -238,7 +238,7 @@ class PlanUpdate(BaseModel):
     is_active: bool | None = None
 
 
-class SubscriptionDocument(MongoDocument):
+class SubscriptionDocument(StoredDocument):
     """A subscription as stored in the subscriptions table.
 
     Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
@@ -314,7 +314,7 @@ class CheckoutSessionDocument(UserScopedDocument):
     created_at: datetime | None = None
 
 
-class ProcessedWebhookDocument(MongoDocument):
+class ProcessedWebhookDocument(StoredDocument):
     """An idempotency record in the processed_webhooks table.
 
     Keyed by the business webhook_id, which is UNIQUE: the once-only guarantee. processed_at
@@ -379,7 +379,7 @@ class PaymentHistoryEntry(BaseModel):
 class SubscriptionDetails(BaseModel):
     """Everything GAIA needs to answer 'what am I on, and what have I paid?'.
 
-    ``UserSubscriptionStatus`` is the frontend's shape and carries raw Mongo/plan
+    ``UserSubscriptionStatus`` is the frontend's shape and carries raw plan
     dicts; this is the flattened, typed view the agent reads.
     """
 

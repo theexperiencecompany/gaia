@@ -1,7 +1,6 @@
 """Model pricing for token cost calculation — the rate card ships in code.
 
-Pricing previously lived in the ai_models Mongo collection, synced by hand
-via scripts/seed_models.py. Nothing enforced the sync, so prod drifted: the
+Pricing used to be synced by hand from a database table. Nothing enforced the sync, so prod drifted: the
 vision/memory model's row went missing and every one of its calls was priced at
 DEFAULT_PRICING (~10x its real input rate) with only an error log to show for
 it. Models are constants in constants/llm.py; their prices now live beside

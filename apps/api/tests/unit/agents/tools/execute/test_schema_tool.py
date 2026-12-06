@@ -202,7 +202,7 @@ class TestFullToolInfo:
 
     async def test_a_shape_store_outage_leaves_the_provider_contract(self) -> None:
         resolved = ResolvedTool("GMAIL_FETCH_EMAILS", _catalog_tool(PROVIDER), True)
-        outage = AsyncMock(side_effect=RepositoryError("mongo down"))
+        outage = AsyncMock(side_effect=RepositoryError("database down"))
         with (
             patch(f"{INFO}.resolve_tool", new=AsyncMock(return_value=resolved)),
             patch.object(tool_shapes_repository, "get_shape", new=outage),

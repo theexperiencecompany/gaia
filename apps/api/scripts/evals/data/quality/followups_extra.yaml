@@ -7,7 +7,7 @@
 # load-bearing here:
 #
 # 1. The frame is emitted ONLY for turns that do NOT delegate to the executor —
-#    a delegated turn ships its suggestions out-of-band (WebSocket + Mongo).
+#    a delegated turn ships its suggestions out-of-band (WebSocket + Postgres).
 #    Every prompt below is therefore a turn the comms agent answers itself:
 #    conversation, opinion, a decision, a bit of social advice. None of them
 #    needs a tool, so none of them should reach the executor. A case here that

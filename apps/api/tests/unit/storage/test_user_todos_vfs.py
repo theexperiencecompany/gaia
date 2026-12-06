@@ -2,7 +2,7 @@
 
 This is the todo list the user sees in the UI, projected to
 /workspace/todos/ so the agent can read "what's on their plate" as files.
-Mongo is the truth; anything that survives here after Mongo moved on makes the
+The database is the truth; anything that survives here after it moved on makes the
 agent act on a todo the user already dealt with.
 
 It shares its shape with the gaia-tasks materializer but deliberately projects
@@ -121,10 +121,10 @@ def test_syncing_user_todos_does_not_resurrect_the_previous_releases_marker(
     assert markers(tmp_path) == {f"{ID_A}.v"}
 
 
-# ── staleness: Mongo is the truth ────────────────────────────────────
+# ── staleness: the database is the truth ────────────────────────────────────
 
 
-def test_a_todo_deleted_in_mongo_loses_its_folder_on_the_next_sync(tmp_path: Path) -> None:
+def test_a_todo_deleted_in_the_database_loses_its_folder_on_the_next_sync(tmp_path: Path) -> None:
     # A todo the user ticked off and removed must stop existing for the agent,
     # or it keeps nagging about work that is done.
     materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk"), todo(ID_B, "Call mum")], GUIDE)
@@ -135,7 +135,7 @@ def test_a_todo_deleted_in_mongo_loses_its_folder_on_the_next_sync(tmp_path: Pat
     assert len(index_items(tmp_path)) == 1
 
 
-def test_a_todo_deleted_in_mongo_also_loses_its_per_doc_marker(tmp_path: Path) -> None:
+def test_a_todo_deleted_in_the_database_also_loses_its_per_doc_marker(tmp_path: Path) -> None:
     # A marker outliving its folder makes the hash gate claim "unchanged" if the
     # id ever returns, and the body never gets written again.
     materialize_user_todos(tmp_path, [todo(ID_A, "Buy milk"), todo(ID_B, "Call mum")], GUIDE)
@@ -251,7 +251,7 @@ def test_the_signature_moves_with_the_meta_and_is_stable_when_it_does_not() -> N
 
 
 def test_a_reordered_meta_dict_is_not_treated_as_a_change() -> None:
-    # Mongo does not promise key order. Hashing the raw dict order would rewrite
+    # The database does not promise key order. Hashing the raw dict order would rewrite
     # every todo on every sync and make the gate pointless.
     a: UserTodoProjection = {"id": ID_A, "meta": {"title": "Buy milk", "completed": False}}
     b: UserTodoProjection = {"id": ID_A, "meta": {"completed": False, "title": "Buy milk"}}

@@ -1148,7 +1148,7 @@ class TestHandleSubscriptionCancelled:
         mock_deactivate_workflows,
     ):
         """A broken workflow deactivation must not turn a successful billing webhook into a result Dodo retries forever."""
-        mock_deactivate_workflows.side_effect = RuntimeError("mongo down")
+        mock_deactivate_workflows.side_effect = RuntimeError("db down")
         event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
 
         result = await webhook_service.process_webhook(event_data, "wh_cancel_sub_009")
@@ -1730,13 +1730,13 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
     ) -> None:
-        """Mongo being down is the one failure a retry does fix."""
+        """Postgres being down is the one failure a retry does fix."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
-            side_effect=ConnectionError("mongo down")
+            side_effect=ConnectionError("db down")
         )
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
 
-        result = await webhook_service.process_webhook(event_data, "wh_mongo_down")
+        result = await webhook_service.process_webhook(event_data, "wh_db_down")
 
         assert result.status == "failed"
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()

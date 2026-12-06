@@ -1,8 +1,8 @@
 """Print PostHog next to its ground truth for every signal the dashboards report, and fail on drift.
 
-Ground truth is Mongo: users, conversations, processed_webhooks (Dodo's own
-deliveries, kept 30 days), subscriptions, support_requests and the llm_calls
-ledger. PostHog is read unfiltered, so both sides include test accounts.
+Ground truth is Postgres: users, conversations and their entries, processed_webhooks
+(Dodo's own deliveries, kept 30 days), subscriptions, support_requests and the
+llm_calls ledger. PostHog is read unfiltered, so both sides include test accounts.
 """
 
 from __future__ import annotations
@@ -12,12 +12,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from pymongo.database import Database
-
 from app.constants.chat import ConversationSource
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE
-from app.models.payment_models import SubscriptionStatus
-from app.models.webhook_models import DodoWebhookEventType, WebhookProcessingStatus
+from app.db.repositories.analytics_ground_truth import analytics_ground_truth
+from app.db.repositories.subscriptions import subscription_repository
+from app.models.webhook_models import DodoWebhookEventType
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.analytics.catalog.auth import UserSignedUp
 from shared.py.analytics.catalog.billing import (
@@ -30,7 +29,6 @@ from shared.py.analytics.catalog.billing import (
 from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.analytics.catalog.support import SupportFormSubmitted
 
-from .mongo import Document
 from .posthog_api import PostHogReader
 
 # processed_webhooks rows expire 30 days after processed_at (its TTL index).
@@ -42,7 +40,7 @@ COST_TOLERANCE = 0.005
 LLM_GENERATION_EVENT = "$ai_generation"
 # Conversations no human typed into: the agent's own scheduled and background turns.
 NON_HUMAN_SOURCES = frozenset({ConversationSource.WORKFLOW_SYSTEM, ConversationSource.BACKGROUND})
-# Web and desktop conversations are both stored without a source, so each side counts them as one.
+# PostHog has no separate web and desktop source, so each side counts the two as one.
 WEB_AND_DESKTOP = "web+desktop"
 UNSOURCED_CLIENTS = frozenset({ConversationSource.WEB.value, ConversationSource.DESKTOP.value})
 
@@ -66,10 +64,7 @@ STATE_CHANGE_KEYS: dict[DodoWebhookEventType, str] = {
     DodoWebhookEventType.SUBSCRIPTION_RENEWED: "webhook_id",
 }
 # Dodo's first-period renewal, seconds after activation, finds the row already in that state and fires nothing.
-UNCHANGED_RENEWAL: Document = {
-    "event_type": DodoWebhookEventType.SUBSCRIPTION_RENEWED.value,
-    "message": SUBSCRIPTION_UNCHANGED_MESSAGE,
-}
+UNCHANGED_RENEWAL = (DodoWebhookEventType.SUBSCRIPTION_RENEWED, SUBSCRIPTION_UNCHANGED_MESSAGE)
 # An in-app cancel gets no Dodo webhook; the row's flag and the time the reducer applied it record it.
 IN_APP_CANCELS_SOURCE = "subscriptions cancel_at_next_billing_date by last_event_at"
 COUNTED_EVENTS = (UserSignedUp.event, SupportFormSubmitted.event, *WEBHOOK_EVENTS)
@@ -130,10 +125,6 @@ class Window:
             "end": self.end.strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-    def mongo_range(self) -> dict[str, datetime]:
-        """Return the window as a Mongo range filter."""
-        return {"$gte": self.start, "$lt": self.end}
-
 
 @dataclass(frozen=True)
 class Signals:
@@ -142,7 +133,7 @@ class Signals:
     signups: int
     support_requests: int
     subscriptions_started: int
-    # Per PostHog billing event name; the Mongo side counts the Dodo deliveries that cause each.
+    # Per PostHog billing event name; the truth side counts the Dodo deliveries that cause each.
     billing: Mapping[str, int]
     messages_by_source: Mapping[str, int]
     llm_cost_usd: float
@@ -183,123 +174,40 @@ def posthog_signals(posthog: PostHogReader, window: Window) -> Signals:
     )
 
 
-def human_messages_by_source(db: Database[Document], window: Window) -> dict[str, int]:
-    """Count user-typed messages per conversation source, by each message's own date."""
-    pipeline: list[Document] = [
-        # A first-contact message was stored at account linking, and a todo-run wake by its
-        # schedule or trigger: neither has a chat turn the user sent behind it.
-        {
-            "$match": {
-                "type": "user",
-                "first_contact": {"$ne": True},
-                "todo_run_wake": None,
-            }
-        },
-        {"$set": {"date": {"$toDate": "$date"}}},
-        {"$match": {"date": window.mongo_range()}},
-        {
-            "$lookup": {
-                "from": "conversations",
-                "let": {"conversation_id": "$conversation_id", "user_id": "$user_id"},
-                "pipeline": [
-                    {
-                        "$match": {
-                            "$expr": {
-                                "$and": [
-                                    {"$eq": ["$conversation_id", "$$conversation_id"]},
-                                    {"$eq": ["$user_id", "$$user_id"]},
-                                ]
-                            }
-                        }
-                    },
-                    {"$project": {"_id": 0, "source": 1, "is_system_generated": 1}},
-                ],
-                "as": "head",
-            }
-        },
-        {"$unwind": "$head"},
-        {"$match": {"head.is_system_generated": {"$ne": True}}},
-        {"$group": {"_id": {"$ifNull": ["$head.source", WEB_AND_DESKTOP]}, "count": {"$sum": 1}}},
-    ]
+async def human_messages_by_source(window: Window) -> dict[str, int]:
+    """Count user-typed messages per bucketed source, the agent's own conversations left out."""
     counts: Counter[str] = Counter()
-    for row in db.conversation_entries.aggregate(pipeline):
-        if row["_id"] not in NON_HUMAN_SOURCES:
-            counts[_bucket(str(row["_id"]))] += int(str(row["count"]))
+    by_source = await analytics_ground_truth.user_messages_by_source_between(
+        window.start, window.end
+    )
+    for source, count in by_source.items():
+        if source not in NON_HUMAN_SOURCES:
+            counts[_bucket(source)] += count
     return dict(counts)
 
 
-def _state_changes(db: Database[Document], window: Window) -> dict[str, int]:
-    """Count each delivery type's distinct state changes, keyed per STATE_CHANGE_KEYS."""
-    change_key: Document = {
-        "$switch": {
-            "branches": [
-                {"case": {"$eq": ["$event_type", kind.value]}, "then": f"${field}"}
-                for kind, field in STATE_CHANGE_KEYS.items()
-            ],
-            "default": "$webhook_id",
-        }
-    }
-    pipeline: list[Document] = [
-        {
-            "$match": {
-                "processed_at": window.mongo_range(),
-                "status": WebhookProcessingStatus.PROCESSED.value,
-                "$nor": [UNCHANGED_RENEWAL],
-            }
-        },
-        {"$group": {"_id": {"type": "$event_type", "change": change_key}}},
-        {"$group": {"_id": "$_id.type", "count": {"$sum": 1}}},
-    ]
-    return {
-        str(row["_id"]): int(str(row["count"])) for row in db.processed_webhooks.aggregate(pipeline)
-    }
-
-
-def _cancelled_subscriptions(db: Database[Document], window: Window) -> int:
-    """Count subscriptions cancelled in window, through Dodo's webhook or in the app."""
-    by_webhook = db.processed_webhooks.distinct(
-        STATE_CHANGE_KEYS[DodoWebhookEventType.SUBSCRIPTION_CANCELLED],
-        {
-            "event_type": DodoWebhookEventType.SUBSCRIPTION_CANCELLED.value,
-            "processed_at": window.mongo_range(),
-            "status": WebhookProcessingStatus.PROCESSED.value,
-        },
+async def truth_signals(window: Window) -> Signals:
+    """Read every signal's ground truth from Postgres over window; subscribers are counted as of now."""
+    truth = analytics_ground_truth
+    webhooks = await truth.webhook_state_changes_between(
+        window.start,
+        window.end,
+        change_columns=STATE_CHANGE_KEYS,
+        unchanged=UNCHANGED_RENEWAL,
     )
-    # A later applied event (expiry, plan change) overwrites last_event_at; that surfaces as drift, never a false match.
-    in_app = db.subscriptions.distinct(
-        "dodo_subscription_id",
-        {"cancel_at_next_billing_date": True, "last_event_at": window.mongo_range()},
-    )
-    return len({*by_webhook, *in_app})
-
-
-def _ledger_cost(db: Database[Document], window: Window) -> float:
-    pipeline: list[Document] = [
-        {"$match": {"created_at": window.mongo_range()}},
-        {"$group": {"_id": None, "cost": {"$sum": "$cost_usd"}}},
-    ]
-    totals = list(db.llm_calls.aggregate(pipeline))
-    return float(str(totals[0]["cost"])) if totals else 0.0
-
-
-def mongo_signals(db: Database[Document], window: Window) -> Signals:
-    """Read every signal's ground truth from Mongo over window; subscribers are counted as of now."""
-    in_window = {"created_at": window.mongo_range()}
-    webhooks = _state_changes(db, window)
     return Signals(
-        signups=db.users.count_documents(in_window),
-        # A visitor's ticket has no user_id, so no event to match it.
-        support_requests=db.support_requests.count_documents(
-            in_window | {"user_id": {"$ne": None}}
-        ),
-        subscriptions_started=db.subscriptions.count_documents(in_window),
+        signups=await truth.signups_between(window.start, window.end),
+        support_requests=await truth.support_requests_from_users_between(window.start, window.end),
+        subscriptions_started=await truth.subscriptions_started_between(window.start, window.end),
         billing={event: webhooks.get(kind.value, 0) for event, kind in WEBHOOK_EVENTS.items()}
-        | {SubscriptionCancelled.event: _cancelled_subscriptions(db, window)},
-        messages_by_source=human_messages_by_source(db, window),
-        llm_cost_usd=_ledger_cost(db, window),
-        subscribers_now=len(
-            db.subscriptions.distinct("user_id", {"status": SubscriptionStatus.ACTIVE.value})
-        ),
+        | {
+            SubscriptionCancelled.event: await truth.subscriptions_cancelled_between(
+                window.start, window.end
+            )
+        },
+        messages_by_source=await human_messages_by_source(window),
+        llm_cost_usd=await truth.llm_cost_between(window.start, window.end),
+        subscribers_now=len(await subscription_repository.active_user_ids()),
     )
 
 
@@ -336,7 +244,7 @@ def compare(posthog: Signals, truth: Signals) -> list[Row]:
             f"messages, {source}",
             posthog.messages_by_source.get(source, 0),
             truth.messages_by_source.get(source, 0),
-            "conversation_entries type=user",
+            "conversation_entries kind=user_message",
         )
         for source in sources
     ]
@@ -378,6 +286,6 @@ def render(rows: Iterable[Row]) -> str:
     )
 
 
-def reconcile(posthog: PostHogReader, db: Database[Document], window: Window) -> list[Row]:
-    """Build every row of the reconciliation table."""
-    return compare(posthog_signals(posthog, window), mongo_signals(db, window))
+def reconcile(posthog: PostHogReader, truth: Signals, window: Window) -> list[Row]:
+    """Build every row of the reconciliation table against truth read over the same window."""
+    return compare(posthog_signals(posthog, window), truth)

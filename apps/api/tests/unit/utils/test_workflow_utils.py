@@ -194,7 +194,7 @@ class TestRegeneratedAfterPromptEdit:
             patch(
                 f"{SERVICE}.regenerate_workflow_steps",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch("app.utils.workflow_utils.log.warning") as warning,
         ):
@@ -204,7 +204,7 @@ class TestRegeneratedAfterPromptEdit:
         warning.assert_called_once_with(
             f"{LogTag.WORKFLOW} Step regeneration after edit failed for",
             id=workflow.id,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
             user_id=USER_ID,
         )

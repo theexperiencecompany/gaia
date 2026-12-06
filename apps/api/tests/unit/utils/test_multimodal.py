@@ -1,7 +1,7 @@
 """Unit tests for app.utils.multimodal.
 
 These helpers are the only thing standing between a base64 image block and a
-logger, an SSE stream, a Mongo document, or a char-based token estimate. Every
+logger, an SSE stream, a database row, or a char-based token estimate. Every
 test here is really asking one question: can megabytes of base64 get through?
 """
 
@@ -23,7 +23,7 @@ TEXT = {"type": "text", "text": "Image file shot.png"}
 
 class TestExtractTextContent:
     def test_media_base64_never_survives_extraction(self):
-        """The core guarantee. If this leaks, it leaks to the browser and Mongo."""
+        """The core guarantee. If this leaks, it leaks to the browser and the database."""
         result = extract_text_content([TEXT, IMAGE])
 
         assert result == "Image file shot.png"

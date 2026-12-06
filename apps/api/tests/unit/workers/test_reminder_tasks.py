@@ -159,9 +159,9 @@ class TestCleanupExpiredReminders:
         with patch(
             "app.workers.tasks.reminder_tasks.reminder_repository.delete_finished_before",
             new_callable=AsyncMock,
-            side_effect=Exception("MongoDB unavailable"),
+            side_effect=Exception("database unavailable"),
         ):
-            with pytest.raises(Exception, match="MongoDB unavailable"):
+            with pytest.raises(Exception, match="database unavailable"):
                 await cleanup_expired_reminders(ctx)
 
 

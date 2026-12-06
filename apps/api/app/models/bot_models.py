@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.platform_links import Platform
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.models.message_models import FileData
 from app.schemas.common import ResponseModel
 
@@ -327,7 +327,7 @@ class BotDelivery(BaseModel):
         )
 
 
-class BotSessionDocument(MongoDocument):
+class BotSessionDocument(StoredDocument):
     """A bot chat session: the mapping from a platform conversation to a GAIA conversation_id.
 
     Keyed by a unique session_key. updated_at is the session's last use, the clock its

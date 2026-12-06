@@ -17,7 +17,6 @@ from typing import Any, Protocol, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 import httpx
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.messages import (
@@ -285,6 +284,7 @@ from shared.py.conversation_wire import (
     TimelineStepKind,
     ToolDataEntry,
 )
+from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.helpers import item_text, shown_items
@@ -3097,7 +3097,7 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):
-        await _submit(rig.conversation_id, str(ObjectId()), "x1")
+        await _submit(rig.conversation_id, new_object_id(), "x1")
     heads = await conversation_repository.owners_of([rig.conversation_id])
     assert heads == {rig.conversation_id: rig.user_id}
 
@@ -3645,7 +3645,7 @@ async def test_a_decision_whose_ledger_write_failed_is_followed_and_handed_off_b
     approval_id = await _parked_on_a_ledger_approval(rig, model)
     spawned = _Spawned(rig)
     settle = approval_ledger_repository.settle
-    failing_once = AsyncMock(side_effect=[ConnectionError("mongo blip"), settle])
+    failing_once = AsyncMock(side_effect=[ConnectionError("database blip"), settle])
 
     async def _settle_after_a_blip(*args: Any, **kwargs: Any) -> bool:
         outcome = await failing_once(*args, **kwargs)

@@ -456,7 +456,7 @@ OLD_DESK_CANVAS = starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])
 
 @pytest.fixture
 def stored() -> Iterator[dict[str, TodoDocument]]:
-    """Stand in for the todos collection: a compare-and-set note write, updated_at kept on request."""
+    """Stand in for the todos table: a compare-and-set note write, updated_at kept on request."""
     docs: dict[str, TodoDocument] = {}
 
     async def _replace(

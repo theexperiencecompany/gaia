@@ -31,13 +31,14 @@ from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from arq.constants import result_key_prefix
 from arq.jobs import deserialize_result
-from bson import ObjectId
 from cryptography.fernet import Fernet
 import httpx
 import psutil
 import pytest
 from redis.asyncio import Redis
 from scripts.evals.core.live_chat import TurnReader, follow
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.agents.core.background.executor_queue import get_lock_holder
 from app.config.feature_flags import FeatureFlag
@@ -45,9 +46,7 @@ from app.config.settings import settings
 from app.constants.browser import BrowserEngine, JobEnding
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
 from app.constants.llm import LLMProviderName
-from app.db.mongodb import collections
-from app.db.mongodb.mongodb import MongoDB
-from app.db.postgresql import get_postgresql_engine
+import app.db.postgresql as postgresql_module
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
@@ -62,10 +61,12 @@ from app.services.feature_flags import set_user_flag
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.conversation_sweep_tasks import conversation_sweep_cron
 from shared.py.conversation_wire import ReplyOutcome
+from shared.py.ids import new_object_id
 from tests.helpers import (
+    ensure_migrated_database,
     ensure_postgres_user,
     pick_free_port,
-    worker_mongo_db_name,
+    worker_database_url,
     worker_redis_url,
 )
 from tests.integration.real.browser._stack.fake_models import FakeModels
@@ -139,7 +140,7 @@ class BrowserStack:
         self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
         # Each worker's own, like its Redis: a stack's sweeper reads every conversation in
         # the database, and another stack's live work has no lock in this one's Redis.
-        self.mongo_db_name = worker_mongo_db_name()
+        self.database_url = worker_database_url("browser")
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the worker presents the same BROWSER_HOST_KEY to each.
@@ -156,7 +157,7 @@ class BrowserStack:
         self.api: StackProcess | None = None
         self.proxy: StackProcess | None = None
         self.redis: Redis | None = None
-        self.mongo: MongoDB | None = None
+        self.engine: AsyncEngine | None = None
         self.arq: ArqRedis | None = None
         self._patches: pytest.MonkeyPatch = pytest.MonkeyPatch()
         self._claim: asyncio.Task[None] | None = None
@@ -175,9 +176,10 @@ class BrowserStack:
     async def start(self) -> None:
         say = self.progress.say
         say(
-            f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(settings.RABBITMQ_URL)}"
+            f"booting on Redis {self.redis_url}, Postgres {urlsplit(self.database_url).path.lstrip('/')}, RabbitMQ {_without_credentials(settings.RABBITMQ_URL)}"
         )
         await self._own_the_redis_database()
+        await ensure_migrated_database(self.database_url)
         tls = self.tls = issue(self.log_dir)
         await self.site.start(tls)
         await self.models.start()
@@ -268,8 +270,8 @@ class BrowserStack:
             self._claim.cancel()
             await asyncio.gather(self._claim, return_exceptions=True)
         self._patches.undo()
-        if self.mongo is not None:
-            self.mongo.client.close()
+        if self.engine is not None:
+            await self.engine.dispose()
         if self.arq is not None:
             await self.arq.aclose()
         if self.redis is not None:
@@ -295,7 +297,7 @@ class BrowserStack:
         return {
             "ENV": "development",
             "REDIS_URL": self.redis_url,
-            "MONGO_DB_NAME": self.mongo_db_name,
+            "POSTGRES_URL": self.database_url,
             "RABBITMQ_URL": settings.RABBITMQ_URL,
             "DEV_DEFAULT_MODEL": LLMProviderName.CUSTOM.value,
             "DEV_LLM_BASE_URL": self.models.base_url,
@@ -320,14 +322,21 @@ class BrowserStack:
     async def _lend_the_app_this_loops_clients(self) -> None:
         """Point the app helpers this process calls (users, job state, handoffs, the plan cache, the job queue) at the stack's own clients.
 
-        The app's Mongo and Redis clients are module globals that bind to the first
+        The app's Postgres engine and Redis client are module globals that bind to the first
         event loop using them; a stack lives on its own loop and closes its clients
         in stop(), so a second stack in this process never reaches a closed loop.
         """
         if self.redis is None:
             raise RuntimeError("the stack's Redis client is made when it claims its database")
-        self.mongo = MongoDB(uri=settings.MONGO_DB, db_name=self.mongo_db_name)
-        self._patches.setattr(collections, "_get_collection", self.mongo.get_collection)
+        url, connect_args = postgresql_module._adapt_url_for_asyncpg(self.database_url)
+        engine = self.engine = create_async_engine(
+            url, poolclass=NullPool, connect_args=connect_args
+        )
+
+        async def stack_engine() -> AsyncEngine:
+            return engine
+
+        self._patches.setattr(postgresql_module, "get_postgresql_engine", stack_engine)
         self._patches.setattr(redis_cache, "redis", cast(AsyncRedisCommands, self.redis))
         self.arq = await create_pool(RedisSettings.from_dsn(self.redis_url))
         self._patches.setattr(RedisPoolManager, "_pool", self.arq)
@@ -567,10 +576,10 @@ def _cards_in(frame: Any) -> list[dict[str, Any]]:
 async def _make_pro(user_id: str) -> None:
     """Both halves of PRO state the paid gate reads: the subscription row and the plan cache."""
     now = datetime.now(UTC)
-    await ensure_postgres_user(await get_postgresql_engine(), user_id)
+    await ensure_postgres_user(await postgresql_module.get_postgresql_engine(), user_id)
     await subscription_repository.create(
         SubscriptionDocument(
-            dodo_subscription_id=f"sub_browser_stack_{ObjectId()}",
+            dodo_subscription_id=f"sub_browser_stack_{new_object_id()}",
             user_id=user_id,
             status="active",
             created_at=now,

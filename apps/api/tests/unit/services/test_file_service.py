@@ -1,7 +1,7 @@
 """Unit tests for the files service package.
 
 Covers the FileService upload/update/delete flows plus the store/summaries
-helpers they orchestrate. External boundaries (Cloudinary, Mongo, ChromaDB,
+helpers they orchestrate. External boundaries (Cloudinary, Postgres, ChromaDB,
 the JuiceFS sandbox mirror, the summary LLM) are mocked at the same seams the
 production code uses.
 """
@@ -452,13 +452,13 @@ class TestFileServiceUpload:
         mock_cloudinary_upload.return_value = {
             "secure_url": "https://res.cloudinary.com/test/uploaded.pdf"
         }
-        mock_file_repo.create = AsyncMock(side_effect=Exception("mongo write failed"))
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
 
         with _summary("summary"):
             with pytest.raises(HTTPException) as exc_info:
                 await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
             assert exc_info.value.status_code == 500
-            assert "mongo write failed" in exc_info.value.detail
+            assert "db write failed" in exc_info.value.detail
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_success_without_conversation_id_skips_mirror(
@@ -887,7 +887,7 @@ class TestFileServiceDelete:
         assert exc_info.value.status_code == 404
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_mongo_delete_count_zero_raises_404(self, mock_del_cache, mock_file_repo):
+    async def test_delete_count_zero_raises_404(self, mock_del_cache, mock_file_repo):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc())
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=False)
 
@@ -1430,7 +1430,7 @@ class TestFileServiceAttachUploads:
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
         mock_file_repo.get_by_file_id.assert_awaited_once_with("f-1", USER_ID)
-        # The blob is located from Mongo, never from a request payload.
+        # The blob is located from Postgres, never from a request payload.
         store.read.assert_awaited_once_with(USER_ID, "pub-id", "https://cdn.example/table.png")
         upload = mirror.await_args.kwargs["upload"]
         assert isinstance(upload, UploadMirror)

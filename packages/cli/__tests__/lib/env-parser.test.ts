@@ -74,16 +74,16 @@ describe("loadVendoredSchema", () => {
 // ---------------------------------------------------------------------------
 describe("getDefaultValue", () => {
   it("returns selfhost defaults for infrastructure vars", () => {
-    expect(getDefaultValue("MONGO_DB", "selfhost")).toBe(
-      "mongodb://mongo:27017/gaia",
+    expect(getDefaultValue("POSTGRES_URL", "selfhost")).toBe(
+      "postgresql://postgres:postgres@postgres:5432/langgraph", // pragma: allowlist secret
     );
     expect(getDefaultValue("REDIS_URL", "selfhost")).toBe("redis://redis:6379");
     expect(getDefaultValue("CHROMADB_HOST", "selfhost")).toBe("chromadb");
   });
 
   it("returns developer defaults for infrastructure vars", () => {
-    expect(getDefaultValue("MONGO_DB", "developer")).toBe(
-      "mongodb://localhost:27017/gaia",
+    expect(getDefaultValue("POSTGRES_URL", "developer")).toBe(
+      "postgresql://postgres:postgres@localhost:5432/postgres", // pragma: allowlist secret
     );
     expect(getDefaultValue("REDIS_URL", "developer")).toBe(
       "redis://localhost:6379",
@@ -127,12 +127,12 @@ describe("applyPortOverrides", () => {
 
   it("skips infrastructure keys in selfhost mode", () => {
     const env = {
-      MONGO_DB: "mongodb://mongo:27017/gaia",
+      REDIS_URL: "redis://localhost:6379",
       HOST: "http://localhost:8000",
     };
-    applyPortOverrides(env, { 27017: 27018, 8000: 9000 }, "selfhost");
-    // MONGO_DB is infrastructure — should be untouched
-    expect(env.MONGO_DB).toBe("mongodb://mongo:27017/gaia");
+    applyPortOverrides(env, { 6379: 6380, 8000: 9000 }, "selfhost");
+    // REDIS_URL is infrastructure — should be untouched
+    expect(env.REDIS_URL).toBe("redis://localhost:6379");
     // HOST is deployment — should be updated
     expect(env.HOST).toBe("http://localhost:9000");
   });
@@ -153,23 +153,26 @@ describe("applyPortOverrides", () => {
 // ---------------------------------------------------------------------------
 describe("getCoreVariables", () => {
   it("extracts vars from core category names", () => {
-    const mongoVar = makeVar({
-      name: "MONGO_DB",
-      category: "MongoDB Connection",
+    const postgresVar = makeVar({
+      name: "POSTGRES_URL",
+      category: "PostgreSQL Connection",
     });
     const redisVar = makeVar({
       name: "REDIS_URL",
       category: "Redis Connection",
     });
     const categories = [
-      makeCategory({ name: "MongoDB Connection", variables: [mongoVar] }),
+      makeCategory({
+        name: "PostgreSQL Connection",
+        variables: [postgresVar],
+      }),
       makeCategory({ name: "Redis Connection", variables: [redisVar] }),
     ];
 
     const result = getCoreVariables(categories);
 
     expect(result).toHaveLength(2);
-    expect(result.map((v) => v.name)).toEqual(["MONGO_DB", "REDIS_URL"]);
+    expect(result.map((v) => v.name)).toEqual(["POSTGRES_URL", "REDIS_URL"]);
   });
 
   it("ignores non-core categories", () => {
@@ -191,14 +194,14 @@ describe("applyModeDefaults", () => {
   it("applies mode-specific defaults to variables", () => {
     const categories = [
       makeCategory({
-        variables: [makeVar({ name: "MONGO_DB" })],
+        variables: [makeVar({ name: "REDIS_URL" })],
       }),
     ];
 
     const result = applyModeDefaults(categories, "developer");
 
     expect(result[0]?.variables[0]?.defaultValue).toBe(
-      "mongodb://localhost:27017/gaia",
+      "redis://localhost:6379",
     );
   });
 
@@ -221,13 +224,12 @@ describe("applyModeDefaults", () => {
 describe("getInfrastructureVariables", () => {
   it("returns correct variable names", () => {
     const vars = getInfrastructureVariables();
-    expect(vars).toContain("MONGO_DB");
     expect(vars).toContain("REDIS_URL");
     expect(vars).toContain("POSTGRES_URL");
     expect(vars).toContain("CHROMADB_HOST");
     expect(vars).toContain("CHROMADB_PORT");
     expect(vars).toContain("RABBITMQ_URL");
-    expect(vars).toHaveLength(6);
+    expect(vars).toHaveLength(5);
   });
 });
 

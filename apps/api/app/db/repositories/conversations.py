@@ -207,6 +207,10 @@ class ConversationRepository(
             )
         )
 
+    async def ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation id the user owns."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id)
+
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
         """Whether the user owns a conversation with this id."""
         return await self._exists(*head_is(conversation_id, user_id))

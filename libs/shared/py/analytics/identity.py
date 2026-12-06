@@ -13,14 +13,14 @@ _PLATFORM = re.compile(r"^[a-z][a-z0-9_]*$")
 
 @dataclass(frozen=True, slots=True)
 class UserId:
-    """GAIA's stable user id, the Mongo ObjectId of the users document."""
+    """GAIA's stable user id: the users row id, a 24-hex ObjectId-format string."""
 
     value: str
 
     def __post_init__(self) -> None:
         """Refuse anything that is not a 24-hex ObjectId string."""
         if not _OBJECT_ID.fullmatch(self.value):
-            raise ValueError(f"UserId must be a Mongo ObjectId, got {self.value!r}")
+            raise ValueError(f"UserId must be an ObjectId-format id, got {self.value!r}")
 
     @property
     def distinct_id(self) -> str:

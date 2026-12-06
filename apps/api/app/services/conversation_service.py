@@ -286,7 +286,7 @@ async def delete_conversation(
 async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> None:
     """Delete what outlives a deleted conversation's document, its shared links first.
 
-    The links and artifacts go in Mongo and fail loud; the files and checkpoints are
+    The links and artifacts are Postgres rows and fail loud; the files and checkpoints are
     best-effort, with the ARQ prune task and the nightly checkpoint sweep as backstops."""
     await revoke_conversation_links(user_id, conversation_id)
     await bot_session_repository.forget_delivery(conversation_id)

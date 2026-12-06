@@ -109,17 +109,16 @@ class BaseScheduledTask(BaseModel):
 
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_schedule_datetime(self, value: datetime | None) -> str | None:
-        """ISO strings for JSON only; python mode (Mongo writes) keeps native
-        datetimes so the scheduler's `scheduled_at: {"$lte": now}` scan matches."""
+        """ISO strings for JSON only; python mode keeps native
+        datetimes so they bind to the timestamptz columns."""
         if value is not None:
             return value.isoformat()
         return None
 
     @field_serializer("created_at", "updated_at", when_used="json")
     def serialize_audit_datetime(self, value: datetime | None) -> str | None:
-        """ISO strings for JSON only; python mode (Mongo writes) keeps native
-        datetimes so these match the same type as status-update/migration writes
-        and sort correctly alongside them."""
+        """ISO strings for JSON only; python mode keeps native
+        datetimes so they bind to the timestamptz columns."""
         if value is not None:
             return value.isoformat()
         return None

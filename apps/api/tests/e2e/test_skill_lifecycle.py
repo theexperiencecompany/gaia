@@ -1,11 +1,11 @@
 """Skill lifecycle end to end: install -> listed -> disable -> uninstall.
 
-Four things must agree — JuiceFS body, Mongo metadata, invalidated Redis
+Four things must agree — JuiceFS body, Postgres metadata, invalidated Redis
 caches, and the agent's listing — each in a different module, unchecked
 elsewhere. Invalidation broke once: the listing sat behind its own cache whose
 glob drifted from the key, so the write "succeeded", DEL matched zero keys, and a
 disabled skill fired for the full 12h TTL with no error. Real: installer, registry, parser/validator, discovery,
-filesystem (real tmp_path mount). Doubled: Mongo (in-memory, mirrors
+filesystem (real tmp_path mount). Doubled: Postgres (in-memory, mirrors
 SkillsRepository, pinned in test_skills_repository.py), Redis (in-memory,
 real delete_cache_by_pattern globbing), GitHub (respx). Assertions always
 target one user skill, never the whole listing string.
@@ -47,7 +47,7 @@ from app.utils.errors import AppError
 
 pytestmark = pytest.mark.e2e
 
-#: Real ObjectIds: analytics attributes every skill event to the user's Mongo id.
+#: Real ObjectIds: analytics attributes every skill event to the user's id.
 USER = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
 EXECUTOR = "executor"
@@ -66,7 +66,7 @@ class _FakeSkillsRepository:
 
     Mirrors the real query semantics that the lifecycle depends on: for_agent
     filters on enabled + target + (owner or system), set_enabled reports
-    False for a no-op flip (the real $ne guard), and every read hands back
+    False for a no-op flip (the real guard on the enabled column), and every read hands back
     a copy so a test cannot mutate stored state through a returned model.
     """
 
@@ -187,7 +187,7 @@ def mount(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def mongo() -> Iterator[_FakeSkillsRepository]:
+def skills_repo() -> Iterator[_FakeSkillsRepository]:
     repo = _FakeSkillsRepository()
     with patch("app.agents.skills.registry.skill_repository", repo):
         yield repo
@@ -211,9 +211,9 @@ def cache() -> Iterator[_FakeCache]:
 
 
 @pytest.fixture
-def stack(mount: Path, mongo: _FakeSkillsRepository, cache: _FakeCache):
-    """Filesystem + Mongo + Redis together — the whole lifecycle needs all three."""
-    return mount, mongo, cache
+def stack(mount: Path, skills_repo: _FakeSkillsRepository, cache: _FakeCache):
+    """Filesystem + Postgres + Redis together — the whole lifecycle needs all three."""
+    return mount, skills_repo, cache
 
 
 # --------------------------------------------------------------------------
@@ -277,7 +277,7 @@ def _contents_entry(name: str, entry_type: str, path: str) -> dict[str, str]:
 
 class TestInstall:
     async def test_the_body_lands_on_disk_without_its_frontmatter(self, stack):
-        """JuiceFS stores the body only — the frontmatter is metadata and lives in Mongo."""
+        """JuiceFS stores the body only — the frontmatter is metadata and lives in Postgres."""
         mount, _, _ = stack
 
         await _install()
@@ -317,7 +317,7 @@ class TestInstall:
         assert "quarterly-report" not in await _listing(EXECUTOR, user_id=OTHER_USER)
 
     async def test_installing_the_same_name_on_the_same_target_twice_is_rejected(self, stack):
-        _, mongo, _ = stack
+        _, skills_repo, _ = stack
         await _install()
 
         with pytest.raises(AppError, match="already exists"):
@@ -340,24 +340,24 @@ class TestInstall:
         assert len(await list_skills(USER)) == 1
 
     async def test_an_invalid_name_is_rejected_before_anything_is_written(self, stack):
-        """Validation runs before any write — otherwise a bad name would leave an orphan directory on JuiceFS with no Mongo record pointing at it."""
-        mount, mongo, _ = stack
+        """Validation runs before any write — otherwise a bad name would leave an orphan directory on JuiceFS with no Postgres record pointing at it."""
+        mount, skills_repo, _ = stack
 
         with pytest.raises(ValueError):
             await _install(name="Quarterly Report")
 
         assert not (mount / "skills").exists()
-        assert mongo.docs == {}
+        assert skills_repo.docs == {}
 
     async def test_an_empty_description_is_rejected(self, stack):
         """Rejected twice over — by SkillMetadata and again by the generated file's round-trip validation — so this only goes red when both stop guarding it."""
-        mount, mongo, _ = stack
+        mount, skills_repo, _ = stack
 
         with pytest.raises(ValueError):
             await _install(description="   ")
 
         assert not (mount / "skills").exists()
-        assert mongo.docs == {}
+        assert skills_repo.docs == {}
 
 
 # --------------------------------------------------------------------------
@@ -494,10 +494,10 @@ class TestUpdate:
 
     async def test_retargeting_onto_an_occupied_name_is_rejected(self, stack):
         """Same-named skills on two targets predate per-user names; retargeting one onto the other's target must still be refused."""
-        _, mongo, _ = stack
+        _, skills_repo, _ = stack
         keeper = await _install()
         legacy = keeper.model_copy(update={"id": "legacy-gmail-copy", "target": GMAIL})
-        await mongo.create(legacy)
+        await skills_repo.create(legacy)
 
         with pytest.raises(ValueError, match="already targets"):
             await update_skill_inline(USER, keeper.id, target=GMAIL, author=SkillAuthor.USER)
@@ -518,7 +518,7 @@ class TestUpdate:
         assert updated.target == EXECUTOR
 
     async def test_an_invalid_edit_leaves_disk_and_registry_untouched(self, stack):
-        """Validation runs on the regenerated SKILL.md before any write, so a partial edit (file changed, Mongo not, or the reverse) can't happen."""
+        """Validation runs on the regenerated SKILL.md before any write, so a partial edit (file changed, Postgres not, or the reverse) can't happen."""
         mount, _, _ = stack
         skill = await _install()
 
@@ -564,7 +564,7 @@ class TestUpdate:
 
 class TestUninstall:
     async def test_uninstall_removes_the_directory_and_the_record(self, stack):
-        mount, mongo, _ = stack
+        mount, skills_repo, _ = stack
         skill = await _install()
 
         assert (await uninstall_skill_full(USER, skill.id)) is not None
@@ -613,7 +613,7 @@ class TestUninstall:
 
     async def test_an_unavailable_mount_still_removes_the_registry_record(self, stack):
         """Storage cleanup is best-effort by design — a native API run has no JuiceFS mount, so letting JuiceFSUnavailable escape would make the skill permanently un-uninstallable."""
-        _, mongo, _ = stack
+        _, skills_repo, _ = stack
         skill = await _install()
 
         with patch(

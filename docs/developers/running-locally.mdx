@@ -88,12 +88,10 @@ It writes `.env.worktree` with free ports, and mise loads it for every task. Del
 
 | Service | Port | Holds |
 | --- | --- | --- |
-| MongoDB | 27017 | Users, conversations, todos, workflows |
-| PostgreSQL | 5432 | Agent state and the memory graph |
+| PostgreSQL | 5432 | Users, conversations, todos, workflows, agent state and the memory graph |
 | Redis | 6379 | Cache and the ARQ job queue |
 | ChromaDB | 8080 | Vector search for tools and memory |
 | RabbitMQ | 5672 | Messages from the API to the bots |
-| Mongo Express | 8083 | A web UI for MongoDB |
 
 Your data survives restarts. Stop everything with `nx run docker:docker:down`. See [Docker for development](/configuration/docker) for profiles and resetting data.
 

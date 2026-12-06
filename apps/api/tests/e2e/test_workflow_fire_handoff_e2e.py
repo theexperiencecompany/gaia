@@ -2,7 +2,7 @@
 
 Real: execute_workflow_by_id as the ARQ job runs it (gates, admission, execution record),
 the fire appended to the conversation log, the step and the comms graph with its real
-call_executor and comms ledger, the executor graph and its run, all on real Mongo, Redis
+call_executor and comms ledger, the executor graph and its run, all on real Postgres, Redis
 and the Postgres checkpointer. Substituted: both graphs' model (scripted), the paid gate,
 the tool store, the memory engine and the WebSocket fan-out (the e2e step stack).
 

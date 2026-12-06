@@ -1,4 +1,4 @@
-"""Set each subscriber's paid-state person properties from the Mongo subscription the app reads.
+"""Set each subscriber's paid-state person properties from the stored subscription the app reads.
 
 The projection is the webhook's own (paid_person_properties), so a backfilled
 person reads exactly as one the webhook set. Sent as a plain $set at now:
@@ -17,7 +17,6 @@ from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.services.payments.subscription_events import paid_person_properties
 from shared.py.analytics import UserId
 
-from .mongo import Document
 from .posthog_api import PostHogReader, Sender, hogql_complete
 
 PERSON_STATE_HOGQL = (
@@ -58,11 +57,10 @@ def _preference(row: SubscriptionDocument) -> tuple[bool, datetime, datetime]:
     return (False, row.updated_at or _EPOCH, row.created_at or _EPOCH)
 
 
-def latest_states(rows: Iterable[Document]) -> list[PaidState]:
+def latest_states(rows: Iterable[SubscriptionDocument]) -> list[PaidState]:
     """Project the row the app reads for each user; exit 1 on a row whose owner is not a user id."""
     latest: dict[str, SubscriptionDocument] = {}
-    for raw in rows:
-        row = SubscriptionDocument.model_validate(raw)
+    for row in rows:
         current = latest.get(row.user_id)
         if current is None or _preference(row) >= _preference(current):
             latest[row.user_id] = row
@@ -118,7 +116,7 @@ def apply(sender: Sender, states: list[PaidState]) -> None:
 def apply_until_settled(
     sender: Sender, states: list[PaidState], reread: Callable[[], list[PaidState]]
 ) -> None:
-    """Send states, then re-read Mongo and resend whatever moved, until nothing does.
+    """Send states, then re-read the subscriptions and resend whatever moved, until nothing does.
 
     A billing write that lands between the read and the send sets its newer
     state first; the resend puts it back on top of the older one this run sent.

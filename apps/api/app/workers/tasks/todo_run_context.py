@@ -47,7 +47,7 @@ async def collect_run_context(doc: TodoDocument, user_tz: Timezone) -> TodoRunCo
     The parent's Standing rules govern the run, so their read failure raises
     and the run retries with backoff rather than acting without instructions
     it must obey. The other two reads are enrichment: a failed one degrades
-    to "" and is logged, so a Mongo blip does not burn the run's retries.
+    to "" and is logged, so a Postgres blip does not burn the run's retries.
     """
     parent = await collect_parent_context(doc.parent_todo_id, doc.user_id, user_tz)
     # Required like the rules: without it the run would act on the primary account's mailbox.

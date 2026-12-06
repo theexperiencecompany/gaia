@@ -1028,7 +1028,7 @@ class TestCollectStorageResultsPins:
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([{"role": "user", "content": "c"}], 0)
-        mock_store.side_effect = RuntimeError("mongo down")
+        mock_store.side_effect = RuntimeError("database down")
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
 
         with patch("app.agents.memory.email_processor.log") as log:
@@ -1139,7 +1139,7 @@ class TestCollectStorageResultsDirect:
             await asyncio.sleep(0)
 
         async def boom() -> None:
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
 
         tasks = [asyncio.create_task(ok()), asyncio.create_task(boom())]
         with patch("app.agents.memory.email_processor.log") as log:
@@ -1162,7 +1162,10 @@ class TestCollectStorageResultsDirect:
         async def boom(message: str) -> None:
             raise RuntimeError(message)
 
-        tasks = [asyncio.create_task(boom("mongo down")), asyncio.create_task(boom("redis down"))]
+        tasks = [
+            asyncio.create_task(boom("database down")),
+            asyncio.create_task(boom("redis down")),
+        ]
         with patch("app.agents.memory.email_processor.log") as log:
             errors = await _collect_storage_results(USER_ID, tasks, _StepTimer())
 
@@ -1174,7 +1177,7 @@ class TestCollectStorageResultsDirect:
         ]
         assert [w.kwargs["task_index"] for w in warnings] == [1, 2]
         assert [w.kwargs["error_type"] for w in warnings] == ["RuntimeError", "RuntimeError"]
-        assert [w.kwargs["error"] for w in warnings] == ["mongo down", "redis down"]
+        assert [w.kwargs["error"] for w in warnings] == ["database down", "redis down"]
 
     async def test_a_gather_failure_counts_every_task_as_failed(self) -> None:
         from app.agents.memory.email_processor import _collect_storage_results

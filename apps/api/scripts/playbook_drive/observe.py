@@ -17,13 +17,10 @@ import time
 from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, Field
-from pymongo import MongoClient
-from pymongo.database import Database
 import redis
 
 from app.config.settings import settings
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, RATE_LIMIT_KEY_PREFIX
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.todos import todo_repository
@@ -110,13 +107,10 @@ class Store:
     """Direct reads of the rows a fire writes, for one user; the drive changes state through the API.
 
     Workflows, playbooks, runs and todos are read through their repositories on one event loop
-    the store owns, so the Postgres engine stays on the loop it connected from. Notifications
-    are still read from Mongo.
+    the store owns, so the Postgres engine stays on the loop it connected from.
     """
 
     def __init__(self, user_id: str) -> None:
-        client: MongoClient[dict[str, Any]] = MongoClient(settings.MONGO_DB)
-        self.db: Database[dict[str, Any]] = client[MONGO_DATABASE_NAME]
         self.redis = redis.Redis.from_url(settings.REDIS_URL)
         self.user_id = user_id
         self._loop = asyncio.new_event_loop()

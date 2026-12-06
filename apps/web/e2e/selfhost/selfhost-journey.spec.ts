@@ -49,12 +49,12 @@ function requireEnv(name: string, value: string | undefined): string {
   return value;
 }
 
-/** Freeze or thaw the stack's MongoDB through the lane's concept script. */
-function mongo(action: "pause" | "unpause"): void {
+/** Freeze or thaw the stack's PostgreSQL through the lane's concept script. */
+function postgres(action: "pause" | "unpause"): void {
   const root = requireEnv("GAIA_REPO_ROOT", REPO_ROOT);
   execFileSync(
     "bash",
-    [path.join(root, "scripts/ci/selfhost.sh"), "mongo", action],
+    [path.join(root, "scripts/ci/selfhost.sh"), "postgres", action],
     { stdio: "inherit" },
   );
 }
@@ -216,12 +216,12 @@ test.describe("self-host journey", () => {
     });
   });
 
-  test("/health/ready reports a paused MongoDB and recovers", async () => {
+  test("/health/ready reports a paused PostgreSQL and recovers", async () => {
     const ready = await adminPage.request.get("/health/ready");
     expect(ready.status()).toBe(200);
     expect(((await ready.json()) as ReadinessResponse).status).toBe("ready");
 
-    mongo("pause");
+    postgres("pause");
     try {
       await expect
         .poll(
@@ -236,11 +236,11 @@ test.describe("self-host journey", () => {
       ).json()) as ReadinessResponse;
       expect(down.status).toBe("not_ready");
       expect(
-        down.dependencies.find((dependency) => dependency.name === "mongodb")
+        down.dependencies.find((dependency) => dependency.name === "postgres")
           ?.ok,
       ).toBe(false);
     } finally {
-      mongo("unpause");
+      postgres("unpause");
     }
     await expect
       .poll(

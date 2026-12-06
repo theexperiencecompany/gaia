@@ -43,7 +43,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
 #: The key marking an argument value as a replay-time slot, not data. A `$`
@@ -474,7 +474,7 @@ class ForEachStep(_CallStep):
 def _step_shape(value: object) -> str:
     """Which variant a value is, read off its shape: the one that carries ``for_each``.
 
-    No ``kind`` key is stored or rendered: the documents already in Mongo and
+    No ``kind`` key is stored or rendered: the stored playbooks and
     the YAML the agent reads carry none, and the shape says it anyway.
     """
     if isinstance(value, ForEachStep):
@@ -556,8 +556,8 @@ class PlaybookBody(BaseModel):
     )
 
 
-class PlaybookDocument(PlaybookBody, MongoDocument):
-    """A playbook as stored in Mongo.
+class PlaybookDocument(PlaybookBody, StoredDocument):
+    """A playbook as stored.
 
     Identity is the business key ``playbook_id``; one active playbook per
     workflow. The structured body is the only stored form: the YAML the agent
