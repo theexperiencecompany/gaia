@@ -149,7 +149,10 @@ class IntegrationToolRow(Base):
     description: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (PrimaryKeyConstraint("integration_id", "position"),)
+    __table_args__ = (
+        UniqueConstraint("integration_id", "name"),
+        PrimaryKeyConstraint("integration_id", "position"),
+    )
 
 
 class UserIntegrationRow(Base):
@@ -205,6 +208,7 @@ class UserIntegrationAccountRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        UniqueConstraint("connected_account_id"),
         PrimaryKeyConstraint("user_integration_id", "id"),
         UniqueConstraint("user_integration_id", "position"),
     )

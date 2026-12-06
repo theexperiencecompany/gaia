@@ -10,7 +10,7 @@ comparison.
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from fnmatch import fnmatchcase
 from typing import TypeVar
@@ -106,6 +106,9 @@ def canonical(value: object) -> object:
         aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
         # Mongo keeps milliseconds: a Postgres instant written back to it loses the rest.
         return aware.astimezone(UTC).replace(microsecond=value.microsecond // 1000 * 1000)
+    if isinstance(value, date):
+        # Mongo has no date type: a calendar day is stored as its ISO text.
+        return value.isoformat()
     if isinstance(value, int | float) and not isinstance(value, bool):
         return float(value)
     if isinstance(value, Mapping):

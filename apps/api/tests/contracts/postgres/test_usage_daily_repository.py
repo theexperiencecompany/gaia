@@ -8,7 +8,7 @@ free background COGS (or the reverse); two racing increments must both land.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import text
@@ -24,7 +24,7 @@ from app.db.repositories.usage_daily import (
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 THIRD = "6812f0b3c9a14e2b7d5a91ce"
-DAY = "2026-03-04"
+DAY = date(2026, 3, 4)
 _DAY_ROW = (
     "SELECT count, cost, input_tokens, output_tokens, cached_tokens, reasoning_tokens,"
     " aux_cost, aux_input_tokens, aux_output_tokens, aux_cached_tokens, aux_reasoning_tokens"
@@ -95,11 +95,11 @@ class TestIncrement:
 
     async def test_a_second_day_is_its_own_row(self, repo, pg_engine):
         await repo.increment(USER, DAY, UsageDailyIncrement(count=1, input_tokens=10))
-        await repo.increment(USER, "2026-03-05", UsageDailyIncrement(count=1, input_tokens=99))
+        await repo.increment(USER, date(2026, 3, 5), UsageDailyIncrement(count=1, input_tokens=99))
 
         assert await _rows(pg_engine, "SELECT date, input_tokens FROM usage_daily ORDER BY 1") == [
             (DAY, 10),
-            ("2026-03-05", 99),
+            (date(2026, 3, 5), 99),
         ]
 
     async def test_an_all_zero_call_writes_no_row(self, repo, pg_engine):
@@ -151,14 +151,14 @@ class TestIncrement:
 
 class TestReads:
     async def test_rollups_since_keeps_the_boundary_day_and_drops_the_one_before(self, repo):
-        for day, tokens in (("2026-03-02", 1), ("2026-03-03", 2), ("2026-03-04", 3)):
+        for day, tokens in ((date(2026, 3, 2), 1), (date(2026, 3, 3), 2), (date(2026, 3, 4), 3)):
             await repo.increment(USER, day, UsageDailyIncrement(count=1, input_tokens=tokens))
 
-        rows = await repo.rollups_since(USER, "2026-03-03")
+        rows = await repo.rollups_since(USER, date(2026, 3, 3))
 
         assert [(row.date, row.input_tokens) for row in rows] == [
-            ("2026-03-03", 2),
-            ("2026-03-04", 3),
+            (date(2026, 3, 3), 2),
+            (date(2026, 3, 4), 3),
         ]
 
     async def test_rollups_since_is_scoped_to_the_asking_user(self, repo):
@@ -170,10 +170,13 @@ class TestReads:
         assert (row.user_id, row.count, row.input_tokens) == (USER, 1, 5)
 
     async def test_counts_since_projects_the_window_down_to_date_to_count(self, repo):
-        await repo.increment(USER, "2026-03-03", UsageDailyIncrement(count=2, input_tokens=300))
-        await repo.increment(USER, "2026-03-04", UsageDailyIncrement(count=5, input_tokens=700))
+        await repo.increment(USER, date(2026, 3, 3), UsageDailyIncrement(count=2, input_tokens=300))
+        await repo.increment(USER, date(2026, 3, 4), UsageDailyIncrement(count=5, input_tokens=700))
 
-        assert await repo.counts_since(USER, "2026-03-03") == {"2026-03-03": 2, "2026-03-04": 5}
+        assert await repo.counts_since(USER, date(2026, 3, 3)) == {
+            date(2026, 3, 3): 2,
+            date(2026, 3, 4): 5,
+        }
 
     async def test_a_day_with_spend_but_no_metered_action_counts_zero(self, repo):
         await repo.increment(
@@ -183,31 +186,31 @@ class TestReads:
         assert await repo.counts_since(USER, DAY) == {DAY: 0}
 
     async def test_user_window_totals_sum_each_users_counts_from_the_window_start(self, repo):
-        await repo.increment(USER, "2026-03-02", UsageDailyIncrement(count=50))
-        await repo.increment(USER, "2026-03-03", UsageDailyIncrement(count=2))
-        await repo.increment(USER, "2026-03-04", UsageDailyIncrement(count=3))
-        await repo.increment(OTHER, "2026-03-04", UsageDailyIncrement(count=7))
+        await repo.increment(USER, date(2026, 3, 2), UsageDailyIncrement(count=50))
+        await repo.increment(USER, date(2026, 3, 3), UsageDailyIncrement(count=2))
+        await repo.increment(USER, date(2026, 3, 4), UsageDailyIncrement(count=3))
+        await repo.increment(OTHER, date(2026, 3, 4), UsageDailyIncrement(count=7))
 
-        assert sorted(await repo.user_window_totals("2026-03-03")) == [(USER, 5), (OTHER, 7)]
+        assert sorted(await repo.user_window_totals(date(2026, 3, 3))) == [(USER, 5), (OTHER, 7)]
 
 
 class TestRankThresholds:
     async def test_each_fraction_reads_the_total_at_its_rank_from_the_top(self, repo):
         for user, count in ((USER, 30), (OTHER, 20), (THIRD, 10)):
             await repo.increment(user, DAY, UsageDailyIncrement(count=count))
-        await repo.increment(USER, "2026-03-01", UsageDailyIncrement(count=500))
+        await repo.increment(USER, date(2026, 3, 1), UsageDailyIncrement(count=500))
 
         thresholds = await repo.rank_thresholds(
-            "2026-03-02", {"top": 0.0, "third": 0.34, "half": 0.5, "all": 1.0}
+            date(2026, 3, 2), {"top": 0.0, "third": 0.34, "half": 0.5, "all": 1.0}
         )
 
         # ceil(f * 3) - 1 over [30, 20, 10]: 0 -> 30, 0.34 -> 20, 0.5 -> 20, 1.0 -> 10.
         assert thresholds == {"top": 30.0, "third": 20.0, "half": 20.0, "all": 10.0}
 
     async def test_an_empty_window_has_no_thresholds(self, repo):
-        await repo.increment(USER, "2026-03-01", UsageDailyIncrement(count=5))
+        await repo.increment(USER, date(2026, 3, 1), UsageDailyIncrement(count=5))
 
-        assert await repo.rank_thresholds("2026-03-02", {"top": 0.1}) == {}
+        assert await repo.rank_thresholds(date(2026, 3, 2), {"top": 0.1}) == {}
 
 
 class TestApplyTrueCost:

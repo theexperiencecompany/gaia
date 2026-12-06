@@ -93,6 +93,7 @@ class FileRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        UniqueConstraint("public_id"),
         owner_key("file_id"),
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
@@ -168,6 +169,13 @@ class ShortLinkRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        # A link into a deleted chat's workspace points at nothing, so it goes with the chat.
+        owned_reference(
+            "target_conversation_id",
+            "conversations",
+            OnDelete.CASCADE,
+            parent_key="conversation_id",
+        ),
         object_id(),
         one_of("target_type", members(ShortLinkTargetType)),
         one_of("revoked_reason", members(RevokeReason)),

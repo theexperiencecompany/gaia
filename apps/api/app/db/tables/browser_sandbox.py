@@ -8,7 +8,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.db.postgresql import Base
-from app.db.tables.columns import members, object_id, one_of, updated_at_column, user_id_column
+from app.db.tables.columns import (
+    OnDelete,
+    members,
+    object_id,
+    one_of,
+    owned_reference,
+    updated_at_column,
+    user_id_column,
+)
 from app.models.sandbox_models import E2bSandboxState
 
 
@@ -65,6 +73,9 @@ class BrowserTaskRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         object_id(),
         one_of("status", members(BrowserSessionStatus)),
         one_of("end", members(BrowserEnd)),
@@ -99,6 +110,7 @@ class E2bSandboxRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        UniqueConstraint("sandbox_id"),
         object_id(),
         one_of("state", members(E2bSandboxState)),
         UniqueConstraint("user_id"),

@@ -6417,7 +6417,10 @@ export interface components {
             cached_tokens: number;
             /** Count */
             count: number;
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** Input Tokens */
             input_tokens: number;

@@ -61,6 +61,8 @@ CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
     ("todos", "source_conversation_id", "SET NULL"),
     ("reminders", "source_conversation_id", "SET NULL"),
     ("workflow_executions", "conversation_id", "SET NULL"),
+    ("browser_tasks", "conversation_id", "CASCADE"),
+    ("short_links", "target_conversation_id", "CASCADE"),
 )
 #: (table, column, referenced table, referenced column) for each vector's key to what it embeds.
 VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
@@ -201,7 +203,8 @@ def upgrade() -> None:
     sa.Column('name', sa.Text(), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.PrimaryKeyConstraint('integration_id', 'position', name=op.f('integration_tools_pkey'))
+    sa.PrimaryKeyConstraint('integration_id', 'position', name=op.f('integration_tools_pkey')),
+    sa.UniqueConstraint('integration_id', 'name', name=op.f('integration_tools_integration_id_name_key')),
     )
     op.create_table('processed_webhooks',
     sa.Column('id', sa.Text(), nullable=False),
@@ -576,6 +579,7 @@ def upgrade() -> None:
     sa.CheckConstraint("state IN ('active', 'dead', 'paused')", name=op.f('e2b_sandboxes_state_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('e2b_sandboxes_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('e2b_sandboxes_pkey')),
+    sa.UniqueConstraint('sandbox_id', name=op.f('e2b_sandboxes_sandbox_id_key')),
     sa.UniqueConstraint('user_id', name=op.f('e2b_sandboxes_user_id_key'))
     )
     op.create_index('ix_e2b_sandboxes_last_used_at', 'e2b_sandboxes', ['last_used_at'], unique=False)
@@ -899,7 +903,7 @@ def upgrade() -> None:
     op.create_table('usage_daily',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
-    sa.Column('date', sa.Text(), nullable=False),
+    sa.Column('date', sa.Date(), nullable=False),
     sa.Column('count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('cost', sa.Double(), server_default='0', nullable=False),
     sa.Column('aux_cost', sa.Double(), server_default='0', nullable=False),
@@ -1229,6 +1233,7 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('files_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('files_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('files_pkey')),
+    sa.UniqueConstraint('public_id', name=op.f('files_public_id_key')),
     sa.UniqueConstraint('file_id', 'user_id', name=op.f('files_file_id_user_id_key')),
     sa.UniqueConstraint('file_id', name=op.f('files_file_id_key'))
     )
@@ -1471,6 +1476,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['user_integration_id'], ['user_integrations.id'], name=op.f('user_integration_accounts_user_integration_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_integration_id', 'id', name=op.f('user_integration_accounts_pkey')),
+    sa.UniqueConstraint('connected_account_id', name=op.f('user_integration_accounts_connected_account_id_key')),
     sa.UniqueConstraint('user_integration_id', 'position', name=op.f('user_integration_accounts_user_integration_id_position_key'))
     )
     op.create_table('user_onboarding',

@@ -6,7 +6,7 @@ year contribution grid and the percentile badge are backed by durable Postgres
 data, not the short-lived Redis rate-limit counters.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 from typing import NamedTuple, cast
 
@@ -62,8 +62,8 @@ def counts_as_activity(feature_key: str) -> bool:
     return limits.counts_as_activity if limits else True
 
 
-def _day(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%d")
+def _day(dt: datetime) -> date:
+    return dt.astimezone(UTC).date()
 
 
 async def count_daily_actions(user_id: str, amount: int = 1) -> None:
@@ -111,7 +111,7 @@ async def record_cost(user_id: str, spend: UsageDailyIncrement, *, charged: bool
         )
 
 
-def _current_streak(counts: dict[str, int], end: datetime) -> int:
+def _current_streak(counts: dict[date, int], end: datetime) -> int:
     """Return consecutive active days ending now.
 
     A long run that ended months ago must show 0, not its historical length.
@@ -183,7 +183,7 @@ async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
     )
 
 
-def _percentile_window_start() -> str:
+def _percentile_window_start() -> date:
     """First UTC day (inclusive) of the cross-user percentile comparison window.
 
     The query matches this boundary with an inclusive >=, so the window spans
@@ -195,7 +195,7 @@ def _percentile_window_start() -> str:
 
 
 async def _percentile_tier(
-    user_id: str, window_start: str, mine: int | None
+    user_id: str, window_start: date, mine: int | None
 ) -> tuple[float | None, BadgeTier | None]:
     """Return the user's activity percentile vs all users, and the badge tier it earns.
 
@@ -228,7 +228,7 @@ _TIER_RANK_FRACTIONS: dict[str, float] = {
 }
 
 
-async def _percentile_thresholds(window_start: str) -> dict[str, float]:
+async def _percentile_thresholds(window_start: date) -> dict[str, float]:
     client = redis_cache.redis
     if client is not None:
         cached = await client.get(_THRESHOLDS_KEY)

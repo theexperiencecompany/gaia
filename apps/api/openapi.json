@@ -173,6 +173,7 @@
             "type": "integer"
           },
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
