@@ -202,6 +202,8 @@ describe("HarnessAdapter — plain reply", () => {
         platform: "telegram",
         platformUserId: "dev-user-1",
         channelId: "dev-user-1",
+        // As the Telegram adapter posts a private chat: a DM, its follow rendering to the DM.
+        isDm: true,
         platformMessageId: inbound?.messageId,
       },
     ]);
@@ -344,7 +346,7 @@ describe("HarnessAdapter — outbound delivery", () => {
   });
 
   it("records the caption and fetched size of an outbound photo", async () => {
-    // A browser step photo's caption ("Step 3 · …") is the only thing the user
+    // A browser step photo's caption ("Opening news.ycombinator.com") is the only thing the user
     // reads under the screenshot, so the transcript has to carry it — otherwise
     // a run that delivers every step looks identical to one that delivers none.
     const recorder = new TranscriptRecorder("telegram");
@@ -370,7 +372,7 @@ describe("HarnessAdapter — outbound delivery", () => {
     ).deliverOutboundFile("dev-telegram-42", {
       url: "http://localhost:8121/shots/c0de/3.png",
       filename: "browser-step-3.png",
-      caption: "Step 3 · read the top story",
+      caption: "Opening news.ycombinator.com",
     });
 
     expect(recorder.getEvents()).toEqual([
@@ -378,7 +380,7 @@ describe("HarnessAdapter — outbound delivery", () => {
         type: "outbound-attachment",
         destinationId: "dev-telegram-42",
         filename: "browser-step-3.png",
-        text: "Step 3 · read the top story",
+        text: "Opening news.ycombinator.com",
         bytes: 9,
         contentType: "image/png",
       }),

@@ -35,7 +35,7 @@
 #   Postgres  a database per lane        gaia_test_r<r>       (CREATE DATABASE)
 #   Redis     a 32-DB stripe per lane    GAIA_REDIS_DB_BASE=8+r*32
 #   MongoDB   a db-name prefix per lane  gaia_test_r<r> (the app) + _gw<n>
-#   RabbitMQ  a vhost per lane           /r<r>
+#   RabbitMQ  a vhost per lane           /r<r>, and /r<r>_gw<n> per xdist worker
 #
 # Plain `docker run`, never GitHub `services:`, because Redis needs a command
 # override (--databases, for pytest-xdist worker isolation) that service
@@ -54,6 +54,8 @@
 #   GAIA_SHARED_STALE_HOURS janitor threshold (default 3).
 #   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
 #   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
+#   GAIA_RABBITMQ_CALL_TIMEOUT_SECS  rabbitmqctl's own --timeout on a vhost call (60).
+#   GAIA_RABBITMQ_EXEC_BOUND_SECS    how long one vhost call into the broker may take (90).
 #   GITHUB_ENV              when set, `prepare` publishes the endpoints to it.
 set -euo pipefail
 
@@ -72,6 +74,10 @@ POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
 READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
 # One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
 PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
+# rabbitmqctl's own --timeout, and the bound on one vhost call into the broker: under
+# load an unbounded vhost call hung a lane for 10-20 minutes.
+RABBITMQ_CALL_TIMEOUT_SECS="${GAIA_RABBITMQ_CALL_TIMEOUT_SECS:-60}"
+RABBITMQ_EXEC_BOUND_SECS="${GAIA_RABBITMQ_EXEC_BOUND_SECS:-90}"
 # Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
 BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
@@ -83,6 +89,14 @@ MAX_LANE=12  # lanes 0-12: Redis --databases 448 holds 13 stripes of 32 above DB
 REDIS_DATABASES=448
 REDIS_STRIPE=32
 REDIS_BLOCK_START=8
+
+# One RabbitMQ vhost per pytest-xdist worker of a lane, <base>_gw0 .. <base>_gw15
+# (tests/helpers.py:worker_rabbitmq_url): a browser stack's bot is the one consumer
+# of its outbound queue, as in production, so two stacks on one vhost took each
+# other's deliveries. 16 covers `-n auto` on the box's 16 threads.
+RABBITMQ_WORKER_VHOSTS=16
+# Each rabbitmqctl call boots an Erlang VM (~1 s): vhosts are deleted this many at once.
+RABBITMQ_DELETE_PARALLEL=4
 
 # A lane whose env file has not been touched in this long is assumed dead (the
 # job was cancelled, the runner rebooted) and is collected by `janitor`.
@@ -108,6 +122,8 @@ PG_SHARED_BUFFERS="${GAIA_SHARED_PG_SHARED_BUFFERS:-512MB}"
 PERJOB_PG_MAX_CONNECTIONS=300
 # 32 logical databases so each pytest-xdist worker gets an isolated Redis DB.
 PERJOB_REDIS_DATABASES=32
+# The per-job containers' worker vhosts are gaia_test_gw<n>, beside the default vhost the lane uses.
+PERJOB_RABBITMQ_VHOST_BASE=gaia_test
 
 # Per-user run dir for the per-lane env files (same rule in
 # the runner hooks and setup-python-test-env):
@@ -351,9 +367,24 @@ mongo_probe() { mongosh_eval "db.runCommand({ping:1}).ok"; }
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
 rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
-provision_vhost() {
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$1" \
-    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$1" guest ".*" ".*" ".*"
+
+# rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
+# RABBITMQ_EXEC_BOUND_SECS, its own output dropped (callers say what happened); every
+# rabbitmqctl in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried
+# once; a second hang names the step and the lane and returns BOUND_KILLED_STATUS, so `prepare`
+# fails on it and teardown only warns.
+rabbit_exec() {
+  local step="$1" attempt status
+  local PROBE_TIMEOUT_SECS="$RABBITMQ_EXEC_BOUND_SECS"
+  shift
+  for attempt in 1 2; do
+    status=0
+    bounded docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" >/dev/null 2>&1 || status=$?
+    ((status == BOUND_KILLED_STATUS)) || return "$status"
+    ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${RABBITMQ_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
+  done
+  ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} hung twice"
+  return "$BOUND_KILLED_STATUS"
 }
 
 # bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
@@ -552,9 +583,9 @@ cmd_prepare() {
 # a previous run left. Either way the next suite would start against a
 # half-populated store and fail in ways that look like test pollution.
 # Args: postgres db, first redis DB of a REDIS_STRIPE block, mongo db prefix,
-# rabbitmq vhost.
+# rabbitmq vhost, and the base its xdist workers' vhosts are named from.
 clean_namespace() {
-  local pg_db="$1" redis_base="$2" mongo_prefix="$3" vhost="$4"
+  local pg_db="$1" redis_base="$2" mongo_prefix="$3" vhost="$4" worker_base="$5"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -572,19 +603,7 @@ clean_namespace() {
   drop_mongo_databases "$mongo_prefix" \
     || ci_die "MongoDB: could not list or drop stale ${mongo_prefix}[_*] databases in ${MONGO_NAME} — restart it with 'docker restart ${MONGO_NAME}' and re-run"
 
-  # A vhost left by a cancelled job keeps its queues and their contents; delete
-  # before adding so the lane always starts with an empty broker.
-  # A failure is an absent vhost; only the bound killing the call is fatal.
-  local delete_status=0
-  bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || delete_status=$?
-  [[ "$delete_status" -ne "$BOUND_KILLED_STATUS" ]] \
-    || ci_die "RabbitMQ (${RABBITMQ_NAME}): delete_vhost ${vhost} gave no answer in ${PROBE_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
-  # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
-  # management subsystem accepts vhost commands, so right after `up` the first
-  # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
-  probe_until_deadline provision_vhost "$vhost" \
-    || ci_die "RabbitMQ (${RABBITMQ_NAME}): could not provision vhost ${vhost} within ${READY_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
-  echo "RabbitMQ: vhost ${vhost} ready"
+  provision_rabbitmq_vhosts "$vhost" "$worker_base"
 }
 
 _prepare_shared() {
@@ -594,7 +613,7 @@ _prepare_shared() {
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
   local mongo_base="gaia_test_r${lane}"
 
-  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$vhost"
+  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$vhost" "$vhost"
 
   # Mongo needs no provisioning: a database springs into existence on first
   # write. Only its name has to be agreed, which is what this env file does.
@@ -610,6 +629,8 @@ MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource=ad
 MONGO_DB_NAME=${mongo_base}
 GAIA_MONGO_DB_BASE=${mongo_base}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/${vhost}
+GAIA_RABBITMQ_VHOST_BASE=${vhost}
+GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
 ENVEOF
   echo "Lane ${lane} env contract written to ${env_file}"
 
@@ -627,7 +648,7 @@ ENVEOF
 _prepare_perjob() {
   # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test* Mongo
   # database, and the default vhost the URL below names.
-  clean_namespace gaia_test 0 gaia_test /
+  clean_namespace gaia_test 0 gaia_test / "$PERJOB_RABBITMQ_VHOST_BASE"
 
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
@@ -638,6 +659,8 @@ REDIS_URL=redis://localhost:${REDIS_PORT}/0
 MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
+GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}
+GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
 GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${RABBITMQ_NAME}"
 ENVEOF
   echo "Service endpoints written to $env_file"
@@ -671,6 +694,53 @@ drop_mongo_databases() {
       .map(d => d.name)
       .filter(n => /^${prefix}(_|$)/.test(n))
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
+}
+
+# Delete the lane vhost (none for the default /, which is never deleted) and every
+# worker vhost under base that exists; a vhost takes its queues and their contents with it.
+delete_rabbitmq_vhosts() {
+  local lane_vhost="$1" base="$2" ctl="rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q"
+  rabbit_exec "deleting the vhosts under ${base}" sh -c \
+    "${ctl} list_vhosts name | grep -xE '${lane_vhost:+${lane_vhost}|}${base}_gw[0-9]+' \
+      | xargs -r -n1 -P${RABBITMQ_DELETE_PARALLEL} ${ctl} delete_vhost"
+}
+
+# The definitions that make the lane vhost (none for the default /) and its workers', guest
+# allowed everything on each: one import, not two rabbitmqctl calls per vhost.
+rabbitmq_vhost_definitions() {
+  local lane_vhost="$1" base="$2"
+  python3 -c 'import json, sys
+lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
+names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
+grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
+print(json.dumps({"vhosts": [{"name": n} for n in names],
+                  "permissions": [{**grant, "vhost": n} for n in names]}))' \
+    "$lane_vhost" "$base" "$RABBITMQ_WORKER_VHOSTS"
+}
+
+# Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
+# its queues and their contents, so each is deleted before it is made again.
+provision_rabbitmq_vhosts() {
+  local lane_vhost="$1" base="$2" definitions tries=0 status
+  definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
+  # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
+  # management subsystem accepts vhost commands, so right after `up` the first
+  # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
+  while true; do
+    status=0
+    {
+      delete_rabbitmq_vhosts "$lane_vhost" "$base" \
+        && rabbit_exec "importing the vhosts under ${base}" sh -c \
+          "printf '%s' \"\$1\" > /tmp/gaia-test-vhosts.json && rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q import_definitions /tmp/gaia-test-vhosts.json" \
+          _ "$definitions"
+    } || status=$?
+    ((status != 0)) || break
+    ((status != BOUND_KILLED_STATUS)) || ci_die "RabbitMQ: provisioning the vhosts under ${base} on lane ${RUNNER_INDEX} hung"
+    tries=$((tries + 1))
+    ((tries < 30)) || ci_die "RabbitMQ: could not provision the vhosts under ${base} after 30 attempts"
+    sleep 1
+  done
+  echo "RabbitMQ: vhost${lane_vhost:+ ${lane_vhost} and} ${base}_gw0-$((RABBITMQ_WORKER_VHOSTS - 1)) ready"
 }
 
 # Releasing a namespace must NEVER red a green lane. Teardown runs from
@@ -718,10 +788,10 @@ cmd_reset() {
     ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
   fi
 
-  if bounded docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
-    echo "RabbitMQ: deleted vhost ${vhost}"
+  if delete_rabbitmq_vhosts "$vhost" "$vhost"; then
+    echo "RabbitMQ: deleted vhost ${vhost} and its workers'"
   else
-    echo "RabbitMQ: vhost ${vhost} was already absent (or delete failed — see above)"
+    ci_warn "RabbitMQ: deleting vhost ${vhost} and its workers' failed"
   fi
 
   rm -f "$(env_file_for "$lane")" || ci_warn "could not remove $(env_file_for "$lane")"

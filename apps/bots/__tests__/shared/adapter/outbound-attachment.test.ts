@@ -74,6 +74,16 @@ class TestAdapter extends BaseBotAdapter {
     if (failure !== undefined) throw failure;
     this.sentFile = file;
   }
+  /** Whether the platform takes the next photo by its URL, as Telegram does a public one. */
+  takesPhotoByUrl = false;
+  photosByUrl: string[] = [];
+  protected override async sendPhotoFromUrl(
+    _destinationId: string,
+    url: string,
+  ): Promise<boolean> {
+    if (this.takesPhotoByUrl) this.photosByUrl.push(url);
+    return this.takesPhotoByUrl;
+  }
   override buildContext() {
     return {} as never;
   }
@@ -333,5 +343,36 @@ describe("the file name a notice's image arrives under", () => {
     await adapter.sendFollowPhoto(`${API_BASE}/shots/c0de/step-3.png?sig=x`);
 
     expect(adapter.sentFile?.filename).toBe("step-3.png");
+  });
+});
+
+describe("a photo the platform fetches by its URL", () => {
+  const SHOT = `${API_BASE}/shots/c0de/step-3.jpg`;
+
+  beforeEach(() => {
+    axiosGet.mockReset();
+    axiosGet.mockResolvedValue({
+      data: new Uint8Array(PNG).buffer,
+      headers: { "content-type": "image/jpeg" },
+    });
+  });
+
+  it("is never downloaded or uploaded by the bot", async () => {
+    const adapter = setup();
+    adapter.takesPhotoByUrl = true;
+
+    await adapter.sendFollowPhoto(SHOT);
+
+    expect(adapter.photosByUrl).toEqual([SHOT]);
+    expect(axiosGet).not.toHaveBeenCalled();
+    expect(adapter.sentFile).toBeNull();
+  });
+
+  it("goes as bytes when the platform will not take it by URL", async () => {
+    const adapter = setup();
+
+    await adapter.sendFollowPhoto(SHOT);
+
+    expect(adapter.sentFile?.filename).toBe("step-3.jpg");
   });
 });

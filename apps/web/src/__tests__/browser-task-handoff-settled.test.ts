@@ -18,8 +18,10 @@ const asked: BrowserTaskSnapshot[] = [
   {
     kind: "handoff",
     handoff_id: "h1",
+    category: "credentials",
     reason: "Sign in to continue",
     status: "pending",
+    mode: "take_over",
   },
 ];
 

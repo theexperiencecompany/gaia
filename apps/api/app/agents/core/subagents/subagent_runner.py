@@ -64,11 +64,11 @@ from app.constants.general import (
 )
 from app.constants.graphs import GraphName
 from app.constants.llm import (
-    BUDGET_STOP_METADATA_KEY,
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_SIGNAL_KWARG,
     NO_PROGRESS_SEGMENTS,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
@@ -289,8 +289,8 @@ class _StreamRun:
     subagent_id: str | None
     #: The finish_task return value, which is the answer over anything the run said.
     finish_result: str | None = None
-    #: The budget wall's stop text: it answers in place of a model, so no token streams it.
-    budget_stop: str | None = None
+    #: A stop's text (the budget wall, a browser run's stop): it answers in place of a model, so no token streams it.
+    stop_answer: str | None = None
     held: HeldReplies = field(default_factory=HeldReplies)
     emitted_tool_calls: set[str] = field(default_factory=set)
     tool_ran: bool = False
@@ -315,11 +315,11 @@ class _StreamRun:
 
     @property
     def complete_message(self) -> str:
-        """What the run answered: finish_task's result, the budget stop, else the replies that called no tool."""
+        """What the run answered: finish_task's result, a stop answered in place of a model, else the replies that called no tool."""
         if self.finish_result is not None:
             return self.finish_result
-        if self.budget_stop is not None:
-            return self.budget_stop
+        if self.stop_answer is not None:
+            return self.stop_answer
         return self.held.reply_text()
 
 
@@ -379,11 +379,11 @@ def _process_messages_payload(
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 
 
-def _note_budget_stop(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
-    """Keep the budget wall's stop text: it answers in place of a model, so no token streams it."""
+def _note_stop_answer(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
+    """Keep a stop's text (the budget wall, a browser run's stop): it answers in place of a model, so no token streams it."""
     for msg in messages:
-        if isinstance(msg, AIMessage) and msg.response_metadata.get(BUDGET_STOP_METADATA_KEY):
-            run.budget_stop = extract_text_content(msg.content)
+        if isinstance(msg, AIMessage) and msg.response_metadata.get(STOP_ANSWER_METADATA_KEY):
+            run.stop_answer = extract_text_content(msg.content)
 
 
 def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
@@ -420,7 +420,7 @@ async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) 
         # streams them as partial chunks. Captured for the call record.
         if isinstance(state_update, dict):
             agent_update: _MessagesChannel = cast(_MessagesChannel, state_update)
-            _note_budget_stop(run, agent_update.get("messages", []))
+            _note_stop_answer(run, agent_update.get("messages", []))
             _note_turn(run, agent_update.get("messages", []))
             announcing = [
                 msg for msg in agent_update.get("messages", []) if getattr(msg, "tool_calls", None)
@@ -461,7 +461,7 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
     # The executor is nobody's delegate; its words are its answer (collection runs report).
     if (
         run.ctx.integration_id != EXECUTOR_INTEGRATION_ID
-        and run.budget_stop is None
+        and run.stop_answer is None
         and not run.tool_ran
         and not run.emitted_tool_calls
     ):

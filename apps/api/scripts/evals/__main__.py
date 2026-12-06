@@ -56,7 +56,6 @@ def _load_suites() -> None:
         "reaction_ack",
         "longmemeval",
         "regression",
-        "browser",
     ):
         import_module(f".suites.{_suite_module}", __package__)
 

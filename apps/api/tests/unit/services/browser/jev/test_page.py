@@ -9,30 +9,34 @@ import json
 from types import SimpleNamespace
 from typing import Any, cast
 
-from browser_use.browser.session import BrowserSession
 import pytest
 
 from app.constants.browser import (
-    BROWSER_STEP_PHOTO_QUALITY,
     JEV_SETTLE_MAX_SECONDS,
     JEV_WAIT_SECONDS,
     BrowserEngine,
 )
 from app.constants.log_tags import LogTag
-from app.services.browser.jev import page as page_mod
-from app.services.browser.jev.page import (
-    Covered,
+from app.services.browser.driver import cdp as cdp_mod, tab as tab_mod
+from app.services.browser.driver.cdp import (
     EngineScriptError,
-    FieldUnfocused,
-    JevPage,
-    NavigationFailed,
-    PageAction,
-    PageLoading,
     PageScriptError,
-    PageState,
     PageUnresponsive,
     StalePage,
     TabUnavailable,
+)
+from app.services.browser.driver.session import GaiaBrowserSession
+from app.services.browser.driver.tab import CdpTab
+from app.services.browser.jev import page as page_mod
+from app.services.browser.jev.page import (
+    Covered,
+    FieldUnfocused,
+    FinalStepWithheld,
+    JevActionKind,
+    JevPage,
+    PageAction,
+    PageLoading,
+    PageState,
 )
 from tests.helpers import captured_wide_event
 
@@ -40,16 +44,20 @@ pytestmark = pytest.mark.unit
 
 SESSION = "page-1"
 TAB = "tab-1"
-FIELD = PageAction(id="e1", node=7, kind="fill", label="Name", role="textbox", value="")
-DAY = PageAction(id="e4", node=10, kind="fill", label="Day", input_type="date", value="")
-LINK = PageAction(id="e2", node=8, kind="click", label="Docs", role="link", value="")
-SIZE_L = PageAction(id="e3", node=9, kind="select", label="Size", value="l")
-SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down the page", delta=560)
-LIST = PageAction(
-    id="scroll_down_11", node=11, kind="scroll", label="Scroll down in List", delta=240
+FIELD = PageAction(id="e1", node=7, kind=JevActionKind.FILL, label="Name", role="textbox", value="")
+DAY = PageAction(
+    id="e4", node=10, kind=JevActionKind.FILL, label="Day", input_type="date", value=""
 )
-WAIT = PageAction(id="wait", kind="wait", label="Wait for the page to update")
-ENTER = PageAction(id="enter", node=7, kind="enter", label="Press Enter in Name")
+LINK = PageAction(id="e2", node=8, kind=JevActionKind.CLICK, label="Docs", role="link", value="")
+SIZE_L = PageAction(id="e3", node=9, kind=JevActionKind.SELECT, label="Size", value="l")
+SCROLL = PageAction(
+    id="scroll_down", kind=JevActionKind.SCROLL, label="Scroll down the page", delta=560
+)
+LIST = PageAction(
+    id="scroll_down_11", node=11, kind=JevActionKind.SCROLL, label="Scroll down in List", delta=240
+)
+WAIT = PageAction(id="wait", kind=JevActionKind.WAIT, label="Wait for the page to update")
+ENTER = PageAction(id="enter", node=7, kind=JevActionKind.ENTER, label="Press Enter in Name")
 PAGE_KEY = ["key"]
 GUARDS = {str(n): [f"guard-of-{n}"] for n in (7, 8, 9, 10, 11)}
 #: What Runtime.evaluate answers for a script that threw in the page.
@@ -134,7 +142,6 @@ class _Tab:
     calls: list[tuple[str, object]] = field(default_factory=list, init=False)
     mouse: list[dict[str, Any]] = field(default_factory=list, init=False)
     keys: list[dict[str, Any]] = field(default_factory=list, init=False)
-    shots: list[dict[str, Any]] = field(default_factory=list, init=False)
     handlers: dict[str, Callable[..., None]] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
@@ -144,10 +151,7 @@ class _Tab:
             Emulation=SimpleNamespace(setFocusEmulationEnabled=self._focus),
             Runtime=SimpleNamespace(evaluate=self._evaluate),
             Input=SimpleNamespace(dispatchMouseEvent=self._mouse, dispatchKeyEvent=self._key),
-            Page=SimpleNamespace(
-                enable=self._page_enable,
-                captureScreenshot=self._screenshot,
-            ),
+            Page=SimpleNamespace(enable=self._page_enable),
         )
         self.register = SimpleNamespace(
             Target=SimpleNamespace(targetCreated=self._on("Target.targetCreated")),
@@ -267,45 +271,39 @@ class _Tab:
         self.keys.append(params)
         return {}
 
-    async def _screenshot(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
-        await self._command("Page.captureScreenshot", session_id)
-        self.shots.append(params)
-        return {"data": "c2hvdA=="}
-
 
 class _Browser:
-    """The Browser-Use session JevPage drives: its page session, navigation and tab switching."""
+    """The Browser-Use session the tab Jev drives is on: its page session and tab switching."""
 
-    def __init__(self, tab: _Tab, *, navigate_error: Exception | None = None) -> None:
+    def __init__(self, tab: _Tab) -> None:
         self._tab = tab
-        self._navigate_error = navigate_error
         self.cdp_url = ""
-        self.navigated: list[str] = []
         self.switched: list[str] = []
         self.event_bus = SimpleNamespace(dispatch=self._dispatch)
 
-    async def get_or_create_cdp_session(self) -> Any:
+    async def get_or_create_cdp_session(self, *, focus: bool) -> Any:
+        assert focus is False
         if self._tab.hangs == "session":
             await asyncio.Event().wait()
         if self._tab.hangs == "gone":
             raise ValueError("No valid agent focus available")
         return SimpleNamespace(session_id=SESSION, target_id=TAB, cdp_client=self._tab)
 
-    async def navigate_to(self, url: str) -> None:
-        self.navigated.append(url)
-        if self._navigate_error is not None:
-            raise self._navigate_error
-
     def _dispatch(self, event: Any) -> Awaitable[None]:
         self.switched.append(event.target_id)
         return asyncio.sleep(0)
+
+
+async def _takes_every_action(action: PageAction, text: str | None) -> None:
+    """Withhold nothing: these tests drive the page, not the final-step rule."""
 
 
 def _page(
     tab: _Tab, engine: BrowserEngine = BrowserEngine.CHROMIUM, **browser: Any
 ) -> tuple[JevPage, _Browser]:
     session = _Browser(tab, **browser)
-    return JevPage(cast("BrowserSession", session), engine), session
+    tab_on = CdpTab(cast("GaiaBrowserSession", session), engine)
+    return JevPage(tab_on, _takes_every_action), session
 
 
 # --- reading the page --------------------------------------------------------------------
@@ -516,6 +514,45 @@ async def test_a_decision_on_a_page_that_moved_on_sends_no_input() -> None:
     assert (tab.mouse, tab.keys) == ([], [])
 
 
+async def test_every_action_is_put_to_the_withhold_with_its_text_before_any_input() -> None:
+    asked: list[tuple[PageAction, str | None]] = []
+
+    async def refuse(action: PageAction, text: str | None) -> None:
+        asked.append((action, text))
+        raise FinalStepWithheld("final")
+
+    tab = _Tab(act={7: {"x": 1, "y": 1}})
+    page = JevPage(
+        CdpTab(cast("GaiaBrowserSession", _Browser(tab)), BrowserEngine.CHROMIUM), refuse
+    )
+
+    with pytest.raises(FinalStepWithheld):
+        await page.act(FIELD, _state(), text="Ada")
+
+    assert asked == [(FIELD, "Ada")]
+    assert (tab.mouse, tab.keys) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("error", "is_refusal"),
+    [
+        (RuntimeError({"code": -32000, "message": "No target"}), True),
+        (RuntimeError("an ordinary failure"), False),
+        (RuntimeError(), False),
+    ],
+)
+async def test_only_a_call_the_browser_refused_with_its_error_object_is_a_tab_unavailable(
+    error: RuntimeError, is_refusal: bool
+) -> None:
+    async def call() -> None:
+        raise error
+
+    with pytest.raises(TabUnavailable if is_refusal else RuntimeError) as raised:
+        await cdp_mod.bounded(call(), "Page.navigate")
+
+    assert (type(raised.value) is TabUnavailable) is is_refusal
+
+
 async def test_a_target_no_press_reaches_sends_no_input() -> None:
     tab = _Tab(act={8: None})
     page, _ = _page(tab)
@@ -545,7 +582,7 @@ async def test_a_code_split_into_boxes_is_typed_without_the_separators_its_page_
     code_field = PageAction(
         id="e5",
         node=7,
-        kind="fill",
+        kind=JevActionKind.FILL,
         label="User code",
         value="",
         segments=[7, 8, 9, 10, 11, 12, 13, 14],
@@ -589,7 +626,7 @@ async def test_typing_replaces_the_focused_fields_text_with_real_keys_and_reads_
         # A key the US layout has no code for goes as its text alone.
         {"type": "keyDown", "key": "é", "text": "é"},
         {"type": "keyUp", "key": "é"},
-        *page_mod._ENTER,
+        *tab_mod._ENTER,
     ]
 
 
@@ -644,8 +681,8 @@ async def test_the_page_scrolls_over_its_column_and_an_inner_area_where_the_page
     assert tab.mouse == [
         {
             "type": "mouseWheel",
-            "x": page_mod._WHEEL_X,
-            "y": page_mod._WHEEL_Y,
+            "x": tab_mod._WHEEL_X,
+            "y": tab_mod._WHEEL_Y,
             "deltaX": 0,
             "deltaY": 560,
         },
@@ -684,25 +721,6 @@ async def test_a_tab_the_clicked_tab_opened_is_followed_and_one_another_tab_open
 
 
 @pytest.mark.parametrize(
-    ("error", "raised"),
-    [
-        (RuntimeError("Navigation failed: net::ERR_NAME_NOT_RESOLVED"), NavigationFailed),
-        (RuntimeError({"code": -32000, "message": "navigation refused"}), TabUnavailable),
-    ],
-    ids=["the-site-failed", "the-browser-refused"],
-)
-async def test_a_failed_navigation_says_whether_the_site_or_the_browser_failed(
-    error: Exception, raised: type[Exception]
-) -> None:
-    page, browser = _page(_Tab(), navigate_error=error)
-
-    with pytest.raises(raised, match="ERR_NAME_NOT_RESOLVED|navigation refused"):
-        await page.navigate("https://site.test/b")
-
-    assert browser.navigated == ["https://site.test/b"]
-
-
-@pytest.mark.parametrize(
     ("hangs", "action"),
     [
         ("session", LINK),
@@ -716,7 +734,7 @@ async def test_a_failed_navigation_says_whether_the_site_or_the_browser_failed(
 async def test_a_call_the_tab_never_answers_raises_and_names_the_call(
     monkeypatch: pytest.MonkeyPatch, hangs: str, action: PageAction | None
 ) -> None:
-    monkeypatch.setattr(page_mod, "JEV_CDP_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(cdp_mod, "BROWSER_CDP_TIMEOUT_SECONDS", 0.01)
     page, _ = _page(_Tab(hangs=hangs, act={8: {"x": 1, "y": 1}, 7: {"focused": True}}))
 
     async with captured_wide_event() as event:
@@ -737,25 +755,3 @@ async def test_the_tab_is_told_once_to_render_as_focused_and_to_report_its_page(
 
     assert tab.focus == [True]
     assert tab.page_events == [SESSION]
-
-
-async def test_a_step_photo_is_a_jpeg_of_the_one_step_photo_quality() -> None:
-    tab = _Tab()
-    page, _ = _page(tab)
-
-    assert await page.screenshot() == "c2hvdA=="
-    assert tab.shots == [{"format": "jpeg", "quality": BROWSER_STEP_PHOTO_QUALITY}]
-
-
-async def test_a_step_photo_the_tab_never_takes_names_the_screenshot_call(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(page_mod, "JEV_CDP_TIMEOUT_SECONDS", 0.01)
-    page, _ = _page(_Tab(hangs="Page.captureScreenshot"))
-
-    async with captured_wide_event() as event:
-        with pytest.raises(PageUnresponsive, match="^Page.captureScreenshot got no answer"):
-            await page.screenshot()
-
-    [warning] = event["warnings"]
-    assert warning["call"] == "Page.captureScreenshot"

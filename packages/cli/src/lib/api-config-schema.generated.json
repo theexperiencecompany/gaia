@@ -470,7 +470,7 @@
   {
     "name": "Browser Host",
     "description": "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-    "affectedFeatures": "Autonomous browser automation (the browser_task tool)",
+    "affectedFeatures": "Browser automation (the executor's browser tools)",
     "requiredInProd": false,
     "allRequired": true,
     "docsUrl": null,
@@ -482,7 +482,7 @@
         "required": false,
         "category": "Browser Host",
         "description": "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-        "affectedFeatures": "Autonomous browser automation (the browser_task tool)",
+        "affectedFeatures": "Browser automation (the executor's browser tools)",
         "docsUrl": null
       },
       {
@@ -490,15 +490,35 @@
         "required": false,
         "category": "Browser Host",
         "description": "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-        "affectedFeatures": "Autonomous browser automation (the browser_task tool)",
+        "affectedFeatures": "Browser automation (the executor's browser tools)",
         "docsUrl": null
       },
       {
-        "name": "BROWSER_FALLBACK_HOST_URL",
+        "name": "BROWSER_CHROME_HOST_URL",
         "required": false,
         "category": "Browser Host",
         "description": "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-        "affectedFeatures": "Autonomous browser automation (the browser_task tool)",
+        "affectedFeatures": "Browser automation (the executor's browser tools)",
+        "docsUrl": null
+      }
+    ]
+  },
+  {
+    "name": "Browser Takeover Links",
+    "description": "Signing secret for the browser live-view takeover links",
+    "affectedFeatures": "Taking over a running browser from chat",
+    "requiredInProd": true,
+    "allRequired": true,
+    "docsUrl": null,
+    "alternativeGroup": null,
+    "selfhostSetup": false,
+    "variables": [
+      {
+        "name": "BROWSER_TAKEOVER_TOKEN_SECRET",
+        "required": false,
+        "category": "Browser Takeover Links",
+        "description": "Signing secret for the browser live-view takeover links",
+        "affectedFeatures": "Taking over a running browser from chat",
         "docsUrl": null
       }
     ]

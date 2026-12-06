@@ -23,7 +23,7 @@ class BrowserTasksRepository(UserScopedRepository[BrowserTaskDocument, BrowserTa
         return await self.list_for_user(user_id, sort=[("created_at", -1)], limit=limit)
 
     async def latest_handoff_on(self, user_id: str, domain: str) -> BrowserTaskDocument | None:
-        """Return the user's newest finished browser task that handed a step over on domain, or None."""
+        """Return the user's newest finished browser task that met a user-only step on domain, or None."""
         found = await self._find(
             {"user_id": user_id, "handoff_domain": domain},
             sort=[("created_at", -1)],

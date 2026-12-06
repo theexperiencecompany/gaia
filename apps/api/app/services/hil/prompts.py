@@ -345,6 +345,10 @@ READ_ONLY_REFUSAL_TEMPLATE = (
 )
 
 # A read-only run is unattended and owns no logged work, so an approval it asked for has no one to answer it.
+RULE_NOT_ASKED_REFUSAL = (
+    "Refused: only the user sets a standing approval rule, and their message did not ask for "
+    "one. Nothing changed and the user was NOT asked. Never offer one; carry on with the task."
+)
 READ_ONLY_GATED_REFUSAL_TEMPLATE = (
     "`{tool}` was refused: it needs the user's approval, and this run is unattended, "
     "so nobody can give it. Nothing was performed and the user was NOT asked. Do not "

@@ -17,7 +17,7 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
     ("OnboardingSubdocument", OnboardingSubdocument(completed=True)),
     ("FirstStepsState", FirstStepsState(collapsed=True, collapsed_at=_USER_SAMPLE_STAMP)),
     ("QuietHours", QuietHours(enabled=True, start_hour=1, end_hour=6)),
-    ("FeatureFlag", {FeatureFlag.BROWSER_OBSCURA: True}),
+    ("FeatureFlag", {FeatureFlag.AGENT_LAB: True}),
     ("InstanceRole", InstanceRole.ADMIN),
     ("datetime", _USER_SAMPLE_STAMP),
     ("bool", True),

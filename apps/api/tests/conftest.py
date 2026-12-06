@@ -9,7 +9,14 @@ Provides:
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    MutableMapping,
+)
 import contextlib
 from contextlib import asynccontextmanager
 import importlib
@@ -137,7 +144,6 @@ _REDIS_COMMAND_RESULTS: dict[str, object] = {
     "hset": 1,
     "hgetall": {},
     "publish": 0,
-    "xadd": "0-0",
     "xread": [],
     "eval": None,
 }
@@ -310,7 +316,9 @@ _CREDENTIAL_ENV_RE = re.compile(r"(API_KEY|TOKEN|SECRET|_KEY|_SECRET)")
 # Keys the harness provisions with fake values at import time: test
 # fixtures, not developer secrets, backing code paths the suite exercises.
 # Blanking them would break the suite, not make it safer.
-_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET"})
+_HERMETIC_ALLOWLIST = frozenset(
+    {"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET"}
+)
 
 # Live-credential tiers declare the keys their tests need via
 # HERMETIC_ALLOW_KEYS (comma-separated) in their own conftest, before the
@@ -331,6 +339,18 @@ def _hermetic_allowed_keys() -> frozenset[str]:
 _HERMETIC_FAKE_KEYS = {
     "GOOGLE_API_KEY": "sk-hermetic-test-key-not-real",  # pragma: allowlist secret
 }
+
+
+def fence_credentials(environ: MutableMapping[str, str], allowed: frozenset[str]) -> None:
+    """Blank every credential not allowed, then give each fake key its fake unless a real one is allowed and set."""
+    for key in list(environ):
+        if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
+            environ[key] = ""
+    # After the blanking pass: fake keys match the regex, and a declared live key
+    # (a real-model tier's GOOGLE_API_KEY) must reach the run, not its fake.
+    for key, fake in _HERMETIC_FAKE_KEYS.items():
+        if key not in allowed or not environ.get(key):
+            environ[key] = fake
 
 
 @pytest.fixture(autouse=True)
@@ -442,15 +462,8 @@ def _hermetic_environment() -> Iterator[None]:
     get_settings.cache_clear() reload (see _create_test_app) sees no secrets.
     """
     snapshot = os.environ.copy()
-    allowed = _hermetic_allowed_keys()
     try:
-        for key in list(os.environ):
-            if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
-                os.environ[key] = ""
-        # After the blanking pass: fake keys must survive it (they match the
-        # regex), and must be deterministic regardless of the developer's .env.
-        for key, fake in _HERMETIC_FAKE_KEYS.items():
-            os.environ[key] = fake
+        fence_credentials(os.environ, _hermetic_allowed_keys())
         os.environ["TZ"] = "UTC"
         # glibc reads TZ once and caches it; without tzset the box's own zone
         # (IST) stays in force and every naive datetime.now() is hours off UTC.

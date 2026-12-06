@@ -30,7 +30,7 @@ from app.agents.context.fetchers import (
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
-from app.agents.context.live_work import build_browser_task_block, build_executor_status_block
+from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
@@ -80,7 +80,6 @@ class SectionId(StrEnum):
     GAIA_KNOWLEDGE = "gaia_knowledge"
     TRACKED_TODOS = "tracked_todos"
     EXECUTOR_STATUS = "executor_status"
-    BROWSER_TASK = "browser_task"
     BG_BANNER = "bg_banner"
     ACTIVE_TODO_BANNER = "active_todo_banner"
 
@@ -365,13 +364,6 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS}),
         54,
         build_executor_status_block,
-    ),
-    Section(
-        SectionId.BROWSER_TASK,
-        PromptSlot.MEMORY_RECALL,
-        frozenset({AgentTier.COMMS}),
-        56,
-        build_browser_task_block,
     ),
     Section(SectionId.BG_BANNER, PromptSlot.MEMORY_RECALL, ALL_TIERS, 60, build_background_banner),
     Section(

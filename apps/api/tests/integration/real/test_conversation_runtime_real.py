@@ -76,7 +76,13 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.settings import settings
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag
-from app.constants.browser import HandoffDecision, HandoffStatus
+from app.constants.browser import (
+    BrowserEngine,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -164,10 +170,11 @@ from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
-from app.schemas.browser import NewHandoff
 from app.services import analytics_service, conversation_service, conversation_stop_service
-from app.services.browser.handoff import create_pending_handoff
+from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
@@ -2034,23 +2041,38 @@ async def test_a_comms_run_on_the_step_emits_run_started_once_attributed_to_the_
 
 @pytest.mark.service
 async def test_a_handoff_decided_by_its_button_continues_the_conversation(
-    rig_for: RigFactory,
+    rig_for: RigFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = gated("Signing in now", "Continuing, and skipping the upvote")
     rig = await rig_for(model)
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "log in and upvote the post")
     await rig.settle()
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            job_id="job-1",
-            user_id=rig.user_id,
-            conversation_id=rig.conversation_id,
-            reason="Sign in",
-            reply_to=rig.conversation_id,
+    host = BrowserHostSession(
+        session_id="sess-1",
+        cdp_url="ws://host/cdp/sess-1",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        fortress=False,
+        live_ws=None,
+        start_domain="news.test",
+    )
+    waiting = BrowserRecord(
+        user_id=rig.user_id,
+        host=host,
+        task="Log in and upvote",
+        source=None,
+        opened_at=0.0,
+        handoff=PendingHandoff(
+            handoff_id="h1",
+            category=SensitiveCategory.CREDENTIALS,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://news.test/login",
         ),
     )
+    await save_record(rig.conversation_id, waiting)
+    # The settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     decided = await decide_handoff_by_button(
         "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )
@@ -2151,6 +2173,39 @@ async def test_a_stop_cancels_the_work_an_approval_started_after_its_turn(
     assert rig.effects.cancelled == [tuple(spawned.task_ids)]
     assert stopped.work == ()
     assert len(await rig.of(Reply)) == 1
+
+
+@pytest.mark.service
+async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
+    rig_for: RigFactory, real_redis: Redis, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+) -> None:
+    """Regression for the s11 stop scenario: the yes left its ticket for the live run, and the stopped run's end started a run that redid the form."""
+    model = gated("I need your approval to send it")
+    rig = await rig_for(model)
+    approval_id = await _asking_on_a_ledger_approval(rig, model)
+    await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-1:t1")
+    spawned = _Spawned(rig)
+    stopped_run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id=rig.conversation_id,
+        user=AuthenticatedUser(user_id=rig.user_id),
+        kind=RunKind.QUEUED,
+        task_id="t1",
+        user_message_id=None,
+    )
+
+    with patch.object(executor_runner, "_spawn_detached_run", spawned.spawn):
+        await ledger_decide.decide_ledger(
+            approval_id, user_id=rig.user_id, kind="approve", via="card"
+        )
+        await press_stop(rig.conversation_id, rig.user_id)
+        # The cut run's end hands on whatever its inbox still holds.
+        await executor_runner._carry_pending_into_new_run(stopped_run, None)
+    await rig.settle()
+
+    assert spawned.task_ids == []
+    assert [w.task_id for w in await rig.of(WorkStarted)] == ["t1"]
+    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 # ---- tracked todo runs on the step ----

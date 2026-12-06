@@ -31,6 +31,7 @@ from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.constants.hil import (
     DECISION_HANDOFF_LEASE,
     DECISION_OUTCOME,
+    STAMPS_CHANGED,
     ApprovalDecision,
 )
 from app.constants.log_tags import LogTag
@@ -55,6 +56,7 @@ from app.services.conversation.work_log import (
     logged_status,
     record_approval_decided,
     record_approved_action_ended,
+    stopped_since_decided,
 )
 from app.services.hil.draft_send import draft_digest
 from app.services.hil.errors import (
@@ -67,6 +69,7 @@ from app.services.hil.errors import (
 from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
+from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from app.services.mail.draft_reader import read_gmail_draft
 from shared.py.analytics import UserId
@@ -146,7 +149,7 @@ async def decide_ledger_card(
         and decision.outcome is ApprovalOutcome.APPROVED
         and _change(tap.feedback) is None
     ):
-        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name)
+        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
         await set_tool_override(user_id, tool_key, False)
     return decision
 
@@ -414,6 +417,33 @@ def _redeem_refusal(
     return None
 
 
+async def _stopped_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a ticket whose work the user stopped after approving it: the stop outranks the yes."""
+    if not await stopped_since_decided(row.conversation_id, row.user_id, row.approval_id):
+        return None
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail="The user stopped this work after approving it; it was not done. Report that and do not redo it.",
+    )
+
+
+async def _stamps_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a call whose gate-read arguments (stamps.py) no longer read as they did when the user was asked."""
+    now = await stamped(row.tool_name, dict(row.args), row.user_id, row.conversation_id)
+    changed = sorted(key for key, value in now.items() if row.args.get(key) != value)
+    if not changed:
+        return None
+    detail = ", ".join(f"{key} {row.args.get(key)!r} is now {now[key]!r}" for key in changed)
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail=STAMPS_CHANGED.format(changed=detail),
+    )
+
+
 async def redeem_approved(
     approval_id: str,
     *,
@@ -438,7 +468,11 @@ async def redeem_approved(
     if row.user_id != user_id:
         raise ApprovalRequestForbiddenError()
     decided = await logged_decision(row.conversation_id, row.user_id, approval_id)
-    refused = _redeem_refusal(row, decided, caller)
+    refused = (
+        _redeem_refusal(row, decided, caller)
+        or await _stopped_refusal(row)
+        or await _stamps_refusal(row)
+    )
     if refused is not None:
         return refused
     claimed = await approval_ledger_repository.claim_executing(approval_id)
@@ -624,7 +658,10 @@ async def _carry_out(
         leased.outcome, leased.feedback = stands.outcome, stands.feedback
     elif leased.outcome is not stands.outcome:
         raise LedgerDriftError(leased.approval_id, stands.outcome)
-    if stands.action is None:
+    # A Stop logged after the decision ended the work it would carry on.
+    if stands.action is None and not await stopped_since_decided(
+        leased.conversation_id, leased.user_id, leased.approval_id
+    ):
         await _hand_off(leased, stands)
     await approval_ledger_repository.finish_delivery(leased.approval_id, since)
 

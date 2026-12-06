@@ -28,6 +28,7 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
@@ -60,8 +61,10 @@ import uvicorn
 from workos.session import SessionModule
 
 from app.agents.llm.workers_ai import ChatWorkersAI
+from app.config.capability_requirements import required_keys
+from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.rate_limits import RateLimitConfig
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.constants.analytics import AT_MOST_ONCE_TASK_NAME
 from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
@@ -92,6 +95,18 @@ TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://g
 
 #: A well-formed user id with no users row behind it.
 UNKNOWN_USER_ID = "6a387b78347776fca38bbd99"
+
+
+#: A stand-in for a required secret, long enough for every length guard Settings applies.
+SETTINGS_STUB = "x" * 64
+
+
+def required_settings_stubs(kind: DeploymentKind) -> dict[str, object]:
+    """Return Settings kwargs for ENV=kind with every key its baseline profile requires stubbed."""
+    stubs: dict[str, object] = {"ENV": kind}
+    for name in required_keys(baseline_profile(kind)):
+        stubs[name] = 0 if Settings.model_fields[name].annotation == int | None else SETTINGS_STUB
+    return stubs
 
 
 async def users_get(user_id: str) -> UserDocument | None:
@@ -485,6 +500,33 @@ def worker_mongo_db_name(base_name: str | None = None) -> str:
     base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     return f"{base}_{worker}"
+
+
+def worker_rabbitmq_url(base_url: str) -> str:
+    """Return base_url on this xdist worker's own vhost, <GAIA_RABBITMQ_VHOST_BASE>_gw<n>.
+
+    scripts/ci/test-services.sh provisions GAIA_RABBITMQ_WORKER_VHOSTS of them and publishes
+    both: a browser stack's bot is the one consumer of its outbound queue, so stacks sharing
+    a vhost took each other's deliveries. A vhost it never made fails here, by name.
+    """
+    base = _prepared_by_test_services("GAIA_RABBITMQ_VHOST_BASE")
+    count = int(_prepared_by_test_services("GAIA_RABBITMQ_WORKER_VHOSTS"))
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    if int(worker.removeprefix("gw")) >= count:
+        raise RuntimeError(
+            f"xdist worker {worker} has no RabbitMQ vhost: test-services.sh made {count}"
+        )
+    return urlsplit(base_url)._replace(path=f"/{base}_{worker}").geturl()
+
+
+def _prepared_by_test_services(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(
+            f"{variable} is unset: run the test through scripts/ci/test-services.sh "
+            "(mise test:one:services), which prepares the lane and publishes it"
+        )
+    return value
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):

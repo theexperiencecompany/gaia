@@ -2,7 +2,7 @@
 
 The shared queue runs every job and cron not given a queue of its own. A queue of its own keeps
 one kind of job's concurrency, and the in-progress TTL ARQ derives from its longest timeout,
-apart from the shared queue (browser jobs, briefs, scout refreshes). Each runs as a background
+apart from the shared queue (briefs, scout refreshes). Each runs as a background
 task: started once the process is ready, closed first on shutdown, and a queue worker that
 stops on its own takes the process down with it.
 """

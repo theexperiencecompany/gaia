@@ -35,9 +35,9 @@ export interface ChatRequest {
   /**
    * Whether this conversation is a direct message. Discord and Slack DM
    * channel ids differ from the user id, so the server cannot tell a DM from
-   * a channel without this.
+   * a channel without this; it is also the chat kind the API words a hand-off's ask by.
    */
-  isDm?: boolean;
+  isDm: boolean;
   /**
    * IDs of files the user has attached to this message. The agent loads each
    * file's metadata + content from MongoDB and the vector index and grounds its reply

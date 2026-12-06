@@ -33,6 +33,7 @@ import {
   workItem,
 } from "../../../../../libs/shared/ts/src/conversation/testing";
 import type { ConversationFrame } from "../../../../../libs/shared/ts/src/conversation/types";
+import { captureBotEvents } from "../helpers/capture-bot-event";
 import {
   answer,
   CONVERSATION_LINK,
@@ -601,7 +602,7 @@ describe("history the follow started after", () => {
         updateFrame(work("running", [step(0), step(1), step(2)]), 7),
       ]);
 
-      expect(notices).toEqual(["Step 1 · Step goal 2"]);
+      expect(notices).toEqual(["Step goal 2"]);
     });
 
     it("delivers once the browser step and the usage limit of finished work that runs again", async () => {
@@ -615,7 +616,7 @@ describe("history the follow started after", () => {
         screenFrame([rerun], 7),
       ]);
 
-      expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+      expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
     });
 
     it.each([
@@ -635,7 +636,7 @@ describe("history the follow started after", () => {
         ]);
 
         expect(sent(calls)).toEqual([]);
-        expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+        expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
       },
     );
 
@@ -1265,25 +1266,27 @@ describe("a browser run on a work item", () => {
   const step = browserCard({
     kind: "step",
     index: 1,
-    goal: "open the booking page.",
+    goal: "Opening example.test",
     url: "https://example.test/book",
     screenshot: SHOT,
     frame_digest: "f1",
   });
   // The page did not change: the photo already sent shows it.
   const sameFrame = browserCard({ ...step.data, index: 2, goal: "scroll" });
-  // The API writes the ask; the bot shows its bubbles as they are.
+  // The ask as the API writes it for the chat it is shown in (browser/handoff_notify.py).
   const ASK = [
     "Sign in to finish the booking.",
     `Open the live browser: ${LINK}`,
-    "Say done here once you're through.",
+    "Any words the API chose for this chat.",
   ];
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
+    category: "credentials",
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
+    mode: "take_over",
     chat_ask: ASK,
   });
   const result = browserCard({
@@ -1304,7 +1307,7 @@ describe("a browser run on a work item", () => {
     updateFrame(running([session, step, sameFrame, handoff, result])),
   ];
 
-  it("shows each new step's photo, the hand-off with its link, and the recap, once each", async () => {
+  it("shows each new step's photo, the hand-off's ask as the API wrote it, and the recap, once each", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -1323,11 +1326,8 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
-      {
-        op: "notice",
-        bubbles: ASK,
-      },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
   });
@@ -1359,7 +1359,7 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op === "photo")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
     ]);
     expect(follower.resumeAfter).toBe(2);
   });
@@ -1400,11 +1400,8 @@ describe("a browser run on a work item", () => {
     await feed(follower, frames);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
-      {
-        op: "dm",
-        bubbles: ASK,
-      },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      { op: "dm", bubbles: ASK },
       { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
   });
@@ -1424,11 +1421,8 @@ describe("a browser run on a work item", () => {
 
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: [`Step 1 · open the booking page\n${SHOT}`] },
-      {
-        op: "notice",
-        bubbles: ASK,
-      },
+      { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
+      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
     ]);
   });
@@ -1446,6 +1440,61 @@ describe("a browser run on a work item", () => {
 
     await expect(feed(follower, frames)).rejects.toThrow("chat not found");
     expect(follower.deliveryFailed).toBe(true);
+  });
+
+  it("follows a stopped run's open browser to its recap, past the idle the stop logs first", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+    const cancelled = (cards: ReturnType<typeof browserCard>[]) => ({
+      ...workItem("t1", 2, "cancelled"),
+      timeline: groupedTimeline(cards),
+    });
+
+    // The Stop is logged before its effects release the browser: idle while the run still shows it open.
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11"), running([session, step])]),
+      stateFrame(3, "idle"),
+    ]);
+    expect(follower.finished).toBe(false);
+
+    await feed(follower, [
+      updateFrame(running([session, step, result])),
+      updateFrame(cancelled([session, step, result])),
+    ]);
+    expect(follower.finished).toBe(true);
+    expect(calls.filter((call) => call.op === "notice")).toEqual([
+      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+    ]);
+  });
+
+  it("ends at idle when a finished run keeps its browser open for the next one", async () => {
+    const { surface } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+
+    await feed(follower, [
+      screenFrame([
+        inbound("u1", 1, "11"),
+        {
+          ...workItem("t1", 2, "done"),
+          timeline: groupedTimeline([session, step]),
+        },
+      ]),
+      stateFrame(3, "idle"),
+    ]);
+
+    expect(follower.finished).toBe(true);
   });
 });
 
@@ -1465,5 +1514,34 @@ describe("the follower's typing indicator", () => {
       { op: "typing", state: "start", on: "12" },
       { op: "typing", state: "stop" },
     ]);
+  });
+});
+
+describe("a follow's timings", () => {
+  it("records when the events stream's first frame came and when the first message went out", async () => {
+    const { surface } = recorder();
+    const source: ConversationEventSource = async function* () {
+      yield screenFrame([inbound("u1", 1, "11")]);
+      yield* answer(2, "r1", "Hi there.");
+      yield stateFrame(2, "idle");
+    };
+    const followers = new ConversationFollowers(source, EDITING, NOT_KEPT);
+
+    const [event] = await captureBotEvents("conversation_follow", async () => {
+      followers.follow(
+        { platform: EDITING.platform, platformUserId: "7" },
+        "c1",
+        1,
+        cursorAt(0),
+        surface,
+      );
+      await followers.idle();
+    });
+
+    expect(event.events_first_frame_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms as number).toBeGreaterThanOrEqual(
+      event.events_first_frame_ms as number,
+    );
   });
 });
