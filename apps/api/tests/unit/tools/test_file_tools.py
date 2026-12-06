@@ -1,22 +1,29 @@
 """Behavior tests for app.agents.tools.file_tools.
 
 Locks: conversation-scoped semantic search (file_id filter intersection with
-the conversation's own files, k=5), the no-client / no-files / out-of-scope
+the conversation's own files, k=5), the no-files / out-of-scope
 short-circuits, and the content construction from the different
 page_wise_summary shapes (str / list / dict / None).
 """
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
-from langchain_core.documents import Document
+from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.file_tools import _construct_content, search_uploaded_files
+from app.db.vector.document_vectors import DocumentHit
 from app.models.files_models import FileDocument
 
 MODULE = "app.agents.tools.file_tools"
+
+
+async def _search(**kwargs: Any) -> Any:
+    assert isinstance(search_uploaded_files, StructuredTool)
+    assert search_uploaded_files.coroutine is not None
+    return await search_uploaded_files.coroutine(**kwargs)
 
 
 def _config() -> dict[str, Any]:
@@ -50,19 +57,12 @@ def _file(file_id: str, summary: Any = None, description: str | None = None) -> 
     )
 
 
-def _patch_collection(return_value: list[tuple[Document, float]]) -> tuple[MagicMock, AsyncMock]:
-    collection = MagicMock()
-    collection.asimilarity_search_with_score = AsyncMock(return_value=return_value)
-    return collection, AsyncMock(return_value=collection)
-
-
 class TestGetSimilarDocuments:
     async def test_filters_by_user_and_conversation_files(self) -> None:
-        collection, get_client = _patch_collection(
-            [(Document(page_content="x", metadata={"file_id": "f1"}), 0.9)]
-        )
+        hits = [DocumentHit("f1", None)]
+        search = AsyncMock(return_value=hits)
         with (
-            patch(f"{MODULE}.ChromaClient.get_langchain_client", get_client),
+            patch(f"{MODULE}.search_documents", search),
             patch(
                 f"{MODULE}.file_repository.find_ids_for_conversation",
                 AsyncMock(return_value=["f1", "f2"]),
@@ -72,18 +72,13 @@ class TestGetSimilarDocuments:
 
             result = await _get_similar_documents("query", "conv-1", "user-1")
 
-        assert result == [(Document(page_content="x", metadata={"file_id": "f1"}), 0.9)]
-        search_call = collection.asimilarity_search_with_score.await_args
-        assert search_call.kwargs["query"] == "query"
-        assert search_call.kwargs["k"] == 5
-        assert search_call.kwargs["filter"] == {
-            "$and": [{"user_id": "user-1"}, {"file_id": {"$in": ["f1", "f2"]}}]
-        }
+        assert result == hits
+        search.assert_awaited_once_with("query", "user-1", ["f1", "f2"], limit=5)
 
     async def test_restricted_file_id_filters_further(self) -> None:
-        collection, get_client = _patch_collection([])
+        search = AsyncMock(return_value=[])
         with (
-            patch(f"{MODULE}.ChromaClient.get_langchain_client", get_client),
+            patch(f"{MODULE}.search_documents", search),
             patch(
                 f"{MODULE}.file_repository.find_ids_for_conversation",
                 AsyncMock(return_value=["f1", "f2"]),
@@ -93,26 +88,12 @@ class TestGetSimilarDocuments:
 
             await _get_similar_documents("query", "conv-1", "user-1", file_id="f2")
 
-        filters = collection.asimilarity_search_with_score.await_args.kwargs["filter"]
-        assert filters["$and"][1] == {"file_id": {"$in": ["f2"]}}
-
-    async def test_no_chroma_client_returns_empty(self) -> None:
-        with (
-            patch(f"{MODULE}.ChromaClient.get_langchain_client", AsyncMock(return_value=None)),
-            patch(
-                f"{MODULE}.file_repository.find_ids_for_conversation",
-                AsyncMock(return_value=["f1"]),
-            ) as find,
-        ):
-            from app.agents.tools.file_tools import _get_similar_documents
-
-            assert await _get_similar_documents("query", "conv-1", "user-1") == []
-        find.assert_not_called()
+        search.assert_awaited_once_with("query", "user-1", ["f2"], limit=5)
 
     async def test_no_conversation_files_returns_empty(self) -> None:
-        collection, get_client = _patch_collection([])
+        search = AsyncMock(return_value=[])
         with (
-            patch(f"{MODULE}.ChromaClient.get_langchain_client", get_client),
+            patch(f"{MODULE}.search_documents", search),
             patch(
                 f"{MODULE}.file_repository.find_ids_for_conversation",
                 AsyncMock(return_value=[]),
@@ -121,13 +102,13 @@ class TestGetSimilarDocuments:
             from app.agents.tools.file_tools import _get_similar_documents
 
             assert await _get_similar_documents("query", "conv-1", "user-1") == []
-        collection.asimilarity_search_with_score.assert_not_called()
+        search.assert_not_called()
 
     async def test_file_id_outside_the_conversation_raises_with_the_valid_ids(self) -> None:
         """An unknown file id must fail loud, naming the ids it could have used, since the agent is never shown a file's real id."""
-        collection, get_client = _patch_collection([])
+        search = AsyncMock(return_value=[])
         with (
-            patch(f"{MODULE}.ChromaClient.get_langchain_client", get_client),
+            patch(f"{MODULE}.search_documents", search),
             patch(
                 f"{MODULE}.file_repository.find_ids_for_conversation",
                 AsyncMock(return_value=["f1"]),
@@ -137,13 +118,26 @@ class TestGetSimilarDocuments:
 
             with pytest.raises(ValueError, match=r"No uploaded file with id 'other'.*\['f1'\]"):
                 await _get_similar_documents("query", "conv-1", "user-1", file_id="other")
-        collection.asimilarity_search_with_score.assert_not_called()
+        search.assert_not_called()
+
+    async def test_a_search_failure_raises(self) -> None:
+        with (
+            patch(f"{MODULE}.search_documents", AsyncMock(side_effect=RuntimeError("embed down"))),
+            patch(
+                f"{MODULE}.file_repository.find_ids_for_conversation",
+                AsyncMock(return_value=["f1"]),
+            ),
+        ):
+            from app.agents.tools.file_tools import _get_similar_documents
+
+            with pytest.raises(RuntimeError, match="embed down"):
+                await _get_similar_documents("query", "conv-1", "user-1")
 
 
 class TestConstructContent:
     def test_string_summary_is_used_directly(self) -> None:
         docs = [_file("f1", summary="a whole-file summary")]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.8)]
+        similar = [DocumentHit("f1", None)]
 
         content = _construct_content(docs, similar)
 
@@ -159,7 +153,7 @@ class TestConstructContent:
                 ],
             )
         ]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1", "page_number": 2}), 0.8)]
+        similar = [DocumentHit("f1", 2)]
 
         content = _construct_content(docs, similar)
 
@@ -169,7 +163,7 @@ class TestConstructContent:
 
     def test_dict_summary_reads_its_content(self) -> None:
         docs = [_file("f1", summary={"data": {"content": "dict content"}})]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.8)]
+        similar = [DocumentHit("f1", None)]
 
         content = _construct_content(docs, similar)
 
@@ -177,7 +171,7 @@ class TestConstructContent:
 
     def test_missing_summary_falls_back_to_description(self) -> None:
         docs = [_file("f1", summary=None, description="a short description")]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.8)]
+        similar = [DocumentHit("f1", None)]
 
         content = _construct_content(docs, similar)
 
@@ -185,7 +179,7 @@ class TestConstructContent:
 
     def test_similar_document_without_a_matching_file_is_skipped(self) -> None:
         docs: list[FileDocument] = []
-        similar = [(Document(page_content="x", metadata={"file_id": "ghost"}), 0.8)]
+        similar = [DocumentHit("ghost", None)]
 
         assert _construct_content(docs, similar) == ""
 
@@ -194,8 +188,8 @@ class TestConstructContentAccumulation:
     def test_two_documents_do_not_overwrite_each_other(self) -> None:
         docs = [_file("f1", description="first"), _file("f2", description="second")]
         similar = [
-            (Document(page_content="x", metadata={"file_id": "f1"}), 0.9),
-            (Document(page_content="x", metadata={"file_id": "f2"}), 0.8),
+            DocumentHit("f1", None),
+            DocumentHit("f2", None),
         ]
 
         content = _construct_content(docs, similar)
@@ -205,7 +199,7 @@ class TestConstructContentAccumulation:
 
     def test_a_page_without_content_renders_empty(self) -> None:
         docs = [_file("f1", summary=[{"data": {"page_number": 1}}])]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1", "page_number": 1}), 0.9)]
+        similar = [DocumentHit("f1", 1)]
 
         content = _construct_content(docs, similar)
 
@@ -214,7 +208,7 @@ class TestConstructContentAccumulation:
 
     def test_a_dict_summary_without_content_uses_the_fallback(self) -> None:
         docs = [_file("f1", summary={"data": {"page_number": 1}})]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.9)]
+        similar = [DocumentHit("f1", None)]
 
         content = _construct_content(docs, similar)
 
@@ -224,8 +218,8 @@ class TestConstructContentAccumulation:
     def test_two_string_summary_documents_do_not_overwrite_each_other(self) -> None:
         docs = [_file("f1", summary="one"), _file("f2", summary="two")]
         similar = [
-            (Document(page_content="x", metadata={"file_id": "f1"}), 0.9),
-            (Document(page_content="x", metadata={"file_id": "f2"}), 0.8),
+            DocumentHit("f1", None),
+            DocumentHit("f2", None),
         ]
 
         content = _construct_content(docs, similar)
@@ -238,8 +232,8 @@ class TestConstructContentAccumulation:
         page = [{"data": {"page_number": 1, "content": "body"}}]
         docs = [_file("f1", summary=page), _file("f2", summary=page)]
         similar = [
-            (Document(page_content="x", metadata={"file_id": "f1", "page_number": 1}), 0.9),
-            (Document(page_content="x", metadata={"file_id": "f2", "page_number": 1}), 0.8),
+            DocumentHit("f1", 1),
+            DocumentHit("f2", 1),
         ]
 
         content = _construct_content(docs, similar)
@@ -253,8 +247,8 @@ class TestConstructContentWithoutPageNumber:
         page = [{"data": {"page_number": 1, "content": "body"}}]
         docs = [_file("f1", summary=page), _file("f2", summary=page)]
         similar = [
-            (Document(page_content="x", metadata={"file_id": "f1"}), 0.9),
-            (Document(page_content="x", metadata={"file_id": "f2", "page_number": 1}), 0.8),
+            DocumentHit("f1", None),
+            DocumentHit("f2", 1),
         ]
 
         content = _construct_content(docs, similar)
@@ -263,7 +257,7 @@ class TestConstructContentWithoutPageNumber:
 
     def test_a_chunk_without_a_page_number_is_skipped_and_reported(self) -> None:
         docs = [_file("f1", summary=[{"data": {"page_number": 1, "content": "body"}}])]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.9)]
+        similar = [DocumentHit("f1", None)]
 
         with patch(f"{MODULE}.log") as mock_log:
             content = _construct_content(docs, similar)
@@ -277,7 +271,7 @@ class TestConstructContentWithoutPageNumber:
 
 class TestConstructContentMissingDocument:
     async def test_an_orphaned_hit_is_reported(self) -> None:
-        similar = [(Document(page_content="x", metadata={"file_id": "missing"}), 0.9)]
+        similar = [DocumentHit("missing", None)]
         with patch(f"{MODULE}.log") as mock_log:
             result = _construct_content([], similar)
 
@@ -290,7 +284,7 @@ class TestConstructContentMissingDocument:
 class TestSearchUploadedFiles:
     async def test_happy_path_returns_constructed_content(self) -> None:
         docs = [_file("f1", summary="whole-file summary")]
-        similar = [(Document(page_content="x", metadata={"file_id": "f1"}), 0.8)]
+        similar = [DocumentHit("f1", None)]
         with (
             patch(
                 f"{MODULE}._get_similar_documents", AsyncMock(return_value=similar)
@@ -299,9 +293,7 @@ class TestSearchUploadedFiles:
                 f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=docs)
             ) as find,
         ):
-            result = await search_uploaded_files.coroutine(
-                query="quarterly results", file_id=None, config=_config()
-            )
+            result = await _search(query="quarterly results", file_id=None, config=_config())
 
         assert "Document ID: f1" in result
         get_similar.assert_awaited_once_with(
@@ -315,7 +307,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         mock_log.set.assert_called_once_with(
             tool={"name": "search_uploaded_files", "action": "query"}
@@ -324,8 +316,8 @@ class TestSearchUploadedFiles:
     async def test_duplicate_hits_are_resolved_once(self) -> None:
         docs = [_file("f1", summary="whole-file summary")]
         similar = [
-            (Document(page_content="x", metadata={"file_id": "f1"}), 0.9),
-            (Document(page_content="x", metadata={"file_id": "f1"}), 0.8),
+            DocumentHit("f1", None),
+            DocumentHit("f1", None),
         ]
         with (
             patch(f"{MODULE}._get_similar_documents", AsyncMock(return_value=similar)),
@@ -334,7 +326,7 @@ class TestSearchUploadedFiles:
                 AsyncMock(return_value=docs),
             ) as find,
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         find.assert_awaited_once_with(["f1"], "user-1")
 
@@ -343,14 +335,14 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}._get_similar_documents", AsyncMock(return_value=[])) as get_similar,
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
         ):
-            await search_uploaded_files.coroutine(query="q", file_id="f9", config=_config())
+            await _search(query="q", file_id="f9", config=_config())
 
         get_similar.assert_awaited_once_with(
             query="q", conversation_id="conv-1", file_id="f9", user_id="user-1"
         )
 
     def test_file_id_is_optional_in_the_tool_schema(self) -> None:
-        schema = search_uploaded_files.args_schema.model_json_schema()
+        schema = search_uploaded_files.get_input_jsonschema()
 
         assert "file_id" not in schema.get("required", [])
 
@@ -359,7 +351,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}._get_similar_documents", AsyncMock(return_value=[])) as get_similar,
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         get_similar.assert_awaited_once_with(
             query="q", conversation_id="conv-1", file_id=None, user_id="user-1"
@@ -371,9 +363,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock()),
         ):
             with pytest.raises(ValueError, match="Configurable is not set"):
-                await search_uploaded_files.coroutine(
-                    query="q", file_id=None, config={"not_configurable": True}
-                )
+                await _search(query="q", file_id=None, config={"not_configurable": True})
 
     @pytest.mark.parametrize(
         "configurable",
@@ -384,15 +374,15 @@ class TestSearchUploadedFiles:
     )
     async def test_a_partial_configurable_raises(self, configurable) -> None:
         with pytest.raises(ValueError, match="Configurable is not set"):
-            await search_uploaded_files.coroutine(query="q", config={"configurable": configurable})
+            await _search(query="q", config={"configurable": configurable})
 
     async def test_downstream_failure_propagates(self) -> None:
         with (
             patch(
                 f"{MODULE}._get_similar_documents",
-                AsyncMock(side_effect=RuntimeError("chroma down")),
+                AsyncMock(side_effect=RuntimeError("index down")),
             ),
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock()),
         ):
-            with pytest.raises(RuntimeError, match="chroma down"):
-                await search_uploaded_files.coroutine(query="q", file_id=None, config=_config())
+            with pytest.raises(RuntimeError, match="index down"):
+                await _search(query="q", file_id=None, config=_config())

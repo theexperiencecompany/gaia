@@ -68,8 +68,8 @@ Self-hosted GAIA runs the same code as GAIA Cloud, with a lighter setup.
   | --- | --- |
   | Proxy | Caddy, the single entrypoint |
   | Web | Next.js app, served at `/` |
-  | Backend | FastAPI plus a background worker, served at `/api/v1` |
-  | Databases | PostgreSQL, Redis, ChromaDB, RabbitMQ |
+  | Backend | FastAPI, which also runs the background jobs, served at `/api/v1` |
+  | Databases | PostgreSQL, Redis, RabbitMQ |
   | Files | Docker volumes for uploads and each user's workspace |
 </Accordion>
 

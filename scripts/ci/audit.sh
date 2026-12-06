@@ -168,16 +168,7 @@ NODE
 # Advisories pip-audit may ignore, each with no fixed release and a reason it
 # cannot reach us. Re-check on every release of the package; drop the line once
 # a fixed version exists.
-PIP_AUDIT_IGNORED=(
-  # chromadb (1.5.9 is the latest release): all four are in chromadb's Python
-  # server (FastAPI routes, SimpleRBACAuthorizationProvider, server-side
-  # trust_remote_code). GAIA imports chromadb only as an HTTP client; the server
-  # is the chromadb/chroma image, a single Rust binary with no Python in it.
-  GHSA-f4j7-r4q5-qw2c
-  GHSA-2wm9-hf6c-p5cr
-  GHSA-xph7-9rjv-w5fr
-  GHSA-36p7-vc44-83pf
-)
+PIP_AUDIT_IGNORED=()
 
 cmd_pip() {
 
@@ -190,10 +181,10 @@ cmd_pip() {
 
   # Every package uv.lock resolves, so no image's group (the api's backend) goes unaudited.
   (cd "$ROOT" && uv export --frozen --all-packages --all-groups --no-emit-workspace -o "$tmp/requirements.txt" > /dev/null)
-  for id in "${PIP_AUDIT_IGNORED[@]}"; do ignore+=(--ignore-vuln "$id"); done
+  for id in ${PIP_AUDIT_IGNORED[@]+"${PIP_AUDIT_IGNORED[@]}"}; do ignore+=(--ignore-vuln "$id"); done
   # pip-audit exits 1 whenever it found anything; the verdict is decided below.
   set +e
-  uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip "${ignore[@]}" \
+  uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip ${ignore[@]+"${ignore[@]}"} \
     -r "$tmp/requirements.txt" -f json -o "$tmp/audit.json" 2> "$tmp/audit.err"
   pip_exit=$?
   set -e
@@ -265,7 +256,7 @@ cmd_model_pin() {
   fail=0
   check() {
     local constant="$1" arg="$2" code docker
-    code="$(grep -E "^$constant = " "$CONSTANTS" | grep -oE '"[^"]+/[^"]+"' | tail -1 | tr -d '"')"
+    code="$(grep -E "^$constant = |^ +name=os.getenv\(\"GAIA_EMBEDDING_MODEL\"" "$CONSTANTS" | grep -oE '"[^"]+/[^"]+"' | tail -1 | tr -d '"')"
     docker="$(sed -nE "s/^ARG $arg=(.*)\$/\1/p" "$DOCKERFILE" | head -1)"
     if [ -z "$code" ] || [ -z "$docker" ]; then
       echo "::error::could not read $constant (memory.py='$code', Dockerfile ARG $arg='$docker')"; fail=1; return
@@ -278,7 +269,7 @@ cmd_model_pin() {
     echo "$constant baked OK ($code)"
   }
 
-  check EMBEDDING_MODEL_NAME EMBEDDING_MODEL
+  check LOCAL_EMBEDDING_MODEL EMBEDDING_MODEL
   check RERANKER_MODEL_NAME RERANKER_MODEL
   exit "$fail"
 }

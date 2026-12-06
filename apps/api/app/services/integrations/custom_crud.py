@@ -11,13 +11,13 @@ from app.constants.device_bridge import DEVICE_CATEGORY
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
-from app.db.chroma.chroma_cleanup import cleanup_integration_chroma_data
-from app.db.chroma.public_integrations_store import remove_public_integration
 from app.db.postgresql import get_db_session
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.unit_of_work import unit_of_work
+from app.db.vector.public_integration_store import remove_public_integration
+from app.db.vector.tool_catalog import cleanup_integration_catalog
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.db_oauth import MCPCredential
@@ -154,10 +154,10 @@ async def _build_updated_mcp_config(
 
     if request.server_url is not None:
         old_server_url = doc.mcp_config.server_url if doc.mcp_config else ""
-        # Clean up old ChromaDB namespace when server_url changes
+        # Clean up the old catalog namespace when server_url changes
         if old_server_url and old_server_url != request.server_url:
             try:
-                await cleanup_integration_chroma_data(integration_id, old_server_url)
+                await cleanup_integration_catalog(integration_id, old_server_url)
             except Exception as e:
                 log.warning(
                     f"{LogTag.INTEGRATION} Failed to clean old namespace for",
@@ -216,16 +216,7 @@ async def update_custom_integration(
 async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
     """Creator-side delete: drop the catalog row and cascade every cleanup."""
     if doc.is_public:
-        try:
-            await remove_public_integration(integration_id)
-        except Exception as e:
-            log.warning(
-                f"{LogTag.INTEGRATION} Failed to remove from public integrations",
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-                integration_id=integration_id,
-            )
+        await remove_public_integration(integration_id)
 
     deleted = await integration_repository.delete_custom(integration_id, user_id)
     if not deleted:
@@ -286,10 +277,10 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
 
     try:
         server_url = doc.mcp_config.server_url if doc.mcp_config else ""
-        await cleanup_integration_chroma_data(integration_id, server_url)
+        await cleanup_integration_catalog(integration_id, server_url)
     except Exception as e:
         log.debug(
-            f"{LogTag.INTEGRATION} Chroma store deletion failed for",
+            f"{LogTag.INTEGRATION} Catalog deletion failed for",
             integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,

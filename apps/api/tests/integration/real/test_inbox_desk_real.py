@@ -1,6 +1,6 @@
 """One Inbox desk per user, however many times Gmail connects, against real Postgres.
 
-The plan and Gmail reads, analytics, ChromaDB embeddings and the VFS projection are patched
+The plan and Gmail reads, analytics, pgvector embeddings and the VFS projection are patched
 seams; the run is enqueued on a fakeredis ArqRedis so no real worker picks it up.
 """
 
@@ -42,7 +42,7 @@ def _offline_seams(arq_queue: ArqRedis) -> Iterator[MagicMock]:
         patch("app.services.todos.inbox_desk.capture") as capture,
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
+        patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
     ):
         yield capture

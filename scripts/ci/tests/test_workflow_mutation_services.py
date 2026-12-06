@@ -122,11 +122,10 @@ def test_only_a_services_shard_hands_the_namespace_back(
     # Both halves matter: a services shard that keeps its lane leaks it until
     # the janitor runs, and a unit shard that releases one it never claimed
     # fails in teardown — which is how a lane goes red having passed.
-    for fragment in ("test-services.sh down", "embedding-sidecar.sh stop"):
-        step = _step(shard_steps, "run", fragment)
-        assert step.get("if") == f"always() && {SERVICES_POOL}", (
-            f"{fragment} runs on {step.get('if')!r}; it belongs to the services pool only"
-        )
+    step = _step(shard_steps, "run", "test-services.sh down")
+    assert step.get("if") == f"always() && {SERVICES_POOL}", (
+        f"test-services.sh down runs on {step.get('if')!r}; it belongs to the services pool only"
+    )
 
 
 def test_the_gate_fails_when_the_selection_does(workflow: dict[str, Any]) -> None:

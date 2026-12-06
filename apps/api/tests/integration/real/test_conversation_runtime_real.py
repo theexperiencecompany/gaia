@@ -76,7 +76,13 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.settings import settings
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag
-from app.constants.browser import HandoffDecision, HandoffStatus
+from app.constants.browser import (
+    BrowserEngine,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -129,6 +135,7 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StepClaim,
+    StopBy,
     StopRequested,
     TodoRun,
     TodoWoke,
@@ -166,10 +173,11 @@ from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
-from app.schemas.browser import NewHandoff
 from app.services import analytics_service, conversation_service, conversation_stop_service
-from app.services.browser.handoff import create_pending_handoff
+from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
@@ -236,7 +244,11 @@ from app.services.workflow.conversation_service import (
     build_selected_workflow_data,
     log_playbook_run,
 )
-from app.services.workflow.execution_service import WorkflowFireOverlapped, WorkflowTurnFailed
+from app.services.workflow.execution_service import (
+    WorkflowFireOverlapped,
+    WorkflowRunContinues,
+    WorkflowTurnFailed,
+)
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
@@ -735,7 +747,7 @@ async def test_a_stop_cancels_only_the_work_before_it_and_reports_what_it_cancel
     ):
         stopped = await press_stop(rig.conversation_id, rig.user_id)
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",))]
+    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",), by=StopBy.USER)]
     assert (stopped.work.executor_stopped, stopped.work.executor_task_id) == (True, "t1")
     assert await real_redis.get(lock) == "stream-2:t2"
     assert [work.task_id for work in state.work] == ["t2"]
@@ -1991,23 +2003,38 @@ async def test_a_comms_run_on_the_step_emits_run_started_once_attributed_to_the_
 
 @pytest.mark.service
 async def test_a_handoff_decided_by_its_button_continues_the_conversation(
-    rig_for: RigFactory,
+    rig_for: RigFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = gated("Signing in now", "Continuing, and skipping the upvote")
     rig = await rig_for(model)
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "log in and upvote the post")
     await rig.settle()
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            job_id="job-1",
-            user_id=rig.user_id,
-            conversation_id=rig.conversation_id,
-            reason="Sign in",
-            reply_to=rig.conversation_id,
+    host = BrowserHostSession(
+        session_id="sess-1",
+        cdp_url="ws://host/cdp/sess-1",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        fortress=False,
+        live_ws=None,
+        start_domain="news.test",
+    )
+    waiting = BrowserRecord(
+        user_id=rig.user_id,
+        host=host,
+        task="Log in and upvote",
+        source=None,
+        opened_at=0.0,
+        handoff=PendingHandoff(
+            handoff_id="h1",
+            category=SensitiveCategory.CREDENTIALS,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://news.test/login",
         ),
     )
+    await save_record(rig.conversation_id, waiting)
+    # The settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     decided = await decide_handoff_by_button(
         "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )
@@ -2110,6 +2137,43 @@ async def test_a_stop_cancels_the_work_an_approval_started_after_its_turn(
     assert len(await rig.of(Reply)) == 1
 
 
+@pytest.mark.service
+async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
+    rig_for: RigFactory, real_redis: Redis, pg_engine: AsyncEngine
+) -> None:
+    """Regression for the s11 stop scenario: the yes left its ticket for the live run, and the stopped run's end started a run that redid the form."""
+    model = gated("I need your approval to send it")
+    rig = await rig_for(model)
+    approval_id = await _asking_on_a_ledger_approval(rig, model)
+    await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-1:t1")
+    spawned = _Spawned(rig)
+    stopped_run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id=rig.conversation_id,
+        user=AuthenticatedUser(user_id=rig.user_id),
+        kind=RunKind.QUEUED,
+        task_id="t1",
+        user_message_id=None,
+    )
+
+    with patch.object(executor_runner, "_spawn_detached_run", spawned.spawn):
+        await ledger_decide.decide_ledger(
+            approval_id, user_id=rig.user_id, kind="approve", via="card"
+        )
+        await press_stop(rig.conversation_id, rig.user_id)
+        # The cut run's end hands on whatever its inbox still holds.
+        await executor_runner._carry_pending_into_new_run(stopped_run, None)
+    await rig.settle()
+
+    assert spawned.task_ids == []
+    assert [w.task_id for w in await rig.of(WorkStarted)] == ["t1"]
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("DELETE FROM approval_ledger WHERE conversation_id = :conversation_id"),
+            {"conversation_id": rig.conversation_id},
+        )
+
+
 # ---- tracked todo runs on the step ----
 
 
@@ -2169,7 +2233,7 @@ async def _todo_rig(
     rig_for: RigFactory,
     model: GatedModel,
     todo: TodoDocument,
-    executor: Callable[..., Awaitable[None]],
+    executor: Callable[..., Awaitable[object]],
 ) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
@@ -3137,13 +3201,17 @@ async def test_a_fire_resets_its_threads_inside_the_step_that_answers_it(
 
 
 @pytest.mark.service
-async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory) -> None:
+async def test_a_fire_that_outlives_its_wait_is_handed_on_never_stopped(
+    rig_for: RigFactory,
+) -> None:
+    """Regression: the wait's end logged a GAIA Stop, so the run died and read "You stopped this"."""
     model = gated("too late", hold=[0])
     turns = _Turns()
     async with _fire_rig(rig_for, model, turns) as (rig, _notified):
         with (
             patch.object(workflow_tasks, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.5),
-            pytest.raises(TimeoutError),
+            patch.object(workflow_tasks, "_hand_fire_wait_to_job", AsyncMock()) as handed,
+            pytest.raises(WorkflowRunContinues),
         ):
             await execute_workflow_as_chat(
                 _workflow(rig.user_id),
@@ -3151,10 +3219,13 @@ async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory
                 {},
                 execution_id="exec_t",
             )
-        state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-        assert state.unsettled_waking == ()
+        entries = await rig.ports.log.read_after(rig.conversation_id, rig.user_id, 0)
+        assert not any(isinstance(logged.entry, StopRequested) for logged in entries)
+        (wait,) = handed.await_args.args
+        assert (wait.execution_id, wait.conversation_id) == ("exec_t", rig.conversation_id)
+        # Its run is still going, as it should be; the user's Stop is what ends it.
+        await record_user_stop(rig.conversation_id, rig.user_id, "s1")
         await rig.settle()
-    assert [outcome for outcome, _answers in await rig.answered()] != [ReplyOutcome.ANSWERED]
 
 
 @pytest.mark.service

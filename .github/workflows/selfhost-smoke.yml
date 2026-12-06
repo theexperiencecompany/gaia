@@ -98,8 +98,6 @@ jobs:
           # _SELFHOST_INFRA_FIELDS in test_prod_isolation.py). Real services
           # aren't needed — the setup suite drives the router over fakes.
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -125,8 +123,6 @@ jobs:
           ENV: selfhost
           AUTH_MODE: local
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -151,8 +147,6 @@ jobs:
           ENV: selfhost
           AUTH_MODE: local
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke

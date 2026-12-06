@@ -50,14 +50,14 @@ class LogTag:
     NOTIFICATION: Final[str] = "[NOTIFICATION]"  # utils/notification
     DESKTOP: Final[str] = "[DESKTOP]"  # services/desktop
     HIL: Final[str] = "[HIL]"  # services/hil + agents/middleware/hil_approval
-    BROWSER: Final[str] = "[BROWSER]"  # services/browser + agents/tools/browser_tool
+    BROWSER: Final[str] = "[BROWSER]"  # services/browser + agents/tools/browser_tools
 
     # --- Infra / platform ---
     API: Final[str] = "[API]"  # api/v1 endpoints + middleware (HTTP layer)
-    WORKER: Final[str] = "[WORKER]"  # workers/tasks, workers/lifecycle
+    WORKER: Final[str] = "[WORKER]"  # workers/tasks, the queue workers
     STORAGE: Final[str] = "[STORAGE]"  # services/storage (JuiceFS, sessions, vfs)
     POSTGRES: Final[str] = "[POSTGRES]"  # db/repositories
-    CHROMA: Final[str] = "[CHROMA]"  # db/chroma (vector store)
+    VECTOR: Final[str] = "[VECTOR]"  # db/vector, db/pgvector (Postgres vector stores)
     STARTUP: Final[str] = "[STARTUP]"  # app boot / provider registration / lifespan
     LOCK: Final[str] = "[LOCK]"  # utils/redis_lock (cross-replica distributed leases)
     PATCH: Final[str] = "[PATCH]"  # app/patches (third-party monkey-patches applied on import)

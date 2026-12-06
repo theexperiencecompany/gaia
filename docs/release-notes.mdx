@@ -5,8 +5,108 @@ rss: true
 ---
 
 <Frame>
-  <img src="/images/changelog/release-oct-26-2026.webp" alt="GAIA release notes" />
+  <img src="/images/changelog/release-notes-hero.png" alt="GAIA release notes" />
 </Frame>
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+# Daily Briefs and Quiet Hours
+
+GAIA now sends you a daily and weekly brief of what needs you across every app you've connected, holds back anything that can wait during your quiet hours, and gives every tracked todo its own chat. Workflows remember the steps that worked and replay them, and long runs keep going instead of stopping at a step limit. GAIA also got lighter: memory and search now live in Postgres, so the separate worker and embedding service are gone. **Self-hosting? Install this release before the next one.** It moves your memory from ChromaDB into Postgres, and the next release removes ChromaDB.
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+
+### Features
+- **Daily and Weekly Briefs**: GAIA reads every app you've connected, writes a brief that leads with what needs you, and sends it to the one chat app you choose. A brief can be shared as a link.
+- **Quiet Hours**: Choose the hours you don't want to be disturbed. Messages that can wait are held until your quiet hours end, and urgent ones still come through.
+- **Messages Go Where You Are**: A message GAIA starts on its own goes to the app you're using right now, not to every linked app at once.
+- **A Chat for Every Tracked Todo**: Each tracked todo has its own conversation, and every run opens with what woke it. A todo that resolved quietly reopens when its thread comes back, and a todo's trigger can be limited to a number of fires or an end date.
+- **A Sharper Inbox Desk**: Mail is sorted into reply, waiting, act, FYI and junk, and the desk only wakes for mail that may need you. It drafts replies first, follows your standing rules on every run, and sends its findings in one daily brief.
+- **Runs Only When**: A workflow or todo can carry a condition such as "runs only when the email is from a customer". When the trigger fires, GAIA checks the event and skips the run only when it's confident the event doesn't need you. GAIA writes the condition itself when it creates a workflow.
+- **Workflows Remember What Worked**: After a successful run, a workflow saves the steps it took and replays them next time, which is faster and uses less of your allowance. Meeting Reminder and Meeting Briefing come with their steps ready.
+- **Add Any App From Chat**: Ask GAIA for any app Composio supports, and once you approve, it's connected for you alone.
+- **Standing Permissions**: Allow an action for one task or one app, and GAIA stops asking each time. In auto mode it asks only when it's genuinely unsure, and a permission you grant in chat still needs your approval.
+- **Longer Runs, Fewer Interruptions**: A run keeps going past its step limit while it's making progress. When it needs you, it asks once, waits, and continues with your answer. A chat, todo or workflow that stopped for a missing connection picks up once you connect it.
+- **Onboarding in Your Language**: Onboarding asks where you heard about GAIA, and your first conversations are written in your language.
+
+### Improvements
+- **OpenAI by Default**: Chat and agents run on OpenAI, with OpenRouter as the fallback. Images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, GAIA tells you, with the date it resets, instead of failing in the middle of a task. Bots relay the same message, and attachment limits are shown before you upload.
+- **Memory in Postgres**: Every vector GAIA searches (memories, tools, todos, files) lives in Postgres. On GAIA Cloud, memory is embedded with OpenAI. Self-hosted GAIA keeps its local embedding model.
+- **Safer MCP Sign-ins**: Sign-in tokens are only sent to an MCP server over HTTPS, or plain HTTP on your local network.
+- **Data Retention**: Notifications are removed 90 days after they're created, and the stored outputs on tool cards older than 30 days are cleared.
+
+### Bug Fixes
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working after the token expires, and a connect link opened from a chat app works without signing in to GAIA first.
+- **Background Work**: A finished background result always reaches your chat, Stop ends the run, and a stalled model is replaced by another instead of hanging the chat.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not 10.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed. A recurring todo that's waiting on you stops repeating until you answer.
+- **Browser Tasks**: An approved browser task runs, form tasks finish the form and message you once, and the live view works behind any proxy.
+- **Payments**: Dodo checkout stays inside the app, and a payer is never left without their plan.
+- **Calendar, Gmail and Notion**: A deleted event reads as not found, the primary calendar is read correctly, Gmail drafts read back correctly, and Notion databases and meeting notes load.
+- **Reliability**: Requests are still rate limited during a Redis outage instead of all failing, an overdue scheduled job runs right away, and very long conversations keep working.
+
+### Performance
+- **Faster Chat Turns**: Less waiting around the model call on web and bots, and a tracked todo recalls memories from its title instead of its whole brief.
+- **Lighter Streams**: The chat stream sends each card once, then only what changed, and picks up where it left off after a reconnect.
+
+## [Web v0.27.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.27.0)
+
+### Features
+- **Briefings Settings**: See and choose the one chat app your briefs go to.
+- **Quiet Hours Slider**: Set your quiet hours in settings on a slider that runs from noon to noon, so a night is one stretch.
+- **Open a Linked Chat**: Jump straight into your linked Telegram, WhatsApp or iMessage chat from linked accounts.
+- **Runs Only When**: See, edit and turn off a workflow's "runs only when" condition.
+- **Upgrade Wall Inside the App**: An account without a plan stays in the app behind an upgrade wall that links to the plans.
+- **A Refreshed Look**: The app moved to HeroUI v3, with a new notifications panel, day dividers in chat, and a repaired composer, workflow cards and settings menus.
+
+### Bug Fixes
+- **Checkout**: The payment window stays in the app and shows wallets first.
+- **Connect Cards**: A connect link says what it connects, and a run shows one connect card instead of several.
+- **Stale Tabs**: A tab left open across an update recovers instead of showing an error.
+- **Public Pages**: A published integration or workflow page updates the moment it changes, and the 404 page is styled again.
+
+### Performance
+- **Faster Start**: The app opens without waiting for your plan to load.
+- **Lighter Marketing Pages**: Pages load a third less JavaScript on phones and no longer load the chat app's code.
+
+## [Desktop v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.9.0)
+
+### Features
+- **This Release's Web App**: The desktop app ships the web app from this release, with briefs, quiet hours and the refreshed look.
+
+### Bug Fixes
+- **Security Updates**: Picked up the latest npm security fixes.
+
+## [Bots v2.0.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v2.0.0)
+
+### Features
+- **Interactive Cards in Bot Chats**: Tool cards you can act on now show inside your bot conversations.
+- **Briefs in Your Chat App**: Daily and weekly briefs arrive in the chat app you choose.
+
+### Bug Fixes
+- **Photos Arrive as Photos**: Images reach Telegram and WhatsApp the way a person would send them, and a brief's image no longer arrives as a stray download.
+- **Reactions After a Restart**: A reaction the bot hadn't placed yet is placed once after a restart.
+- **Long Replies**: A long one-line code block no longer loops in the live preview, and large replies stream without slowing down.
+- **Unlinked Accounts**: Unlinking a platform account ends its bot sessions.
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+
+### Features
+- **A Postgres Built for GAIA**: Self-hosted GAIA now runs on `gaia-postgres`, Postgres 18 with pgvector, which holds every memory and search index.
+
+### Bug Fixes
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to GAIA before pairing a device.
+
+### Upgrading a self-hosted GAIA
+
+Run `gaia update`. Before the new API starts, it copies your memory vectors from ChromaDB into Postgres and embeds anything that's missing. GAIA's API now runs its own background jobs, so the separate worker and embedding containers are gone. Your data stays where it is, and there's nothing else to do.
+
+<Warning>
+The next release removes ChromaDB. Install this release first so your memory is moved before ChromaDB goes away.
+</Warning>
+
+</Update>
 
 <Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
 

@@ -1,26 +1,26 @@
 """Tests for app/agents/tools/core/retrieval.py — tool retrieval functions."""
 
-import asyncio
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.tools import BaseTool
-from langgraph.store.base import SearchItem
+from langgraph.store.base import SearchItem, SearchOp
 import pytest
 
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.tools.core import retrieval
-from app.models.integration_models import UserToolNamespaces
+from app.constants.catalog import SUBAGENTS_NAMESPACE
+from app.models.integration_models import PublicIntegrationSearchHit, UserToolNamespaces
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import tool_naming
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.utils.log_identifiers import user_text_shape
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, search_store
 
 
 def _make_subagent_mock(
@@ -127,108 +127,86 @@ class TestGetUserContext:
 
 
 # ---------------------------------------------------------------------------
-# _build_search_tasks
+# _build_search_ops
 # ---------------------------------------------------------------------------
 
 
-class TestBuildSearchTasks:
-    def test_tool_space_in_namespaces(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+def _namespaces_and_limits(ops: list[SearchOp]) -> list[tuple[tuple[str, ...], int | None]]:
+    return [(op.namespace_prefix, op.limit) for op in ops]
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+
+class TestBuildSearchOps:
+    def test_tool_space_in_namespaces(self):
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
+
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="gmail", include_subagents=False),
             {"gmail", "general"},
             limit=10,
         )
         # gmail search + general search (limited)
-        assert len(tasks) == 2
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("gmail",), 10), (("general",), 5)]
+        assert {op.query for op in ops} == {"email"}
 
     def test_general_space_no_duplicate(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only one search for general (tool_space == general, skip second general search)
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
 
     def test_no_subagent_searches_when_disabled(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only the general search — scoped agents never look for subagents.
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
 
-    def test_subagent_and_public_searches_when_enabled(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+    def test_subagent_search_when_enabled(self):
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="general", include_subagents=True),
             {"general"},
             limit=10,
         )
-        # general + subagents namespace (MCP pointers) + public integrations
-        assert len(tasks) == 3
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        # general + subagents namespace (MCP pointers); public integrations are not a store search
+        assert ops == [
+            SearchOp(("general",), None, 10, 0, "email"),
+            SearchOp((SUBAGENTS_NAMESPACE,), None, 15, 0, "email"),
+        ]
 
     def test_tool_space_not_in_namespaces(self):
-        from app.agents.tools.core.retrieval import _build_search_tasks, _RetrievalScope
+        from app.agents.tools.core.retrieval import _build_search_ops, _RetrievalScope
 
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
+        ops = _build_search_ops(
             "email",
             _RetrievalScope(user_id="u1", tool_space="slack", include_subagents=False),
             {"general"},
             limit=10,
         )
         # Only general search (slack not in namespaces)
-        assert len(tasks) == 1
-        for t in tasks:
-            if asyncio.iscoroutine(t):
-                t.close()
+        assert _namespaces_and_limits(ops) == [(("general",), 5)]
 
 
 # ---------------------------------------------------------------------------
-# _process_chroma_search_result
+# _process_catalog_search_result
 # ---------------------------------------------------------------------------
 
 
-class TestProcessChromaSearchResult:
+class TestProcessCatalogSearchResult:
     def _make_item(self, key: str, score: float = 0.8, namespace=None, value=None):
         item = MagicMock()
         item.key = key
@@ -239,13 +217,13 @@ class TestProcessChromaSearchResult:
         return item
 
     def test_regular_tool_in_available(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("GMAIL_SEND", namespace=("gmail",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -255,13 +233,13 @@ class TestProcessChromaSearchResult:
         assert result[0]["id"] == "GMAIL_SEND"
 
     def test_regular_tool_not_in_available(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("UNKNOWN_TOOL", namespace=("gmail",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -270,14 +248,14 @@ class TestProcessChromaSearchResult:
         assert len(result) == 0
 
     def test_general_namespace_filters_non_webpage_tools_for_subagent(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         # tool_space != "general" -> general namespace should filter non-webpage tools
         item = self._make_item("create_todo", namespace=("general",))
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"create_todo"},
             registry,
@@ -288,7 +266,7 @@ class TestProcessChromaSearchResult:
     def test_general_namespace_allows_webpage_tools(self):
         from app.agents.tools.core.retrieval import (
             WEBPAGE_TOOLS,
-            _process_chroma_search_result,
+            _process_catalog_search_result,
         )
 
         webpage_tool = WEBPAGE_TOOLS[0]
@@ -296,7 +274,7 @@ class TestProcessChromaSearchResult:
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {webpage_tool},
             registry,
@@ -305,7 +283,7 @@ class TestProcessChromaSearchResult:
         assert len(result) == 1
 
     def test_delegated_tools_filtered_when_subagents_included(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._make_item("GMAIL_SEND", namespace=("gmail",))
         registry = MagicMock()
@@ -314,7 +292,7 @@ class TestProcessChromaSearchResult:
         category.is_delegated = True
         registry.get_category.return_value = category
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"GMAIL_SEND"},
             registry,
@@ -357,11 +335,13 @@ class TestProcessSearchResults:
         assert processed == []
 
     @pytest.mark.asyncio
-    async def test_dict_results_render_as_integration_entries(self):
+    async def test_public_integration_hits_render_as_integration_entries(self):
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
-        public_results = [{"integration_id": "abc", "name": "App", "relevance_score": 0.9}]
+        public_results = [
+            PublicIntegrationSearchHit(integration_id="abc", name="App", relevance_score=0.9)
+        ]
         processed = await _process_search_results(
             [public_results],
             set(),
@@ -626,9 +606,8 @@ class TestRetrieveToolsDiscovery:
 
         log.reset()
         fn = get_retrieve_tools_function(include_subagents=False, limit=5)
-        store = MagicMock()
-        store.asearch = AsyncMock(
-            return_value=[
+        store = search_store(
+            lambda _op: [
                 SimpleNamespace(key="TOOL_A", score=0.9, namespace=("general",), value={}),
                 SimpleNamespace(key="TOOL_B", score=0.8, namespace=("general",), value={}),
             ]
@@ -665,11 +644,11 @@ class TestRetrieveToolsDiscovery:
             "user_id": "u1",
             "namespaces_searched": ["general"],
             "tools_discovered": 1,
-            "chroma_hits": 2,
+            "catalog_hits": 2,
             "public_hits": 0,
             "per_namespace_hits": {"general": 2},
             "candidates_after_filter": 1,
-            "chroma_preview": ["('general',)::TOOL_A", "('general',)::TOOL_B"],
+            "catalog_preview": ["('general',)::TOOL_A", "('general',)::TOOL_B"],
             "active_namespaces": [],
             "not_connected": [],
         }
@@ -679,8 +658,7 @@ class TestRetrieveToolsDiscovery:
         from app.agents.tools.core.retrieval import get_retrieve_tools_function
 
         fn = get_retrieve_tools_function(include_subagents=False, limit=5)
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
+        store = search_store(lambda _op: [])
         config: dict = {"configurable": {"user_id": "u1"}}
 
         mock_registry = MagicMock()
@@ -711,8 +689,7 @@ class TestRetrieveToolsDiscovery:
         from app.agents.tools.core.retrieval import get_retrieve_tools_function
 
         fn = get_retrieve_tools_function(include_subagents=False)
-        store = MagicMock()
-        store.asearch = AsyncMock(return_value=[])
+        store = search_store(lambda _op: [])
         config: dict = {
             "configurable": {},
             "metadata": {"user_id": "from_metadata"},
@@ -763,14 +740,11 @@ class TestActivatedNamespaceDiscovery:
 
         seen: list = []
 
-        async def fake_asearch(namespace, query="", limit=25):
-            seen.append(namespace)
-            if namespace == ("github",):
-                return [self._github_hit()]
-            return []
+        def answer(op):
+            seen.append(op.namespace_prefix)
+            return [self._github_hit()] if op.namespace_prefix == ("github",) else []
 
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(answer)
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = MagicMock()
@@ -814,12 +788,11 @@ class TestActivatedNamespaceDiscovery:
 
         seen: list = []
 
-        async def fake_asearch(namespace, query="", limit=25):
-            seen.append(namespace)
+        def answer(op):
+            seen.append(op.namespace_prefix)
             return []
 
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(answer)
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = MagicMock()
@@ -899,9 +872,9 @@ class TestActivatedNamespaceTools:
         return registry
 
     def test_activated_namespace_delegated_hit_survives(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -910,9 +883,9 @@ class TestActivatedNamespaceTools:
         assert [r["id"] for r in result] == ["GITHUB_LIST_PULL_REQUESTS"]
 
     def test_non_activated_delegated_hit_still_dropped(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -921,9 +894,9 @@ class TestActivatedNamespaceTools:
         assert result == []
 
     def test_no_stamp_still_drops(self):
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [self._delegated_hit()],
             {"GITHUB_LIST_PULL_REQUESTS"},
             self._delegated_registry(),
@@ -933,7 +906,7 @@ class TestActivatedNamespaceTools:
 
     @pytest.mark.asyncio
     async def test_discovery_end_to_end_no_provider_subagent_surface(self):
-        """The reported bug: a github-namespace Chroma hit reached the model as nothing (delegated filter) next to a subagent:github pointer."""
+        """The reported bug: a github-namespace pgvector hit reached the model as nothing (delegated filter) next to a subagent:github pointer."""
         import json
 
         from app.agents.tools.core import retrieval
@@ -944,13 +917,7 @@ class TestActivatedNamespaceTools:
         item.score = 0.9
         item.namespace = ("github",)
 
-        async def fake_asearch(namespace, query="", limit=25):
-            if namespace == ("github",):
-                return [item]
-            return []
-
-        store = MagicMock()
-        store.asearch = fake_asearch
+        store = search_store(lambda op: [item] if op.namespace_prefix == ("github",) else [])
         config: dict = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
         registry = self._delegated_registry()
@@ -999,12 +966,12 @@ class TestActivatedNamespaceTools:
 
     def test_mcp_pointer_in_subagents_namespace_survives(self):
         """Custom MCP pointers (source=='custom') render as mcp_integration: entries the model activates."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("my-mcp", namespace=("subagents",))
         item.value = {"name": "My MCP", "source": "custom", "tool_namespace": "my-mcp.dev"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1017,12 +984,12 @@ class TestActivatedNamespaceTools:
 
     def test_stale_provider_doc_in_subagents_namespace_dropped(self):
         """Docs with an unknown source (pre-removal provider entries that were re-tagged, never "custom" or "mcp") never surface, even though the namespace is searched."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("github", namespace=("subagents",))
         item.value = {"name": "GitHub", "source": "provider"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             {"github"},
             registry,
@@ -1032,12 +999,12 @@ class TestActivatedNamespaceTools:
 
     def test_static_mcp_pointer_in_subagents_namespace_survives(self):
         """Static registry MCP pointers (source=='mcp', keyed "subagent:<id>" by the seed) render as mcp_integration:<id> entries."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("subagent:notes", namespace=("subagents",))
         item.value = {"name": "Notes", "source": "mcp", "integration_id": "notes"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1047,12 +1014,12 @@ class TestActivatedNamespaceTools:
 
     def test_legacy_pointer_without_source_is_treated_as_mcp(self):
         """Docs written before the source field existed carry no source; they are the static pointers the seed used to write, so they surface."""
-        from app.agents.tools.core.retrieval import _process_chroma_search_result
+        from app.agents.tools.core.retrieval import _process_catalog_search_result
 
         item = self._delegated_hit("subagent:notes", namespace=("subagents",))
         item.value = {"name": "Notes"}
         registry = MagicMock()
-        result = _process_chroma_search_result(
+        result = _process_catalog_search_result(
             [item],
             set(),
             registry,
@@ -1066,7 +1033,9 @@ class TestActivatedNamespaceTools:
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
-        public = [{"integration_id": "linear", "name": "Linear", "relevance_score": 0.7}]
+        public = [
+            PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.7)
+        ]
         processed = await _process_search_results(
             [public],
             set(),
@@ -1093,26 +1062,22 @@ def _search_item(
 @pytest.mark.unit
 class TestSearchPlanForActivatedNamespaces:
     def test_each_activated_namespace_is_searched_once_at_the_callers_limit(self) -> None:
-        store = MagicMock()
-        tasks = retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "open a pr",
             retrieval._RetrievalScope(user_id="u1", tool_space="gmail", include_subagents=False),
             {"gmail"},
             limit=10,
             active_namespaces={"general", "gmail", "github"},
         )
-        assert len(tasks) == 3
-        assert store.asearch.call_args_list == [
-            call(("gmail",), query="open a pr", limit=10),
-            call(("general",), query="open a pr", limit=5),
-            call(("github",), query="open a pr", limit=10),
+        assert _namespaces_and_limits(ops) == [
+            (("gmail",), 10),
+            (("general",), 5),
+            (("github",), 10),
         ]
+        assert {op.query for op in ops} == {"open a pr"}
 
     def test_a_desktop_session_also_searches_the_desktop_namespace(self) -> None:
-        store = MagicMock()
-        retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "click save",
             retrieval._RetrievalScope(
                 user_id="u1", tool_space="general", include_subagents=False, include_desktop=True
@@ -1120,14 +1085,12 @@ class TestSearchPlanForActivatedNamespaces:
             {"general"},
             limit=25,
         )
-        assert store.asearch.call_args_list == [
-            call(("general",), query="click save", limit=25),
-            call(("desktop",), query="click save", limit=10),
-        ]
+        assert _namespaces_and_limits(ops) == [(("general",), 25), (("desktop",), 10)]
+        assert {op.query for op in ops} == {"click save"}
 
 
 @pytest.mark.unit
-class TestChromaHitsWithRealSearchItems:
+class TestCatalogHitsWithRealSearchItems:
     def test_a_stale_pointer_is_dropped_without_hiding_the_hits_after_it(self) -> None:
         stale = _search_item(
             "github", ("subagents",), value={"name": "GitHub", "source": "provider"}
@@ -1138,7 +1101,7 @@ class TestChromaHitsWithRealSearchItems:
             0.7,
             {"name": "My MCP", "source": "custom", "tool_namespace": "my-mcp.dev"},
         )
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [stale, pointer],
             set(),
             MagicMock(),
@@ -1154,7 +1117,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item("my-mcp", ("subagents",), 0.9, {"name": "My MCP", "source": "custom"}),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.8),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"GMAIL_SEND_EMAIL"},
             MagicMock(),
@@ -1163,7 +1126,7 @@ class TestChromaHitsWithRealSearchItems:
         assert result == [{"id": "GMAIL_SEND_EMAIL", "score": 0.8}]
 
     def test_a_pointer_doc_that_did_not_unpickle_to_a_dict_is_dropped(self) -> None:
-        """ChromaStore unpickles each value, so the dict annotation on SearchItem is a claim, not a guarantee."""
+        """A stored value is whatever was written, so the dict annotation on SearchItem is a claim, not a guarantee."""
         now = datetime.now(UTC)
         corrupt = SearchItem(
             namespace=("subagents",),
@@ -1174,7 +1137,7 @@ class TestChromaHitsWithRealSearchItems:
             score=0.9,
         )
         pointer = _search_item("my-mcp", ("subagents",), 0.7, {"name": "My MCP", "source": "mcp"})
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [corrupt, pointer],
             set(),
             MagicMock(),
@@ -1192,7 +1155,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item(retrieval.WEBPAGE_TOOLS[0], ("general",), 0.8),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.7),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"create_todo", retrieval.WEBPAGE_TOOLS[0], "GMAIL_SEND_EMAIL"},
             registry,
@@ -1210,7 +1173,7 @@ class TestChromaHitsWithRealSearchItems:
             _search_item("GITHUB_LIST_PULL_REQUESTS", ("github",), 0.9),
             _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.8),
         ]
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             hits,
             {"GITHUB_LIST_PULL_REQUESTS", "GMAIL_SEND_EMAIL"},
             registry,
@@ -1263,9 +1226,8 @@ class TestDiscoveryResponseGuidance:
 @pytest.mark.unit
 class TestDiscoveryCallContract:
     async def test_discovery_scopes_user_context_and_caps_results_at_the_limit(self) -> None:
-        store = MagicMock()
-        store.asearch = AsyncMock(
-            return_value=[
+        store = search_store(
+            lambda _op: [
                 _search_item("GMAIL_SEND_EMAIL", ("gmail",), 0.9),
                 _search_item("GMAIL_FETCH_EMAILS", ("gmail",), 0.8),
             ]
@@ -1298,8 +1260,7 @@ class TestDiscoveryCallContract:
 
 async def _discover(query: str, status: dict[str, bool], configurable: dict[str, str]) -> dict:
     """Run a discovery call whose searches all come back empty — no public-store hits."""
-    store = MagicMock()
-    store.asearch = AsyncMock(return_value=[])
+    store = search_store(lambda _op: [])
     registry = MagicMock()
     registry.get_tool_names.return_value = []
     with (
@@ -1528,28 +1489,21 @@ class TestActivatedMcpIntegrations:
         assert await retrieval._active_tool_spaces({"github": github}) == {github.config.tool_space}
 
     def test_an_entitled_stamped_custom_namespace_is_searched(self) -> None:
-        store = MagicMock()
-        retrieval._build_search_tasks(
-            store,
+        ops = retrieval._build_search_ops(
             "list invoices",
             retrieval._RetrievalScope(user_id="u1", tool_space="general", include_subagents=False),
             {"general", "mcp.acme.dev/v1"},
             limit=10,
             active_namespaces={"mcp.acme.dev/v1"},
         )
-        assert store.asearch.call_args_list == [
-            call(("general",), query="list invoices", limit=10),
-            call(("mcp.acme.dev/v1",), query="list invoices", limit=10),
-        ]
+        assert _namespaces_and_limits(ops) == [(("general",), 10), (("mcp.acme.dev/v1",), 10)]
 
     async def test_a_stamped_namespace_the_user_is_not_entitled_to_is_never_searched(
         self,
     ) -> None:
         """Another user's custom MCP namespace stays unsearched even when stamped: the stamp is not the entitlement."""
-        store = MagicMock()
         async with captured_wide_event() as event:
-            retrieval._build_search_tasks(
-                store,
+            ops = retrieval._build_search_ops(
                 "list invoices",
                 retrieval._RetrievalScope(
                     user_id="u1", tool_space="general", include_subagents=False
@@ -1558,7 +1512,7 @@ class TestActivatedMcpIntegrations:
                 limit=10,
                 active_namespaces={"mcp.other-user.dev"},
             )
-        assert store.asearch.call_args_list == [call(("general",), query="list invoices", limit=10)]
+        assert _namespaces_and_limits(ops) == [(("general",), 10)]
         (warning,) = event["warnings"]
         assert warning["namespace"] == "mcp.other-user.dev"
 
@@ -1584,8 +1538,8 @@ class TestActivatedMcpIntegrations:
         mcp_client.ensure_connected.assert_awaited_once_with(_CUSTOM_MCP.id)
 
     @pytest.mark.usefixtures("core_tool_registry")
-    async def test_an_activated_mcps_chroma_keys_map_to_the_users_prefixed_names(self) -> None:
-        """Seen on this branch: Chroma keys a collided tool search, the user holds acme_search, so discovery dropped it."""
+    async def test_an_activated_mcps_catalog_keys_map_to_the_users_prefixed_names(self) -> None:
+        """Seen on this branch: pgvector keys a collided tool search, the user holds acme_search, so discovery dropped it."""
         renamed = _live_mcp_tool("search", _CUSTOM_MCP.id)
         renamed.name = "acme_search"
         mcp_client = MagicMock()
@@ -1604,12 +1558,12 @@ class TestActivatedMcpIntegrations:
             "mcp.acme": {"search": "acme_search", "invoices": "invoices"}
         }
 
-    def test_a_collided_chroma_hit_surfaces_under_the_users_live_name(self) -> None:
+    def test_a_collided_catalog_hit_surfaces_under_the_users_live_name(self) -> None:
         hit = MagicMock(key="search", namespace=("mcp.acme",), score=0.9, value={})
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        result = retrieval._process_chroma_search_result(
+        result = retrieval._process_catalog_search_result(
             [hit],
             {"acme_search"},
             registry,
@@ -1642,7 +1596,7 @@ class TestActivatedMcpIntegrations:
         registry = MagicMock()
         registry.get_category_of_tool.return_value = None
 
-        hits = retrieval._process_chroma_search_result(
+        hits = retrieval._process_catalog_search_result(
             [
                 MagicMock(key="search", namespace=("mcp.posthog",), score=0.9, value={}),
                 MagicMock(key="search", namespace=("mcp.context7",), score=0.8, value={}),
@@ -1704,7 +1658,7 @@ class TestMcpIntegrationPointers:
             0.8,
             {"name": "Acme MCP", "source": "custom", "tool_namespace": _OWN_NAMESPACE},
         )
-        (hit,) = retrieval._process_chroma_search_result(
+        (hit,) = retrieval._process_catalog_search_result(
             [pointer],
             set(),
             MagicMock(),
@@ -1745,13 +1699,7 @@ class TestMcpIntegrationPointers:
 async def _discovered_pointers(connected_ids: set[str], pointers: list[SearchItem]) -> list[str]:
     """Run discovery for a user connected to connected_ids; return its mcp_integration: entries."""
 
-    async def fake_asearch(
-        namespace: tuple[str, ...], query: str = "", limit: int = 25
-    ) -> list[SearchItem]:
-        return pointers if namespace == ("subagents",) else []
-
-    store = MagicMock()
-    store.asearch = fake_asearch
+    store = search_store(lambda op: pointers if op.namespace_prefix == ("subagents",) else [])
     registry = MagicMock()
     registry.get_tool_names.return_value = []
     registry.get_tool_meta.return_value = None

@@ -119,7 +119,7 @@ class _SecurePage(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def https_site(tmp_path: Path) -> Iterator[tuple[int, Path]]:
     """Serve a page over TLS for the tunneled host; yield its port and the CA the engines trust."""
-    tls = issue(tmp_path, extra_names=(_TUNNELED_HOST,))
+    tls = issue(tmp_path, "localhost", extra_names=(_TUNNELED_HOST,))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _SecurePage)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(tls.chain_file, tls.key_file)

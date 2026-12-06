@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
-from annotated_types import Ge, Le
 import fakeredis.aioredis
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
@@ -32,35 +32,32 @@ from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
-    BrowserSessionStatus,
+    BrowserEngine,
     HandoffDecision,
+    HandoffMode,
     HandoffStatus,
+    SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
-from app.schemas.browser import (
-    BrowserLoginResponse,
-    BrowserTaskResponse,
-    HandoffDecisionRequest,
-    HandoffRecord,
-    NewHandoff,
-)
-from app.schemas.browser_job import BrowserJobStopped
-from app.services.browser import handoff_buttons
-from app.services.browser.exceptions import BrowserHandoffNotOwned
-from app.services.browser.handoff import cancel_handoff, create_pending_handoff, get_handoff
-from app.services.browser.jobs import done_state
+from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
+from app.services.browser import handoff_buttons, host_client, live
 from app.services.browser.live_code import mint_live_code
-from app.services.browser.registry import register_session
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import (
+    BrowserRecord,
+    PendingHandoff,
+    load_record,
+    save_record,
+)
 from app.services.browser.takeover_token import (
     TAKEOVER_TOKEN_TTL_SECONDS,
     takeover_token_ttl_seconds,
     verify_takeover_token,
 )
 from app.utils.errors import ConversationNotFoundError
-from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 
@@ -127,35 +124,41 @@ def _make_login(domain: str) -> BrowserLoginResponse:
     )
 
 
-def _make_task(task_id: str = "t1") -> BrowserTaskResponse:
-    return BrowserTaskResponse(
-        id=task_id,
-        task="do thing",
-        status=BrowserSessionStatus.COMPLETED,
-        success=True,
-        steps=2,
-        created_at=datetime.now(UTC),
-        conversation_id="c1",
-        source="web",
-        frames=[],
+def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
+    return BrowserRecord(
+        user_id=user_id,
+        host=BrowserHostSession(
+            session_id=session_id,
+            cdp_url=f"ws://host/cdp/{session_id}",
+            host_url="http://host",
+            engine=BrowserEngine.CHROMIUM,
+            fortress=False,
+            live_ws=f"ws://host/live/{session_id}",
+            start_domain="shop.test",
+        ),
+        task="Apply",
+        source=ConversationSource.TELEGRAM,
+        opened_at=0.0,
     )
 
 
-def _record(status: HandoffStatus = HandoffStatus.PENDING, user_id: str = USER_ID) -> HandoffRecord:
-    return HandoffRecord(status=status, user_id=user_id, conversation_id="c1", job_id="job-1")
+_HANDOFF = "h1"
 
 
-# ---------------------------------------------------------------------------
-# A handoff decided by a button: the web card's, or the bot live-view page's
-# ---------------------------------------------------------------------------
+@dataclass
+class _ButtonWorld:
+    """What the buttons reach: the messages sent to the conversation, as whom, and the Stops pressed."""
+
+    sent: list[tuple[str, str, str, str]] = field(default_factory=list)
+    stopped: list[tuple[str, str]] = field(default_factory=list)
 
 
 @pytest.fixture
 async def button_world(
     fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
-) -> list[tuple[str, str, str, str]]:
-    """Open a pending login handoff in c1 (a Telegram chat) over fakeredis; return what is sent to it, as whom."""
-    recorded: list[tuple[str, str, str, str]] = []
+) -> _ButtonWorld:
+    """Open c1's browser (a Telegram chat) waiting on a sign-in handoff, over fakeredis."""
+    world = _ButtonWorld()
 
     async def _send(
         conversation_id: str,
@@ -163,47 +166,54 @@ async def button_world(
         body: SendMessageRequest,
         surface: ConversationSource,
     ) -> None:
-        recorded.append((conversation_id, body.text, surface, user.user_id))
+        world.sent.append((conversation_id, body.text, surface, user.user_id))
 
     async def _source(conversation_id: str, *, user_id: str) -> ConversationSource | None:
         return (
             ConversationSource.TELEGRAM if (conversation_id, user_id) == ("c1", USER_ID) else None
         )
 
+    async def _stop(conversation_id: str, user_id: str) -> None:
+        world.stopped.append((conversation_id, user_id))
+
+    # A settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     monkeypatch.setattr(handoff_buttons, "send_message", _send)
+    monkeypatch.setattr(handoff_buttons, "press_stop", _stop)
     monkeypatch.setattr(conversation_repository, "get_source", _source)
-    # A cancel is a real stop, which reads ARQ's keys: its pool is the same fake Redis.
-    monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock(return_value=fake_redis))
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="c1", reason="Sign in", reply_to="c1"
-        ),
+    waiting = _browser_record("sess-1")
+    waiting.handoff = PendingHandoff(
+        handoff_id=_HANDOFF,
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://accounts.test/login",
     )
-    return recorded
+    await save_record("c1", waiting)
+    return world
 
 
 class TestDecideBrowserHandoff:
-    async def test_the_cards_decision_settles_it_and_reaches_the_agents_thread(
-        self, button_world: list[tuple[str, str, str, str]]
+    async def test_done_settles_it_and_starts_the_executors_next_run_with_the_users_words(
+        self, button_world: _ButtonWorld
     ) -> None:
-        """No turn runs for a tap: without the thread entry the agent's reply called the user's own note a mistake."""
+        """A3: Done settled a Redis wait the blocked run read; now it is the user's message, which starts the next run."""
         payload = HandoffDecisionRequest(decision=HandoffDecision.CONTINUE, message="skip it")
 
         async with captured_wide_event() as event:
-            resp = await browser_ep.decide_browser_handoff("h1", payload, USER_ID)
+            resp = await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
 
-        assert (resp.handoff_id, resp.status) == ("h1", HandoffStatus.COMPLETED)
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
         assert event["user"] == {"id": USER_ID}
         assert event["browser"] == {
-            "handoff_id": "h1",
+            "handoff_id": _HANDOFF,
             "decision": "continue",
             "handoff_status": "completed",
         }
-        record = await get_handoff("h1")
-        assert record is not None
-        assert record.message == "skip it"
-        assert button_world == [
+        waiting = await load_record("c1")
+        assert waiting is not None
+        assert waiting.handoff is None
+        assert "accounts.test" in waiting.host.login_domains
+        assert button_world.sent == [
             (
                 "c1",
                 "[From the browser handoff card] continue: skip it",
@@ -211,28 +221,29 @@ class TestDecideBrowserHandoff:
                 USER_ID,
             )
         ]
+        assert button_world.stopped == []
 
-    async def test_a_tap_after_it_was_settled_another_way_decided_nothing(
-        self, button_world: list[tuple[str, str, str, str]]
-    ) -> None:
-        await cancel_handoff("h1")
+    async def test_a_second_tap_finds_the_handoff_gone(self, button_world: _ButtonWorld) -> None:
         payload = HandoffDecisionRequest(decision=HandoffDecision.CONTINUE)
+        await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
 
-        resp = await browser_ep.decide_browser_handoff("h1", payload, USER_ID)
+        with pytest.raises(HTTPException) as exc:
+            await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
 
-        assert resp.status is HandoffStatus.CANCELLED
-        assert button_world == []
+        assert (exc.value.status_code, exc.value.detail) == (410, BROWSER_HANDOFF_GONE_DETAIL)
+        assert len(button_world.sent) == 1
 
     @pytest.mark.parametrize(
         ("handoff_id", "user_id", "code", "detail"),
         [
-            ("h1", "intruder", 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
+            (_HANDOFF, "intruder", 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
+            ("other", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
             ("gone", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
         ],
     )
     async def test_another_users_or_a_gone_handoff_is_refused(
         self,
-        button_world: list[tuple[str, str, str, str]],
+        button_world: _ButtonWorld,
         handoff_id: str,
         user_id: str,
         code: int,
@@ -244,36 +255,29 @@ class TestDecideBrowserHandoff:
             await browser_ep.decide_browser_handoff(handoff_id, payload, user_id)
 
         assert (exc.value.status_code, exc.value.detail) == (code, detail)
-        assert button_world == []
+        assert (button_world.sent, button_world.stopped) == ([], [])
+        waiting = await load_record("c1")
+        assert waiting is not None and waiting.handoff is not None
 
-    async def test_the_live_pages_stop_decides_the_handoff_its_link_was_sent_for(
-        self, button_world: list[tuple[str, str, str, str]]
+    async def test_stop_task_on_the_live_page_is_a_stop_of_the_conversation(
+        self, button_world: _ButtonWorld
     ) -> None:
-        """A bot user has no web session: the code that opened the page is the authority, and only for its own handoff."""
-        code = await mint_live_code("sess-1", USER_ID, "h1")
+        """A3: Stop task settled the Redis wait; now it goes through the normal Stop, which releases the browser."""
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF)
         payload = HandoffDecisionRequest(decision=HandoffDecision.CANCEL)
 
         async with captured_wide_event() as event:
             resp = await live_view_ep.decide_live_view_handoff(code, payload)
 
-        assert (resp.handoff_id, resp.status) == ("h1", HandoffStatus.CANCELLED)
-        assert event["user"] == {"id": USER_ID}
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.CANCELLED)
         assert event["browser"] == {
             "operation": "live_view_decision",
             "decision": "cancel",
-            "handoff_id": "h1",
+            "handoff_id": _HANDOFF,
             "handoff_status": "cancelled",
-            # A real stop: the job's ending is recorded as stopped, not just the handoff.
-            "stopped_job": "job-1",
-            "stop_settled": None,
-            "stop_aborted": False,
         }
-        record = await get_handoff("h1")
-        assert record is not None
-        assert record.message is None
-        assert button_world == [
-            ("c1", "[From the browser handoff card] cancel", ConversationSource.TELEGRAM, USER_ID)
-        ]
+        assert button_world.stopped == [("c1", USER_ID)]
+        assert button_world.sent == []
         # Settled, the link no longer opens anything.
         with pytest.raises(HTTPException) as exc:
             await live_view_ep.decide_live_view_handoff(code, payload)
@@ -282,50 +286,45 @@ class TestDecideBrowserHandoff:
             BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
         )
 
-    async def test_cancel_stops_the_job_and_its_note_reaches_the_thread(
-        self, button_world: list[tuple[str, str, str, str]]
-    ) -> None:
-        """A cancel the run merely heard would end it on its own and report a result the user declined."""
-        code = await mint_live_code("sess-1", USER_ID, "h1")
-        payload = HandoffDecisionRequest(decision=HandoffDecision.CANCEL, message="wrong account")
-
-        await live_view_ep.decide_live_view_handoff(code, payload)
-
-        assert isinstance(await done_state("job-1"), BrowserJobStopped)
-        assert button_world == [
-            (
-                "c1",
-                "[From the browser handoff card] cancel: wrong account",
-                ConversationSource.TELEGRAM,
-                USER_ID,
-            )
-        ]
-
-    async def test_a_cancel_tap_is_counted_once_as_the_users_cancel(
-        self, button_world: list[tuple[str, str, str, str]], monkeypatch: pytest.MonkeyPatch
+    async def test_a_decision_is_counted_once_as_the_users(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         captured: list[tuple[object, ...]] = []
-        monkeypatch.setattr(handoff_buttons, "capture", lambda *args: captured.append(args))
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
 
-        await handoff_buttons.decide_handoff_by_button("h1", HandoffDecision.CANCEL, USER_ID, None)
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CANCEL, USER_ID, None
+        )
 
         assert captured == [
             (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
         ]
 
-    async def test_a_tap_on_a_handoff_whose_conversation_is_gone_names_that_conversation(
-        self, button_world: list[tuple[str, str, str, str]]
+    async def test_a_decision_with_a_note_is_counted_as_carrying_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        await create_pending_handoff(
-            "h2",
-            NewHandoff(
-                job_id="job-2",
-                user_id=USER_ID,
-                conversation_id="c-gone",
-                reason="Sign in",
-                reply_to="c-gone",
-            ),
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CANCEL, USER_ID, "  too slow  "
         )
+
+        assert captured == [
+            (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=True))
+        ]
+
+    async def test_a_done_whose_conversation_is_gone_names_that_conversation(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        orphan = _browser_record("sess-2")
+        orphan.handoff = PendingHandoff(
+            handoff_id="h2",
+            category=SensitiveCategory.NONE,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://shop.test/",
+        )
+        await save_record("c-gone", orphan)
 
         with pytest.raises(ConversationNotFoundError) as refused:
             await handoff_buttons.decide_handoff_by_button(
@@ -333,38 +332,10 @@ class TestDecideBrowserHandoff:
             )
 
         assert refused.value.meta == {"conversation_id": "c-gone"}
-        assert button_world == []
+        assert button_world.sent == []
 
-    async def test_another_users_cancel_stops_nothing(
-        self, button_world: list[tuple[str, str, str, str]]
-    ) -> None:
-        with pytest.raises(
-            BrowserHandoffNotOwned, match="^Not authorized to resolve this handoff$"
-        ):
-            await handoff_buttons.decide_handoff_by_button(
-                "h1", HandoffDecision.CANCEL, "intruder", None
-            )
-
-        assert await done_state("job-1") is None
-        assert button_world == []
-
-    async def test_a_tap_another_decision_beat_is_not_written_as_the_users(
-        self, button_world: list[tuple[str, str, str, str]], monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The wait timed out between the read and the tap: the tap decided nothing."""
-        monkeypatch.setattr(
-            handoff_buttons, "resolve_handoff", AsyncMock(return_value=HandoffStatus.TIMEOUT)
-        )
-
-        resolved = await handoff_buttons.decide_handoff_by_button(
-            "h1", HandoffDecision.CONTINUE, USER_ID, None
-        )
-
-        assert resolved is HandoffStatus.TIMEOUT
-        assert button_world == []
-
-    async def test_a_live_page_whose_handoff_expired_says_it_is_gone(
-        self, button_world: list[tuple[str, str, str, str]]
+    async def test_a_live_page_whose_handoff_is_gone_says_so(
+        self, button_world: _ButtonWorld
     ) -> None:
         code = await mint_live_code("sess-1", USER_ID, "expired")
 
@@ -391,7 +362,7 @@ class TestGetLiveViewToken:
     async def test_the_owner_gets_a_token_for_that_session_alone(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await register_session("sess-1", "user-1")
+        await save_record("c1", _browser_record("sess-1", "user-1"))
 
         async with captured_wide_event() as event:
             resp = await browser_ep.get_live_view_token("sess-1", "user-1")
@@ -409,9 +380,9 @@ class TestGetLiveViewToken:
         self, fake_redis: fakeredis.aioredis.FakeRedis, owner: str | None
     ) -> None:
         # Owned by user-1, but not the session asked about: ownership is of the requested one.
-        await register_session("sess-other", "user-1")
+        await save_record("c-other", _browser_record("sess-other", "user-1"))
         if owner is not None:
-            await register_session("sess-1", owner)
+            await save_record("c1", _browser_record("sess-1", owner))
 
         with pytest.raises(HTTPException) as refused:
             await browser_ep.get_live_view_token("sess-1", "user-1")
@@ -420,68 +391,6 @@ class TestGetLiveViewToken:
             403,
             "Not authorized for this session",
         )
-
-
-# ---------------------------------------------------------------------------
-# GET /browser/tasks
-# ---------------------------------------------------------------------------
-
-
-class TestListBrowserTasksContract:
-    async def test_default_limit_is_twenty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        list_tasks = AsyncMock(return_value=[])
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", list_tasks)
-        await browser_ep.list_browser_tasks_endpoint(USER_ID)
-        assert list_tasks.await_args == call(USER_ID, limit=20)
-
-    async def test_returns_the_service_result_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tasks = [_make_task("t1"), _make_task("t2")]
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=tasks))
-        result = await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=20)
-        assert [task.id for task in result] == ["t1", "t2"]
-
-    async def test_wide_event_records_operation_and_result_count(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tasks = [_make_task("t1"), _make_task("t2"), _make_task("t3")]
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=tasks))
-        async with _recorded() as (event, _recorder):
-            await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=20)
-            assert event["user"] == {"id": USER_ID}
-            assert event["browser"] == {"operation": "list_tasks", "result_count": 3}
-
-    async def test_empty_history_records_a_zero_count(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=[]))
-        async with _recorded() as (event, _recorder):
-            await browser_ep.list_browser_tasks_endpoint(USER_ID)
-            assert event["browser"]["result_count"] == 0
-
-
-# ---------------------------------------------------------------------------
-# DELETE /browser/tasks/{task_id}
-# ---------------------------------------------------------------------------
-
-
-class TestDeleteBrowserTaskContract:
-    async def test_wide_event_records_operation_and_task(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(browser_ep, "delete_browser_task", AsyncMock())
-        async with _recorded() as (event, _recorder):
-            await browser_ep.delete_browser_task_endpoint("task-7", USER_ID)
-            assert event["user"] == {"id": USER_ID}
-            assert event["browser"] == {"operation": "delete_task", "task_id": "task-7"}
-
-    async def test_service_failure_propagates(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            browser_ep, "delete_browser_task", AsyncMock(side_effect=RuntimeError("database down"))
-        )
-        with pytest.raises(RuntimeError, match="database down"):
-            await browser_ep.delete_browser_task_endpoint("t1", USER_ID)
 
 
 # ---------------------------------------------------------------------------
@@ -620,7 +529,6 @@ class TestRouteMetadata:
     @pytest.mark.parametrize(
         ("path", "method"),
         [
-            ("/browser/tasks/{task_id}", "DELETE"),
             ("/browser/logins/{domain}", "DELETE"),
             ("/browser/logins", "DELETE"),
         ],
@@ -631,16 +539,7 @@ class TestRouteMetadata:
     def test_reads_and_writes_use_the_expected_methods(self) -> None:
         assert self._route("/browser/handoffs/{handoff_id}/decision", "POST") is not None
         assert self._route("/browser/sessions/{session_id}/live-view-token", "GET") is not None
-        assert self._route("/browser/tasks", "GET") is not None
         assert self._route("/browser/logins", "GET") is not None
-
-    def test_task_limit_is_bounded_between_one_and_a_hundred(self) -> None:
-        limit = self._route("/browser/tasks", "GET").dependant.query_params[0]
-        assert limit.name == "limit"
-        assert limit.default == 20
-        constraints = {type(m): m for m in limit.field_info.metadata}
-        assert constraints[Ge].ge == 1
-        assert constraints[Le].le == 100
 
 
 # ---------------------------------------------------------------------------

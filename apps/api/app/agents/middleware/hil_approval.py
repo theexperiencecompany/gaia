@@ -11,6 +11,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.services.hil.gate import Handler, decide_tool_call
+from app.services.hil.stamps import stamped_request
 
 
 class HILApprovalMiddleware(AgentMiddleware):
@@ -19,5 +20,7 @@ class HILApprovalMiddleware(AgentMiddleware):
     async def awrap_tool_call(
         self, request: ToolCallRequest, handler: Handler
     ) -> ToolMessage | Command[str]:
+        # The gate decides on, and the tool runs with, what the gate computed itself.
+        request = await stamped_request(request)
         blocked = await decide_tool_call(request)
         return blocked if blocked is not None else await handler(request)

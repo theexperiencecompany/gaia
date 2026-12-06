@@ -6,7 +6,7 @@ SystemMessage is kept, older ones removed, while memory-marked SystemMessages
 (additional_kwargs={"memory_message": True}) survive regardless of position.
 
 Mocked: the LLM (FakeMessagesListChatModel), store (InMemoryStore, no
-ChromaDB) and checkpointer (MemorySaver, no PostgreSQL).
+pgvector) and checkpointer (MemorySaver, no PostgreSQL).
 
 Deleting manage_system_prompts.py or create_agent.py fails these tests.
 """

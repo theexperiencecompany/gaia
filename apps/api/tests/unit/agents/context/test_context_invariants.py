@@ -277,7 +277,7 @@ FALLIBLE_SOURCES = [
     # Comms reads its memories from the fast lane, not the deep recall.
     ("app.memory.fast_recall.fast_recall", "Ships on Fridays"),
     (
-        "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+        "app.agents.context.fetchers.search_knowledge",
         "GAIA can run scheduled workflows",
     ),
     (

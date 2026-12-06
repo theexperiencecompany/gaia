@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.todos import NoReplyPlan, TodoCompleter, WaitingOn
+from app.constants.todos import TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
@@ -98,11 +98,6 @@ class TodoRow(Base):
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     pause_reason: Mapped[str | None] = mapped_column(Text)
     waiting_on: Mapped[str | None] = mapped_column(Text)
-    question: Mapped[str | None] = mapped_column(Text)
-    if_no_reply: Mapped[str | None] = mapped_column(Text)
-    default_action: Mapped[str | None] = mapped_column(Text)
-    reasks_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    hold_checks: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_by: Mapped[str | None] = mapped_column(Text)
     canvas_content: Mapped[str | None] = mapped_column(Text)
@@ -142,7 +137,6 @@ class TodoRow(Base):
         one_of("delivery", members(WorkflowDelivery)),
         one_of("pause_reason", members(DeactivationReason)),
         one_of("waiting_on", members(WaitingOn)),
-        one_of("if_no_reply", members(NoReplyPlan)),
         one_of("completed_by", members(TodoCompleter)),
         one_of("external_ref_source", members(ExternalRefSource)),
         CheckConstraint(

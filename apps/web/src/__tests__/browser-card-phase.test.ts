@@ -34,11 +34,19 @@ describe("browserCardPhase", () => {
         {
           kind: "handoff",
           handoff_id: "h1",
+          category: "credentials",
           reason: "Sign in to continue",
           status: "pending",
+          mode: "take_over",
         },
       ]),
     ).toEqual({ status: "awaiting_user", ended: false, working: false });
+  });
+
+  it("waits on the user, not working, once the run ends waiting on them", () => {
+    expect(phaseOf([running, { ...running, status: "awaiting_user" }])).toEqual(
+      { status: "awaiting_user", ended: false, working: false },
+    );
   });
 
   it("has ended once the session reports a terminal status, result or not", () => {

@@ -91,7 +91,6 @@ export function writeEnvFile(repoPath: string, values: EnvValues): void {
   const KNOWN_PREFIXES = [
     "REDIS",
     "POSTGRES",
-    "CHROMADB",
     "RABBITMQ",
     "WORKOS",
     "GOOGLE",
@@ -213,7 +212,6 @@ const DOCKER_PORT_VAR_MAP: Record<number, string> = {
   6379: "REDIS_HOST_PORT",
   5672: "RABBITMQ_HOST_PORT",
   15672: "RABBITMQ_MGMT_PORT",
-  8080: "CHROMADB_HOST_PORT",
   3000: "WEB_HOST_PORT",
   3443: "HTTPS_HOST_PORT",
 };
@@ -413,8 +411,8 @@ export function writeDockerComposeEnv(
 }
 
 /**
- * Convert port overrides (e.g. {5432: 5433, 8080: 8081}) to Docker Compose
- * environment variable names (e.g. {POSTGRES_HOST_PORT: "5433", CHROMADB_HOST_PORT: "8081"}).
+ * Convert port overrides (e.g. {5432: 5433, 6379: 6380}) to Docker Compose
+ * environment variable names (e.g. {POSTGRES_HOST_PORT: "5433", REDIS_HOST_PORT: "6380"}).
  * These can be passed as shell env vars to `docker compose`, where they take
  * highest priority over .env files and defaults in docker-compose.yml.
  */
@@ -450,7 +448,6 @@ export function patchDockerComposePorts(repoRoot: string): void {
     containerPort: number;
   }> = [
     { varName: "API_HOST_PORT", hostPort: 8000, containerPort: 80 },
-    { varName: "CHROMADB_HOST_PORT", hostPort: 8080, containerPort: 8000 },
     { varName: "POSTGRES_HOST_PORT", hostPort: 5432, containerPort: 5432 },
     { varName: "REDIS_HOST_PORT", hostPort: 6379, containerPort: 6379 },
     { varName: "RABBITMQ_HOST_PORT", hostPort: 5672, containerPort: 5672 },

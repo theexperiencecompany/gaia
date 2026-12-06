@@ -720,9 +720,9 @@ class TestSearchMemory:
         # Unlike add_memory, a failed recall must NOT be reported to the model
         # as a plain string — a swallowed failure reads as "you have no
         # memories about that", which is a wrong answer, not a degraded one.
-        mock_engine.recall = AsyncMock(side_effect=RuntimeError("chroma down"))
+        mock_engine.recall = AsyncMock(side_effect=RuntimeError("vector store down"))
 
-        with pytest.raises(RuntimeError, match="chroma down"):
+        with pytest.raises(RuntimeError, match="vector store down"):
             await tool_coroutine(search_memory, str)(config=_make_config(), query="q")
 
     @patch(f"{MODULE}.memory_engine")
@@ -1068,9 +1068,9 @@ class TestSearchConversations:
 
     @patch(f"{MODULE}.memory_engine")
     async def test_engine_failure_propagates(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_transcripts = AsyncMock(side_effect=RuntimeError("chroma down"))
+        mock_engine.recall_transcripts = AsyncMock(side_effect=RuntimeError("vector store down"))
 
-        with pytest.raises(RuntimeError, match="chroma down"):
+        with pytest.raises(RuntimeError, match="vector store down"):
             await tool_coroutine(search_conversations, str)(config=_make_config(), query="q")
 
 

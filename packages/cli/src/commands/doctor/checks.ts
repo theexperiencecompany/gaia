@@ -66,16 +66,14 @@ import type { CheckResult } from "./types";
  */
 export const EXPECTED_SERVICES: Record<ComposeProject, readonly string[]> = {
   "gaia-selfhost": [
-    "chromadb",
     "postgres",
     "redis",
     "rabbitmq",
     "gaia-backend",
     "gaia-web",
-    "arq_worker",
     "proxy",
   ],
-  "gaia-dev": ["chromadb", "postgres", "redis", "rabbitmq"],
+  "gaia-dev": ["postgres", "redis", "rabbitmq"],
 };
 
 export function classifyContainerState(
@@ -99,7 +97,7 @@ export function areServicesRunning(
   );
 }
 
-/** "postgres stopped, arq_worker restarting, redis missing". */
+/** "postgres stopped, gaia-web restarting, redis missing". */
 export function describeUnhealthyServices(
   containers: ComposeContainerInfo[],
   expected: readonly string[],

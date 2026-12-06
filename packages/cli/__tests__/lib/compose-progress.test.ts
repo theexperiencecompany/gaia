@@ -379,12 +379,12 @@ function down(service: string, text: string): ComposeEvent {
 // Order verbatim from a real `down` of the self-host stack (Compose v5.5).
 const DOWN: ComposeEvent[] = [
   down("proxy", "Stopping"),
-  down("arq_worker", "Stopping"),
+  down("gaia-web", "Stopping"),
   down("proxy", "Stopped"),
   down("proxy", "Removing"),
   down("proxy", "Removed"),
   down("gaia-backend", "Stopping"),
-  down("arq_worker", "Stopped"),
+  down("gaia-web", "Stopped"),
   down("gaia-backend", "Stopped"),
   down("rabbitmq", "Stopping"),
   down("postgres", "Stopping"),

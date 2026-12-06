@@ -102,7 +102,7 @@ class MemorySearchResult(ResponseModel):
     degraded: bool = Field(
         default=False,
         description=(
-            "Whether the embedding sidecar failed fast and recall ran without dense "
+            "Whether the embedder or reranker failed fast and recall ran without dense "
             "search or the reranker; such a result is never cached"
         ),
     )

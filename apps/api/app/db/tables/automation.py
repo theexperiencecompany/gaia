@@ -295,7 +295,7 @@ class PlaybookRow(Base):
 
 
 class WaitRow(Base):
-    """A waiter to pick back up once the user does what GAIA asked, kept 7 days per ask."""
+    """A waiter to pick back up once the user does what GAIA asked, live for its condition's TTL per ask."""
 
     __tablename__ = "waits"
 
@@ -307,6 +307,10 @@ class WaitRow(Base):
     waiter: Mapped[str] = mapped_column(Text, nullable=False)
     waiter_id: Mapped[str] = mapped_column(Text, nullable=False)
     stream_id: Mapped[str | None] = mapped_column(Text)
+    #: A question's short number, which a reply names when several are open.
+    number: Mapped[int | None] = mapped_column(Integer)
+    #: The bot chat a question was sent to, where a reply answers it.
+    reply_to: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

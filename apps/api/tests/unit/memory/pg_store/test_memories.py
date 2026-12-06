@@ -869,7 +869,7 @@ class TestGetAgendaMemories:
 
 class TestSweepExpiredMemories:
     async def test_retires_past_due_rows_and_returns_owner_id_pairs(self) -> None:
-        """The swept row ids come back too, so the worker can retire the same rows' Chroma flags."""
+        """The swept row ids come back too, so the worker can retire the same rows' pgvector flags."""
         id_a, id_b, id_c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         session = MagicMock()
         session.execute = AsyncMock(

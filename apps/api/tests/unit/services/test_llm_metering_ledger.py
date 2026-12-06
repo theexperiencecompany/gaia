@@ -877,3 +877,39 @@ async def test_an_audio_call_that_billed_no_seconds_books_no_cost() -> None:
 
     assert cost == 0.0
     paid.assert_not_awaited()
+
+
+async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() -> None:
+    """Jev's calls reached the ledger with no llm_call line: only two of the seam's callers emitted one."""
+    emitted: list[tuple[str, dict[str, Any]]] = []
+    with patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))):
+        await _record(context=replace(CONTEXT, step_index=3))
+
+    assert emitted == [
+        (
+            "llm_call",
+            {
+                "llm_event": "llm_call",
+                "status": "ok",
+                "error_family": None,
+                "error_type": None,
+                "agent_name": "executor_agent",
+                "background": False,
+                "model": "deepseek/deepseek-v4-flash",
+                "user_id": "u1",
+                "conversation_id": CONVERSATION,
+                "thread_id": f"executor_{CONVERSATION}",
+                "channel": "web",
+                "generation_id": "gen-abc123",
+                "finish_reason": "stop",
+                "duration_ms": 1843.5,
+                "step_index": 3,
+                "input_tokens": 1200,
+                "cached_tokens": 800,
+                "output_tokens": 90,
+                "reasoning_tokens": 40,
+                "cost_usd": 0.0037,
+                "cost_source": "provider",
+            },
+        )
+    ]

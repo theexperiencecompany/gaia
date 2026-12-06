@@ -184,7 +184,7 @@ Check health and latency of GAIA services and of every backing service the API d
 gaia status
 ```
 
-It also calls the API's `GET /health/ready` and lists PostgreSQL, Redis, RabbitMQ and ChromaDB with latency and, on failure, the error and a command to inspect it.
+It also calls the API's `GET /health/ready` and lists PostgreSQL, Redis and RabbitMQ with latency and, on failure, the error and a command to inspect it.
 
 ---
 
@@ -222,7 +222,6 @@ $ gaia doctor
     ✓ PostgreSQL      5 ms
     ✓ Redis           1 ms
     ✓ RabbitMQ        0 ms
-    ✓ ChromaDB        5 ms
     ! Setup           not finished: no AI provider yet, no admin account yet
                       Open http://gaia.local/setup in your browser to finish setting GAIA up.
     ✓ Web app         answering at http://localhost:3000

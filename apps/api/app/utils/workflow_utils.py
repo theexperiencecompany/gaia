@@ -50,7 +50,7 @@ async def handle_workflow_error(
     )
     try:
         # Imported lazily: workflow_utils is imported by app.services.workflow, which
-        # the repository's ChromaDB/oauth chain reaches back into — a module-level
+        # the repository's vector/oauth chain reaches back into — a module-level
         # import would form a cycle.
         from app.db.repositories.workflows import workflow_repository
 

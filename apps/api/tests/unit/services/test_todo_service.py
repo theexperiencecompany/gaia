@@ -27,6 +27,7 @@ from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESS
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.vector.todo_vectors import TodoSearchFilters
 from app.models.todo_models import (
     BulkMoveRequest,
     BulkUpdateRequest,
@@ -88,7 +89,6 @@ from app.services.triggers.subscription_service import SubscriptionError
 from app.utils import auth_utils
 from app.utils.errors import AppError
 from app.utils.timezone import Timezone
-from app.utils.todo_vector_utils import TodoSearchFilters
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
     TodosCreated,
@@ -290,9 +290,6 @@ def mock_vector_utils():
         patch(
             "app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock
         ) as m_store,
-        patch(
-            "app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock
-        ) as m_update,
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.vector_search", new_callable=AsyncMock) as m_vsearch,
         patch(
@@ -303,7 +300,6 @@ def mock_vector_utils():
             "vector_search": m_vsearch,
             "hybrid_search": m_hybrid,
             "store_embedding": m_store,
-            "update_embedding": m_update,
         }
 
 
@@ -398,9 +394,7 @@ class TestCreateTodo:
         mock_todo_repo.create = AsyncMock(return_value=created)
         await TodoService.create_todo(TodoModel(title="Buy milk"), FAKE_USER_ID)
         mock_workflow_queue.queue_todo_workflow_generation.assert_not_called()
-        mock_vector_utils["store_embedding"].assert_awaited_once_with(
-            created.id, created, FAKE_USER_ID
-        )
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(created)
 
     async def test_a_classic_todo_can_be_created_already_linked(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, mock_workflow_queue
@@ -806,6 +800,24 @@ class TestListTodos:
 
 
 class TestUpdateTodo:
+    @pytest.mark.parametrize(
+        ("updates", "reembedded"),
+        [
+            (TodoUpdateRequest(title="new"), True),
+            (TodoUpdateRequest(completed=True), True),
+            (TodoUpdateRequest(due_date=datetime(2026, 12, 6, tzinfo=UTC)), False),
+            (TodoUpdateRequest(scheduled_at=datetime(2026, 12, 6, tzinfo=UTC)), False),
+        ],
+    )
+    async def test_only_an_update_of_the_embedded_text_embeds_the_todo_again(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, updates, reembedded
+    ):
+        mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
+
+        await TodoService.update_todo(FAKE_TODO_ID, updates, FAKE_USER_ID)
+
+        assert mock_vector_utils["store_embedding"].await_count == int(reembedded)
+
     async def test_not_found_raises(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
@@ -1080,9 +1092,7 @@ class TestUpdateTodo:
         assert result.title == "new"
         update = mock_todo_repo.update.call_args.kwargs["update"]
         assert update.title == "new"
-        mock_vector_utils["update_embedding"].assert_awaited_once_with(
-            FAKE_TODO_ID, updated, FAKE_USER_ID
-        )
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(updated)
 
     async def test_captures_todo_updated(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -1370,6 +1380,50 @@ async def test_a_bulk_switch_to_now_releases_what_the_updated_todos_held(
     release.assert_awaited_once_with(FAKE_USER_ID, source_ids=["a", "b"])
 
 
+async def test_a_bulk_edit_of_only_the_due_date_embeds_no_todo_again(
+    mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
+):
+    mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+    mock_todo_repo.bulk_update = AsyncMock(return_value=1)
+    req = BulkUpdateRequest(
+        todo_ids=["a"], updates=TodoUpdateRequest(due_date=datetime(2026, 12, 6, tzinfo=UTC))
+    )
+
+    await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+
+    mock_vector_utils["store_embedding"].assert_not_awaited()
+
+
+async def test_a_bulk_edit_of_a_title_embeds_each_todo_again(
+    mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
+):
+    mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+    mock_todo_repo.bulk_update = AsyncMock(return_value=1)
+    req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(title="new"))
+
+    await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+
+    mock_vector_utils["store_embedding"].assert_awaited_once()
+
+
+async def test_one_todos_failed_reindex_does_not_fail_or_warn_about_the_bulk_edit(
+    mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
+):
+    mock_todo_repo.find_by_ids = AsyncMock(
+        return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+    )
+    mock_todo_repo.bulk_update = AsyncMock(return_value=2)
+    mock_vector_utils["store_embedding"].side_effect = [RuntimeError("openai down"), None]
+    req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(title="new"))
+
+    async with captured_wide_event() as event:
+        result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+
+    assert result.success == ["a", "b"]
+    assert mock_vector_utils["store_embedding"].await_count == 2
+    assert "warnings" not in event
+
+
 class TestBulkUpdateCapturesWhatChanged:
     """Every bulk path (the web's bulk edit and bulk complete, the agent's bulk complete) captures here, once."""
 
@@ -1640,7 +1694,7 @@ class TestBulkDeleteClosesTriggers:
         mock_todo_repo.bulk_delete = AsyncMock(return_value=1)
         with patch(
             "app.services.todos.todo_service.delete_canvas_embedding",
-            new=AsyncMock(side_effect=RuntimeError("chroma down")),
+            new=AsyncMock(side_effect=RuntimeError("vector store down")),
         ):
             async with captured_wide_event() as event:
                 result = await TodoService.bulk_delete_todos(["a"], FAKE_USER_ID)
@@ -1648,7 +1702,11 @@ class TestBulkDeleteClosesTriggers:
         mock_todo_repo.bulk_delete.assert_awaited_once_with(FAKE_USER_ID, ["a"])
         assert result.success == ["a"]
         assert event["warnings"] == [
-            {"msg": "todo.canvas_embedding_delete_failed", "todo_id": "a", "error": "chroma down"}
+            {
+                "msg": "todo.canvas_embedding_delete_failed",
+                "todo_id": "a",
+                "error": "vector store down",
+            }
         ]
 
 
@@ -1664,11 +1722,8 @@ class TestBulkOps:
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert result.total == 2
         mock_todo_repo.bulk_update.assert_awaited_once()
-        # Every modified todo is re-indexed under its own id and owner.
-        assert mock_vector_utils["update_embedding"].await_args_list == [
-            call("a", doc_a, FAKE_USER_ID),
-            call("b", doc_b, FAKE_USER_ID),
-        ]
+        # Every modified todo is re-indexed.
+        assert mock_vector_utils["store_embedding"].await_args_list == [call(doc_a), call(doc_b)]
 
     async def test_a_bulk_move_to_a_project_the_user_lacks_writes_nothing(
         self, mock_todo_repo, mock_project_repo

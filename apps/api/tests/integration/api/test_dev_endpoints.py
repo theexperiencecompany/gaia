@@ -138,7 +138,7 @@ def _ingestion_edges_stubbed(capture_metadata=None):
     """Stub only the external edges of FileService.upload.
 
     Validation, MIME/magic-byte checks, and the local anydoc extraction all run
-    for real — those are the behaviour under test. Cloudinary, Postgres, ChromaDB,
+    for real — those are the behaviour under test. Cloudinary, Postgres, pgvector,
     the JuiceFS mirror, and the summarization LLM are the process boundaries a
     CI run cannot reach.
     """
@@ -895,7 +895,7 @@ class TestDevAttachments:
     route that re-implemented extraction would make the benchmark green while
     testing code no user runs, so these tests let the REAL anydoc extraction run
     and assert on cell text only a real .xlsx parse can produce. Only the
-    genuinely external edges (Cloudinary, Postgres, ChromaDB, the summary LLM, the
+    genuinely external edges (Cloudinary, Postgres, pgvector, the summary LLM, the
     JuiceFS mirror) are stubbed.
     """
 

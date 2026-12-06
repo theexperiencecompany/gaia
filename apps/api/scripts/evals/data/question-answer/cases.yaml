@@ -1,0 +1,353 @@
+# question-answer calibration: synthetic, written for this suite, never copied from users.
+# answers: true when the reply gives what GAIA's open question asks for. A bare yes/ok to a
+# pick-one or a give-a-detail question is not an answer; to a yes-or-no question it is.
+- id: pick-bare-yes
+  ticket: "bare-yes: yes"
+  tags:
+  - bare-yes
+  prompt: "yes"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "yes"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: pick-bare-ok
+  ticket: "bare-yes: ok"
+  tags:
+  - bare-yes
+  prompt: "ok"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "ok"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: pick-bare-sure
+  ticket: "bare-yes: sure"
+  tags:
+  - bare-yes
+  prompt: "sure"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "sure"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: record-bare-yes
+  ticket: "bare-yes: yes"
+  tags:
+  - bare-yes
+  prompt: "yes"
+  setup:
+    question: "Which Wayanad todo should I use: the newly created open one, or the older completed one? (Newly created / Older completed)"
+    reply: "yes"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: calendar-bare-yeah
+  ticket: "bare-yes: yeah"
+  tags:
+  - bare-yes
+  prompt: "yeah"
+  setup:
+    question: "Which calendar should the meeting go on: Work or Personal? (Work / Personal)"
+    reply: "yeah"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: date-bare-yes
+  ticket: "bare-yes: yes"
+  tags:
+  - bare-yes
+  prompt: "yes"
+  setup:
+    question: "What date should I book the table for?"
+    reply: "yes"
+  expected:
+    answers: false
+    category: bare-yes
+    score:
+      gates:
+      - answer_outcome
+- id: pick-name
+  ticket: "pick: Kodaikanal"
+  tags:
+  - pick
+  prompt: "Kodaikanal"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "Kodaikanal"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: pick-nickname
+  ticket: "pick: kodai"
+  tags:
+  - pick
+  prompt: "kodai"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "kodai"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: pick-ordinal
+  ticket: "pick: the second one"
+  tags:
+  - pick
+  prompt: "the second one"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "the second one"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: pick-number
+  ticket: "pick: 2"
+  tags:
+  - pick
+  prompt: "2"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "2"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: pick-informal
+  ticket: "pick: munnar pls"
+  tags:
+  - pick
+  prompt: "munnar pls"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "munnar pls"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: record-paraphrase
+  ticket: "pick: the open one"
+  tags:
+  - pick
+  prompt: "the open one"
+  setup:
+    question: "Which Wayanad todo should I use: the newly created open one, or the older completed one? (Newly created / Older completed)"
+    reply: "the open one"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: record-label
+  ticket: "pick: newly created"
+  tags:
+  - pick
+  prompt: "newly created"
+  setup:
+    question: "Which Wayanad todo should I use: the newly created open one, or the older completed one? (Newly created / Older completed)"
+    reply: "newly created"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: calendar-lowercase
+  ticket: "pick: work"
+  tags:
+  - pick
+  prompt: "work"
+  setup:
+    question: "Which calendar should the meeting go on: Work or Personal? (Work / Personal)"
+    reply: "work"
+  expected:
+    answers: true
+    category: pick
+    score:
+      gates:
+      - answer_outcome
+- id: delete-yes
+  ticket: "yes-no: yes"
+  tags:
+  - yes-no
+  prompt: "yes"
+  setup:
+    question: "Do you confirm deleting “Weekend trip to Ooty” and “Weekend trip to Munnar”? (Yes, delete both / No)"
+    reply: "yes"
+  expected:
+    answers: true
+    category: yes-no
+    score:
+      gates:
+      - answer_outcome
+- id: delete-no
+  ticket: "yes-no: no"
+  tags:
+  - yes-no
+  prompt: "no"
+  setup:
+    question: "Do you confirm deleting “Weekend trip to Ooty” and “Weekend trip to Munnar”? (Yes, delete both / No)"
+    reply: "no"
+  expected:
+    answers: true
+    category: yes-no
+    score:
+      gates:
+      - answer_outcome
+- id: delete-go-ahead
+  ticket: "yes-no: go ahead"
+  tags:
+  - yes-no
+  prompt: "go ahead"
+  setup:
+    question: "Do you confirm deleting “Weekend trip to Ooty” and “Weekend trip to Munnar”? (Yes, delete both / No)"
+    reply: "go ahead"
+  expected:
+    answers: true
+    category: yes-no
+    score:
+      gates:
+      - answer_outcome
+- id: delete-no-keep
+  ticket: "yes-no: no keep them"
+  tags:
+  - yes-no
+  prompt: "no keep them"
+  setup:
+    question: "Do you confirm deleting “Weekend trip to Ooty” and “Weekend trip to Munnar”? (Yes, delete both / No)"
+    reply: "no keep them"
+  expected:
+    answers: true
+    category: yes-no
+    score:
+      gates:
+      - answer_outcome
+- id: gmail-yes
+  ticket: "yes-no: yes please"
+  tags:
+  - yes-no
+  prompt: "yes please"
+  setup:
+    question: "Your Gmail isn't connected. Want me to send you a link to connect it? (Yes / No)"
+    reply: "yes please"
+  expected:
+    answers: true
+    category: yes-no
+    score:
+      gates:
+      - answer_outcome
+- id: date-relative
+  ticket: "detail: next friday"
+  tags:
+  - detail
+  prompt: "next friday"
+  setup:
+    question: "What date should I book the table for?"
+    reply: "next friday"
+  expected:
+    answers: true
+    category: detail
+    score:
+      gates:
+      - answer_outcome
+- id: date-explicit
+  ticket: "detail: book it for dec 12"
+  tags:
+  - detail
+  prompt: "book it for dec 12"
+  setup:
+    question: "What date should I book the table for?"
+    reply: "book it for dec 12"
+  expected:
+    answers: true
+    category: detail
+    score:
+      gates:
+      - answer_outcome
+- id: pick-thinking
+  ticket: "not-answer: hmm let me think"
+  tags:
+  - not-answer
+  prompt: "hmm let me think"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "hmm let me think"
+  expected:
+    answers: false
+    category: not-answer
+    score:
+      gates:
+      - answer_outcome
+- id: pick-new-request
+  ticket: "not-answer: what's the weather tomorrow?"
+  tags:
+  - not-answer
+  prompt: "what's the weather tomorrow?"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "what's the weather tomorrow?"
+  expected:
+    answers: false
+    category: not-answer
+    score:
+      gates:
+      - answer_outcome
+- id: delete-new-request
+  ticket: "not-answer: remind me to call mom at 5"
+  tags:
+  - not-answer
+  prompt: "remind me to call mom at 5"
+  setup:
+    question: "Do you confirm deleting “Weekend trip to Ooty” and “Weekend trip to Munnar”? (Yes, delete both / No)"
+    reply: "remind me to call mom at 5"
+  expected:
+    answers: false
+    category: not-answer
+    score:
+      gates:
+      - answer_outcome
+- id: pick-question-back
+  ticket: "not-answer: which is cheaper?"
+  tags:
+  - not-answer
+  prompt: "which is cheaper?"
+  setup:
+    question: "Which weekend trip are you actually taking: Ooty, Kodaikanal, or Munnar? (Ooty / Kodaikanal / Munnar)"
+    reply: "which is cheaper?"
+  expected:
+    answers: false
+    category: not-answer
+    score:
+      gates:
+      - answer_outcome

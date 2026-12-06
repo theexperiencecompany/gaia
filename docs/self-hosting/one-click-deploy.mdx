@@ -87,7 +87,7 @@ Uses the Blueprint [`render.yaml`](https://github.com/theexperiencecompany/gaia/
     Render asks for the values marked `sync: false`. Enter your `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`, your `OPENAI_API_KEY` (or leave it empty), and `pending` for the other two for now.
   </Step>
   <Step title="Fill in the private addresses">
-    Render gives every private service a hostname with a random suffix, and a Blueprint cannot build a URL from it. Once the services exist, copy each internal address from its **Connect** panel and set these on `gaia-backend` (the worker reads them from there) and `gaia-web`:
+    Render gives every private service a hostname with a random suffix, and a Blueprint cannot build a URL from it. Once the services exist, copy each internal address from its **Connect** panel and set these on `gaia-backend` and `gaia-web`:
 
     | Service | Variable | Value |
     | --- | --- | --- |
@@ -118,14 +118,12 @@ There is no template yet, so you create the services yourself. You also need a [
   | --- | --- | --- | --- |
   | `gaia` | This repo, `RAILWAY_DOCKERFILE_PATH=deploy/proxy.Dockerfile` | — | `GAIA_SITE_ADDRESS=:8080`, `GAIA_BACKEND_UPSTREAM=${{gaia-backend.RAILWAY_PRIVATE_DOMAIN}}:8000`, `GAIA_WEB_UPSTREAM=${{gaia-web.RAILWAY_PRIVATE_DOMAIN}}:3000` |
   | `gaia-web` | `ghcr.io/theexperiencecompany/gaia-web:latest` | — | `API_BASE_URL_INTERNAL=http://${{gaia-backend.RAILWAY_PRIVATE_DOMAIN}}:8000/api/v1/` |
-  | `gaia-backend` | `ghcr.io/theexperiencecompany/gaia:latest` | — | the shared variables below, plus `WORKER_TYPE=main_app` |
-  | `gaia-worker` | `ghcr.io/theexperiencecompany/gaia:latest`, start command `python -m arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG` | — | the shared variables below, plus `WORKER_TYPE=arq_worker` |
-  | `postgres` | `postgres:18-alpine` | `/var/lib/postgresql` | `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=<generate>`, `POSTGRES_DB=langgraph` |
+  | `gaia-backend` | `ghcr.io/theexperiencecompany/gaia:latest` | — | the shared variables below |
+  | `postgres` | `ghcr.io/theexperiencecompany/gaia-postgres:latest` | `/var/lib/postgresql` | `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=<generate>`, `POSTGRES_DB=langgraph` |
   | `redis` | `redis:8-alpine`, start command `redis-server --appendonly yes` | `/data` | — |
   | `rabbitmq` | `rabbitmq:4.1.8-management` | `/var/lib/rabbitmq` | `RABBITMQ_NODENAME=rabbit@localhost` |
-  | `chromadb` | `chromadb/chroma:1.5.1` | `/chroma/chroma` | `PERSIST_DIRECTORY=/chroma/chroma`, `CHROMA_SERVER_HOST=0.0.0.0`, `CHROMA_SERVER_PORT=8000` |
 
-  Shared variables for `gaia-backend` and `gaia-worker` (Project **Settings → Shared Variables**, then reference them):
+  Shared variables for `gaia-backend` (Project **Settings → Shared Variables**, then reference them):
 
   ```bash
   ENV=selfhost
@@ -133,8 +131,6 @@ There is no template yet, so you create the services yourself. You also need a [
   PYTHONPATH=/app/apps/api
   REDIS_URL=redis://${{redis.RAILWAY_PRIVATE_DOMAIN}}:6379
   POSTGRES_URL=postgresql://postgres:${{postgres.POSTGRES_PASSWORD}}@${{postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/langgraph
-  CHROMADB_HOST=${{chromadb.RAILWAY_PRIVATE_DOMAIN}}
-  CHROMADB_PORT=8000
   RABBITMQ_URL=amqp://guest:guest@${{rabbitmq.RAILWAY_PRIVATE_DOMAIN}}:5672/
   # A Railway volume attaches to one service, so files go to Cloudinary.
   BLOB_STORE=cloudinary

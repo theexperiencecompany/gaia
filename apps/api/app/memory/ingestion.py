@@ -25,7 +25,6 @@ from app.constants.memory import (
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
     RECENT_FACTS_LIMIT,
-    RECONCILE_SIMILARITY_THRESHOLD,
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
@@ -37,11 +36,12 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
-from app.memory import cap_counter, chroma_store, pg_store, vector_index
-from app.memory.chroma_store import ConversationChunkItem, EpisodeVectorItem, MemoryVectorItem
+from app.db.vector import memory_vectors
+from app.db.vector.memory_vectors import ConversationChunk
+from app.embeddings.engine import active_model, embed_batch, embed_query
+from app.memory import cap_counter, pg_store, vector_index
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
-from app.memory.embeddings import embed_batch, embed_query
 from app.memory.extraction import categorize_fact, extract_memories, summarize_episode_entries
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry
@@ -256,8 +256,8 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     embeddings = await embed_batch(items)
     closed = 0
     for item, embedding in zip(items, embeddings):
-        similar = await chroma_store.query_similar(user_id, embedding, n=1, only_latest=True)
-        if not similar or similar[0][1] < RECONCILE_SIMILARITY_THRESHOLD:
+        similar = await memory_vectors.nearest_memories(user_id, active_model().name, embedding, 1)
+        if not similar or similar[0][1] < active_model().reconcile_similarity:
             continue
         memory_id = similar[0][0]
         rows = await pg_store.get_memories_by_ids(user_id, [memory_id])
@@ -540,13 +540,7 @@ async def summarize_episode(user_id: str, date: date_type) -> None:
 
     await pg_store.set_episode_summary(user_id, date, summary)
     embedding = await embed_query(summary)
-    item: EpisodeVectorItem = {
-        "id": f"{user_id}:{date.isoformat()}",
-        "embedding": embedding,
-        "document": summary,
-        "metadata": {"user_id": user_id, "date": date.isoformat()},
-    }
-    await chroma_store.upsert_episode(item)
+    await memory_vectors.upsert_episode(user_id, date, active_model().name, embedding)
 
 
 async def _build_single_fact(
@@ -603,7 +597,7 @@ async def _apply_reconciled(
     source_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> _ApplyResult:
-    """Write reconciled facts to Postgres + Chroma and wire up the graph.
+    """Write reconciled facts to Postgres and wire up the graph.
 
     EXTENDS supersedes its parent exactly like UPDATES: a more complete
     restatement of the same subject-attribute is a revision, not a distinct
@@ -628,7 +622,6 @@ async def _apply_reconciled(
         if relation is not None and item.target_memory_id:
             row = await pg_store.supersede_memory(item.target_memory_id, user_id, record, relation)
             if row is not None:
-                await chroma_store.set_memory_flags(item.target_memory_id, is_latest=False)
                 if relation is MemoryRelationType.EXTENDS:
                     extended += 1
                 else:
@@ -645,22 +638,11 @@ async def _apply_reconciled(
         inserted.extend(fresh)
 
     embeddings_by_content = {item.fact.content: item.embedding for item in reconciled}
-    vector_items: list[MemoryVectorItem] = [
-        {
-            "id": str(record.id),
-            "embedding": embeddings_by_content[fact.content],
-            "document": record.content,
-            "metadata": {
-                "user_id": user_id,
-                "kind": record.kind,
-                "category_path": record.category_path,
-                "is_latest": True,
-                "is_forgotten": False,
-            },
-        }
-        for record, fact in inserted
-    ]
-    await chroma_store.upsert_memories(vector_items)
+    await memory_vectors.upsert_memories(
+        user_id,
+        active_model().name,
+        [(record.id, embeddings_by_content[fact.content]) for record, fact in inserted],
+    )
     await vector_index.index_memories(
         user_id, [(record.id, record.content) for record, _ in inserted]
     )
@@ -765,16 +747,20 @@ async def _store_conversation_chunks(
 
     embeddings = await embed_batch(chunks)
     session_key = source_id or uuid.uuid4().hex[:12]
-    items: list[ConversationChunkItem] = [
-        {
-            "id": f"{user_id}:{session_key}:{index}",
-            "embedding": embedding,
-            "document": chunk,
-            "metadata": {"user_id": user_id, "date": local_now.date().isoformat()},
-        }
-        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings))
-    ]
-    await chroma_store.upsert_conversation_chunks(items)
+    await memory_vectors.upsert_conversation_chunks(
+        user_id,
+        active_model().name,
+        [
+            ConversationChunk(
+                id=f"{user_id}:{session_key}:{index}",
+                source_id=session_key,
+                date=local_now.date(),
+                content=chunk,
+                embedding=embedding,
+            )
+            for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True))
+        ],
+    )
 
 
 def _normalize_entry(text: str) -> str:

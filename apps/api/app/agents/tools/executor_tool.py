@@ -7,6 +7,7 @@ run_executor_background.
 """
 
 import asyncio
+from datetime import UTC, datetime
 import time
 from typing import Annotated
 from uuid import uuid4
@@ -14,7 +15,6 @@ from uuid import uuid4
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
 
-from app.agents.core.background.confirmation_gate import spend_confirmation
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
     build_lock_value,
@@ -35,6 +35,7 @@ from app.agents.core.background.session import (
 from app.agents.core.background.work_cancel import cancel_named_work
 from app.agents.core.comms_ledger import Closing, close, named
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
+from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.agents import TimeHorizon
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.general import CALL_EXECUTOR_NAME
@@ -44,12 +45,13 @@ from app.models.agent_config import StepTurnRef, get_user_id
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
 from app.models.work_cancel_models import WorkCancelled
-from app.services.browser.chat_task import stop_report
 from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_gaia_stop,
     record_work_started,
 )
+from app.services.hil.question_reply import confirms_irreversible, question_answered_in_chat
+from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
@@ -202,10 +204,14 @@ async def call_executor(
         else ""
     )
 
-    # Every dispatch spends a pending ask: only the very next turn can be its answer.
-    answers_gaias_question = await spend_confirmation(conversation_id)
+    # The user's own message answers the question the conversation's work waits on only when it
+    # really answers it; any other message is a new request and the question stays open.
+    said = base_configurable.get("user_request") or ""
+    question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
+    # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
+    confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
     composed_task = compose_executor_brief(
-        task,
+        task if question is None else question_answered_brief(question.subject_name, task),
         acceptance_criteria,
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,
@@ -214,7 +220,7 @@ async def call_executor(
             desired_outcome=desired_outcome,
             time_horizon=time_horizon,
             defaults_assumed=tuple(defaults_assumed or ()),
-            irreversible_approved=irreversible_approved and answers_gaias_question,
+            irreversible_approved=irreversible_approved and confirmed,
         ),
     )
 
@@ -236,6 +242,9 @@ async def call_executor(
         return f"Error starting task: {e!s}"
     if dispatched != _NOT_STARTED_STOPPED:
         close(config, Closing.HANDED, for_messages)
+        # Answered only once the answer reached a run; a dispatch that failed leaves it open.
+        if question is not None:
+            await close_question(question, "reply")
     return dispatched
 
 
@@ -438,10 +447,13 @@ async def cancel_executor(
     user_id = get_user_id(config)
     try:
         if task_ids:
-            # A targeted cancel names executor tasks and leaves the browser run going.
             approvals = await approvals_awaited_by(conversation_id, user_id, task_ids)
             work = await cancel_named_work(
-                conversation_id, user_id, task_ids, approval_ids=approvals, redirect=message
+                conversation_id,
+                user_id,
+                task_ids,
+                approval_ids=approvals,
+                redirect=message,
             )
         else:
             step = configurable["conversation_step"]
@@ -463,14 +475,14 @@ def _cancel_report(work: WorkCancelled, *, targeted: bool) -> str:
         *work.pending_task_ids,
         *([f"{len(work.subagent_ids)} running subagent(s)"] if work.subagent_ids else []),
         *([f"{len(work.approval_ids)} pending approval(s)"] if work.approval_ids else []),
+        *(["the browser"] if work.browser_closed else []),
     ]
-    browser = stop_report(work.browser_jobs.values()) if work.browser_jobs else None
     if not cancelled:
-        return browser or (_NOTHING_MATCHED if targeted else _NOTHING_TO_CANCEL)
+        return _NOTHING_MATCHED if targeted else _NOTHING_TO_CANCEL
     result = f"Cancelled: {', '.join(cancelled)}."
     if work.executor_spared:
         result += " Currently running task was not in the cancel list, still running."
-    return f"{result} {browser}" if browser else result
+    return result
 
 
 NOTHING_NEW_ASKED = (

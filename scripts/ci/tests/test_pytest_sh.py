@@ -127,8 +127,8 @@ def _run_slice(
         SLICE_NAME="unit-a",
         SLICE_PATHS="tests/unit",
         XDIST_N="2",
-        **extra_env,
     )
+    env.update(extra_env)
     return subprocess.run(
         ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "slice"],
         cwd=root,
@@ -270,7 +270,7 @@ def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.Com
     tests = tmp_path / "suite"
     tests.mkdir()
     (tests / "test_it.py").write_text(test_body)
-    env = {k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_NAME"}
+    env = dict(os.environ)
     if event:
         env["GITHUB_EVENT_NAME"] = event
     return subprocess.run(
@@ -311,6 +311,110 @@ def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:
     result = _flake_gate_on(tmp_path, "def test_broken():\n    assert False\n", "merge_group")
     assert result.returncode == 1, result.stdout + result.stderr
     assert "FLAKY" not in result.stderr
+
+
+# --- slice: the merge queue's one retry of what its diff cannot reach ---------
+
+# The real pytest behind `uv run --frozen pytest`, so xdist, the flake gate's
+# rerun and the retry's fresh process all happen for real. It keeps the two
+# plugins the harness environment has and drops the suite's others and their seeds.
+REAL_PYTEST_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+[ "$2" = "--frozen" ] && [ "$3" = "pytest" ] || exit 2
+shift 3
+args=() plugin=0
+for a in "$@"; do
+  if [ "$plugin" = 1 ]; then
+    plugin=0
+    case "$a" in xdist|pytest_rerunfailures) args+=(-p "$a") ;; esac
+    continue
+  fi
+  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*) ;; *) args+=("$a") ;; esac
+done
+exec {sys.executable} -m pytest "${{args[@]}}"
+"""
+
+# State an xdist worker carries fails it twice in that worker (its first run and
+# the flake gate's rerun), as a row another test leaked into a worker's database does.
+WORKER_STATE_TEST = """\
+import os
+
+
+def test_worker_state():
+    assert "PYTEST_XDIST_WORKER" not in os.environ
+"""
+
+
+def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
+    """Run a slice whose map says the diff (none: HEAD is the map's commit) reaches nothing."""
+    root = _repo_with_selector(tmp_path)
+    (root / "apps" / "api" / "tests" / "test_state.py").write_text(test_body)
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "state")
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    state = "tests/test_state.py::test_worker_state"
+    (maps / "test-impact-map-unit-a.json").write_text(
+        json.dumps(
+            {
+                "meta": {"sha": head, "slice": "unit-a", "version": 1},
+                "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
+                "test_files": {
+                    "tests/test_x.py": ["tests/test_x.py::test_x"],
+                    "tests/test_state.py": [state],
+                },
+            }
+        )
+    )
+    return _run_slice(
+        tmp_path,
+        root,
+        REAL_PYTEST_UV_STUB,
+        SLICE_PATHS="tests",
+        MAP_DIR=str(maps),
+        GITHUB_EVENT_NAME=event,
+        GITHUB_RUN_ID="4711",
+    )
+
+
+def _messages(verdict: dict[str, object]) -> list[object]:
+    findings = verdict["findings"]
+    assert isinstance(findings, list)
+    return [f["message"] for f in findings]
+
+
+def test_the_queue_keeps_a_group_whose_unreachable_failure_passes_its_retry(
+    tmp_path: Path,
+) -> None:
+    """Run 47614811333: a leaked row failed a test the group never touched, twice in one worker."""
+    result = _queue_slice(tmp_path, WORKER_STATE_TEST, "merge_group")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["test-python/unit-a"]
+    assert verdict["status"] == "pass"
+    assert "run 4711" in str(verdict["summary"])
+    assert _messages(verdict) == ["RETRIED tests.test_state::test_worker_state"]
+    assert "passed on one retry (run 4711): tests/test_state.py::test_worker_state" in result.stderr
+
+
+def test_a_pr_push_never_retries_its_failure(tmp_path: Path) -> None:
+    result = _queue_slice(tmp_path, WORKER_STATE_TEST, "pull_request")
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["test-python/unit-a"]["status"] == "fail"
+
+
+def test_a_failure_its_retry_repeats_still_ejects_the_group(tmp_path: Path) -> None:
+    result = _queue_slice(tmp_path, "def test_worker_state():\n    assert False\n", "merge_group")
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["test-python/unit-a"]
+    assert verdict["status"] == "fail"
+    assert _messages(verdict) == ["FAILED AGAIN ON RETRY tests.test_state::test_worker_state"]
 
 
 def test_regression_proof_proves_a_module_marked_through_pytestmark(tmp_path: Path) -> None:

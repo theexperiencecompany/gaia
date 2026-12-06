@@ -57,7 +57,7 @@ class TestFailsClosed:
     """Every broken dependency must gate the call, not wave it through."""
 
     async def test_registry_unavailable_classifies_as_destructive(self) -> None:
-        with patch(f"{MODULE}.get_tool_registry", side_effect=ConnectionError("chroma down")):
+        with patch(f"{MODULE}.get_tool_registry", side_effect=ConnectionError("vector store down")):
             assert await is_tool_destructive("unknown_tool", "does something") is True
 
     async def test_llm_failure_classifies_as_destructive(

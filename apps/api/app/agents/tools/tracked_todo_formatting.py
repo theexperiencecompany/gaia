@@ -13,6 +13,7 @@ from app.constants.todos import (
     EXISTING_TODO_STATE_EXCERPT_CHARS,
     GAIA_TRACKED_LABEL,
 )
+from app.db.vector.canvas_vectors import CanvasSearchMatch
 from app.models.todo_models import TodoDocument, TrackedTodoCreation
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
@@ -36,7 +37,6 @@ from app.services.todos.open_state import describe_open_state
 from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS, get_matchable_trigger
 from app.services.triggers.scope_catalog import scope_fields_for
 from app.services.triggers.subscription_service import SubscriptionError
-from app.utils.canvas_vector_utils import CanvasSearchMatch
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 

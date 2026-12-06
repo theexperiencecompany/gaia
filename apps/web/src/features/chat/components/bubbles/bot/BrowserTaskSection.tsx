@@ -2,13 +2,19 @@
 
 import { Accordion, AccordionItem, Chip, Separator } from "@heroui/react";
 import { AiWebBrowsingIcon, Alert01Icon, CheckmarkCircle02Icon } from "@icons";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { accordionVariants } from "@/components/shared/accordionVariants";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { toneVariants } from "@/components/shared/tone";
 import { BrowserStatusChip } from "@/features/browser/components/BrowserStatusChip";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
+import {
+  emittedAtMs,
+  selectLaterRun,
+  useBrowserCardRegistry,
+} from "@/features/browser/stores/browserCardRegistryStore";
 import { useBrowserPanel } from "@/features/browser/stores/browserPanelStore";
 import type { LiveSurface } from "@/features/browser/types";
 import { browserCardPhase, foldBrowserTask } from "@/features/browser/utils";
@@ -30,16 +36,46 @@ const accordionStyles = accordionVariants({ density: "compact" });
 
 interface BrowserTaskSectionProps {
   data: BrowserTaskSnapshot[];
+  /** When the server last emitted to this card: which of two cards on one browser is later. */
+  emittedAt: string | null | undefined;
 }
 
 /** Everything the card derives from its snapshots — folded once per render. */
-function useBrowserTaskState(snapshots: BrowserTaskSnapshot[]) {
+function useBrowserTaskState(
+  snapshots: BrowserTaskSnapshot[],
+  emittedAt: string | null | undefined,
+) {
   const folded = useMemo(() => foldBrowserTask(snapshots), [snapshots]);
-  const { cardId, session, steps, pendingHandoff, result } = folded;
-  const phase = browserCardPhase(folded);
+  const { cardId, session, steps, result } = folded;
+  const ownPhase = useMemo(() => browserCardPhase(folded), [folded]);
+
+  // A later run that picks up this card's browser speaks for it: this card shows
+  // that run's status and stands down, so no stale "waiting on you" remains.
+  const instanceKey = useId();
+  const publish = useBrowserCardRegistry((state) => state.publish);
+  const withdraw = useBrowserCardRegistry((state) => state.withdraw);
+  useEffect(() => {
+    publish(instanceKey, {
+      cardId,
+      emittedAt: emittedAtMs(emittedAt),
+      sessionIds: folded.sessionIds,
+      phase: ownPhase,
+    });
+  }, [publish, instanceKey, cardId, emittedAt, folded.sessionIds, ownPhase]);
+  useEffect(() => () => withdraw(instanceKey), [withdraw, instanceKey]);
+  const laterRun = useBrowserCardRegistry((state) =>
+    selectLaterRun(state, instanceKey),
+  );
+  const superseded = laterRun !== null;
+  const phase = laterRun?.phase ?? ownPhase;
+  const pendingHandoff = superseded ? undefined : folded.pendingHandoff;
+
   // Only a live session has an owner — minting a live-view token after it
-  // ends 403s. The ended state renders the recap instead.
-  const live = useLiveView(phase.ended ? null : session?.session_id);
+  // ends 403s. The ended state renders the recap instead; a superseded card
+  // leaves the live browser to the run that holds it.
+  const live = useLiveView(
+    phase.ended || superseded ? null : session?.session_id,
+  );
   return {
     cardId,
     session,
@@ -48,23 +84,44 @@ function useBrowserTaskState(snapshots: BrowserTaskSnapshot[]) {
     result,
     phase,
     live,
+    superseded,
+    laterCardId: laterRun?.cardId,
     // The latest step's goal, surfaced live on the collapsed steps header.
-    currentTask: phase.working ? steps[steps.length - 1]?.goal : undefined,
+    currentTask:
+      phase.working && !superseded ? steps[steps.length - 1]?.goal : undefined,
   };
 }
 
 /** The side-panel seam: which surface shows this card's live browser, opening
- * the panel on demand or on a handoff. */
+ * the panel on demand or on a handoff. A superseded card never holds the panel:
+ * the later run on its browser does. */
 function useBrowserSidePanel({
   cardId,
   pendingHandoff,
-}: Pick<ReturnType<typeof useBrowserTaskState>, "cardId" | "pendingHandoff">) {
+  superseded,
+  laterCardId,
+}: Pick<
+  ReturnType<typeof useBrowserTaskState>,
+  "cardId" | "pendingHandoff" | "superseded" | "laterCardId"
+>) {
   const isMobile = useIsMobile();
   const { setOpen: setLeftSidebarOpen } = useLayoutSidebar();
   const panelCardId = useBrowserPanel((state) => state.cardId);
   const openPanelStore = useBrowserPanel((state) => state.open);
   const closePanel = useBrowserPanel((state) => state.close);
-  const inPanel = !!cardId && panelCardId === cardId;
+  const inPanel = !!cardId && panelCardId === cardId && !superseded;
+
+  // The panel follows the browser: a superseded card holding it passes it to the later run's card.
+  useEffect(() => {
+    if (
+      superseded &&
+      laterCardId &&
+      laterCardId !== cardId &&
+      panelCardId === cardId
+    ) {
+      openPanelStore(laterCardId);
+    }
+  }, [superseded, laterCardId, cardId, panelCardId, openPanelStore]);
 
   const openPanel = useCallback(() => {
     if (!cardId) return;
@@ -74,11 +131,11 @@ function useBrowserSidePanel({
     setLeftSidebarOpen(false);
   }, [cardId, openPanelStore, setLeftSidebarOpen]);
 
-  // A handoff is the moment the user must act in the live browser — surface the
+  // A take-over is the moment the user must act in the live browser — surface the
   // panel once per handoff (desktop only; mobile keeps the in-card flow).
   const autoOpenedHandoffRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pendingHandoff || isMobile) return;
+    if (pendingHandoff?.mode !== HANDOFF_TAKE_OVER || isMobile) return;
     if (autoOpenedHandoffRef.current === pendingHandoff.handoff_id) return;
     autoOpenedHandoffRef.current = pendingHandoff.handoff_id;
     openPanel();
@@ -161,8 +218,11 @@ function ResultFooter({ result }: { result: BrowserResultSnapshot }) {
   );
 }
 
-export default function BrowserTaskSection({ data }: BrowserTaskSectionProps) {
-  const task = useBrowserTaskState(data);
+export default function BrowserTaskSection({
+  data,
+  emittedAt,
+}: BrowserTaskSectionProps) {
+  const task = useBrowserTaskState(data, emittedAt);
   const { session, steps, pendingHandoff, result, phase, live } = task;
   const { surface, closePanel } = useBrowserSidePanel(task);
 
@@ -196,15 +256,18 @@ export default function BrowserTaskSection({ data }: BrowserTaskSectionProps) {
       )}
 
       <div className="mt-3 space-y-3">
-        {phase.working && live.socketUrl && live.pageUrl && (
-          <LivePreview
-            socketUrl={live.socketUrl}
-            pageUrl={live.pageUrl}
-            currentTask={task.currentTask}
-            onDropped={live.renew}
-            surface={surface}
-          />
-        )}
+        {phase.working &&
+          !task.superseded &&
+          live.socketUrl &&
+          live.pageUrl && (
+            <LivePreview
+              socketUrl={live.socketUrl}
+              pageUrl={live.pageUrl}
+              currentTask={task.currentTask}
+              onDropped={live.renew}
+              surface={surface}
+            />
+          )}
 
         {result && <RecapViewer steps={steps} />}
 

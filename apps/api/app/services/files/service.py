@@ -37,7 +37,6 @@ from app.services.files.store import (
     delete_from_index,
     index_file,
     insert_metadata,
-    reindex_file,
 )
 from app.services.files.summaries import (
     process_summary,
@@ -207,7 +206,7 @@ class FileService:
                 else None
             )
 
-            # 3. Persist authoritative metadata (Postgres) + vector index (Chroma).
+            # 3. Persist authoritative metadata + vector index (both Postgres).
             metadata = _build_file_metadata(
                 upload,
                 user_id=user_id,
@@ -218,14 +217,7 @@ class FileService:
             )
             await asyncio.gather(
                 insert_metadata(metadata),
-                index_file(
-                    file_id=upload.file_id,
-                    user_id=user_id,
-                    filename=upload.filename,
-                    content_type=content_type,
-                    summary=generated_summary,
-                    conversation_id=conversation_id,
-                ),
+                index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary),
             )
             log.info("[files] upload complete file_id", file_id=upload.file_id)
 
@@ -393,14 +385,7 @@ class FileService:
                 )
 
         if update.description is not None:
-            await reindex_file(
-                file_id=file_id,
-                user_id=user_id,
-                filename=updated_file.filename,
-                content_type=updated_file.type,
-                summary=update.description,
-                conversation_id=conversation_id,
-            )
+            await index_file(file_id=file_id, user_id=user_id, summary=update.description)
 
         log.info("[files] update complete file_id", file_id=file_id)
         return updated_file

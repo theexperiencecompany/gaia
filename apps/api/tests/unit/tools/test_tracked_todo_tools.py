@@ -51,7 +51,7 @@ from app.agents.tools.tracked_todo_tools import (
     update_tracked_todo,
 )
 from app.constants import todos as todo_constants
-from app.constants.todos import GAIA_TRACKED_LABEL, NoReplyPlan, TodoCompleter, WaitingOn
+from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.models import agent_models
@@ -116,6 +116,17 @@ async def _create_tracked(**kwargs: object) -> str:
     created = cast(StructuredTool, create_tracked_todo)
     assert created.coroutine is not None
     return cast(str, await created.coroutine(**kwargs))
+
+
+def test_a_todo_can_no_longer_hold_a_question_for_the_user() -> None:
+    """ask_user is the one way to ask; the todo's own question fields and 'user' wait are gone."""
+    old = {"question", "if_no_reply", "default_action"}
+    for tool in (create_tracked_todo, update_tracked_todo):
+        assert isinstance(tool, StructuredTool)
+        assert not old & set(tool.args)
+    assert "user" not in set(WaitingOn)
+    with pytest.raises(ValidationError):
+        TodoUpdate.model_validate({"question": "Ship it?"})
 
 
 class TestParseIsoFutureDatetime:
@@ -832,19 +843,12 @@ class TestCreateTrackedTodoValidation:
                 config=_config(),
                 title="t",
                 scheduled_at="3d",
-                waiting_on=WaitingOn.USER,
-                question="Ship it?",
-                if_no_reply=NoReplyPlan.PROCEED,
-                default_action="archive it",
+                waiting_on=WaitingOn.EVENT,
             )
 
         expected = datetime(2026, 10, 4, 9, tzinfo=UTC)
         assert create.await_args.kwargs["schedule"] == TodoUpdate(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.PROCEED,
-            default_action="archive it",
-            scheduled_at=expected,
+            waiting_on=WaitingOn.EVENT, scheduled_at=expected
         )
         armed.assert_awaited_once_with("t1", expected)
 
@@ -1715,11 +1719,6 @@ class TestUpdateTrackedTodoSuccess:
                 "recurrence": None,
                 "waiting_on": WaitingOn.TIME,
                 "scheduled_at": _FUTURE,
-                # Not waiting on the user, so any question it held is cleared with it.
-                "question": None,
-                "if_no_reply": None,
-                "default_action": None,
-                "hold_checks": 0,
             }
         )
         with (
@@ -1799,27 +1798,16 @@ class TestUpdateTrackedTodoSuccess:
         assert recorded_changes.await_args.kwargs == {"by": "GAIA in conversation 00f7c88f"}
 
     @time_machine.travel(datetime(2026, 10, 1, 9, tzinfo=UTC), tick=False)
-    async def test_a_new_plan_for_the_same_question_keeps_its_holds_and_logs_the_wait(
-        self,
-    ) -> None:
-        """Re-asking the question already on file is not a new question, so its hold count stays."""
+    async def test_a_new_wait_and_check_are_written_and_logged(self) -> None:
         config = {
             "metadata": {"user_id": "user-1"},
             "configurable": {"conversation_id": "00f7c88f-4ac1-4169-86ed-eff3a9027e78"},
         }
         existing = self._existing_doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=2,
-            scheduled_at=datetime(2026, 10, 2, 9, tzinfo=UTC),
+            waiting_on=WaitingOn.TIME, scheduled_at=datetime(2026, 10, 2, 9, tzinfo=UTC)
         )
         written = TodoUpdate(
-            scheduled_at=datetime(2026, 10, 3, 9, tzinfo=UTC),
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.PROCEED,
-            default_action="archive it",
+            scheduled_at=datetime(2026, 10, 3, 9, tzinfo=UTC), waiting_on=WaitingOn.EVENT
         )
         with (
             patch(
@@ -1842,19 +1830,10 @@ class TestUpdateTrackedTodoSuccess:
             ) as waiting_logged,
         ):
             result = await tool_coroutine(update_tracked_todo, str)(
-                config=config,
-                todo_id="t1",
-                scheduled_at="2d",
-                waiting_on=WaitingOn.USER,
-                question="Ship it?",
-                if_no_reply=NoReplyPlan.PROCEED,
-                default_action="archive it",
+                config=config, todo_id="t1", scheduled_at="2d", waiting_on=WaitingOn.EVENT
             )
 
-        assert result == (
-            "Updated tracked todo t1: "
-            "scheduled_at, waiting_on, question, if_no_reply, default_action"
-        )
+        assert result == "Updated tracked todo t1: scheduled_at, waiting_on"
         mock_update.assert_awaited_once_with("t1", user_id="user-1", update=written)
         waiting_logged.assert_awaited_once_with(
             "t1", "user-1", written, by="GAIA in conversation 00f7c88f"

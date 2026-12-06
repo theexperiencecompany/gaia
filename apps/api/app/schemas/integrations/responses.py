@@ -99,6 +99,10 @@ class IntegrationToolApproval(IntegrationTool):
     approval_key: str = Field(
         description="Key the user's per-tool approval override is stored under; send it back unchanged."
     )
+    rule_value: str | None = Field(
+        default=None,
+        description="The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.",
+    )
 
 
 class IntegrationResponse(CamelModel):

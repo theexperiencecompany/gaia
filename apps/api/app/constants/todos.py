@@ -10,7 +10,7 @@ import re
 from typing import Final
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
-from app.constants.waits import WAIT_MET_TRIGGER
+from app.constants.waits import QUESTION_ANSWERED_TRIGGER, WAIT_MET_TRIGGER
 
 ONBOARDING_TODO_LIMIT = 3
 
@@ -63,7 +63,6 @@ class WaitingOn(StrEnum):
 
     TIME = "time"
     EVENT = "event"
-    USER = "user"
     SUB_TODOS = "sub_todos"
     UNPLANNED = "unplanned"
 
@@ -79,14 +78,6 @@ class TodoCompleter(StrEnum):
     TRIGGER = "trigger"
     #: Housekeeping closed it: it expired, or its parent closed while it was being created.
     SYSTEM = "system"
-
-
-class NoReplyPlan(StrEnum):
-    """What a todo waiting on the user does when its question expires unanswered."""
-
-    ASK_AGAIN = "ask_again"
-    PROCEED = "proceed"
-    HOLD = "hold"
 
 
 # A next check given as a duration from now ("30m", "4h", "3d", "1w").
@@ -110,24 +101,11 @@ class WakeReason(StrEnum):
     BACKUP_CHECK = "backup_check"
     SUB_TODO_CHECK = "sub_todo_check"
     PLAN_IT = "plan_it"
-    REASK_DUE = "reask_due"
-    DEFAULT_DUE = "default_due"
-    HOLD_CHECK = "hold_check"
-    HOLD_LAST_CHECK = "hold_last_check"
-    QUESTION_EXPIRED = "question_expired"
 
 
 # How far out a next check may be set, so a todo can't be silenced with a far date.
 # A todo may live for months; it looks again at least this often.
 MAX_NEXT_CHECK_AHEAD: Final[timedelta] = timedelta(days=14)
-MAX_QUESTION_EXPIRY: Final[timedelta] = timedelta(days=7)
-# Once a question is on hold (nothing can move without the answer), checks slow down.
-MAX_HOLD_CHECK_AHEAD: Final[timedelta] = timedelta(days=31)
-# One re-ask per todo, ever; three hold checks with no answer and the todo closes.
-MAX_REASKS: Final[int] = 1
-MAX_HOLD_CHECKS: Final[int] = 3
-# When a recurring run ends blocked on the user, its first reminder comes this far out.
-BLOCKED_RUN_FIRST_CHECK: Final[timedelta] = timedelta(days=2)
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
 # Spread of a check time code picks for many todos at once (a park, a cost-wall reset),
@@ -177,7 +155,9 @@ TRIGGER_EXPIRY_RUN_JOB_ID: Final[str] = "trigger_expiry_run:{subscription_id}"
 # The trigger name of that run's synthetic origin; gaia_ so it can never be a real slug.
 SUBSCRIPTION_EXPIRED_TRIGGER: Final[str] = "gaia_subscription_expired"
 # Wakes GAIA writes itself, not an outside event: a met wait, or a watch that expired unmet.
-GAIA_WAKE_TRIGGERS: Final = frozenset({WAIT_MET_TRIGGER, SUBSCRIPTION_EXPIRED_TRIGGER})
+GAIA_WAKE_TRIGGERS: Final = frozenset(
+    {WAIT_MET_TRIGGER, QUESTION_ANSWERED_TRIGGER, SUBSCRIPTION_EXPIRED_TRIGGER}
+)
 
 # How far past its stored scheduled_at an unstamped fire (queued before jobs
 # carried their occurrence) may land and still run; outside it, it is dropped.
@@ -193,6 +173,8 @@ RUN_SUMMARY_ACTIVITY_CHARS: Final[int] = 200
 # The durable job that finishes a run's delivery when the todo store failed it
 # in-process; keyed by the run and its undone step, so each has one job at a time.
 TODO_RUN_FINISH_TASK: Final[str] = "finish_tracked_todo_run"
+# The job that continues a tracked todo run that ran past its time slot, then delivers it.
+CONTINUE_TRACKED_TODO_TASK: Final[str] = "continue_tracked_todo"
 TODO_RUN_FINISH_JOB_PREFIX: Final[str] = "todo-run-finish:"
 # 1+2+4+8+16 minutes across six tries: a Postgres outage that long is an incident.
 TODO_RUN_FINISH_RETRY_DELAY: Final[timedelta] = timedelta(minutes=1)
@@ -216,6 +198,8 @@ class TodoRunDeliveryOutcome(StrEnum):
     NOTIFY_OFF = "notify_off"
     NARRATION_FAILED = "narration_failed"
     HELD_FOR_BRIEF = "held_for_brief"
+    #: The run waits on the user's answer: its question went to them on its own.
+    ASKED = "asked"
 
 
 class TodoWakeKind(StrEnum):
@@ -265,8 +249,8 @@ class TodoActivityEvent(StrEnum):
 # The activity detail of a reopen made from the todos page, as completion's is "Completed via UI".
 REOPENED_IN_THE_APP_DETAIL: Final[str] = "via UI"
 
-# What a reopen starts again from zero, as on a new todo: retries, re-asks and holds.
-REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count", "reasks_used", "hold_checks")
+# What a reopen starts again from zero, as on a new todo: its retries.
+REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count",)
 
 # What a create sets on a todo it reopens even when left out, as a new todo starts without them.
 REOPEN_CLEARED_SCHEDULE_FIELDS: Final[tuple[str, ...]] = (
@@ -275,9 +259,6 @@ REOPEN_CLEARED_SCHEDULE_FIELDS: Final[tuple[str, ...]] = (
     "due_date",
     "expires_at",
     "waiting_on",
-    "question",
-    "if_no_reply",
-    "default_action",
 )
 
 

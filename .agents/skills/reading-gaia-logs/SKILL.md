@@ -43,7 +43,6 @@ One structured line summarizes each request/task. Build it up with `log.set(...)
 | Run mode | Where the canonical line is | How to read it |
 |---|---|---|
 | **Native** (`mise dev` / `nx dev api`) | uvicorn **stdout** (console format) **and** JSON files at `apps/api/logs/structured-<date>.json` | scroll the terminal; or `rg` the structured file |
-| **Native worker** (`nx worker api`) | stdout + `apps/api/logs/worker/structured-<date>.json` | same |
 | **Dockered API** (`mise dev:vm` / `docker compose --profile backend up -d`) | container stdout as JSON | `docker logs -f gaia-backend` |
 | **Observability stack up** | shipped to Loki by Promtail | LogQL via curl or Grafana (§3) |
 
@@ -64,7 +63,7 @@ cd infra/docker
 docker compose --profile observability up -d
 # Grafana → http://localhost:4000  (Explore, Loki datasource is default)
 ```
-Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/`): Loki datasource (uid `loki`, default) and dashboards (`overview.json` is home, plus `api-endpoints`, `arq-worker`, `databases`, `fs-ops`, `rabbitmq`, `voice-agent`, …). There is a Prometheus datasource but **no Prometheus service** in this compose file — those panels stay empty under the `observability` profile alone.
+Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/`): Loki datasource (uid `loki`, default) and dashboards (`overview.json` is home, plus `api-endpoints`, `arq-worker` (the in-API job queues), `databases`, `fs-ops`, `rabbitmq`, `voice-agent`, …). There is a Prometheus datasource but **no Prometheus service** in this compose file — those panels stay empty under the `observability` profile alone.
 
 ---
 
@@ -74,7 +73,7 @@ Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/
 - Docker job: `container`, `service`, `service_name`, `stack`, `compose_project`, `stream`, `level`, `logger_name`
 - File job (`gaia_api_local`, for natively-run services shipped from mounted `apps/api/logs`): `service`, `service_name`, `container`, `level`, `logger_name`
 
-Service label values: `gaia-backend`, `arq_worker`, `voice-agent-worker` (files) / the same three plus `discord-bot`, `slack-bot`, `telegram-bot`, `whatsapp-bot`, `embedding-sidecar` (docker). High-cardinality fields (`user_id`, `path`, `trace_id`) are deliberately **not** labels — filter them with `| json` or a line filter `|=`.
+Service label values: `gaia-backend` (the API, which also runs every ARQ job; filter job events by their wide-event name, e.g. `worker_task`), `voice-agent-worker` (files) / the same two plus `discord-bot`, `slack-bot`, `telegram-bot`, `whatsapp-bot` (docker). High-cardinality fields (`user_id`, `path`, `trace_id`) are deliberately **not** labels — filter them with `| json` or a line filter `|=`.
 
 **`| json` drops arrays.** `errors[]` / `warnings[]` / `audit[]` yield no field at all, and they're absent (not empty) on a clean request — so `| errors != "[]"` matches *every* line. Reach in with an explicit JSON expression, or filter on `final_level`.
 
@@ -185,7 +184,6 @@ All verified against the cited docs/code. If a symptom isn't here, read the "Com
 | Startup fails validating `WORKOS_*` even with dev auth bypass | `DevelopmentSettings` still *requires* the `WORKOS_*` keys; WorkOS itself is never called under the bypass. | Set **dummy** values for `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD` (no specific values are prescribed). | `apps/api/CLAUDE.md`; `apps/api/.env.example` |
 | Python deps not resolving | Workspace venv out of sync | `nx run api:sync` (or `nx run voice-agent:sync`) | root `CLAUDE.md` "Common Issues" |
 | API unreachable on host :8000 (Docker) | The container listens on port **80** internally (host maps 8000); the selfhost compose uses 8000:8000. | Check which compose file you're editing. | `infra/docker/CLAUDE.md` |
-| Port 8000 collision with ChromaDB | ChromaDB uses 8000 internally but publishes **8080** on the host to avoid the API's host 8000. | Expected — nothing to fix; don't remap. | `infra/docker/CLAUDE.md` |
 | RabbitMQ won't start (dev compose) | Missing `observability/rabbitmq-enabled-plugins` file (enables the Prometheus plugin). | Ensure that file exists. | `infra/docker/CLAUDE.md` |
 
 ---

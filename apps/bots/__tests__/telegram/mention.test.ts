@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasTelegramMention,
   stripTelegramMention,
-} from "../../telegram/src/adapter";
+} from "../../telegram/src/mention";
 
 describe("Telegram mention detection", () => {
   it("strips @BotName mention at start", () => {
@@ -193,7 +193,7 @@ describe("convertToTelegramHtml - code blocks", () => {
 });
 
 // The adapter ignores "message is not modified" edits and falls back to plain
-// text on any other failure; verifies the exact substring adapter.ts's editHtml checks.
+// text on any other failure; verifies the exact substring html.ts's editHtml checks.
 
 describe("Telegram edit error recognition", () => {
   const NOT_MODIFIED_ERROR = "message is not modified";

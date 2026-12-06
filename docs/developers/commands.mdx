@@ -28,9 +28,8 @@ All of GAIA's development commands are [mise](https://mise.jdx.dev) tasks. Run t
 | `mise dev --sim` | The same, with scripted AI replies |
 | `mise dev` | API and web, with the real sign-in flow |
 | `mise dev:api`, `mise dev:web` | One of the two |
-| `mise dev:arq` | API, web and the ARQ background worker |
 | `mise dev:bots` | All five bots |
-| `mise dev:full` | API, web, worker, voice agent and all bots |
+| `mise dev:full` | API, web, voice agent and all bots |
 | `mise dev:mobile` | API and the Expo dev server |
 | `mise dev:vm` | API in a container (for JuiceFS features) and web |
 | `mise seed` | Create the development user and sample data in a running API |
@@ -92,7 +91,7 @@ cd apps/api && mise mypy # from inside the app
 
 | App | Useful tasks |
 | --- | --- |
-| `apps/api` | `worker` (ARQ worker), `mypy`, `bandit` (security scan), `pip:audit`, `secrets` (find committed secrets), `schema` (API schema tests), `seed:workflows` |
+| `apps/api` | `mypy`, `bandit` (security scan), `pip:audit`, `secrets` (find committed secrets), `schema` (API schema tests), `seed:workflows` |
 | `apps/web` | `analyze` (bundle size), `knip` (unused files and exports), `clean:cache` |
 | `apps/mobile` | `android`, `ios`, `dev:clear` (clear the Metro cache), `prebuild`, `build:dev`, `build:preview`, `build:prod`, `submit` (EAS cloud builds and store submission) |
 | `apps/desktop` | `dev` (API, web and Electron), `dist` (installer for this platform), `dist:mac`, `dist:win`, `dist:linux` |

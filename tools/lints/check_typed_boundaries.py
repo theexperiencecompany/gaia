@@ -100,8 +100,6 @@ EXTERNAL_TYPEDDICTS = (
     "ToolExecuteParams",
     # resend.Emails.SendResponse: what Emails.send returns (its message id).
     "SendResponse",
-    # chromadb.api.types.GetResult: what Collection.get returns.
-    "GetResult",
 )
 # Library TypedDicts app classes subclass, by the path they are imported from: the
 # local name is often an alias (``State as _BigtoolState``), so the bare name can't
@@ -113,10 +111,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "langgraph.graph.message.MessagesState",
         "langchain.agents.AgentState",
         "langchain.agents.middleware.types.AgentState",
-        "chromadb.GetResult",
-        "chromadb.QueryResult",
-        "chromadb.api.types.GetResult",
-        "chromadb.api.types.QueryResult",
         "langchain_core.messages.ReasoningContentBlock",
         "langchain_core.messages.content.ReasoningContentBlock",
         "langgraph.store.base.IndexConfig",
@@ -124,7 +118,9 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "playwright.async_api.FloatRect",
         "playwright.sync_api.StorageState",
         "playwright.sync_api.StorageStateCookie",
+        "cdp_use.cdp.dom.commands.DescribeNodeReturns",
         "cdp_use.cdp.dom.commands.ResolveNodeReturns",
+        "cdp_use.cdp.dom.types.Node",
         "cdp_use.cdp.domsnapshot.commands.CaptureSnapshotReturns",
         "cdp_use.cdp.domsnapshot.types.DocumentSnapshot",
         "cdp_use.cdp.domsnapshot.types.NodeTreeSnapshot",
@@ -134,6 +130,7 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "cdp_use.cdp.network.events.LoadingFinishedEvent",
         "cdp_use.cdp.network.events.RequestWillBeSentEvent",
         "cdp_use.cdp.page.commands.CaptureScreenshotReturns",
+        "cdp_use.cdp.page.commands.GetLayoutMetricsReturns",
         "cdp_use.cdp.page.commands.GetNavigationHistoryReturns",
         "cdp_use.cdp.page.events.FrameNavigatedEvent",
         "cdp_use.cdp.page.events.FrameRequestedNavigationEvent",
@@ -141,6 +138,7 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "cdp_use.cdp.page.events.FrameStoppedLoadingEvent",
         "cdp_use.cdp.page.types.Frame",
         "cdp_use.cdp.page.types.NavigationEntry",
+        "cdp_use.cdp.page.types.VisualViewport",
         "cdp_use.cdp.runtime.commands.CallFunctionOnReturns",
         "cdp_use.cdp.runtime.commands.EvaluateReturns",
         "cdp_use.cdp.runtime.types.ExceptionDetails",

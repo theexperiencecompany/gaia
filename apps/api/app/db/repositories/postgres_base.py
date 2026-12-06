@@ -393,3 +393,14 @@ class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=Tr
 
     async def count_for_user(self, user_id: str) -> int:
         return await self._count(self._owned_by(user_id))
+
+    async def page_after(
+        self, after_id: str | None, *, limit: int, user_id: str | None = None
+    ) -> list[TUserDoc]:
+        """One page of documents in identity order after after_id (from the start when None); the scan a backfill walks."""
+        identity = self._column(self.identity_field)
+        where = [
+            *(() if user_id is None else (self._owned_by(user_id),)),
+            *(() if after_id is None else (identity > after_id,)),
+        ]
+        return await self._find(*where, sort=[(self.identity_field, 1)], limit=limit)

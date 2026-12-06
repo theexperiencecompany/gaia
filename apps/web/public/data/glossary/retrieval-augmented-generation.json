@@ -15,7 +15,7 @@
     "GAIA RAG"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA implements RAG to ground its responses in your actual data. When you ask a question or when GAIA needs context for a task, it retrieves relevant emails, tasks, and documents from ChromaDB before generating a response.",
+  "howGaiaUsesIt": "GAIA implements RAG to ground its responses in your actual data. When you ask a question or when GAIA needs context for a task, it retrieves relevant emails, tasks, and documents from pgvector before generating a response.",
   "relatedTerms": [
     "vector-database",
     "embeddings",

@@ -4,14 +4,13 @@ description: >
   install Node + pnpm deps (the device-bridge e2e tests drive the real
   `gaia bridge` CLI via tsx; the artifact-validator tests build its bundle) when requested, sync Python deps with uv, install
   headless Chromium when requested, and start
-  PostgreSQL/Redis/ChromaDB/RabbitMQ containers on the local Docker
+  PostgreSQL/Redis/RabbitMQ containers on the local Docker
   daemon.
 
 inputs:
   services:
     description: >
-      Start the Postgres/Redis/Chroma/RabbitMQ containers and the
-      embedding sidecar. tests/unit + tests/meta pass without any of them
+      Start the Postgres/Redis/RabbitMQ containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
     required: false
@@ -53,15 +52,15 @@ runs:
     - uses: ./.github/actions/setup-uv
 
     # Container boot (image pull on a cold daemon, then 10-30s of Postgres /
-    # RabbitMQ / Chroma readiness) is pure waiting, and uv sync is
+    # RabbitMQ readiness) is pure waiting, and uv sync is
     # mostly I/O — they overlap. Started here, joined after the sync.
     # test-services.sh decides for itself whether this runner gets the box's
     # shared set or its own per-job containers, so there is one step here, not
     # a self-hosted branch and a GitHub-hosted branch that could drift.
     # On the box that is ONE persistent set per box and a namespace per job
-    # (Postgres database, Redis DB stripe, Chroma collection suffix, RabbitMQ
-    # vhost) keyed by RUNNER_INDEX — measured: prepare 1s, reset 2s, versus
-    # 20-45s to boot the containers per job, and ~0.6 GB of
+    # (Postgres database, Redis DB stripe,
+    # RabbitMQ vhost) keyed by RUNNER_INDEX — measured: prepare 1s,
+    # reset 2s, versus 20-45s to boot three containers per job, and ~0.6 GB of
     # RAM instead of ~15 GB for six sets, with the memory suite running at
     # identical speed. GitHub-hosted runners are ephemeral and get their own.
     - name: Start test services (background)
@@ -69,8 +68,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # Per-user run dir (same rule as scripts/ci/test-services.sh and the
-        # sidecar script); GitHub-hosted has no RUNNER_LOCAL_CACHE -> /tmp.
+        # Per-user run dir (same rule as scripts/ci/test-services.sh);
+        # GitHub-hosted has no RUNNER_LOCAL_CACHE -> /tmp.
         RUNDIR="${GAIA_CI_RUNDIR:-${RUNNER_LOCAL_CACHE:-/tmp}}"
         LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
@@ -235,10 +234,10 @@ runs:
       run: |
         for attempt in 1 2 3; do
           if uv run --frozen --no-sync --no-build python -c '
-        from app.memory.embeddings import _embed_sync, _rerank_sync
+        from app.embeddings.local import embed_local_sync, rerank_local_sync
 
-        _embed_sync(["warmup"])
-        _rerank_sync("warmup", ["warmup document"])
+        embed_local_sync(["warmup"])
+        rerank_local_sync("warmup", ["warmup document"])
         print("embedding + reranker models ready")
         '; then
             exit 0
@@ -257,13 +256,3 @@ runs:
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
         key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
-
-    # One shared embedding sidecar for the whole pytest run, started only once
-    # the models are guaranteed on disk (cache hit or prefetch above). Without
-    # it every xdist worker loads ~1.8 GB of ONNX weights itself, serialized
-    # behind a file lock. The workflow owns teardown (embedding-sidecar.sh stop
-    # with if: always()) — composite actions have no post step.
-    - name: Start embedding sidecar
-      if: inputs.services == 'true' && inputs.restore-models == 'true'
-      shell: bash
-      run: bash scripts/ci/embedding-sidecar.sh start

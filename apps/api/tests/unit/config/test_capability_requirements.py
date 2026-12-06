@@ -10,8 +10,8 @@ from app.config.deployment import DeploymentKind, baseline_profile
 # without them, as it always has; only self-host refuses a missing key.
 PRODUCTION_REQUIRED = frozenset(
     {
-        "AGENT_SECRET", "BOT_SESSION_TOKEN_SECRET", "CHROMADB_HOST",
-        "CHROMADB_PORT", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET",
+        "AGENT_SECRET", "BOT_SESSION_TOKEN_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET",
+        "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET",
         "CLOUDINARY_CLOUD_NAME", "COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET",
         "DEEPGRAM_API_KEY", "DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_PAYMENTS_SECRET",
         "E2B_API_KEY", "E2B_DOMAIN", "E2B_TEMPLATE_ID", "ELEVENLABS_API_KEY",
@@ -33,7 +33,7 @@ PRODUCTION_REQUIRED = frozenset(
 # What a self-host boot refuses to start without: infrastructure plus the CLI's machine secrets.
 SELFHOST_REQUIRED = frozenset(
     {
-        "AGENT_SECRET", "BOT_SESSION_TOKEN_SECRET", "CHROMADB_HOST", "CHROMADB_PORT",
+        "AGENT_SECRET", "BOT_SESSION_TOKEN_SECRET",
         "EMAIL_UNSUBSCRIBE_SECRET", "INTERNAL_API_TOKEN", "POSTGRES_URL",
         "RABBITMQ_URL", "REDIS_URL",
     }

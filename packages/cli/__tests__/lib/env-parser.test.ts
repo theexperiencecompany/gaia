@@ -78,7 +78,6 @@ describe("getDefaultValue", () => {
       "postgresql://postgres:postgres@postgres:5432/langgraph", // pragma: allowlist secret
     );
     expect(getDefaultValue("REDIS_URL", "selfhost")).toBe("redis://redis:6379");
-    expect(getDefaultValue("CHROMADB_HOST", "selfhost")).toBe("chromadb");
   });
 
   it("returns developer defaults for infrastructure vars", () => {
@@ -88,7 +87,6 @@ describe("getDefaultValue", () => {
     expect(getDefaultValue("REDIS_URL", "developer")).toBe(
       "redis://localhost:6379",
     );
-    expect(getDefaultValue("CHROMADB_HOST", "developer")).toBe("localhost");
   });
 
   it("returns deployment defaults", () => {
@@ -110,9 +108,9 @@ describe("getDefaultValue", () => {
 // ---------------------------------------------------------------------------
 describe("applyPortOverrides", () => {
   it("replaces bare port values", () => {
-    const env = { CHROMADB_PORT: "8080" };
+    const env = { SEARXNG_PORT: "8080" };
     applyPortOverrides(env, { 8080: 9090 });
-    expect(env.CHROMADB_PORT).toBe("9090");
+    expect(env.SEARXNG_PORT).toBe("9090");
   });
 
   it("replaces port in URL context", () => {
@@ -226,10 +224,8 @@ describe("getInfrastructureVariables", () => {
     const vars = getInfrastructureVariables();
     expect(vars).toContain("REDIS_URL");
     expect(vars).toContain("POSTGRES_URL");
-    expect(vars).toContain("CHROMADB_HOST");
-    expect(vars).toContain("CHROMADB_PORT");
     expect(vars).toContain("RABBITMQ_URL");
-    expect(vars).toHaveLength(5);
+    expect(vars).toHaveLength(3);
   });
 });
 

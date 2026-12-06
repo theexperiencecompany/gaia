@@ -32,7 +32,6 @@ from app.config.rate_limits import get_daily_cost_budget_usd
 from app.config.settings import settings
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
-    BUDGET_STOP_METADATA_KEY,
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
     LEDGER_WRAPUP_NOTICE,
@@ -41,6 +40,7 @@ from app.constants.llm import (
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
     RECURSION_HWM_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
     LLMProviderName,
 )
@@ -320,10 +320,19 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
     assert record.await_args.kwargs["context"].duration_ms == 50.12
 
 
-async def test_the_llm_call_log_line_carries_the_provider_calls_wall_time() -> None:
+async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time() -> None:
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
+    config_patch, cost_patch, usage_patch = _accounting_env(_LEDGER_CONFIG)
 
-    with _metered_env([100.0, 100.0501234]), emitted_log_records() as records:
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(llm_calls_repository, "create", AsyncMock()),
+        patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=_WITHIN_BUDGET)),
+        patch.object(time, "monotonic", side_effect=[100.0, 100.0501234]),
+        emitted_log_records() as records,
+    ):
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
@@ -692,7 +701,7 @@ def test_thread_id_is_unknown_without_any_identifier() -> None:
 
 def _stop_reply(text: str) -> AIMessage:
     """Build the reply the budget wall writes in place of a model call."""
-    return AIMessage(content=text, response_metadata={BUDGET_STOP_METADATA_KEY: True})
+    return AIMessage(content=text, response_metadata={STOP_ANSWER_METADATA_KEY: True})
 
 
 def _model_request(messages: list[Any] | None = None) -> ModelRequest:
@@ -1257,20 +1266,27 @@ async def test_the_llm_call_event_carries_the_per_step_attribution() -> None:
     assert [message for message, _ in emitted] == ["llm_call", "llm_call"]
     assert emitted[0][1] == {
         "llm_event": "llm_call",
+        "status": "ok",
+        "error_family": None,
+        "error_type": None,
         "agent_name": "executor_agent",
+        "background": False,
         "model": "gemini-3-pro",
-        "thread_id": "conv-1",
         "user_id": USER_ID,
+        "conversation_id": None,
+        "thread_id": "conv-1",
+        "channel": None,
+        "generation_id": None,
+        "finish_reason": None,
+        # No awrap_model_call ran, so no provider call was timed.
+        "duration_ms": None,
+        "step_index": 1,
         "input_tokens": 100,
         "cached_tokens": 40,
         "output_tokens": 20,
         "reasoning_tokens": 0,
-        # No awrap_model_call ran, so no provider call was timed.
-        "duration_ms": None,
         "cost_usd": pytest.approx(0.14),
         "cost_source": "table",
-        "step_index": 1,
-        "generation_id": None,
     }
     second = emitted[1][1]
     assert second["input_tokens"] == 7  # per step, not a running total

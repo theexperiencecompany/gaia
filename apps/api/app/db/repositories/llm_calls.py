@@ -79,16 +79,6 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         )
         return len(await self._scalars(statement))
 
-    async def token_totals_for_user(self, user_id: str) -> tuple[int, int]:
-        """Return the input and output tokens every call made for one user adds up to."""
-        [totals] = await self._rows(
-            select(
-                func.coalesce(func.sum(LLMCallRow.input_tokens), 0).label("input"),
-                func.coalesce(func.sum(LLMCallRow.output_tokens), 0).label("output"),
-            ).where(LLMCallRow.user_id == user_id)
-        )
-        return int(totals["input"]), int(totals["output"])
-
     async def cost_since(self, user_id: str, since: datetime) -> float:
         """Return what one user's calls since since cost, charged and background alike."""
         [total] = await self._scalars(

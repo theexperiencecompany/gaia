@@ -24,7 +24,7 @@ tests:
             exp_annotations:
               summary: 'The API readiness check has been failing for 3 minutes'
               description: >-
-                The API is up but one of Postgres, Redis, RabbitMQ or ChromaDB did not answer it. Each has its own alert, which will be in this thread if it is the cause. Read /health/ready from inside the stack: its body names the service that failed and the error.
+                The API is up but one of Postgres, Redis or RabbitMQ did not answer it. Each has its own alert, which will be in this thread if it is the cause. Read /health/ready from inside the stack: its body names the service that failed and the error.
               runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-api-dependencies-not-ready'
 
   - name: gaia-api-dependencies-not-ready stays quiet inside the 3m dwell

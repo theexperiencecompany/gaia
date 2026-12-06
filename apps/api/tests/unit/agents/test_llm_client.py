@@ -12,8 +12,10 @@ Covers:
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
+import hashlib
 import json
 import time
 from typing import Any, ClassVar, cast
@@ -54,7 +56,11 @@ from pydantic import BaseModel, Field, SecretStr
 import pytest
 import tenacity
 
-from app.agents.llm import client as client_module, exceptions as llm_exceptions
+from app.agents.llm import (
+    client as client_module,
+    exceptions as llm_exceptions,
+    wire as wire_module,
+)
 from app.agents.llm.chatbot import chatbot
 from app.agents.llm.client import (
     _MODEL_FIELD,
@@ -111,6 +117,9 @@ from app.constants.llm import (
     MEMORY_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
     OPENAI_MAX_OUTPUT_TOKENS,
+    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
+    OPENCODE_HOST,
+    OPENCODE_SESSION_HEADER,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
     OPENROUTER_DEV_APP_TITLE,
@@ -127,6 +136,8 @@ from app.constants.llm import (
 )
 from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.core.lazy_loader import ProviderRegistry
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.services import llm_metering
 from app.services.llm_metering import LLMCallContext
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
@@ -143,6 +154,24 @@ from tests.helpers import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+@contextmanager
+def _metered_for_real() -> Iterator[AsyncMock]:
+    """Meter through the real record_llm_call, its budget and ledger writes stubbed; yield a spy on it."""
+    with (
+        patch("app.services.llm_metering.record_model_call_usage", new=AsyncMock()),
+        patch.object(llm_calls_repository, "create", new=AsyncMock()),
+        patch(
+            "app.agents.llm.client.record_llm_call",
+            new=AsyncMock(wraps=llm_metering.record_llm_call),
+        ) as rec,
+    ):
+        yield rec
+
+
+def _llm_call_lines(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [record["extra"] for record in records if record["message"] == "llm_call"]
 
 
 @pytest.fixture(autouse=True)
@@ -2243,10 +2272,7 @@ class TestRecordAuxiliaryUsage:
         """Structured calls used to lose the generation id (every follow-up/memory event read MISSING); the aux metering path must put it on the wide event."""
         handler = _usage_handler(m={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.0)),
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real(), emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "follow_up_actions",
@@ -2255,7 +2281,7 @@ class TestRecordAuxiliaryUsage:
                 facts=ResponseFacts(generation_id="gen-abc123"),
             )
 
-        assert mock_log.info.call_args.kwargs["generation_id"] == "gen-abc123"
+        assert [line["generation_id"] for line in _llm_call_lines(records)] == ["gen-abc123"]
 
     def test_the_generation_id_callback_reads_llm_output_then_generation_info(self) -> None:
         """ChatOpenRouter puts the id in llm_output non-streaming and generation_info when streaming; the callback must read both, else None."""
@@ -2348,10 +2374,7 @@ class TestRecordAuxiliaryUsage:
     async def test_the_llm_call_log_line_carries_the_calls_wall_time(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 100, "output_tokens": 20})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)),
-            emitted_log_records() as records,
-        ):
+        with _metered_for_real(), emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -2360,8 +2383,8 @@ class TestRecordAuxiliaryUsage:
                 facts=ResponseFacts(),
             )
 
-        (line,) = [record for record in records if record["message"] == "llm_call"]
-        assert line["extra"]["duration_ms"] == 812.34
+        (line,) = _llm_call_lines(records)
+        assert line["duration_ms"] == 812.34
 
     async def test_a_missing_count_books_zero_beside_a_present_one(self) -> None:
         """One absent token key must book 0, not a placeholder — a stand-in charges tokens that never existed."""
@@ -4024,25 +4047,25 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
 
     def test_an_openrouter_runnable_is_recognised_through_its_wrappers(self) -> None:
         """The predicate must see through with_structured_output/bind_tools — a fallback is never a bare client."""
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         client = ChatOpenRouter(model="m", api_key=SecretStr("k"))
 
-        assert _is_openrouter_wire(client) is True
-        assert _is_openrouter_wire(client.bind_tools([])) is True
-        assert _is_openrouter_wire(client.with_structured_output(_Extracted)) is True
+        assert is_openrouter_wire(client) is True
+        assert is_openrouter_wire(client.bind_tools([])) is True
+        assert is_openrouter_wire(client.with_structured_output(_Extracted)) is True
 
     @pytest.mark.regression
     def test_a_chatopenrouter_at_a_non_openrouter_base_is_not_openrouter_wire(self) -> None:
         """OpenAI rejects the unknown session_id kwarg, so only OpenRouter's own endpoint is wire."""
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         custom_openai = ChatOpenRouter(
             model="gpt-4.1-mini", api_key=SecretStr("k"), base_url="https://api.openai.com/v1"
         )
 
-        assert _is_openrouter_wire(custom_openai) is False
-        assert _is_openrouter_wire(custom_openai.bind_tools([])) is False
+        assert is_openrouter_wire(custom_openai) is False
+        assert is_openrouter_wire(custom_openai.bind_tools([])) is False
 
     @pytest.mark.regression
     def test_bind_session_id_skips_a_custom_openai_lane(self) -> None:
@@ -4066,24 +4089,24 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
         assert getattr(bound, "kwargs", {}).get("session_id") == "conv-1-comms"
 
     def test_another_provider_is_not_mistaken_for_openrouter(self) -> None:
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         other = create_fake_llm(["ok"])
 
-        assert _is_openrouter_wire(other) is False
-        assert _is_openrouter_wire(other.bind()) is False
+        assert is_openrouter_wire(other) is False
+        assert is_openrouter_wire(other.bind()) is False
 
     def test_the_walk_terminates_on_a_self_generating_object(self) -> None:
-        from app.agents.llm.client import _is_openrouter_wire
+        from app.agents.llm.wire import is_openrouter_wire
 
         """A mock invents a fresh child for every attribute access, so an
         open-ended walk never converges — it hung this file's suite for eight
         minutes. The walk follows only the two real wrapper types, bounded."""
-        assert _is_openrouter_wire(NonCallableMagicMock()) is False
+        assert is_openrouter_wire(NonCallableMagicMock()) is False
 
     def test_a_wrapper_stack_deeper_than_the_bound_is_not_assumed_openrouter(self) -> None:
         """Running out of hops means the walk never saw an OpenRouter client, so answering yes would bind session_id onto an unknown provider and fail."""
-        from app.agents.llm.client import _WIRE_WALK_MAX_HOPS, _is_openrouter_wire
+        from app.agents.llm.wire import _WIRE_WALK_MAX_HOPS, is_openrouter_wire
 
         node: Runnable = create_fake_llm(["ok"])
         for _ in range(_WIRE_WALK_MAX_HOPS + 1):
@@ -4091,7 +4114,7 @@ class TestTheStickyKeyNeverReachesANonOpenRouterFallback:
             binding.bound = node
             node = binding
 
-        assert _is_openrouter_wire(node) is False
+        assert is_openrouter_wire(node) is False
 
     async def test_a_gemini_fallback_is_invoked_without_the_sticky_key(self) -> None:
         """The regression itself: a Gemini structured fallback with a session on the config must reach the model, not raise on an unsupported argument."""
@@ -4233,10 +4256,7 @@ class TestAuxiliaryCostSource:
     async def test_a_single_model_call_books_the_reported_price(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -4246,7 +4266,7 @@ class TestAuxiliaryCostSource:
             )
 
         assert rec.call_args.kwargs["provider_cost"] == 0.008
-        assert mock_log.info.call_args.kwargs["cost_source"] == "provider"
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["provider"]
 
     async def test_a_fan_out_across_models_falls_back_to_the_table(self) -> None:
         """One reported figure cannot attribute to one of several models, so every row prices from the table and the event must say so."""
@@ -4255,10 +4275,7 @@ class TestAuxiliaryCostSource:
             openrouter={"input_tokens": 20, "output_tokens": 4},
         )
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -4268,21 +4285,18 @@ class TestAuxiliaryCostSource:
             )
 
         assert [c.kwargs["provider_cost"] for c in rec.call_args_list] == [None, None]
-        assert {c.kwargs["cost_source"] for c in mock_log.info.call_args_list} == {"table"}
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table", "table"]
 
     async def test_no_reported_price_is_logged_as_the_table(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler, "memory_extraction", USER_ID, context=_AUX_CONTEXT, facts=ResponseFacts()
             )
 
         assert rec.call_args.kwargs["provider_cost"] is None
-        assert mock_log.info.call_args.kwargs["cost_source"] == "table"
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table"]
 
     async def test_ainvoke_llm_hands_the_accumulated_price_to_the_metering(self) -> None:
         """The handler being right is worth nothing unless its value is forwarded — a hardcoded None would pass a kwarg-presence check."""
@@ -4671,35 +4685,82 @@ class TestWithUsageHandler:
 
 @pytest.mark.unit
 class TestIsOpenAIWire:
-    """_is_openai_wire decides whether prompt_cache_key may be bound; only OpenAI's own API takes it."""
+    """is_openai_wire decides whether prompt_cache_key may be bound; only OpenAI's own API takes it."""
 
     def test_default_base_is_openai(self) -> None:
-        assert client_module._is_openai_wire(ChatOpenAI(model="m", api_key=SecretStr("k")))
+        assert wire_module.is_openai_wire(ChatOpenAI(model="m", api_key=SecretStr("k")))
 
     def test_an_explicit_openai_base_is_openai(self) -> None:
         node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="https://api.openai.com/v1")
-        assert client_module._is_openai_wire(node) is True
+        assert wire_module.is_openai_wire(node) is True
 
     def test_another_openai_compatible_base_is_not_openai(self) -> None:
         node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
-        assert client_module._is_openai_wire(node) is False
+        assert wire_module.is_openai_wire(node) is False
 
     def test_a_proxy_path_naming_openai_is_not_openai(self) -> None:
         node = ChatOpenAI(
             model="m", api_key=SecretStr("k"), base_url="https://proxy.example/api.openai.com/v1"
         )
-        assert client_module._is_openai_wire(node) is False
+        assert wire_module.is_openai_wire(node) is False
 
     def test_a_non_openai_client_is_not_openai(self) -> None:
         assert (
-            client_module._is_openai_wire(ChatOpenRouter(model="m", api_key=SecretStr("k")))
-            is False
+            wire_module.is_openai_wire(ChatOpenRouter(model="m", api_key=SecretStr("k"))) is False
         )
 
 
 @pytest.mark.unit
+class TestBindStickySession:
+    """Each endpoint gets the sticky key in the one form it speaks, read through tool-bound wrappers."""
+
+    @staticmethod
+    def _bound(runnable: object) -> dict[str, object]:
+        assert isinstance(runnable, RunnableBinding)
+        return dict(runnable.kwargs)
+
+    def test_an_openai_client_gets_the_key_as_its_prompt_cache_key(self) -> None:
+        node = ChatOpenAI(model="m", api_key=SecretStr("k")).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, "conv-1")
+
+        assert self._bound(bound)["prompt_cache_key"] == "conv-1"
+
+    def test_an_openai_cache_key_at_the_limit_is_bound_as_it_is(self) -> None:
+        key = "k" * OPENAI_PROMPT_CACHE_KEY_MAX_CHARS
+
+        bound = wire_module.bind_sticky_session(ChatOpenAI(model="m", api_key=SecretStr("k")), key)
+
+        assert self._bound(bound)["prompt_cache_key"] == key
+
+    def test_an_openai_cache_key_past_the_limit_is_bound_as_its_digest(self) -> None:
+        key = "k" * (OPENAI_PROMPT_CACHE_KEY_MAX_CHARS + 1)
+
+        bound = wire_module.bind_sticky_session(ChatOpenAI(model="m", api_key=SecretStr("k")), key)
+
+        assert self._bound(bound)["prompt_cache_key"] == hashlib.sha256(key.encode()).hexdigest()
+
+    def test_opencodes_gateway_gets_the_key_as_its_session_header(self) -> None:
+        node = ChatOpenAI(
+            model="m", api_key=SecretStr("k"), base_url=f"https://{OPENCODE_HOST}/zen/v1"
+        ).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, "conv-1")
+
+        assert self._bound(bound) == {
+            "tools": [],
+            "extra_headers": {OPENCODE_SESSION_HEADER: "conv-1"},
+        }
+
+    def test_an_endpoint_that_speaks_none_of_them_is_left_unbound(self) -> None:
+        node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
+
+        assert wire_module.bind_sticky_session(node, "conv-1") is node
+
+
+@pytest.mark.unit
 class TestIsOpenrouterWire:
-    """_is_openrouter_wire decides whether the sticky session_id may be bound.
+    """is_openrouter_wire decides whether the sticky session_id may be bound.
 
     Only true when the client talks to OpenRouter's own endpoint — a ChatOpenRouter
     aimed at another OpenAI-compatible base (the DEV_LLM_* lane) must say no, since
@@ -4709,7 +4770,7 @@ class TestIsOpenrouterWire:
     def test_default_base_is_openrouter(self) -> None:
         # No base set = OpenRouter's own default endpoint.
         node = ChatOpenRouter(model="m", api_key=SecretStr("k"))
-        assert client_module._is_openrouter_wire(node) is True
+        assert wire_module.is_openrouter_wire(node) is True
 
     def test_explicit_openrouter_base_is_openrouter(self) -> None:
         # base set but pointing at openrouter.ai — exercises the substring match,
@@ -4717,7 +4778,7 @@ class TestIsOpenrouterWire:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://openrouter.ai/api/v1"
         )
-        assert client_module._is_openrouter_wire(node) is True
+        assert wire_module.is_openrouter_wire(node) is True
 
     def test_non_openrouter_base_is_not_openrouter(self) -> None:
         # A ChatOpenRouter aimed at another OpenAI-compatible endpoint is NOT
@@ -4725,13 +4786,13 @@ class TestIsOpenrouterWire:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://api.openai.com/v1"
         )
-        assert client_module._is_openrouter_wire(node) is False
+        assert wire_module.is_openrouter_wire(node) is False
 
     def test_a_proxy_path_naming_openrouter_is_not_openrouter(self) -> None:
         node = ChatOpenRouter(
             model="m", api_key=SecretStr("k"), base_url="https://proxy.example/openrouter.ai/v1"
         )
-        assert client_module._is_openrouter_wire(node) is False
+        assert wire_module.is_openrouter_wire(node) is False
 
     def test_walks_through_a_binding_to_a_non_openrouter_client(self) -> None:
         inner = ChatOpenRouter(
@@ -4739,7 +4800,7 @@ class TestIsOpenrouterWire:
         )
         binding = NonCallableMagicMock(spec=RunnableBinding)
         binding.bound = inner
-        assert client_module._is_openrouter_wire(binding) is False
+        assert wire_module.is_openrouter_wire(binding) is False
 
 
 _NO_LANE: RunnableConfig | None = None

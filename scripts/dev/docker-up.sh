@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Start the shared dev infra, plus this linked worktree's private Redis, Postgres database
-# and RabbitMQ vhost.
+# Start the shared dev infra, plus this linked worktree's private Redis, RabbitMQ vhost and Postgres database.
 #
 # The shared project (gaia-dev) bind-mounts files by absolute path, so its config hash
 # differs per worktree and a plain `up -d` from a second worktree recreates postgres,
@@ -44,17 +43,6 @@ curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT 
 user="${credentials%%:*}"
 curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT -H 'content-type: application/json' \
   -d '{"configure":".*","write":".*","read":".*"}' "$management/permissions/$RABBITMQ_VHOST/$user"
-# The worktree's database must exist before api:migrate brings it to head.
-database="${POSTGRES_URL##*/}"
-deadline=$(( $(date +%s) + 90 ))
-until docker exec postgres pg_isready -U postgres -q; do
-  if [ "$(date +%s)" -ge "$deadline" ]; then
-    echo "ERROR: the dev Postgres (container postgres) did not accept connections within 90s." >&2
-    exit 1
-  fi
-  sleep 2
-done
-if [ -z "$(docker exec postgres psql -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$database'")" ]; then
-  docker exec postgres createdb -U postgres "$database"
-fi
-echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Postgres database $database"
+
+"$(dirname "$0")/ensure-postgres-db.sh"
+echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Postgres database ${POSTGRES_URL##*/}"

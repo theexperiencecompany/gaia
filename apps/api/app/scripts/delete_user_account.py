@@ -13,12 +13,11 @@ identity last (so a re-login cannot resurrect the account mid-teardown):
 4. PostgreSQL    — the bot sessions of the user's linked platform accounts, the
                    support requests and link reports they filed, the LangGraph checkpoint threads of the
                    user's conversations, then the users row, whose deletion
-                   cascades to every row it owns
-5. ChromaDB      — every collection, ``where={"user_id": ...}``
-6. JuiceFS       — the user's workspace directory (propagates to R2)
-7. Redis         — keys containing the uid (rate limits, caches, budgets)
-8. Resend        — marketing-audience contact
-9. WorkOS        — the login identity, last
+                   cascades to every row it owns, vectors included
+5. JuiceFS       — the user's workspace directory (propagates to R2)
+6. Redis         — keys containing the uid (rate limits, caches, budgets)
+7. Resend        — marketing-audience contact
+8. WorkOS        — the login identity, last
 
 PostHog person deletion is a manual follow-up: the server only holds the
 capture token, not the personal API key that deletion requires. Langfuse traces
@@ -51,8 +50,6 @@ import shutil
 import sys
 from typing import Any
 
-import chromadb
-from chromadb.api.types import GetResult
 from composio_client import Composio
 from e2b import AsyncSandbox
 import psycopg
@@ -107,20 +104,6 @@ async def _pg_inventory(uid: str) -> dict[str, int]:
     return {table: n for table, n in counts.items() if n}
 
 
-def _chroma_inventory(client: chromadb.api.ClientAPI, uid: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for col in client.list_collections():
-        # chromadb >= 0.6.3 returns Collection objects (never bare names).
-        name = col.name
-        got: GetResult = client.get_collection(name).get(
-            where={"user_id": uid}, limit=200_000, include=[]
-        )
-        n = len(got.get("ids") or [])
-        if n:
-            counts[name] = n
-    return counts
-
-
 def _redis_user_keys(client: redislib.Redis, uid: str) -> list[str]:
     return sorted(key.decode() for key in client.scan_iter(match=f"*{uid}*", count=1000))
 
@@ -134,7 +117,6 @@ class _Footprint:
     """Open clients plus everything teardown and verification need for one user."""
 
     pg: psycopg.Connection[TupleRow]
-    chroma: chromadb.api.ClientAPI
     redis_client: redislib.Redis
     composio: Composio
     workos: AsyncWorkOSClient
@@ -145,7 +127,6 @@ class _Footprint:
     composio_accounts: list[Any]
     sandbox_ids: list[str]
     workos_users: Sequence[Any]
-    chroma_counts: dict[str, int]
     redis_keys: list[str]
     jfs_path: Path
     link_snapshots: list[LinkSnapshot]
@@ -155,12 +136,10 @@ class _Footprint:
 async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: str) -> _Footprint:
     """Open clients, gather the per-user inventory, and print it."""
     pg = psycopg.connect(settings.POSTGRES_URL)
-    chroma = chromadb.HttpClient(host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT)
     redis_client = redislib.Redis.from_url(settings.REDIS_URL)
     composio = Composio(api_key=settings.COMPOSIO_KEY)
     workos = AsyncWorkOSClient(api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID)
 
-    chroma_counts = _chroma_inventory(chroma, uid)
     redis_keys = _redis_user_keys(redis_client, uid)
     jfs_path = JFS_USERS_ROOT / uid
     if jfs_path.parent != JFS_USERS_ROOT or not UID_RE.match(jfs_path.name):
@@ -175,7 +154,6 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
     workos_users = (await workos.user_management.list_users(email=args.email)).data
 
     print("postgres:", await _pg_inventory(uid) or "none")
-    print("chroma:", chroma_counts or "none")
     print(f"redis: {len(redis_keys)} keys")
     print(f"juicefs: {jfs_path} exists={jfs_path.exists()}")
     print(f"composio: {[(a.id, a.toolkit.slug, a.status) for a in composio_accounts]}")
@@ -188,7 +166,6 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
 
     return _Footprint(
         pg=pg,
-        chroma=chroma,
         redis_client=redis_client,
         composio=composio,
         workos=workos,
@@ -199,7 +176,6 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
         composio_accounts=composio_accounts,
         sandbox_ids=sandbox_ids,
         workos_users=workos_users,
-        chroma_counts=chroma_counts,
         redis_keys=redis_keys,
         jfs_path=jfs_path,
         link_snapshots=link_snapshots,
@@ -287,14 +263,7 @@ async def _delete_postgres_data(d: _Footprint) -> None:
 
 
 def _delete_local_stores(d: _Footprint) -> None:
-    """Chroma vectors, JuiceFS workspace (propagates to R2), Redis keys."""
-    for name, count in d.chroma_counts.items():
-        try:
-            d.chroma.get_collection(name).delete(where={"user_id": d.uid})
-            _step("chroma", f"{name}: deleted {count}")
-        except Exception as e:
-            _fail(f"chroma:{name}", e)
-
+    """JuiceFS workspace (propagates to R2), Redis keys."""
     try:
         if d.jfs_path.exists():
             shutil.rmtree(d.jfs_path)
@@ -337,7 +306,6 @@ async def _verify_removal(d: _Footprint) -> int:
     print("\n=== verification ===")
     remnants: dict[str, Any] = {
         "postgres": await _pg_inventory(d.uid),
-        "chroma": _chroma_inventory(d.chroma, d.uid),
         "redis": _redis_user_keys(d.redis_client, d.uid),
         "juicefs": d.jfs_path.exists(),
         "composio": [

@@ -18,23 +18,17 @@ export type {
   WebEnvVar,
 } from "./env-parser.types";
 
-// Infrastructure connection strings by setup mode. selfhost: Docker-internal hostnames;
-// CHROMADB_PORT=8000 is container-internal (host maps it to 8080 — healthcheck.ts always
-// probes 8080, not this var). developer: localhost; CHROMADB_PORT=8080 is that mapped port.
+// Infrastructure connection strings by setup mode. selfhost: Docker-internal hostnames; developer: localhost.
 const INFRASTRUCTURE_DEFAULTS: Record<SetupMode, Record<string, string>> = {
   selfhost: {
     REDIS_URL: "redis://redis:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@postgres:5432/langgraph", // pragma: allowlist secret
-    CHROMADB_HOST: "chromadb", // Docker container hostname (internal network)
-    CHROMADB_PORT: "8000", // Container-internal port; host maps 8080→8000
     // Docker-internal broker on the compose network; RabbitMQ there serves no TLS listener
     RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/", // NOSONAR typescript:S5332 (pragma: allowlist secret)
   },
   developer: {
     REDIS_URL: "redis://localhost:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@localhost:5432/postgres", // pragma: allowlist secret
-    CHROMADB_HOST: "localhost",
-    CHROMADB_PORT: "8080", // Host-mapped port from docker-compose (8080:8000)
     RABBITMQ_URL: "amqp://guest:guest@localhost:5672/", // pragma: allowlist secret
   },
 };
@@ -147,7 +141,7 @@ export function applyPortOverrides(
     for (const [key, value] of Object.entries(envValues)) {
       if (skipKeys.has(key)) continue;
 
-      // Handle bare port values (e.g., CHROMADB_PORT=8080)
+      // Handle bare port values (e.g., a *_PORT=5432 value)
       if (value === String(origPort)) {
         envValues[key] = String(newPort);
         continue;

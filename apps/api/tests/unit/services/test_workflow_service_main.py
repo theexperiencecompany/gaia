@@ -333,14 +333,11 @@ class TestCreateWorkflow:
         return_value=True,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_manual_workflow_success(
-        self, mock_create, _mock_activate, mock_chroma, mock_scheduler, mock_queue
+        self, mock_create, _mock_activate, mock_scheduler, mock_queue
     ):
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
-
         request = _make_create_request()
         result = await WorkflowService.create_workflow(request, USER_ID)
 
@@ -356,14 +353,11 @@ class TestCreateWorkflow:
         return_value=True,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_with_pre_existing_steps_skips_generation(
-        self, _mock_create, _mock_activate, mock_chroma, mock_scheduler, mock_queue
+        self, _mock_create, _mock_activate, mock_scheduler, mock_queue
     ):
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
-
         steps = [WorkflowStep(id="s1", title="Pre-existing", description="Already defined")]
         request = _make_create_request(steps=steps)
         result = await WorkflowService.create_workflow(request, USER_ID)
@@ -378,14 +372,12 @@ class TestCreateWorkflow:
         return_value=[],
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.find_system_workflow", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_returns_existing_system_workflow_instead_of_duplicate(
-        self, mock_create, mock_find_system, mock_chroma, _mock_scheduler, _mock_missing
+        self, mock_create, mock_find_system, _mock_scheduler, _mock_missing
     ):
         """A system workflow is one-per-user: reaching it again from the explore card must hand back the same workflow."""
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         already_provisioned = _make_workflow()
         mock_find_system.return_value = already_provisioned
 
@@ -405,14 +397,12 @@ class TestCreateWorkflow:
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_stays_inactive_when_steps_need_unconnected_integrations(
-        self, _mock_create, mock_activate, mock_chroma, _mock_scheduler, mock_missing
+        self, _mock_create, mock_activate, _mock_scheduler, mock_missing
     ):
         """Supplied steps skip the generation-time gate, so a workflow needing an unconnected app is created switched off."""
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         mock_missing.return_value = [IntegrationRef(id="gmail", name="Gmail")]
 
         request = _make_create_request(
@@ -429,14 +419,12 @@ class TestCreateWorkflow:
         return_value=[],
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_activates_when_no_integrations_missing(
-        self, _mock_create, mock_activate, mock_chroma, _mock_scheduler, _mock_missing
+        self, _mock_create, mock_activate, _mock_scheduler, _mock_missing
     ):
         """The counterpart to the above: nothing missing means it still switches on."""
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request(
             steps=[WorkflowStep(id="s1", title="Remind me", description="d")]
@@ -455,15 +443,13 @@ class TestCreateWorkflow:
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_with_generate_immediately(
-        self, _mock_create, _mock_activate, mock_chroma, mock_scheduler, mock_get, mock_gen
+        self, _mock_create, _mock_activate, mock_scheduler, mock_get, mock_gen
     ):
         generated_wf = _make_workflow()
         mock_get.return_value = generated_wf
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request(generate_immediately=True)
         result = await WorkflowService.create_workflow(request, USER_ID)
@@ -472,11 +458,10 @@ class TestCreateWorkflow:
         assert result == generated_wf
 
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_schedule_workflow_schedules_execution(
-        self, _mock_create, _mock_activate, mock_chroma, mock_scheduler
+        self, _mock_create, _mock_activate, mock_scheduler
     ):
         next_run = datetime.now(UTC) + timedelta(hours=1)
         trigger = _make_trigger_config(
@@ -484,7 +469,6 @@ class TestCreateWorkflow:
             cron_expression="0 9 * * *",
             next_run=next_run,
         )
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         request = _make_create_request(
@@ -511,14 +495,12 @@ class TestCreateWorkflow:
         return_value=["trigger_1"],
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_integration_workflow_registers_triggers(
         self,
         _mock_create,
         _mock_activate,
-        mock_chroma,
         mock_scheduler,
         mock_register,
         _mock_status,
@@ -528,7 +510,6 @@ class TestCreateWorkflow:
             trigger_type=TriggerType.INTEGRATION,
             trigger_name="calendar_event_created",
         )
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request(
             trigger_config=trigger,
@@ -544,11 +525,10 @@ class TestCreateWorkflow:
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.delete_for_user", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_rollback_on_trigger_registration_error(
-        self, _mock_create, mock_delete, mock_chroma, mock_scheduler, mock_register
+        self, _mock_create, mock_delete, mock_scheduler, mock_register
     ):
         mock_register.side_effect = TriggerRegistrationError(
             "Registration failed", trigger_name="test_trigger"
@@ -557,7 +537,6 @@ class TestCreateWorkflow:
             trigger_type=TriggerType.INTEGRATION,
             trigger_name="test_trigger",
         )
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request(trigger_config=trigger)
         with pytest.raises(TriggerRegistrationError):
@@ -567,13 +546,11 @@ class TestCreateWorkflow:
         mock_delete.assert_awaited_once()
 
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
-    async def test_create_fails_on_db_insert(self, mock_create, mock_chroma, mock_scheduler):
+    async def test_create_fails_on_db_insert(self, mock_create, mock_scheduler):
         # The repository raises if the insert can't be read back; the failure
         # propagates out of create_workflow.
         mock_create.side_effect = ValueError("Failed to create workflow")
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request()
         with pytest.raises(ValueError, match="Failed to create workflow"):
@@ -582,38 +559,15 @@ class TestCreateWorkflow:
     @patch(
         "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
         new_callable=AsyncMock,
-        return_value=True,
-    )
-    @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
-    @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
-    @patch(f"{_REPO}.create", new_callable=AsyncMock)
-    async def test_create_chroma_failure_non_critical(
-        self, _mock_create, _mock_activate, mock_chroma, mock_scheduler, mock_queue
-    ):
-        """ChromaDB failure should not prevent workflow creation."""
-        mock_chroma.get_langchain_client = AsyncMock(side_effect=Exception("ChromaDB down"))
-
-        request = _make_create_request()
-        result = await WorkflowService.create_workflow(request, USER_ID)
-
-        # Workflow should still be created successfully
-        assert isinstance(result, Workflow)
-
-    @patch(
-        "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
-        new_callable=AsyncMock,
         return_value=False,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_queue_generation_failure_still_returns_workflow(
-        self, _mock_create, _mock_activate, mock_chroma, mock_scheduler, mock_queue
+        self, _mock_create, _mock_activate, mock_scheduler, mock_queue
     ):
         """If queueing generation fails, the workflow is still returned."""
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         request = _make_create_request()
         result = await WorkflowService.create_workflow(request, USER_ID)
@@ -621,17 +575,15 @@ class TestCreateWorkflow:
         assert isinstance(result, Workflow)
 
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.delete_for_user", new_callable=AsyncMock)
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_create_cleanup_on_generic_error_after_trigger_registration(
-        self, _mock_create, mock_activate, mock_delete, mock_chroma, mock_scheduler
+        self, _mock_create, mock_activate, mock_delete, mock_scheduler
     ):
         """A generic error after the workflow row exists rolls the workflow back."""
         # The activation write raises after the pending row is created.
         mock_activate.side_effect = Exception("Unexpected error")
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
 
         trigger = _make_trigger_config(
             trigger_type=TriggerType.MANUAL,
@@ -676,14 +628,11 @@ class TestBriefDeliveryWhileBriefsOff:
         return_value=True,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_a_workflow_that_tells_the_user_now_is_still_created(
-        self, mock_create, _mock_activate, mock_chroma, _mock_scheduler, _mock_queue
+        self, mock_create, _mock_activate, _mock_scheduler, _mock_queue
     ):
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
-
         result = await WorkflowService.create_workflow(_make_create_request(), USER_ID)
 
         assert result.delivery is WorkflowDelivery.NOW
@@ -1264,11 +1213,9 @@ class TestCreateWorkflowGate:
                 AsyncMock(return_value=["trigger_1"]),
             ),
             patch("app.services.workflow.service.workflow_scheduler"),
-            patch("app.services.workflow.service.ChromaClient") as chroma,
             patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock),
             patch(f"{_REPO}.create", new_callable=AsyncMock) as create,
         ):
-            chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
             yield create
 
     @staticmethod
@@ -2865,20 +2812,17 @@ class TestTriggerConfiguredWaits:
         return_value=True,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_a_workflow_created_from_a_draft_meets_the_drafts_wait(
         self,
         _mock_create: AsyncMock,
         _mock_activate: AsyncMock,
-        mock_chroma: MagicMock,
         _mock_scheduler: MagicMock,
         _mock_queue: AsyncMock,
         report: AsyncMock,
         draft_id: str | None,
     ) -> None:
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         request = _make_create_request().model_copy(update={"draft_id": draft_id})
 
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
@@ -2898,20 +2842,17 @@ class TestTriggerConfiguredWaits:
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_steps_left_for_later_are_queued_and_a_failed_queue_is_logged(
         self,
         _mock_create: AsyncMock,
         _mock_activate: AsyncMock,
-        mock_chroma: MagicMock,
         _mock_scheduler: MagicMock,
         mock_queue: AsyncMock,
         mock_log: MagicMock,
         queued: bool,
     ) -> None:
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         mock_queue.return_value = queued
         request = _make_create_request().model_copy(
             update={"generate_immediately": False, "steps": None}
@@ -2944,21 +2885,18 @@ class TestTriggerConfiguredWaits:
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
     async def test_steps_generated_now_are_not_queued_again_and_the_draft_is_met(
         self,
         _mock_create: AsyncMock,
         _mock_activate: AsyncMock,
-        mock_chroma: MagicMock,
         _mock_scheduler: MagicMock,
         mock_generate: AsyncMock,
         _mock_get: AsyncMock,
         mock_queue: AsyncMock,
         report: AsyncMock,
     ) -> None:
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         request = _make_create_request().model_copy(
             update={"draft_id": "draft-1", "generate_immediately": True, "steps": None}
         )
@@ -2981,7 +2919,6 @@ class TestTriggerConfiguredWaits:
         side_effect=RuntimeError("generation failed"),
     )
     @patch("app.services.workflow.service.workflow_scheduler")
-    @patch("app.services.workflow.service.ChromaClient")
     @patch(f"{_REPO}.delete_for_user", new_callable=AsyncMock)
     @patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock)
     @patch(f"{_REPO}.create", new_callable=AsyncMock)
@@ -2990,12 +2927,10 @@ class TestTriggerConfiguredWaits:
         _mock_create: AsyncMock,
         _mock_activate: AsyncMock,
         mock_delete: AsyncMock,
-        mock_chroma: MagicMock,
         _mock_scheduler: MagicMock,
         _mock_generate: AsyncMock,
         report: AsyncMock,
     ) -> None:
-        mock_chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
         request = _make_create_request().model_copy(
             update={"draft_id": "draft-1", "generate_immediately": True, "steps": None}
         )
@@ -3059,12 +2994,10 @@ class TestTriggerIntegrationIsRequired:
         )
         with (
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
-            patch("app.services.workflow.service.ChromaClient") as chroma,
             patch("app.services.workflow.service.workflow_scheduler"),
             patch(f"{_REPO}.create", new_callable=AsyncMock),
             patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock) as activate,
         ):
-            chroma.get_langchain_client = AsyncMock(return_value=MagicMock())
             result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert result.activated is False

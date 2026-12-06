@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
-from chromadb.api import ClientAPI
 import pytest
 
 from app.config.settings import settings
@@ -22,7 +21,6 @@ from app.models.user_models import UserDocument
 from app.scripts.delete_user_account import (
     JFS_USERS_ROOT,
     _build_footprint,
-    _chroma_inventory,
     _delete_link_content,
     _delete_local_stores,
     _delete_postgres_data,
@@ -68,71 +66,6 @@ def resolved_users():
         yield finder
 
 
-class FakeCollection:
-    """A chroma collection whose .get() records the filter it was called with."""
-
-    def __init__(self, name: str, ids: list[str]) -> None:
-        self.name = name
-        self._ids = ids
-        self.calls: list[dict[str, Any]] = []
-
-    def get(self, **kwargs: Any) -> dict[str, Any]:
-        self.calls.append(kwargs)
-        return {"ids": list(self._ids)}
-
-
-class FakeClient:
-    def __init__(self, collections: list[FakeCollection]) -> None:
-        self._collections = {c.name: c for c in collections}
-
-    def list_collections(self) -> list[FakeCollection]:
-        return list(self._collections.values())
-
-    def get_collection(self, name: str) -> FakeCollection:
-        return self._collections[name]
-
-
-def _client(*collections: FakeCollection) -> ClientAPI:
-    """Pass the fake as a ClientAPI; it implements the two methods _chroma_inventory calls."""
-    return cast(ClientAPI, FakeClient(list(collections)))
-
-
-@pytest.mark.unit
-class TestChromaInventory:
-    def test_counts_each_collections_matching_vectors(self) -> None:
-        client = _client(
-            FakeCollection("memories", ["a", "b", "c"]),
-            FakeCollection("conversations", ["d"]),
-        )
-
-        assert _chroma_inventory(client, UID) == {"memories": 3, "conversations": 1}
-
-    def test_collections_holding_nothing_are_left_out(self) -> None:
-        """A zero-count collection is omitted — it would read as a surviving collection to go looking for."""
-        client = _client(FakeCollection("memories", ["a"]), FakeCollection("empty", []))
-
-        assert _chroma_inventory(client, UID) == {"memories": 1}
-
-    def test_every_collection_is_filtered_to_this_user(self) -> None:
-        """An unfiltered read would report, and the delete pass would then act on, other people's vectors."""
-        memories = FakeCollection("memories", ["a"])
-        client = _client(memories)
-
-        _chroma_inventory(client, UID)
-
-        # include=[] fetches ids only; the limit is set far past any one user's vector count.
-        assert memories.calls == [{"where": {"user_id": UID}, "limit": 200_000, "include": []}]
-
-    def test_a_collection_with_no_ids_key_counts_as_empty(self) -> None:
-        """Chroma omits ids rather than returning an empty list on some backends."""
-
-        class NoIds(FakeCollection):
-            def get(self, **kwargs: Any) -> dict[str, Any]:
-                return {}
-
-        assert _chroma_inventory(_client(NoIds("memories", [])), UID) == {}
-
-
 # ---------------------------------------------------------------------------
 # Teardown helpers (the execute-mode phases)
 # ---------------------------------------------------------------------------
@@ -149,7 +82,6 @@ def _footprint(**overrides: Any) -> Any:
 
     defaults: dict[str, Any] = {
         "pg": MagicMock(),
-        "chroma": MagicMock(),
         "redis_client": MagicMock(),
         "composio": MagicMock(),
         "workos": workos,
@@ -160,7 +92,6 @@ def _footprint(**overrides: Any) -> Any:
         "composio_accounts": [],
         "sandbox_ids": [],
         "workos_users": [],
-        "chroma_counts": {},
         "redis_keys": [],
         "jfs_path": JFS_USERS_ROOT / UID,
         "link_snapshots": [],
@@ -344,35 +275,19 @@ class TestDeletePostgresData:
 
 @pytest.mark.unit
 class TestDeleteLocalStores:
-    def test_chroma_juicefs_and_redis_are_cleared(self, tmp_path: Any, capsys: Any) -> None:
+    def test_juicefs_and_redis_are_cleared(self, tmp_path: Any, capsys: Any) -> None:
         ws = tmp_path / "ws"
         ws.mkdir()
-        vectors = MagicMock()
-        d = _footprint(chroma_counts={"vectors": 5}, redis_keys=["k1", "k2"], jfs_path=ws)
-        d.chroma.get_collection.side_effect = lambda name: {"vectors": vectors}[name]
+        d = _footprint(redis_keys=["k1", "k2"], jfs_path=ws)
 
         with patch("app.scripts.delete_user_account.shutil.rmtree") as rmtree:
             _delete_local_stores(d)
 
         out = capsys.readouterr().out
-        assert "[chroma] vectors: deleted 5" in out
         assert f"[juicefs] removed {ws}" in out
         assert "[redis] unlinked 2 keys" in out
-        # The delete targets the collection the inventory counted, by name.
-        assert d.chroma.get_collection.call_args_list == [call("vectors")]
-        vectors.delete.assert_called_once_with(where={"user_id": UID})
         rmtree.assert_called_once_with(ws)
         d.redis_client.unlink.assert_called_once_with("k1", "k2")
-
-    def test_chroma_failure_is_recorded_and_the_rest_still_runs(self) -> None:
-        d = _footprint(chroma_counts={"vectors": 5}, redis_keys=["k1"])
-        d.chroma.get_collection.side_effect = RuntimeError("chroma down")
-
-        _delete_local_stores(d)
-
-        d.redis_client.unlink.assert_called_once_with("k1")
-
-        assert any(f.startswith("chroma:") for f in _failures)
 
     def test_a_missing_juicefs_path_is_not_rmtree_d(self) -> None:
         jfs = MagicMock()
@@ -553,7 +468,6 @@ class TestVerifyRemoval:
         d: Any,
         *,
         pg: dict[str, int] | None = None,
-        chroma: dict[str, int] | None = None,
         redis_keys: list[str] | None = None,
         jfs_exists: bool = False,
     ) -> int:
@@ -567,10 +481,6 @@ class TestVerifyRemoval:
                 return_value=pg or {},
             ) as pg_inv,
             patch(
-                "app.scripts.delete_user_account._chroma_inventory",
-                return_value=chroma or {},
-            ) as chroma_inv,
-            patch(
                 "app.scripts.delete_user_account._redis_user_keys",
                 return_value=redis_keys or [],
             ) as redis_inv,
@@ -580,7 +490,6 @@ class TestVerifyRemoval:
         # The sweep re-inventories the SAME stores the footprint opened, scoped
         # to this user — a drifted argument would verify someone else.
         pg_inv.assert_awaited_once_with(d.uid)
-        chroma_inv.assert_called_once_with(d.chroma, d.uid)
         redis_inv.assert_called_once_with(d.redis_client, d.uid)
         return rc
 
@@ -592,7 +501,6 @@ class TestVerifyRemoval:
         assert rc == 0
         out = capsys.readouterr().out
         assert "postgres: CLEAN" in out
-        assert "chroma: CLEAN" in out
         assert "redis: CLEAN" in out
         assert "juicefs: CLEAN" in out
         assert "composio: CLEAN" in out
@@ -616,7 +524,6 @@ class TestVerifyRemoval:
         rc = await self._verify(
             d,
             pg={"memories": 1},
-            chroma={"vectors": 9},
             redis_keys=["rkey"],
             jfs_exists=True,
         )
@@ -624,7 +531,6 @@ class TestVerifyRemoval:
         assert rc == 1
         out = capsys.readouterr().out
         assert "postgres: REMNANT {'memories': 1}" in out
-        assert "chroma: REMNANT {'vectors': 9}" in out
         assert "redis: REMNANT ['rkey']" in out
         assert "juicefs: REMNANT True" in out
 
@@ -720,7 +626,6 @@ async def _run_build_footprint(
         patch(
             "app.scripts.delete_user_account.psycopg.connect", return_value=conn
         ) as mock_pg_connect,
-        patch("app.scripts.delete_user_account.chromadb.HttpClient") as mock_chroma_cls,
         patch(
             "app.scripts.delete_user_account.redislib.Redis.from_url",
             return_value=redis_client,
@@ -734,10 +639,6 @@ async def _run_build_footprint(
             new_callable=AsyncMock,
             return_value={"memories": 1} if pg_counts is None else pg_counts,
         ) as mock_pg_inv,
-        patch(
-            "app.scripts.delete_user_account._chroma_inventory",
-            return_value={"vectors": 9},
-        ) as mock_chroma_inv,
         patch(
             "app.scripts.delete_user_account._redis_user_keys",
             return_value=["cache:k1"],
@@ -767,7 +668,6 @@ async def _run_build_footprint(
 
     mocks: dict[str, Any] = {
         "pg_connect": mock_pg_connect,
-        "chroma_cls": mock_chroma_cls,
         "redis_from_url": mock_redis_from_url,
         "composio_cls": mock_composio,
         "workos_cls": mock_workos_cls,
@@ -776,7 +676,6 @@ async def _run_build_footprint(
         "conn": conn,
         "redis_client": redis_client,
         "pg_inv": mock_pg_inv,
-        "chroma_inv": mock_chroma_inv,
         "redis_inv": mock_redis_inv,
         "sandbox_ids": mock_sandbox_ids,
         "pinned_snapshots": mock_pinned_snapshots,
@@ -792,9 +691,6 @@ class TestBuildFootprint:
         d, mocks = await _run_build_footprint(_user_doc())
 
         mocks["pg_connect"].assert_called_once_with(settings.POSTGRES_URL)
-        mocks["chroma_cls"].assert_called_once_with(
-            host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
-        )
         mocks["redis_from_url"].assert_called_once_with(settings.REDIS_URL)
         mocks["composio_cls"].assert_called_once_with(api_key=settings.COMPOSIO_KEY)
         mocks["workos_cls"].assert_called_once_with(
@@ -815,16 +711,13 @@ class TestBuildFootprint:
 
         # The footprint carries the exact client objects that were opened...
         assert d.pg is mocks["conn"]
-        assert d.chroma is mocks["chroma_cls"].return_value
         assert d.redis_client is mocks["redis_client"]
         assert d.composio is mocks["composio"]
         assert d.workos is mocks["workos"]
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
         mocks["pg_inv"].assert_awaited_once_with(UID)
-        mocks["chroma_inv"].assert_called_once_with(mocks["chroma_cls"].return_value, UID)
         mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
-        assert d.chroma_counts == {"vectors": 9}
         assert d.redis_keys == ["cache:k1"]
         # ...and every field the teardown and verification phases need.
         # The email is normalized exactly like the resolve step normalizes it.
@@ -845,7 +738,6 @@ class TestBuildFootprint:
         mocks["workos"].user_management.list_users.assert_awaited_once_with(email=RAW_EMAIL)
         out = capsys.readouterr().out
         assert "postgres: {'memories': 1}" in out
-        assert "chroma: {'vectors': 9}" in out
         assert "redis: 1 keys" in out
         assert "e2b sandboxes: ['sbx-1']" in out
         assert "conversations (checkpoint threads to sweep): 1" in out
@@ -947,7 +839,6 @@ class TestRunExecuteMode:
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("app.scripts.delete_user_account._chroma_inventory", return_value={}),
             patch("app.scripts.delete_user_account._redis_user_keys", return_value=[]),
         ):
             rc = await _run(args)

@@ -79,7 +79,6 @@ from app.services.conversation_service import (
 )
 from app.services.tracked_todo_service import TrackedTodoService
 from app.utils.occurrence import occurrence_stamp
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
 from app.workers.tasks.tracked_todo_tasks import (
     _execute_on_executor,
@@ -91,7 +90,7 @@ from tests.conftest import FAKE_USER, FAKE_USER_2
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, call, streaming_model
 from tests.e2e._harness.step_stack import OpenStack, replayed
-from tests.helpers import stored_conversation, worker_redis_url
+from tests.helpers import stored_conversation
 
 pytestmark = [
     pytest.mark.e2e,
@@ -699,15 +698,6 @@ def redeem() -> Any:
         },
         call_id="tc_redeem",
     )
-
-
-@pytest.fixture
-async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
-    """Install a real ArqRedis on the test's Redis as the worker pool, as enqueue and the run lock reach it."""
-    pool = ArqRedis.from_url(worker_redis_url(redis_url))
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await pool.aclose()
 
 
 async def ask_before(tool_name: str) -> None:

@@ -24,7 +24,7 @@ class BrowserTasksRepository(UserScopedPostgresRepository[BrowserTaskDocument, B
         return await self.list_for_user(user_id, sort=[("created_at", DESCENDING)], limit=limit)
 
     async def latest_handoff_on(self, user_id: str, domain: str) -> BrowserTaskDocument | None:
-        """Return the user's newest finished browser task that handed a step over on domain, or None."""
+        """Return the user's newest finished browser task that met a user-only step on domain, or None."""
         return await self._find_one(
             BrowserTaskRow.user_id == user_id,
             BrowserTaskRow.handoff_domain == domain,

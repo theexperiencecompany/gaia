@@ -251,7 +251,7 @@ def _build_jev_client(http: httpx.AsyncClient) -> JevGatewayClient:
     else:
         api_key, model, url = (
             settings.OPENROUTER_API_KEY,
-            settings.BROWSER_USE_JEV_MODEL,
+            settings.JEV_MODEL,
             decisions_url(settings.OPENROUTER_BASE_URL),
         )
     if not api_key:

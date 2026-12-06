@@ -40,10 +40,6 @@ const DEPENDENCY_HINTS: Record<string, { service: string; cause: string }> = {
     service: "rabbitmq",
     cause: "it takes up to a minute to boot after a restart, so rerun first",
   },
-  chromadb: {
-    service: "chromadb",
-    cause: "memory and file search stay unavailable until it answers",
-  },
 };
 
 /** The command and likely cause for one failing dependency. */

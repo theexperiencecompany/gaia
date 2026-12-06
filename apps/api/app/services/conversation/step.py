@@ -46,7 +46,7 @@ from app.services.conversation.step_writes import (
 from app.services.conversation.todo_wake import nothing_to_report
 from app.services.conversation.turns_before import turns_before
 from app.services.conversation.verdict import merge_group
-from app.utils.hot_path import first_text_gate
+from app.utils.hot_path import reply_shown_gate
 from app.utils.liveness import keep_proving
 from shared.py.conversation_wire import (
     FailureReason,
@@ -216,7 +216,7 @@ async def _serve(
     pending = [logged for logged in entries if logged.seq in state.unsettled_waking]
     if not pending:
         return False, None
-    typed = _typed_decision(state, pending[0])
+    typed = await _typed_decision(ports, claim, state, pending[0])
     batch = _batch(pending[:1] if typed else pending)
     attempt = Attempt(
         claim=claim,
@@ -243,7 +243,7 @@ async def _serve(
         for logged in entries
         if logged not in batch.waking and logged.seq not in state.unsettled_waking
     ]
-    with first_text_gate():
+    with reply_shown_gate():
         await run_attempt(ports, attempt, context)
     return True, attempt.settled_view()
 
@@ -275,11 +275,21 @@ def _batch(pending: Sequence[LoggedEntry]) -> Batch:
     return Batch(start=joined[0].seq, end=joined[-1].seq, waking=joined, first_at=joined[0].at)
 
 
-def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage | None:
-    """Return first when it may decide the approvals waiting: a button-less surface's message."""
+async def _typed_decision(
+    ports: RuntimePorts, claim: StepClaim, state: ConversationState, first: LoggedEntry
+) -> UserMessage | None:
+    """Return first when it may answer what waits on the user here: a bot message, with an approval or a question waiting.
+
+    So may one typed while the user's own change amended a card the work has not asked again yet:
+    its yes answered that card, never a new request.
+    """
     message = first.entry
-    if state.asking and isinstance(message, UserMessage):
-        return message if message.surface in BOT_CONVERSATION_SOURCES else None
+    if not isinstance(message, UserMessage) or message.surface not in BOT_CONVERSATION_SOURCES:
+        return None
+    if state.asking or state.owes_re_ask:
+        return message
+    if await ports.approvals.awaits_answer(claim.conversation_id, claim.user_id):
+        return message
     return None
 
 

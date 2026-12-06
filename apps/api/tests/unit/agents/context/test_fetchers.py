@@ -258,7 +258,7 @@ class TestMemoryRecallBlock:
     async def test_a_failed_recall_costs_the_block_not_the_turn(self) -> None:
         with patch(
             "app.memory.engine.memory_engine.recall",
-            AsyncMock(side_effect=RuntimeError("chroma down")),
+            AsyncMock(side_effect=RuntimeError("vector store down")),
         ):
             assert await build_memory_recall_block(ctx()) == ""
 
@@ -266,14 +266,14 @@ class TestMemoryRecallBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.memory.engine.memory_engine.recall",
-                AsyncMock(side_effect=RuntimeError("chroma down")),
+                AsyncMock(side_effect=RuntimeError("vector store down")),
             ):
                 await build_memory_recall_block(ctx(user_id="user-7"))
 
         assert event["warnings"] == [
             {
                 "msg": "Error retrieving memories",
-                "error": "chroma down",
+                "error": "vector store down",
                 "error_type": "RuntimeError",
                 "user_id": "user-7",
             }
@@ -332,7 +332,7 @@ class TestGaiaKnowledgeBlock:
     async def test_renders_each_result(self) -> None:
         """Two results, not one: with a single item the \\n joining them would be unobservable."""
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(
                 return_value=[
                     knowledge("Gaia can manage calendar"),
@@ -350,39 +350,37 @@ class TestGaiaKnowledgeBlock:
 
     async def test_it_searches_on_this_turns_query(self) -> None:
         search = AsyncMock(return_value=[])
-        with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge", search
-        ):
+        with patch("app.agents.context.fetchers.search_knowledge", search):
             await build_gaia_knowledge_block(ctx(query="what can you do?"))
 
-        search.assert_awaited_once_with(query="what can you do?", limit=5)
+        search.assert_awaited_once_with("what can you do?", limit=5)
 
     async def test_no_results_yields_no_block(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[]),
         ):
             assert await build_gaia_knowledge_block(ctx()) == ""
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
-            AsyncMock(side_effect=RuntimeError("chroma fail")),
+            "app.agents.context.fetchers.search_knowledge",
+            AsyncMock(side_effect=RuntimeError("knowledge fail")),
         ):
             assert await build_gaia_knowledge_block(ctx()) == ""
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
             with patch(
-                "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
-                AsyncMock(side_effect=RuntimeError("chroma fail")),
+                "app.agents.context.fetchers.search_knowledge",
+                AsyncMock(side_effect=RuntimeError("knowledge fail")),
             ):
                 await build_gaia_knowledge_block(ctx())
 
         assert event["warnings"] == [
             {
                 "msg": "Error retrieving GAIA knowledge",
-                "error": "chroma fail",
+                "error": "knowledge fail",
                 "error_type": "RuntimeError",
             }
         ]
@@ -1467,7 +1465,7 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
 
     async def test_no_query_means_no_knowledge_lookup(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[knowledge("Gaia can manage calendar")]),
         ):
             assert await build_gaia_knowledge_block(ctx(query=None)) == ""
@@ -1633,7 +1631,7 @@ class TestNoVolatileSectionIsClipped:
 
     async def test_a_long_knowledge_result_is_rendered_whole(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[knowledge("k" * 400)]),
         ):
             block = await build_gaia_knowledge_block(ctx())

@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import re
 from typing import Protocol
 
-from app.constants.todos import NoReplyPlan, TodoActivityEvent, WaitingOn
+from app.constants.todos import TodoActivityEvent, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.services.todo_canvas_storage import append_activity
@@ -88,9 +88,6 @@ class WaitingFieldChanges(Protocol):
     """The fields of a todo update that change what it waits on."""
 
     waiting_on: WaitingOn | None
-    question: str | None
-    if_no_reply: NoReplyPlan | None
-    default_action: str | None
 
     @property
     def model_fields_set(self) -> set[str]: ...
@@ -98,19 +95,11 @@ class WaitingFieldChanges(Protocol):
 
 def _waiting_entry(update: WaitingFieldChanges) -> str | None:
     """Describe the waiting fields an update set, or None when it set none."""
-    fields = update.model_fields_set
-    if not fields & {"waiting_on", "question", "if_no_reply", "default_action"}:
+    if "waiting_on" not in update.model_fields_set:
         return None
-    parts = [f"waiting on {update.waiting_on.value}"] if update.waiting_on else []
-    if update.question:
-        parts.append(f'asked "{update.question}"')
-    if update.if_no_reply:
-        plan = update.if_no_reply.value
-        parts.append(
-            f"if no reply: {plan}"
-            + (f" ({update.default_action})" if update.default_action else "")
-        )
-    return ", ".join(parts) or "waiting details cleared"
+    return (
+        f"waiting on {update.waiting_on.value}" if update.waiting_on else "waiting details cleared"
+    )
 
 
 _DELIVERY_DETAIL: dict[WorkflowDelivery, str] = {

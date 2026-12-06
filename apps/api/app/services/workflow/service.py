@@ -5,7 +5,6 @@ from app.constants.log_tags import LogTag
 from app.constants.public_pages import COMMUNITY_WORKFLOWS_CACHE_PREFIX, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor, GateOwner
 from app.constants.waits import WaitCondition
-from app.db.chroma.chromadb import ChromaClient
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.workflows import workflow_repository
 from app.decorators.caching import Cacheable
@@ -295,36 +294,6 @@ class WorkflowService:
                 workflow_id=workflow_id,
                 user_id=user_id,
             )
-
-            # Store in ChromaDB for semantic search (non-critical, don't fail on error)
-            try:
-                chroma = await ChromaClient.get_langchain_client(
-                    "workflows", create_if_not_exists=True
-                )
-                content = (
-                    f"{workflow.title} | "
-                    f"{workflow.description or ''} | "
-                    f"{workflow.prompt or ''} | "
-                    f"{trigger_config.type}"
-                )
-                chroma.add_texts(
-                    texts=[content],
-                    metadatas=[
-                        {
-                            "user_id": user_id,
-                            "workflow_id": str(workflow.id),
-                            "trigger_type": trigger_config.type,
-                        }
-                    ],
-                    ids=[str(workflow.id)],
-                )
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.WORKFLOW} Failed to store workflow in ChromaDB",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                    user_id=user_id,
-                )
 
             if not workflow.id:
                 raise ValueError("Workflow ID is required")

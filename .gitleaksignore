@@ -42,3 +42,8 @@ ef01b95063edeb9f4534557cfe8d893e704c7a79:apps/api/app/api/v1/middleware/auth.py:
 # hex digest, which authenticates nothing. The file no longer exists, but the
 # scan reads the PR's commits.
 d29c8c9dcb3e22e7c87f3c2f29f69dca002066c0:packages/cli/selfhost-bundle.json:discord-api-token:4
+
+# A browser stack test's fake secret, typed into a form to prove a reattached
+# browser never shows or keeps it. The current file uses a value that is not
+# key-shaped; the original literal is reachable only through this commit.
+be6c3b0b61b164a34014efa8d703bba161a4ba75:apps/api/tests/integration/real/browser/test_live_browser.py:generic-api-key:330

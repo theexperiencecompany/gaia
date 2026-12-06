@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.tools.file_tools import search_uploaded_files
+from app.db.vector.document_vectors import DocumentHit
 
 CONVERSATION_ID = "conv-abc123"
 EXECUTOR_THREAD_ID = f"executor_{CONVERSATION_ID}"
@@ -38,10 +39,6 @@ class TestSearchUploadedFilesScope:
         find_ids = AsyncMock(return_value=[])
         with (
             patch(
-                "app.agents.tools.file_tools.ChromaClient.get_langchain_client",
-                AsyncMock(return_value=object()),
-            ),
-            patch(
                 "app.agents.tools.file_tools.file_repository.find_ids_for_conversation",
                 find_ids,
             ),
@@ -55,9 +52,6 @@ class TestSearchUploadedFilesScope:
 
     async def test_returns_the_uploaded_file_content_for_an_executor_thread(self):
         """An executor thread still finds the upload; fails if the scope id regresses to thread_id."""
-        chroma_document = type("Doc", (), {"metadata": {"file_id": "file-1", "page_number": 1}})()
-        chroma = AsyncMock()
-        chroma.asimilarity_search_with_score = AsyncMock(return_value=[(chroma_document, 0.1)])
         stored = type(
             "FileDoc",
             (),
@@ -75,8 +69,8 @@ class TestSearchUploadedFilesScope:
 
         with (
             patch(
-                "app.agents.tools.file_tools.ChromaClient.get_langchain_client",
-                AsyncMock(return_value=chroma),
+                "app.agents.tools.file_tools.search_documents",
+                AsyncMock(return_value=[DocumentHit("file-1", 1)]),
             ),
             patch(
                 "app.agents.tools.file_tools.file_repository.find_ids_for_conversation",
@@ -97,10 +91,6 @@ class TestSearchUploadedFilesScope:
     async def test_an_unknown_file_id_fails_loud_instead_of_returning_nothing(self):
         """An id the conversation does not own must not read as "no matches" (live stack regression: silent "")."""
         with (
-            patch(
-                "app.agents.tools.file_tools.ChromaClient.get_langchain_client",
-                AsyncMock(return_value=object()),
-            ),
             patch(
                 "app.agents.tools.file_tools.file_repository.find_ids_for_conversation",
                 AsyncMock(return_value=["file-1"]),

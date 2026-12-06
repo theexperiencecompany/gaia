@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, DateTime, Index, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.browser import BrowserRunFailure, BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.db.postgresql import Base
 from app.db.tables.columns import members, object_id, one_of, updated_at_column, user_id_column
 from app.models.sandbox_models import E2bSandboxState
@@ -46,8 +46,12 @@ class BrowserTaskRow(Base):
     task: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     success: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    failure: Mapped[str | None] = mapped_column(Text)
+    #: Why the browser was released; None for tasks recorded before this was kept.
+    end: Mapped[str | None] = mapped_column(Text)
+    #: The registrable domain of the last step only the user could take there.
     handoff_domain: Mapped[str | None] = mapped_column(Text)
+    #: Released while that step still waited on the user: the site is held.
+    user_step_waiting: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     session_id: Mapped[str] = mapped_column(Text, nullable=False)
     steps: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     actions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
@@ -63,7 +67,7 @@ class BrowserTaskRow(Base):
     __table_args__ = (
         object_id(),
         one_of("status", members(BrowserSessionStatus)),
-        one_of("failure", members(BrowserRunFailure)),
+        one_of("end", members(BrowserEnd)),
         Index("ix_browser_tasks_user_id_created_at", "user_id", "created_at"),
         Index(
             "ix_browser_tasks_user_id_handoff_domain_created_at",

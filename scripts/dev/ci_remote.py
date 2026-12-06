@@ -1582,6 +1582,7 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     # quality-gate is only created once every lane it needs has finished, so a
     # head whose lanes are all done can still be waiting on it.
     report["unreported_required"] = sorted(gate.required - {c["name"] for c in checks})
+    report["gate_runs"] = len(gate.run_ids)
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (
         bool(gate.required)

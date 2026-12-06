@@ -8,13 +8,13 @@
 #                        release` just built and guarantee they exist in GHCR.
 #                        Writes apps_tag / bots_tag to $GITHUB_OUTPUT.
 #   promote-latest       Re-point :latest for the repos the Swarm deploy does
-#                        not own (gaia-web, gaia-grafana), registry-side.
+#                        not own (gaia-web, gaia-postgres, gaia-grafana), registry-side.
 #   dispatch-cli-publish Dispatch the CLI publish workflow and block until the
 #                        version is actually on npm.
-#   cli-release-images   Does HEAD release the CLI? Its gaia + gaia-web images
+#   cli-release-images   Does HEAD release the CLI? Its gaia, gaia-web + gaia-postgres images
 #                        must then be published even when nx sees api/web
 #                        unaffected. Writes required=true|false.
-#   pin-selfhost-release Wait for the release commit's gaia + gaia-web +
+#   pin-selfhost-release Wait for the release commit's gaia, gaia-web, gaia-postgres +
 #                        self-host bot :<sha> images and ci.yml's quality
 #                        gate on it, then tag them v<CLI version>, the set that
 #                        CLI release's `gaia update` pins.
@@ -56,7 +56,7 @@
 # Env contract:
 #   resolve-image-tags    VERSION_SCHEME, APPS_RELEASE_OUTCOME,
 #                         BOTS_RELEASE_OUTCOME (required); GITHUB_OUTPUT.
-#   promote-latest        WEB_IMAGE_TAG / GRAFANA_IMAGE_TAG — the immutable tag
+#   promote-latest        WEB_IMAGE_TAG / GRAFANA_IMAGE_TAG / POSTGRES_IMAGE_TAG — the immutable tag
 #                         pushed by this run's build phase; empty means that
 #                         image wasn't built this run. Needs a GHCR login.
 #   dispatch-cli-publish  GH_TOKEN (actions:write), TAG, VERSION, SHA (required).
@@ -207,8 +207,8 @@ cmd_resolve_image_tags() {
 }
 
 # Promotes gate-passed images to :latest for the repos the Swarm deploy does
-# not own: gaia-web (a self-host package publish, never deployed by us) and
-# gaia-grafana when no backend deploy runs to retag it. Registry-side manifest
+# not own: gaia-web (a self-host package publish, never deployed by us),
+# gaia-postgres (self-host and production's database image) and gaia-grafana when no backend deploy runs to retag it. Registry-side manifest
 # aliasing only (`docker buildx imagetools create`) — no layers move.
 #
 # Backend repos are deliberately absent: their :latest is re-pointed
@@ -234,8 +234,16 @@ cmd_promote_latest() {
     promoted=true
   fi
 
+  if [[ -n "${POSTGRES_IMAGE_TAG:-}" ]]; then
+    echo "Pointing $GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:latest -> :$POSTGRES_IMAGE_TAG"
+    docker buildx imagetools create \
+      -t "$GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:latest" \
+      "$GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:$POSTGRES_IMAGE_TAG"
+    promoted=true
+  fi
+
   if [[ "$promoted" = "false" ]]; then
-    ci_ok "promote-latest: no image tags to promote (neither web nor grafana was built this run)."
+    ci_ok "promote-latest: no image tags to promote (none of web, postgres or grafana was built this run)."
   fi
 }
 
@@ -548,7 +556,7 @@ cmd_cli_release_images() {
 }
 
 # Gives a CLI release its own immutable image set. `gaia update` pins
-# GAIA_VERSION=v<CLI version> for gaia (API + worker), gaia-web and the
+# GAIA_VERSION=v<CLI version> for gaia (the API), gaia-web and the
 # self-host bots together, so each must carry that tag before the CLI reaches
 # npm, and each must be the release commit's own build (build.yml tags every
 # master build :<sha>). That
@@ -644,7 +652,7 @@ cmd_pin_selfhost_release() {
   local gate_events=(push)
   is_cli_beta "$VERSION" && gate_events+=(pull_request)
   local repo pending=()
-  for repo in gaia "$WEB_IMAGE_REPO" "${SELFHOST_BOT_IMAGE_REPOS[@]}"; do
+  for repo in gaia "$WEB_IMAGE_REPO" "$POSTGRES_IMAGE_REPO" "${SELFHOST_BOT_IMAGE_REPOS[@]}"; do
     if docker buildx imagetools inspect "$GHCR_NAMESPACE/$repo:$tag" >/dev/null 2>&1; then
       ci_ok "$GHCR_NAMESPACE/$repo:$tag already exists; keeping it."
     else

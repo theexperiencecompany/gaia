@@ -4,7 +4,7 @@ name: gaia-selfhost
 # are the ONLY record of what happened. Cap them per service so a chatty
 # container can't fill the host disk: 10 MB x 3 rotated files = 30 MB max.
 # Image-only by design: every app service pulls a published multi-arch image,
-# and GAIA_VERSION pins api, worker and web to the same tag. Building from
+# and GAIA_VERSION pins api and web to the same tag. Building from
 # source is the separate docker-compose.build.yml override (`gaia up --build`).
 #
 # Only the `proxy` profile publishes a host port: a single origin that serves
@@ -21,27 +21,8 @@ x-default-logging: &default_logging
 services:
   # ─── Infrastructure ───
 
-  chromadb:
-    image: chromadb/chroma:1.5.1
-    logging: *default_logging
-    volumes:
-      - chroma_data:/chroma/chroma
-    environment:
-      - PERSIST_DIRECTORY=/chroma/chroma
-      - CHROMA_SERVER_HOST=0.0.0.0
-      - CHROMA_SERVER_PORT=8000
-    restart: on-failure
-    healthcheck:
-      test:
-        ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000"]
-      interval: 10s
-      timeout: 10s
-      retries: 5
-    networks:
-      - gaia_network
-
   postgres:
-    image: postgres:18-alpine
+    image: ${GAIA_POSTGRES_IMAGE:-ghcr.io/theexperiencecompany/gaia-postgres}:${GAIA_VERSION:-latest}
     logging: *default_logging
     environment:
       POSTGRES_USER: postgres
@@ -109,7 +90,6 @@ services:
     environment: &backend_environment
       PYTHONUNBUFFERED: 1
       FORCE_COLOR: 1
-      WORKER_TYPE: main_app
       PYTHONPATH: /app/apps/api
       # The workspace root: the `workspace` volume below, a plain local
       # volume (self-host never mounts JuiceFS). Must match its mountpoint.
@@ -155,8 +135,6 @@ services:
     stdin_open: true
     depends_on:
       <<: &datastores
-        chromadb:
-          condition: service_healthy
         postgres:
           condition: service_healthy
         redis:
@@ -178,7 +156,7 @@ services:
       start_interval: 5s
 
   # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end before
-  # this image's API and worker start; a failed step fails the start and the next one retries.
+  # this image's API starts; a failed step fails the start and the next one retries.
   migrate:
     logging: *default_logging
     image: ${GAIA_API_IMAGE:-ghcr.io/theexperiencecompany/gaia}:${GAIA_VERSION:-latest}
@@ -196,44 +174,6 @@ services:
     networks:
       - gaia_network
 
-  arq_worker:
-    logging: *default_logging
-    image: ${GAIA_API_IMAGE:-ghcr.io/theexperiencecompany/gaia}:${GAIA_VERSION:-latest}
-    env_file: *backend_env_files
-    environment:
-      <<: *backend_environment
-      WORKER_TYPE: arq_worker
-      # Wide-event identity — must equal the Promtail label (see prod compose).
-      GAIA_SERVICE_NAME: arq_worker
-    # Python deps are installed system-wide via UV_PROJECT_ENVIRONMENT=/usr/local
-    # in the API Dockerfile, so call python directly. `uv run` would try to
-    # rewrite /app/uv.lock and fail (Permission denied) under the non-root
-    # appuser the runtime image switches to.
-    command: ["python", "-m", "arq", "app.worker.WorkerSettings", "--custom-log-dict", "app.workers.config.log_config.ARQ_LOG_CONFIG"]
-    restart: always
-    # Same host-gateway need and workspace as gaia-backend: session and
-    # workflow tasks touch the workspace and run agents.
-    extra_hosts: *host_gateway
-    volumes:
-      - models_cache:/models
-      - workspace:/mnt/jfs
-      - files:/var/lib/gaia/files
-    depends_on:
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    networks:
-      - gaia_network
-    healthcheck:
-      # Minimal liveness probe — better than nothing for a worker with no
-      # listening port. The entrypoint exec's into arq, so PID 1 must still be
-      # the worker process. (pgrep isn't in the runtime image, and a shell
-      # `pgrep -f arq` would match its own wrapper's command line anyway.)
-      test: ["CMD", "grep", "-aq", "arq", "/proc/1/cmdline"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
 
   gaia-web:
     logging: *default_logging
@@ -299,8 +239,6 @@ services:
       retries: 5
 
 volumes:
-  chroma_data:
-    name: gaia-selfhost_chroma_data
   pgdata:
   redis_data:
   rabbitmq_data:

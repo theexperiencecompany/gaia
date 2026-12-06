@@ -74,6 +74,7 @@ _NOT_SENT_NOTES: dict[TodoRunDeliveryOutcome, str] = {
     TodoRunDeliveryOutcome.NARRATION_FAILED: "result not sent: it could not be written up",
     TodoRunDeliveryOutcome.SILENCED: "kept quiet: the write-up found it not worth a message",
     TodoRunDeliveryOutcome.HELD_FOR_BRIEF: "result held for the next brief",
+    TodoRunDeliveryOutcome.ASKED: "result not sent: the run asked the user and waits on the answer",
 }
 
 
@@ -112,8 +113,8 @@ class FinishedTodoRun(BaseModel):
     reply: ReplyOutcome
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
-    #: The run declared itself blocked on what only the user or the GAIA team can fix.
-    blocked: bool = False
+    #: The run ended waiting on the user's answer to its question, which reached them on its own.
+    asked: bool = False
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     #: Defaulted for a job queued before the class was carried.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -247,6 +248,8 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
 
 def _held_back(finished: FinishedTodoRun, todo: TodoDocument) -> TodoRunDeliveryOutcome | None:
     """Name why a run's result goes nowhere, or None when it is sent."""
+    if finished.asked:
+        return TodoRunDeliveryOutcome.ASKED
     # Read now, not when the run started: the run itself may have turned it off.
     if todo.delivery is WorkflowDelivery.SILENT:
         return TodoRunDeliveryOutcome.NOTIFY_OFF

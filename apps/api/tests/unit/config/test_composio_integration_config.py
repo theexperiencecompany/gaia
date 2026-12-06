@@ -146,7 +146,7 @@ async def test_provider_catalog_skips_unavailable_integrations() -> None:
             "app.agents.tools.core.registry.get_composio_service",
             return_value=composio_service,
         ),
-        patch("app.db.chroma.chroma_tools_store.index_tools_to_store", new=AsyncMock()),
+        patch("app.db.vector.tool_catalog.index_tools_to_store", new=AsyncMock()),
         patch("app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()),
     ):
         total = await ToolRegistry().populate_provider_catalog()

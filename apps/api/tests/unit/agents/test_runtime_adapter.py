@@ -53,6 +53,15 @@ class TestToAgentState:
         agent_state = to_agent_state(_state(verbatim_message_ids=["m1"]))
         assert agent_state == {"messages": [SYSTEM, HUMAN], "verbatim_message_ids": ["m1"]}
 
+    def test_the_work_list_and_folded_work_reach_the_fold(self) -> None:
+        """Summarization restates the work list and keeps folded work only if it sees both."""
+        todos = [{"id": "t1", "content": "send it", "status": "pending", "created_at": ""}]
+        work_log = [{"request_id": "r1", "call": {"name": "x"}, "result": "ok"}]
+
+        agent_state = to_agent_state(_state(todos=todos, work_log=work_log))
+
+        assert agent_state == {"messages": [SYSTEM, HUMAN], "todos": todos, "work_log": work_log}
+
 
 class TestCreateModelRequest:
     def test_system_message_is_extracted_from_messages(self) -> None:

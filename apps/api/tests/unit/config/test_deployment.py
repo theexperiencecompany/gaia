@@ -40,6 +40,7 @@ def test_production_bills_enforces_and_reads_env_only() -> None:
     assert profile.runtime_credentials is False
     assert profile.local_auth is False
     assert profile.hosted_models is True
+    assert profile.hosted_embeddings is True
     assert profile.catalog_composio_auth_configs is True
     assert profile.instance_toolkits is False
     assert profile.private_network_endpoints is False
@@ -84,6 +85,7 @@ def test_selfhost_has_no_plans_no_limits_and_a_credential_store() -> None:
     assert profile.runtime_credentials is True
     assert profile.local_auth is True
     assert profile.hosted_models is False
+    assert profile.hosted_embeddings is False
     assert profile.catalog_composio_auth_configs is False
     assert profile.instance_toolkits is True
     assert profile.private_network_endpoints is True
@@ -145,6 +147,7 @@ def test_development_mirrors_production_enforcement_without_billing() -> None:
     assert profile.runtime_credentials is False
     assert profile.instance_toolkits is False
     assert profile.hosted_models is False
+    assert profile.hosted_embeddings is True
     assert profile.catalog_composio_auth_configs is True
     assert profile.local_workspace is False
     assert profile.blob_store is BlobStoreKind.CLOUDINARY
