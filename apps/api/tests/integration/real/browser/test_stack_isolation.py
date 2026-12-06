@@ -7,14 +7,16 @@ so their results woke a step in the wrong stack and never reached the user.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
+from redis.asyncio import Redis
 
 from app.constants.browser import BrowserEngine
-from tests.integration.real.browser._stack.processes import browser_host
+from tests.integration.real.browser._stack.processes import StackProcess, browser_host
 from tests.integration.real.browser._stack.progress import Progress
-from tests.integration.real.browser._stack.stack import BrowserStack
+from tests.integration.real.browser._stack.stack import CLAIM_KEY, BrowserStack
 
 
 def _stores_of(
@@ -41,3 +43,42 @@ def test_stacks_on_two_workers_share_no_store(
     assert redis_a != redis_b
     assert mongo_a != mongo_b
     assert rabbit_a != rabbit_b
+
+
+async def test_a_stack_this_process_abandoned_is_ended_and_its_database_taken_over(
+    tmp_path: Path, progress: Progress
+) -> None:
+    """Run 47084398983: a teardown the timeout cut short kept this process's claim, and the rerun's boot refused it."""
+    abandoned = BrowserStack(tmp_path / "abandoned", progress)
+    await abandoned._own_the_stores()
+    api = abandoned.api = StackProcess(
+        name="api", argv=["sleep", "300"], env=dict(os.environ), log_path=tmp_path / "api.log"
+    )
+    api.start()
+    rerun = BrowserStack(tmp_path / "rerun", progress)
+    try:
+        await rerun._own_the_stores()
+        assert api.proc is not None
+        assert api.proc.poll() is not None, (
+            "the abandoned stack's API still takes this Redis's jobs"
+        )
+    finally:
+        await rerun.stop()
+        api.kill()
+
+
+async def test_a_stack_refused_the_claim_leaves_the_holders_database_alone(
+    tmp_path: Path, progress: Progress
+) -> None:
+    stack = BrowserStack(tmp_path / "refused", progress)
+    holder = Redis.from_url(stack.redis_url, decode_responses=True)
+    try:
+        await holder.set(CLAIM_KEY, "another-host:1")
+        await holder.set("its-queued-job", "1")
+        with pytest.raises(RuntimeError, match="already a browser stack's"):
+            await stack._own_the_stores()
+        await stack.stop()
+        assert await holder.get("its-queued-job") == "1"
+    finally:
+        await holder.flushdb()
+        await holder.aclose()

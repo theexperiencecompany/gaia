@@ -15,11 +15,12 @@ real connection patched into redis_cache the same way.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC
 import os
 
-from motor.motor_asyncio import AsyncIOMotorClient
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -58,11 +59,13 @@ def postgres_url() -> str:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-async def mongo_db(mongodb_url: str, monkeypatch):
-    """Return a real MongoDB handle, with the repository layer pointed at it via get_async_collection (same seam as tests/contracts/conftest.py).
+@asynccontextmanager
+async def worker_database(mongodb_url: str) -> AsyncIterator[AsyncIOMotorDatabase]:
+    """Open this xdist worker's database for one test, and drop it when the test is done.
 
-    Creates a fresh per-test Motor client, since a session-scoped client can't be reused across function-scoped async fixtures on a "function"-scoped event loop; the database is per-xdist-worker (worker_mongo_db_name) so parallel workers don't collide.
+    Dropped, not trusted to be cleaned: a row one test leaves is read by the next
+    test's whole-collection sweep on the same worker (the vector catch-up read the
+    file-type migration's legacy rows). A drop costs about a millisecond.
     """
     # Server selection pinned to 5s (as tests/contracts/conftest.py) so the root conftest's
     # 100ms MONGO_DB default cannot flake a real connection; tz-aware as the app's own client.
@@ -70,12 +73,26 @@ async def mongo_db(mongodb_url: str, monkeypatch):
         mongodb_url, tz_aware=True, tzinfo=UTC, serverSelectionTimeoutMS=5000
     )
     db = client[worker_mongo_db_name()]
+    try:
+        yield db
+    finally:
+        try:
+            await client.drop_database(db.name)
+        finally:
+            client.close()
 
-    monkeypatch.setattr("app.db.repositories.base.get_async_collection", lambda name: db[name])
 
-    yield db
+@pytest.fixture
+async def mongo_db(
+    mongodb_url: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncIOMotorDatabase]:
+    """Return a real MongoDB handle, with the repository layer pointed at it via get_async_collection (same seam as tests/contracts/conftest.py).
 
-    client.close()
+    Creates a fresh per-test Motor client, since a session-scoped client can't be reused across function-scoped async fixtures on a "function"-scoped event loop; the database is per-xdist-worker (worker_mongo_db_name) so parallel workers don't collide.
+    """
+    async with worker_database(mongodb_url) as db:
+        monkeypatch.setattr("app.db.repositories.base.get_async_collection", lambda name: db[name])
+        yield db
 
 
 @pytest.fixture

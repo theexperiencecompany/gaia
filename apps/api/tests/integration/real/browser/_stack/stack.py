@@ -99,8 +99,10 @@ _DRAIN_SLICE_SECONDS = 2.0
 #: Where the web live view dials a live link's code: liveSocketUrl in apps/web's browserApi.ts.
 _LIVE_SOCKET_PATH = "/api/v1/browser/live/"
 #: The key a stack claims its Redis database by, and how long a claim lives unrefreshed.
-_CLAIM_KEY = "browser-stack:owner"
+CLAIM_KEY = "browser-stack:owner"
 _CLAIM_SECONDS = 60
+#: The stack this process runs: one at a time, so a new one ends one whose teardown a timeout cut short.
+_RUNNING: list[BrowserStack] = []
 #: Where mise eval:browser has the real-model run write its transcripts and index; unset, the run is driven.
 BROWSER_EVAL_OUT = "BROWSER_EVAL_OUT"
 #: How long a scripted browser run may take before a scenario gives up on it.
@@ -188,6 +190,7 @@ class BrowserStack:
         self.mongo: MongoDB | None = None
         self.arq: ArqRedis | None = None
         self._patches: pytest.MonkeyPatch = pytest.MonkeyPatch()
+        self._owns_the_stores = False
         self._claim: asyncio.Task[None] | None = None
 
     @property
@@ -252,22 +255,28 @@ class BrowserStack:
     async def _own_the_stores(self) -> None:
         """Claim this stack's Redis database, then empty it and its Mongo database: what is in them is this stack's alone.
 
-        Two stacks on one database steal each other's browser jobs, so a held claim
-        fails the boot naming its holder rather than letting the scenarios race. An
-        earlier run's conversations left answering in Mongo would be resumed by the
-        bot at boot and never go idle, so the boot starts from an empty one.
+        Two stacks on one database steal each other's browser jobs, so another process's
+        claim fails the boot naming its holder; one this process holds is a stack it
+        abandoned, ended first. An earlier run's conversations left answering in Mongo
+        would be resumed by the bot at boot, so the boot starts from an empty one.
         """
+        for abandoned in _RUNNING:
+            abandoned._end_abandoned()
+        _RUNNING.clear()
         self.redis = Redis.from_url(self.redis_url, decode_responses=True)
         holder = f"{socket.gethostname()}:{os.getpid()}"
-        if not await self.redis.set(_CLAIM_KEY, holder, nx=True, ex=_CLAIM_SECONDS):
-            raise RuntimeError(
-                f"Redis {self.redis_url} is already a browser stack's (held by "
-                f"{await self.redis.get(_CLAIM_KEY)}); give this run its own database "
-                "(REDIS_URL / GAIA_REDIS_DB_BASE)"
-            )
+        if not await self.redis.set(CLAIM_KEY, holder, nx=True, ex=_CLAIM_SECONDS):
+            held = await self.redis.get(CLAIM_KEY)
+            if held != holder:
+                raise RuntimeError(
+                    f"Redis {self.redis_url} is already a browser stack's (held by "
+                    f"{held}); give this run its own database (REDIS_URL / GAIA_REDIS_DB_BASE)"
+                )
         await self.redis.flushdb()
-        await self.redis.set(_CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
+        await self.redis.set(CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
         self._claim = asyncio.create_task(self._keep_claim(holder))
+        self._owns_the_stores = True
+        _RUNNING.append(self)
         self.mongo = MongoDB(uri=settings.MONGO_DB, db_name=self.mongo_db_name)
         await self.mongo.client.drop_database(self.mongo_db_name)
 
@@ -277,7 +286,24 @@ class BrowserStack:
             raise RuntimeError("the claim is kept only after it is made")
         while True:
             await asyncio.sleep(_CLAIM_SECONDS / 3)
-            await redis.set(_CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
+            await redis.set(CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
+
+    def _end_abandoned(self) -> None:
+        """Kill what a stack whose teardown never finished left serving: its API still takes this Redis's jobs."""
+        for process in (
+            self.bot.process,
+            self.proxy,
+            self.api,
+            self.chrome.process if self.chrome else None,
+            self.obscura.process if self.obscura else None,
+        ):
+            if process is not None:
+                process.kill()
+        if self._claim is not None and not self._claim.get_loop().is_closed():
+            self._claim.cancel()
+        self._claim = None
+        self._owns_the_stores = False
+        self._patches.undo()
 
     async def stop(self) -> None:
         await self.bot.stop()
@@ -301,8 +327,13 @@ class BrowserStack:
         if self.arq is not None:
             await self.arq.aclose()
         if self.redis is not None:
-            await self.redis.flushdb()
+            # A stack refused the claim, or taken over while stopping, empties nothing.
+            if self._owns_the_stores:
+                self._owns_the_stores = False
+                await self.redis.flushdb()
             await self.redis.aclose()
+        if self in _RUNNING:
+            _RUNNING.remove(self)
         self.progress.say("stopped")
 
     async def restart_api(self) -> None:
