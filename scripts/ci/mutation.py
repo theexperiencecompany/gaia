@@ -59,7 +59,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, suppress
 import dataclasses
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -68,6 +68,7 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import re
 import resource
 import shutil
@@ -670,6 +671,30 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
 
 
 @contextmanager
+def isolation_slots(jobs: int) -> Iterator[Callable[[], AbstractContextManager[dict[str, str]]]]:
+    """Hand each concurrently running module its own test-isolation id, gw0..gw<jobs-1>.
+
+    The test helpers key their per-worker Redis DB, Mongo database and RabbitMQ vhost
+    on PYTEST_XDIST_WORKER, and fall back to gw0 outside xdist, so modules mutated
+    side by side would flush each other's state. A slot is held while a module runs
+    and returned after; indexing by position would let modules i and i+jobs overlap.
+    """
+    free: queue.SimpleQueue[int] = queue.SimpleQueue()
+    for slot in range(jobs):
+        free.put(slot)
+
+    @contextmanager
+    def claim() -> Iterator[dict[str, str]]:
+        slot = free.get()
+        try:
+            yield {"PYTEST_XDIST_WORKER": f"gw{slot}"}
+        finally:
+            free.put(slot)
+
+    yield claim
+
+
+@contextmanager
 def cpu_slots(tokens: str) -> Iterator[None]:
     """Hold `tokens` host CPU tokens for the duration; a no-op off the box (lib/cpu-slots.sh)."""
     holder = subprocess.Popen(
@@ -960,11 +985,12 @@ def _run_local(args: list[str]) -> int:
     def run_one(work: ModuleWork) -> tuple[ModuleWork, str]:
         slug = work.module.replace("/", "_")
         output = LOCAL_LOG_DIR / f"{slug}.out"
-        with output.open("w") as out:
+        with output.open("w") as out, claim_slot() as isolation:
             rc = subprocess.run(
                 [sys.executable, str(Path(__file__).resolve()), "shard"],
                 env={
                     **os.environ,
+                    **isolation,
                     "GROUP": _compact([work.to_group()]),
                     "SHARD_LOG": str(LOCAL_LOG_DIR / f"{slug}.log"),
                     "MUTMUT_MAX_CHILDREN": children,
@@ -987,7 +1013,7 @@ def _run_local(args: list[str]) -> int:
         print(line, flush=True)
         return work, status
 
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
+    with isolation_slots(jobs) as claim_slot, ThreadPoolExecutor(max_workers=jobs) as pool:
         outcomes = list(pool.map(run_one, modules))
 
     errored = [w.module for w, status in outcomes if status == "error"]
