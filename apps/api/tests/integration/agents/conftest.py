@@ -12,8 +12,10 @@ from langchain_core.language_models.fake_chat_models import (
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import tool
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import ToolNode
+from psycopg_pool import AsyncConnectionPool
 import pytest
 
 from app.agents.llm import client as llm_client
@@ -21,8 +23,12 @@ from app.agents.llm.client import _build_default_llm, _sim_llm, with_llm_retry
 from app.config.settings import settings
 from app.db import redis as redis_module
 from app.db.mongodb import collections as mongo_collections, mongodb as mongo_module
-from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls
+from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls, pg_advisory_lock
 from tests.integration.conftest import SimpleState
+
+POSTGRES_TEST_URL = os.environ.get(
+    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/gaia_test"
+)
 
 
 @pytest.fixture
@@ -190,3 +196,39 @@ async def _mongo_client_follows_the_test_loop() -> None:
     mongo_collections._collections_cache.clear()
     redis_module.redis_cache.redis = None
     _mongo_client_loop = loop
+
+
+@pytest.fixture
+async def pg_checkpointer():
+    """Create a real AsyncPostgresSaver backed by test PostgreSQL.
+
+    Sets up the checkpoint tables and yields the checkpointer.
+    Cleans up the connection pool on teardown.
+    Real-infra tier: skips at setup without dialing when USE_REAL_SERVICES is
+    not explicitly "1"; when opted in, a missing Postgres is a loud failure.
+    """
+    connection_kwargs = {
+        "autocommit": True,
+        "prepare_threshold": 0,
+    }
+    pool = AsyncConnectionPool(
+        conninfo=POSTGRES_TEST_URL,
+        max_size=5,
+        kwargs=connection_kwargs,
+        open=False,
+        timeout=10,
+    )
+    if os.environ.get("USE_REAL_SERVICES") != "1":
+        # Not opted in: skip without ever dialing localhost (hermetic run).
+        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
+    # Opted in (e.g., CI): a missing Postgres propagates
+    # as a loud failure instead of a skip.
+    await pool.open(wait=True, timeout=10)
+
+    checkpointer = AsyncPostgresSaver(conn=pool)
+    async with pg_advisory_lock(POSTGRES_TEST_URL):
+        await checkpointer.setup()
+
+    yield checkpointer
+
+    await pool.close()

@@ -9,10 +9,14 @@ that must be escaped or spawnXanything matches too.
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from langgraph.checkpoint.base.id import uuid6
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg import AsyncConnection
+from psycopg.rows import TupleRow
+from psycopg_pool import AsyncConnectionPool
 import pytest
 
 from app.workers.tasks import checkpoint_retention_tasks as tasks
@@ -83,6 +87,14 @@ class FakeCheckpointer:
         self.deleted.append(thread_id)
 
 
+async def _sweep(cursor: FakeCursor, checkpointer: FakeCheckpointer) -> dict[str, int]:
+    """Run the sweep on the fakes, which stand in for the pool and saver it reads."""
+    return await sweep_stale_spawn_threads(
+        cast(AsyncConnectionPool[AsyncConnection[TupleRow]], FakePool(cursor)),
+        cast(AsyncPostgresSaver, checkpointer),
+    )
+
+
 class TestCheckpointWrittenAt:
     def test_a_real_uuid6_decodes_to_its_mint_time(self) -> None:
         # The saver's own generator, not a hand-rolled id — if LangGraph ever
@@ -110,7 +122,7 @@ class TestSweepStaleSpawnThreads:
         )
         checkpointer = FakeCheckpointer()
 
-        result = await sweep_stale_spawn_threads(FakePool(cursor), checkpointer)
+        result = await _sweep(cursor, checkpointer)
 
         assert sorted(checkpointer.deleted) == ["spawn_conv1_old", "spawn_conv2_just_stale"]
         assert result == {"spawn_threads_total": 4, "spawn_threads_deleted": 2}
@@ -119,7 +131,7 @@ class TestSweepStaleSpawnThreads:
         # Without ESCAPE, `spawn_%` also matches `spawnX...` — `_` is a wildcard.
         cursor = FakeCursor([])
 
-        await sweep_stale_spawn_threads(FakePool(cursor), FakeCheckpointer())
+        await _sweep(cursor, FakeCheckpointer())
 
         sql, params = cursor.executed[0]
         assert "ESCAPE" in sql
@@ -130,14 +142,14 @@ class TestSweepStaleSpawnThreads:
         cursor = FakeCursor([("spawn_a_1", uuid6_aged(30)), ("spawn_b_2", uuid6_aged(30))])
         checkpointer = FakeCheckpointer()
 
-        result = await sweep_stale_spawn_threads(FakePool(cursor), checkpointer)
+        result = await _sweep(cursor, checkpointer)
 
         assert len(checkpointer.deleted) == 1
         assert result["spawn_threads_deleted"] == 1
 
 
 class TestNightlyJobComposition:
-    async def test_the_nightly_job_runs_all_three_phases(self) -> None:
+    async def test_the_nightly_job_runs_every_phase(self) -> None:
         # The cron table wires the job; this pins that the job itself still calls
         # every phase — the stale-spawn sweep has no other trigger.
         manager = SimpleNamespace(pool=object(), get_checkpointer=lambda: object())
@@ -159,15 +171,22 @@ class TestNightlyJobComposition:
             }
         )
 
+        strip = AsyncMock(
+            return_value={"stripped_writes": 9, "stripped_blobs": 10, "stripped_bytes": 11}
+        )
+
         with (
             patch.object(tasks, "get_checkpointer_manager", AsyncMock(return_value=manager)),
             patch.object(tasks, "sweep_orphan_threads", orphan),
             patch.object(tasks, "sweep_stale_spawn_threads", spawn),
             patch.object(tasks, "prune_thread_versions", prune),
+            patch.object(tasks, "strip_superseded_state", strip),
         ):
             summary = await prune_checkpoint_versions({})
 
         orphan.assert_awaited_once()
         spawn.assert_awaited_once()
         prune.assert_awaited_once()
+        strip.assert_awaited_once_with(manager.pool)
         assert "stale_spawns=2" in summary
+        assert "bytes_estimate=19" in summary
