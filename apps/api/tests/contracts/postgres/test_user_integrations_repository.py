@@ -408,7 +408,8 @@ class TestTheReadCache:
             await repo.save_accounts(
                 user,
                 "gmail",
-                accounts=[self._account("acct_1")],
+                # A provider account belongs to one user, so each user has their own.
+                accounts=[self._account("acct_1", connected_account_id=f"composio_{user}")],
                 primary_account_id="acct_1",
                 status="connected",
             )
@@ -423,7 +424,8 @@ class TestTheReadCache:
             await repo.save_accounts(
                 user,
                 "gmail",
-                accounts=[self._account("acct_1")],
+                # A provider account belongs to one user, so each user has their own.
+                accounts=[self._account("acct_1", connected_account_id=f"composio_{user}")],
                 primary_account_id="acct_1",
                 status="connected",
             )

@@ -61,7 +61,7 @@ def _file(**overrides: object) -> FileDocument:
         "type": "application/pdf",
         "size": 1024,
         "url": "https://cdn.example/report.pdf",
-        "public_id": "file_abc",
+        "public_id": f"file_{uuid.uuid4().hex}",
         "description": "a report",
         "created_at": NOW,
     }

@@ -80,7 +80,10 @@ async def _connect_calendar(engine: AsyncEngine, user_id: str) -> None:
     await user_integration_repository.save_accounts(
         user_id,
         "googlecalendar",
-        accounts=[IntegrationAccount(id="acct-1", connected_account_id="ca_primary", label="work")],
+        # A provider account belongs to one user, so each user connects their own.
+        accounts=[
+            IntegrationAccount(id="acct-1", connected_account_id=f"ca_{user_id}", label="work")
+        ],
         primary_account_id="acct-1",
         status=IntegrationStatus.CONNECTED,
     )

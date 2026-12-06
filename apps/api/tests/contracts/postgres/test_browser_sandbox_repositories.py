@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.config.settings import settings
 from app.constants.browser import BrowserEnd, BrowserSessionStatus
@@ -30,9 +31,15 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
 @pytest.fixture(autouse=True)
-async def _users(make_user: MakeUser) -> None:
+async def _users(make_user: MakeUser, pg_engine: AsyncEngine) -> None:
     for user in (USER, OTHER, THIRD):
         await make_user(user)
+        # Each user's browser tasks name a conversation of their own.
+        await ensure_postgres_conversation(pg_engine, _conversation_of(user), user)
+
+
+def _conversation_of(user_id: str) -> str:
+    return f"conv-{user_id}"
 
 
 async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
@@ -151,7 +158,7 @@ class TestStoragePersistence:
 def _task(user_id: str = USER, **overrides: object) -> BrowserTaskDocument:
     fields: dict[str, object] = {
         "user_id": user_id,
-        "conversation_id": "conv-1",
+        "conversation_id": _conversation_of(user_id),
         "task": "Find the cheapest flight",
         "status": BrowserSessionStatus.COMPLETED,
         "success": True,
