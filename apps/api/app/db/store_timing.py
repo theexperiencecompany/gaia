@@ -45,7 +45,7 @@ class _TimedPipeline(Pipeline):
     async def immediate_execute_command(self, *args: object, **options: object) -> object:
         started = time.perf_counter()
         try:
-            return await super().immediate_execute_command(*args, **options)
+            return await Pipeline.immediate_execute_command(self, *args, **options)
         finally:
             record_store_call(Store.REDIS, time.perf_counter() - started)
 
@@ -64,7 +64,7 @@ class TimedRedis(Redis):
     async def execute_command(self, *args: object, **options: object) -> object:
         started = time.perf_counter()
         try:
-            return await super().execute_command(*args, **options)
+            return await Redis.execute_command(self, *args, **options)
         finally:
             record_store_call(Store.REDIS, time.perf_counter() - started)
 

@@ -129,7 +129,6 @@ class ConversationRow(Base):
             "starred",
             sql_text("created_at DESC"),
         ),
-        Index("ix_conversations_activity_at", sql_text("activity_at DESC")),
         Index(
             "ix_conversations_user_id_todo_id",
             "user_id",

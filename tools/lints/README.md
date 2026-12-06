@@ -151,6 +151,40 @@ An entry leaves when its domain moves behind a repository; none is added.
 
 ---
 
+## table-registry
+
+**Rule:** every module under `app/` that declares a table (a class with
+`__tablename__`, or a module-level `Table(...)`) is listed in
+`TABLE_MODULES` in `app/db/tables/__init__.py`.
+
+**Why:** `app.db.tables.metadata` is filled by importing the table modules, and
+`TABLE_MODULES` is that import list. A table module missing from it is missing
+from metadata, so `alembic revision --autogenerate` never sees it, `mise db:check`
+and schema parity compare without it, and the contract suite never truncates it.
+
+**Fix:** import the module in `app/db/tables/__init__.py` and add it to
+`TABLE_MODULES`.
+
+---
+
+## sql-reserved-words
+
+**Rule:** a column whose name is a Postgres reserved word (`end`, `order`,
+`user`, ...) is never named bare in raw SQL: the string argument of
+`CheckConstraint(...)`, `text(...)` (any alias, such as `sql_text`) or
+`literal_column(...)` in the module that declares the column, including a
+module-level string constant passed to one of them.
+
+**Why:** SQLAlchemy quotes a reserved-word column in the DDL it builds, but a
+raw fragment reaches Postgres verbatim, so `CHECK (end IN (...))` fails to
+parse on the first `create_all` or migration.
+
+**Fix:** build the fragment with `_identifier(column)` from
+`app/db/tables/columns.py` (the `one_of` / `each_one_of` / `object_id`
+helpers already do), which quotes a name exactly where Postgres needs it.
+
+---
+
 ## repository-boundaries
 
 **Rule:** the repository layer is the only path to the database. Two checks
