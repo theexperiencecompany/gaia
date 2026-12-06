@@ -93,6 +93,9 @@ MAX_CHECK_PAGE_SIZE = 100
 FAILING = ("failed", "error", "timeout")
 # The one required check: ci.yml's aggregate over every gated job.
 GATE_CHECK = "quality-gate"
+# Image build and deploy workflows: a red job in one is the ship failing, even
+# when the run is a dispatch of its own rather than a job of the gate's run.
+DEPLOY_WORKFLOW_GLOBS = (".github/workflows/build.yml", ".github/workflows/deploy-*.yml")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 # The app slug a commit status is filed under once it is read as a check.
@@ -467,7 +470,12 @@ def fetch_merge_gate(
             if any(runs_on_push_to(path, pushed) for path in workflows_running_jobs({name}))
         )
     gate_files = workflows_running_jobs(required)
-    run_ids = frozenset(run["id"] for run in workflow_runs if run["path"] in gate_files)
+    run_ids = frozenset(
+        run["id"]
+        for run in workflow_runs
+        if run["path"] in gate_files
+        or any(fnmatch(run["path"], glob) for glob in DEPLOY_WORKFLOW_GLOBS)
+    )
     return MergeGate(required=required, run_ids=run_ids)
 
 
