@@ -78,18 +78,18 @@ def test_a_completed_roll_at_full_replicas_converges(tmp_path: Path) -> None:
 
 def test_a_service_the_deploy_left_untouched_converges(tmp_path: Path) -> None:
     _service(tmp_path / "state", "gaia-backend", state=None, replicas="1", running=1)
-    _service(tmp_path / "state", "arq_worker", state="completed", replicas="1", running=1)
-    result = _run(tmp_path, "gaia-backend", "arq_worker")
+    _service(tmp_path / "state", "voice-agent-worker", state="completed", replicas="1", running=1)
+    result = _run(tmp_path, "gaia-backend", "voice-agent-worker")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "gaia-backend=1/1(untouched)" in result.stdout
 
 
 def test_a_service_docker_cannot_inspect_fails_instead_of_converging(tmp_path: Path) -> None:
     _service(tmp_path / "state", "gaia-backend", state="completed", replicas="1", running=1)
-    result = _run(tmp_path, "gaia-backend", "arq_worker")
+    result = _run(tmp_path, "gaia-backend", "voice-agent-worker")
     assert result.returncode != 0, result.stdout
     assert "converged" not in result.stdout
-    assert "gaia-prod_arq_worker" in result.stdout + result.stderr
+    assert "gaia-prod_voice-agent-worker" in result.stdout + result.stderr
 
 
 def test_a_roll_still_in_flight_times_out(tmp_path: Path) -> None:

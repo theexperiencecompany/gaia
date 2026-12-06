@@ -24,6 +24,9 @@ class DispatchErrorKind(StrEnum):
     # The tool did not return within the host's bound. Its own outcome is
     # unknown, so this is the one failure a retry can duplicate.
     TIMEOUT = "timeout"
+    # The call was sent before its run restarted and its result was lost; like a
+    # timeout, its effect is unknown.
+    INTERRUPTED = "interrupted"
 
 
 class DispatchError(BaseModel):

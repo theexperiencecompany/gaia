@@ -71,6 +71,8 @@ class DeploymentProfile:
     runtime_credentials: bool
     # GAIA Cloud's per-role model routing and generators, not the instance's own.
     hosted_models: bool
+    # Memory embeds with the hosted model; off means the local model in-process.
+    hosted_embeddings: bool
     # The catalog's Composio auth configs are this project's.
     catalog_composio_auth_configs: bool
     # The admin may enable Composio toolkits beyond the code catalog.
@@ -173,6 +175,7 @@ def deployment_profile(
         enforces_usage_limits=enforces_plans and not unlimited_usage,
         runtime_credentials=kind is DeploymentKind.SELFHOST or local_auth,
         hosted_models=kind is DeploymentKind.PRODUCTION,
+        hosted_embeddings=kind is not DeploymentKind.SELFHOST,
         catalog_composio_auth_configs=kind is not DeploymentKind.SELFHOST,
         instance_toolkits=kind is DeploymentKind.SELFHOST or local_auth,
         local_code_sandbox=kind is DeploymentKind.SELFHOST and local_code_sandbox,

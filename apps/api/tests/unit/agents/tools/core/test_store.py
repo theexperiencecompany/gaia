@@ -10,14 +10,10 @@ import pytest
 
 from app.agents.tools.core import store as store_module
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
-from app.agents.tools.core.store import embedding_dims, init_embeddings
+from app.agents.tools.core.store import init_embeddings
 from app.config.settings import settings
-from app.constants.chroma import (
-    GEMINI_EMBEDDING_DIMS,
-    GEMINI_EMBEDDING_MODEL,
-)
+from app.constants.catalog import GEMINI_EMBEDDING_MODEL
 from app.constants.log_tags import LogTag
-from app.constants.memory import EMBEDDING_DIM
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
 
@@ -32,7 +28,6 @@ def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch)
 
     assert isinstance(embeddings, GoogleGenerativeAIEmbeddings)
     assert embeddings.model == GEMINI_EMBEDDING_MODEL
-    assert embedding_dims(embeddings) == GEMINI_EMBEDDING_DIMS
 
 
 def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,7 +36,6 @@ def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyP
     embeddings = init_embeddings().loader_func()
 
     assert isinstance(embeddings, FastEmbedEmbeddings)
-    assert embedding_dims(embeddings) == EMBEDDING_DIM
 
 
 def _rate_limited() -> ClientError:
@@ -81,8 +75,8 @@ async def test_a_rate_limited_query_embed_is_retried_until_it_answers(
 
     assert embed_content.await_count == 3
     assert [(w["msg"], w["attempt"]) for w in event["warnings"]] == [
-        (f"{LogTag.CHROMA} Gemini query embed failed, retrying", 1),
-        (f"{LogTag.CHROMA} Gemini query embed failed, retrying", 2),
+        (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 1),
+        (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 2),
     ]
 
 

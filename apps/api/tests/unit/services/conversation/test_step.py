@@ -322,6 +322,21 @@ async def test_a_typed_approval_answer_is_resolved_with_the_recent_turns_it_foll
     assert (calls["unsettled"], calls["release"]) == (2, 1)
 
 
+@pytest.mark.parametrize("question_waits", [True, False])
+async def test_a_bot_reply_is_read_as_an_answer_only_while_a_question_waits_on_the_chat(
+    question_waits: bool,
+) -> None:
+    rt = Runtime()
+    rt.approvals.question_waits = question_waits
+    rt.approvals.decision = "approve"
+    rt.runner.script([Finished(Replied("hi"))])
+    await send(rt, UserMessage(id="u1", text="the tasks one", surface=ConversationSource.TELEGRAM))
+    await run(rt)
+    assert rt.approvals.asked == (["the tasks one"] if question_waits else [])
+    assert bool(rt.runner.calls) is not question_waits
+    assert rt.approvals.answer_checks == [(CONVERSATION, USER)]
+
+
 async def test_a_message_logged_during_an_attempt_is_found_by_the_next_serve() -> None:
     rt = Runtime()
 

@@ -53,6 +53,7 @@ from app.services.conversation.ports import (
 )
 from app.services.conversation.screen import project_screen
 from app.services.conversation.step import advance
+from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
     BubbleTextDelta,
@@ -1000,6 +1001,26 @@ class StepScenarios:
         assert (await answered(rt))[-1] == (ReplyOutcome.SILENT, ("u6",))
         assert (await settles(rt))[-1].quote_target is None
         await assert_quiet(rt)
+
+    async def test_a_yes_typed_at_a_card_the_users_change_just_amended_is_read_as_an_answer(
+        self, rt: Runtime
+    ) -> None:
+        await start_work(rt)
+        await send(rt, asked("ask", "t1", "ap1"))
+        amended = ApprovalDecided(
+            id="amend",
+            approval_id="ap1",
+            outcome=ApprovalOutcome.APPROVED,
+            decider=ApprovalDecider.USER,
+            feedback="use my other email",
+        )
+        rt.approvals.decision = "approve"
+        rt.runner.script([Finished(Replied("doing it"))])
+        await send(rt, amended)
+        await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        assert rt.approvals.asked == ["yes"]
+        assert rt.runner.calls == []
 
     async def test_a_mixed_typed_answer_logs_each_approval_once_with_its_own_decision(
         self, rt: Runtime

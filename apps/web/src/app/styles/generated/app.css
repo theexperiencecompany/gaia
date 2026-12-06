@@ -302,6 +302,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/draft.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/entries.ts";
@@ -494,6 +495,7 @@
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
+@source "../../../features/browser/stores/browserCardRegistryStore.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";
 @source "../../../features/calendar/api/calendarApi.ts";
 @source "../../../features/calendar/api/queryKeys.ts";

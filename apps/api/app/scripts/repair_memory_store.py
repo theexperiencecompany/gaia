@@ -279,7 +279,7 @@ async def _run(args: argparse.Namespace) -> int:
     Registration is bookkeeping only; the engine builds on first use and is
     disposed here so the script exits without an open-pool warning.
     """
-    boot_process("main_app")
+    boot_process()
     try:
         for user_id in args.user:
             await _repair_user(user_id, args)

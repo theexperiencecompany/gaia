@@ -414,7 +414,7 @@ class TestBoundTools:
         read_only = _many(SCOUT_MAX_BOUND_TOOLS + 20)
         ranked = ["create_x", "get_119", "get_7", *[f"get_{n}" for n in range(200)]]
         store = _Store(ranked)
-        monkeypatch.setattr(scout_tools_module, "get_tools_store", AsyncMock(return_value=store))
+        monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(
             scout_tools_module, "get_subagent_by_id", {"github": _subagent("composio")}.get
         )
@@ -431,7 +431,7 @@ class TestBoundTools:
     ) -> None:
         store = _Store([f"get_{n}" for n in range(SCOUT_MAX_BOUND_TOOLS + 1)])
         resolved = SimpleNamespace(mcp_config=SimpleNamespace(server_url="https://mcp.acme.io/mcp"))
-        monkeypatch.setattr(scout_tools_module, "get_tools_store", AsyncMock(return_value=store))
+        monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", {}.get)
         resolve = AsyncMock(return_value=resolved)
         monkeypatch.setattr(IntegrationResolver, "resolve", resolve)
@@ -453,7 +453,7 @@ class TestBoundTools:
         self, monkeypatch: pytest.MonkeyPatch, resolved: SimpleNamespace | None
     ) -> None:
         store = _Store([f"get_{n}" for n in range(SCOUT_MAX_BOUND_TOOLS + 1)])
-        monkeypatch.setattr(scout_tools_module, "get_tools_store", AsyncMock(return_value=store))
+        monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", {}.get)
         monkeypatch.setattr(IntegrationResolver, "resolve", AsyncMock(return_value=resolved))
         monkeypatch.setattr(
@@ -472,7 +472,7 @@ class TestBoundTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            scout_tools_module, "get_tools_store", AsyncMock(return_value=_Store(["create_x"]))
+            scout_tools_module, "get_catalog_store", AsyncMock(return_value=_Store(["create_x"]))
         )
         monkeypatch.setattr(
             scout_tools_module, "get_subagent_by_id", {"github": _subagent("composio")}.get

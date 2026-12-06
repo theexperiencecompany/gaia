@@ -47,6 +47,7 @@ from app.agents.workspace.offload import (
 )
 from app.constants.llm import DEFAULT_MAX_TOKENS
 from app.constants.log_tags import LogTag
+from app.constants.offload import OFFLOAD_BULK_SCRIPT_INSTRUCTION
 from app.constants.summarization import (
     COMPACTION_FALLBACK_HEAD_CHARS,
     COMPACTION_FALLBACK_TAIL_CHARS,
@@ -323,8 +324,8 @@ def _stub_spill_message(
         f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
         f"[Do NOT `read` the whole file back into context, that undoes the offload. "
-        f"To pull just what you need, {mine}; `bash` also works "
-        f"for {sandbox_path}.]"
+        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+        f"For a single lookup, {mine}.]"
     )
 
     offload: OffloadInfo = _offload_kwargs(
@@ -395,7 +396,9 @@ def _summarized_compact_message(
         size_kb = len(content_str) / 1024
         body += (
             f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}. If the "
-            f"digest missed something you need, mine just that with {mine}; do NOT "
+            f"digest missed something you need: "
+            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+            f"For a single lookup, mine just that with {mine}. Do NOT "
             f"read the whole file back into context.]"
         )
         additional["workspace_path"] = sandbox_path

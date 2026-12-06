@@ -299,6 +299,10 @@ class Effects(Protocol):
         """Cancel exactly the effect's tasks and close its approvals; return what that came to."""
         ...
 
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        """Release the conversation's browser when no run drives it; return whether it was closed."""
+        ...
+
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
     ) -> None:
@@ -326,7 +330,11 @@ class ApprovalAnswer:
 
 
 class ApprovalReplies(Protocol):
-    """Reads a typed reply on a button-less surface as an answer to pending approvals."""
+    """Reads a typed reply on a button-less surface as an answer to pending approvals, or to a question sent there."""
+
+    async def awaits_answer(self, conversation_id: str, user_id: str) -> bool:
+        """Return whether a question GAIA's background work sent to this bot chat is open."""
+        ...
 
     async def resolve(
         self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]

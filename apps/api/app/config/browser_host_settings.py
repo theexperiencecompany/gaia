@@ -54,8 +54,8 @@ class BrowserHostSettings(BaseSettings):
     # Run Chromium headed (under Xvfb) instead of --headless=new, for anti-bot.
     BROWSER_HOST_HEADED: bool = False
     # Which engine the host at BROWSER_HOST_URL runs: Obscura (a low-RAM Rust CDP
-    # server, opt-in per user) or Chromium (headless-shell). Default users run on
-    # Chromium, at BROWSER_FALLBACK_HOST_URL when this host runs Obscura.
+    # server) or Chromium (headless-shell). Browsers open on Chromium, at
+    # BROWSER_CHROME_HOST_URL when this host runs Obscura.
     BROWSER_ENGINE: BrowserEngine = BrowserEngine.OBSCURA
     # Path to the Obscura binary; required when BROWSER_ENGINE=obscura (the gaia
     # image sets it via ENV). Missing it fails the host launch loud, no fallback.

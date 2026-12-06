@@ -14,7 +14,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 These are the jobs that make GAIA proactive — reminder delivery, workflow generation and execution, tracked-todo runs, Gmail-to-memory ingestion and the housekeeping crons. Failures here are invisible to users until something they scheduled never happens. The "Task Rate by Name" panel breaks failures down by task_name.

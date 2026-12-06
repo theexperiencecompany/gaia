@@ -248,7 +248,7 @@ class TestEditCustomServer:
         repository.update = AsyncMock()
         with (
             patch(f"{_CRUD}.integration_repository", repository),
-            patch(f"{_CRUD}.cleanup_integration_chroma_data", AsyncMock()) as cleanup,
+            patch(f"{_CRUD}.cleanup_integration_catalog", AsyncMock()) as cleanup,
             pytest.raises(CredentialsNeedHttpsError, match=REFUSAL),
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
@@ -278,7 +278,7 @@ class TestEditCustomServer:
         repository.update = AsyncMock(return_value=stored)
         with (
             patch(f"{_CRUD}.integration_repository", repository),
-            patch(f"{_CRUD}.cleanup_integration_chroma_data", AsyncMock()),
+            patch(f"{_CRUD}.cleanup_integration_catalog", AsyncMock()),
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
 
@@ -354,3 +354,54 @@ class TestAuthorizationServerEndpoints:
 
         assert refreshed is True
         assert client.post.await_args.args[0] == "http://192.168.1.20/token"
+
+    async def _refresh_warning(self, outcome: object) -> tuple[dict[str, object], str]:
+        """Run a refresh that fails with outcome; return its one warning's fields and full text."""
+        store = AsyncMock()
+        store.get_refresh_token = AsyncMock(return_value="refresh-tok")
+        with (
+            patch("app.services.mcp.token_management.mcp_http_client") as http,
+            patch("app.services.mcp.token_management.log.warning") as warning,
+        ):
+            client = AsyncMock()
+            client.post = AsyncMock(side_effect=[outcome])
+            http.return_value.__aenter__ = AsyncMock(return_value=client)
+            http.return_value.__aexit__ = AsyncMock(return_value=False)
+            refreshed = await try_refresh_token(
+                store,
+                INTEGRATION_ID,
+                MCPConfig(server_url=LAN_HTTP, client_id="cid"),
+                _discovery_with_endpoints("http://192.168.1.20"),
+            )
+        assert refreshed is False
+        (logged,) = warning.call_args_list
+        return dict(logged.kwargs), repr(logged)
+
+    async def test_a_malformed_refresh_response_logs_its_fields_but_never_its_tokens(
+        self,
+    ) -> None:
+        # A validation error quotes its input: this one would carry the new refresh token.
+        response = MagicMock(status_code=200)
+        response.json.return_value = {
+            "refresh_token": "rt-must-not-leak",
+            "token_type": "Bearer",
+            "expires_in": "soon",
+        }
+
+        fields, text = await self._refresh_warning(response)
+
+        assert "rt-must-not-leak" not in text
+        assert (fields["error_type"], fields["error"]) == (
+            "ValidationError",
+            '[{"type":"missing","loc":["access_token"],"msg":"Field required"},'
+            '{"type":"int_parsing","loc":["expires_in"],'
+            '"msg":"Input should be a valid integer, unable to parse string as an integer"}]',
+        )
+
+    async def test_any_other_refresh_failure_logs_its_message(self) -> None:
+        fields, _ = await self._refresh_warning(RuntimeError("greenlet_spawn has not been called"))
+
+        assert (fields["error_type"], fields["error"]) == (
+            "RuntimeError",
+            "greenlet_spawn has not been called",
+        )

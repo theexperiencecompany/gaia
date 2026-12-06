@@ -392,7 +392,7 @@ async def test_an_unresolvable_host_is_a_lookup_failure_not_a_policy_refusal() -
 
 
 # ---------------------------------------------------------------------------
-# private_address_of — what browser_task refuses before a run starts
+# private_address_of — what the browser refuses before a host sees a page
 # ---------------------------------------------------------------------------
 
 

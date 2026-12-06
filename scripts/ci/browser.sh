@@ -12,20 +12,16 @@
 #                   missing fails: the browser slice never skips a scenario. A
 #                   pinned release is fetched up to DOWNLOAD_ATTEMPTS times until
 #                   it matches its digest, and never used unverified.
-#   chrome-host     Start a Chrome browser host (python -m app.browser_host) in the
-#                   background on BROWSER_HOST_PORT with a fresh host key, publish
-#                   the key and a login-encryption key to $GITHUB_ENV, and wait for
-#                   its healthz. Used by the on-demand browser eval.
-#   eval [ids]      Run the browser quality eval suite, all cases or the
-#                   comma-separated ids given.
+#   install-chromium
+#                   Install the e2e runner's Chromium and its apt dependencies, up to
+#                   INSTALL_ATTEMPTS times, INSTALL_RETRY_SECONDS apart: an Ubuntu
+#                   mirror that 404s a package its index still names clears itself
+#                   within seconds. The last attempt's error fails the lane.
+#
 # Env contract:
 #   locate        RUNNER_TEMP, GITHUB_ENV; CADDY_RELEASE_URL / CADDY_SHA512 and
 #                 FORTRESS_RELEASE_URL / FORTRESS_SHA256 replace the pinned releases
 #                 only for the script's own tests.
-#   chrome-host   RUNNER_TEMP, GITHUB_ENV, BROWSER_HOST_PORT; CHROMIUM_BIN, else google-chrome.
-#   eval          what the suite reads (BROWSER_HOST_URL, OPENROUTER_API_KEY, ...), and
-#                 OPENROUTER_MODEL: the model the browser agent runs on, which the
-#                 eval records as the run's model (the product, not the eval, picks it).
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -35,8 +31,9 @@ source "$(dirname "$0")/lib/pinned-release.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-# How long a host gets to launch its engine and answer healthz.
-HOST_READY_SECONDS=120
+# The Ubuntu mirror 404ed a package its own index named (run 139875169011, web-e2e-screen 2/2).
+INSTALL_ATTEMPTS=3
+INSTALL_RETRY_SECONDS="${INSTALL_RETRY_SECONDS:-5}"
 # The Caddy self-host runs (caddy:2.10.2-alpine in docker-compose.selfhost.yml),
 # and the sha512 of its linux_amd64 release from caddy_2.10.2_checksums.txt.
 CADDY_VERSION=2.10.2
@@ -99,44 +96,21 @@ cmd_locate() {
   ci_ok "browsers: $("$chrome" --version), Obscura at $obscura, Fortress $(dockerfile_arg FORTRESS_VERSION) at $fortress, proxy $("$caddy" version)"
 }
 
-cmd_chrome_host() {
-  local port="${BROWSER_HOST_PORT:?BROWSER_HOST_PORT required}"
-  local chrome key log
-  chrome="${CHROMIUM_BIN:-$(command -v google-chrome)}" || ci_die "google-chrome is not on this runner"
-  key="$(openssl rand -hex 16)"
-  log="${RUNNER_TEMP:?RUNNER_TEMP required}/browser-host.log"
-  {
-    echo "BROWSER_HOST_KEY=$key"
-    echo "BROWSER_STATE_ENCRYPTION_KEY=$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
-  } >> "${GITHUB_ENV:?GITHUB_ENV required}"
-  (
-    cd "$REPO_ROOT/apps/api"
-    BROWSER_HOST_KEY="$key" BROWSER_ENGINE=chromium CHROMIUM_BIN="$chrome" \
-      nohup uv run --frozen --group backend python -m app.browser_host > "$log" 2>&1 &
-  )
-  local waited=0
-  until curl -fsS -H "X-Host-Key: $key" "http://127.0.0.1:${port}/healthz" > /dev/null 2>&1; do
-    waited=$((waited + 1))
-    if [ "$waited" -ge "$HOST_READY_SECONDS" ]; then
-      cat "$log" >&2
-      ci_die "the Chrome host never answered healthz on port $port within ${HOST_READY_SECONDS}s"
+cmd_install_chromium() {
+  local attempt
+  for ((attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++)); do
+    if pnpm exec e2e-web install chromium --with-deps; then
+      return 0
     fi
-    sleep 1
+    [ "$attempt" -lt "$INSTALL_ATTEMPTS" ] || break
+    ci_warn "chromium install ${attempt}/${INSTALL_ATTEMPTS} failed, retrying in ${INSTALL_RETRY_SECONDS}s"
+    sleep "$INSTALL_RETRY_SECONDS"
   done
-  ci_ok "Chrome host: serving on port $port (log $log)"
-}
-
-cmd_eval() {
-  local only="${1:-}"
-  : "${OPENROUTER_MODEL:?OPENROUTER_MODEL required: the model the browser agent runs on, as the run records it}"
-  local args=(run --suite browser --providers openrouter)
-  [ -z "$only" ] || args+=(--only "$only")
-  cd "$REPO_ROOT/apps/api"
-  uv run --frozen --group backend python -m scripts.evals "${args[@]}"
+  ci_die "chromium install failed after ${INSTALL_ATTEMPTS} attempts"
 }
 
 usage() {
-  sed -n '2,26p' "$0" >&2
+  sed -n '2,24p' "$0" >&2
 }
 
 main() {
@@ -144,8 +118,7 @@ main() {
   shift || true
   case "$sub" in
     locate) cmd_locate "$@" ;;
-    chrome-host) cmd_chrome_host "$@" ;;
-    eval) cmd_eval "$@" ;;
+    install-chromium) cmd_install_chromium "$@" ;;
     *)
       echo "browser.sh: unknown subcommand '${sub}'" >&2
       usage

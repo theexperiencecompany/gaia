@@ -394,6 +394,15 @@ class TestCreateWaitIndexes:
             unique=True,
         )
         collection.create_index.assert_any_await("created_at", expireAfterSeconds=7 * 24 * 3600)
+        collection.create_index.assert_any_await(
+            [
+                ("user_id", 1),
+                ("condition", 1),
+                ("waiter", 1),
+                ("waiter_id", 1),
+                ("created_at", -1),
+            ]
+        )
 
 
 class TestCreateBrowserTasksIndexes:
@@ -401,7 +410,7 @@ class TestCreateBrowserTasksIndexes:
     async def test_history_and_a_domains_newest_handoff_each_have_an_index(
         self, mock_get_collection: MagicMock
     ) -> None:
-        """browser_task reads the user's newest handoff on a domain before every unattended start."""
+        """An unattended browser run reads the user's newest handoff on a domain before it opens."""
         collection = MagicMock()
         collection.create_index = AsyncMock()
         mock_get_collection.return_value = collection

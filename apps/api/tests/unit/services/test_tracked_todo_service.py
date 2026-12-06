@@ -1,6 +1,6 @@
 """Unit tests for tracked_todo_service (GAIA working-memory todo lifecycle).
 
-Covers the VFS label + canvas/log persistence + ChromaDB indexing pipeline,
+Covers the VFS label + canvas/log persistence + pgvector indexing pipeline,
 completion/archival, and the context-summary renderers the agent sees.
 """
 
@@ -26,7 +26,6 @@ from app.constants.todos import (
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
-    NoReplyPlan,
     TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
@@ -125,7 +124,7 @@ def mock_repo():
 def mock_deps():
     with (
         patch(f"{_MOD}.TodoService.create_todo", new_callable=AsyncMock) as m_create,
-        patch(f"{_MOD}.store_canvas_embedding", new_callable=AsyncMock) as m_store,
+        patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as m_store,
         patch(f"{_MOD}.set_canvas_completed", new_callable=AsyncMock) as m_mark,
         patch(f"{_MOD}.schedule_gaia_tasks_sync", new_callable=MagicMock) as m_sync,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as m_pool,
@@ -364,9 +363,9 @@ class TestACreateForACompletedRefReopensIt:
         assert update.parent_todo_id is None
         assert update.scheduled_at == _NEXT_CHECK and update.waiting_on is WaitingOn.EVENT
         assert update.recurrence is None and update.due_date is None
-        assert update.expires_at is None and update.question is None
-        # A reopen is a fresh start: no retries, re-asks or holds carried from before.
-        assert (update.gaia_retry_count, update.reasks_used, update.hold_checks) == (0, 0, 0)
+        assert update.expires_at is None
+        # A reopen is a fresh start: no retries carried from before.
+        assert update.gaia_retry_count == 0
 
     async def test_project_description_references_and_priority_apply_only_when_given(
         self, mock_repo, mock_deps, reopen
@@ -546,10 +545,10 @@ class TestReopenForItsRef:
         seams.waiting.assert_awaited_once_with(
             _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by="GAIA"
         )
-        index = seams.index.await_args.kwargs
-        assert index["todo_id"] == _REOPENED_ID and index["user_id"] == USER_ID
-        assert index["title"] == seams.doc.title and index["labels"] == seams.doc.labels
-        assert index["canvas_content"].startswith(seams.doc.canvas_content or "")
+        row = seams.index.await_args.args[0]
+        assert row.todo_id == _REOPENED_ID and row.user_id == USER_ID
+        assert row.title == seams.doc.title
+        assert row.text.startswith(seams.doc.canvas_content or "")
         (user, event), _ = seams.capture.call_args
         assert user == UserId(USER_ID)
         assert event.todo_id == _REOPENED_ID and event.ref_source == ExternalRefSource.GMAIL_THREAD
@@ -703,7 +702,7 @@ class TestCreateTrackedTodo:
         assert "- Thread: NW-4471" in update.canvas_content
         assert update.activity_content.startswith("- 2026-09-12: Tracked todo created.")
         assert update.activity_content.endswith("[created]")
-        assert "Tracked todo created" in mock_deps.store.await_args.kwargs["canvas_content"]
+        assert "Tracked todo created" in mock_deps.store.await_args.args[0].text
 
     async def test_activity_and_embedding_are_joined_with_a_blank_line(self, mock_repo, mock_deps):
         """The moved activity, creation marker, and embedding text are separate paragraphs joined by a blank line; any other joiner welds them into one line the append-only parser can no longer read."""
@@ -723,7 +722,7 @@ class TestCreateTrackedTodo:
 
         update = mock_repo.update.await_args.kwargs["update"]
         assert update.activity_content == "- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
-        assert mock_deps.store.await_args.kwargs["canvas_content"] == (
+        assert mock_deps.store.await_args.args[0].text == (
             f"{update.canvas_content}\n\n- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
         )
 
@@ -874,11 +873,8 @@ class TestCreateTrackedTodo:
         assert update.activity_content.endswith("[created]")
 
         mock_deps.store.assert_awaited_once()
-        store_kwargs = mock_deps.store.call_args.kwargs
-        assert store_kwargs["todo_id"] == TODO_ID
-        assert store_kwargs["user_id"] == USER_ID
-        assert store_kwargs["title"] == "Prepare Q3 report"
-        assert GAIA_TRACKED_LABEL in store_kwargs["labels"]
+        row = mock_deps.store.call_args.args[0]
+        assert (row.todo_id, row.user_id, row.title) == (TODO_ID, USER_ID, "Prepare Q3 report")
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     async def test_a_new_todo_is_inserted_with_the_description_project_and_priority_given(
@@ -909,7 +905,7 @@ class TestCreateTrackedTodo:
         assert mock_repo.update.await_args.kwargs["update"].canvas_content.startswith(
             "custom canvas"
         )
-        assert mock_deps.store.call_args.kwargs["canvas_content"].startswith("custom canvas")
+        assert mock_deps.store.call_args.args[0].text.startswith("custom canvas")
 
     async def test_run_results_are_delivered_unless_the_caller_opts_out(self, mock_repo, mock_deps):
         """The default decides whether a new tracked todo ever messages the user at all."""
@@ -1404,23 +1400,22 @@ class TestTheSummaryCollapsesSubTodos:
             " | ID: todo-1 | files: /workspace/gaia-tasks/prepare-q3-report-todo-1/"
         )
 
-    async def test_a_todo_waiting_on_the_user_shows_the_question_and_what_happens_if_unanswered(
-        self, mock_repo
-    ):
+    async def test_a_todo_waiting_on_the_user_shows_the_question_its_run_asked(self, mock_repo):
         """The model reads this block on every turn: it must see why each todo is still open."""
         doc = _todo_doc(
-            waiting_on=WaitingOn.USER,
-            question="Keep newsletters out?",
-            if_no_reply=NoReplyPlan.PROCEED,
-            default_action="skip them",
-            scheduled_at=datetime.now(UTC) + timedelta(days=2, hours=1),
+            waiting_on=WaitingOn.TIME, scheduled_at=datetime.now(UTC) + timedelta(days=2, hours=1)
         )
         mock_repo.list_active_tracked.return_value = [doc]
 
-        line = (await TrackedTodoService.get_active_tracked_summary(USER_ID)).split("\n")[1]
+        with patch(
+            f"{_MOD}.open_todo_questions",
+            AsyncMock(return_value={doc.id: "Keep newsletters out?"}),
+        ) as asked:
+            line = (await TrackedTodoService.get_active_tracked_summary(USER_ID)).split("\n")[1]
 
+        asked.assert_awaited_once_with(USER_ID)
         assert (
-            'waiting on the user: "Keep newsletters out?" (expires in 2d, then proceed: skip them)'
+            'next check in 2d | waiting on the user\'s answer to "Keep newsletters out?" | ID:'
             in line
         )
 
@@ -2034,16 +2029,10 @@ class TestACreatedTodoNeedsANextStep:
         assert "at most 14 days" in str(refused.value)
         mock_deps.create.assert_not_awaited()
 
-    async def test_the_waiting_fields_are_saved_and_on_the_timeline(self, mock_repo, mock_deps):
+    async def test_what_it_waits_on_is_saved_and_on_the_timeline(self, mock_repo, mock_deps):
         mock_deps.create.return_value = _todo_response()
         fixed = datetime(2026, 9, 13, 12, 0, tzinfo=UTC)
-        schedule = TodoUpdate(
-            waiting_on=WaitingOn.USER,
-            question="Should I ignore Raj's email?",
-            if_no_reply=NoReplyPlan.PROCEED,
-            default_action="archive the thread",
-            scheduled_at=fixed + timedelta(days=2),
-        )
+        schedule = TodoUpdate(waiting_on=WaitingOn.EVENT, scheduled_at=fixed + timedelta(days=2))
 
         with patch(f"{_MOD}.datetime") as m_now:
             m_now.now.return_value = fixed
@@ -2052,16 +2041,8 @@ class TestACreatedTodoNeedsANextStep:
             )
 
         update = mock_repo.update.await_args.kwargs["update"]
-        assert (update.waiting_on, update.question) == (
-            WaitingOn.USER,
-            "Should I ignore Raj's email?",
-        )
-        assert (update.if_no_reply, update.default_action) == (
-            NoReplyPlan.PROCEED,
-            "archive the thread",
-        )
+        assert update.waiting_on is WaitingOn.EVENT
         assert update.activity_content.splitlines()[-1] == (
-            "- 2026-09-13T12:00:00+00:00 [waiting_changed] waiting on user, "
-            'asked "Should I ignore Raj\'s email?", if no reply: proceed (archive the thread), '
+            "- 2026-09-13T12:00:00+00:00 [waiting_changed] waiting on event, "
             "by GAIA in conversation 00f7c88f"
         )

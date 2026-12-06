@@ -20,6 +20,7 @@ from app.models.conversation_log_models import (
     RejectReason,
     ReplySettled,
     StartAck,
+    StopBrowser,
     StopBy,
     Transition,
     WithdrawApprovals,
@@ -132,7 +133,7 @@ def test_stop_without_covers_through_covers_everything_before_it() -> None:
     result = _accept(state, 3, stop("s"))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == ()
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
@@ -140,7 +141,7 @@ def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
     result = _accept(state, 4, stop("s", covers_through=2))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (3,)
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_never_lowers_stopped_through() -> None:
@@ -148,7 +149,7 @@ def test_stop_never_lowers_stopped_through() -> None:
     result = _accept(state, 5, stop("s2", covers_through=1))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (4,)
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
@@ -164,14 +165,17 @@ def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
     )
     result = _accept(state, 7, stop("s", covers_through=3))
     assert [item.task_id for item in result.state.work] == ["t3"]
-    assert result.effects == (Preempt(stop_through=3), CancelWork(task_ids=("t1", "t2")))
+    assert result.effects == (
+        Preempt(stop_through=3),
+        CancelWork(task_ids=("t1", "t2"), by=StopBy.USER),
+    )
 
 
 def test_stop_leaves_work_caused_after_it_untouched_and_emits_no_cancel() -> None:
     state, _ = fold([user("u1"), user("u2"), started("w", "t1", 2)])
     result = _accept(state, 4, stop("s", covers_through=1))
     assert result.state.work == state.work
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 @pytest.mark.parametrize("covers_through", [3, 4])
@@ -373,7 +377,7 @@ def test_work_joining_work_that_is_not_live_is_rejected() -> None:
 def test_a_stop_covering_joined_work_cancels_every_task_handed_to_it() -> None:
     state, _ = fold([user("u1"), started("w1", "t1", 1), user("u3"), _joining("w2", "t2", 3, "t1")])
     result = _accept(state, 5, stop("s"))
-    assert CancelWork(task_ids=("t1", "t2")) in result.effects
+    assert CancelWork(task_ids=("t1", "t2"), by=StopBy.USER) in result.effects
     assert result.state.work == ()
 
 
@@ -623,7 +627,7 @@ def test_approval_requested_then_stop_cancels_the_waiting_task() -> None:
     )
     assert effects[-2:] == [
         Preempt(stop_through=3),
-        CancelWork(task_ids=("t1",), approval_ids=("ap1",)),
+        CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER),
     ]
 
 
@@ -664,7 +668,12 @@ def test_stop_while_a_reply_is_open() -> None:
         open_reply=None,
         work=(),
     )
-    assert effects == [KickStep(), StartAck(message_id="u1"), Preempt(stop_through=2)]
+    assert effects == [
+        KickStep(),
+        StartAck(message_id="u1"),
+        Preempt(stop_through=2),
+        StopBrowser(),
+    ]
 
 
 def test_stopped_reply_may_settle_answering_nothing() -> None:
@@ -685,7 +694,7 @@ def test_work_started_after_a_stop_survives_it() -> None:
     state, effects = fold(log)
     assert state.work == (_work("t2", 4),)
     assert state.unsettled_waking == (4,)
-    assert effects.count(CancelWork(task_ids=("t1",))) == 1
+    assert effects.count(CancelWork(task_ids=("t1",), by=StopBy.USER)) == 1
     assert not any(isinstance(effect, CancelWork) and "t2" in effect.task_ids for effect in effects)
 
 
@@ -719,7 +728,7 @@ def test_gaia_stop_covering_up_to_its_batch_leaves_the_batch_waking() -> None:
     )
     assert state.unsettled_waking == (batch_start,)
     assert (state.stopped_through, state.work) == (4, ())
-    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",))]
+    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",), by=StopBy.GAIA)]
 
 
 def test_ten_user_messages_then_one_reply() -> None:
@@ -1027,7 +1036,7 @@ def test_a_replay_parked_on_its_approval_does_not_hold_off_other_work() -> None:
 def test_a_stop_cancels_parked_work_and_the_approval_it_waits_on() -> None:
     result = _accept(_parked(), 7, stop("s"))
     assert result.state.work == ()
-    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",)) in result.effects
+    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER) in result.effects
 
 
 def _resumed_by_the_first_of_two() -> ConversationState:
@@ -1133,3 +1142,40 @@ def test_numbering_starts_over_once_no_approval_is_open() -> None:
         ]
     )
     assert numbers == [1, 1]
+
+
+def test_a_card_approved_with_a_change_owes_a_re_ask_until_the_next_settle() -> None:
+    """B10: whether a re-ask was owed was read off the log in the step, beside the reducer's own asking."""
+    amended = ApprovalDecided(
+        id="d",
+        approval_id="ap1",
+        outcome=ApprovalOutcome.APPROVED,
+        decider=ApprovalDecider.USER,
+        feedback="use my other email",
+    )
+    owed = _accept(_before_park(), 6, amended).state
+    assert owed.owes_re_ask and not owed.asking
+
+    plain = amended.model_copy(update={"feedback": None})
+    assert not _accept(_before_park(), 6, plain).state.owes_re_ask
+
+    asked_again = _accept(owed, 7, user("u2")).state
+    opened_reply = _accept(asked_again, 8, opened("r2-open", "r2")).state
+    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
+    assert not answered.owes_re_ask
+
+
+def test_a_settle_through_the_amending_decision_owes_no_re_ask() -> None:
+    amended = ApprovalDecided(
+        id="d",
+        approval_id="ap1",
+        outcome=ApprovalOutcome.APPROVED,
+        decider=ApprovalDecider.USER,
+        feedback="use my other email",
+    )
+    asked_on = _accept(_before_park(), 6, user("u2")).state
+    owed = _accept(asked_on, 7, amended).state
+    opened_reply = _accept(owed, 8, opened("r2-open", "r2")).state
+    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
+    assert answered.settled_through == 7
+    assert not answered.owes_re_ask

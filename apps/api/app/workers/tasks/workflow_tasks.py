@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,8 +44,8 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationKind
 from app.constants.user_activity import ActivityStatus
-from app.constants.waits import WAIT_MET_CONTEXT_KEY
-from app.constants.workflows import WorkflowDelivery
+from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
+from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
 from app.core.websocket_manager import get_websocket_manager
 from app.db.redis import redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -55,8 +56,7 @@ from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.conversation_log_models import (
-    StopBy,
-    StopRequested,
+    LoggedEntry,
     WorkflowFired,
     WorkflowRun,
     WorkOutcome,
@@ -97,7 +97,7 @@ from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.log import Accepted, accept
-from app.services.conversation.outcome import await_outcome
+from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
@@ -109,6 +109,7 @@ from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
 from app.services.links.service import attach_link
 from app.services.notification_service import notification_service
+from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
 from app.services.scheduler_metrics import (
     ScheduledTaskKind,
@@ -138,6 +139,7 @@ from app.services.workflow.execution_service import (
     PlaybookReplayRefused,
     WorkflowFireOverlapped,
     WorkflowFireTimedOut,
+    WorkflowRunContinues,
     WorkflowRunFailed,
     WorkflowTurnFailed,
     complete_execution,
@@ -167,8 +169,10 @@ from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
 from app.utils.occurrence import parse_occurrence_stamp
+from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone, format_local_time
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
+from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.catalog.workflows import WorkflowCreated, WorkflowExecuted
@@ -830,6 +834,31 @@ async def _discard_playbook(
         )
 
 
+class PendingHeal(BaseModel):
+    """A heal run's playbook body: what one finished heal spends an attempt against."""
+
+    playbook_id: str
+    revision: int
+
+
+class FireClose(BaseModel):
+    """How a fire closes its execution once its run finishes, decided where its run kind is known.
+
+    checks_fresh_playbook is False for a run that heals or replays a playbook: what it froze
+    is checked by the heal itself. heal is the attempt a finished heal spends.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    summary: str
+    checks_fresh_playbook: bool
+    heal: PendingHeal | None = None
+
+
+#: An ordinary agent run: its summary, and any playbook it froze checked against its results.
+AGENT_CLOSE = FireClose(summary=AGENT_RUN_SUMMARY, checks_fresh_playbook=True)
+
+
 @dataclass(frozen=True)
 class _Fire:
     """One fire of one workflow, as the run paths see it."""
@@ -844,8 +873,27 @@ class _Fire:
     quiet_hours: QuietHoursBypass | QuietHoursHold | None = None
 
 
-async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
-    """Run the fire on whichever path can carry it, returning conversation, trace, and summary.
+async def _run_as_agent(
+    fire: _Fire,
+    close: FireClose,
+    *,
+    context: dict[str, object] | None = None,
+    replayed: Sequence[RecordedCall] = (),
+) -> tuple[str, list[RecordedCall], FireClose]:
+    """Hand the fire to the agent; its execution closes as close says, now or once a continuation finishes."""
+    conversation_id, trace = await execute_workflow_as_chat(
+        fire.workflow,
+        fire.user,
+        fire.context if context is None else context,
+        execution_id=fire.execution_id,
+        replayed=replayed,
+        close=close,
+    )
+    return conversation_id, trace, close
+
+
+async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose]:
+    """Run the fire on whichever path can carry it, returning conversation, trace, and how it closes.
 
     A playbook replays only while its workflow_hash still matches the
     workflow; a user edit invalidates it. A replay that stops partway hands
@@ -860,9 +908,7 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
 
     if _FireStamp.model_validate(context).wait_met:
         log.set_ns("playbook", mode="agent", reason="wait_met", llm_calls=0)
-        return *await execute_workflow_as_chat(
-            workflow, user, context, execution_id=fire.execution_id
-        ), AGENT_RUN_SUMMARY
+        return await _run_as_agent(fire, AGENT_CLOSE)
 
     # A playbook is an optimisation, never a precondition: if this read fails
     # the workflow must still run, so the failure costs only the replay —
@@ -877,15 +923,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
             error=str(e)[:_ERROR_EXCERPT_CHARS],
         )
         log.set_ns("playbook", mode="agent", reason="lookup_failed", llm_calls=0)
-        return *await execute_workflow_as_chat(
-            workflow, user, context, execution_id=fire.execution_id
-        ), AGENT_RUN_SUMMARY
+        return await _run_as_agent(fire, AGENT_CLOSE)
 
     if playbook is None:
         log.set_ns("playbook", mode="agent", reason="no_playbook", llm_calls=0)
-        return *await execute_workflow_as_chat(
-            workflow, user, context, execution_id=fire.execution_id
-        ), AGENT_RUN_SUMMARY
+        return await _run_as_agent(fire, AGENT_CLOSE)
 
     if playbook.workflow_hash != workflow_hash(workflow.prompt, workflow.steps):
         # Deleted, not merely skipped: the check brief only asks for a playbook
@@ -901,9 +943,10 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
             playbook_id=playbook.playbook_id,
             llm_calls=0,
         )
-        return *await execute_workflow_as_chat(
-            workflow, user, context, execution_id=fire.execution_id
-        ), SHORTCUT_DISCARDED_SUMMARY
+        # An ordinary agent run in its place: a playbook it freezes is checked like any other.
+        return await _run_as_agent(
+            fire, FireClose(summary=SHORTCUT_DISCARDED_SUMMARY, checks_fresh_playbook=True)
+        )
 
     # A distrusted playbook isn't replayed — the agent heals it instead, then
     # rewrites or disables it. An attempt only counts if the heal run actually
@@ -926,9 +969,7 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
                 heal_attempts=playbook.heal_attempts,
                 llm_calls=0,
             )
-            return *await execute_workflow_as_chat(
-                workflow, user, context, execution_id=fire.execution_id
-            ), AGENT_RUN_SUMMARY
+            return await _run_as_agent(fire, AGENT_CLOSE)
         log.set_ns(
             "playbook",
             mode="agent",
@@ -938,16 +979,14 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
             heal_attempts=playbook.heal_attempts,
             llm_calls=0,
         )
-        healed = await execute_workflow_as_chat(
-            workflow, user, context, execution_id=fire.execution_id
+        return await _run_as_agent(
+            fire,
+            FireClose(
+                summary=HEAL_RUN_SUMMARY,
+                checks_fresh_playbook=False,
+                heal=PendingHeal(playbook_id=playbook.playbook_id, revision=playbook.revision),
+            ),
         )
-        await playbook_repository.increment_heal_attempts(
-            workflow_id,
-            workflow.user_id,
-            playbook_id=playbook.playbook_id,
-            revision=playbook.revision,
-        )
-        return *healed, HEAL_RUN_SUMMARY
 
     conversation_id, result = await execute_workflow_as_playbook(
         workflow, user, context, playbook, execution_id=fire.execution_id
@@ -961,7 +1000,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
             playbook_id=playbook.playbook_id,
             llm_calls=result.llm_calls,
         )
-        return conversation_id, result.trace, REPLAY_CANCELLED_SUMMARY
+        return (
+            conversation_id,
+            result.trace,
+            FireClose(summary=REPLAY_CANCELLED_SUMMARY, checks_fresh_playbook=False),
+        )
     # From here on the replay's calls are history that happened. Whatever ends
     # this fire — a result, a queued hand-off, or a failure — carries them, or
     # the next fire reads an empty record and repeats every side effect.
@@ -972,6 +1015,9 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
             conversation_id,
             result,
         )
+    except WorkflowRunContinues:
+        # Not a failed fallback: its continuation closes the fire.
+        raise
     except Exception as exc:
         raise PlaybookFallbackFailed(
             exc, conversation_id=conversation_id, trace=result.trace
@@ -1053,7 +1099,7 @@ async def _deliver_replay(
     playbook: PlaybookDocument,
     conversation_id: str,
     result: PlaybookRunResult,
-) -> tuple[str, list[RecordedCall], str]:
+) -> tuple[str, list[RecordedCall], FireClose]:
     """Write a trusted replay's turn and tell the user.
 
     The other outcomes leave the conversation to the agent run that takes
@@ -1092,7 +1138,7 @@ async def _deliver_replay(
         broke_through=broke_through,
     )
     summary = REPLAY_SUMMARY if result.narration_failed is None else REPLAY_NARRATION_FAILED_SUMMARY
-    return conversation_id, result.trace, summary
+    return conversation_id, result.trace, FireClose(summary=summary, checks_fresh_playbook=False)
 
 
 async def _finish_after_replay(
@@ -1100,7 +1146,7 @@ async def _finish_after_replay(
     playbook: PlaybookDocument,
     conversation_id: str,
     result: PlaybookRunResult,
-) -> tuple[str, list[RecordedCall], str]:
+) -> tuple[str, list[RecordedCall], FireClose]:
     """Record the replay's outcome, then deliver its result or let the agent finish the run.
 
     Only a trusted result is delivered; FAILED or SUSPECT hands the fire to
@@ -1108,7 +1154,7 @@ async def _finish_after_replay(
     confident wrong brief. Suspect outcomes accumulate on the playbook; at
     PLAYBOOK_SUSPECT_STREAK_LIMIT it is dropped so the agent authors afresh.
     """
-    workflow, workflow_id, context, user = fire.workflow, fire.workflow_id, fire.context, fire.user
+    workflow, workflow_id, context = fire.workflow, fire.workflow_id, fire.context
     if not result.ok:
         status = PlaybookRunStatus.FAILED
         reason = result.failure
@@ -1206,26 +1252,24 @@ async def _finish_after_replay(
         # reason is result.suspect on this branch, and SUSPECT status is reached
         # only when that is set, so there is no empty case left to name here.
         summary = REPLAY_FLAGGED_SUMMARY.format(reason=str(reason).rstrip("."))
-    conversation_id, agent_trace = await execute_workflow_as_chat(
-        workflow,
-        user,
-        {**context, PLAYBOOK_FALLBACK_CONTEXT_KEY: _fallback_note(result)},
-        execution_id=fire.execution_id,
-        replayed=result.trace,
-    )
     # This was a heal run too: it carried the heal brief and ended with a
     # decision, so it spends an attempt on the body it healed (a rewrite moved
     # the revision on, and the count then lands nowhere).
-    if not disabled:
-        await playbook_repository.increment_heal_attempts(
-            workflow_id,
-            workflow.user_id,
-            playbook_id=playbook.playbook_id,
-            revision=playbook.revision,
-        )
+    close = FireClose(
+        summary=summary,
+        checks_fresh_playbook=False,
+        heal=None
+        if disabled
+        else PendingHeal(playbook_id=playbook.playbook_id, revision=playbook.revision),
+    )
     # The trace opens with the replay's own calls (execute_workflow_as_chat seeds
     # them): what the agent was told not to repeat, and the next run's history.
-    return conversation_id, agent_trace, summary
+    return await _run_as_agent(
+        fire,
+        close,
+        context={**context, PLAYBOOK_FALLBACK_CONTEXT_KEY: _fallback_note(result)},
+        replayed=result.trace,
+    )
 
 
 def _derive_trigger_type(stamp: _FireStamp) -> str:
@@ -1412,11 +1456,63 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
     conversation_id: str | None
     trace: list[RecordedCall]
     if run := _system_run_of(workflow):
-        conversation_id, trace, summary = None, [], await run(workflow)
+        # A system pipeline authors no playbook: there is nothing fresh to check.
+        conversation_id, trace = None, []
+        close = FireClose(summary=await run(workflow), checks_fresh_playbook=False)
     else:
-        conversation_id, trace, summary = await _run_workflow(fire)
+        try:
+            conversation_id, trace, close = await _run_workflow(fire)
+        except WorkflowRunContinues:
+            # Its continuation closes the execution; the next occurrence is armed now.
+            await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+            return f"Workflow {workflow_id} continues past its time slot"
 
-    # Track successful execution
+    await _record_success(
+        workflow,
+        workflow_id,
+        trigger_type,
+        execution_id,
+        _RunClosed(
+            conversation_id, trace, _with_quiet_hours(close.summary, fire.quiet_hours), close
+        ),
+    )
+
+    # Arm the next occurrence (scheduled recurring workflows only). A re-arm
+    # failure must not turn a successful execution into a reported failure.
+    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+
+    return f"Workflow {workflow_id} executed successfully"
+
+
+def _with_quiet_hours(summary: str, quiet_hours: QuietHoursBypass | QuietHoursHold | None) -> str:
+    return summary if quiet_hours is None else f"{quiet_hours.summary}. {summary}"
+
+
+class _RunClosed(NamedTuple):
+    """What a finished fire closes its execution with: its conversation, record and summary."""
+
+    conversation_id: str | None
+    trace: list[RecordedCall]
+    #: The summary the history shows, quiet hours named.
+    summary: str
+    close: FireClose
+
+
+async def _record_success(
+    workflow: Workflow, workflow_id: str, trigger_type: str, execution_id: str, closed: _RunClosed
+) -> None:
+    """Close the execution as a success: its heal attempt, count, record, fresh playbook and event.
+
+    A heal's attempt is spent first, so a closeout that fails after it still counts the heal.
+    """
+    conversation_id, trace, summary, close = closed
+    if close.heal is not None:
+        await playbook_repository.increment_heal_attempts(
+            workflow_id,
+            workflow.user_id,
+            playbook_id=close.heal.playbook_id,
+            revision=close.heal.revision,
+        )
     await WorkflowService.increment_execution_count(
         workflow_id, workflow.user_id, is_successful=True
     )
@@ -1427,7 +1523,7 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
     await complete_execution(
         execution_id=execution_id,
         status="success",
-        summary=summary if fire.quiet_hours is None else f"{fire.quiet_hours.summary}. {summary}",
+        summary=summary,
         conversation_id=conversation_id,
         trace=trace,
     )
@@ -1435,7 +1531,7 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
     # A playbook this run wrote is checked against this run's own results:
     # frozen on an empty result, it is distrusted before it is ever replayed.
     await distrust_fresh_playbook(
-        workflow_id, workflow.user_id, trace, healing=summary != AGENT_RUN_SUMMARY
+        workflow_id, workflow.user_id, trace, healing=not close.checks_fresh_playbook
     )
 
     # The run-now endpoint captures manual executions at queue time
@@ -1446,12 +1542,6 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
             UserId(workflow.user_id),
             WorkflowExecuted(workflow_id=workflow_id, trigger_type=trigger_type),
         )
-
-    # Arm the next occurrence (scheduled recurring workflows only). A re-arm
-    # failure must not turn a successful execution into a reported failure.
-    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
-
-    return f"Workflow {workflow_id} executed successfully"
 
 
 def _unwrapped(raised: Exception) -> Exception:
@@ -1588,6 +1678,26 @@ async def _retire_ownerless_workflow(workflow: Workflow, workflow_id: str) -> st
         workflow_id, workflow.user_id, reason=DeactivationReason.OWNER_NOT_FOUND
     )
     return f"Workflow {workflow_id} retired: its owner is not a user"
+
+
+async def _skip_asking_fire(workflow: Workflow, workflow_id: str, trigger_type: str) -> str | None:
+    """Skip a scheduled fire while the workflow's last run waits on the user's answer, or None.
+
+    Any other fire (the event the question waited on, a run the user started) runs and, once
+    it can start, closes the question: it is the answer, or a new run that replaces the one
+    that asked.
+    """
+    if trigger_type != TriggerType.SCHEDULE.value:
+        return None
+    question = await open_question_of(workflow.user_id, WaiterKind.WORKFLOW, workflow_id)
+    if question is None:
+        return None
+    log.info(
+        f"{LogTag.WORKER} Workflow skipped — its last run waits on the user's answer",
+        workflow_id=workflow_id,
+    )
+    await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+    return f"Workflow {workflow_id} skipped — waiting on the user's answer"
 
 
 async def _skip_unpaid_fire(
@@ -1747,6 +1857,7 @@ async def _execute_workflow_fire(workflow_id: str, context: dict[str, object] | 
             or await _admit_fire(
                 workflow, workflow_id, trigger_type, stamp.scheduled_for, actual_fire_utc
             )
+            or await _skip_asking_fire(workflow, workflow_id, trigger_type)
         )
         if skipped:
             return skipped
@@ -1768,6 +1879,14 @@ async def _execute_workflow_fire(workflow_id: str, context: dict[str, object] | 
         context, skip_reason = await _drain_trigger_events(batch_key, context, workflow_id)
         if skip_reason:
             return skip_reason
+        # Past every gate, so a refused fire leaves the question for a later one to answer. A
+        # scheduled fire gets here only with none open (_skip_asking_fire), so it closes nothing.
+        await take_question_of(
+            workflow.user_id,
+            WaiterKind.WORKFLOW,
+            workflow_id,
+            "event" if stamp.wait_met is not None else "new_run",
+        )
 
         # Create execution record at start (before running, so the failure
         # handler below can reference it).
@@ -2012,6 +2131,7 @@ async def execute_workflow_as_chat(
     *,
     execution_id: str,
     replayed: Sequence[RecordedCall] = (),
+    close: FireClose = AGENT_CLOSE,
 ) -> tuple[str, list[RecordedCall]]:
     """Fire the workflow into its conversation, wait for the step to answer it, and deliver the answer.
 
@@ -2040,14 +2160,33 @@ async def execute_workflow_as_chat(
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
     except TimeoutError:
-        # Settled as stopped, so the step can never run the fire after the job recorded it failed.
-        stop = StopRequested(
-            id=f"workflow:{execution_id}:timed_out",
-            by=StopBy.GAIA,
-            covers_through=fired.appended.logged.seq,
+        # Never a Stop: the run pauses at its time slot and resumes in a fresh job, so the wait does too.
+        await _hand_fire_wait_to_job(
+            FireWait(
+                workflow_id=workflow.id,
+                user_id=user_id,
+                execution_id=execution_id,
+                conversation_id=conversation_id,
+                fired=fired.appended.logged,
+                run=run,
+                trigger_type=_derive_trigger_type(_FireStamp.model_validate(context)),
+                close=close,
+            )
         )
-        await accept(ports, conversation_id, user_id, stop)
-        raise
+        raise WorkflowRunContinues(f"execution {execution_id} continues in a later job") from None
+    return conversation_id, await _finish_chat_fire(
+        workflow, execution_id, conversation_id, run, outcome
+    )
+
+
+async def _finish_chat_fire(
+    workflow: Workflow,
+    execution_id: str,
+    conversation_id: str,
+    run: WorkflowRun,
+    outcome: EntryOutcome,
+) -> list[RecordedCall]:
+    """Deliver what the fire's run settled to and return its record; WorkflowTurnFailed when it failed."""
     trace = await _run_trace(execution_id, workflow.id)
     if outcome.failure is not None:
         raise WorkflowTurnFailed(
@@ -2064,7 +2203,84 @@ async def execute_workflow_as_chat(
             delivery=run.trigger.workflow_delivery,
             broke_through=isinstance(run.trigger.quiet_hours, QuietHoursBypass),
         )
-    return conversation_id, trace
+    return trace
+
+
+class FireWait(BaseModel):
+    """A chat fire whose run outlived its job's wait: what the job waiting on it next needs."""
+
+    workflow_id: str
+    user_id: str
+    execution_id: str
+    conversation_id: str
+    fired: LoggedEntry
+    run: WorkflowRun
+    trigger_type: str
+    #: How the fire closes its execution once its run finishes.
+    close: FireClose = AGENT_CLOSE
+
+
+async def _hand_fire_wait_to_job(wait: FireWait) -> None:
+    await enqueue_worker_job(await RedisPoolManager.get_pool(), CONTINUE_WORKFLOW_FIRE_TASK, wait)
+    log.set_ns("workflow_fire", continues="ran past its time slot")
+
+
+async def continue_workflow_fire(
+    ctx: Mapping[str, object],  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+    wait: FireWait,
+) -> str:
+    """Wait on a fire whose run outlived its first job, then close it out as that job would have.
+
+    A run still going when this wait ends hands the wait to the next job; its cost wall stops it.
+    """
+    log.set(workflow=WorkflowContext(id=wait.workflow_id, execution_id=wait.execution_id))
+    workflow = await workflow_scheduler.get_task(wait.workflow_id)
+    if workflow is None:
+        return f"Workflow {wait.workflow_id} gone; its continued fire is dropped"
+    try:
+        outcome = await await_outcome(
+            runtime_ports().log,
+            wait.conversation_id,
+            wait.user_id,
+            wait.fired,
+            BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
+        )
+    except TimeoutError as still_running:
+        log.warning(
+            f"{LogTag.WORKER} Continued workflow fire still running; wait handed on",
+            workflow_id=wait.workflow_id,
+            error_type=type(still_running).__name__,
+        )
+        await _hand_fire_wait_to_job(wait)
+        return f"Workflow {wait.workflow_id} still running; wait handed on"
+    try:
+        trace = await _finish_chat_fire(
+            workflow, wait.execution_id, wait.conversation_id, wait.run, outcome
+        )
+    except WorkflowTurnFailed as failed:
+        log.warning(
+            f"{LogTag.WORKER} Continued workflow fire failed",
+            workflow_id=wait.workflow_id,
+            error=str(failed),
+            error_type=type(failed).__name__,
+        )
+        await _record_execution_failure(
+            failed, workflow, wait.workflow_id, wait.execution_id, record=failed
+        )
+        return f"Workflow {wait.workflow_id} failed after continuing"
+    await _record_success(
+        workflow,
+        wait.workflow_id,
+        wait.trigger_type,
+        wait.execution_id,
+        _RunClosed(
+            wait.conversation_id,
+            trace,
+            _with_quiet_hours(wait.close.summary, wait.run.trigger.quiet_hours),
+            wait.close,
+        ),
+    )
+    return f"Workflow {wait.workflow_id} executed successfully after continuing"
 
 
 async def regenerate_workflow_steps(

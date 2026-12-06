@@ -1198,8 +1198,9 @@ async def create_wait_indexes() -> None:
     """Create indexes for the waits collection.
 
     Unique on (user_id, condition, subject_id, waiter, waiter_id), the key every ask writes
-    and every met condition takes by its prefix; a TTL on created_at drops an ask unanswered
-    for 7 days.
+    and every met condition takes by its prefix; (user_id, condition, waiter, waiter_id,
+    created_at) serves a waiter's own asks newest first (find_waiting); a TTL on created_at
+    drops an ask unanswered for 7 days.
     """
     waits_collection = get_async_collection("waits")
     try:
@@ -1213,6 +1214,15 @@ async def create_wait_indexes() -> None:
                     ("waiter_id", 1),
                 ],
                 unique=True,
+            ),
+            waits_collection.create_index(
+                [
+                    ("user_id", 1),
+                    ("condition", 1),
+                    ("waiter", 1),
+                    ("waiter_id", 1),
+                    ("created_at", -1),
+                ]
             ),
             waits_collection.create_index("created_at", expireAfterSeconds=WAIT_TTL_SECONDS),
         )
@@ -1254,6 +1264,10 @@ async def create_approval_ledger_indexes() -> None:
             # A user's undecided approvals, oldest first: the brief's approval candidates.
             approval_ledger_collection.create_index(
                 [("user_id", 1), ("outcome", 1), ("created_at", 1)]
+            ),
+            # One tool's undecided approvals across users, oldest first: a deleted tool's drain.
+            approval_ledger_collection.create_index(
+                [("tool_name", 1), ("outcome", 1), ("created_at", 1)]
             ),
         )
     except Exception as e:

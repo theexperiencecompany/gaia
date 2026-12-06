@@ -12,10 +12,10 @@ gaia-infra), not bind-mounted — so any change ships only via a rebuild of
 `ghcr.io/theexperiencecompany/gaia-grafana`. The `docker-grafana` job in
 `build.yml` copies `alert-rules.yaml` from this repo into the gaia-infra build
 context before building, and `deploy.sh verify-alert-rules` fails the deploy
-when the rules file in the running Grafana task carries different uids than this
-one. File provisioning never deletes a rule whose entry left the file: to remove
-a rule, delete its entry and add its uid under a top-level `deleteRules:` (`- orgId: 1`,
-`uid: <uid>`) for one release.
+when the rules the running Grafana has loaded (its provisioning API) carry
+different uids than this file. File provisioning never deletes a rule whose entry
+left the file: to remove a rule, delete its entry and add its uid under the
+top-level `deleteRules:` (`- orgId: 1`, `uid: <uid>`) for one release.
 
 ## Layout
 
@@ -41,12 +41,16 @@ local Prometheus (or read the exporter's docs for the exact version), then prove
 the rule's selector matches mechanically with pint's `promql/series` check
 before you open the PR — see "Linting rules with pint" below.
 
-For a metric GAIA's own code emits (the API, the worker, the voice agent, the
+For a metric GAIA's own code emits (the API, which also runs the job queues, the voice agent, the
 bots), CI holds this for you: the `alert-rules` check fails when a rule queries
 a metric that is not registered and recorded by production code
 (`tools/lints/README.md` → alert-metric-contract). An exporter's metric has no
 such proof, so its exact name goes in that check's `EXPORTER_METRIC_ALLOWLIST`,
 a ratchet that grows only with the founder's approval.
+
+Every metric the API process emits, `arq_task_*` and the other job metrics
+included, is scraped as `job="gaia-api"`; there is no separate worker job, and
+no rule may select one.
 
 Watch for two specific traps that have already bitten us here:
 
@@ -81,7 +85,7 @@ threshold. `condition: C`.
     __panelId__: "3"
   labels:
     severity: critical             # critical | warning — drives Slack cadence, never email
-    service: api                   # api | arq_worker | postgres | redis | ...
+    service: api                   # api | postgres | redis | ...
     # notify: email                # opt-in, only when users are fully blocked or money is lost
 ```
 

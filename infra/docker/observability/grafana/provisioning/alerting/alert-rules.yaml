@@ -13,8 +13,7 @@ apiVersion: 1
 # `title`       Plain-language name of what is wrong, not the metric. This is
 #               the Slack message title and the on-call's first read.
 # `summary`     One line: the measured value and the threshold it crossed. The
-#               probe/`up` rules (gaia-chromadb-down, gaia-api-external-down,
-#               gaia-arq-worker-down) are the exception: their signal is binary
+#               probe/`up` rules (gaia-api-external-down) are the exception: their signal is binary
 #               (0/1) and they can fire on NoData where no value exists, so their
 #               summary is a static sentence rather than a measured value.
 # `description` What breaks for users, and the first thing to check. Both
@@ -68,8 +67,8 @@ apiVersion: 1
 #
 # `execErrState` is `Error` on every rule that owns a distinct failure mode,
 # deliberately. With `Alerting`, a Prometheus outage makes each rule assert its
-# own subject has failed — "No ARQ worker replica has reported metrics for 2
-# minutes" when the worker is perfectly healthy and only the datasource is
+# own subject has failed — "Prometheus has not been able to scrape gaia-api for 2
+# minutes" when the API is perfectly healthy and only the datasource is
 # unreachable. `Error` instead raises Grafana's `DatasourceError` alert, which
 # the first route in notification-policies.yaml collapses into a single
 # "monitoring is broken" message. One true statement beats N false ones.
@@ -90,6 +89,14 @@ apiVersion: 1
 # the rule's selector matches nothing (an unusual mount layout, or a filesystem
 # that does not report inodes) — a silent dead rule that `up{job="node"}` cannot
 # see. `for` absorbs an exporter restart.
+
+# Rules removed from this file, deleted from Grafana on its next start (file
+# provisioning never deletes a rule on its own). Drop an entry one release later.
+deleteRules:
+  - orgId: 1
+    uid: gaia-arq-worker-down
+  - orgId: 1
+    uid: gaia-chromadb-down
 
 groups:
   - orgId: 1
@@ -306,7 +313,7 @@ groups:
           __panelId__: "2"
         labels:
           severity: warning
-          service: arq_worker
+          service: api
 
       # 5. Postgres connections >80% of max
       - uid: gaia-postgres-connections
@@ -358,53 +365,6 @@ groups:
           severity: warning
           service: postgres
 
-      # 6. ChromaDB probe failing for 2m
-      - uid: gaia-chromadb-down
-        title: ChromaDB is not responding
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 120, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: probe_success{job="chromadb"}
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: lt, params: [1] }
-        noDataState: Alerting
-        execErrState: Error
-        for: 2m
-        annotations:
-          summary: ChromaDB has been failing its heartbeat probe for 2 minutes
-          description: >-
-            ChromaDB is the vector store behind executor-agent tool retrieval,
-            workflow trigger matching, and search over notes, files and
-            knowledge. While it is down the agent cannot retrieve its tool set at
-            inference time, so complex requests silently degrade to plain
-            answers with no tools. Chroma exposes no metrics of its own, so this
-            probe against /api/v2/heartbeat is the only signal.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chromadb-down
-          __dashboardUid__: gaia-databases
-          __panelId__: "19"
-        labels:
-          severity: critical
-          service: chromadb
-          incident: availability
-
       # 7. Host disk root >85%
       - uid: gaia-host-disk
         title: Host disk is nearly full
@@ -449,7 +409,7 @@ groups:
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
             Every stateful volume shares this one disk — Postgres data, Redis,
-            RabbitMQ, Chroma, 30 days of Prometheus history, Loki logs and the
+            RabbitMQ, 30 days of Prometheus history, Loki logs and the
             cached embedding and voice models. Filling it takes down Postgres
             writes, RabbitMQ persistence and log ingestion at the same time.
             Prometheus retention and Loki are usually the largest reclaimable
@@ -500,8 +460,8 @@ groups:
           description: >-
             Sustained memory pressure on the single production node is what
             precedes kernel OOM kills and the Swarm restarts that follow them.
-            The largest limits on this box are the API at 4G, the embedding
-            sidecar at 3G, and the ARQ worker and voice agent at 2G each — check
+            The largest limits on this box are the API at 4G and the voice
+            agent at 2G — check
             "Memory Usage per Container" to see which one is growing.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-host-memory
           __dashboardUid__: gaia-host
@@ -561,7 +521,7 @@ groups:
 
   # Availability: a Prometheus scrape target being down means the container or
   # its metrics endpoint is unreachable. This is the class of failure that went
-  # unnoticed when the arq_worker crash-looped to 0/1 replicas — `up` goes to 0
+  # unnoticed when a background-job container crash-looped to 0/1 replicas — `up` goes to 0
   # for a static target whose container is gone, so this rule now catches it.
   - orgId: 1
     name: gaia-availability
@@ -569,11 +529,10 @@ groups:
     interval: 1m
     rules:
       # 10. Any core service target down for 2m (multi-dimensional: one alert
-      # instance per failing job). arq_worker and voice_agent are excluded because
-      # gaia-arq-worker-down and gaia-voice-agent-down own them with their own
-      # copy. Every other job is covered by gaia-monitoring-target-down's negative
-      # regex, which lists this rule's jobs and those two, so each scrape job has
-      # exactly one owner.
+      # instance per failing job). voice_agent is excluded because
+      # gaia-voice-agent-down owns it with its own copy. Every other job is covered
+      # by gaia-monitoring-target-down's negative regex, which lists this rule's
+      # jobs and that one, so each scrape job has exactly one owner.
       - uid: gaia-target-down
         title: A monitored service stopped responding
         condition: C
@@ -629,56 +588,6 @@ groups:
           service: availability
           incident: availability
 
-      # 11. ARQ worker has no running replica: the worker exports its own metrics
-      # on :9100, so `absent()` / up==0 on that job is a direct "background jobs
-      # are not processing" signal. The only rule that watches this job.
-      - uid: gaia-arq-worker-down
-        title: Background worker is down
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: up{job="arq_worker"}
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: lt, params: [1] }
-        noDataState: Alerting
-        execErrState: Error
-        for: 2m
-        annotations:
-          summary: No ARQ worker replica has reported metrics for 2 minutes
-          description: >-
-            Nothing scheduled is running. Reminders will not fire, workflows will
-            not execute, tracked todos will not advance, Gmail-to-memory
-            ingestion has stopped, and the housekeeping crons are no longer
-            reclaiming idle sandboxes, stale sessions or checkpoint bloat. Users
-            see silence rather than an error, which is why this is critical. The
-            worker also disappears here if its poll loop wedges, not only if the
-            container dies.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-arq-worker-down
-          __dashboardUid__: gaia-arq-worker
-          __panelId__: "1"
-        labels:
-          severity: critical
-          service: arq_worker
-          incident: availability
-
       # 12. A container in the stack is restarting repeatedly (crash loop).
       #
       # This rule previously read `changes(container_start_time_seconds{...}[15m])`
@@ -689,7 +598,7 @@ groups:
       # is always 0. A crash loop produced N short-lived series each reporting 0,
       # never one series reporting N: verified against Prometheus 3.1.0 with
       # synthetic Swarm-named series, where a 5-restart loop returned 0 for all
-      # five. The rule written to catch the arq_worker crash loop would have
+      # five. The rule written to catch a worker crash loop would have
       # stayed silent through it.
       #
       # The fix counts distinct container incarnations per service instead of
@@ -782,13 +691,13 @@ groups:
           severity: warning
           service: availability
 
-      # 13. A bot or the embedding sidecar is down. These export no native metrics,
+      # 13. A bot is down. These export no native metrics,
       # so prometheus.yml blackbox-probes their /health endpoints (job
       # blackbox_internal); probe_success==0 means the container is down or its
       # HTTP health endpoint is unreachable. Multi-dimensional: one instance per
       # failing target, with the URL in $labels.instance.
       - uid: gaia-internal-service-down
-        title: A bot or the embedding sidecar is down
+        title: A bot is down
         condition: C
         data:
           - refId: A
@@ -818,21 +727,17 @@ groups:
         for: 2m
         annotations:
           headline: >-
-            {{ if $values.B }}{{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }} is down{{ else }}A bot or the embedding sidecar is down{{ end }}
+            {{ if $values.B }}{{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }} is down{{ else }}A bot is down{{ end }}
           summary: >-
             {{ if $values.B }}{{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }}
             has failed its health check for 2 minutes{{ else }}Unable to read the internal
             service health probes — this rule could not be evaluated, which almost always
             means Prometheus is down or unreachable.{{ end }}
           description: >-
-            {{ if $values.B }}{{ if match "embedding-sidecar" $labels.instance }}Memory is
-            broken for everyone: the API and the worker cannot store or search memories
-            without the embedding sidecar, and there is no fallback. Check the
-            embedding-sidecar container; it needs about 2.4G of its 3G limit for its
-            models.{{ else }}People messaging GAIA on this platform get no reply. The API
+            {{ if $values.B }}People messaging GAIA on this platform get no reply. The API
             and the other platforms are unaffected. Check this bot's container: if it keeps
-            restarting, its last log lines before each restart say why.{{ end }}{{ else }}A
-            bot or the embedding sidecar is failing its health check.{{ end }}
+            restarting, its last log lines before each restart say why.{{ else }}A
+            bot is failing its health check.{{ end }}
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-internal-service-down
           __dashboardUid__: gaia-containers
           __panelId__: "1"
@@ -915,12 +820,12 @@ groups:
               refId: A
               expr: |
                 (
-                  1 - sum(increase(chat_ttft_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="30.0"}[30m]))
-                  / clamp_min(sum(increase(chat_ttft_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m])), 1)
+                  1 - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="30.0"}[30m]))
+                  / clamp_min(sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
                 )
                 and on() (
-                  sum(increase(chat_ttft_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m]))
-                  - sum(increase(chat_ttft_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="30.0"}[30m]))
+                  sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="30.0"}[30m]))
                   >= 5
                 )
               instant: true
@@ -971,12 +876,12 @@ groups:
               refId: A
               expr: |
                 (
-                  1 - sum(increase(chat_ttft_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="60.0"}[30m]))
-                  / clamp_min(sum(increase(chat_ttft_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m])), 1)
+                  1 - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="60.0"}[30m]))
+                  / clamp_min(sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
                 )
                 and on() (
-                  sum(increase(chat_ttft_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m]))
-                  - sum(increase(chat_ttft_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="60.0"}[30m]))
+                  sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="60.0"}[30m]))
                   >= 5
                 )
               instant: true
@@ -1028,12 +933,12 @@ groups:
               refId: A
               expr: |
                 (
-                  1 - sum(increase(chat_e2e_full_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="120.0"}[30m]))
-                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m])), 1)
+                  1 - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="120.0"}[30m]))
+                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
                 )
                 and on() (
-                  sum(increase(chat_e2e_full_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m]))
-                  - sum(increase(chat_e2e_full_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="120.0"}[30m]))
+                  sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="120.0"}[30m]))
                   >= 5
                 )
               instant: true
@@ -1084,12 +989,12 @@ groups:
               refId: A
               expr: |
                 (
-                  1 - sum(increase(chat_e2e_full_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="300.0"}[30m]))
-                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m])), 1)
+                  1 - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="300.0"}[30m]))
+                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
                 )
                 and on() (
-                  sum(increase(chat_e2e_full_seconds_count{job=~"gaia-api|arq_worker", status="ok"}[30m]))
-                  - sum(increase(chat_e2e_full_seconds_bucket{job=~"gaia-api|arq_worker", status="ok", le="300.0"}[30m]))
+                  sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="300.0"}[30m]))
                   >= 5
                 )
               instant: true
@@ -1261,7 +1166,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: up{job!~"gaia-api|arq_worker|postgres|redis|jfs_meta_redis|rabbitmq|voice_agent"}
+              expr: up{job!~"gaia-api|postgres|redis|jfs_meta_redis|rabbitmq|voice_agent"}
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -1295,7 +1200,7 @@ groups:
             depend on it have gone quiet rather than green. node_exporter down
             silently disables the host disk, inode and memory alerts; cadvisor
             down silently disables OOM and restart detection; blackbox_exporter
-            down takes ChromaDB, the public API, readiness and web probes and
+            down takes the public API, readiness and web probes and
             the internal health probes with it at once, which looks like several
             simultaneous outages when the real fault is one container; bots down
             with the bot's health probe still green means the bot delivery and
@@ -1367,7 +1272,7 @@ groups:
           incident: availability
 
       # 34. The API cannot reach one of the services it needs. /health/ready
-      # makes a real round trip to Mongo, Postgres, Redis, RabbitMQ and Chroma
+      # makes a real round trip to Mongo, Postgres, Redis and RabbitMQ
       # and answers 503 when any fails. MongoDB has no exporter, so this probe is
       # its only signal. No dashboard link: nothing charts this probe.
       - uid: gaia-api-dependencies-not-ready
@@ -1398,8 +1303,8 @@ groups:
         annotations:
           summary: The API readiness check has been failing for 3 minutes
           description: >-
-            The API is up but one of MongoDB, Postgres, Redis, RabbitMQ or
-            ChromaDB did not answer it. MongoDB down means no sign-in, no
+            The API is up but one of MongoDB, Postgres, Redis or RabbitMQ
+            did not answer it. MongoDB down means no sign-in, no
             conversations and no settings for anyone; the others have their own
             alerts, which will be in this thread if they are the cause. Read
             /health/ready from inside the stack: its body names the service that
@@ -1598,9 +1503,8 @@ groups:
           description: >-
             The kernel killed a container for exceeding its memory limit. Swarm
             silently replaces the task, so without this alert an OOM loop looks
-            like nothing at all. The tightest limits are the embedding sidecar
-            at 3G against roughly 2.4G of resident models, and the ARQ worker and
-            voice agent at 2G each. Check "Memory Usage % of Limit" to see which
+            like nothing at all. The tightest limit is the voice agent
+            at 2G. Check "Memory Usage % of Limit" to see which
             one is at its ceiling.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-container-oom
           __dashboardUid__: gaia-containers
@@ -1870,7 +1774,7 @@ groups:
       # costs a run it might have skipped, and urgent mail at night waits until 08:00.
       # The denominator is every decision that asked JEV: free runs never call it, and
       # jev_unconfigured (a self-host with no OpenRouter key) is not an outage. Both
-      # the API (workflows) and the worker (tracked todos) export the counter. No
+      # the API exports the counter (workflows and tracked todos alike). No
       # dashboard link: nothing charts trigger gates yet.
       - uid: gaia-trigger-gate-jev-errors
         title: Trigger gates cannot reach JEV
@@ -1883,9 +1787,9 @@ groups:
               refId: A
               expr: |
                 100 * (
-                  sum(rate(trigger_gate_decision_total{job=~"gaia-api|arq_worker", reason=~"jev_error|jev_timeout|jev_malformed"}[5m]))
+                  sum(rate(trigger_gate_decision_total{job="gaia-api", reason=~"jev_error|jev_timeout|jev_malformed"}[5m]))
                   /
-                  clamp_min(sum(rate(trigger_gate_decision_total{job=~"gaia-api|arq_worker", reason=~"jev_run|jev_skip|jev_urgent|jev_can_wait|jev_error|jev_timeout|jev_malformed"}[5m])), 0.0001)
+                  clamp_min(sum(rate(trigger_gate_decision_total{job="gaia-api", reason=~"jev_run|jev_skip|jev_urgent|jev_can_wait|jev_error|jev_timeout|jev_malformed"}[5m])), 0.0001)
                 )
               instant: true
           - refId: B
@@ -1972,7 +1876,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-write-refused
         labels:
           severity: critical
-          service: arq_worker
+          service: api
 
       # 28. A playbook replay stopped partway. The agent finishes that fire, so
       # the user still gets one result, but the frozen sequence no longer holds
@@ -2019,7 +1923,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-replay-failed
         labels:
           severity: critical
-          service: arq_worker
+          service: api
 
       # 29. Brief runs are failing. gaia_brief_run_total{kind,outcome} counts every
       # daily and weekly run by how it ended; a run that raised counts outcome="failed".
@@ -2067,7 +1971,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-run-failures
         labels:
           severity: critical
-          service: arq_worker
+          service: api
 
       # 30. No brief has been sent for six hours. Briefs land at each user's own
       # morning hour, so across time zones some are sent in every six-hour window;
@@ -2115,7 +2019,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-none-sent
         labels:
           severity: critical
-          service: arq_worker
+          service: api
 
       # 31. Scouts are failing. gaia_brief_scout_total{outcome,skip_reason} counts
       # every scout's turn in a brief; skip_reason="failed" is a scout that raised
@@ -2163,7 +2067,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-scout-failures
         labels:
           severity: warning
-          service: arq_worker
+          service: api
 
       # 32. Share links cannot be minted. gaia_link_mint_total{outcome} counts every
       # short-link mint; a failed one leaves a brief, artifact or file without the
@@ -2286,10 +2190,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum (increase(chat_turn_total{job=~"gaia-api|arq_worker", status="error"}[15m]))
-                  / clamp_min(sum (increase(chat_turn_total{job=~"gaia-api|arq_worker", status=~"ok|error"}[15m])), 1)
+                  sum (increase(chat_turn_total{job="gaia-api", status="error"}[15m]))
+                  / clamp_min(sum (increase(chat_turn_total{job="gaia-api", status=~"ok|error"}[15m])), 1)
                 )
-                and on() (sum (increase(chat_turn_total{job=~"gaia-api|arq_worker", status="error"}[15m])) >= 3)
+                and on() (sum (increase(chat_turn_total{job="gaia-api", status="error"}[15m])) >= 3)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2344,10 +2248,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum by (provider) (increase(gaia_llm_call_total{job=~"gaia-api|arq_worker", outcome=~"failed|rate_limited"}[15m]))
-                  / clamp_min(sum by (provider) (increase(gaia_llm_call_total{job=~"gaia-api|arq_worker"}[15m])), 1)
+                  sum by (provider) (increase(gaia_llm_call_total{job="gaia-api", outcome=~"failed|rate_limited"}[15m]))
+                  / clamp_min(sum by (provider) (increase(gaia_llm_call_total{job="gaia-api"}[15m])), 1)
                 )
-                and on(provider) (sum by (provider) (increase(gaia_llm_call_total{job=~"gaia-api|arq_worker", outcome=~"failed|rate_limited"}[15m])) >= 5)
+                and on(provider) (sum by (provider) (increase(gaia_llm_call_total{job="gaia-api", outcome=~"failed|rate_limited"}[15m])) >= 5)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2399,7 +2303,7 @@ groups:
             model:
               refId: A
               expr: |
-                sum(increase(gaia_llm_fallback_total{job=~"gaia-api|arq_worker", outcome="exhausted"}[15m]))
+                sum(increase(gaia_llm_fallback_total{job="gaia-api", outcome="exhausted"}[15m]))
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2449,8 +2353,8 @@ groups:
               refId: A
               expr: |
                 sum by (kind) (increase((
-                  gaia_scheduled_task_lateness_seconds_count{job=~"gaia-api|arq_worker"}
-                  - ignoring(le) gaia_scheduled_task_lateness_seconds_bucket{job=~"gaia-api|arq_worker", le="300.0"}
+                  gaia_scheduled_task_lateness_seconds_count{job="gaia-api"}
+                  - ignoring(le) gaia_scheduled_task_lateness_seconds_bucket{job="gaia-api", le="300.0"}
                 )[30m:1m]))
               instant: true
           - refId: B
@@ -2478,14 +2382,14 @@ groups:
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
             Reminders are arriving late and scheduled workflows are starting
-            late. The worker is behind: it was down and is catching up, its
+            late. The queues are behind: the API was down and is catching up, its
             queue is backed up behind long jobs, or the due-task scan is slow.
-            Check the ARQ worker dashboard for queue depth and task duration,
-            and whether gaia-arq-worker-down fired just before this.
+            Check the ARQ dashboard for queue depth and task duration, and
+            whether gaia-target-down fired for the API just before this.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-late
         labels:
           severity: warning
-          service: arq_worker
+          service: api
 
       # 5. Scheduled tasks are failing or being reaped.
       # gaia_scheduled_task_total{kind,outcome}: failed is a fire that raised or
@@ -2502,10 +2406,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum by (kind) (increase(gaia_scheduled_task_total{job=~"gaia-api|arq_worker", outcome=~"failed|reaped"}[1h]))
-                  / clamp_min(sum by (kind) (increase(gaia_scheduled_task_total{job=~"gaia-api|arq_worker"}[1h])), 1)
+                  sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api", outcome=~"failed|reaped"}[1h]))
+                  / clamp_min(sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api"}[1h])), 1)
                 )
-                and on(kind) (sum by (kind) (increase(gaia_scheduled_task_total{job=~"gaia-api|arq_worker", outcome=~"failed|reaped"}[1h])) >= 3)
+                and on(kind) (sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api", outcome=~"failed|reaped"}[1h])) >= 3)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2539,7 +2443,7 @@ groups:
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-failing
         labels:
           severity: warning
-          service: arq_worker
+          service: api
 
       # 6. A Dodo webhook delivery was not applied.
       # gaia_payment_webhook_total{outcome}: failed is a state change that did not
@@ -2870,10 +2774,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum by (tool_name) (increase(tool_call_total{job=~"gaia-api|arq_worker", status="error"}[30m]))
-                  / clamp_min(sum by (tool_name) (increase(tool_call_total{job=~"gaia-api|arq_worker"}[30m])), 1)
+                  sum by (tool_name) (increase(tool_call_total{job="gaia-api", status="error"}[30m]))
+                  / clamp_min(sum by (tool_name) (increase(tool_call_total{job="gaia-api"}[30m])), 1)
                 )
-                and on(tool_name) (sum by (tool_name) (increase(tool_call_total{job=~"gaia-api|arq_worker", status="error"}[30m])) >= 5)
+                and on(tool_name) (sum by (tool_name) (increase(tool_call_total{job="gaia-api", status="error"}[30m])) >= 5)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2924,10 +2828,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum by (operation) (increase(fs_op_total{job=~"gaia-api|arq_worker", status="error"}[15m]))
-                  / clamp_min(sum by (operation) (increase(fs_op_total{job=~"gaia-api|arq_worker"}[15m])), 1)
+                  sum by (operation) (increase(fs_op_total{job="gaia-api", status="error"}[15m]))
+                  / clamp_min(sum by (operation) (increase(fs_op_total{job="gaia-api"}[15m])), 1)
                 )
-                and on(operation) (sum by (operation) (increase(fs_op_total{job=~"gaia-api|arq_worker", status="error"}[15m])) >= 5)
+                and on(operation) (sum by (operation) (increase(fs_op_total{job="gaia-api", status="error"}[15m])) >= 5)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -2982,10 +2886,10 @@ groups:
               refId: A
               expr: |
                 (
-                  sum (increase(executor_run_total{job=~"gaia-api|arq_worker", status="error"}[30m]))
-                  / clamp_min(sum (increase(executor_run_total{job=~"gaia-api|arq_worker"}[30m])), 1)
+                  sum (increase(executor_run_total{job="gaia-api", status="error"}[30m]))
+                  / clamp_min(sum (increase(executor_run_total{job="gaia-api"}[30m])), 1)
                 )
-                and on() (sum (increase(executor_run_total{job=~"gaia-api|arq_worker", status="error"}[30m])) >= 3)
+                and on() (sum (increase(executor_run_total{job="gaia-api", status="error"}[30m])) >= 3)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -3019,7 +2923,7 @@ groups:
           __panelId__: "12"
         labels:
           severity: warning
-          service: arq_worker
+          service: api
 
       # 15. A bot is dead-lettering its deliveries.
       # gaia_bot_outbound_total{platform,outcome}: failed is a reply the bot gave
@@ -3252,7 +3156,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: sum(increase(gaia_llm_call_total{job=~"gaia-api|arq_worker", provider="cloudflare", outcome="rate_limited"}[3h]))
+              expr: sum(increase(gaia_llm_call_total{job="gaia-api", provider="cloudflare", outcome="rate_limited"}[3h]))
               instant: true
           - refId: B
             datasourceUid: __expr__

@@ -106,7 +106,7 @@ export const PermissionToolList = ({
             )}
             {items.map((tool) => (
               <div
-                key={tool.name}
+                key={tool.approvalKey}
                 className="flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-zinc-800/60"
               >
                 <span className="min-w-0 truncate text-sm text-zinc-300">

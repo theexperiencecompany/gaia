@@ -1372,6 +1372,21 @@
         }
       }
     },
+    "postgres-image": {
+      "executor": "nx:noop",
+      "inputs": [
+        "{workspaceRoot}/infra/docker/postgres/**/*",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "docker-image"
+        }
+      }
+    },
     "test-mutation": {
       "executor": "nx:noop",
       "inputs": [

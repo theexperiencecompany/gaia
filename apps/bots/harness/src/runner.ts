@@ -192,7 +192,7 @@ function terminationRequested(): Promise<void> {
 }
 
 /** Boots a HarnessAdapter emulating `platform`, targeting `apiUrl`. */
-async function bootAdapter(
+export async function bootAdapter(
   platform: PlatformName,
   apiUrl: string,
   transcript: TranscriptRecorder,

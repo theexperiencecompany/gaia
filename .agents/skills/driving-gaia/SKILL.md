@@ -20,7 +20,7 @@ One command per intent. Each starts infra in Docker (`nx run docker:docker:up`, 
 | You need… | Command | Why |
 |---|---|---|
 | **Agent driving, real LLM** (API + web natively, zero login) | `mise dev --agent` | Dev auth bypass ON — every request is `DEV_USER` (default `delivered+dev@resend.dev`, from `mise.toml` [env]), no WorkOS. Hot reload, API on host `:8000`. The default for this skill. JuiceFS-dependent paths raise `JuiceFSUnavailable` here — expected, not a bug. |
-| **Deterministic, credential-free** — scripted LLM, no OpenRouter cost | `mise dev --sim` | The sim stack (`scripts/dev/sim-stack.sh up`): stub, API, **ARQ worker** and web, all with the bypass and the scripted LLM (`tools/llm-stub`), detached. Returns once `/health/ready` answers, the worker has registered and `DEV_USER` is minted **with Pro** (no paywall). `mise run sim:status` (pids, ports, log paths), `mise run sim:logs api`, `mise run sim:down` (`--purge` drops this worktree's database). Model replies come from directives in the chat message (§3). |
+| **Deterministic, credential-free** — scripted LLM, no OpenRouter cost | `mise dev --sim` | The sim stack (`scripts/dev/sim-stack.sh up`): stub, API (which runs the ARQ queues in-process) and web, all with the bypass and the scripted LLM (`tools/llm-stub`), detached. Returns once `/health/ready` answers, the API's queue worker has registered and `DEV_USER` is minted **with Pro** (no paywall). `mise run sim:status` (pids, ports, log paths), `mise run sim:logs api`, `mise run sim:down` (`--purge` drops this worktree's database). Model replies come from directives in the chat message (§3). |
 | **JuiceFS paths** — workspace v2, file uploads, artifact streaming, sandbox file ops | `mise dev:vm --agent` | Runs the API in a container with the FUSE mount; web stays native. `--agent` (or `--sim`, reaching the host stub via `host.docker.internal`) turns on the bypass; plain `mise dev:vm` is real login. Use the moment you hit `JuiceFSUnavailable`. |
 | **Real login flow** (human testing, no bypass) | `mise dev` | Same native stack, no flag — the real WorkOS login, for testing signup/auth as an actual user. Not for agent driving. |
 
@@ -30,7 +30,7 @@ Single API only: `mise dev:api`. Web only: `mise dev:web`. (See `mise tasks` for
 
 **Config in a fresh worktree.** It has no `apps/api/.env`. Team members boot with Infisical, `mise infisical -- dev --sim`: what this shell and `.env.worktree` set wins over Infisical, so the worktree keeps its own ports, database and Redis. A script that imports `app.*` outside mise has no `ENV` and stops with `InfisicalConfigError: ENV is not set`, never falling through to production; run it through mise (`mise exec -- uv run ...`) so `.env.worktree` supplies `ENV=development`.
 
-**Logs.** Under `--sim` each process writes its own log in `.sim-stack/` (`stub.log`, `api.log`, `worker.log`, `web.log`); a process that dies during boot stops the whole stack and prints its last 40 lines.
+**Logs.** Under `--sim` each process writes its own log in `.sim-stack/` (`stub.log`, `api.log`, `web.log`); a process that dies during boot stops the whole stack and prints its last 40 lines.
 
 ### No Docker daemon? (cloud sandboxes, CI runners, dev containers)
 
@@ -40,7 +40,7 @@ missing services rather than on anything you changed. Bring the same backing
 services up natively instead:
 
 ```bash
-sudo ./scripts/dev/sandbox-services.sh up      # mongo, redis, rabbitmq, postgres, chroma
+sudo ./scripts/dev/sandbox-services.sh up      # mongo, redis, rabbitmq, postgres
 ./scripts/dev/sandbox-services.sh seed         # the rows the API refuses to boot without
 ./scripts/dev/sandbox-services.sh status
 source scripts/dev/sandbox-env.sh              # no .env in a fresh sandbox; also exports DEV_USER from mise.toml
@@ -63,7 +63,7 @@ startup validation still failing; RabbitMQ must run as the `rabbitmq` user, not 
 stdout and `apps/api/logs/` stays empty — that is correct behavior, not a
 broken sink (see `reading-gaia-logs`).
 
-**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, ARQ metrics, bots), its own Mongo database (`MONGO_DB_NAME=gaia_wt<offset>`), a private Redis (ARQ queue, streams, worker health key) and its own RabbitMQ vhost. mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `GAIA` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
+**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, bots), its own Mongo database (`MONGO_DB_NAME=gaia_wt<offset>`), a private Redis (ARQ queue, streams, worker health key) and its own RabbitMQ vhost. mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `GAIA` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
 
 **WorkOS keys.** `DevelopmentSettings` still requires `WORKOS_API_KEY` / `WORKOS_CLIENT_ID` / `WORKOS_COOKIE_PASSWORD` even under the bypass (WorkOS is never called). Dummy values are fine locally; missing ones fail startup.
 
@@ -244,6 +244,8 @@ pnpm nx run bot-harness:sim -- send --emulate telegram --user "$DEV_USER" --out 
 # multi-turn YAML scenario with transcript assertions (exits non-zero on failure)
 pnpm nx run bot-harness:sim -- run apps/bots/harness/scenarios/plain-reply.yaml --out run.jsonl
 ```
+
+**For real behaviour, use real Telegram.** `gaia-sim` proves plumbing; to see what a person sees with the real model, run the local API, the ARQ worker and the real dev bot (`scripts/dev/infisical-run.sh pnpm --dir apps/bots/telegram exec tsx src/index.ts`, one instance at a time or Telegram answers 409), then message it from a real account. On the founder's Mac that is `uv run --with telethon python ~/.local/share/gaia-tg/tgsend.py send "..."` / `replies --wait 60` / `last 10` (its README says how it logs in; it only talks to the dev bot). Start each test with `/new`: memory from an earlier run on the same user changes the answer.
 
 Flags (see `apps/bots/harness/src/cli.ts`):
 - `send`: `--emulate <discord|slack|telegram|whatsapp>` (required), `--user <email>` (required), `--out <file>` (optional), `--api <url>` (optional; default `$GAIA_API_URL` → `http://localhost:${API_PORT:-8000}`), `--channel <id>` (optional). The message is the trailing positional arg.

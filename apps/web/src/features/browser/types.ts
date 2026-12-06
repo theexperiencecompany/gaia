@@ -16,13 +16,10 @@ export type LiveSurface =
   /** Inline in the card; "open" opens the live page in a new tab. */
   | { kind: "mobile" };
 
-/** What a browser card shows: the run's own status, or that it is waiting on
- * the user (a pending handoff), which the run reports as a handoff, not a status. */
-export type BrowserCardStatus = BrowserSessionStatus | "awaiting_user";
-
 /** What every surface asks of a card's status. */
 export interface BrowserCardPhase {
-  status: BrowserCardStatus;
+  /** The run's own status, or waiting on the user while a handoff is pending. */
+  status: BrowserSessionStatus;
   /** The run is over: nothing left to watch or act on. */
   ended: boolean;
   /** The agent is driving (not ended, not waiting on the user). */

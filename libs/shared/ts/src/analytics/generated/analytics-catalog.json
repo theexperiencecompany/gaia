@@ -93,6 +93,75 @@
       }
     },
     {
+      "event": "agent:question_answered",
+      "class": "QuestionAnswered",
+      "owner": "server",
+      "domain": "agent",
+      "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+        "properties": {
+          "via": {
+            "enum": [
+              "reply",
+              "event",
+              "new_run"
+            ],
+            "title": "Via",
+            "type": "string"
+          },
+          "waiter": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Waiter",
+            "type": "string"
+          },
+          "waited_minutes": {
+            "title": "Waited Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "via",
+          "waiter",
+          "waited_minutes"
+        ],
+        "title": "QuestionAnswered",
+        "type": "object"
+      }
+    },
+    {
+      "event": "agent:question_asked",
+      "class": "QuestionAsked",
+      "owner": "server",
+      "domain": "agent",
+      "description": "A run ended waiting on the user's answer to one question (ask_user).",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A run ended waiting on the user's answer to one question (ask_user).",
+        "properties": {
+          "waiter": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Waiter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waiter"
+        ],
+        "title": "QuestionAsked",
+        "type": "object"
+      }
+    },
+    {
       "event": "agent:run_completed",
       "class": "AgentRunCompleted",
       "owner": "server",
@@ -1736,52 +1805,6 @@
       }
     },
     {
-      "event": "browser:engine_switched",
-      "class": "BrowserEngineSwitched",
-      "owner": "server",
-      "domain": "browser",
-      "description": "The agent moved an Obscura run to Chrome: the sites where the fast engine falls short.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "The agent moved an Obscura run to Chrome: the sites where the fast engine falls short.",
-        "properties": {
-          "reason": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Reason",
-            "type": "string"
-          },
-          "engine": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Engine",
-            "type": "string"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s@/]{1,253}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Host"
-          }
-        },
-        "required": [
-          "reason",
-          "engine"
-        ],
-        "title": "BrowserEngineSwitched",
-        "type": "object"
-      }
-    },
-    {
       "event": "browser:handoff_resolved",
       "class": "BrowserHandoffResolved",
       "owner": "server",
@@ -1880,30 +1903,27 @@
       "class": "BrowserTaskFinished",
       "owner": "server",
       "domain": "browser",
-      "description": "A browser run finished; captured at the end, never on start, so attempts never count as successes.",
+      "description": "A live browser was released, however it ended; captured once, by the one release path, never on open.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A browser run finished; captured at the end, never on start, so attempts never count as successes.",
+        "description": "A live browser was released, however it ended; captured once, by the one release path, never on open.",
         "properties": {
-          "status": {
+          "outcome": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Status",
+            "title": "Outcome",
             "type": "string"
           },
-          "success": {
-            "title": "Success",
-            "type": "boolean"
+          "reason": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Reason",
+            "type": "string"
           },
           "steps": {
             "title": "Steps",
-            "type": "integer"
-          },
-          "actions": {
-            "title": "Actions",
             "type": "integer"
           },
           "duration_ms": {
@@ -1911,23 +1931,24 @@
             "type": "integer"
           },
           "source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Source",
-            "type": "string"
-          },
-          "engine_fallback": {
-            "title": "Engine Fallback",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source"
           }
         },
         "required": [
-          "status",
-          "success",
+          "outcome",
+          "reason",
           "steps",
-          "actions",
-          "duration_ms",
-          "source",
-          "engine_fallback"
+          "duration_ms"
         ],
         "title": "BrowserTaskFinished",
         "type": "object"
@@ -3134,18 +3155,13 @@
           "approvals": {
             "title": "Approvals",
             "type": "integer"
-          },
-          "browser_jobs": {
-            "title": "Browser Jobs",
-            "type": "integer"
           }
         },
         "required": [
           "executor_stopped",
           "pending_tasks",
           "subagents",
-          "approvals",
-          "browser_jobs"
+          "approvals"
         ],
         "title": "ChatWorkStopped",
         "type": "object"

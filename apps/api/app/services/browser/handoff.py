@@ -1,213 +1,105 @@
-"""Redis-backed handoff bridge for the mid-run browser gate.
+"""Hand one step of the live browser to the user, and settle it when they answer.
 
-When the agent hands off at a sensitive step the runner blocks on
-await_handoff; the user completes the step in the live-view and the handoff
-decision endpoint calls resolve_handoff (continue or cancel) from a possibly
-different worker process, with Redis as the cross-process channel. This is a
-browser-session continue/cancel signal, not tool-call approval (the shared
-HIL system owns that).
+browser_handoff only shows the card and records the handoff on the browser's
+record: the executor's run then ends with an ask, and the browser waits on the
+user as long as an ask may (store.py). Their Done on the card settles it here,
+a reply in chat when the run it starts reaches the browser (live.py); either
+way a normal executor run carries on on the same browser (live.settle_handoff).
+A Stop on the card is a Stop of the conversation, which releases it. A sign-in
+the user finishes is saved for that site as the handoff settles. A background
+run's chat has no follower, so its ask is also sent to the user; every chat app's card
+carries the ask its bot shows (handoff_notify.py).
 """
 
+from __future__ import annotations
+
+import uuid
+
+from app.config.settings import settings
 from app.constants.browser import (
-    BROWSER_HANDOFF_KEY_PREFIX,
-    BROWSER_HANDOFF_REPLY_KEY_PREFIX,
-    HANDOFF_DECISION_STATUS,
-    EngineFailure,
-    HandoffDecision,
+    BROWSER_LOGIN_SAVED_NOTE,
+    HANDOFF_ASKED,
+    HandoffKind,
+    HandoffMode,
     HandoffStatus,
+    SensitiveCategory,
 )
-from app.constants.chat import ConversationSource, SourceCategory
-from app.constants.log_tags import LogTag
-from app.db.redis import redis_cache
-from app.schemas.browser import HandoffOutcome, HandoffRecord, NewHandoff
-from app.services.analytics_service import capture
-from app.services.browser.exceptions import BrowserHandoffNotOwned, BrowserUnavailableError
-from app.services.browser.job_lifetime import browser_job_ttl_seconds
-from app.services.browser.jobs import if_held
-from app.services.browser.live_code import revoke_handoff_live_code
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.browser import BrowserHandoffResolved
-from shared.py.wide_events import log
+from app.models.chat_models import SourceCategory
+from app.schemas.browser import BrowserHandoffSnapshot
+from app.services.browser.cards import show_handoff
+from app.services.browser.handoff_notify import (
+    AskedIn,
+    chat_ask_bubbles,
+    notify_handoff_pending,
+)
+from app.services.browser.live import BrowserOwner, LiveBrowser
+from app.services.browser.live_view import create_live_view_link
+from app.services.browser.store import PendingHandoff, UserStep
+from app.services.conversation.bot_followers import followed_session
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.delivery.unwatched import unwatched_chat
+
+_CATEGORY: dict[HandoffKind, SensitiveCategory] = {
+    HandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
+    HandoffKind.VERIFICATION: SensitiveCategory.NONE,
+    HandoffKind.PAYMENT: SensitiveCategory.PAYMENT,
+    HandoffKind.CAPTCHA: SensitiveCategory.NONE,
+}
 
 
-def _key(handoff_id: str) -> str:
-    return f"{BROWSER_HANDOFF_KEY_PREFIX}{handoff_id}"
-
-
-def _reply_key(address: str) -> str:
-    return f"{BROWSER_HANDOFF_REPLY_KEY_PREFIX}{address}"
-
-
-def _settled_key(handoff_id: str) -> str:
-    return f"{BROWSER_HANDOFF_KEY_PREFIX}{handoff_id}:settled"
-
-
-def _wake_key(handoff_id: str) -> str:
-    return f"{BROWSER_HANDOFF_KEY_PREFIX}{handoff_id}:wake"
-
-
-def bot_chat_address(source: ConversationSource, user_id: str) -> str:
-    """Name the requester's own chat on a bot platform, where a bot run's prompts go whichever chat started it."""
-    return f"{source.value}:{user_id}"
-
-
-def reply_address(conversation_id: str, user_id: str, source: ConversationSource | None) -> str:
-    """Where the user's chat reply to a handoff arrives: their bot chat on the platform the prompt went to, else the conversation showing the card.
-
-    A group-started bot run is therefore answered from the requester's DM.
-    """
-    if source is not None and SourceCategory.from_source(source) is SourceCategory.BOT:
-        return bot_chat_address(source, user_id)
-    return conversation_id
-
-
-async def create_pending_handoff(handoff_id: str, new: NewHandoff) -> None:
-    """Persist a new pending handoff, answerable by a chat reply at its reply address."""
-    record = HandoffRecord(
+async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: HandoffMode) -> str:
+    """Show the user the handoff card for reason, record it as waiting on them, and tell the executor to end with an ask."""
+    owner = browser.owner
+    category = _CATEGORY[kind] if mode is HandoffMode.TAKE_OVER else SensitiveCategory.NONE
+    session_id = browser.host.session_id
+    handoff_id = uuid.uuid4().hex
+    url = await browser.driver.url()
+    if category is SensitiveCategory.CREDENTIALS:
+        # Asked to sign in here, so no login is held for this site yet.
+        browser.host.forget_login(url)
+    reach = await unwatched_chat(owner.user_id, owner.conversation_id)
+    asked_in = await _asked_in(owner, reach)
+    browser.record.handoff = PendingHandoff(
+        handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
+    )
+    if mode is HandoffMode.TAKE_OVER:
+        browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)
+    await browser.touch()
+    saves_login = category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS
+    card = BrowserHandoffSnapshot(
+        handoff_id=handoff_id,
+        category=category,
+        mode=mode,
+        reason=browser.secrets.redact(reason),
+        session_id=session_id,
         status=HandoffStatus.PENDING,
-        user_id=new.user_id,
-        conversation_id=new.conversation_id,
-        job_id=new.job_id,
-        reason=new.reason,
-        reply_address=new.reply_to,
+        saves_login=saves_login,
+        login_note=BROWSER_LOGIN_SAVED_NOTE if saves_login else None,
+        live_view_url=(
+            await create_live_view_link(session_id, owner.user_id, handoff_id)
+            # Only the web chat has the live view on its card: a chat app's user takes over through a link.
+            if asked_in is not None and mode is HandoffMode.TAKE_OVER
+            else None
+        ),
     )
-    stored = await redis_cache.set(_key(handoff_id), record, ttl=browser_job_ttl_seconds())
-    if not stored:
-        raise _storage_unavailable(handoff_id)
-    if new.reply_to:
-        await redis_cache.client.set(
-            _reply_key(new.reply_to), handoff_id, ex=browser_job_ttl_seconds()
-        )
+    if asked_in is not None:
+        asked = chat_ask_bubbles(card, owner.conversation_id, asked_in)
+        card = card.model_copy(update={"chat_ask": asked})
+    await show_handoff(browser, card)
+    if reach is not None:
+        # After the card: the card is the hand-off of record, the chat app only a copy of it.
+        await notify_handoff_pending(owner.user_id, card, reach)
+    return HANDOFF_ASKED
 
 
-def _storage_unavailable(handoff_id: str) -> BrowserUnavailableError:
-    # A handoff that was never persisted can never be resolved by the other
-    # process (the run would stall for the full timeout), so fail loudly; the
-    # runner's unexpected-failure path resolves the card.
-    return BrowserUnavailableError(f"Could not persist handoff {handoff_id} (storage unavailable).")
-
-
-async def get_handoff(handoff_id: str) -> HandoffRecord | None:
-    """Load a handoff by id with its decision, or None when unknown/expired."""
-    record = await redis_cache.get(_key(handoff_id), model=HandoffRecord)
-    if record is None:
+async def _asked_in(owner: BrowserOwner, reach: ChatChannel | None) -> AskedIn | None:
+    """Return the chat app chat the ask is shown in; None for the web chat, whose card is the ask."""
+    if reach is not None:
+        return AskedIn.UNWATCHED
+    if owner.source is None or SourceCategory.from_source(owner.source) is not SourceCategory.BOT:
         return None
-    decided = await _decision(handoff_id)
-    if decided is None:
-        return record
-    return record.model_copy(update={"status": decided.status, "message": decided.message})
-
-
-async def _decision(handoff_id: str) -> HandoffOutcome | None:
-    """Return the one decision a handoff was settled with, note and all; None while it is pending."""
-    return await redis_cache.get(_settled_key(handoff_id), model=HandoffOutcome)
-
-
-async def get_pending_handoff_for_reply(address: str) -> str | None:
-    """Return the in-flight handoff a chat reply at this address answers, if a browser task is waiting."""
-    return await redis_cache.client.get(_reply_key(address)) or None
-
-
-async def resolve_handoff(
-    handoff_id: str,
-    decision: HandoffDecision,
-    user_id: str,
-    message: str | None = None,
-    *,
-    redirect: bool = False,
-) -> HandoffStatus | None:
-    """Resolve a pending handoff, optionally attaching a free-text note the user sends back with a continue.
-
-    redirect marks the note as the user replacing the task, which only comms'
-    browser_step_done says. Return the new status, or None when it does not exist or
-    expired. Raise BrowserHandoffNotOwned for another user's handoff. One-time:
-    a settled handoff keeps its original status.
-    """
-    record = await get_handoff(handoff_id)
-    if record is None:
-        log.warning(
-            f"{LogTag.BROWSER} Handoff decision dropped: no such handoff, or it expired",
-            handoff_id=handoff_id,
-        )
+    session = await followed_session(owner.conversation_id)
+    # No session follows it: unwatched_chat reached the user instead, or nothing can.
+    if session is None:
         return None
-    if record.user_id != user_id:
-        raise BrowserHandoffNotOwned("Not authorized to resolve this handoff")
-
-    if record.status != HandoffStatus.PENDING:
-        log.info(
-            f"{LogTag.BROWSER} Handoff decision late: already settled",
-            handoff_id=handoff_id,
-            status=record.status.value,
-        )
-        return record.status
-
-    new_status = HANDOFF_DECISION_STATUS[decision]
-    note = (message or "").strip() or None
-    settled = await _settle(
-        handoff_id,
-        HandoffOutcome(status=new_status, message=note, redirect=redirect and note is not None),
-    )
-    if settled.status is not new_status:
-        return settled.status
-    log.info(
-        f"{LogTag.BROWSER} Browser handoff resolved", handoff_id=handoff_id, status=new_status.value
-    )
-    # Explicit id: chat-message resolution runs in the stream's background task
-    # where no request context exists to attribute the event.
-    capture(
-        UserId(user_id),
-        BrowserHandoffResolved(decision=decision.value, with_note=note is not None),
-    )
-    return new_status
-
-
-async def cancel_handoff(handoff_id: str) -> HandoffStatus:
-    """Settle a handoff as CANCELLED because its run was stopped; return the decision of record."""
-    return (await _settle(handoff_id, HandoffOutcome(status=HandoffStatus.CANCELLED))).status
-
-
-async def fail_handoff(handoff_id: str, cause: EngineFailure) -> HandoffStatus:
-    """Settle a handoff as FAILED because the browser it waits on is gone; return the decision of record."""
-    return (
-        await _settle(handoff_id, HandoffOutcome(status=HandoffStatus.FAILED, cause=cause))
-    ).status
-
-
-async def _settle(handoff_id: str, outcome: HandoffOutcome) -> HandoffOutcome:
-    """Claim the one decision for a handoff and wake its waiter; return the decision of record when another won.
-
-    The marker carries the whole decision, note included, so no reader ever
-    sees a decision without the note it was sent with.
-    """
-    ttl = browser_job_ttl_seconds()
-    if not await redis_cache.set_if_absent(_settled_key(handoff_id), outcome, ttl=ttl):
-        decided = await _decision(handoff_id)
-        if decided is None:
-            raise _storage_unavailable(handoff_id)
-        return decided
-    record = await redis_cache.get(_key(handoff_id), model=HandoffRecord)
-    if record is not None and record.reply_address:
-        # A bot address is shared by the user's runs: a newer handoff may hold it now.
-        await if_held(_reply_key(record.reply_address), handoff_id, refresh=None)
-    await revoke_handoff_live_code(handoff_id)
-    await redis_cache.client.rpush(_wake_key(handoff_id), outcome.status.value)
-    await redis_cache.client.expire(_wake_key(handoff_id), ttl)
-    return outcome
-
-
-async def await_handoff(handoff_id: str, timeout_seconds: float) -> HandoffOutcome:
-    """Block until the handoff is settled or timeout_seconds pass, returning its decision.
-
-    Wakes on the settle itself, whose token stays queued for a wait that starts
-    after it. Settling TIMEOUT then hands back the decision of record, a lapse
-    when none came, so a decision that arrives later is reported as late.
-    """
-    await redis_cache.client.blpop([_wake_key(handoff_id)], timeout=timeout_seconds)
-    outcome = await _settle(handoff_id, HandoffOutcome(status=HandoffStatus.TIMEOUT))
-    if outcome.status is HandoffStatus.TIMEOUT:
-        log.warning(
-            f"{LogTag.BROWSER} Handoff timed out with no decision",
-            handoff_id=handoff_id,
-            timeout_seconds=timeout_seconds,
-        )
-    return outcome
+    return AskedIn.GROUP if session.in_group else AskedIn.DM

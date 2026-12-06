@@ -50,34 +50,6 @@ def _load() -> ModuleType:
 ti = _load()
 
 
-# `select` and `fetch` fall back to the slice's own environment so a workflow
-# step stays one command line. That makes these tests inherit whatever the job
-# running them exported — and test-python DOES export SLICE_NAME/SLICE_PATHS/
-# SLICE_IGNORE. Under unit-b the ambient SLICE_PATHS restricted the selection
-# to tests/unit, which dropped the always-on tests/contracts and moved the
-# total from 30 to 28: green locally, red in CI, for a reason that had nothing
-# to do with the code under test. Clear the lot so every test states its own
-# inputs.
-CI_ENV = (
-    "SLICE_NAME",
-    "SLICE_PATHS",
-    "SLICE_IGNORE",
-    "BASE_REF",
-    "MAP_DIR",
-    "TEST_IMPACT_ENABLED",
-    "GITHUB_OUTPUT",
-    "GITHUB_STEP_SUMMARY",
-    "GITHUB_REPOSITORY",
-    "GITHUB_HEAD_REF",
-)
-
-
-@pytest.fixture(autouse=True)
-def _hermetic_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in CI_ENV:
-        monkeypatch.delenv(name, raising=False)
-
-
 # ── suite config: anything shaping the environment widens to ALL ─────────────
 
 
@@ -87,7 +59,6 @@ def _hermetic_env(monkeypatch: pytest.MonkeyPatch) -> None:
         # Not test_impact.py itself: these are the OTHER scripts in the
         # directory, each of which decides something the map cannot see.
         "scripts/ci/test-services.sh",
-        "scripts/ci/embedding-sidecar.sh",
         "scripts/ci/runner.py",
         "scripts/ci/lib/service-images.sh",
         "scripts/ci/lib/log.sh",
@@ -632,3 +603,209 @@ def test_fetching_the_maps_commit_never_makes_a_full_checkout_shallow(tmp_path: 
 
     assert _git_in(root, "cat-file", "-t", map_sha) == "commit"
     assert not (root / ".git" / "shallow").exists()
+
+
+# ── retry-scope: the queue retries only what its diff cannot reach ──────────
+
+# Enough other tests that one selected test stays under select's 30% ALL threshold.
+OTHER_TESTS = [f"tests/integration/test_other.py::test_{i}" for i in range(8)]
+FOO_MAP: dict[str, Any] = {
+    "meta": {"sha": "unused", "slice": "integration", "version": 1},
+    "files": {
+        "app/foo.py": ["tests/integration/test_foo.py::test_foo"],
+        "app/bar.py": ["tests/integration/test_bar.py::test_bar"],
+        "app/other.py": OTHER_TESTS,
+    },
+    "test_files": {
+        "tests/integration/test_foo.py": ["tests/integration/test_foo.py::test_foo"],
+        "tests/integration/test_bar.py": ["tests/integration/test_bar.py::test_bar"],
+        "tests/integration/test_other.py": OTHER_TESTS,
+    },
+}
+
+
+def _retry_scope(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    failed: list[str],
+    changed: list[str],
+    event: str = "merge_group",
+    with_map: bool = True,
+) -> tuple[list[str] | None, str]:
+    """Run `retry-scope`; return the tests it hands back for a retry (None: no file) and its line."""
+    api = tmp_path / "apps" / "api"
+    for rel in FOO_MAP["test_files"]:
+        (api / rel).parent.mkdir(parents=True, exist_ok=True)
+        (api / rel).write_text("def test_x():\n    pass\n")
+    (api / "app").mkdir(exist_ok=True)
+    (api / "app" / "foo.py").write_text("")
+    (api / "app" / "bar.py").write_text("")
+    impact_map = tmp_path / "map.json"
+    if with_map:
+        impact_map.write_text(json.dumps(FOO_MAP))
+    lastfailed = tmp_path / "lastfailed"
+    lastfailed.write_text(json.dumps(dict.fromkeys(failed, True)))
+    changed_file = tmp_path / "changed.txt"
+    changed_file.write_text("".join(f"{c}\n" for c in changed))
+    out = tmp_path / "retry.txt"
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    result = subprocess.run(
+        [
+            sys.executable, str(CI / "test_impact.py"), "retry-scope", "--slice", "integration",
+            "--map", str(impact_map), "--changed", str(changed_file),
+            "--lastfailed", str(lastfailed), "--out", str(out),
+            "--repo-root", str(api), "--restrict-to", "tests/integration",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )  # fmt: skip
+    retried = out.read_text().splitlines() if out.exists() else None
+    return retried, result.stdout
+
+
+def test_the_queue_retries_a_failure_its_diff_cannot_reach(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run 47614811333: a group that never touched the vector catch-up was ejected by its test."""
+    retried, line = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=["tests/integration/test_bar.py::test_bar"],
+        changed=["apps/api/app/foo.py"],
+    )
+    assert retried == ["tests/integration/test_bar.py::test_bar"], line
+    assert "retrying 1 test(s) once" in line
+
+
+def test_a_failure_the_diff_reaches_is_never_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    retried, line = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=[
+            "tests/integration/test_bar.py::test_bar",
+            "tests/integration/test_foo.py::test_foo",
+        ],
+        changed=["apps/api/app/foo.py"],
+    )
+    assert retried is None
+    assert "the diff reaches 1 failed test(s): tests/integration/test_foo.py::test_foo" in line
+
+
+def test_a_changed_test_file_is_reached_by_its_own_diff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    retried, _ = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=["tests/integration/test_bar.py::test_bar[case-1]"],
+        changed=["apps/api/tests/integration/test_bar.py"],
+    )
+    assert retried is None
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        ["apps/api/tests/conftest.py"],
+        ["uv.lock"],
+        ["scripts/ci/pytest.sh"],
+        ["apps/api/app/new.py"],
+    ],
+)
+def test_a_diff_that_reaches_the_whole_slice_retries_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: list[str]
+) -> None:
+    (tmp_path / "apps" / "api" / "app").mkdir(parents=True)
+    (tmp_path / "apps" / "api" / "app" / "new.py").write_text("")
+    retried, line = _retry_scope(
+        tmp_path, monkeypatch, failed=["tests/integration/test_bar.py::test_bar"], changed=changed
+    )
+    assert retried is None
+    assert "the diff reaches this whole slice" in line
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push", "workflow_dispatch", ""])
+def test_only_a_merge_queue_run_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    """A PR push has a human to stabilise the flake; a retry there would hide it from them."""
+    retried, line = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=["tests/integration/test_bar.py::test_bar"],
+        changed=["apps/api/app/foo.py"],
+        event=event,
+    )
+    assert retried is None
+    assert "only a merge_group run retries" in line
+
+
+def test_without_a_map_the_reach_is_unknown_and_nothing_is_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The browser and bridge slices fetch no map: their app runs where coverage cannot see."""
+    retried, line = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=["tests/integration/test_bar.py::test_bar"],
+        changed=["apps/api/app/foo.py"],
+        with_map=False,
+    )
+    assert retried is None
+    assert "no test-impact map landed" in line
+
+
+def test_a_collection_error_is_never_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    retried, line = _retry_scope(
+        tmp_path,
+        monkeypatch,
+        failed=["tests/integration/test_bar.py"],
+        changed=["apps/api/app/foo.py"],
+    )
+    assert retried is None
+    assert "failed to collect" in line
+
+
+def test_a_red_run_with_no_failed_test_recorded_is_never_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A crash, a timeout or a coverage miss names no test, so nothing is safe to retry."""
+    retried, line = _retry_scope(tmp_path, monkeypatch, failed=[], changed=["apps/api/app/foo.py"])
+    assert retried is None
+    assert "no failed test recorded" in line
+
+
+def test_more_failures_than_a_retry_covers_are_never_retried() -> None:
+    failed = [f"tests/integration/test_bar.py::test_{i}" for i in range(ti.RETRY_MAX_TESTS + 1)]
+    tests, why = ti.retry_decision(failed, [], "")
+    assert tests == []
+    assert f"over the {ti.RETRY_MAX_TESTS}" in why
+    assert ti.retry_decision(failed[:-1], [], "")[0] == failed[:-1]
+
+
+def test_maps_land_per_job_on_a_runner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The record step leaves each run's own map in the box's checkout; only a fetched one is read."""
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    assert ti.map_dir() == tmp_path / "test-impact-map"
+    monkeypatch.delenv("RUNNER_TEMP")
+    assert ti.map_dir() == Path(ti.DEFAULT_MAP_DIR)
+
+
+def test_fetch_never_leaves_an_earlier_jobs_map_to_be_read(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stale = tmp_path / "maps" / "test-impact-map-unit-a.json"
+    stale.parent.mkdir()
+    stale.write_text(json.dumps(FOO_MAP))
+    _with_runs(api, [_run(id=8)])
+    monkeypatch.setattr(ti, "_download_map", lambda *_args: False)
+
+    assert _fetch(monkeypatch, tmp_path, "unit-a") == 0
+    assert not stale.exists()

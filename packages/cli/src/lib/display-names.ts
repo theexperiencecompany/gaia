@@ -9,14 +9,12 @@ const SERVICE_NAMES: Record<string, string> = {
   proxy: "proxy",
   "gaia-web": "web app",
   "gaia-backend": "server",
-  arq_worker: "background jobs",
   migrate: "data update",
   "gaia-migrate": "data migration",
   mongo: "MongoDB",
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",
-  chromadb: "ChromaDB",
   "bot-telegram": "Telegram bot",
   "bot-discord": "Discord bot",
   "bot-slack": "Slack bot",
@@ -31,7 +29,6 @@ const IMAGE_NAMES: Record<string, string> = {
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",
-  chroma: "ChromaDB",
   "gaia-bot-telegram": "Telegram bot",
   "gaia-bot-discord": "Discord bot",
   "gaia-bot-slack": "Slack bot",
@@ -42,7 +39,6 @@ const DEPENDENCY_NAMES: Record<string, string> = {
   postgres: "PostgreSQL",
   redis: "Redis",
   rabbitmq: "RabbitMQ",
-  chromadb: "ChromaDB",
 };
 
 /** A compose service's plain name; an unknown service keeps its own. */

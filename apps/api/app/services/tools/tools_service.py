@@ -21,7 +21,7 @@ from app.constants.log_tags import LogTag
 from app.decorators.caching import Cacheable
 from app.models.tools_models import ToolInfo, ToolsCategoryResponse, ToolsListResponse
 from app.schemas.integrations.responses import IntegrationToolApproval
-from app.services.hil.tool_key import MCPToolIdentity, hil_tool_key, mcp_tool_identity, mcp_tool_key
+from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_identity, mcp_tool_key, rule_keys
 from app.services.integrations.user_integrations import get_user_integration_records
 from app.services.mcp.mcp_tools_service import get_all_mcp_tools, get_integration_tools
 from app.services.mcp.tool_naming import master_rename
@@ -255,18 +255,19 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
     for name, category_obj in tool_registry.get_all_category_objects().items():
         if category_obj.internal or name.lower() != integration_id.lower():
             continue
+        # One row per key the gate reads a tool's rule under (a browser_submit has one per kind
+        # a user may allow); destructive was stamped by the registry from the curated set and
+        # the classifier's write-backs, and a no-auth MCP's tools keep their server identity.
         return [
             IntegrationToolApproval(
                 name=tool.name,
                 description=tool.tool.description,
-                # The registry stamped this from the same curated set at add time
-                # and is the single source of truth — it also carries LLM
-                # classifications written back via mark_tool_destructive.
                 destructive=bool(tool.destructive),
-                # A no-auth MCP's tools sit in the registry but keep their server identity.
-                approval_key=hil_tool_key(tool.name, mcp_tool_identity(tool.tool)),
+                approval_key=rule.key,
+                rule_value=rule.value,
             )
             for tool in category_obj.tools
+            for rule in rule_keys(tool.name, mcp_tool_identity(tool.tool))
         ]
 
     stored = await get_integration_tools(integration_id)

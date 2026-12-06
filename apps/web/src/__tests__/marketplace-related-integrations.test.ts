@@ -63,10 +63,25 @@ describe("relatedIntegrations", () => {
     );
   });
 
-  it("links a community page to its category's community, then natives", () => {
+  it("links a community page to the next community page, its category's, then natives", () => {
     expect(
       slugs(relatedIntegrations(COMMUNITY[0], NATIVE, COMMUNITY, 4)),
-    ).toEqual(["dropbox-mcp-productivity", "notion", "todoist", "gmail"]);
+    ).toEqual([
+      "resend-mcp-communication",
+      "dropbox-mcp-productivity",
+      "notion",
+      "todoist",
+    ]);
+  });
+
+  it("links a community integration alone in its category from the page before it", () => {
+    const community = [...COMMUNITY, card("strava-mcp-personal", "personal")];
+    const linkedFrom = community.filter((page) =>
+      slugs(relatedIntegrations(page, NATIVE, community)).includes(
+        "strava-mcp-personal",
+      ),
+    );
+    expect(slugs(linkedFrom)).toContain("dropbox-mcp-productivity");
   });
 
   it("links every live native integration from at least two other pages", () => {

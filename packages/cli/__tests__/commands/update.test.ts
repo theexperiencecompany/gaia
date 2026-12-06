@@ -136,6 +136,7 @@ describe("gaia update (release mode)", () => {
       install,
       "v1.2.3",
       quiet.onCompose,
+      path.join(install, ".gaia-selfhost-staging"),
     );
     expect(readBundleManifest(install)?.version).toBe("v1.2.3");
     expect(isReleaseCurrent(await planReleaseUpdate(install, "v1.2.3"))).toBe(

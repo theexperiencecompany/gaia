@@ -26,7 +26,7 @@ from app.services.bot_service import BotService
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
-from app.worker import WorkerSettings
+from app.worker import TASK_FUNCTIONS
 from tests.helpers import worker_redis_url
 
 # 23:30 in Kolkata (UTC+5:30), inside a 22-8 window that ends at 08:00 IST = 02:30 UTC.
@@ -44,9 +44,7 @@ CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7
 
 def _registered(name: str) -> Function:
     """Return the task exactly as the production worker registers it, envelope included."""
-    (function,) = [
-        f for f in WorkerSettings.functions if isinstance(f, Function) and f.name == name
-    ]
+    (function,) = [f for f in TASK_FUNCTIONS if isinstance(f, Function) and f.name == name]
     return function
 
 

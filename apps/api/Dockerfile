@@ -43,9 +43,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # A cold container used to fetch ~1.5 GB from Hugging Face before the API could
 # serve (self-host first boot: 1.5-4 min, or never on a slow link). Only the
 # files fastembed loads are taken, at a pinned commit, laid out as
-# /opt/models/<repo id>; app/memory/embeddings.py loads them through
+# /opt/models/<repo id>; app/embeddings/engine.py loads them through
 # MEMORY_BAKED_MODELS_DIR. Keyed only on these ARGs and scripts/bake_models.py,
-# so the layer is shared across every build. The repo ids must equal EMBEDDING_MODEL_NAME and
+# so the layer is shared across every build. The repo ids must equal LOCAL_EMBEDDING_MODEL.name and
 # RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).
 FROM python:${PYTHON_VERSION}-slim AS models
 ARG HF_HUB_VERSION=1.5.0
@@ -309,6 +309,10 @@ RUN adduser --disabled-password --gecos '' appuser \
 RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
+# The tokenizer hosted embeddings cut long inputs with, baked so no request waits on its download.
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+
 # The artifact validator: node itself and the one-file bundle validate.py runs.
 COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
 COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
@@ -316,6 +320,8 @@ COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifac
 # Copy API application code (root-owned, readable by appuser)
 COPY apps/api/app ./apps/api/app
 COPY apps/api/scripts ./apps/api/scripts
+# The knowledge base the catalog seeds at boot (app/constants/catalog.py GAIA_KNOWLEDGE_PATH).
+COPY docs/GAIA.md ./docs/GAIA.md
 
 # Entrypoint: reads Docker Swarm secrets into env vars before exec-ing the process
 COPY scripts/docker-entrypoint.sh /entrypoint.sh

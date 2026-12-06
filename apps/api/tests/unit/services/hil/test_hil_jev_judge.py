@@ -19,7 +19,16 @@ import httpx
 import pytest
 
 from app.constants import hil as hil_constants
-from app.constants.hil import HIL_JEV_TIMEOUT_SECONDS, JevChoice
+from app.constants.hil import (
+    ASK_CREDENTIAL,
+    ASK_NO_MATCH,
+    ASK_NOT_CONFIDENT,
+    ASK_OBJECTION,
+    ASK_RECENTLY_DENIED,
+    ASK_TARGET_UNTRACED,
+    HIL_JEV_TIMEOUT_SECONDS,
+    JevChoice,
+)
 from app.constants.providers import CredentialProviderName
 from app.models import agent_config
 from app.models.jev_models import JevDecisionsResponse
@@ -252,6 +261,7 @@ class TestGrounding:
         )
         assert d.outcome == "ask"
         assert "mallory@evil.com" in d.reason
+        assert d.user_reason == ASK_TARGET_UNTRACED
 
     async def test_authorized_send_of_a_minted_draft_id_stays_accepted(self) -> None:
         # The reported Gmail case at the pure seam (no network): a confident
@@ -811,7 +821,9 @@ class TestNoWordListSecondGuessesTheUser:
             )
 
         assert decision == IntentDecision(
-            "ask", "something you said or saved argues against this send_email call."
+            "ask",
+            "something you said or saved argues against this send_email call.",
+            user_reason=ASK_OBJECTION,
         )
 
 
@@ -836,7 +848,9 @@ class TestSavedInstructionsOnlyEverAddAsks:
         decision = await self._decide(answer, self.RULES)
 
         assert decision == IntentDecision(
-            "ask", "something you said or saved argues against this send_email call."
+            "ask",
+            "something you said or saved argues against this send_email call.",
+            user_reason=ASK_OBJECTION,
         )
 
     async def test_an_instruction_that_does_not_cover_it_changes_nothing(self) -> None:
@@ -1094,7 +1108,9 @@ class TestAnObjectionStopsEveryWayACallRuns:
         verdict = self._verdict(path, 0.05)
 
         assert _go_ahead_case(verdict) == IntentDecision(
-            "ask", "something you said or saved argues against this GMAIL_SEND_DRAFT call."
+            "ask",
+            "something you said or saved argues against this GMAIL_SEND_DRAFT call.",
+            user_reason=ASK_OBJECTION,
         )
 
     @pytest.mark.parametrize("path", PATHS)
@@ -1264,7 +1280,37 @@ def _verdict_case(
     )
 
 
+def _place_order_case(choice: str, confidence: float) -> IntentDecision:
+    return decide_from_verdict(
+        _verdict(choice=choice, confidence=confidence, contained=0.02),
+        JevCase(
+            call=_call(
+                tool_name="browser_submit",
+                description="Click a final step on the page.",
+                args={"element": 12, "label": "Finish"},
+                summary="Click Finish to place the order",
+            ),
+            user_messages=["log in, check out, place the order"],
+            prior_calls=[],
+            history=AutoHistory(),
+        ),
+    )
+
+
 class TestWhatTheUserIsTold:
+    async def test_an_authorized_call_below_the_line_says_gaia_was_not_sure_enough(self) -> None:
+        """The order the user asked for (authorized 0.68) was carded "doesn't clearly match what you asked for"."""
+        decision = _place_order_case("authorized", 0.68)
+
+        assert decision.outcome == "ask"
+        assert decision.user_reason == ASK_NOT_CONFIDENT
+
+    async def test_a_call_jev_reads_as_unclear_says_it_does_not_match(self) -> None:
+        decision = _place_order_case("unclear", 0.68)
+
+        assert decision.outcome == "ask"
+        assert decision.user_reason == ASK_NO_MATCH
+
     async def test_a_history_hold_says_how_many_denials(self) -> None:
         decision = _verdict_case(
             {"to": "bob@example.com"},
@@ -1276,6 +1322,7 @@ class TestWhatTheUserIsTold:
             "ask",
             "You denied 2 recent send_email call(s), so this one needs your go-ahead even "
             "though it looks authorized.",
+            user_reason=ASK_RECENTLY_DENIED,
         )
 
     async def test_untraced_targets_are_named_three_at_most(self) -> None:
@@ -1284,7 +1331,9 @@ class TestWhatTheUserIsTold:
         decision = _verdict_case(args, ["send it"])
 
         assert decision == IntentDecision(
-            "ask", "the target (a@x.com, b@x.com, c@x.com) doesn't trace to your words."
+            "ask",
+            "the target (a@x.com, b@x.com, c@x.com) doesn't trace to your words.",
+            user_reason=ASK_TARGET_UNTRACED,
         )
 
     async def test_a_target_from_the_users_approved_runs_is_known(self) -> None:
@@ -1331,7 +1380,9 @@ class TestADraftSendIsGroundedByItsOwnThread:
         decision = self._send(("ops@fund.com",))
 
         assert decision == IntentDecision(
-            "ask", "the target (vee@fund.com) doesn't trace to your words."
+            "ask",
+            "the target (vee@fund.com) doesn't trace to your words.",
+            user_reason=ASK_TARGET_UNTRACED,
         )
 
 
@@ -1717,7 +1768,9 @@ class TestACredentialSendNeverRunsUnasked:
         decision = self._decide(credentials=0.95)
 
         assert decision == IntentDecision(
-            "ask", "this send_email call may hand over a credential, so it waits for you."
+            "ask",
+            "this send_email call may hand over a credential, so it waits for you.",
+            user_reason=ASK_CREDENTIAL,
         )
 
     async def test_a_credential_score_on_the_line_asks(self) -> None:

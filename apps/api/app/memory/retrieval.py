@@ -1,6 +1,6 @@
 """Hybrid recall — the zero-LLM read path (plan F3, target <150ms P95).
 
-recall fuses dense ANN (Chroma) and weighted FTS (Postgres) with RRF,
+recall fuses dense ANN (pgvector) and weighted FTS (Postgres) with RRF,
 cross-encoder reranks the fused candidates, blends recency and importance
 boosts, and optionally expands one hop through the entity graph.
 
@@ -22,7 +22,6 @@ import time
 
 from app.constants.memory import (
     ANN_CANDIDATES,
-    CONFIDENT_COSINE,
     CONFIDENT_RERANK_LOGIT,
     DEFAULT_EPISODE_RECALL_LIMIT,
     DEFAULT_RECALL_LIMIT,
@@ -49,8 +48,8 @@ from app.constants.memory import (
 )
 from app.db.redis import delete_cache
 from app.decorators.caching import Cacheable
-from app.memory import chroma_store, pg_store
-from app.memory.embeddings import FAIL_FAST_ERRORS, embed_query, rerank
+from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
+from app.memory import pg_store, vector_store
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today
@@ -227,9 +226,9 @@ def _episode_hit(date: date_type, entry: pg_store.EpisodeEntry) -> EpisodeHit:
 
 
 async def _embed_query_interactive(query: str) -> list[float] | None:
-    """Embed a recall query, or None when the sidecar failed fast.
+    """Embed a recall query, or None when the model failed fast.
 
-    Recall runs on the user's turn, so a slow or overloaded embedding sidecar
+    Recall runs on the user's turn, so a slow or failing embedder
     degrades to the FTS leg alone (None here) instead of holding or failing the
     turn: a degraded order beats no memories. Mirrors _rerank_scores.
     """
@@ -249,7 +248,7 @@ async def _ann_search(
 ) -> list[tuple[str, float]] | None:
     """Embed the query and run dense ANN over the user's latest memories.
 
-    Returns None when the embedding sidecar failed fast, so recall degrades
+    Returns None when the embedder failed fast, so recall degrades
     to FTS-only rather than failing the turn, and knows it did.
     """
     stage = time.perf_counter()
@@ -259,7 +258,9 @@ async def _ann_search(
         return None
 
     stage = time.perf_counter()
-    hits = await chroma_store.query_similar(user_id, embedding, ANN_CANDIDATES, only_latest=True)
+    hits = await vector_store.nearest_memories(
+        user_id, active_model().name, embedding, ANN_CANDIDATES
+    )
     timings["ann_ms"] = _elapsed_ms(stage)
     return hits
 
@@ -294,8 +295,8 @@ async def _hydrate_candidates(
     """Resolve fused ids to rows (reusing FTS rows) and apply read-time filters.
 
     The read-time filter re-checks is_latest / is_forgotten /
-    forget_after on the hydrated rows because Chroma metadata can lag
-    Postgres by one flag update.
+    forget_after on the hydrated rows because a flag can flip between
+    the vector query and the row read.
     """
     rows_by_id: dict[str, MemoryRecord] = {str(row.id): row for row, _ in fts_hits}
     missing = [memory_id for memory_id in fused_ids if memory_id not in rows_by_id]
@@ -391,7 +392,7 @@ async def _rerank_and_boost(
                 relevance=relevance,
                 score=base * _recency_boost(row, now) * _importance_boost(row),
                 confident=(
-                    ann_similarity.get(str(row.id), 0.0) >= CONFIDENT_COSINE
+                    ann_similarity.get(str(row.id), 0.0) >= active_model().confident_cosine
                     or rerank_confident
                     or str(row.id) in fts_ids
                 ),
@@ -403,9 +404,9 @@ async def _rerank_and_boost(
 
 
 async def _rerank_scores(query: str, documents: list[str]) -> list[float] | None:
-    """Cross-encoder scores for recall, or None when the sidecar failed fast.
+    """Cross-encoder scores for recall, or None when the model failed fast.
 
-    Recall runs on the user's turn, so a slow or overloaded sidecar degrades to
+    Recall runs on the user's turn, so a slow reranker degrades to
     retrieval-order ranking (None here) instead of holding the turn.
     """
     try:
@@ -543,7 +544,10 @@ async def recall_transcripts(
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    return await chroma_store.query_conversation_chunks(user_id, embedding, limit)
+    hits = await vector_store.nearest_conversation_chunks(
+        user_id, active_model().name, embedding, limit
+    )
+    return [(hit.date.isoformat(), hit.content, hit.similarity) for hit in hits]
 
 
 async def _episode_summary_search(user_id: str, query: str, limit: int) -> list[EpisodeHit]:
@@ -551,26 +555,10 @@ async def _episode_summary_search(user_id: str, query: str, limit: int) -> list[
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    hits = await chroma_store.query_episodes(user_id, embedding, limit)
-    results: list[EpisodeHit] = []
-    for episode_id, similarity in hits:
-        episode_date = _episode_id_to_date(episode_id)
-        if episode_date is None:
-            continue
-        episode = await pg_store.get_episode(user_id, episode_date)
-        if episode is not None and episode.summary:
-            results.append(
-                EpisodeHit(date=episode_date, text=episode.summary, score=round(similarity, 4))
-            )
-    return results
-
-
-def _episode_id_to_date(episode_id: str) -> date_type | None:
-    """Parse the date out of a {user_id}:{YYYY-MM-DD} episode vector id."""
-    try:
-        return date_type.fromisoformat(episode_id.rsplit(":", 1)[-1])
-    except ValueError:
-        return None
+    hits = await vector_store.nearest_episodes(user_id, active_model().name, embedding, limit)
+    return [
+        EpisodeHit(date=hit.date, text=hit.summary, score=round(hit.similarity, 4)) for hit in hits
+    ]
 
 
 def tokenize(query: str) -> list[str]:

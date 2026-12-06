@@ -20,7 +20,7 @@ export interface paths {
         post?: never;
         /**
          * Delete File Endpoint
-         * @description Delete a file from Cloudinary, MongoDB, and ChromaDB.
+         * @description Delete a file from the blob store, MongoDB, and the vector index.
          */
         delete: operations["file_delete_file_endpoint"];
         options?: never;
@@ -8252,8 +8252,7 @@ export interface components {
          * @description The agent paused at a sensitive step and needs the human to take over.
          */
         BrowserHandoffSnapshot: {
-            /** @default none */
-            category?: components["schemas"]["SensitiveCategory"];
+            category: components["schemas"]["SensitiveCategory"];
             /** Chat Ask */
             chat_ask?: string[];
             /** Handoff Id */
@@ -8268,6 +8267,12 @@ export interface components {
              * @default null
              */
             live_view_url?: string | null;
+            /**
+             * Login Note
+             * @default null
+             */
+            login_note?: string | null;
+            mode: components["schemas"]["HandoffMode"];
             /** Reason */
             reason: string;
             /**
@@ -8337,8 +8342,6 @@ export interface components {
              * @enum {string}
              */
             kind: "result";
-            /** Redirects */
-            redirects?: string[];
             /**
              * Replay Url
              * @default null
@@ -8354,8 +8357,6 @@ export interface components {
             success: boolean;
             /** Summary */
             summary: string;
-            /** User Notes */
-            user_notes?: string[];
         };
         /**
          * BrowserSessionSnapshot
@@ -8383,10 +8384,10 @@ export interface components {
         };
         /**
          * BrowserSessionStatus
-         * @description Lifecycle state of a browser session: working, then how it ended.
+         * @description Lifecycle state of a browser session: working, waiting on the user, then how it ended.
          * @enum {string}
          */
-        BrowserSessionStatus: "running" | "completed" | "failed" | "cancelled";
+        BrowserSessionStatus: "running" | "awaiting_user" | "completed" | "failed" | "cancelled";
         /**
          * BrowserStepSnapshot
          * @description Immutable snapshot of one agent step for the task record.
@@ -8429,12 +8430,6 @@ export interface components {
              */
             url?: string | null;
         };
-        /**
-         * BrowserStopOutcome
-         * @description What a stop came to, as the job's ending of record says.
-         * @enum {string}
-         */
-        BrowserStopOutcome: "stopped" | "already_ended";
         /**
          * BrowserTaskDataCard
          * @description One tool card: stored on messages and log entries, and streamed in frames.
@@ -8491,7 +8486,7 @@ export interface components {
         };
         /**
          * BrowserTaskFrame
-         * @description One recap frame: a step screenshot plus what the agent was doing.
+         * @description One recap frame: a step screenshot plus what the browser was doing.
          */
         BrowserTaskFrame: {
             /** Caption */
@@ -10838,7 +10833,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -12151,6 +12146,12 @@ export interface components {
             status: components["schemas"]["HandoffStatus"];
         };
         /**
+         * HandoffMode
+         * @description How the user settles a handoff: on the page in the live browser, or by replying in chat.
+         * @enum {string}
+         */
+        HandoffMode: "take_over" | "reply";
+        /**
          * HandoffStatus
          * @description State of a live-view handoff: pending, completed, cancelled, expired, or failed.
          * @enum {string}
@@ -12867,6 +12868,11 @@ export interface components {
             destructive?: boolean;
             /** Name */
             name: string;
+            /**
+             * Rule Value
+             * @description The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.
+             */
+            rule_value?: string | null;
         };
         /**
          * IntegrationToolsResponse
@@ -14197,7 +14203,7 @@ export interface components {
         MemorySearchResult: {
             /**
              * Degraded
-             * @description Whether the embedding sidecar failed fast and recall ran without dense search or the reranker; such a result is never cached
+             * @description Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached
              * @default false
              */
             degraded: boolean;
@@ -14805,7 +14811,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -14902,7 +14908,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -16542,6 +16548,19 @@ export interface components {
              * @description Operation success status
              */
             success: boolean;
+        };
+        /**
+         * QuestionNotification
+         * @description A run waiting on the user's answer, in the conversation it asked in.
+         */
+        QuestionNotification: {
+            /** Conversation Id */
+            conversation_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "question";
         };
         /**
          * QuietHours
@@ -21449,12 +21468,11 @@ export interface components {
              */
             approval_ids: string[];
             /**
-             * Browser Jobs
-             * @description Browser jobs reached, with what each stop came to.
+             * Browser Closed
+             * @description The conversation's live browser was closed.
+             * @default false
              */
-            browser_jobs: {
-                [key: string]: components["schemas"]["BrowserStopOutcome"];
-            };
+            browser_closed: boolean;
             /**
              * Executor Spared
              * @description An executor task kept running because the stop did not name it.
@@ -22388,7 +22406,6 @@ export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
 export type BrowserStepSnapshot = components['schemas']['BrowserStepSnapshot'];
-export type BrowserStopOutcome = components['schemas']['BrowserStopOutcome'];
 export type BrowserTaskDataCard = components['schemas']['BrowserTaskDataCard'];
 export type BrowserTaskDataGroupCard = components['schemas']['BrowserTaskDataGroupCard'];
 export type BrowserTaskFrame = components['schemas']['BrowserTaskFrame'];
@@ -22599,6 +22616,7 @@ export type GoogleSheetsNewSheetConfig = components['schemas']['GoogleSheetsNewS
 export type HandoffDecision = components['schemas']['HandoffDecision'];
 export type HandoffDecisionRequest = components['schemas']['HandoffDecisionRequest'];
 export type HandoffDecisionResponse = components['schemas']['HandoffDecisionResponse'];
+export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];
@@ -22838,6 +22856,7 @@ export type PublishIntegrationResponse = components['schemas']['PublishIntegrati
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
 export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type QuestionNotification = components['schemas']['QuestionNotification'];
 export type QuietHours = components['schemas']['QuietHours'];
 export type QuoteBlock = components['schemas']['QuoteBlock'];
 export type QuoteSpan = components['schemas']['QuoteSpan'];
