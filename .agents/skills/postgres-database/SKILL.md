@@ -51,8 +51,9 @@ below fail when they drift; run them, never hand-check.
 3. Cover the finder in its contract test (`tests/contracts/postgres/test_<repo>.py`). The
    `pg_engine` fixture EXPLAINs every statement a repository sends with sequential scans
    off and fails the test on a filtered whole-table read (`index_plans.py`). The fix is the
-   index, in the model and a migration; `SMALL_TABLES` there is only for tables that stay a
-   handful of rows.
+   index, in the model and a migration. `SMALL_TABLES` there is only for tables that stay a
+   handful of rows, `UNJUDGED_FINDERS` only for operator scripts, substring searches and
+   plans only empty tables produce, each with its reason.
 4. Do not add an index no finder reads: each one costs every write. Unique constraints and
    indexes on a foreign key's referencing column (what ON DELETE CASCADE scans) stay.
 
