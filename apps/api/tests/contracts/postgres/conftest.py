@@ -4,7 +4,8 @@ Each xdist worker of each checkout gets its own database beside DATABASE_URL's
 (<db>_pgrepo_<checkout>_<worker>), migrated to head once, and every test starts from empty
 tables, so tests may count rows freely. The engine is patched into
 app.db.postgresql.get_postgresql_engine, the seam unit_of_work dials through. Redis comes from
-the contract conftest's autouse fixture.
+the contract conftest's autouse fixture. Every statement a repository sends is EXPLAINed when
+the test ends, and a filtered read no index serves fails it (index_plans.py).
 """
 
 from __future__ import annotations
@@ -13,9 +14,10 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
+from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
 from tests.helpers import (
     ensure_migrated_database,
     ensure_postgres_conversation,
@@ -49,8 +51,15 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngin
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    recorder = StatementRecorder()
+    event.listen(engine.sync_engine, "before_cursor_execute", recorder)
     yield engine
+    event.remove(engine.sync_engine, "before_cursor_execute", recorder)
+    unindexed = await explain_unindexed(engine, list(recorder.statements.values()))
     await engine.dispose()
+    assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
+        str(scan) for scan in unindexed
+    )
 
 
 @pytest.fixture

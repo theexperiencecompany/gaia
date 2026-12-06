@@ -78,8 +78,6 @@ class LLMCallRow(Base):
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
         CheckConstraint("error_family IS NULL OR status = 'error'", name="error_family_on_error"),
         Index("ix_llm_calls_user_id_created_at", "user_id", "created_at"),
-        Index("ix_llm_calls_conversation_id_created_at", "conversation_id", "created_at"),
-        Index("ix_llm_calls_agent_name_created_at", "agent_name", "created_at"),
         Index(
             "ix_llm_calls_workflow_execution_id",
             "workflow_execution_id",
@@ -163,6 +161,5 @@ class UsageSnapshotRow(Base):
         one_of("plan_type", members(PlanType)),
         Index("ix_usage_snapshots_user_id_created_at", "user_id", "created_at"),
         Index("ix_usage_snapshots_user_id_snapshot_date", "user_id", "snapshot_date"),
-        Index("ix_usage_snapshots_plan_type", "plan_type"),
         Index("ix_usage_snapshots_created_at", "created_at"),
     )

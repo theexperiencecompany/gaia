@@ -8,11 +8,11 @@ is stored embeds only the documents that changed.
 """
 
 import asyncio
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 import hashlib
 import json
-from typing import Any, cast
+from typing import cast
 
 from langchain_core.embeddings import Embeddings
 from langgraph.store.base import (
@@ -71,7 +71,9 @@ def _embedded_text(op: PutOp) -> str:
     """Join the index fields of a put into the text its document is embedded from."""
     if not isinstance(op.index, list) or not op.index:
         raise ValueError(f"catalog put {op.namespace!r}/{op.key!r} must name the fields to embed")
-    value = cast(Mapping[str, Any], op.value)
+    value = op.value
+    if value is None:
+        raise ValueError(f"catalog put {op.namespace!r}/{op.key!r} has no value to embed")
     text = " ".join(
         part for field in op.index for part in get_text_at_path(value, tokenize_path(field))
     )
@@ -87,7 +89,9 @@ def content_hash(op: PutOp) -> str:
 
 
 def _rowcount(result: object) -> int:
-    return cast(CursorResult[Any], result).rowcount
+    if not isinstance(result, CursorResult):
+        raise TypeError(f"a catalog DELETE returns a CursorResult, got {type(result).__name__}")
+    return result.rowcount
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,8 @@ import repository_boundaries
 import route_contract
 import run as lint_runner
 import sql_boundary
+import sql_reserved_words
+import table_registry
 import tool_dump_boundary
 import wide_events_logging
 
@@ -249,6 +251,101 @@ def test_unit_of_work_and_startup_hooks_are_not_sql(tmp_path: Path) -> None:
     )
     path = _write(tmp_path, "app/services/payments/subscription_events.py", src)
     assert sql_boundary.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# table-registry
+# --------------------------------------------------------------------------- #
+
+_REGISTRY_SRC = (
+    "from app.db.tables import billing\n"
+    "from app.models import device\n"
+    "TABLE_MODULES = (billing, device)\n"
+)
+_TABLE_SRC = "class Row(Base):\n    __tablename__ = 'rows'\n"
+
+
+@pytest.mark.parametrize("rel", ["app/db/tables/payouts.py", "app/models/payout_models.py"])
+def test_table_module_missing_from_the_registry_is_flagged(tmp_path: Path, rel: str) -> None:
+    _write(tmp_path, "app/db/tables/__init__.py", _REGISTRY_SRC)
+    table = _write(tmp_path, rel, _TABLE_SRC)
+    violations = table_registry.check([table])
+    assert [(v.path, v.line) for v in violations] == [(table, 1)]
+    assert "not in TABLE_MODULES" in violations[0].detail
+
+
+def test_registered_table_modules_and_helpers_are_clean(tmp_path: Path) -> None:
+    registry = _write(tmp_path, "app/db/tables/__init__.py", _REGISTRY_SRC)
+    billing = _write(tmp_path, "app/db/tables/billing.py", _TABLE_SRC)
+    device = _write(tmp_path, "app/models/device.py", "rows = Table('rows', metadata)\n")
+    helpers = _write(tmp_path, "app/db/tables/columns.py", "def one_of(): ...\n")
+    assert table_registry.check([registry, billing, device, helpers]) == []
+
+
+def test_a_tree_without_the_registry_is_not_judged(tmp_path: Path) -> None:
+    table = _write(tmp_path, "app/db/tables/payouts.py", _TABLE_SRC)
+    assert table_registry.check([table]) == []
+
+
+# --------------------------------------------------------------------------- #
+# sql-reserved-words
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'CheckConstraint("end > start", name="ordered")',
+        'Index("ix", "id", postgresql_where=text("end IS NOT NULL"))',
+        'Index("ix", "id", postgresql_where=sql_text(WINDOW_OPEN))',
+        'CheckConstraint(f"end > {START}", name="ordered")',
+    ],
+)
+def test_unquoted_reserved_word_column_in_raw_sql_is_flagged(tmp_path: Path, sql: str) -> None:
+    src = (
+        "from sqlalchemy import text as sql_text\n"
+        "WINDOW_OPEN = 'end IS NULL'\n"
+        "class Slot(Base):\n"
+        "    start: Mapped[int] = mapped_column(Integer)\n"
+        "    end: Mapped[int] = mapped_column(Integer)\n"
+        f"    __table_args__ = ({sql},)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    violations = sql_reserved_words.check([path])
+    assert len(violations) == 1
+    assert "reserved-word column end" in violations[0].detail
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'CheckConstraint(\'"end" > start\', name="ordered")',
+        'CheckConstraint(f"{_identifier(\'end\')} > start", name="ordered")',
+        "CheckConstraint(\"start > 0 AND kind IN ('end', 'order')\", name=\"kinds\")",
+    ],
+)
+def test_quoted_or_literal_reserved_words_are_clean(tmp_path: Path, sql: str) -> None:
+    src = (
+        "class Slot(Base):\n"
+        "    start: Mapped[int] = mapped_column(Integer)\n"
+        "    kind: Mapped[str] = mapped_column(Text)\n"
+        "    end: Mapped[int] = mapped_column(Integer)\n"
+        f"    __table_args__ = ({sql},)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    assert sql_reserved_words.check([path]) == []
+
+
+def test_reserved_word_named_by_an_explicit_column_name_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "class Ledger(Base):\n"
+        "    ends_at: Mapped[int] = mapped_column('order', Integer)\n"
+        "    __table_args__ = (CheckConstraint('order >= 0', name='order_positive'),)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/ledger.py", src)
+    assert [v.detail.split(":")[0] for v in sql_reserved_words.check([path])] == [
+        "reserved-word column order is unquoted in raw SQL"
+    ]
 
 
 # --------------------------------------------------------------------------- #

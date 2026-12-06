@@ -676,6 +676,10 @@ disallow_untyped_defs = true
 # Enforced globally — the tree is already at zero violations.
 disallow_incomplete_defs = true
 disallow_untyped_calls = false
+# Third-party APIs with no annotations the strict island calls into: redis-py's command
+# entry points and SQLAlchemy's Postgres dialect constructor. mypy matches a call here by
+# its full name, which a super() call has none of, so overrides call the base by name.
+untyped_calls_exclude = ["redis.asyncio.client", "sqlalchemy.dialects.postgresql"]
 disallow_untyped_decorators = false
 disallow_any_generics = false
 warn_return_any = true
@@ -715,7 +719,7 @@ warn_no_return = true
 # (Type-Safety Layer 2).
 [[tool.mypy.overrides]]
 module = [
-  "app.db.repositories.*",
+  "app.db.*",
   "app.models.notes_models",
   "app.models.browser_models",
   "app.models.todo_models",
