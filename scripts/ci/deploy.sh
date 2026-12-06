@@ -867,7 +867,7 @@ loaded_alert_rule_uids() {
   [[ "$(grep -c . <<< "$cid")" == 1 ]] || return 1
   # shellcheck disable=SC2016 # expanded inside the grafana container
   docker --context prod exec "$cid" sh -c \
-    'curl -sf -u "${GF_SECURITY_ADMIN_USER:-admin}:$(cat "$GF_SECURITY_ADMIN_PASSWORD__FILE")" "$0"' \
+    'curl -sf --max-time 10 -u "${GF_SECURITY_ADMIN_USER:-admin}:$(cat "$GF_SECURITY_ADMIN_PASSWORD__FILE")" "$0"' \
     "$_GRAFANA_RULES_API" \
     | python3 -c 'import json, sys; print("\n".join(rule["uid"] for rule in json.load(sys.stdin)))'
 }
