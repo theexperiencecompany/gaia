@@ -9,7 +9,9 @@ production still holds their state, which the new code never reads or cleans:
 - the handoff keys under browser:handoff: (records, settled, wake, reply);
 - the browser-host session each live job still holds, found on its card feed and released
   so the host context does not wait out its lease;
-- the pending approvals of the deleted browser_task tool, closed on the ledger as withdrawn.
+- the pending approvals of the deleted browser_task tool, closed as withdrawn: through the log
+  when it asked them, on the ledger alone when it never did (todo runs logged no approvals
+  before 2026-11), since no card shows one of those and nothing waits on it.
 
 The browser_tasks collection is untouched: the new code keeps writing it.
 
@@ -28,11 +30,12 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from app.config.settings import settings
-from app.db.mongodb.collections import get_async_collection
 from app.db.redis import redis_cache
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
 from app.services.browser.session import chrome_host_url
+from app.services.conversation.work_log import logged_request
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from app.utils.redis_utils import RedisPoolManager
 from scripts._cli import apply_requested
@@ -53,8 +56,6 @@ BROWSER_TASK_TOOL = "browser_task"
 _SCAN_COUNT = 500
 _FEED_START = "-"
 _FEED_END = "+"
-
-approval_ledger = get_async_collection("approval_ledger")
 
 
 class _CardData(BaseModel):
@@ -129,13 +130,26 @@ async def _queued_browser_jobs() -> list[str]:
 async def _pending_browser_approvals() -> dict[tuple[str, str], list[str]]:
     """Return the undecided browser_task approvals, by the (conversation, user) the ledger closes them under."""
     grouped: dict[tuple[str, str], list[str]] = defaultdict(list)
-    cursor = approval_ledger.find(
-        {"tool_name": BROWSER_TASK_TOOL, "outcome": None},
-        {"approval_id": 1, "conversation_id": 1, "user_id": 1},
-    )
-    async for row in cursor:
-        grouped[(row["conversation_id"], row["user_id"])].append(row["approval_id"])
+    for row in await approval_ledger_repository.list_pending_for_tool(BROWSER_TASK_TOOL):
+        grouped[(row.conversation_id, row.user_id)].append(row.approval_id)
     return dict(grouped)
+
+
+async def _withdraw(conversation_id: str, user_id: str, approval_ids: list[str]) -> int:
+    """Withdraw these approvals through the log that asked them, or on the ledger alone; return how many closed."""
+    logged = [
+        approval_id
+        for approval_id in approval_ids
+        if await logged_request(conversation_id, user_id, approval_id) is not None
+    ]
+    withdrawn = await cancel_ledger_approvals(
+        conversation_id, user_id, logged, ApprovalOutcome.WITHDRAWN
+    )
+    unlogged = [approval_id for approval_id in approval_ids if approval_id not in logged]
+    for approval_id in unlogged:
+        if await approval_ledger_repository.settle(approval_id, ApprovalOutcome.WITHDRAWN):
+            withdrawn.append(approval_id)
+    return len(withdrawn)
 
 
 async def _release_session(session_id: str) -> bool:
@@ -161,10 +175,7 @@ async def _drain(report: DrainReport) -> None:
     if report.keys:
         await redis_cache.client.delete(*sorted(report.keys))
     for (conversation_id, user_id), approval_ids in report.approvals.items():
-        withdrawn = await cancel_ledger_approvals(
-            conversation_id, user_id, approval_ids, ApprovalOutcome.WITHDRAWN
-        )
-        report.withdrawn_approvals += len(withdrawn)
+        report.withdrawn_approvals += await _withdraw(conversation_id, user_id, approval_ids)
 
 
 async def migrate(apply: bool) -> DrainReport:

@@ -1,6 +1,6 @@
 """The browser job drain removes only the deleted job path's state, and only on --apply."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 import json
 from unittest.mock import AsyncMock, patch
 
@@ -12,6 +12,8 @@ from scripts.drain_browser_jobs import BROWSER_QUEUE, migrate
 
 from app.config.settings import settings
 from app.db.redis import redis_cache
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.models.hil_models import ApprovalLedgerDocument
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
 from scripts import drain_browser_jobs as drain
@@ -51,38 +53,6 @@ def _frame(payload: dict[str, object]) -> dict[FieldT, EncodableT]:
     return {"payload": json.dumps(payload)}
 
 
-class _Cursor:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def __aiter__(self) -> AsyncIterator[dict]:
-        return self._iterate()
-
-    async def _iterate(self) -> AsyncIterator[dict]:
-        for row in self._rows:
-            yield row
-
-
-class _Ledger:
-    """Applies the equality filter the drain sends, so selecting the wrong rows fails a test."""
-
-    def __init__(self, rows: list[dict]) -> None:
-        self.rows = rows
-
-    def find(self, query: dict, _projection: dict) -> _Cursor:
-        return _Cursor([row for row in self.rows if all(row.get(k) == v for k, v in query.items())])
-
-
-def _approval(approval_id: str, tool_name: str, outcome: str | None = None) -> dict:
-    return {
-        "approval_id": approval_id,
-        "tool_name": tool_name,
-        "outcome": outcome,
-        "conversation_id": "conv-1",
-        "user_id": "user-1",
-    }
-
-
 @pytest.fixture
 async def redis(fake_redis: fakeredis.aioredis.FakeRedis) -> fakeredis.aioredis.FakeRedis:
     for key in (*JOB_KEYS, *HANDOFF_KEYS, *SURVIVORS):
@@ -106,16 +76,19 @@ async def queued(arq_queue: ArqRedis) -> ArqRedis:
 
 
 @pytest.fixture
-def ledger() -> Iterator[_Ledger]:
-    rows = _Ledger(
-        [
-            _approval("ap_pending", "browser_task"),
-            _approval("ap_decided", "browser_task", "approved"),
-            _approval("ap_other_tool", "send_email"),
-        ]
+def ledger() -> Iterator[None]:
+    pending = ApprovalLedgerDocument.model_construct(
+        approval_id="ap_pending", conversation_id="conv-1", user_id="user-1"
     )
-    with patch.object(drain, "approval_ledger", rows):
-        yield rows
+    with (
+        patch.object(
+            approval_ledger_repository,
+            "list_pending_for_tool",
+            AsyncMock(return_value=[pending]),
+        ),
+        patch.object(drain, "logged_request", AsyncMock(return_value=object())),
+    ):
+        yield
 
 
 @pytest.fixture
@@ -214,7 +187,7 @@ class TestDrainBrowserJobs:
         assert await queued.zcard("arq:queue:default") == 1
         assert await queued.exists("arq:job:keep") == 1
 
-    async def test_apply_withdraws_only_pending_browser_task_approvals(
+    async def test_apply_withdraws_a_logged_approval_through_the_log(
         self, redis, queued, delete_session, cancel
     ) -> None:
         report = await migrate(apply=True)
