@@ -412,6 +412,25 @@ async def test_without_a_deadline_the_work_runs_unbounded() -> None:
 # --- the host key ---
 
 
+_HTTP_ROUTES = [
+    (method.upper(), path)
+    for path, operations in server_mod.app.openapi()["paths"].items()
+    for method in operations
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), _HTTP_ROUTES, ids=[f"{m} {p}" for m, p in _HTTP_ROUTES]
+)
+def test_every_http_route_refuses_a_call_without_the_host_key(
+    host: _HostStub, method: str, path: str
+) -> None:
+    with TestClient(server_mod.app) as c:
+        resp = c.request(method, path.replace("{session_id}", "s1").replace("{refusal_id}", "r1"))
+
+    assert resp.status_code == 401, resp.text
+
+
 @pytest.mark.parametrize("sent", [None, "", "wrong"])
 def test_a_rest_call_without_the_host_key_is_refused_and_leaves_a_trail(
     host: _HostStub, sent: str | None

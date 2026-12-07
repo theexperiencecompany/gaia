@@ -203,8 +203,17 @@ class CdpGate:
                     return await self._reload(command, message)
                 case CdpRule.EVALUATE:
                     return await self._evaluate(command, message)
+                case CdpRule.POINTER:
+                    refusal = await self._check_pointer(command)
+                case CdpRule.KEY:
+                    refusal = await self._check_key(command)
+                case CdpRule.TYPE:
+                    refusal = await self._check_typing(command)
+                case CdpRule.DIALOG:
+                    refusal = self._check_dialog(command)
                 case _:
-                    refusal = await self._check(command)
+                    # A batch's focus, scroll and box reads come here too: nothing the gate decides.
+                    refusal = None
         except _UNREADABLE as exc:
             return self._refuse_unreadable(exc)
         if refusal is not None:
@@ -259,19 +268,6 @@ class CdpGate:
         if command.params.type in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
             return
         self._record.end_dialog_follow(self._page(command.session_id))
-
-    async def _check(self, command: GatedCommand) -> Refusal | None:
-        match rule_for(command.method):
-            case CdpRule.POINTER:
-                return await self._check_pointer(command)
-            case CdpRule.KEY:
-                return await self._check_key(command)
-            case CdpRule.TYPE:
-                return await self._check_typing(command)
-            case CdpRule.DIALOG:
-                return self._check_dialog(command)
-        # A batch's focus, scroll and box reads come here too: nothing the gate decides.
-        return None
 
     async def _check_pointer(self, command: GatedCommand) -> Refusal | None:
         params = command.params
