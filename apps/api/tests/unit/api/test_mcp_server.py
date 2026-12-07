@@ -1,9 +1,12 @@
 """The /mcp tools, driven by the real MCP client through the real FastMCP app, for one injected app."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from e2b import TimeoutException
 import httpx
 from mcp.types import CallToolResult, TextContent
 import pytest
@@ -12,6 +15,8 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
+from app.config.settings import settings
+from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS
 from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
@@ -24,6 +29,7 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.sandbox.execute_token import verify_execute_token
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
 
 pytestmark = pytest.mark.unit
@@ -64,15 +70,17 @@ def _text(result: CallToolResult) -> str:
     return block.text
 
 
-async def test_an_app_lists_exactly_the_three_code_mode_tools(seams: dict[str, Any]) -> None:
+async def test_an_app_lists_exactly_the_code_mode_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
-    assert sorted(by_name) == ["execute", "get_tool_schema", "search_tools"]
+    assert sorted(by_name) == ["execute", "get_tool_schema", "run_code", "search_tools"]
     assert by_name["search_tools"].annotations.readOnlyHint is True
     assert by_name["execute"].annotations is None
     assert by_name["execute"].inputSchema["required"] == ["tool_name", "data"]
+    assert by_name["run_code"].annotations is None
+    assert by_name["run_code"].inputSchema["required"] == ["script"]
 
 
 async def test_search_tools_returns_the_exposed_tools_for_the_apps_user(
@@ -215,3 +223,152 @@ async def test_an_unexpected_failure_reaches_the_request_log_not_only_the_app(
     log.error.assert_called_once()
     assert log.error.call_args.kwargs["tool"] == "execute"
     assert log.error.call_args.kwargs["error_type"] == "RuntimeError"
+
+
+SCRIPT_RUN = "app.services.sandbox.script_run"
+
+
+@pytest.fixture
+def code_mode(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Arm code mode for the user and return the flag read, so a test can turn it off."""
+    monkeypatch.setattr(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 48)
+    monkeypatch.setattr(
+        settings, "SANDBOX_EXECUTE_CALLBACK_URL", "https://api.test/sandbox/execute"
+    )
+    flag = AsyncMock(return_value=True)
+    monkeypatch.setattr(f"{SCRIPT_RUN}.is_code_mode_enabled", flag)
+    return flag
+
+
+@pytest.fixture
+def sandbox() -> Iterator[SimpleNamespace]:
+    """Stand in for the user's E2B sandbox; acquired records each acquisition."""
+    sbx = SimpleNamespace(
+        sandbox_id="sbx-1",
+        commands=SimpleNamespace(
+            run=AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="done", stderr=""))
+        ),
+        files=AsyncMock(),
+        acquired=[],
+    )
+
+    @asynccontextmanager
+    async def acquire(user_id: str) -> AsyncIterator[SimpleNamespace]:
+        sbx.acquired.append(user_id)
+        yield sbx
+
+    with patch(f"{SCRIPT_RUN}.acquire_sandbox", acquire):
+        yield sbx
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_run_code_runs_the_script_in_the_users_sandbox_with_a_write_token(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.acquired == [USER_ID]
+    run = sandbox.commands.run.await_args
+    assert run.args == ("python job.py",)
+    claims = verify_execute_token(run.kwargs["envs"]["GAIA_EXECUTE_TOKEN"])
+    assert claims.user_id == USER_ID
+    assert claims.effect is AllowedEffect.READ_WRITE
+    assert not result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["exit_code"] == 0
+    assert result.structuredContent["stdout"] == "done"
+    assert result.structuredContent["log_path"].endswith(f"/{claims.run_id}.log")
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_each_run_code_call_gets_its_own_run_and_so_its_own_call_budget(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        await session.call_tool("run_code", {"script": "python a.py"})
+        await session.call_tool("run_code", {"script": "python b.py"})
+
+    run_ids = {
+        verify_execute_token(call.kwargs["envs"]["GAIA_EXECUTE_TOKEN"]).run_id
+        for call in sandbox.commands.run.await_args_list
+    }
+    assert len(run_ids) == 2
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_read_grant_cannot_run_code_and_is_told_it_needs_write_access(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(READ_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.acquired == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "read_only"
+    assert "write access" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_script_that_exits_non_zero_is_a_result_not_a_tool_error(
+    sandbox: SimpleNamespace,
+) -> None:
+    sandbox.commands.run.return_value = SimpleNamespace(exit_code=2, stdout="", stderr="boom")
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert not result.isError
+    assert result.structuredContent is not None
+    assert (result.structuredContent["exit_code"], result.structuredContent["stderr"]) == (
+        2,
+        "boom",
+    )
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_script_past_its_deadline_is_a_timeout_the_model_checks_before_retrying(
+    sandbox: SimpleNamespace,
+) -> None:
+    sandbox.commands.run.side_effect = TimeoutException("deadline")
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "sleep 999"})
+
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "timeout"
+    assert f"{BASH_DEFAULT_TIMEOUT_SECONDS}s" in _text(result)
+    assert "check before you retry" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_blank_script_is_invalid_arguments_and_starts_no_sandbox(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "   "})
+
+    assert sandbox.acquired == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "invalid_args"
+    assert "Send a non-empty script" in _text(result)
+
+
+@pytest.mark.usefixtures("seams")
+async def test_run_code_with_code_mode_off_names_the_fix_and_points_at_execute(
+    sandbox: SimpleNamespace, code_mode: AsyncMock
+) -> None:
+    code_mode.return_value = False
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.acquired == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "code_mode_off"
+    assert "CODE_MODE feature flag" in _text(result)
+    assert "run each tool with execute" in _text(result)

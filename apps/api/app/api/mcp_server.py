@@ -7,16 +7,18 @@ the app's model can act on; only the auth 401 is the middleware's HTTP answer.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from enum import StrEnum
 import functools
 from typing import ParamSpec
 from urllib.parse import urlsplit
+import uuid
 
 from fastapi import FastAPI
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 from starlette.requests import Request
 
 from app.agents.tools.core.retrieval import search_exposed_tools
@@ -38,6 +40,13 @@ from app.models.execute_models import (
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.connected_apps.clients import client_identity, get_client
+from app.services.sandbox.script_run import (
+    CodeModeDisabledError,
+    InvalidScriptError,
+    ScriptExited,
+    ScriptTimedOut,
+    run_script,
+)
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -54,8 +63,14 @@ class _FoundTools(BaseModel):
     tools: list[ExposedTool]
 
 
+class _RunCodeRefusal(StrEnum):
+    """Why run_code started no script, where no dispatch error says it."""
+
+    CODE_MODE_OFF = "code_mode_off"
+
+
 class _ToolError(BaseModel):
-    error: DispatchErrorKind
+    error: DispatchErrorKind | _RunCodeRefusal
     detail: str
     hint: str
     approval: ApprovalLink | None = None
@@ -84,7 +99,7 @@ async def running_mcp_sessions(app: FastAPI) -> AsyncIterator[None]:
 
 
 def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
-    """Build the server, answering only on the resource's own host, with the three code-mode tools."""
+    """Build the server, answering only on the resource's own host, with the code-mode tools."""
     resource = urlsplit(str(addresses.resource))
     server = FastMCP(
         _SERVER_NAME,
@@ -101,6 +116,7 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
     server.tool(annotations=read_only)(_failures_logged(search_tools))
     server.tool(annotations=read_only)(_failures_logged(get_tool_schema))
     server.tool()(_failures_logged(execute))
+    server.tool()(_failures_logged(run_code))
     return server
 
 
@@ -171,6 +187,60 @@ async def execute(
     )
 
 
+async def run_code(script: str, ctx: Context) -> CallToolResult:
+    """Run a bash script in the user's GAIA sandbox, for work that takes many tool calls.
+
+    Python in it calls the user's connected integrations with from gaia import execute, schema.
+    Files under /workspace persist between runs. Needs write access to GAIA.
+    """
+    principal = _principal(ctx)
+    access = ConnectedAppAccess.of(principal.scopes)
+    if not access.can_write:
+        return _error(_READ_ONLY_RUN_CODE, None)
+    run_id = uuid.uuid4().hex
+    log.set(mcp_run_code={"run_id": run_id, "grant_id": principal.grant_id})
+    try:
+        result = await run_script(
+            user_id=principal.user_id, script=script, effect=access.effect, run_id=run_id
+        )
+    except InvalidScriptError as e:
+        return _error(
+            DispatchError(kind=DispatchErrorKind.INVALID_ARGS, detail=e.message, hint=f"{e.fix}."),
+            None,
+        )
+    except CodeModeDisabledError as e:
+        return _refusal(
+            _ToolError(
+                error=_RunCodeRefusal.CODE_MODE_OFF,
+                detail=e.message,
+                hint=f"{e.fix}. Until then, run each tool with execute.",
+            )
+        )
+    if isinstance(result, ScriptTimedOut):
+        return _error(
+            DispatchError(
+                kind=DispatchErrorKind.TIMEOUT,
+                detail=f"The script was still running after {result.timeout_seconds}s and was stopped.",
+                hint=(
+                    "Tool calls it made before then may have run, so check before you retry. "
+                    "Split long work into shorter scripts."
+                ),
+            ),
+            None,
+        )
+    return _ok(RootModel[ScriptExited](result))
+
+
+_READ_ONLY_RUN_CODE = DispatchError(
+    kind=DispatchErrorKind.READ_ONLY,
+    detail="run_code writes the user's GAIA workspace, and this connection may only read.",
+    hint=(
+        "Nothing ran. Use search_tools and execute with tools that only read, or ask the "
+        "user to reconnect this app with write access."
+    ),
+)
+
+
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
     """Return the app the auth middleware signed this request in as; it admits no /mcp call without one."""
     request = ctx.request_context.request
@@ -197,9 +267,14 @@ def _ok(payload: BaseModel) -> CallToolResult:
 
 def _error(error: DispatchError, approval: ApprovalLink | None) -> CallToolResult:
     """Answer a refusal as a tool error naming the fix, and the approval page when one waits."""
-    payload = _ToolError(error=error.kind, detail=error.detail, hint=error.hint, approval=approval)
+    return _refusal(
+        _ToolError(error=error.kind, detail=error.detail, hint=error.hint, approval=approval)
+    )
+
+
+def _refusal(payload: _ToolError) -> CallToolResult:
     return CallToolResult(
         isError=True,
-        content=[TextContent(type="text", text=f"{error.detail} {error.hint}")],
+        content=[TextContent(type="text", text=f"{payload.detail} {payload.hint}")],
         structuredContent=payload.model_dump(mode="json", exclude_none=True),
     )
