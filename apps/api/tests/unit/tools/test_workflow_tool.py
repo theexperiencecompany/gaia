@@ -15,7 +15,13 @@ from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import (
+    TriggerConfig,
+    TriggerType,
+    Workflow,
+    WorkflowDocument,
+    WorkflowStep,
+)
 from app.schemas.integrations.responses import (
     IntegrationTool,
     MyIntegrationItem,
@@ -29,6 +35,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
+from tests.helpers import drain_at_most_once_sends
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -477,6 +484,48 @@ class TestExecuteWorkflow:
 
         assert result["success"] is True
         assert result["data"]["execution_id"] == "exec-1"
+
+    @pytest.mark.regression
+    async def test_a_run_the_agent_starts_is_counted_as_the_agents_not_the_users(
+        self, posthog_events: list[dict[str, Any]]
+    ) -> None:
+        from app.agents.tools.workflow_tool import execute_workflow
+
+        workflow = Workflow(
+            id="wf-1",
+            user_id=FAKE_USER_ID,
+            title="Weekly report",
+            description="",
+            prompt="Send the report",
+            delivery=WorkflowDelivery.NOW,
+            steps=[WorkflowStep(id="step_0", title="Send", description="Send it")],
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+        )
+        with (
+            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(
+                "app.services.workflow.service.WorkflowService.get_workflow",
+                new=AsyncMock(return_value=workflow),
+            ),
+            patch(
+                "app.services.workflow.service.workflow_repository.touch",
+                new=AsyncMock(return_value=WorkflowDocument(**workflow.model_dump())),
+            ),
+            patch(
+                "app.services.workflow.service.WorkflowQueueService.queue_workflow_execution",
+                new=AsyncMock(return_value=True),
+            ),
+        ):
+            result = await execute_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_make_config(), workflow_id="wf-1"
+            )
+        await drain_at_most_once_sends()
+
+        assert result["success"] is True
+        [counted] = [e for e in posthog_events if e["event"] == "workflow:executed"]
+        assert counted["distinct_id"] == FAKE_USER_ID
+        assert counted["properties"]["actor"] == "agent"
+        assert [e for e in posthog_events if e["event"] == "user:active"] == []
 
     async def test_execution_failure(self) -> None:
         """Execution failure returns error."""
