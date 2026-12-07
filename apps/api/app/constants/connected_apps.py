@@ -5,3 +5,40 @@ from typing import Final
 
 CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
 CONNECTED_APP_GRANT_IDLE_EXPIRY: Final[timedelta] = timedelta(days=90)
+
+# Redis records of the authorization flow; each key ends in the request id or a sha256 digest.
+CONNECTED_APP_PENDING_PREFIX: Final[str] = "connectedapp:pending:"
+CONNECTED_APP_CODE_PREFIX: Final[str] = "connectedapp:code:"
+CONNECTED_APP_ACCESS_PREFIX: Final[str] = "connectedapp:access:"
+
+CONNECTED_APP_PENDING_TTL: Final[timedelta] = timedelta(minutes=10)
+CONNECTED_APP_CODE_TTL: Final[timedelta] = timedelta(minutes=5)
+CONNECTED_APP_ACCESS_TOKEN_TTL: Final[timedelta] = timedelta(hours=1)
+# Request ids, authorization codes and access tokens: 256 bits each.
+CONNECTED_APP_SECRET_BYTES: Final[int] = 32
+
+# Client ID Metadata Documents (an https client_id whose document describes the app).
+CIMD_DOCUMENT_TTL: Final[timedelta] = timedelta(hours=24)
+CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
+CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
+# A client with no active grant is forgotten this long after its last registration or fetch.
+UNUSED_CLIENT_RETENTION: Final[timedelta] = timedelta(days=30)
+
+# The MCP resource the tool track mounts; the authorization server names it in its metadata.
+MCP_RESOURCE_PATH: Final[str] = "/mcp"
+CONSENT_PAGE_PATH: Final[str] = "/connected-apps/consent"
+CONSENT_REQUEST_PARAM: Final[str] = "request"
+AUTHORIZATION_SERVER_METADATA_PATH: Final[str] = "/.well-known/oauth-authorization-server"
+# The library owns these paths; authorization_server_routes asserts at mount that they still match.
+AUTHORIZATION_SERVER_PATHS: Final[frozenset[str]] = frozenset(
+    {
+        AUTHORIZATION_SERVER_METADATA_PATH,
+        f"/.well-known/oauth-protected-resource{MCP_RESOURCE_PATH}",
+        "/authorize",
+        "/token",
+        "/register",
+        "/revoke",
+    }
+)
+# AuthenticatedUser.auth_provider for a request a connected app makes on /mcp.
+CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
