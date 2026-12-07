@@ -705,6 +705,20 @@ async def test_a_function_call_is_permitted_only_on_the_element_and_arguments_it
     assert gate.prepare_evaluation(_call_on("menu"))[1] is False
 
 
+async def test_a_function_call_sent_without_a_declaration_is_held_as_calling_nothing() -> None:
+    gate, _ = _gate(_Engine())
+    call = {
+        "id": 9,
+        "method": CALL_FUNCTION_METHOD,
+        "sessionId": _PAGE,
+        "params": {"objectId": "pay"},
+    }
+
+    refusal = await gate.refuse_side_effect(call)
+
+    assert refusal.code == '().apply(...["pay", null])'
+
+
 async def test_a_refusal_whose_page_url_cannot_be_read_names_none() -> None:
     engine = _Engine()
     engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "context gone"})
