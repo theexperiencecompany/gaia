@@ -353,7 +353,7 @@ class FileService:
         # can never mass-assign protected ones (user_id, …).
         update = FileUpdate.model_validate(update_data.model_dump(exclude_none=True))
 
-        # updated_at is stamped by the repository.
+        # The touch_updated_at trigger stamps updated_at.
         updated_file = await file_repository.apply_metadata_update(
             file_id, user_id=user_id, update=update
         )

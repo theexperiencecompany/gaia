@@ -148,6 +148,8 @@ TZ = "Asia/Kolkata"
 SLOT_MINUTE = f"{slot_minute(USER):02d}"
 # 07:05 in Kolkata on Wednesday 14 October 2026.
 NOW = datetime(2026, 10, 14, 1, 35, tzinfo=UTC)
+#: Ada signed up long before the run, so no world reads her as in her first week.
+SIGNED_UP = datetime(2026, 6, 1, tzinfo=UTC)
 DATE = date(2026, 10, 14)
 #: Yesterday's local midnight: where the look-back starts after yesterday's brief.
 DAY_START = datetime(2026, 10, 12, 18, 30, tzinfo=UTC)
@@ -767,7 +769,7 @@ class World:
 
 def dormant(world: World) -> None:
     """Have the loop wound down since DORMANT_SINCE, its reader stating no goal and never active since."""
-    world.user = UserDocument(id=USER, timezone=TZ, email="a@b.c")
+    world.user = UserDocument(id=USER, timezone=TZ, email="a@b.c", created_at=SIGNED_UP)
     world.goals = []
     world.state = BriefingStateDocument(
         user_id=USER, wind_down=BriefingWindDown(idle_days=3, wound_down_since=DORMANT_SINCE)
@@ -1014,6 +1016,7 @@ def run_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
                 email="a@b.c",
                 name="Ada",
                 last_active_at=LAST_SEEN,
+                created_at=SIGNED_UP,
             )
         )
     )

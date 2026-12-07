@@ -67,9 +67,9 @@ from app.services.onboarding.social_profile_service import (
 from app.services.onboarding.writing_style_service import learn_writing_style
 from app.utils.background_tasks import spawn_background_task
 from app.utils.profile_card import (
+    account_number_of,
     generate_holo_card_content,
     generate_profile_card_design,
-    get_user_metadata,
 )
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.seeding_utils import seed_holo_card_conversation
@@ -459,7 +459,7 @@ async def _run_holo_card(
         context_summary = "\n".join(context_parts)
 
         t_meta = time.monotonic()
-        metadata = await get_user_metadata(ctx.user_id, user=user)
+        account_number = account_number_of(ctx.user_id)
         meta_duration_s = round(time.monotonic() - t_meta, 2)
         card_design = generate_profile_card_design()
         t_phrase_bio = time.monotonic()
@@ -475,8 +475,7 @@ async def _run_holo_card(
                 personality_phrase=phrase,
                 user_bio=user_bio,
                 bio_status=bio_status,
-                account_number=metadata.account_number,
-                member_since=metadata.member_since,
+                account_number=account_number,
                 overlay_color=card_design.overlay_color,
                 overlay_opacity=card_design.overlay_opacity,
             ),

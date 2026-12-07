@@ -36,7 +36,7 @@ class FileDocument(OwnedDocument):
     """An uploaded file's metadata as stored in the ``files`` table.
 
     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
-    row. ``updated_at`` is stamped by the base on every write.
+    row. The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
     file_id: str

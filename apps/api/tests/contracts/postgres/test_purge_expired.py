@@ -14,6 +14,7 @@ from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.retention import RETENTIONS, purge_expired
 from app.models.payment_models import ProcessedWebhookDocument
+from app.models.webhook_models import WebhookProcessingStatus
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -28,8 +29,8 @@ async def _webhook(webhook_id: str, *, age: timedelta, status: str) -> None:
 
 
 async def test_a_webhook_record_is_kept_thirty_days_and_a_stuck_claim_two() -> None:
-    await _webhook("old", age=timedelta(days=31), status="success")
-    await _webhook("recent", age=timedelta(days=29), status="success")
+    await _webhook("old", age=timedelta(days=31), status=WebhookProcessingStatus.PROCESSED)
+    await _webhook("recent", age=timedelta(days=29), status=WebhookProcessingStatus.PROCESSED)
     await _webhook("stuck", age=timedelta(days=3), status=CLAIMED_STATUS)
     await _webhook("claiming", age=timedelta(hours=1), status=CLAIMED_STATUS)
 

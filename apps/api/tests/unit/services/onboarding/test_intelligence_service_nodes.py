@@ -26,7 +26,6 @@ from app.models.onboarding_models import (
     InboxTriageOutput,
     ProfileCardDesign,
     SocialProfile,
-    UserProfileMetadata,
     WritingStyleExampleBlocks,
     WritingStyleProfile,
 )
@@ -530,10 +529,7 @@ class TestPersistProfiles:
 @pytest.fixture
 def holo_stack() -> Any:
     with (
-        patch(
-            f"{MODULE}.get_user_metadata",
-            AsyncMock(return_value=UserProfileMetadata(account_number=1, member_since="2026")),
-        ),
+        patch(f"{MODULE}.account_number_of", return_value=1),
         patch(
             f"{MODULE}.generate_profile_card_design",
             return_value=ProfileCardDesign(
@@ -553,19 +549,15 @@ class TestRunHoloCard:
     async def test_saves_the_generated_card(self, holo_stack: Any) -> None:
         _, save = holo_stack
         user = UserDocument(id=USER)
-        with patch(
-            f"{MODULE}.get_user_metadata",
-            AsyncMock(return_value=UserProfileMetadata(account_number=1, member_since="2026")),
-        ) as metadata:
+        with patch(f"{MODULE}.account_number_of", return_value=1) as account_number:
             assert await _run_holo_card(_ctx(), user, []) is True
 
         args = save.await_args.args
         assert args[0] == USER
         assert args[1].house == "mistgrove"
         assert args[1].personality_phrase == "a phrase"
-        # Both the id and the already-loaded document: without the document the
-        # lookup re-reads Postgres, without the id it reads the wrong person.
-        metadata.assert_awaited_once_with(USER, user=user)
+        assert args[1].account_number == 1
+        account_number.assert_called_once_with(USER)
 
     async def test_done_line_reports_each_phase_duration(self, holo_stack: Any) -> None:
         """Each duration is the rounded difference of its own bracket, the only trace of where time goes."""
@@ -659,7 +651,7 @@ class TestRunHoloCard:
     async def test_a_failed_card_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The caller links the public card page off this; a card that never got
         # persisted 404s there.
-        with patch(f"{MODULE}.get_user_metadata", AsyncMock(side_effect=RuntimeError("db"))):
+        with patch(f"{MODULE}.account_number_of", side_effect=ValueError("not an object id")):
             assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
 
     async def test_a_failed_save_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:

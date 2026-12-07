@@ -19,6 +19,7 @@ from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
 from app.db.tables.columns import members, object_id, one_of, updated_at_column, user_id_column
 from app.models.payment_models import PlanDuration, PlanTier, SubscriptionStatus
+from app.models.webhook_models import WebhookProcessingStatus
 
 
 class SubscriptionPlanRow(Base):
@@ -124,6 +125,7 @@ class ProcessedWebhookRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("webhook_id"),
+        one_of("status", [CLAIMED_STATUS, *members(WebhookProcessingStatus)]),
         Index("ix_processed_webhooks_processed_at", "processed_at"),
         Index(
             "ix_processed_webhooks_processed_at_claimed",

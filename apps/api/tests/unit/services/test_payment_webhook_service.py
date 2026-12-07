@@ -764,8 +764,12 @@ class TestHandleSubscriptionActive:
     ):
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(
-                next_billing_date=SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"],
-                previous_billing_date=SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"],
+                next_billing_date=datetime.fromisoformat(
+                    SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
+                ),
+                previous_billing_date=datetime.fromisoformat(
+                    SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"]
+                ),
             )
         )
 
@@ -796,9 +800,6 @@ class TestHandleSubscriptionActive:
         assert result.status == "processed"
         # No user_id in metadata → user is looked up by email through the repo.
         mock_webhook_user_repository.get_by_email.assert_awaited_with(FAKE_EMAIL)
-        # The row keeps Dodo's metadata verbatim, with no null user_id invented for it.
-        [stored] = mock_webhook_subscription_repository.create.await_args.args
-        assert stored.metadata == {}
 
     async def test_abandons_when_user_not_found_by_email(
         self,
@@ -909,10 +910,11 @@ class TestHandleSubscriptionRenewed:
         mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_awaited_once()
         update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
         set_data = update_call.args[1].model_dump(exclude_unset=True)
-        assert set_data["next_billing_date"] == SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
-        assert (
-            set_data["previous_billing_date"]
-            == (SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"])
+        assert set_data["next_billing_date"] == datetime.fromisoformat(
+            SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
+        )
+        assert set_data["previous_billing_date"] == datetime.fromisoformat(
+            SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"]
         )
         # The row was already active; only what changed is written.
         assert "status" not in set_data
@@ -1020,7 +1022,7 @@ class TestHandleSubscriptionCancelled:
 
         update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
         set_data = update_call.args[1].model_dump(exclude_unset=True)
-        assert set_data["cancelled_at"] == "2025-06-15T00:00:00Z"
+        assert set_data["cancelled_at"] == datetime(2025, 6, 15, tzinfo=UTC)
 
     async def test_no_cancelled_at_when_absent(
         self,

@@ -54,12 +54,14 @@ DEAD_USER_FIELDS = (
     "selected_model",
     "sub",
 )
-#: Onboarding keys of retired wizard versions: no model field, no reader in any app.
+#: Onboarding keys no model field holds: retired wizard versions, and member_since, which the
+#: card now derives from users.created_at.
 RETIRED_ONBOARDING_KEYS = (
     "focus",
     "pipeline_mode",
     "selected_integrations",
     "early_intelligence_done_at",
+    "member_since",
 )
 #: preferences.country was never read; custom_instructions moved to user_instructions.
 RETIRED_PREFERENCE_KEYS = ("country", "custom_instructions")
@@ -187,6 +189,14 @@ def admin_role_from_credentials(source: Database[RawDocument]) -> Normaliser:
     return admin_role
 
 
+def inactive_email_count_from_sends(document: RawDocument) -> RawDocument:
+    """Count a send recorded before the counter existed (a timestamp, no count) as one."""
+    if document.get("inactive_email_count") is not None:
+        return document
+    sent = document.get("last_inactive_email_sent") is not None
+    return {**document, "inactive_email_count": 1 if sent else 0}
+
+
 def user_children(doc: UserDocument, row: Row) -> TableRows:
     """Return the onboarding row, its reached steps and the platform links a user document holds."""
     user_id = str(row["id"])
@@ -290,6 +300,7 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
                 retired_feature_flags,
                 onboarding_today,
                 unprocessed_email_memory,
+                inactive_email_count_from_sends,
             ),
             context=admin_role_from_credentials,
             references=tuple(

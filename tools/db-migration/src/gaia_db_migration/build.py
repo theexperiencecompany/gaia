@@ -9,10 +9,12 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import Generic, TypeVar
+from types import NoneType
+from typing import Generic, TypeVar, get_args
 
 from bson import ObjectId
 from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 from pymongo.database import Database
 from sqlalchemy import select, tuple_
 from sqlalchemy.engine import RowMapping
@@ -21,7 +23,7 @@ from app.db.repositories.postgres_base import _PostgresBase
 from app.models.document_models import Document
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
 from gaia_db_migration.load import DocumentKey, document_key
-from gaia_db_migration.normalise import backfill_updated_at, parse_iso
+from gaia_db_migration.normalise import backfill_created_at, backfill_updated_at, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
@@ -39,6 +41,7 @@ TDoc = TypeVar("TDoc", bound=Document)
 TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 UPDATED_AT = "updated_at"
+CREATED_AT = "created_at"
 CREATED_AT = "created_at"
 ID = "id"
 
@@ -104,6 +107,9 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         self.row_key = ID if ID in repository._columns else self.identity
         # The table's updated_at is the model's when it has one; otherwise the row keeps the stored one.
         self.models_updated_at = UPDATED_AT in self.model.model_fields
+        created_at = self.model.model_fields.get(CREATED_AT)
+        #: The model holds created_at NOT NULL: a document without one is dated by its ObjectId.
+        self.requires_created_at = created_at is not None and not _admits_none(created_at)
         #: A table with no updated_at (a write-once ledger like deploy_steps) is stamped with nothing.
         self.stamped = UPDATED_AT in repository._columns
         self.dropped = rules.dropped if self.models_updated_at else rules.dropped | {UPDATED_AT}
@@ -197,9 +203,11 @@ def collection(
     return CollectionSpec(
         collection=name,
         tables=(moving.table, *moving.shape.child_tables),
-        normalisers=(*normalisers, backfill_updated_at)
-        if moving.models_updated_at
-        else normalisers,
+        normalisers=(
+            *normalisers,
+            *((backfill_updated_at,) if moving.models_updated_at else ()),
+            *((backfill_created_at,) if moving.requires_created_at else ()),
+        ),
         references=tuple(rules.references),
         move=moving.move,
         expect=moving.expect,
@@ -243,6 +251,10 @@ def stored_document(doc: BaseModel, row_id: str | None) -> RawDocument:
 
 def _id_time(row_id: str) -> datetime | None:
     return object_id_time(row_id) if is_object_id(row_id) else None
+
+
+def _admits_none(field: FieldInfo) -> bool:
+    return field.annotation is NoneType or NoneType in get_args(field.annotation)
 
 
 def _stamp_updated_at(row: Row, when: object) -> None:

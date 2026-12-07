@@ -35,6 +35,13 @@ def backfill_updated_at(document: RawDocument) -> RawDocument:
     return document
 
 
+def backfill_created_at(document: RawDocument) -> RawDocument:
+    """Date a document with no created_at by its ObjectId (the column is NOT NULL)."""
+    if document.get(CREATED_AT) is None:
+        return {**document, CREATED_AT: document_time(document)}
+    return document
+
+
 def parse_iso(value: object, field: str) -> datetime | None:
     """Return an ISO-8601 string as an aware datetime; a datetime or None passes through."""
     if value is None or isinstance(value, datetime):

@@ -6,6 +6,7 @@ routing, status codes, response bodies, auth, and validation.
 
 import asyncio
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -584,9 +585,9 @@ class TestGetPublicHoloCard:
                     "personality_phrase": "creative",
                     "user_bio": "Hello",
                     "account_number": 42,
-                    "member_since": "Jan 01, 2025",
                 }
             ),
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         response = await client.get(f"{USER_BASE}/holo-card/507f1f77bcf86cd799439011")
         assert response.status_code == 200

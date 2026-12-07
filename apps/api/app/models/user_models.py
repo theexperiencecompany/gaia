@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum, StrEnum
 import re
 from typing import Annotated, Any, NotRequired, TypedDict
@@ -419,7 +419,6 @@ class OnboardingSubdocument(BaseModel):
     personality_phrase: str | None = None
     user_bio: str = ""
     account_number: int | None = None
-    member_since: str | None = None
     overlay_color: str = "rgba(0,0,0,0)"
     overlay_opacity: int = 40
 
@@ -435,7 +434,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     name: str | None = None
     picture: str | None = None
     timezone: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
     onboarding: OnboardingSubdocument | None = None
@@ -463,7 +462,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     # Lifecycle / re-engagement markers (workers).
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
-    inactive_email_count: int | None = None
+    inactive_email_count: int = 0
     # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
     last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
@@ -679,7 +678,6 @@ class PersonalizationBundle(BaseModel):
     user_bio: str
     bio_status: BioStatus
     account_number: int
-    member_since: str
     overlay_color: str
     overlay_opacity: int
 

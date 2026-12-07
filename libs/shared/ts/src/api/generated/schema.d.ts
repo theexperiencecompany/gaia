@@ -7631,7 +7631,8 @@ export interface components {
             briefing_id: string;
             /**
              * Date
-             * @description User-local YYYY-MM-DD.
+             * Format: date
+             * @description The user-local day.
              */
             date: string;
             /** @description The edition image; None for a quiet note. */
@@ -7898,7 +7899,10 @@ export interface components {
             calendar: components["schemas"]["BriefingEvent"][];
             /** Caption */
             caption: string;
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** @default edition */
             form: components["schemas"]["BriefForm"];
@@ -11403,9 +11407,8 @@ export interface components {
          * FileDocument
          * @description An uploaded file's metadata as stored in the ``files`` table.
          *
-         *     User-scoped and addressed by the business ``file_id`` (a UUID); the row's
-         *     ObjectId-format id rides along as ``id`` because the update endpoint still
-         *     returns it. ``updated_at`` is stamped by the base on every write.
+         *     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
+         *     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
          */
         FileDocument: {
             /** Conversation Id */
@@ -16049,7 +16052,10 @@ export interface components {
          *     The edition image draws every item, so it stays with the owner (BriefingView) too.
          */
         PublicBriefing: {
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** Full Url */
             full_url?: string | null;
@@ -18621,10 +18627,6 @@ export interface components {
             id?: string;
             /** Last Event At */
             last_event_at?: string | null;
-            /** Metadata */
-            metadata?: {
-                [key: string]: string | null;
-            } | null;
             /** Next Billing Date */
             next_billing_date?: string | null;
             /** Payment Frequency Count */

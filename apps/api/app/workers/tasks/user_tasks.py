@@ -29,9 +29,7 @@ def _emails_sent_this_episode(user: UserDocument) -> int:
     # An email older than last_active_at belongs to a previous inactivity episode.
     if not last_email_sent or (last_active and last_email_sent < last_active):
         return 0
-    # Docs written before the counter existed recorded their one send via the timestamp only.
-    count: int = user.inactive_email_count or 1
-    return count
+    return user.inactive_email_count
 
 
 def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:

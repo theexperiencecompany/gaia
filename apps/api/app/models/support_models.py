@@ -184,7 +184,7 @@ class SupportRequestDocument(StoredDocument):
 
     ``id`` is a caller-minted UUID (string, not
     ObjectId). ``user_id`` is None for a visitor who wrote in without an account.
-    ``updated_at`` is stamped by the base on every write.
+    The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
     # Defaulted: the base drops None fields on insert, so a visitor's row has no user_id key.

@@ -8,6 +8,7 @@ from enum import Enum, StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import Document, StoredDocument, UserScopedDocument
+from app.models.webhook_models import WebhookProcessingStatus
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -333,7 +334,7 @@ class ProcessedWebhookUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: str | None = None
+    status: WebhookProcessingStatus | None = None
     message: str | None = None
     payment_id: str | None = None
     subscription_id: str | None = None

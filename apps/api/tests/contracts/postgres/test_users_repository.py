@@ -359,7 +359,6 @@ class TestOnboardingWrites:
                 user_bio="Bio",
                 bio_status=BioStatus.COMPLETED,
                 account_number=42,
-                member_since="Mar 2024",
                 overlay_color="#ff0000",
                 overlay_opacity=80,
             ),

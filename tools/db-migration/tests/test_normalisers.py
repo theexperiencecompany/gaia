@@ -32,6 +32,7 @@ from gaia_db_migration.mapping.conversations import (
 from gaia_db_migration.mapping.identity import (
     canonical_user_email,
     global_instructions,
+    inactive_email_count_from_sends,
     onboarding_today,
     platform_link_times,
     platform_links_as_records,
@@ -52,6 +53,7 @@ from gaia_db_migration.mapping.productivity import (
     todo_watches_in_read_order,
 )
 from gaia_db_migration.normalise import (
+    backfill_created_at,
     backfill_updated_at,
     default_fields,
     drop_fields,
@@ -73,6 +75,30 @@ def test_backfill_updated_at_takes_created_at_then_the_id_time() -> None:
     assert backfill_updated_at({"_id": OID})["updated_at"] == OID.generation_time
     assert (
         backfill_updated_at({"_id": OID, "updated_at": T0, "created_at": None})["updated_at"] == T0
+    )
+
+
+def test_backfill_created_at_dates_a_missing_one_by_the_id_and_keeps_a_stored_one() -> None:
+    assert backfill_created_at({"_id": OID})["created_at"] == OID.generation_time
+    assert (
+        backfill_created_at({"_id": OID, "created_at": None})["created_at"] == OID.generation_time
+    )
+    assert backfill_created_at({"_id": OID, "created_at": T0})["created_at"] == T0
+    with pytest.raises(Quarantined):
+        backfill_created_at({"_id": "not-an-object-id"})
+
+
+def test_a_send_recorded_before_the_counter_counts_as_one() -> None:
+    assert (
+        inactive_email_count_from_sends({"last_inactive_email_sent": T0})["inactive_email_count"]
+        == 1
+    )
+    assert inactive_email_count_from_sends({})["inactive_email_count"] == 0
+    assert (
+        inactive_email_count_from_sends(
+            {"last_inactive_email_sent": T0, "inactive_email_count": 2}
+        )["inactive_email_count"]
+        == 2
     )
 
 

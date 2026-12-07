@@ -259,6 +259,7 @@ def upgrade() -> None:
     sa.Column('subscription_id', sa.Text(), nullable=True),
     sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("status IN ('abandoned', 'deferred', 'failed', 'ignored', 'processed', 'processing')", name=op.f('processed_webhooks_status_check')),
     sa.PrimaryKeyConstraint('webhook_id', name=op.f('processed_webhooks_pkey'))
     )
     op.create_index('ix_processed_webhooks_processed_at', 'processed_webhooks', ['processed_at'], unique=False)
@@ -342,7 +343,7 @@ def upgrade() -> None:
     sa.Column('picture', sa.Text(), nullable=True),
     sa.Column('timezone', sa.Text(), nullable=True),
     sa.Column('role', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('last_active_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('quiet_hours_enabled', sa.Boolean(), nullable=True),
@@ -358,7 +359,7 @@ def upgrade() -> None:
     sa.Column('integration_scan_states', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Per-integration memory scan progress, read and written whole'),
     sa.Column('memory_backfilled', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_inactive_email_sent', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('inactive_email_count', sa.Integer(), nullable=True),
+    sa.Column('inactive_email_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('last_limit_email_sent', sa.DateTime(timezone=True), nullable=True),
     sa.Column('highest_activity_tier', sa.Text(), nullable=True),
     sa.Column('highest_activity_tier_at', sa.DateTime(timezone=True), nullable=True),
@@ -1512,7 +1513,6 @@ def upgrade() -> None:
     sa.Column('personality_phrase', sa.Text(), nullable=True),
     sa.Column('user_bio', sa.Text(), server_default='', nullable=False),
     sa.Column('account_number', sa.Integer(), nullable=True),
-    sa.Column('member_since', sa.Text(), nullable=True),
     sa.Column('overlay_color', sa.Text(), nullable=False),
     sa.Column('overlay_opacity', sa.Integer(), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),

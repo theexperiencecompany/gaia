@@ -90,16 +90,6 @@ class TestShouldSendInactiveEmail:
         )
         assert _should_send_inactive_email(user, now) is False
 
-    def test_legacy_doc_without_count_treated_as_one_send(self):
-        """Docs from before the counter existed recorded their send via the timestamp only."""
-        now = datetime.now(UTC)
-        user = UserDocument(
-            last_active_at=now - timedelta(days=14),
-            last_inactive_email_sent=now - timedelta(days=7),
-            inactive_email_count=0,
-        )
-        assert _should_send_inactive_email(user, now) is True
-
     def test_new_inactivity_episode_resets_count(self):
         """An email sent before the user's last activity belongs to a previous episode."""
         now = datetime.now(UTC)
@@ -192,19 +182,6 @@ class TestCheckInactiveUsers:
 
         # First send in a fresh episode → counter set to 1.
         mock_record.assert_awaited_once_with("id_carol", 1)
-
-    async def test_legacy_user_second_send_sets_count_to_two(self, ctx):
-        """A pre-counter doc (timestamp only) counts as one send, so the next send stores 2."""
-        user = _make_db_user("legacy@example.com", "Legacy", "id_legacy", last_active_days_ago=14)
-        user.last_inactive_email_sent = (datetime.now(UTC) - timedelta(days=7)).replace(tzinfo=None)
-        with (
-            patch(_FIND, new_callable=AsyncMock, return_value=[user]),
-            patch(_RECORD, new_callable=AsyncMock) as mock_record,
-            patch("app.services.email.send_inactive_user_email", new_callable=AsyncMock),
-        ):
-            await check_inactive_users(ctx)
-
-        mock_record.assert_awaited_once_with("id_legacy", 2)
 
     async def test_failed_email_does_not_count_in_total(self, ctx):
         users = [

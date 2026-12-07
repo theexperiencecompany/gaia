@@ -3066,7 +3066,8 @@
             "type": "string"
           },
           "date": {
-            "description": "User-local YYYY-MM-DD.",
+            "description": "The user-local day.",
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -3844,6 +3845,7 @@
             "type": "string"
           },
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -11671,7 +11673,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID); the row's\nObjectId-format id rides along as ``id`` because the update endpoint still\nreturns it. ``updated_at`` is stamped by the base on every write.",
+        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -21500,6 +21502,7 @@
         "description": "A brief's front page, all anyone but its owner sees: never an item, a calendar entry or the edition.\n\nThe edition image draws every item, so it stays with the owner (BriefingView) too.",
         "properties": {
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -27251,6 +27254,7 @@
           "cancelled_at": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -27303,30 +27307,10 @@
             ],
             "title": "Last Event At"
           },
-          "metadata": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Metadata"
-          },
           "next_billing_date": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -27360,6 +27344,7 @@
           "previous_billing_date": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {

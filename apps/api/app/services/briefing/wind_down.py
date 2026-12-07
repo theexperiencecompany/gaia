@@ -61,9 +61,8 @@ def ladder_state(state: BriefingStateDocument) -> BriefingWindDown:
 
 
 def in_first_week(user: UserDocument, now: datetime) -> bool:
-    """Whether the account signed up under FIRST_WEEK_DAYS ago; an undated one never is."""
-    signed_up = as_utc(user.created_at)
-    return signed_up is not None and now - signed_up < timedelta(days=FIRST_WEEK_DAYS)
+    """Whether the account signed up under FIRST_WEEK_DAYS ago."""
+    return now - user.created_at < timedelta(days=FIRST_WEEK_DAYS)
 
 
 def wind_down_stage(idle_days: int) -> WindDown | None:

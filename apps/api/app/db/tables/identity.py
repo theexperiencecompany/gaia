@@ -12,6 +12,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -51,7 +52,9 @@ class UserRow(Base):
     picture: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     updated_at: Mapped[datetime] = updated_at_column()
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
@@ -73,7 +76,7 @@ class UserRow(Base):
     )
     memory_backfilled: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_inactive_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    inactive_email_count: Mapped[int | None] = mapped_column(Integer)
+    inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     last_limit_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
     highest_activity_tier_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -161,7 +164,6 @@ class UserOnboardingRow(Base):
     personality_phrase: Mapped[str | None] = mapped_column(Text)
     user_bio: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     account_number: Mapped[int | None] = mapped_column(Integer)
-    member_since: Mapped[str | None] = mapped_column(Text)
     overlay_color: Mapped[str] = mapped_column(Text, nullable=False)
     overlay_opacity: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

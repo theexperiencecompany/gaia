@@ -218,13 +218,6 @@ class ClarifyAnswerRecord(TypedDict, total=False):
 # ------------------------------------------------------- pipeline output shapes
 
 
-class UserProfileMetadata(BaseModel):
-    """Holo-card metadata derived from the user's account age."""
-
-    account_number: int
-    member_since: str
-
-
 class ProfileCardDesign(BaseModel):
     """Randomized holo-card visuals."""
 

@@ -112,9 +112,8 @@ def _make_user_doc(**overrides) -> UserDocument:
             "overlay_color": "rgba(0,0,0,0)",
             "overlay_opacity": 40,
             "account_number": 42,
-            "member_since": "Jan 01, 2025",
         },
-        "created_at": None,
+        "created_at": datetime(2025, 1, 1, tzinfo=UTC),
     }
     base.update(overrides)
     return UserDocument.model_validate(base)
@@ -653,7 +652,7 @@ class TestGetPersonalization:
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -788,7 +787,7 @@ class TestGetPersonalizationPins:
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -820,7 +819,6 @@ class TestGetPersonalizationPins:
                 "overlay_color": "#101010",
                 "overlay_opacity": 77,
                 "account_number": 7,
-                "member_since": "Feb 02, 2024",
                 "suggested_workflows": ["wf-2", "wf-1"],
                 "social_profiles": [{"platform": "github", "url": "https://github.com/me"}],
                 "triage_summary": {
@@ -834,6 +832,7 @@ class TestGetPersonalizationPins:
                 "first_message_conversation_id": "conv-77",
                 "first_message": "Hello GAIA",
             },
+            created_at=datetime(2024, 2, 2, tzinfo=UTC),
         )
         wf_docs = [
             SimpleNamespace(
@@ -996,7 +995,7 @@ class TestGetPersonalizationFullShape:
             id="507f1f77bcf86cd799439011",
             name=None,
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -1020,7 +1019,7 @@ class TestGetPersonalizationFullShape:
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})

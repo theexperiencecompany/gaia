@@ -57,7 +57,7 @@ startup):
 - `identity_field`: the column get/update/delete address a row by; defaults to `id`,
   a business key names its column.
 - `cache_policy = CachePolicy(prefix, entity_ttl, query_ttl)`: cached bases only.
-- `composed_fields`, `auto_stamp_timestamps` (default on: `created_at` when unset, `updated_at` on every write).
+- `composed_fields`, `auto_stamp_timestamps` (default on: `created_at` is the statement's `now()` when unset; `updated_at` is never written from Python, the `touch_updated_at` trigger owns it).
 
 **The document is the table.** Every field of the document model must be a column
 (checked at import) and `extra="allow"` is refused: a table drops what it has no

@@ -1,5 +1,4 @@
 import asyncio
-from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from fastapi import (
@@ -51,6 +50,7 @@ from app.services.user_timezone import set_user_timezone
 from app.utils.auth_utils import clear_session_cookie
 from app.utils.errors import AppError
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
+from app.utils.profile_card import member_since, shown_account_number
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
@@ -274,22 +274,7 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
         if not onboarding.house:
             raise HTTPException(status_code=404, detail="Card not found")
 
-        # Get stored metadata or calculate if not stored (for older users)
-        account_number = onboarding.account_number
-        member_since = onboarding.member_since
-
-        if not account_number or not member_since:
-            created_at = user_doc.created_at
-            if created_at:
-                account_number = await user_repository.count_created_before(created_at) + 1
-            else:
-                account_number = 1
-
-            member_since = (
-                created_at.strftime("%b %d, %Y")
-                if created_at
-                else datetime.now(UTC).strftime("%b %d, %Y")
-            )
+        account_number = await shown_account_number(user_doc)
 
         log.set(outcome="success")
         return PublicHoloCardResponse(
@@ -297,7 +282,7 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
             personality_phrase=onboarding.personality_phrase,
             user_bio=onboarding.user_bio,
             account_number=account_number,
-            member_since=member_since,
+            member_since=member_since(user_doc),
             name=user_doc.name,
             overlay_color=onboarding.overlay_color,
             overlay_opacity=onboarding.overlay_opacity,

@@ -685,7 +685,7 @@ class TestGetSettings:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(
-            id=USER_ID, name="Alice", picture="https://img.example.com/a.png", created_at=None
+            id=USER_ID, name="Alice", picture="https://img.example.com/a.png"
         )
         mock_integrations.return_value = []
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
@@ -741,7 +741,7 @@ class TestGetSettings:
         mock_details: AsyncMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID, name="Alice", created_at=None)
+        mock_get_user.return_value = UserDocument(id=USER_ID, name="Alice")
         mock_integrations.return_value = [
             make_integration_record(
                 user_id=USER_ID, integration_id="gmail", status=IntegrationStatus.CONNECTED

@@ -570,10 +570,9 @@ class TestDevServiceLogic:
             assert created.product_id == DEV_PRO_PRODUCT_ID
             assert created.created_at is not None
             assert created.created_at.utcoffset() == timedelta(0)
-            assert created.previous_billing_date == created.created_at.isoformat()
-            assert (
-                created.next_billing_date
-                == (created.created_at + timedelta(days=DEV_PRO_TERM_DAYS)).isoformat()
+            assert created.previous_billing_date == created.created_at
+            assert created.next_billing_date == created.created_at + timedelta(
+                days=DEV_PRO_TERM_DAYS
             )
             mock_invalidate.assert_awaited_once_with(str(oid))
 

@@ -16,11 +16,13 @@ from app.models.user_models import (
     UserDocument,
 )
 from app.utils.profile_card import (
+    account_number_of,
     assign_random_house,
     generate_holo_card_content,
     generate_profile_card_design,
     generate_random_color,
-    get_user_metadata,
+    member_since,
+    shown_account_number,
 )
 
 # The account_number is now derived from the ObjectId creation timestamp,
@@ -165,99 +167,34 @@ class TestGenerateProfileCardDesign:
         assert d1 == d2
 
 
-# ---------------------------------------------------------------------------
-# get_user_metadata
-# ---------------------------------------------------------------------------
-
-
-class TestGetUserMetadata:
-    """Derive account_number from the ObjectId creation timestamp (mod 1_000_000), not count_documents.
-
-    member_since falls back to today's date (UTC) when the stored created_at
-    is missing or not a datetime instance.
-    """
-
-    @pytest.mark.asyncio
-    async def test_user_found_with_valid_created_at(self) -> None:
-        dt = datetime(2025, 6, 15, 12, 0, 0)
-        with patch(
-            "app.utils.profile_card.user_repository.get",
-            new_callable=AsyncMock,
-            return_value=UserDocument(created_at=dt),
-        ):
-            result = await get_user_metadata(_TEST_OID)
-
-        assert result.account_number == _EXPECTED_ACCOUNT_NUMBER
-        assert result.member_since == "Jun 15, 2025"
-
-    @pytest.mark.asyncio
-    async def test_user_not_found_returns_defaults(self) -> None:
-        with patch(
-            "app.utils.profile_card.user_repository.get",
-            new_callable=AsyncMock,
-            return_value=None,
-        ):
-            result = await get_user_metadata(_TEST_OID)
-
-        assert result.account_number == 1
-        assert result.member_since == _today()
-
-    @pytest.mark.asyncio
-    async def test_created_at_is_none(self) -> None:
-        with patch(
-            "app.utils.profile_card.user_repository.get",
-            new_callable=AsyncMock,
-            return_value=UserDocument(created_at=None),
-        ):
-            result = await get_user_metadata(_TEST_OID)
-
-        assert result.account_number == _EXPECTED_ACCOUNT_NUMBER
-        assert result.member_since == _today()
-
-    @pytest.mark.asyncio
-    async def test_created_at_is_not_datetime(self) -> None:
-        # model_construct skips validation, which is the only way a non-datetime
-        # created_at still reaches the guard now the parameter is a UserDocument.
-        result = await get_user_metadata(
-            _TEST_OID, user=UserDocument.model_construct(created_at="2025-01-01")
+class TestMemberSince:
+    def test_the_join_date_is_the_day_the_account_was_created(self) -> None:
+        assert member_since(UserDocument(created_at=datetime(2025, 6, 15, 12, tzinfo=UTC))) == (
+            "Jun 15, 2025"
         )
 
-        assert result.account_number == _EXPECTED_ACCOUNT_NUMBER
-        assert result.member_since == _today()
 
-    @pytest.mark.asyncio
-    async def test_exception_returns_defaults(self) -> None:
+class TestAccountNumber:
+    def test_derived_from_the_creation_second_the_id_carries(self) -> None:
+        assert account_number_of(_TEST_OID) == _EXPECTED_ACCOUNT_NUMBER
+
+    async def test_a_stored_number_wins(self) -> None:
+        user = UserDocument(onboarding=OnboardingSubdocument(account_number=42))
         with patch(
-            "app.utils.profile_card.user_repository.get",
-            new_callable=AsyncMock,
-            side_effect=Exception("DB connection lost"),
-        ):
-            result = await get_user_metadata(_TEST_OID)
+            "app.utils.profile_card.user_repository.count_created_before", new_callable=AsyncMock
+        ) as rank:
+            assert await shown_account_number(user) == 42
+        rank.assert_not_awaited()
 
-        assert result.account_number == 1
-        assert result.member_since == _today()
-
-    @pytest.mark.asyncio
-    async def test_account_number_derived_from_objectid(self) -> None:
-        """account_number is the ObjectId timestamp modulo 1 000 000."""
-        dt = datetime(2025, 3, 10, 8, 30, 0)
-        result = await get_user_metadata(_TEST_OID, user=UserDocument(created_at=dt))
-
-        assert result.account_number == _EXPECTED_ACCOUNT_NUMBER
-        assert result.member_since == "Mar 10, 2025"
-
-    @pytest.mark.asyncio
-    async def test_user_has_no_created_at_key(self) -> None:
-        """User document exists but has no created_at field at all."""
+    async def test_without_one_the_user_is_ranked_by_sign_up(self) -> None:
+        signed_up = datetime(2025, 3, 10, tzinfo=UTC)
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.utils.profile_card.user_repository.count_created_before",
             new_callable=AsyncMock,
-            return_value=UserDocument(name="Test"),
-        ):
-            result = await get_user_metadata(_TEST_OID)
-
-        assert result.account_number == _EXPECTED_ACCOUNT_NUMBER
-        assert result.member_since == _today()
+            return_value=6,
+        ) as rank:
+            assert await shown_account_number(UserDocument(created_at=signed_up)) == 7
+        rank.assert_awaited_once_with(signed_up)
 
 
 # ---------------------------------------------------------------------------

@@ -292,7 +292,7 @@ class TestReindexRevision:
         await scheduled.pop()[1]
         embed.assert_awaited_once()
         assert embed.await_args.args[0].text == "canvas body\n\nactivity body"
-        assert embed.await_args.args[0].revision == updated.updated_at.isoformat()
+        assert embed.await_args.args[0].revision == updated.updated_at
 
     async def test_write_activity_reindexes(self, mock_repo, mock_sync, captured_reindex):
         from app.services.todo_canvas_storage import write_activity
