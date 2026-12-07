@@ -113,10 +113,13 @@ class TestMcpPrompt:
         assert OPENUI_INSTRUCTIONS not in prompt
         assert "NEW_MESSAGE_BREAKER" not in prompt
 
-    def test_an_approval_is_never_explained_as_a_card_the_app_cannot_show(self) -> None:
+    def test_an_approval_is_sent_to_gaia_not_asked_in_the_outside_app(self) -> None:
         prompt = get_comms_static_prompt(ConversationSource.MCP)
 
-        assert "never tell them how to approve or what to reply" in prompt
+        assert "they approve or decline it in GAIA" in prompt
+        assert "waiting for their approval in GAIA" in prompt
+        assert "it does not run until they decide" in prompt
+        assert "GAIA asks them itself, in its own message" not in prompt
         assert "## Approvals in the app" not in prompt
 
 
