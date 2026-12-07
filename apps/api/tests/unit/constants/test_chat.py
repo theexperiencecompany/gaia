@@ -67,8 +67,8 @@ class TestEntrySurface:
             (ConversationSource.DESKTOP, EntrySurface.DESKTOP),
             (ConversationSource.VOICE, EntrySurface.VOICE),
             (ConversationSource.MCP, EntrySurface.MCP),
-            (ConversationSource.WORKFLOW_SYSTEM, EntrySurface.WORKER),
-            (ConversationSource.BACKGROUND, EntrySurface.WORKER),
+            (ConversationSource.WORKFLOW_SYSTEM, EntrySurface.WEB),
+            (ConversationSource.BACKGROUND, EntrySurface.WEB),
         ],
     )
     def test_a_source_is_attributed_to_its_surface(
