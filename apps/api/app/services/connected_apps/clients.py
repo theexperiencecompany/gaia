@@ -189,10 +189,7 @@ async def _store(
     async with get_db_session() as session:
         await session.execute(upsert)
         await session.commit()
-        stored = await session.get(ConnectedAppClient, client_id)
-    if stored is None:
-        raise RuntimeError(f"connected app client {client_id!r} vanished after its upsert")
-    return stored
+        return await session.get_one(ConnectedAppClient, client_id)
 
 
 def _as_metadata(client: OAuthClientInformationFull) -> OAuthClientMetadata:

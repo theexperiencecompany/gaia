@@ -285,6 +285,9 @@ async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
         if narrowed:
             grant.scopes = [ConnectedAppScope.READ]
             await session.commit()
+            # The commit expired both rows; load them again before they leave the session.
+            await session.refresh(grant)
+            await session.refresh(client)
     if narrowed:
         log.audit("connected app grant narrowed", actor=user_id, resource=grant_id)
         capture(UserId(user_id), ConnectedAppAccessNarrowed(registration=client.registration.value))

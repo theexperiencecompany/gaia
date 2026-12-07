@@ -47,7 +47,9 @@ async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
                 c, tables=[ConnectedAppGrant.__table__, ConnectedAppClient.__table__]
             )
         )
-    maker = async_sessionmaker(engine, expire_on_commit=False)
+    # The default expire_on_commit, as production's AsyncSession(engine): a row read after its
+    # commit must be refreshed inside the session or it detaches.
+    maker = async_sessionmaker(engine)
 
     @contextlib.asynccontextmanager
     async def _session() -> AsyncIterator[AsyncSession]:
