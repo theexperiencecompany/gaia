@@ -589,6 +589,26 @@ def test_in_ci_only_the_commits_are_in_scope(
     assert mm._changed_line_ranges("mod.py", base_sha) == []
 
 
+@pytest.mark.parametrize("in_ci", [True, False])
+def test_a_moved_module_is_scoped_to_its_edits_not_every_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_ci: bool
+) -> None:
+    """A file moved with one edited line scopes to that line, not to the whole new path."""
+    if in_ci:
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    else:
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    body = "".join(f"v{n} = {n}\n" for n in range(20))
+    base_sha = _init_repo_with_commit(tmp_path, body)
+    subprocess.run(["git", "mv", "mod.py", "moved.py"], cwd=tmp_path, check=True)
+    (tmp_path / "moved.py").write_text(body.replace("v3 = 3", "v3 = 33"))
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "move"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert mm._changed_line_ranges("moved.py", base_sha) == [[4, 4]]
+
+
 def test_a_deletion_only_module_is_dropped_from_the_matrix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
