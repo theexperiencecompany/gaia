@@ -28,6 +28,7 @@ from app.constants.browser import (
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
+    IrreversibleKind,
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
@@ -65,8 +66,6 @@ class BrowserToolCall(BaseModel):
     """One browser tool call of a run, as its wide event names it: never the page's text."""
 
     tool: str
-    #: What ended the call (StepOutcome).
-    outcome: str
     #: How long the answer the executor read was.
     chars: int
 
@@ -78,14 +77,10 @@ class BrowserRun(BaseModel):
     stream_id: str | None = None
     #: Epoch seconds the run first drove the browser, which its time cap counts from.
     started_at: float = Field(default_factory=time.time)
-    #: How often each page state (URL and field values) was reached in the run.
-    visits: dict[str, int] = Field(default_factory=dict)
-    #: What the run answers once the user's own site could not be reached; it opens nothing else.
-    unreachable: str | None = None
-    #: Whether the run came back to one page state too often; it drives the browser no more.
-    went_in_circles: bool = False
     #: The run's newest browser tool calls, oldest first, for its wide event.
     tool_calls: list[BrowserToolCall] = Field(default_factory=list)
+    #: What the run answers once the user's own site could not be reached; it opens nothing else.
+    unreachable: str | None = None
 
 
 class BrowserRecord(BaseModel):
@@ -105,20 +100,14 @@ class BrowserRecord(BaseModel):
     deadline: float = 0.0
     #: Cards shown so far: the next step card's index.
     steps: int = 0
-    #: Browser actions run, the executor's and Jev's: the work the browser did.
-    actions: int = 0
     #: Every step photo published, in order, with its caption, for the recap and the history.
     frames: list[BrowserTaskFrame] = Field(default_factory=list)
-    #: Field label -> value the executor guessed, said in every result until it reports them.
-    guesses: dict[str, str] = Field(default_factory=dict)
-    #: Secrets typed into a password field whose sign-in has not answered yet.
-    typed_secrets: list[str] = Field(default_factory=list)
-    #: Secrets a site refused: a sign-in page came back after they were sent.
-    refused_secrets: list[str] = Field(default_factory=list)
     #: What the executor run driving it now did on it; the next run starts a new tally.
     run: BrowserRun = Field(default_factory=BrowserRun)
     #: The executor task whose run drove it last, read off the busy lock; a Stop covering it closes it.
     task_id: str | None = None
+    #: Final step each page-JavaScript refusal was judged to take, by refusal id: browser_submit asks about it.
+    judged: dict[str, IrreversibleKind] = Field(default_factory=dict)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None

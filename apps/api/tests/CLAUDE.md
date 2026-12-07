@@ -107,22 +107,22 @@ live value is genuinely required.
 
 ## Browser automation
 
-Gates, in order: the unit tests of the browser (`tests/unit/services/browser/`,
-`driver/` and `jev/` included), the Obscura conformance suite
-(`tests/integration/real/test_obscura_conformance.py`), and the browser stack
-(`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
-whose user scenarios are `test_scenarios_signin.py`, `test_scenarios_tasks.py` and
-`test_scenarios_stops.py`, and whose
-safety promises past them are `test_live_browser.py`. The stack runs the API as a process
-(the executor and its browser tools run there), a Chrome and an Obscura host, one
-fake model server that scripts the executor's calls and Jev's moves, and a two-origin
-fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
-(refused in production), puts the self-host Caddyfile in front of the API so a
-user's live view and links work only where a deployed proxy forwards them, and
-judges each scenario on the Telegram user's transcript read off the outbound
-queue. Its models are scripted, so it proves plumbing and promises, never model
-judgement. There is no real-model browser eval for the browser yet: the old one drove
-the retired Browser-Use job and was deleted with it.
+Gates, in order: the unit tests of the browser (`tests/unit/services/browser/` and
+`tests/unit/browser_host/`), and the browser stack (`tests/integration/real/browser/`, the
+`browser` CI slice; `mise test:python:browser`), whose user scenarios are
+`test_scenarios_signin.py`, `test_scenarios_tasks.py` and `test_scenarios_stops.py`, and
+whose safety promises past them are `test_live_browser.py` and `test_cdp_gate.py`. The stack
+runs the API as a process (the executor and its browser tools run there), a Chrome and an
+Obscura host (the API's own, so every scenario drives Obscura), each browser_python cell
+through the real sandbox runner and browser-use on this machine in place of E2B
+(`_stack/sandbox.py`), one fake model server that scripts the executor's calls, and a
+two-origin fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
+(refused in production), puts the self-host Caddyfile in front of the API so a user's live
+view and links work only where a deployed proxy forwards them, and judges each scenario on
+the Telegram user's transcript read off the outbound queue. Its models are scripted, so it
+proves plumbing and promises, never model judgement: the page check's judge answers every
+held step as harmless there. `mise eval:browser` runs the same scenarios on the real
+models, billed and opt-in, never a CI gate.
 
 Unit tests here carry invariants and regressions only: an owner-checked lease, a final
 step refused until approved, a secret typed only on its site, the handoff timeout

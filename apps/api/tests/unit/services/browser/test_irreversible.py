@@ -3,13 +3,11 @@ from __future__ import annotations
 import pytest
 
 from app.constants.browser import IrreversibleKind
-from app.services.browser.driver.page import FormField, PageElement, PageForm
+from app.services.browser.elements import FormField, PageElement, PageForm
 from app.services.browser.irreversible import (
     Gesture,
     final_kind,
-    pressed_gestures,
     signs_in,
-    typed_gestures,
 )
 from tests.unit.services.browser.conftest import element, form
 
@@ -129,7 +127,7 @@ def test_a_consent_switch_is_agree() -> None:
 def test_a_consent_box_in_a_form_with_a_submit_waits_for_that_submit(substantial: bool) -> None:
     owner = _consent_form(button=_consent_submit("Sign up"), substantial=substantial)
     assert _click(_checkbox(_TERMS, owner=owner)) is None
-    assert final_kind(_checkbox(_TERMS, owner=owner), *pressed_gestures(" ")) is None
+    assert final_kind(_checkbox(_TERMS, owner=owner), _CLICK) is None
 
 
 def test_a_consent_box_in_a_form_with_no_submit_is_its_own_agree() -> None:
@@ -314,37 +312,6 @@ class TestEnter:
 
 
 _ENTER, _CLICK = Gesture.ENTER, Gesture.CLICK
-
-
-@pytest.mark.parametrize(
-    ("keys", "gestures"),
-    [
-        ("Enter", (_ENTER,)),
-        ("return", (_ENTER,)),
-        ("NumpadEnter", (_ENTER,)),
-        ("Shift+Return", (_ENTER,)),
-        ("Control+ENTER", (_ENTER,)),
-        ("hello\n", (_ENTER,)),
-        ("\r", (_ENTER,)),
-        ("Space", (_CLICK,)),
-        (" ", (_CLICK,)),
-        ("Shift+space", (_CLICK,)),
-        ("a b\n", (_ENTER, _CLICK)),
-        ("Tab", ()),
-        ("Entertainment", ()),
-        ("Control+a", ()),
-    ],
-)
-def test_pressed_keys_are_read_as_browser_use_sends_them(
-    keys: str, gestures: tuple[Gesture, ...]
-) -> None:
-    assert pressed_gestures(keys) == gestures
-
-
-def test_typed_text_presses_enter_for_a_line_break_and_space_for_a_space() -> None:
-    assert typed_gestures("Ada\n") == (_ENTER,) and typed_gestures("Ada\r") == (_ENTER,)
-    assert typed_gestures("Ada Lovelace") == (_CLICK,)
-    assert typed_gestures("Pressenter") == ()
 
 
 def test_the_first_gesture_that_commits_names_the_kind() -> None:

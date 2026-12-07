@@ -1,20 +1,19 @@
 """The credentials a task was given, by name, and the one rule that keeps them out of what people and models read.
 
-The task carries <secret>name</secret> placeholders; only the page ever
-receives a value, and only on the site the executor named for that secret:
-Jev fills a field from here, and the driver's input through its sensitive_data.
+The executor names a secret, never its value: type_secret(name) in its sandbox asks
+GAIA, and the browser host types the value into the focused field, only on the site
+the secret was given for. Every value is masked out of what people and models read.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 import re
-from urllib.parse import quote, quote_plus, urlsplit
+from urllib.parse import quote, quote_plus
 
-from app.constants.browser import SECRET_MASK, SECRET_NAME_TYPED
+from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
-from app.services.browser.exceptions import BrowserAutomationError
-from app.utils.sites import PLACEHOLDER, on_site
+from app.utils.sites import PLACEHOLDER
 
 
 def _encodings(value: str) -> set[str]:
@@ -62,20 +61,6 @@ def _masked(values: Iterable[str]) -> _Replacer:
     return _Replacer(dict.fromkeys(_forms({value: value for value in values}), SECRET_MASK))
 
 
-class SecretWithheld(BrowserAutomationError):
-    """A placeholder was not typed: it names no secret, or the page is not on its secret's site."""
-
-
-def is_placeholder(text: str) -> bool:
-    """Whether text is one <secret>name</secret> placeholder and nothing else."""
-    return PLACEHOLDER.fullmatch(text) is not None
-
-
-def holds_placeholder(text: str) -> bool:
-    """Whether text has a <secret>name</secret> placeholder anywhere in it."""
-    return PLACEHOLDER.search(text) is not None
-
-
 class RunSecrets:
     """Secret values by placeholder name, each typed only on its own site, never read back."""
 
@@ -98,45 +83,13 @@ class RunSecrets:
     def names(self) -> list[str]:
         return list(self._values)
 
-    def refuse_a_name(self, typed: str) -> None:
-        """Raise SecretWithheld when typed is a secret's name: its value comes only from its placeholder."""
-        name = typed.strip()
-        if name in self._values:
-            raise SecretWithheld(SECRET_NAME_TYPED.format(name=name))
-
-    def value_for(self, placeholder: str, url: str) -> str:
-        """Return the value placeholder stands for on url's page; raise SecretWithheld off its site."""
-        match = PLACEHOLDER.fullmatch(placeholder)
-        secret = self._secrets.get(match.group(1)) if match else None
-        if secret is None:
-            raise SecretWithheld(f"{placeholder} names no secret this task was given.")
-        # https only, as the sensitive_data Browser-Use fills from; a page with no host is on no site.
-        page = urlsplit(url)
-        if (
-            page.scheme != "https"
-            or page.hostname is None
-            or not on_site(page.hostname, secret.site)
-        ):
-            raise SecretWithheld(
-                f"{placeholder} is typed only on {secret.site}; this page is not on it."
-            )
-        return secret.value
+    def get(self, name: str) -> BrowserSecret | None:
+        """Return the secret given under name; None when this process holds none by that name."""
+        return self._secrets.get(name)
 
     def mask(self, text: str) -> str:
         """Replace every secret value in text with its placeholder (a typed password with the mask), for text a model reads."""
         return self._mask_typed(self._mask(text))
-
-    def excerpt(self, text: str, cut: bool) -> str:
-        """Mask text that was cut at its end: a value the cut split leaves no prefix behind."""
-        if cut:
-            values = [*self._values.values(), *self._typed]
-            forms = {form for value in values for form in _encodings(value)}
-            split = max(
-                (k for form in forms for k in range(len(form)) if text.endswith(form[:k])),
-                default=0,
-            )
-            text = text[: len(text) - split]
-        return self.mask(text)
 
     def hold_unmaskable(self, names: Iterable[str], values: Iterable[str]) -> None:
         """Treat every value as a secret when names holds one this process has no value for.
@@ -164,11 +117,3 @@ class RunSecrets:
     def redact(self, text: str) -> str:
         """Replace every secret value and placeholder with the mask, for text a person reads."""
         return PLACEHOLDER.sub(SECRET_MASK, self._redact(text))
-
-    def sensitive_data(self) -> dict[str, str | dict[str, str]]:
-        """Return the map Browser-Use's agent fills <secret>name</secret> from, each secret under its own site."""
-        by_site: dict[str, dict[str, str]] = {}
-        for name, secret in self._secrets.items():
-            for pattern in (f"https://{secret.site}", f"https://*.{secret.site}"):
-                by_site.setdefault(pattern, {})[name] = secret.value
-        return {pattern: values for pattern, values in by_site.items()}

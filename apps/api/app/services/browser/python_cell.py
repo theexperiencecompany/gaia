@@ -1,0 +1,116 @@
+"""browser_python: one cell of the executor's Python on the live browser, and what it answers.
+
+The cell runs in the user's sandbox (sandbox_runner). While it runs, it may ask GAIA to
+check page JavaScript the gate held (page_check) or to type a secret (the host types it,
+on the secret's site only). Its answer is the cell's output, the page it left and any
+images it showed; a step card with the page's photo follows in the background.
+"""
+
+from __future__ import annotations
+
+from functools import partial
+import json
+
+from app.browser_host.gate_records import RefusalKind
+from app.constants.browser import (
+    SECRET_NOT_HELD,
+    SECRET_OFF_SITE,
+    SECRET_UNKNOWN,
+    USER_ONLY_REFUSED,
+    UserOnlyStep,
+)
+from app.services.browser import host_client
+from app.services.browser.cards import show_step
+from app.services.browser.exceptions import BrowserHostConflict
+from app.services.browser.live import LiveBrowser
+from app.services.browser.page_check import check_page_change
+from app.services.browser.sandbox_runner import CellQuestion, CellResult, run_cell
+from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
+
+_CHECK, _TYPE_SECRET = "check", "type_secret"
+
+
+async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
+    """Judge held page JavaScript: permit a harmless change on the host, hold a final step for approval."""
+    host = browser.host
+    refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+    verdict = await check_page_change(browser.owner.user_id, refusal)
+    if verdict.final is None:
+        await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
+        return {"permitted": True}
+    browser.record.judged[refusal_id] = verdict.final
+    return {"permitted": False, "summary": browser.secrets.mask(verdict.summary)}
+
+
+async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
+    """Have the host type the named secret into the focused field, on the secret's site only."""
+    secret = browser.secrets.get(name)
+    if secret is None:
+        given_elsewhere = name in browser.record.secret_names
+        return {"error": (SECRET_NOT_HELD if given_elsewhere else SECRET_UNKNOWN).format(name=name)}
+    host = browser.host
+    try:
+        typed_on = await host_client.type_secret(
+            host.session_id, secret.value, secret.site, host.host_url
+        )
+    except BrowserHostConflict:
+        return {"error": SECRET_OFF_SITE.format(name=name, site=secret.site)}
+    return {"typed": typed_on}
+
+
+async def _answer(browser: LiveBrowser, question: CellQuestion) -> dict[str, object]:
+    if question.type == _CHECK and question.refusal_id:
+        return await _check(browser, question.refusal_id)
+    if question.type == _TYPE_SECRET and question.name:
+        return await _type_secret(browser, question.name)
+    raise ValueError(f"A browser cell asked an unknown question: {question.type}")
+
+
+async def _user_only_said(browser: LiveBrowser, refusal_id: str) -> str:
+    """Say a user-only stop in the executor's terms, and note the step that holds unattended runs back."""
+    host = browser.host
+    refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+    step = UserOnlyStep(refusal.category)
+    await browser.met_user_step(step, refusal.url)
+    return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
+
+
+async def _said(browser: LiveBrowser, result: CellResult) -> str:
+    """Return the cell's answer as the executor reads it, every secret masked."""
+    lines = [result.output] if result.output else []
+    refusal = result.refusal
+    if refusal is not None and refusal.kind == RefusalKind.USER_ONLY:
+        lines.append(await _user_only_said(browser, refusal.refusal_id))
+    elif result.error:
+        lines.append(f"Error: {result.error}")
+    page = result.page.attached
+    if page is not None:
+        lines.append(f"Page: {page.title or '(untitled)'} — {page.url}")
+    others = [tab for tab in result.page.tabs if page is None or tab.id != page.id]
+    if others:
+        lines.append(
+            "Other tabs: " + json.dumps([{"title": t.title, "url": t.url} for t in others])
+        )
+    return browser.secrets.mask("\n".join(lines))
+
+
+async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[ContentBlock]:
+    """Run code as one cell on the live browser and show its step; return what the executor reads."""
+    owner = browser.owner
+    result = await run_cell(
+        owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
+    )
+    page = result.page.attached
+    show_step(
+        browser,
+        caption=goal,
+        url=page.url if page else None,
+        title=page.title if page else None,
+    )
+    said = await _said(browser, result)
+    if not result.images:
+        return said
+    return [
+        text_content_block(said),
+        *(image_content_block(image.data, image.media_type) for image in result.images),
+    ]

@@ -1,164 +1,148 @@
-"""The gate reads browser_submit's kind off the live element, and any kind it cannot read asks."""
+"""The gate reads browser_submit's kind off the host's record of the stop, and any kind it cannot read asks."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 import json
 
 import pytest
 
-from app.constants.browser import NotFinal
+from app.browser_host.gate_records import RefusalKind
+from app.browser_host.wire import RefusalInfo
+from app.constants.browser import IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
+from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
-from app.services.browser import approval
-from app.services.browser.driver.page import FormField, PageElement, PageForm
-from app.services.browser.live import BrowserPeek, LiveBrowser
+from app.services.browser import host_client
+from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.store import save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
-from tests.unit.services.browser.conftest import FakeDriver, element, live_browser
+from tests.helpers import captured_wide_event
+from tests.unit.services.browser.conftest import FakeHostClient, record
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request, make_tool
 
-_PAY = element("Pay $20", tag="button", input_type="")
+pytestmark = pytest.mark.usefixtures("fake_redis")
+
 _SUBMIT = "browser_submit"
-#: The model claims a harmless kind for a payment; the gate never believes it.
+#: The model claims a harmless kind and another site; the gate never believes either.
 _ARGS: dict[str, object] = {
-    "index": 4,
-    "label": "Pay $20",
-    "site": "shop.test",
-    "kind": "submit",
+    "refusal_id": "r1",
     "why": "Pays.",
+    "kind": "submit",
+    "site": "elsewhere.test",
 }
 
 
-def _live(monkeypatch: pytest.MonkeyPatch, browser: LiveBrowser | None) -> None:
-    @asynccontextmanager
-    async def peeked(user_id: str, conversation_id: str) -> AsyncIterator[BrowserPeek | None]:
-        assert (user_id, conversation_id) == (USER_ID, CONVERSATION_ID)
-        yield (
-            None
-            if browser is None
-            else BrowserPeek(browser.host.session_id, browser.driver, browser.snapshotted)
-        )
-
-    monkeypatch.setattr(approval, "peeked_browser", peeked)
-
-
-def _snapshotted(
-    elements: dict[int, PageElement], url: str = "https://shop.test/cart"
-) -> LiveBrowser:
-    browser = live_browser(FakeDriver(elements, url=url))
-    browser.snapshotted = True
-    return browser
-
-
-async def _kind(args: dict[str, object] = _ARGS) -> object:
-    return (await stamped(_SUBMIT, args, USER_ID, CONVERSATION_ID))["kind"]
-
-
-async def test_the_kind_is_read_off_the_live_element_whatever_the_model_wrote(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
-    assert await _kind() == "pay"
-
-
-_TERMS = "I agree to the Terms of Service"
-
-
-def _sign_up_with_terms() -> PageElement:
-    """Return a light sign-up form's button, its form holding a terms box labelled twice (its label, its <label>)."""
-    owner = PageForm(
-        fields=(
-            FormField(type="email", autocomplete=""),
-            FormField(type="checkbox", autocomplete=""),
-        ),
-        frames=0,
-        default_button=None,
-        toggle_texts=(_TERMS, _TERMS, "Remember me"),
+def _refusal(kind: RefusalKind, category: str = "") -> RefusalInfo:
+    return RefusalInfo(
+        refusal_id="r1",
+        kind=kind,
+        summary="Click Pay $20",
+        url="https://shop.test/checkout",
+        category=category,
+        code="",
+        permittable=kind is not RefusalKind.USER_ONLY,
     )
-    return element("Sign up", tag="button", input_type="submit", form=owner)
 
 
-async def test_a_submit_carrying_a_consent_box_is_stamped_with_the_terms_it_accepts(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.fixture
+def host(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
+    fake = FakeHostClient()
+    monkeypatch.setattr(host_client, "read_refusal", fake.read_refusal)
+    return fake
+
+
+async def _open(judged: dict[str, IrreversibleKind] | None = None) -> None:
+    browser = record(user_id=USER_ID)
+    browser.judged = judged or {}
+    await save_record(CONVERSATION_ID, browser)
+
+
+async def _stamped(args: dict[str, object] = _ARGS) -> dict[str, object]:
+    return await stamped(_SUBMIT, args, USER_ID, CONVERSATION_ID)
+
+
+async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_session(
+    host: FakeHostClient,
 ) -> None:
-    _live(monkeypatch, _snapshotted({4: _sign_up_with_terms()}))
-    stamped_args = await stamped(
-        _SUBMIT, {**_ARGS, "label": "Sign up", "terms": []}, USER_ID, CONVERSATION_ID
-    )
-    assert (stamped_args["kind"], stamped_args["terms"]) == ("submit", [_TERMS])
+    await _open()
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY.value)
+
+    stamped_args = await _stamped()
+
+    assert stamped_args == {
+        **_ARGS,
+        "kind": "pay",
+        "step": "Click Pay $20",
+        "site": "shop.test",
+        "session": "s1",
+    }
 
 
-async def test_a_submit_with_no_consent_box_accepts_no_terms_whatever_the_model_wrote(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_held_page_javascript_is_stamped_with_the_kind_its_check_found(
+    host: FakeHostClient,
 ) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
-    stamped_args = await stamped(_SUBMIT, {**_ARGS, "terms": [_TERMS]}, USER_ID, CONVERSATION_ID)
-    assert stamped_args["terms"] == []
+    await _open({"r1": IrreversibleKind.DELETE})
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+
+    assert (await _stamped())["kind"] == "delete"
 
 
-async def test_no_browser_open_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    _live(monkeypatch, None)
-    assert await _kind() is None
-    assert (await stamped(_SUBMIT, {**_ARGS, "terms": [_TERMS]}, USER_ID, CONVERSATION_ID))[
-        "terms"
-    ] is None
-
-
-async def test_an_element_that_is_gone_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    _live(monkeypatch, _snapshotted({}))
-    assert await _kind() is None
-
-
-async def test_a_page_that_left_the_site_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}, url="https://pay.test/checkout"))
-    assert await _kind() is None
-
-
-async def test_a_login_the_model_sent_to_submit_asks_nothing_in_any_mode(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        _refusal(RefusalKind.NEEDS_CHECK),
+        _refusal(RefusalKind.USER_ONLY, "human_check"),
+        None,
+    ],
+    ids=["unchecked-javascript", "user-only", "unknown-refusal"],
+)
+async def test_a_stop_whose_kind_cannot_be_read_stamps_none(
+    host: FakeHostClient, refusal: RefusalInfo | None
 ) -> None:
-    """A sign-in is never final: approval is for what cannot be undone."""
-    _live(monkeypatch, _snapshotted({4: element("Login", tag="button", input_type="submit")}))
-    args = {**_ARGS, "label": "Login"}
-    request = await stamped_request(
-        make_request(name=_SUBMIT, args=args, tool=make_tool(name=_SUBMIT))
-    )
-    asking = HILPreferences.model_validate({"mode": "always_ask"})
+    await _open()
+    if refusal is not None:
+        host.refusals["r1"] = refusal
 
-    async def preferences(user_id: str) -> HILPreferences:
-        return asking
-
-    monkeypatch.setattr("app.services.hil.policy.get_hil_preferences", preferences)
-    assert unpack_tool_call(request).args["kind"] == NotFinal.NOT_FINAL
-    assert await resolve_policy(request, USER_ID, _SUBMIT) == "allow"
+    assert (await _stamped())["kind"] is None
 
 
-async def test_a_page_that_fails_to_answer_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    browser = _snapshotted({4: _PAY})
+async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None:
+    await save_record(CONVERSATION_ID, record(user_id="65a1b2c3d4e5f6a7b8c9d0ff"))
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT.value)
 
-    async def broken(index: int) -> PageElement | None:
-        raise ConnectionError("the CDP socket closed")
+    async with captured_wide_event() as event:
+        stamped = await _stamped()
 
-    monkeypatch.setattr(browser.driver, "element", broken)
-    _live(monkeypatch, browser)
-    assert await _kind() is None
+    assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
+    assert event["warnings"] == [
+        {
+            "msg": f"{LogTag.HIL} browser_submit kind unread; the call asks",
+            "error": "no live browser of this user's in the conversation",
+            "error_type": "LookupError",
+        }
+    ]
 
 
-async def test_arguments_too_broken_to_find_an_element_read_no_kind(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
-    assert await _kind({"label": "Pay $20", "site": "shop.test"}) is None
+async def test_the_gate_never_reopens_a_paused_browser(host: FakeHostClient) -> None:
+    paused = PausedBrowser(user_id=USER_ID, task="Buy", source=None, url="https://shop.test/pay")
+    await save_paused(CONVERSATION_ID, paused)
+
+    assert (await _stamped())["kind"] is None
+    assert await take_paused(CONVERSATION_ID) == paused
+
+
+async def test_arguments_with_no_refusal_read_no_kind(host: FakeHostClient) -> None:
+    await _open()
+
+    assert (await _stamped({"why": "Pays."}))["kind"] is None
 
 
 @pytest.mark.parametrize("mode", ["always_allow", "always_ask", "auto"])
-async def test_a_click_whose_kind_was_not_read_asks_whatever_the_user_allowed(
-    monkeypatch: pytest.MonkeyPatch, mode: str
+async def test_a_step_whose_kind_was_not_read_asks_whatever_the_user_allowed(
+    monkeypatch: pytest.MonkeyPatch, host: FakeHostClient, mode: str
 ) -> None:
-    _live(monkeypatch, None)
     request = await stamped_request(
         make_request(name=_SUBMIT, args=dict(_ARGS), tool=make_tool(name=_SUBMIT))
     )
@@ -182,34 +166,27 @@ async def test_a_click_whose_kind_was_not_read_asks_whatever_the_user_allowed(
     assert await resolve_policy(request, USER_ID, _SUBMIT) == "ask"
 
 
-async def test_the_stamped_request_carries_the_read_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
-    request = make_request(name=_SUBMIT, args=dict(_ARGS))
-    assert (await stamped_request(request)).tool_call["args"]["kind"] == "pay"
-
-
-async def test_an_execute_proxied_submit_is_stamped_inside_its_data(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
+async def test_an_execute_proxied_submit_is_stamped_inside_its_data(host: FakeHostClient) -> None:
+    await _open()
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY.value)
     request = make_request(
         name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": json.dumps(_ARGS)}
     )
+
     assert unpack_tool_call(await stamped_request(request)).args["kind"] == "pay"
 
 
 @pytest.mark.parametrize("missing", ["user_id", "conversation_id"])
-async def test_a_submit_with_no_user_or_conversation_fails_loudly(
-    monkeypatch: pytest.MonkeyPatch, missing: str
-) -> None:
-    _live(monkeypatch, _snapshotted({4: _PAY}))
+async def test_a_submit_with_no_user_or_conversation_fails_loudly(missing: str) -> None:
     configurable = {"user_id": USER_ID, "conversation_id": CONVERSATION_ID}
     del configurable[missing]
     request = make_request(name=_SUBMIT, args=dict(_ARGS), configurable=configurable)
+
     with pytest.raises(ValueError, match="no user or conversation"):
         await stamped_request(request)
 
 
 async def test_any_other_call_is_left_as_the_model_wrote_it() -> None:
     request = make_request(name="send_email", args={"kind": "pay"})
+
     assert await stamped_request(request) is request

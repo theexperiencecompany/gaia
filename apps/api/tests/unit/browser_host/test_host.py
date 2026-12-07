@@ -88,7 +88,9 @@ async def test_a_new_session_is_its_own_context_with_one_page_the_host_holds(
     assert engine.sessions[session.page_session] == session.target_id
     assert ("Page.enable", None, session.page_session) in engine.calls
     assert host.get(session.session_id) is session
-    assert session.token
+    assert session.cdp_token
+    assert session.live_token
+    assert session.cdp_token != session.live_token
     assert host._pending_slots == 0
 
 
@@ -871,7 +873,8 @@ async def test_a_create_opens_its_context_on_the_serving_engine_and_says_so(
     assert engine.params_for("Target.createBrowserContext") == [{"disposeOnDetach": True}]
     assert engine.pages[session.target_id]["url"] == "about:blank"
     assert session.metrics.rss_mb.count == 1
-    assert len(session.token) >= 43
+    assert len(session.cdp_token) >= 43
+    assert len(session.live_token) >= 43
     assert ({"browser": {"session_id": session.session_id, "operation": "create"}},) in [
         (kwargs,) for args, kwargs in host_log.of("set")
     ]

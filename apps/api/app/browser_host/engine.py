@@ -18,7 +18,6 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from browser_use.browser.profile import CHROME_DEFAULT_ARGS
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from playwright.sync_api import sync_playwright
@@ -42,6 +41,7 @@ from app.constants.browser import (
     BrowserEngine,
     EngineExit,
 )
+from app.constants.chromium_args import CHROMIUM_DEFAULT_ARGS
 from app.constants.fortress import (
     FORTRESS_IMAGE,
     FORTRESS_IMAGE_BIN,
@@ -51,7 +51,7 @@ from app.constants.fortress import (
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
-# Flags beyond browser-use's CHROME_DEFAULT_ARGS. --no-sandbox is a deliberate gap:
+# Flags beyond CHROMIUM_DEFAULT_ARGS. --no-sandbox is a deliberate gap:
 # the renderer sandbox needs unprivileged user namespaces the container lacks.
 # Compensating controls: browser-only network island, per-context download deny, http(s)-only proxy.
 _HOST_EXTRA_ARGS: tuple[str, ...] = ("--no-sandbox",)
@@ -142,7 +142,7 @@ def chromium_argv(
     args = [chromium.path, "--remote-debugging-port=0", f"--user-data-dir={profile_dir}"]
     args.extend(
         a
-        for a in CHROME_DEFAULT_ARGS
+        for a in CHROMIUM_DEFAULT_ARGS
         if not (chromium.fortress and a in FORTRESS_UNSUPPRESSED_DEFAULT_ARGS)
     )
     args.extend(_HOST_EXTRA_ARGS)

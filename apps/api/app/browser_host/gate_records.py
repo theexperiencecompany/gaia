@@ -1,0 +1,131 @@
+"""What the CDP gate stopped, and the exact actions the API has since allowed: one session's record.
+
+A refusal is kept here, on the host, under an id the sandbox only relays: the API reads
+what was stopped from the host itself, so the model can neither forge nor reword what
+the user is asked to approve. A permit opens exactly one stopped action, once.
+"""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from enum import StrEnum
+import hashlib
+import secrets
+import time
+
+#: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
+_REFUSALS_KEPT = 32
+#: How long a permit stays usable: the stopped cell is rerun right after the approval.
+PERMIT_TTL_SECONDS = 120.0
+
+
+class RefusalKind(StrEnum):
+    """Why the gate stopped a command."""
+
+    #: Page JavaScript with a side effect: the classifier decides (auto mode).
+    NEEDS_CHECK = "needs_check"
+    #: A final step (submit, send, pay, agree, delete): the user approves it.
+    NEEDS_APPROVAL = "needs_approval"
+    #: A step only the user may take: never permitted.
+    USER_ONLY = "user_only"
+    #: A command the sandbox may never send.
+    FORBIDDEN = "forbidden"
+
+
+def code_hash(code: str) -> str:
+    """Return the key a piece of page JavaScript is permitted under."""
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class SecretDocument:
+    """A document GAIA typed a secret into: its frame and the load that made it."""
+
+    frame_id: str
+    loader_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class PermitKey:
+    """One exact action: a press or key on an element, a dialog answer, or one piece of JavaScript."""
+
+    #: The page target the action is on, so a permit outlives the connection that was refused.
+    page: str
+    #: "click", "enter", "space", "dialog", "code" or "secret_read".
+    action: str
+    #: The element's backendNodeId, or the code's hash; "" for a dialog.
+    subject: str
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """One stopped command, as the gate saw it."""
+
+    refusal_id: str
+    kind: RefusalKind
+    #: What it would have done, in the user's words ("Click "Submit application"").
+    summary: str
+    #: The page it happened on.
+    url: str
+    #: The final-step or user-only category (IrreversibleKind / UserOnlyStep value), "" for code.
+    category: str
+    #: The page JavaScript for a NEEDS_CHECK refusal, "" otherwise.
+    code: str
+    #: The permit that would let it through; None when it can never be permitted.
+    permit: PermitKey | None
+
+
+@dataclass(slots=True)
+class GateRecord:
+    """A session's refusals and live permits."""
+
+    refusals: OrderedDict[str, Refusal] = field(default_factory=OrderedDict)
+    permits: dict[PermitKey, float] = field(default_factory=dict)
+
+    def refuse(
+        self,
+        kind: RefusalKind,
+        summary: str,
+        *,
+        url: str = "",
+        category: str = "",
+        code: str = "",
+        permit: PermitKey | None = None,
+    ) -> Refusal:
+        """Keep a refusal and return it, dropping the oldest past the limit."""
+        refusal = Refusal(
+            refusal_id=secrets.token_urlsafe(9),
+            kind=kind,
+            summary=summary,
+            url=url,
+            category=category,
+            code=code,
+            permit=permit,
+        )
+        self.refusals[refusal.refusal_id] = refusal
+        while len(self.refusals) > _REFUSALS_KEPT:
+            self.refusals.popitem(last=False)
+        return refusal
+
+    def permit(self, refusal_id: str) -> Refusal:
+        """Open the one action a refusal stopped; raise KeyError when it is unknown or never permitted."""
+        refusal = self.refusals[refusal_id]
+        if refusal.permit is None:
+            raise KeyError(refusal_id)
+        self.permits[refusal.permit] = time.monotonic() + PERMIT_TTL_SECONDS
+        return refusal
+
+    def holds(self, key: PermitKey) -> bool:
+        """Whether a permit for this action stands, without spending it."""
+        deadline = self.permits.get(key)
+        return deadline is not None and deadline >= time.monotonic()
+
+    def take(self, key: PermitKey) -> bool:
+        """Spend the permit for this exact action; False when there is none or it lapsed."""
+        deadline = self.permits.pop(key, None)
+        return deadline is not None and deadline >= time.monotonic()
+
+    def follow_with_dialog(self, page: str) -> None:
+        """Let the confirm an approved step opens be answered OK: the user approved the step, not half of it."""
+        self.permits[PermitKey(page, "dialog", "")] = time.monotonic() + PERMIT_TTL_SECONDS

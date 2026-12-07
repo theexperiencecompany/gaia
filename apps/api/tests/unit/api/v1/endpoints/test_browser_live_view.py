@@ -18,10 +18,12 @@ from httpx import ASGITransport, AsyncClient
 import pytest
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from tests.helpers import JOSE_MINTED_TAKEOVER_TOKEN, captured_wide_event, hostile_jwts
+from websockets.exceptions import ConnectionClosedError
+from websockets.frames import Close
 
 from app.api.v1.endpoints import browser_live_view as blv
 from app.config.settings import settings
-from app.constants.browser import BrowserEngine
+from app.constants.browser import BROWSER_WS_SESSION_GONE, BrowserEngine
 from app.constants.http import API_V1_PREFIX
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
@@ -39,7 +41,6 @@ async def _register(session_id: str, user_id: str, *, live_ws: str | None) -> No
         cdp_url=f"ws://host/cdp/{session_id}",
         host_url="http://host",
         engine=BrowserEngine.CHROMIUM,
-        fortress=False,
         live_ws=live_ws,
         start_domain=None,
     )
@@ -161,6 +162,8 @@ class _HostStream(_Observed):
     def __init__(self, frames: list[bytes | str] | None = None) -> None:
         super().__init__()
         self.opened = False
+        #: The code the host closed with, once it has; set by end().
+        self.close_code: int | None = None
         self._frames = list(frames or [])
         self._closed = asyncio.Event()
         self.input: list[str] = []
@@ -184,8 +187,16 @@ class _HostStream(_Observed):
     async def __anext__(self) -> bytes | str:
         if self._frames:
             return self._frames.pop(0)
+        if self.close_code is not None:
+            # What websockets raises once the host closes with an application code.
+            frame = Close(self.close_code, "")
+            raise ConnectionClosedError(frame, frame, rcvd_then_sent=True)
         await self._closed.wait()
         raise StopAsyncIteration
+
+    def end(self, code: int) -> None:
+        """Close from the host's side with code once its frames are sent."""
+        self.close_code = code
 
     async def send(self, message: str) -> None:
         self.input.append(message)
@@ -398,6 +409,35 @@ async def test_a_web_socket_ends_when_its_token_lapses(
     await asyncio.wait_for(_watch(viewer, "sess-1", token), timeout=0.5)
 
     assert viewer.accepted and viewer.close_code is not None
+
+
+@pytest.mark.parametrize(
+    ("host_code", "viewer_code"),
+    [
+        (BROWSER_WS_SESSION_GONE, BROWSER_WS_SESSION_GONE),
+        # Any other close is a drop the viewer redials.
+        (status.WS_1011_INTERNAL_ERROR, status.WS_1000_NORMAL_CLOSURE),
+    ],
+)
+async def test_a_session_that_ends_tells_the_viewer_it_is_gone_rather_than_dropped(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    host: _HostStream,
+    host_code: int,
+    viewer_code: int,
+) -> None:
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
+    host._frames = [b"\xff\xd8last-frame"]
+    host.end(host_code)
+    viewer = _Viewer()
+
+    async with captured_wide_event() as event:
+        await asyncio.wait_for(
+            _watch(viewer, "sess-1", create_takeover_token("sess-1", "u1")), timeout=2
+        )
+
+    assert viewer.received == [b"\xff\xd8last-frame"]
+    assert viewer.close_code == viewer_code
+    assert "warnings" not in event
 
 
 async def test_an_unreachable_host_closes_the_viewer(

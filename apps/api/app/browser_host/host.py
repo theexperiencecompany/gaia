@@ -37,6 +37,7 @@ from app.browser_host.engine import (
     launch_engine,
     resolve_chromium_binary,
 )
+from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.storage import dump_storage_state, seed_storage_state
@@ -78,8 +79,10 @@ class HostSession:
     # Obscura isolates every CDP connection, so everything driving the session rides this one.
     mux: CdpMux
     engine: Engine
-    # The credential its CDP and live-view websocket URLs carry, good for this session only.
-    token: str
+    # The credential the CDP websocket URL carries (the user's sandbox), good for this session only.
+    cdp_token: str
+    # The live view's own credential: it takes the user's input, so the sandbox never holds it.
+    live_token: str
     # The page the agent last brought to the front; the live view streams it.
     focused_target_id: str
     # Set (and replaced) whenever the focus moves, so every watcher wakes once per move.
@@ -87,6 +90,12 @@ class HostSession:
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
+    # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
+    gate: GateRecord = field(default_factory=GateRecord)
+    # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
+    typed_secrets: set[str] = field(default_factory=set)
+    # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
+    secret_documents: set[SecretDocument] = field(default_factory=set)
 
 
 class AtCapacityError(RuntimeError):
@@ -283,7 +292,8 @@ class BrowserHost:
             page_session=page_session,
             mux=mux,
             engine=engine,
-            token=secrets.token_urlsafe(),
+            cdp_token=secrets.token_urlsafe(),
+            live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
             metrics=SessionMetrics(page_count=1),
         )

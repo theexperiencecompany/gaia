@@ -81,6 +81,24 @@ class FakeMux:
         "Runtime.evaluate": {"result": {"value": None}},
     }
 
+    #: The params a command is refused without, as alternatives: one set must all be present.
+    _REQUIRED: ClassVar[dict[str, tuple[frozenset[str], ...]]] = {
+        "DOM.getNodeForLocation": (frozenset({"x", "y"}),),
+        **{
+            method: tuple(frozenset({key}) for key in ("nodeId", "backendNodeId", "objectId"))
+            for method in ("DOM.describeNode", "DOM.resolveNode", "DOM.getBoxModel")
+        },
+        "Runtime.evaluate": (frozenset({"expression"}),),
+        "Runtime.callFunctionOn": (
+            frozenset({"functionDeclaration", "objectId"}),
+            frozenset({"functionDeclaration", "executionContextId"}),
+        ),
+        "Input.insertText": (frozenset({"text"}),),
+        "Target.attachToTarget": (frozenset({"targetId"}),),
+    }
+    #: Domains only a page target serves: sent on the browser connection, Chrome has no such method.
+    _PAGE_DOMAINS = ("DOM.", "Runtime.", "Page.", "Input.")
+
     def __init__(
         self,
         responses: dict[str, dict[str, Any]] | None = None,
@@ -177,12 +195,38 @@ class FakeMux:
         self.calls.append((method, params, session_id))
         if self.send_error is not None:
             raise self.send_error
+        self._refuse_as_chrome_would(method, params or {}, session_id)
         if method == self.hang_on:
             await self._hang()
         queue = self.queues.get(method)
-        if queue:
-            return queue.pop(0)
-        return self.responses.get(method, {})
+        reply = queue.pop(0) if queue else self.responses.get(method, {})
+        return self._by_reference_unless_asked(method, params or {}, reply)
+
+    def _refuse_as_chrome_would(
+        self, method: str, params: dict[str, Any], session_id: str | None
+    ) -> None:
+        if method.startswith(self._PAGE_DOMAINS) and not isinstance(session_id, str):
+            raise CdpCommandError({"code": -32601, "message": f"'{method}' wasn't found"})
+        required = self._REQUIRED.get(method)
+        given = {key for key, value in params.items() if value is not None}
+        if required and not any(keys <= given for keys in required):
+            raise CdpCommandError({"code": -32602, "message": "Invalid parameters"})
+
+    @staticmethod
+    def _by_reference_unless_asked(
+        method: str, params: dict[str, Any], reply: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Return an object result as a remote reference, as V8 does without returnByValue."""
+        result = reply.get("result")
+        if (
+            method not in ("Runtime.evaluate", "Runtime.callFunctionOn")
+            or params.get("returnByValue") is True
+            or not isinstance(result, dict)
+        ):
+            return reply
+        if not isinstance(result.get("value"), dict | list):
+            return reply
+        return {**reply, "result": {"type": "object", "objectId": "by-reference"}}
 
     async def forward(self, frame: dict[str, Any], reply_to: Sink) -> None:
         self.forwarded.append(frame)
@@ -504,6 +548,7 @@ def make_session(
         page_session="host-page",
         mux=cast(CdpMux, mux if mux is not None else FakeMux()),
         engine=as_engine(engine if engine is not None else StubEngine()),
-        token="tok",
+        cdp_token="cdp-tok",
+        live_token="live-tok",
         focused_target_id=target_id,
     )

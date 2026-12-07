@@ -1,74 +1,77 @@
 """Arguments the approval gate computes from the live world, never takes from the model.
 
-browser_submit's kind is what the click commits (pay, delete, submit, ...) and its
-terms are the terms it accepts, both read off the live element by irreversible.py;
-the gate asks by the kind, keys the user's rules by it (constants/hil.py,
-GATE_COMPUTED_ARGUMENTS), and its question names the terms. Whatever the model
-wrote there is replaced. An element the rules call harmless (a Login, a Next)
-stamps NotFinal.NOT_FINAL, which asks nothing. A kind that
-cannot be read (no live browser, no such element, a page that moved, an error) is
-None, which asks every time: the gate fails closed. The session and form stamps
-bind the approval to the browser and the field values the user was asked on. The
-same stamps are taken again when an approved call is redeemed, so another browser
-or a page that changed since the user was asked runs nothing. Reading them never
-changes the browser.
+browser_submit names a step the browser host's gate stopped (its refusal id). Its kind
+(what the step commits: pay, delete, submit, ...), the step and the site come from the
+host's own record of that stop, or for held page JavaScript from the judge's verdict
+on the browser record; the gate asks by the kind and keys the user's rules by it
+(constants/hil.py, GATE_COMPUTED_ARGUMENTS). Whatever the model wrote there is
+replaced. A kind that cannot be read (no live browser, an unknown or user-only stop,
+an error) is None, which asks every time: the gate fails closed. The refusal id binds
+the approval to the one stopped step, and the session stamp to the browser it was on.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
-from pydantic import TypeAdapter
 
+from app.browser_host.gate_records import RefusalKind
 from app.constants.browser import (
-    SUBMIT_FORM_ARGUMENT,
     SUBMIT_KIND_ARGUMENT,
+    SUBMIT_REFUSAL_ARGUMENT,
     SUBMIT_SESSION_ARGUMENT,
-    SUBMIT_TERMS_ARGUMENT,
+    SUBMIT_SITE_ARGUMENT,
+    SUBMIT_STEP_ARGUMENT,
     BrowserTool,
-    NotFinal,
-    SubmitKind,
+    IrreversibleKind,
 )
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.services.browser.approval import SubmitApproval, approved_target
-from app.services.browser.irreversible import Gesture, accepted_terms, final_kind
+from app.services.browser import host_client
+from app.services.browser.store import load_record
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
+from app.utils.sites import host_of
 from shared.py.wide_events import log
 
-_SUBMIT_APPROVAL: TypeAdapter[SubmitApproval] = TypeAdapter(SubmitApproval)
 #: Compute a call's gate-computed arguments from its args, its user and its conversation.
 _Stamp = Callable[[Mapping[str, object], str, str], Awaitable[dict[str, object]]]
+_SUBMIT_STAMPED = (
+    SUBMIT_KIND_ARGUMENT,
+    SUBMIT_STEP_ARGUMENT,
+    SUBMIT_SITE_ARGUMENT,
+    SUBMIT_SESSION_ARGUMENT,
+)
 
 
 async def _submit_stamps(
     args: Mapping[str, object], user_id: str, conversation_id: str
 ) -> dict[str, object]:
     try:
-        approval = _SUBMIT_APPROVAL.validate_python(dict(args))
-        target = await approved_target(user_id, conversation_id, approval)
+        refusal_id = str(args[SUBMIT_REFUSAL_ARGUMENT])
+        record = await load_record(conversation_id)
+        if record is None or record.user_id != user_id:
+            raise LookupError("no live browser of this user's in the conversation")
+        host = record.host
+        refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+        if refusal.kind is RefusalKind.NEEDS_APPROVAL:
+            kind: IrreversibleKind | None = IrreversibleKind(refusal.category)
+        elif refusal.kind is RefusalKind.NEEDS_CHECK:
+            kind = record.judged.get(refusal_id)
+        else:
+            kind = None
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
         log.warning(
             f"{LogTag.HIL} browser_submit kind unread; the call asks",
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return dict.fromkeys(
-            (
-                SUBMIT_KIND_ARGUMENT,
-                SUBMIT_TERMS_ARGUMENT,
-                SUBMIT_SESSION_ARGUMENT,
-                SUBMIT_FORM_ARGUMENT,
-            )
-        )
-    final: SubmitKind | None = final_kind(target.element, Gesture.CLICK)
-    kind: SubmitKind = NotFinal.NOT_FINAL if final is None else final
+        return dict.fromkeys(_SUBMIT_STAMPED)
     return {
-        SUBMIT_KIND_ARGUMENT: kind.value,
-        SUBMIT_TERMS_ARGUMENT: list(accepted_terms(target.element)),
-        SUBMIT_SESSION_ARGUMENT: target.session_id,
-        SUBMIT_FORM_ARGUMENT: target.page_state,
+        SUBMIT_KIND_ARGUMENT: kind.value if kind else None,
+        SUBMIT_STEP_ARGUMENT: refusal.summary,
+        SUBMIT_SITE_ARGUMENT: host_of(refusal.url),
+        SUBMIT_SESSION_ARGUMENT: host.session_id,
     }
 
 

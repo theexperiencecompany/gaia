@@ -5,6 +5,7 @@ from __future__ import annotations
 from playwright.sync_api import StorageState
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.browser_host.gate_records import RefusalKind
 from app.constants.browser import BROWSER_SESSION_LEASE_MAX_SECONDS, BrowserEngine
 
 
@@ -29,9 +30,6 @@ class CreatedSession(BaseModel):
     cdp_ws: str
     live_ws: str
     engine: BrowserEngine
-    #: The engine is Fortress, which fingerprints itself, so the API adds no stealth script.
-    #: Defaults False because a host older than Fortress omits the key and never runs it.
-    fortress: bool = False
 
 
 class StorageStateResponse(BaseModel):
@@ -58,3 +56,73 @@ class HealthResponse(BaseModel):
     sessions: int
     engine_up: bool
     cdp_responsive: bool
+
+
+class RefusalInfo(BaseModel):
+    """A command the CDP gate stopped, as the host recorded it (gate_records.Refusal)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    refusal_id: str
+    kind: RefusalKind
+    summary: str
+    url: str
+    #: The final-step or user-only category, "" for page JavaScript.
+    category: str
+    #: The page JavaScript a needs_check refusal stopped, "" otherwise.
+    code: str
+    #: Whether a permit can let it through (never for a user-only step).
+    permittable: bool
+
+
+class TypeSecretRequest(BaseModel):
+    """GAIA's own typing of a secret into the focused field, only on the secret's site."""
+
+    text: str = Field(min_length=1)
+    site: str = Field(min_length=1)
+
+
+class TypedSecret(BaseModel):
+    """Where the secret was typed: the field's page host."""
+
+    host: str
+
+
+class HostConflict(BaseModel):
+    """A 409's body: why the host can never take the step (not_permittable, field_not_on_site)."""
+
+    detail: str
+
+
+class PageLoad(BaseModel):
+    """How the focused page's last load went."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The document's URL: chrome-error:// when the browser shows its own error page.
+    url: str
+    #: The code the browser's error page shows (ERR_CONNECTION_REFUSED), "" elsewhere.
+    error_code: str
+    #: The main document's HTTP status, 0 when the page did not say.
+    status: int
+
+
+class FieldValue(BaseModel):
+    """What a visible form control holds, by the label a person reads; a password shows only that it is set."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    value: str
+
+
+class FieldValues(BaseModel):
+    """The focused page's filled-in controls, read to keep them across a pause or put them back after it."""
+
+    fields: list[FieldValue]
+
+
+class RestoredFields(BaseModel):
+    """How many recorded values landed back on the page."""
+
+    restored: int

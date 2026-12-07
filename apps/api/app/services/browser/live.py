@@ -1,9 +1,9 @@
 """One conversation's live browser, kept across the executor's tool calls and runs.
 
-The executor's browser tools share one host context per conversation. This
-process keeps its Browser-Use session in memory; any other process reattaches
-over the Redis record (store.py), and when Redis holds a newer record than
-this process's copy, Redis wins: the copy and its connection are dropped. A
+The executor's browser tools share one host context per conversation, driven from
+the user's sandbox (sandbox_runner). This process keeps its copy of the record in
+memory; any other process reattaches over the Redis record (store.py), and when
+Redis holds a newer record than this process's copy, Redis wins: the copy is dropped. A
 renewer holds the host lease while the record lives and releases the browser
 once its deadline passes: paused (kept to reopen where it was) when it waited on
 the user, else closed. A user holds at most BROWSER_MAX_LIVE_PER_USER
@@ -20,16 +20,18 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+import json
 import time
 from typing import TypeVar
 
 from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
+from app.browser_host.page_reads import PASSWORD_SET
+from app.browser_host.wire import FieldValue
 from app.constants.browser import (
-    BROWSER_AGENT_NAME,
     BROWSER_DEADLINE_CHECK_SECONDS,
     BROWSER_MAX_LIVE_PER_USER,
     BROWSER_OPENING_LEASE_SECONDS,
@@ -41,8 +43,6 @@ from app.constants.browser import (
     BROWSER_RESUMED_NOTHING_FILLED,
     BROWSER_RESUMED_PASSWORDS,
     OPENING_BUSY,
-    SECRETS_NOT_HELD,
-    SECRETS_UNKNOWN,
     SITE_WAITS_ON_USER,
     TOO_MANY_BROWSERS,
     USER_ONLY_WAITS,
@@ -51,7 +51,6 @@ from app.constants.browser import (
     EngineFailure,
     HandoffDecision,
     HandoffStatus,
-    StepOutcome,
     UserOnlyStep,
 )
 from app.constants.log_tags import LogTag
@@ -60,7 +59,6 @@ from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserSecret, BrowserSessionSnapshot
 from app.services.analytics_service import capture
 from app.services.browser import host_client
-from app.services.browser.driver.page import PASSWORD_SET, FieldValue, PageDriver
 from app.services.browser.ending import Ending, finish
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
@@ -68,9 +66,8 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
-from app.services.browser.jev.gateway import JevDecider
-from app.services.browser.metering import ModelCall, meter_call
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
+from app.services.browser.sandbox_runner import CellQuestion, run_cell
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import (
     BrowserHostSession,
@@ -87,7 +84,6 @@ from app.services.browser.sinks import (
     notice_sink,
     work_sink,
 )
-from app.services.browser.steps import Navigate, StepKind
 from app.services.browser.store import (
     BrowserRecord,
     BrowserRun,
@@ -100,7 +96,6 @@ from app.services.browser.store import (
 from app.services.browser.tasks import site_waiting_on_user
 from app.utils.background_tasks import spawn_background_task
 from app.utils.redis_lock import DistributedLock
-from app.utils.sites import PLACEHOLDER
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
@@ -119,7 +114,7 @@ class BrowserOwner:
     root_request_id: str | None
     #: Where the conversation lives: the history and the analytics name it.
     source: ConversationSource | None
-    #: The executor run calling: a stop asked of it stops a Jev burst too.
+    #: The executor run calling.
     stream_id: str | None
     #: The user's own recent words, verbatim: a value found in them is theirs, not a guess.
     said_by_user: tuple[str, ...] = ()
@@ -129,42 +124,23 @@ class BrowserOwner:
 
 @dataclass
 class LiveBrowser:
-    """A live browser in this process: its record, Browser-Use session and what the run learned."""
+    """A live browser in this process: its record and the secrets the run gave."""
 
     owner: BrowserOwner
     record: BrowserRecord
-    driver: PageDriver
     secrets: RunSecrets = field(default_factory=lambda: RunSecrets({}))
     #: Serialises the tool calls on this browser: a parallel call never acts on another's page.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    #: Whether this process has taken a snapshot, so element numbers mean something here.
-    snapshotted: bool = False
-    #: Jev's decisions client, opened at the browser's first burst and closed with it.
-    jev_client: JevDecider | None = None
     #: The newest step card still publishing; the next one waits on it, so cards stay in order.
     card_publish: asyncio.Task[None] | None = None
-    #: What the browser opens lazily (Jev's decisions client) is closed with.
-    scope: AsyncExitStack = field(default_factory=AsyncExitStack)
     #: Said to the executor with the next tool result: the browser was reopened from its pause.
     resume_note: str | None = None
-    #: What ended the tool call under way, logged with its answer (browser_tools).
-    outcome: StepOutcome = StepOutcome.DONE
     #: The runs (stream ids) whose cards already name this browser's session.
     runs_shown: set[str | None] = field(default_factory=set)
 
     @property
     def host(self) -> BrowserHostSession:
         return self.record.host
-
-    def meter(self, call: ModelCall) -> None:
-        """Charge one of the browser's own model calls (Jev, page reads) to its owner."""
-        meter_call(
-            call,
-            user_id=self.owner.user_id,
-            conversation_id=self.owner.conversation_id,
-            root_request_id=self.owner.root_request_id,
-            agent_name=BROWSER_AGENT_NAME,
-        )
 
     def next_step(self) -> int:
         """Take the next step card's index."""
@@ -177,25 +153,19 @@ class LiveBrowser:
             self.record.run = BrowserRun(stream_id=self.owner.stream_id)
         return self.record.run
 
-    def said(self, text: str) -> str:
-        """Return a tool result, led once by what the executor must hear first: the browser was reopened."""
+    def take_resume_note(self) -> str | None:
+        """Return, once, what the executor must hear first: the browser was reopened from its pause."""
         note, self.resume_note = self.resume_note, None
-        return text if note is None else f"{self.secrets.mask(note)}\n{text}"
+        return None if note is None else self.secrets.mask(note)
 
-    def unusable_secrets(self, text: str) -> str | None:
-        """Say why text's placeholders cannot be typed by this process; None when every one can."""
-        named = set(PLACEHOLDER.findall(text))
-        held = set(self.secrets.names)
-        if missing := sorted(named - held - set(self.record.secret_names)):
-            return SECRETS_UNKNOWN.format(names=", ".join(missing))
-        if lost := sorted(named - held):
-            return SECRETS_NOT_HELD.format(names=", ".join(lost))
-        return None
+    async def url(self) -> str:
+        """Return the URL of the page the user sees, as the host reads it."""
+        info = await host_client.get_session(self.host.session_id, self.host.host_url)
+        return info.url or ""
 
-    async def met_user_step(self, step: UserOnlyStep) -> None:
+    async def met_user_step(self, step: UserOnlyStep, url: str) -> None:
         """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
         if step in USER_ONLY_WAITS:
-            url = await self.driver.url()
             self.record.user_step = UserStep(url=url, met_by=self.owner.stream_id)
 
     async def touch(self) -> None:
@@ -231,12 +201,8 @@ _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 async def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
-    """Attach to the host context and start holding its lease."""
-    host = record.host
-    driver = await PageDriver.connect(
-        cdp_url=host.cdp_url, user_id=owner.user_id, fortress=host.fortress, engine=host.engine
-    )
-    browser = LiveBrowser(owner=owner, record=record, driver=driver, secrets=secrets)
+    """Take the host context as this process's live browser and start holding its lease."""
+    browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
     spawn_background_task(_hold(browser), name="browser_lease")
     return browser
@@ -266,8 +232,8 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         live.owner = owner
         return await _answered(live)
     if live is not None:
-        # Gone, or moved on in another process: Redis wins, and this copy's element numbers go with it.
-        await _drop(live)
+        # Gone, or moved on in another process: Redis wins over this copy.
+        _drop(live)
     if record is None:
         paused = await take_paused(owner.conversation_id)
         return None if paused is None else await _answered(await _resume(owner, paused))
@@ -281,45 +247,6 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
     return await _answered(await _connect(owner, record, RunSecrets({})))
-
-
-@dataclass(frozen=True)
-class BrowserPeek:
-    """A live browser as a reader sees it, never using it: the approval gate's view of the page."""
-
-    session_id: str
-    driver: PageDriver
-    #: Whether the executor's last snapshot numbered the elements on driver.
-    snapshotted: bool
-
-
-@asynccontextmanager
-async def peeked_browser(user_id: str, conversation_id: str) -> AsyncIterator[BrowserPeek | None]:
-    """Read the conversation's live browser as it is; None when none is live.
-
-    Nothing about the browser changes: no owner is set, no run tallied, nothing
-    saved, a paused browser is not reopened, and another process's browser is
-    read over a connection closed afterwards.
-    """
-    record = await load_record(conversation_id)
-    if record is None:
-        yield None
-        return
-    if record.user_id != user_id:
-        raise BrowserUnavailableError("This conversation's browser belongs to another user.")
-    live = _LIVE.get(conversation_id)
-    if live is not None and _in_sync(live, record):
-        async with live.lock:
-            yield BrowserPeek(record.host.session_id, live.driver, live.snapshotted)
-        return
-    host = record.host
-    driver = await PageDriver.connect(
-        cdp_url=host.cdp_url, user_id=user_id, fortress=host.fortress, engine=host.engine
-    )
-    try:
-        yield BrowserPeek(host.session_id, driver, snapshotted=False)
-    finally:
-        await driver.disconnect()
 
 
 async def _answered(browser: LiveBrowser) -> LiveBrowser:
@@ -433,9 +360,7 @@ async def _make_room(user_id: str) -> None:
         return
     live = _LIVE.get(oldest)
     secrets = live.secrets if live is not None and _in_sync(live, record) else RunSecrets({})
-    async with peeked_browser(user_id, oldest) as peek:
-        if peek is not None:
-            await _pause(oldest, record, peek.driver, secrets)
+    await _pause(oldest, record, secrets)
 
 
 async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:
@@ -447,7 +372,7 @@ async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:
         try:
             await _reopen(browser, paused)
         except BaseException:
-            await _drop(browser)
+            _drop(browser)
             await _release_unshown(owner.conversation_id, browser.host, owner.user_id)
             raise
     except BaseException:
@@ -459,21 +384,32 @@ async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:
 
 async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     """Take a newly opened browser to the paused page and put its fields back."""
-    opening = Navigate(action=StepKind.NAVIGATE, url=paused.url)
-    browser.record.guesses = dict(paused.guesses)
     browser.record.secret_names = list(paused.secret_names)
     browser.record.user_step = paused.user_step
-    navigated = await browser.driver.run_step(opening, None)
+    owner, host = browser.owner, browser.host
+    navigated = await run_cell(
+        owner.user_id,
+        owner.conversation_id,
+        host,
+        f"goto_url({json.dumps(paused.url)})\nwait_for_load()",
+        _asks_nothing,
+    )
     if navigated.error:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
     fillable = [field for field in paused.fields if field.value != PASSWORD_SET]
-    await browser.driver.restore_fields(fillable)
+    await host_client.restore_fields(host.session_id, fillable, host.host_url)
     filled = "; ".join(f"{field.label} = {field.value}" for field in fillable)
     passwords = BROWSER_RESUMED_PASSWORDS if len(fillable) < len(paused.fields) else ""
     browser.resume_note = BROWSER_RESUMED.format(
         url=paused.url, filled=(filled or BROWSER_RESUMED_NOTHING_FILLED) + passwords
     )
     await browser.touch()
+
+
+async def _asks_nothing(question: CellQuestion) -> dict[str, object]:
+    raise BrowserUnavailableError(
+        f"Reopening the page asked {question.type}, which it never should."
+    )
 
 
 async def update_record(
@@ -537,7 +473,7 @@ async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> b
             await asyncio.wait([live.card_publish])
         if live.record.generation == record.generation:
             record = live.record
-        await _drop(live)
+        _drop(live)
     await finish(conversation_id, record, ending, show)
     return True
 
@@ -614,7 +550,7 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
     record = await load_record(conversation_id)
     if record is None or record.host.session_id != browser.host.session_id:
         # Released elsewhere: that release already did everything but forget this copy.
-        await _drop(browser)
+        _drop(browser)
         return False
     if time.time() >= record.deadline:
         log.info(
@@ -622,7 +558,7 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
             browser={"session_id": browser.host.session_id, "operation": "browser_idle"},
         )
         if record.waiting_on_user():
-            await _pause(conversation_id, record, browser.driver, browser.secrets)
+            await _pause(conversation_id, record, browser.secrets)
         else:
             await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
         return False
@@ -637,24 +573,23 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
     return True
 
 
-async def _pause(
-    conversation_id: str, record: BrowserRecord, driver: PageDriver, secrets: RunSecrets
-) -> None:
+async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecrets) -> None:
     """Release a browser that waited on the user too long, keeping what reopens it where it was."""
+    host = record.host
     try:
-        page = await driver.read()
+        info = await host_client.get_session(host.session_id, host.host_url)
+        fields = await host_client.read_fields(host.session_id, host.host_url)
     except Exception:
         # A page that cannot be read cannot be reopened as it was: the browser is gone.
         await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
         raise
-    secrets.hold_unmaskable(record.secret_names, (field.value for field in page.field_values))
+    secrets.hold_unmaskable(record.secret_names, (field.value for field in fields))
     paused = PausedBrowser(
         user_id=record.user_id,
         task=record.task,
         source=record.source,
-        url=page.url,
-        fields=[_kept(field, secrets) for field in page.field_values],
-        guesses=record.guesses,
+        url=info.url or "",
+        fields=[_kept(field, secrets) for field in fields],
         secret_names=record.secret_names,
         user_step=record.user_step,
     )
@@ -676,10 +611,8 @@ async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -
     return await end_browser(conversation_id, Ending.of(end), notice_sink(conversation_id, user_id))
 
 
-async def _drop(browser: LiveBrowser) -> None:
+def _drop(browser: LiveBrowser) -> None:
     """Forget the browser in this process and close what it opened, leaving the host context as it is."""
     if _LIVE.get(browser.owner.conversation_id) is not browser:
         return
     del _LIVE[browser.owner.conversation_id]
-    await browser.scope.aclose()
-    await browser.driver.disconnect()

@@ -1,0 +1,511 @@
+"""The final-step gate on the sandbox's CDP connection: decides each gated command from the page.
+
+cdp_policy.py says which commands are gated; this reads the page through the client's
+own CDP session (the mux routes these replies to the host, never to the client) and
+decides with irreversible.py and user_only.py. A stopped command is kept in the
+session's GateRecord and answered with a CDP error naming the refusal's id, which the
+sandbox relays to the API; a permit the API armed for that exact action lets it through
+once. Anything the gate cannot read is refused: the gate fails closed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+import json
+from typing import Any
+
+from app.browser_host.cdp_mux import (
+    CdpCommandError,
+    CdpFrame,
+    CdpMux,
+    CDPTimeoutError,
+    cdp_attach,
+    cdp_call,
+    cdp_detach,
+)
+from app.browser_host.cdp_policy import (
+    CALL_FUNCTION_METHOD,
+    CdpRule,
+    rule_for,
+)
+from app.browser_host.gate_records import (
+    GateRecord,
+    PermitKey,
+    Refusal,
+    RefusalKind,
+    SecretDocument,
+    code_hash,
+)
+from app.services.browser.elements import (
+    ELEMENT_FACTS_FUNCTION,
+    PAGE_ELEMENT,
+    PageElement,
+)
+from app.services.browser.irreversible import FRAME_TAGS, Gesture, accepted_terms, final_kind
+from app.services.browser.user_only import typed_by_gaia_only, user_only_step
+
+#: How long one of the gate's own reads may take; the engine is on this host.
+_GATE_READ_TIMEOUT_SECONDS = 5.0
+#: CDP's implementation-defined server-error code, used for a refused command.
+CDP_REFUSED_CODE = -32000
+#: What V8 says when a side-effect-free evaluation would have changed something.
+_SIDE_EFFECT_ERROR = "EvalError: Possible side-effect in debug-evaluate"
+#: The engine's answer when nothing is under the pointer: a press there reaches no element.
+_NO_NODE_AT_LOCATION = "No node found at given location"
+#: Frames inside frames the gate follows before it gives up and refuses.
+_FRAME_DEPTH_LIMIT = 4
+_PRESS_EVENTS = frozenset({"mousePressed"})
+_TYPING_KEY_EVENTS = frozenset({"keyDown", "rawKeyDown", "char"})
+_ENTER_KEYS = frozenset({"Enter", "NumpadEnter"})
+_ENTER_TEXTS = frozenset({"\r", "\n", "\r\n"})
+_SPACE_KEYS = frozenset({" ", "Space", "Spacebar"})
+#: Dialogs whose OK commits something; an alert's OK only closes it.
+_COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
+_DIALOG_OPENING = "Page.javascriptDialogOpening"
+_DIALOG_CLOSED = "Page.javascriptDialogClosed"
+_ATTACHED = "Target.attachedToTarget"
+#: A permit's action for page JavaScript on a page holding a secret: it stands until it lapses.
+_SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
+#: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
+SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
+#: The element a click lands on, climbed to the control that owns it (a span inside a button is the button).
+CLICKED_FACTS_FUNCTION = (
+    "function() { const owner = this.closest && this.closest("
+    "'button, a, input, select, textarea, summary, label, [role=button], [role=link], "
+    "[role=checkbox], [role=switch], [role=radio], [role=menuitem], [role=option], [role=tab], "
+    "[onclick]'); "
+    f"return ({ELEMENT_FACTS_FUNCTION}).call(owner || this); }}"
+)
+#: The element with focus, down through open shadow roots and same-origin frames, as an object.
+FOCUSED_ELEMENT_SCRIPT = """(() => {
+  let e = document.activeElement;
+  for (;;) {
+    const inner = e && ((e.shadowRoot && e.shadowRoot.activeElement) ||
+      (e.contentDocument && e.contentDocument.activeElement));
+    if (!inner || inner === e) break;
+    e = inner;
+  }
+  return !e || e === e.ownerDocument.body || e === e.ownerDocument.documentElement ? null : e;
+})()"""
+
+
+class GateUnreadable(RuntimeError):
+    """Raised when the gate cannot read the page it must decide from."""
+
+
+@dataclass(frozen=True, slots=True)
+class Located:
+    """An element the gate read: its backendNodeId (what a permit names) and its facts."""
+
+    backend_node_id: int
+    element: PageElement
+    #: The CDP session it was read on: the frame's own when it sits in a cross-origin frame.
+    cdp_session: str
+
+
+def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None = None) -> CdpFrame:
+    """Build the CDP error a refused command gets; data carries the refusal for the sandbox to relay."""
+    error: dict[str, Any] = {"code": CDP_REFUSED_CODE, "message": reason}
+    if refusal is not None:
+        error["data"] = json.dumps(
+            {
+                "gaia_refusal": refusal.refusal_id,
+                "kind": refusal.kind.value,
+                "summary": refusal.summary,
+            }
+        )
+    return {"id": message_id, "error": error}
+
+
+def _params(message: CdpFrame) -> dict[str, Any]:
+    params = message.get("params")
+    return params if isinstance(params, dict) else {}
+
+
+def _session_of(message: CdpFrame) -> str:
+    session = message.get("sessionId")
+    return session if isinstance(session, str) else ""
+
+
+def _code_of(message: CdpFrame) -> str:
+    params = _params(message)
+    key = "functionDeclaration" if message.get("method") == CALL_FUNCTION_METHOD else "expression"
+    code = params.get(key)
+    return code if isinstance(code, str) else ""
+
+
+def _key_gestures(params: dict[str, Any]) -> tuple[Gesture, ...]:
+    key = params.get("key")
+    text = params.get("text")
+    if key in _ENTER_KEYS or text in _ENTER_TEXTS:
+        return (Gesture.ENTER,)
+    if key in _SPACE_KEYS or text == " ":
+        return (Gesture.CLICK,)
+    return ()
+
+
+def _types_text(params: dict[str, Any]) -> bool:
+    text = params.get("text")
+    return isinstance(text, str) and bool(text) and text.isprintable()
+
+
+def is_side_effect_reply(reply: CdpFrame) -> bool:
+    """Whether an evaluation's reply is V8 refusing it for a side effect."""
+    result = reply.get("result")
+    remote = result.get("result") if isinstance(result, dict) else None
+    description = remote.get("description") if isinstance(remote, dict) else None
+    return isinstance(description, str) and description.startswith(_SIDE_EFFECT_ERROR)
+
+
+def _discard(_frame: CdpFrame) -> None:
+    """Swallow the events of a frame session the gate attached only to read."""
+
+
+class PageInspector:
+    """Reads the page a command would act on, through the client's own CDP session.
+
+    A cross-origin frame is another target: the gate attaches to it itself and reads the
+    element inside, so a click or a key aimed into a payment or sign-in frame is decided
+    on what it reaches, never on the frame that wraps it.
+    """
+
+    def __init__(self, mux: CdpMux) -> None:
+        self._mux = mux
+        # frame id -> the gate's own CDP session on that frame's target.
+        self._frames: dict[str, str] = {}
+
+    async def close(self) -> None:
+        """Detach every frame session the gate opened."""
+        frames, self._frames = self._frames, {}
+        for session in frames.values():
+            try:
+                await cdp_detach(self._mux, session, timeout=_GATE_READ_TIMEOUT_SECONDS)
+            except (CdpCommandError, CDPTimeoutError):
+                continue
+
+    async def _call(self, method: str, params: CdpFrame, session: str) -> CdpFrame:
+        return await cdp_call(
+            self._mux,
+            method,
+            params,
+            session_id=session or None,
+            timeout=_GATE_READ_TIMEOUT_SECONDS,
+        )
+
+    async def _facts_of(self, object_id: str, function: str, session: str) -> PageElement | None:
+        reply = await self._call(
+            CALL_FUNCTION_METHOD,
+            {"functionDeclaration": function, "objectId": object_id, "returnByValue": True},
+            session,
+        )
+        return PAGE_ELEMENT.validate_python(reply["result"].get("value"))
+
+    async def _inner_session(self, session: str, backend_node_id: int) -> str:
+        """Return the gate's session on the cross-origin frame a frame element holds."""
+        node = await self._call("DOM.describeNode", {"backendNodeId": backend_node_id}, session)
+        frame_id = node["node"].get("frameId")
+        if not isinstance(frame_id, str):
+            raise GateUnreadable("a frame element named no frame")
+        if frame_id not in self._frames:
+            self._frames[frame_id] = await cdp_attach(
+                self._mux, frame_id, _discard, timeout=_GATE_READ_TIMEOUT_SECONDS
+            )
+        return self._frames[frame_id]
+
+    async def _hit(self, session: str, x: float, y: float) -> Located | None:
+        try:
+            hit = await self._call(
+                "DOM.getNodeForLocation",
+                {"x": int(x), "y": int(y), "includeUserAgentShadowDOM": True},
+                session,
+            )
+        except CdpCommandError as exc:
+            if _NO_NODE_AT_LOCATION in str(exc):
+                return None
+            raise
+        backend = hit.get("backendNodeId")
+        if not isinstance(backend, int):
+            return None
+        resolved = await self._call("DOM.resolveNode", {"backendNodeId": backend}, session)
+        facts = await self._facts_of(
+            resolved["object"]["objectId"], CLICKED_FACTS_FUNCTION, session
+        )
+        return Located(backend, facts, session) if facts is not None else None
+
+    async def element_at(self, session: str, x: float, y: float) -> Located | None:
+        """Return the control a press at (x, y) reaches, inside any cross-origin frame; None for no element."""
+        for _ in range(_FRAME_DEPTH_LIMIT):
+            located = await self._hit(session, x, y)
+            if located is None or located.element.tag not in FRAME_TAGS:
+                return located
+            box = await self._call(
+                "DOM.getBoxModel", {"backendNodeId": located.backend_node_id}, session
+            )
+            content = box["model"]["content"]
+            session = await self._inner_session(session, located.backend_node_id)
+            x, y = x - float(content[0]), y - float(content[1])
+        raise GateUnreadable("frames nested too deep")
+
+    async def _focused_here(self, session: str) -> Located | None:
+        reply = await self._call(
+            "Runtime.evaluate",
+            {"expression": FOCUSED_ELEMENT_SCRIPT, "throwOnSideEffect": True},
+            session,
+        )
+        object_id = reply["result"].get("objectId")
+        if not isinstance(object_id, str):
+            return None
+        node = await self._call("DOM.describeNode", {"objectId": object_id}, session)
+        facts = await self._facts_of(object_id, ELEMENT_FACTS_FUNCTION, session)
+        return Located(node["node"]["backendNodeId"], facts, session) if facts is not None else None
+
+    async def focused(self, session: str) -> Located | None:
+        """Return the element with focus, inside any cross-origin frame; None when only the page has it."""
+        for _ in range(_FRAME_DEPTH_LIMIT):
+            located = await self._focused_here(session)
+            if located is None or located.element.tag not in FRAME_TAGS:
+                return located
+            session = await self._inner_session(session, located.backend_node_id)
+        raise GateUnreadable("frames nested too deep")
+
+    async def document(self, session: str) -> SecretDocument:
+        """Return the document the session drives, as CDP names it: a navigation makes a new one."""
+        frame = (await self._call("Page.getFrameTree", {}, session))["frameTree"]["frame"]
+        return SecretDocument(frame["id"], frame["loaderId"])
+
+    async def url(self, session: str) -> str:
+        """Return the URL of the document the session drives."""
+        reply = await self._call(
+            "Runtime.evaluate",
+            {"expression": "location.href", "returnByValue": True, "throwOnSideEffect": True},
+            session,
+        )
+        value = reply["result"].get("value")
+        return value if isinstance(value, str) else ""
+
+
+class CdpGate:
+    """One client connection's gate: decides its gated commands and remembers its open dialogs."""
+
+    def __init__(
+        self, mux: CdpMux, record: GateRecord, secret_documents: set[SecretDocument]
+    ) -> None:
+        self._inspect = PageInspector(mux)
+        self._record = record
+        self._secret_documents = secret_documents
+        # CDP session -> (dialog type, its message) while a JavaScript dialog is open there.
+        self._dialogs: dict[str, tuple[str, str]] = {}
+        # CDP session -> the page target it drives, from the engine's attach events.
+        self._pages: dict[str, str] = {}
+        self._dialog_waiters: list[asyncio.Future[tuple[str, str]]] = []
+
+    async def close(self) -> None:
+        """Release what the gate attached to read the page."""
+        await self._inspect.close()
+
+    def note_event(self, frame: CdpFrame) -> None:
+        """Track the dialogs the engine opens and closes, so answering one is decided by its type."""
+        method = frame.get("method")
+        session = _session_of(frame)
+        if method == _ATTACHED:
+            params = _params(frame)
+            attached, info = params.get("sessionId"), params.get("targetInfo")
+            target = info.get("targetId") if isinstance(info, dict) else None
+            if isinstance(attached, str) and isinstance(target, str):
+                self._pages[attached] = target
+        elif method == _DIALOG_OPENING:
+            params = _params(frame)
+            opened = (str(params.get("type", "")), str(params.get("message", "")))
+            self._dialogs[session] = opened
+            waiters, self._dialog_waiters = self._dialog_waiters, []
+            for waiter in waiters:
+                if not waiter.done():
+                    waiter.set_result(opened)
+        elif method == _DIALOG_CLOSED:
+            self._dialogs.pop(session, None)
+
+    def _page(self, session: str) -> str:
+        """Return the page a session drives; one attached before this connection keys by itself."""
+        return self._pages.get(session, session)
+
+    def next_dialog(self) -> asyncio.Future[tuple[str, str]]:
+        """Resolve with (type, message) of the next JavaScript dialog the engine opens."""
+        waiter: asyncio.Future[tuple[str, str]] = asyncio.get_running_loop().create_future()
+        self._dialog_waiters.append(waiter)
+        return waiter
+
+    def _refuse_unreadable(self, exc: Exception) -> Refusal:
+        # The gate's own reason is worth saying; an engine's error object is not the executor's.
+        reason = str(exc) if isinstance(exc, GateUnreadable) else type(exc).__name__
+        return self._record.refuse(
+            RefusalKind.FORBIDDEN,
+            f"The page could not be checked before this step ({reason}); try again",
+        )
+
+    async def hold_secret_read(self, message: CdpFrame) -> Refusal | None:
+        """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
+        if not self._secret_documents:
+            return None
+        session = _session_of(message)
+        try:
+            document = await self._inspect.document(session)
+        except (CdpCommandError, KeyError, CDPTimeoutError) as exc:
+            return self._refuse_unreadable(exc)
+        code = _code_of(message)
+        key = PermitKey(self._page(session), _SECRET_READ, code_hash(code))
+        if document not in self._secret_documents or self._record.holds(key):
+            return None
+        return self._record.refuse(
+            RefusalKind.NEEDS_CHECK,
+            SECRET_PAGE_READ,
+            url=await self._safe_url(session),
+            code=code,
+            permit=key,
+        )
+
+    def prepare_evaluation(self, message: CdpFrame) -> tuple[CdpFrame, bool]:
+        """Return the evaluation to send and whether it runs side-effect free (no permit for its code)."""
+        code = _code_of(message)
+        key = PermitKey(self._page(_session_of(message)), "code", code_hash(code))
+        if self._record.take(key):
+            return message, False
+        guarded = dict(message)
+        guarded["params"] = {**_params(message), "throwOnSideEffect": True}
+        return guarded, True
+
+    async def refuse_side_effect(self, message: CdpFrame) -> Refusal:
+        """Keep the refusal of an evaluation V8 stopped for a side effect: the classifier decides it."""
+        session = _session_of(message)
+        code = _code_of(message)
+        return self._record.refuse(
+            RefusalKind.NEEDS_CHECK,
+            "Run page JavaScript that changes the page",
+            url=await self._safe_url(session),
+            code=code,
+            permit=PermitKey(self._page(session), "code", code_hash(code)),
+        )
+
+    async def check(self, message: CdpFrame) -> Refusal | None:
+        """Return the refusal for a gated, non-evaluation command, or None to let it through."""
+        rule = rule_for(message.get("method"))
+        try:
+            match rule:
+                case CdpRule.POINTER:
+                    return await self._check_pointer(message)
+                case CdpRule.KEY:
+                    return await self._check_key(message)
+                case CdpRule.TYPE:
+                    return await self._check_typing(message)
+                case CdpRule.DIALOG:
+                    return self._check_dialog(message)
+        except (CdpCommandError, GateUnreadable, KeyError, CDPTimeoutError) as exc:
+            return self._refuse_unreadable(exc)
+        # A batch's focus, scroll and box reads come here too: nothing the gate decides.
+        return None
+
+    async def _check_pointer(self, message: CdpFrame) -> Refusal | None:
+        params = _params(message)
+        if params.get("type") not in _PRESS_EVENTS:
+            return None
+        session = _session_of(message)
+        located = await self._inspect.element_at(
+            session, float(params.get("x", 0)), float(params.get("y", 0))
+        )
+        if located is None:
+            return None
+        return self._decide(session, "click", located, (Gesture.CLICK,), verb="Click")
+
+    async def _check_key(self, message: CdpFrame) -> Refusal | None:
+        params = _params(message)
+        if params.get("type") not in _TYPING_KEY_EVENTS:
+            return None
+        gestures = _key_gestures(params)
+        if not gestures and not _types_text(params):
+            return None
+        session = _session_of(message)
+        located = await self._inspect.focused(session)
+        if located is None:
+            return None
+        if gestures:
+            action = "enter" if Gesture.ENTER in gestures else "space"
+            verb = "Press Enter in" if action == "enter" else "Press Space on"
+            return self._decide(session, action, located, gestures, verb=verb)
+        return self._typing_refusal(located)
+
+    async def _check_typing(self, message: CdpFrame) -> Refusal | None:
+        located = await self._inspect.focused(_session_of(message))
+        return self._typing_refusal(located) if located is not None else None
+
+    def _typing_refusal(self, located: Located) -> Refusal | None:
+        step = typed_by_gaia_only(located.element)
+        if step is None:
+            return None
+        return self._record.refuse(
+            RefusalKind.USER_ONLY,
+            f'Type into "{located.element.label}": only the user\'s own secret or words go there '
+            "(type_secret)",
+            url=located.element.document_url,
+            category=step.value,
+        )
+
+    def _decide(
+        self,
+        session: str,
+        action: str,
+        located: Located,
+        gestures: tuple[Gesture, ...],
+        *,
+        verb: str,
+    ) -> Refusal | None:
+        element = located.element
+        summary = f'{verb} "{element.label}"' if element.label else f"{verb} the {element.tag}"
+        only_users = user_only_step(element)
+        if only_users is not None:
+            return self._record.refuse(
+                RefusalKind.USER_ONLY,
+                summary,
+                url=element.document_url,
+                category=only_users.value,
+            )
+        kind = final_kind(element, *gestures)
+        if kind is None:
+            return None
+        key = PermitKey(self._page(session), action, str(located.backend_node_id))
+        if self._record.take(key):
+            self._record.follow_with_dialog(self._page(session))
+            return None
+        if terms := accepted_terms(element):
+            summary = f"{summary}, accepting {'; '.join(terms)}"
+        return self._record.refuse(
+            RefusalKind.NEEDS_APPROVAL,
+            summary,
+            url=element.document_url,
+            category=kind.value,
+            permit=key,
+        )
+
+    def _check_dialog(self, message: CdpFrame) -> Refusal | None:
+        params = _params(message)
+        if not params.get("accept"):
+            return None
+        session = _session_of(message)
+        opened = self._dialogs.get(session)
+        if opened is None or opened[0] not in _COMMITTING_DIALOGS:
+            return None
+        dialog_type, text = opened
+        key = PermitKey(self._page(session), "dialog", "")
+        if self._record.take(key):
+            return None
+        return self._record.refuse(
+            RefusalKind.NEEDS_APPROVAL,
+            f'Answer OK to the page\'s question "{text}"',
+            category=dialog_type,
+            permit=key,
+        )
+
+    async def _safe_url(self, session: str) -> str:
+        try:
+            return await self._inspect.url(session)
+        except (CdpCommandError, CDPTimeoutError):
+            return ""

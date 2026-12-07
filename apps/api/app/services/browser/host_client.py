@@ -20,14 +20,23 @@ from playwright.sync_api import StorageState
 from app.browser_host.wire import (
     CreatedSession,
     CreateSessionRequest,
+    FieldValue,
+    FieldValues,
+    HostConflict,
     LeaseRequest,
+    PageLoad,
+    RefusalInfo,
+    RestoredFields,
     SessionInfo,
     StorageStateResponse,
+    TypedSecret,
+    TypeSecretRequest,
 )
 from app.config.settings import settings
 from app.constants.browser import BROWSER_HOST_DEADLINE_HEADER, BROWSER_HOST_KEY_HEADER
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
+    BrowserHostConflict,
     BrowserSessionGone,
     BrowserUnavailableError,
 )
@@ -37,6 +46,7 @@ _CREATE_TIMEOUT_SECONDS = 30.0
 _DEFAULT_TIMEOUT_SECONDS = 15.0
 _AT_CAPACITY_STATUS = 429
 _SESSION_GONE_STATUS = 404
+_CONFLICT_STATUS = 409
 
 
 async def _request(
@@ -45,7 +55,7 @@ async def _request(
     host_url: str,
     *,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
-    body: CreateSessionRequest | LeaseRequest | None = None,
+    body: CreateSessionRequest | LeaseRequest | FieldValues | TypeSecretRequest | None = None,
 ) -> httpx.Response:
     """Make one keyed request to the host, carrying the deadline the host must answer inside."""
     headers = {BROWSER_HOST_DEADLINE_HEADER: str(timeout)}
@@ -68,6 +78,10 @@ async def _request(
         message = f"Browser host returned {response.status_code} for {response.request.url}"
         if response.status_code == _SESSION_GONE_STATUS:
             raise BrowserSessionGone(message) from exc
+        if response.status_code == _CONFLICT_STATUS:
+            raise BrowserHostConflict(
+                HostConflict.model_validate_json(response.content).detail
+            ) from exc
         raise BrowserUnavailableError(message) from exc
     return response
 
@@ -115,3 +129,58 @@ async def get_session(
     """Fetch the host's current view of a session."""
     response = await _request(HTTPMethod.GET, f"/sessions/{session_id}", host_url, timeout=timeout)
     return SessionInfo.model_validate(response.json())
+
+
+async def read_refusal(session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
+    """Read what the host's CDP gate stopped, from its own record; BrowserSessionGone when unknown."""
+    response = await _request(
+        HTTPMethod.GET, f"/sessions/{session_id}/refusals/{refusal_id}", host_url
+    )
+    return RefusalInfo.model_validate(response.json())
+
+
+async def permit_refusal(session_id: str, refusal_id: str, host_url: str) -> None:
+    """Let the one step a refusal stopped through once; BrowserHostConflict when it never can be."""
+    await _request(
+        HTTPMethod.POST, f"/sessions/{session_id}/refusals/{refusal_id}/permit", host_url
+    )
+
+
+async def type_secret(session_id: str, text: str, site: str, host_url: str) -> str:
+    """Have the host type a secret into the focused field on site; BrowserHostConflict when it is off site."""
+    response = await _request(
+        HTTPMethod.POST,
+        f"/sessions/{session_id}/type",
+        host_url,
+        body=TypeSecretRequest(text=text, site=site),
+    )
+    return TypedSecret.model_validate(response.json()).host
+
+
+async def read_fields(session_id: str, host_url: str) -> list[FieldValue]:
+    """Read what the focused page's visible fields hold, a password only as set."""
+    response = await _request(HTTPMethod.GET, f"/sessions/{session_id}/fields", host_url)
+    return FieldValues.model_validate(response.json()).fields
+
+
+async def restore_fields(session_id: str, fields: list[FieldValue], host_url: str) -> int:
+    """Put recorded field values back on the focused page; return how many landed."""
+    response = await _request(
+        HTTPMethod.POST,
+        f"/sessions/{session_id}/fields",
+        host_url,
+        body=FieldValues(fields=fields),
+    )
+    return RestoredFields.model_validate(response.json()).restored
+
+
+async def read_load(session_id: str, host_url: str) -> PageLoad:
+    """Read how the focused page's last load went."""
+    response = await _request(HTTPMethod.GET, f"/sessions/{session_id}/load", host_url)
+    return PageLoad.model_validate(response.json())
+
+
+async def screenshot(session_id: str, host_url: str) -> bytes:
+    """Photograph the focused page's visible area as a JPEG step photo."""
+    response = await _request(HTTPMethod.GET, f"/sessions/{session_id}/screenshot", host_url)
+    return response.content

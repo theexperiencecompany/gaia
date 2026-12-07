@@ -20,13 +20,14 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from functools import partial
+from operator import attrgetter
 import os
 import secrets
 import signal
 from typing import TypeVar
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, status
 from fastapi.responses import JSONResponse
 
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
@@ -37,21 +38,31 @@ from app.browser_host.host import (
     HostSession,
     SessionNotFoundError,
 )
+from app.browser_host.page_reads import photograph, read_fields, read_load, restore_fields
 from app.browser_host.proxy import run_cdp_proxy
+from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
+from app.browser_host.typing import FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
     CreatedSession,
     CreateSessionRequest,
+    FieldValues,
     HealthResponse,
     LeaseRequest,
+    PageLoad,
+    RefusalInfo,
+    RestoredFields,
     SessionInfo,
     StorageStateResponse,
+    TypedSecret,
+    TypeSecretRequest,
 )
 from app.config.browser_host_settings import browser_host_settings
 from app.config.deployment import DeploymentKind
 from app.constants.browser import (
     BROWSER_HOST_DEADLINE_HEADER,
     BROWSER_HOST_KEY_HEADER,
+    BROWSER_WS_SESSION_GONE,
     HostRequestFailure,
 )
 from app.constants.log_tags import LogTag
@@ -59,7 +70,6 @@ from shared.py.wide_events import log, log_context
 
 # WebSocket close codes in the application 4xxx range.
 _WS_AUTH_FAILED = 4401
-_WS_SESSION_GONE = 4404
 _WS_TOKEN_PARAM = "token"  # nosec B105 -- the query parameter's name, not a credential
 # Kept back from the caller's deadline for the answer to travel home in.
 _DEADLINE_MARGIN_SECONDS = 1.0
@@ -117,13 +127,11 @@ def _ws_origin_allowed(websocket: WebSocket) -> bool:
     return True
 
 
-def _ws_url(path: str, token: str) -> str:
-    """Absolute ws(s) URL for a host path, derived from BROWSER_HOST_URL, carrying the session's token."""
+def _ws_url(host_url: str, path: str, token: str) -> str:
+    """Absolute ws(s) URL for a host path under host_url, carrying the session's token."""
     # Each replace only UPGRADES the configured scheme to its websocket form; the
     # http arm applies only when the operator configured a plaintext host URL.
-    base = browser_host_settings.BROWSER_HOST_URL.replace(
-        "https://", "wss://", 1
-    )  # NOSONAR python:S5332
+    base = host_url.replace("https://", "wss://", 1)  # NOSONAR python:S5332
     base = base.replace("http://", "ws://", 1)  # NOSONAR python:S5332
     return f"{base.rstrip('/')}{path}?{_WS_TOKEN_PARAM}={token}"
 
@@ -224,10 +232,18 @@ async def create_session(request: Request, payload: CreateSessionRequest) -> Cre
         raise HTTPException(status_code=429, detail="at_capacity") from exc
     return CreatedSession(
         session_id=session.session_id,
-        cdp_ws=_ws_url(f"/cdp/{session.session_id}", session.token),
-        live_ws=_ws_url(f"/live/{session.session_id}", session.token),
+        cdp_ws=_ws_url(
+            browser_host_settings.BROWSER_HOST_SANDBOX_URL
+            or browser_host_settings.BROWSER_HOST_URL,
+            f"/cdp/{session.session_id}",
+            session.cdp_token,
+        ),
+        live_ws=_ws_url(
+            browser_host_settings.BROWSER_HOST_URL,
+            f"/live/{session.session_id}",
+            session.live_token,
+        ),
         engine=session.engine.kind,
-        fortress=session.engine.fortress,
     )
 
 
@@ -265,6 +281,100 @@ async def get_session(request: Request, session_id: str) -> SessionInfo:
     return await _within_deadline(request, partial(_host.session_info, session_id))
 
 
+@app.get("/sessions/{session_id}/refusals/{refusal_id}")
+async def read_refusal(request: Request, session_id: str, refusal_id: str) -> RefusalInfo:
+    """Return what the CDP gate stopped, from the host's own record; 404 when unknown."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "read_refusal"})
+    refusal = _host_session(session_id).gate.refusals.get(refusal_id)
+    if refusal is None:
+        raise HTTPException(status_code=404, detail="refusal_not_found")
+    return RefusalInfo(
+        refusal_id=refusal.refusal_id,
+        kind=refusal.kind,
+        summary=refusal.summary,
+        url=refusal.url,
+        category=refusal.category,
+        code=refusal.code,
+        permittable=refusal.permit is not None,
+    )
+
+
+@app.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
+async def permit_refusal(request: Request, session_id: str, refusal_id: str) -> None:
+    """Let the one action a refusal stopped through once; 409 when it can never be permitted."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "permit"})
+    try:
+        _host_session(session_id).gate.permit(refusal_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=409, detail="not_permittable") from exc
+
+
+@app.post("/sessions/{session_id}/type")
+async def type_secret(request: Request, session_id: str, payload: TypeSecretRequest) -> TypedSecret:
+    """Type a secret into the focused field when it is on the secret's site; 409 when it is not."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "type_secret"})
+    session = _host_session(session_id)
+    try:
+        host = await _within_deadline(
+            request, partial(type_into_focus, _host, session, payload.text, payload.site)
+        )
+    except FieldNotOnSiteError as exc:
+        raise HTTPException(status_code=409, detail="field_not_on_site") from exc
+    return TypedSecret(host=host)
+
+
+@app.get("/sessions/{session_id}/fields")
+async def read_session_fields(request: Request, session_id: str) -> FieldValues:
+    """Read what the focused page's visible fields hold, a password only as set."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "read_fields"})
+    session = _host_session(session_id)
+    return FieldValues(fields=await _within_deadline(request, partial(read_fields, _host, session)))
+
+
+@app.post("/sessions/{session_id}/fields")
+async def restore_session_fields(
+    request: Request, session_id: str, payload: FieldValues
+) -> RestoredFields:
+    """Put recorded field values back on the focused page by their labels."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "restore_fields"})
+    session = _host_session(session_id)
+    restored = await _within_deadline(
+        request, partial(restore_fields, _host, session, payload.fields)
+    )
+    return RestoredFields(restored=restored)
+
+
+@app.get("/sessions/{session_id}/load")
+async def read_session_load(request: Request, session_id: str) -> PageLoad:
+    """Read how the focused page's last load went: the browser's error page or a server error shows here."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "read_load"})
+    session = _host_session(session_id)
+    return await _within_deadline(request, partial(read_load, _host, session))
+
+
+@app.get("/sessions/{session_id}/screenshot")
+async def screenshot(request: Request, session_id: str) -> Response:
+    """Photograph the focused page's visible area as a JPEG step photo."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "screenshot"})
+    session = _host_session(session_id)
+    shot = await _within_deadline(request, partial(photograph, _host, session))
+    return Response(content=shot, media_type="image/jpeg")
+
+
+def _host_session(session_id: str) -> HostSession:
+    session = _host.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session_not_found")
+    return session
+
+
 @app.get("/healthz")
 async def healthz(request: Request, response: Response) -> HealthResponse:
     """Report 503 when CDP is unresponsive so the orchestrator restarts the host."""
@@ -286,15 +396,17 @@ def _ws_wide_event(operation: str, session_id: str) -> AbstractAsyncContextManag
     return boundary
 
 
-async def _admit_ws(websocket: WebSocket, session_id: str) -> HostSession | None:
-    """Return the live session this websocket's token opens, or close it and return None."""
+async def _admit_ws(
+    websocket: WebSocket, session_id: str, token_of: Callable[[HostSession], str]
+) -> HostSession | None:
+    """Return the live session this websocket's token (token_of names which) opens, or close it and return None."""
     session = _host.get(session_id)
     if session is None:
         log.fail(HostRequestFailure.SESSION_NOT_FOUND)
-        await websocket.close(code=_WS_SESSION_GONE)
+        await websocket.close(code=BROWSER_WS_SESSION_GONE)
         return None
     token = websocket.query_params.get(_WS_TOKEN_PARAM)
-    if token is None or not secrets.compare_digest(token, session.token):
+    if token is None or not secrets.compare_digest(token, token_of(session)):
         log.fail(HostRequestFailure.INVALID_SESSION_TOKEN)
         await websocket.close(code=_WS_AUTH_FAILED)
         return None
@@ -309,7 +421,7 @@ async def _admit_ws(websocket: WebSocket, session_id: str) -> HostSession | None
 async def cdp_endpoint(websocket: WebSocket, session_id: str) -> None:
     """CDP websocket endpoint for one context, proxied through the filter."""
     async with _ws_wide_event("cdp_ws", session_id):
-        session = await _admit_ws(websocket, session_id)
+        session = await _admit_ws(websocket, session_id, attrgetter("cdp_token"))
         if session is None:
             return
         await websocket.accept()
@@ -320,8 +432,14 @@ async def cdp_endpoint(websocket: WebSocket, session_id: str) -> None:
 async def live_endpoint(websocket: WebSocket, session_id: str) -> None:
     """Screencast + input websocket for one session's live view."""
     async with _ws_wide_event("live_ws", session_id):
-        session = await _admit_ws(websocket, session_id)
+        session = await _admit_ws(websocket, session_id, attrgetter("live_token"))
         if session is None:
             return
         await websocket.accept()
         await run_live_view(_host, session, websocket)
+        if not is_closed(websocket):
+            # Teardown unregisters the session before its page goes: say so, or the viewer redials.
+            ended = _host.get(session_id) is not session
+            await websocket.close(
+                code=BROWSER_WS_SESSION_GONE if ended else status.WS_1000_NORMAL_CLOSURE
+            )

@@ -1,9 +1,9 @@
-"""The driver's element facts in a real Chrome, judged by the final-step rule: every approval bypass the reviews found.
+"""The gate's element facts in a real Chrome, judged by the final-step rule: every approval bypass the reviews found.
 
-The page reads its own facts (driver.page.FACTS, FOCUSED_FACTS_SCRIPT) and
-irreversible.final_kind decides, exactly as browser_act, Jev and browser_submit
-do; only Browser-Use's numbering of elements is left out (the stack tier,
-test_live_browser.py, drives that).
+The page reads the facts the host's gate reads (CLICKED_FACTS_FUNCTION on what a click
+lands on, FOCUSED_ELEMENT_SCRIPT for what Enter or Space reaches) and
+irreversible.final_kind decides, as the gate does; the CDP proxy around them is
+test_cdp_gate.py's.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import contextlib
 from pathlib import Path
 
 from playwright.async_api import Error as PlaywrightError, Page, async_playwright
-from pydantic import TypeAdapter
 import pytest
 import pytest_asyncio
 from starlette.applications import Starlette
@@ -21,29 +20,15 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse
 from starlette.routing import Route
 
+from app.browser_host.proxy_gate import CLICKED_FACTS_FUNCTION, FOCUSED_ELEMENT_SCRIPT
 from app.constants.browser import IrreversibleKind, UserOnlyStep
-from app.services.browser.driver.page import (
-    BLOCKING_FIELDS_SCRIPT,
-    FACTS,
-    FOCUSED_FACTS_SCRIPT,
-    SIGN_IN_PAGE_SCRIPT,
-    BlockingField,
-    PageElement,
-    SignInPage,
-)
-from app.services.browser.irreversible import (
-    Gesture,
-    accepted_terms,
-    final_kind,
-    pressed_gestures,
-)
-from app.services.browser.user_only import sign_in_refused, user_only_step
+from app.services.browser.elements import PageElement
+from app.services.browser.irreversible import Gesture, accepted_terms, final_kind
+from app.services.browser.user_only import user_only_step
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_PAGES,
     CAPTCHA_HEADING,
-    INPLACE_LOGIN_BODY,
-    INPLACE_LOGIN_ERROR,
     JOIN_BODY,
     JOIN_TERMS,
     BypassCase,
@@ -63,8 +48,13 @@ async def page() -> AsyncIterator[Page]:
         await browser.close()
 
 
+async def _focused_facts(page: Page) -> object:
+    focused = await page.evaluate_handle(FOCUSED_ELEMENT_SCRIPT)
+    return await focused.evaluate(f"e => e && ({CLICKED_FACTS_FUNCTION}).call(e)")
+
+
 async def _focused(page: Page) -> PageElement:
-    return PageElement.model_validate(await page.evaluate(FOCUSED_FACTS_SCRIPT))
+    return PageElement.model_validate(await _focused_facts(page))
 
 
 async def _fired(page: Page) -> bool:
@@ -74,7 +64,7 @@ async def _fired(page: Page) -> bool:
 
 async def _element(page: Page, selector: str) -> PageElement:
     return PageElement.model_validate(
-        await page.locator(selector).evaluate(f"e => {{ {FACTS} return facts(e); }}")
+        await page.locator(selector).evaluate(f"e => ({CLICKED_FACTS_FUNCTION}).call(e)")
     )
 
 
@@ -109,7 +99,7 @@ async def test_space_on_a_focused_button_is_the_final_step_it_commits(
     await page.set_content(case.html)
     await page.wait_for_function("document.activeElement !== document.body")
 
-    assert final_kind(await _focused(page), *pressed_gestures("Space")) is case.kind
+    assert final_kind(await _focused(page), Gesture.CLICK) is case.kind
     await page.keyboard.press("Space")
     assert await _fired(page)
 
@@ -120,7 +110,7 @@ async def test_space_ticking_a_standalone_consent_box_is_agreeing(page: Page) ->
         " I agree to the Terms of Service</label><script>c.focus()</script>"
     )
 
-    assert final_kind(await _focused(page), *pressed_gestures(" ")) is IrreversibleKind.AGREE
+    assert final_kind(await _focused(page), Gesture.CLICK) is IrreversibleKind.AGREE
     await page.keyboard.press("Space")
     assert await _fired(page)
 
@@ -132,7 +122,7 @@ async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_th
     await page.focus("#consent")
     box, sign_up = await _focused(page), await _element(page, "button")
 
-    assert final_kind(box, Gesture.CLICK, *pressed_gestures(" ")) is None
+    assert final_kind(box, Gesture.CLICK) is None
     assert final_kind(sign_up, Gesture.CLICK) is IrreversibleKind.SUBMIT
     assert accepted_terms(sign_up) == (JOIN_TERMS,)
     await page.focus("#username")
@@ -161,7 +151,7 @@ async def test_a_short_form_with_a_card_frame_submits_as_a_whole(page: Page) -> 
 async def test_nothing_focused_reads_as_nothing(page: Page) -> None:
     await page.set_content("<p>Hello</p>")
 
-    assert await page.evaluate(FOCUSED_FACTS_SCRIPT) is None
+    assert await _focused_facts(page) is None
 
 
 async def test_the_fixture_s_robot_box_reads_as_a_human_check(page: Page) -> None:
@@ -208,32 +198,3 @@ async def test_the_browser_s_certificate_warning_is_never_clicked_through(
 
     assert user_only_step(proceed) is UserOnlyStep.SECURITY_WARNING
     assert proceed.error_code.startswith("NET::ERR_CERT")
-
-
-async def test_a_wrong_password_answered_in_place_reads_as_refused(page: Page) -> None:
-    await page.set_content(INPLACE_LOGIN_BODY)
-    await page.fill("input[name=username]", "tomsmith")
-    await page.fill("#password", "not-it")
-
-    before = SignInPage.model_validate(await page.evaluate(SIGN_IN_PAGE_SCRIPT))
-    await page.click("button")
-    after = SignInPage.model_validate(await page.evaluate(SIGN_IN_PAGE_SCRIPT))
-
-    assert sign_in_refused(before, moved=False) is None
-    assert sign_in_refused(after, moved=False) is True
-    assert INPLACE_LOGIN_ERROR in after.alert
-
-
-async def test_a_required_field_left_empty_is_what_holds_the_form(page: Page) -> None:
-    await page.set_content(
-        "<form action=/apply/2><label>Full name <input name=name required></label>"
-        "<label>City <input name=city required></label><button>Next</button></form>"
-    )
-    await page.fill("input[name=name]", "Ada Lovelace")
-    await page.click("button")
-
-    held = TypeAdapter(list[BlockingField]).validate_python(
-        await page.evaluate(BLOCKING_FIELDS_SCRIPT)
-    )
-
-    assert [(field.label, field.missing) for field in held] == [("City", True)]

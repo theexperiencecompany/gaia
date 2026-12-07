@@ -2,9 +2,9 @@
 
 A final step (a submit, a payment, a consent, a send, a delete) is the user's to
 approve; everything else (typing, choosing, Next, signing in) never asks. Decided
-from the page's raw facts (driver.page.PageElement) and how a step reaches the
-element (Gesture): final_kind is the one entry point for browser_act, Enter,
-browser_submit and Jev. A form is approved once: its terms box waits for its
+from the page's raw facts (elements.PageElement) and how a step reaches the
+element (Gesture): final_kind is the one entry point, read by the browser host's CDP
+gate (browser_host/proxy_gate.py) for every click and key press. A form is approved once: its terms box waits for its
 submit, which accepts the terms (accepted_terms names them for the question).
 """
 
@@ -12,7 +12,7 @@ from enum import StrEnum
 import re
 
 from app.constants.browser import IrreversibleKind
-from app.services.browser.driver.page import PASSWORD_INPUT_TYPE, PageElement, PageForm
+from app.services.browser.elements import PASSWORD_INPUT_TYPE, PageElement, PageForm
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"
@@ -33,14 +33,6 @@ WEIGHTY_FIELD_TYPES = frozenset({TEXTAREA_TAG, "email", "tel", "file"})
 CARD_AUTOCOMPLETE_PREFIX = "cc-"
 #: More fields than this make a form substantial (a search box or a code field has fewer).
 LIGHT_FORM_MAX_FIELDS = 3
-#: Key names that press Enter (Browser-Use's send_keys aliases, and the numpad's Enter).
-ENTER_KEY_NAMES = frozenset({"enter", "return", "numpadenter"})
-#: Key names that press Space, which activates a focused button or ticks a focused box.
-SPACE_KEY_NAMES = frozenset({"space", "spacebar"})
-#: Characters Browser-Use and Jev type as an Enter press, and as a Space press.
-LINE_BREAKS = ("\n", "\r")
-SPACE = " "
-KEY_COMBINATION_SEPARATOR = "+"
 
 
 class Gesture(StrEnum):
@@ -297,25 +289,3 @@ def final_kind(element: PageElement, *gestures: Gesture) -> IrreversibleKind | N
         (kind for gesture in gestures if (kind := _gesture_kind(element, gesture)) is not None),
         None,
     )
-
-
-def typed_gestures(text: str) -> tuple[Gesture, ...]:
-    """Return what typing text presses on the focused element: Enter for a line break, a click for a space (Space activates a control)."""
-    pressed = (
-        (Gesture.ENTER, any(line_break in text for line_break in LINE_BREAKS)),
-        (Gesture.CLICK, SPACE in text),
-    )
-    return tuple(gesture for gesture, typed in pressed if typed)
-
-
-def pressed_gestures(keys: str) -> tuple[Gesture, ...]:
-    """Return what Browser-Use's send_keys(keys) presses on the focused element, reading keys as it does.
-
-    A combination presses every named part; a lone name is one key; anything else
-    is text, typed character by character.
-    """
-    names = {part.strip().lower() for part in keys.split(KEY_COMBINATION_SEPARATOR)}
-    if KEY_COMBINATION_SEPARATOR not in keys and not names & (ENTER_KEY_NAMES | SPACE_KEY_NAMES):
-        return typed_gestures(keys)
-    pressed = ((Gesture.ENTER, ENTER_KEY_NAMES), (Gesture.CLICK, SPACE_KEY_NAMES))
-    return tuple(gesture for gesture, named in pressed if names & named)

@@ -43,6 +43,9 @@ class BrowserHostSettings(BaseSettings):
     # Concurrent sessions one browser host accepts before it answers 429.
     BROWSER_HOST_MAX_SESSIONS: int = 200
     BROWSER_HOST_URL: str = "http://browser-host:8930"  # NOSONAR python:S5332 — internal docker service, plain HTTP on the private network by design (TLS terminates at the edge)
+    # Where the user's sandbox reaches this host's token-gated /cdp route, from outside the
+    # private network; unset when the sandbox shares it, and BROWSER_HOST_URL serves.
+    BROWSER_HOST_SANDBOX_URL: str | None = None
     # Shared secret the API/worker must present to every host endpoint. Required
     # in production: the host renders attacker-controlled pages in the SAME
     # container, so a page could otherwise reach the control plane on localhost.

@@ -1,5 +1,7 @@
 """Typed failures for the browser-automation capability."""
 
+from app.constants.browser import BROWSER_RECORD_STALE
+
 
 class BrowserAutomationError(Exception):
     """Base class for all browser-automation failures."""
@@ -17,10 +19,7 @@ class BrowserRecordStale(BrowserUnavailableError):
     """The live browser's record moved on, or was closed, since this process read it."""
 
     def __init__(self, conversation_id: str) -> None:
-        super().__init__(
-            "This browser changed or closed elsewhere since this call began (the user acted on it,"
-            " or another run did). Take a fresh browser_snapshot before acting again."
-        )
+        super().__init__(BROWSER_RECORD_STALE)
         self.conversation_id = conversation_id
 
 
@@ -38,3 +37,7 @@ class BrowserConcurrencyLimit(BrowserAutomationError):
 
 class BrowserHandoffNotOwned(BrowserAutomationError):
     """The caller does not own the browser handoff it tried to resolve."""
+
+
+class BrowserHostConflict(BrowserAutomationError):
+    """The host refused a step as asked: a secret's field is off its site, or a refusal cannot be permitted."""

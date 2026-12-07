@@ -1,0 +1,307 @@
+"""One browser_python cell: what GAIA answers it, and what the executor reads back."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.browser_host.gate_records import RefusalKind
+from app.browser_host.wire import RefusalInfo
+from app.constants.browser import (
+    SECRET_NOT_HELD,
+    SECRET_OFF_SITE,
+    SECRET_UNKNOWN,
+    USER_ONLY_REFUSED,
+    IrreversibleKind,
+    UserOnlyStep,
+)
+from app.schemas.browser import BrowserSecret
+from app.services.browser import python_cell
+from app.services.browser.live import LiveBrowser
+from app.services.browser.page_check import PageCheck
+from app.services.browser.sandbox_runner import (
+    Answerer,
+    CellImage,
+    CellPage,
+    CellQuestion,
+    CellRefusal,
+    CellResult,
+    CellTab,
+)
+from app.services.browser.secrets import RunSecrets
+from app.services.browser.session import BrowserHostSession
+from app.utils.multimodal import image_content_block
+from tests.unit.services.browser.conftest import FakeHostClient, live_browser
+
+pytestmark = pytest.mark.unit
+
+_PASSWORD = "hunter2-long"
+_JS = "document.querySelector('form').submit()"
+_SUMMARY = "Submit the form"
+
+
+def _refusal(kind: RefusalKind, category: str = "", refusal_id: str = "r1") -> RefusalInfo:
+    return RefusalInfo(
+        refusal_id=refusal_id,
+        kind=kind,
+        summary=_SUMMARY,
+        url="https://shop.test/apply",
+        category=category,
+        code=_JS if kind is RefusalKind.NEEDS_CHECK else "",
+        permittable=kind is not RefusalKind.USER_ONLY,
+    )
+
+
+class _Cell:
+    """The sandbox as run_python reaches it: the result each cell reports, and the questions it asks."""
+
+    def __init__(self) -> None:
+        self.result = CellResult()
+        self.questions: list[CellQuestion] = []
+        self.answers: list[dict[str, object]] = []
+        self.codes: list[str] = []
+        self.ran_for: list[tuple[str, str, str]] = []
+        self.steps: list[dict[str, object]] = []
+
+    async def run(
+        self,
+        user_id: str,
+        conversation_id: str,
+        host: BrowserHostSession,
+        code: str,
+        answer: Answerer,
+    ) -> CellResult:
+        self.codes.append(code)
+        self.ran_for.append((user_id, conversation_id, host.session_id))
+        for question in self.questions:
+            self.answers.append(await answer(question))
+        return self.result
+
+
+@pytest.fixture
+def cell(monkeypatch: pytest.MonkeyPatch) -> _Cell:
+    fake = _Cell()
+    monkeypatch.setattr(python_cell, "run_cell", fake.run)
+    monkeypatch.setattr(
+        python_cell,
+        "show_step",
+        lambda browser, **step: fake.steps.append({"browser": browser, **step}),
+    )
+    return fake
+
+
+@pytest.fixture
+def verdict(monkeypatch: pytest.MonkeyPatch) -> list[PageCheck]:
+    """Answer each held script with the next verdict queued here."""
+    verdicts: list[PageCheck] = []
+
+    async def check(user_id: str, refusal: RefusalInfo) -> PageCheck:
+        assert refusal.code == _JS
+        assert user_id == _browser().owner.user_id
+        return verdicts.pop(0)
+
+    monkeypatch.setattr(python_cell, "check_page_change", check)
+    return verdicts
+
+
+def _browser() -> LiveBrowser:
+    return live_browser(
+        secrets=RunSecrets({"pw": BrowserSecret(value=_PASSWORD, site="shop.test")})
+    )
+
+
+async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_the_host(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+) -> None:
+    leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    verdict.append(PageCheck(final=None, summary="Opens a menu"))
+    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+    browser = _browser()
+
+    await python_cell.run_python(browser, "js(...)", "Opening the menu")
+
+    assert cell.answers == [{"permitted": True}]
+    assert leases.permitted == ["r1"]
+    assert browser.record.judged == {}
+
+
+async def test_held_page_javascript_that_submits_stays_held_and_its_kind_is_kept_for_the_gate(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+) -> None:
+    leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    verdict.append(PageCheck(final=IrreversibleKind.SUBMIT, summary=f"Submits {_PASSWORD}"))
+    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+    browser = _browser()
+
+    await python_cell.run_python(browser, "js(...)", "Submitting")
+
+    assert cell.answers == [{"permitted": False, "summary": "Submits <secret>pw</secret>"}]
+    assert leases.permitted == []
+    assert browser.record.judged == {"r1": IrreversibleKind.SUBMIT}
+
+
+async def test_a_secret_is_typed_by_the_host_bound_to_its_own_site(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    cell.questions = [CellQuestion(type="type_secret", name="pw")]
+
+    await python_cell.run_python(_browser(), "type_secret('pw')", "Signing in")
+
+    assert leases.typed == [(_PASSWORD, "shop.test")]
+    assert cell.answers == [{"typed": "shop.test"}]
+
+
+async def test_a_secret_off_its_site_is_refused_and_never_typed(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    leases.off_site = True
+    cell.questions = [CellQuestion(type="type_secret", name="pw")]
+
+    await python_cell.run_python(_browser(), "type_secret('pw')", "Signing in")
+
+    assert leases.typed == []
+    assert cell.answers == [{"error": SECRET_OFF_SITE.format(name="pw", site="shop.test")}]
+
+
+async def test_a_secret_given_to_another_server_asks_for_it_again_and_an_unknown_one_says_so(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    """S7: a browser reattached elsewhere typed nothing for a secret and never said why."""
+    browser = live_browser()
+    browser.record.secret_names = ["pw"]
+    cell.questions = [
+        CellQuestion(type="type_secret", name="pw"),
+        CellQuestion(type="type_secret", name="card"),
+    ]
+
+    await python_cell.run_python(browser, "type_secret('pw')", "Signing in")
+
+    assert leases.typed == []
+    assert cell.answers == [
+        {"error": SECRET_NOT_HELD.format(name="pw")},
+        {"error": SECRET_UNKNOWN.format(name="card")},
+    ]
+
+
+async def test_an_unknown_question_from_the_sandbox_is_an_error(cell: _Cell) -> None:
+    cell.questions = [CellQuestion(type="read_secret", name="pw")]
+
+    with pytest.raises(ValueError, match="unknown question"):
+        await python_cell.run_python(_browser(), "x", "Reading")
+
+
+async def test_the_executor_reads_the_output_the_page_and_other_tabs_with_every_secret_masked(
+    cell: _Cell,
+) -> None:
+    cell.result = CellResult(
+        output=f"typed {_PASSWORD}",
+        error=f"NameError: {_PASSWORD}",
+        page=CellPage(
+            attached=CellTab(id="t1", url="https://shop.test/apply", title="Apply"),
+            tabs=[
+                CellTab(id="t1", url="https://shop.test/apply", title="Apply"),
+                CellTab(id="t2", url="https://help.test/", title="Help"),
+            ],
+        ),
+    )
+
+    said = await python_cell.run_python(_browser(), "x", "Reading")
+
+    assert said == (
+        "typed <secret>pw</secret>\n"
+        "Error: NameError: <secret>pw</secret>\n"
+        "Page: Apply — https://shop.test/apply\n"
+        'Other tabs: [{"title": "Help", "url": "https://help.test/"}]'
+    )
+
+
+async def test_a_cell_that_showed_a_screenshot_answers_with_its_image(cell: _Cell) -> None:
+    cell.result = CellResult(output="ok", images=[CellImage(data="aGk=", media_type="image/png")])
+
+    said = await python_cell.run_python(_browser(), "screenshot()", "Looking")
+
+    assert isinstance(said, list)
+    assert said == [
+        {"type": "text", "text": "ok"},
+        image_content_block("aGk=", "image/png"),
+    ]
+
+
+async def test_a_step_only_the_user_takes_is_said_in_the_executors_terms_and_holds_its_site(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    leases.refusals["r9"] = _refusal(
+        RefusalKind.USER_ONLY, UserOnlyStep.HUMAN_CHECK.value, refusal_id="r9"
+    )
+    cell.result = CellResult(
+        error="Stopped",
+        refusal=CellRefusal(refusal_id="r9", kind=RefusalKind.USER_ONLY.value, summary="x"),
+    )
+    browser = _browser()
+
+    said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Clicking")
+
+    assert said == USER_ONLY_REFUSED[UserOnlyStep.HUMAN_CHECK].format(summary=_SUMMARY)
+    assert "browser_handoff(kind='captcha'" in said
+    assert "Error:" not in said
+    assert browser.record.user_step is not None
+    assert browser.record.user_step.url == "https://shop.test/apply"
+
+
+async def test_a_cell_runs_as_its_owner_on_its_host_and_shows_its_step_on_the_page_it_left(
+    cell: _Cell,
+) -> None:
+    cell.result = CellResult(
+        page=CellPage(attached=CellTab(id="t1", url="https://shop.test/a", title="A"))
+    )
+    browser = _browser()
+
+    await python_cell.run_python(browser, "page_info()", "Reading the page")
+
+    owner = browser.owner
+    assert cell.ran_for == [(owner.user_id, owner.conversation_id, browser.host.session_id)]
+    assert cell.codes == ["page_info()"]
+    assert cell.steps == [
+        {
+            "browser": browser,
+            "caption": "Reading the page",
+            "url": "https://shop.test/a",
+            "title": "A",
+        }
+    ]
+
+
+async def test_a_cell_that_left_no_page_shows_its_step_without_one(cell: _Cell) -> None:
+    browser = _browser()
+
+    said = await python_cell.run_python(browser, "x = 1", "Thinking")
+
+    assert said == ""
+    assert cell.steps == [{"browser": browser, "caption": "Thinking", "url": None, "title": None}]
+
+
+async def test_an_untitled_page_is_said_as_untitled(cell: _Cell) -> None:
+    cell.result = CellResult(
+        page=CellPage(attached=CellTab(id="t1", url="https://shop.test/a", title=""))
+    )
+
+    said = await python_cell.run_python(_browser(), "x", "Reading")
+
+    assert said == "Page: (untitled) — https://shop.test/a"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        CellQuestion(type="check"),
+        CellQuestion(type="type_secret"),
+        CellQuestion(type="", name="pw"),
+    ],
+    ids=["check-without-refusal", "secret-without-name", "no-type"],
+)
+async def test_a_question_missing_what_it_asks_about_is_an_error(
+    cell: _Cell, question: CellQuestion
+) -> None:
+    cell.questions = [question]
+
+    with pytest.raises(ValueError, match="unknown question"):
+        await python_cell.run_python(_browser(), "x", "Reading")

@@ -1,0 +1,203 @@
+"""The host's own reads of the page the user sees, against a fake engine."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Awaitable, Callable
+import json
+from typing import Any
+
+import pytest
+
+from app.browser_host import page_reads
+from app.browser_host.cdp_mux import CDPTimeoutError
+from app.browser_host.page_reads import (
+    PageScriptError,
+    photograph,
+    read_fields,
+    read_load,
+    restore_fields,
+)
+from app.browser_host.wire import FieldValue, PageLoad
+from app.constants.browser import BROWSER_SHOT_QUALITY, BROWSER_SHOT_WIDTH
+from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
+
+pytestmark = pytest.mark.unit
+
+_OWN_PAGE = {"targetInfos": [{"targetId": "t1", "type": "page", "browserContextId": "ctx1"}]}
+
+
+def _engine(evaluated: dict[str, Any] | None = None) -> FakeMux:
+    return FakeMux(
+        responses={
+            "Target.getTargets": _OWN_PAGE,
+            "Runtime.evaluate": evaluated if evaluated is not None else {"result": {}},
+        }
+    )
+
+
+async def test_the_fields_are_read_on_the_session_s_own_page_by_value() -> None:
+    engine = _engine({"result": {"value": [{"label": "Email", "value": "a@b.test"}]}})
+    session = make_session(mux=engine)
+
+    fields = await read_fields(make_host(mux=engine), session)
+
+    assert fields == [FieldValue(label="Email", value="a@b.test")]
+    method, params, page = engine.calls[-1]
+    assert method == "Runtime.evaluate"
+    assert params is not None
+    assert params["returnByValue"] is True
+    assert page == "host-page"
+
+
+async def test_recorded_fields_are_put_back_by_their_labels() -> None:
+    engine = _engine({"result": {"value": 2}})
+    fields = [FieldValue(label="Name", value="Ada"), FieldValue(label="City", value="O'Hare")]
+
+    restored = await restore_fields(make_host(mux=engine), make_session(mux=engine), fields)
+
+    assert restored == 2
+    expression = engine.params_for("Runtime.evaluate")[0]
+    assert expression is not None
+    sent = expression["expression"]
+    assert sent.endswith(f"({json.dumps([f.model_dump() for f in fields], separators=(',', ':'))})")
+
+
+async def test_the_load_reads_the_page_s_url_error_code_and_status() -> None:
+    engine = _engine(
+        {"result": {"value": {"url": "chrome-error://x", "error_code": "ERR_X", "status": 0}}}
+    )
+
+    load = await read_load(make_host(mux=engine), make_session(mux=engine))
+
+    assert load == PageLoad(url="chrome-error://x", error_code="ERR_X", status=0)
+
+
+@pytest.mark.parametrize(
+    ("details", "message"),
+    [({"text": "Uncaught ReferenceError"}, "Uncaught ReferenceError"), ({}, "script failed")],
+)
+async def test_a_script_that_throws_on_the_page_is_a_page_script_error(
+    details: dict[str, Any], message: str
+) -> None:
+    engine = _engine({"exceptionDetails": details})
+
+    with pytest.raises(PageScriptError) as raised:
+        await read_load(make_host(mux=engine), make_session(mux=engine))
+
+    assert str(raised.value) == message
+
+
+async def test_the_photo_is_the_visible_area_at_the_step_photo_width() -> None:
+    engine = _engine()
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 5, "pageY": 600, "clientWidth": 512, "clientHeight": 300}
+    }
+    engine.responses["Page.captureScreenshot"] = {"data": base64.b64encode(b"jpeg").decode()}
+
+    shot = await photograph(make_host(mux=engine), make_session(mux=engine))
+
+    assert shot == b"jpeg"
+    assert engine.params_for("Page.captureScreenshot") == [
+        {
+            "format": "jpeg",
+            "quality": BROWSER_SHOT_QUALITY,
+            "clip": {
+                "x": 5,
+                "y": 600,
+                "width": 512,
+                "height": 300,
+                "scale": BROWSER_SHOT_WIDTH / 512,
+            },
+        }
+    ]
+    assert [s for m, _, s in engine.calls if m.startswith("Page.")] == ["host-page", "host-page"]
+
+
+async def test_a_zero_width_viewport_is_photographed_without_dividing_by_zero() -> None:
+    engine = _engine()
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 0, "pageY": 0, "clientWidth": 0, "clientHeight": 0}
+    }
+    engine.responses["Page.captureScreenshot"] = {"data": ""}
+
+    await photograph(make_host(mux=engine), make_session(mux=engine))
+
+    shot = engine.params_for("Page.captureScreenshot")[0]
+    assert shot is not None
+    assert shot["clip"]["scale"] == BROWSER_SHOT_WIDTH
+
+
+_READS: dict[str, Callable[..., Awaitable[object]]] = {
+    "fields": read_fields,
+    "restore": lambda host, session: restore_fields(host, session, []),
+    "load": read_load,
+    "photo": photograph,
+}
+
+
+_EVALUATED: dict[str, object] = {
+    "fields": [],
+    "restore": 0,
+    "load": {"url": "u", "error_code": "", "status": 200},
+    "photo": None,
+}
+
+
+@pytest.mark.parametrize("read", _READS)
+async def test_every_read_runs_on_the_session_s_own_page(read: str) -> None:
+    engine = _engine({"result": {"value": _EVALUATED[read]}})
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 0, "pageY": 0, "clientWidth": 10, "clientHeight": 10}
+    }
+    engine.responses["Page.captureScreenshot"] = {"data": ""}
+
+    await _READS[read](make_host(mux=engine), make_session(mux=engine))
+
+    assert {s for m, _, s in engine.calls if m != "Target.getTargets"} == {"host-page"}
+
+
+_SENDS = [
+    ("fields", "Runtime.evaluate"),
+    ("restore", "Runtime.evaluate"),
+    ("load", "Runtime.evaluate"),
+    ("photo", "Page.getLayoutMetrics"),
+    ("photo", "Page.captureScreenshot"),
+]
+
+
+@pytest.mark.parametrize(("read", "wedged"), _SENDS)
+async def test_a_wedged_engine_fails_every_read_at_the_read_timeout(
+    read: str, wedged: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(page_reads, "_READ_TIMEOUT_SECONDS", 0.01)
+    engine = _engine()
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 0, "pageY": 0, "clientWidth": 10, "clientHeight": 10}
+    }
+    engine.hang_on = wedged
+
+    with pytest.raises(CDPTimeoutError, match=wedged):
+        await _READS[read](make_host(mux=engine), make_session(mux=engine))
+
+
+@pytest.mark.parametrize("wedged", ["Target.attachToTarget", "Target.detachFromTarget"])
+@pytest.mark.parametrize("read", _READS)
+async def test_a_read_of_another_focused_page_is_bounded_by_the_read_timeout(
+    read: str, wedged: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(page_reads, "_READ_TIMEOUT_SECONDS", 0.01)
+    engine = _engine({"result": {"value": None}})
+    engine.responses["Target.getTargets"] = {
+        "targetInfos": [
+            {"targetId": t, "type": "page", "browserContextId": "ctx1"} for t in ("t1", "t2")
+        ]
+    }
+    engine.hang_on = wedged
+    session = make_session(mux=engine)
+    session.focused_target_id = "t2"
+
+    with pytest.raises(CDPTimeoutError, match=wedged):
+        await _READS[read](make_host(mux=engine), session)
+
+    assert wedged in engine.methods

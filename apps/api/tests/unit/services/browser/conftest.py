@@ -1,39 +1,21 @@
-"""The browser's test seams: the host as the API's client sees it, and a live browser on a scripted page."""
+"""The browser's test seams: the browser host as the API's client sees it, and a live browser on it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, cast
+from typing import Any
 
 from playwright.sync_api import StorageState
 import pytest
 
-from app.browser_host.wire import CreatedSession, SessionInfo
+from app.browser_host.wire import CreatedSession, FieldValue, PageLoad, RefusalInfo, SessionInfo
 from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
-from app.services.browser import live as live_mod, session as session_mod
-from app.services.browser.driver.page import (
-    ActionOutcome,
-    BlockingField,
-    FieldValue,
-    FormField,
-    PageDriver,
-    PageElement,
-    PageForm,
-    PageLoad,
-    PageRead,
-    SignInPage,
-)
-from app.services.browser.driver.vocabulary import (
-    BrowserUseCall,
-    extract_call,
-    step_call,
-)
-from app.services.browser.exceptions import BrowserSessionGone
+from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
+from app.services.browser.elements import FormField, PageElement, PageForm
+from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
-from app.services.browser.steps import BrowserStep, PageContext
 from app.services.browser.store import BrowserRecord
 
 
@@ -48,7 +30,21 @@ class FakeHostClient:
     def __init__(self) -> None:
         self.ids: list[str] = []
         self.engine = BrowserEngine.CHROMIUM
-        self.fortress = False
+        #: The focused page the host reports for every session.
+        self.url: str | None = "https://shop.test/cart"
+        self.title: str | None = "Cart"
+        #: What the focused page's fields hold, as read_fields reads them.
+        self.fields: list[FieldValue] = []
+        self.restored: list[FieldValue] = []
+        self.photo: bytes | Exception = b"jpeg"
+        #: How each focused page's load went, read in turn; a loaded page once they run out.
+        self.loads: list[PageLoad] = []
+        #: The gate's refusals by id; a permit of one not permittable is a conflict.
+        self.refusals: dict[str, RefusalInfo] = {}
+        self.permitted: list[str] = []
+        #: Secrets the host typed, with the site each was bound to; off_site refuses.
+        self.typed: list[tuple[str, str]] = []
+        self.off_site = False
         self.states: dict[str, Any] = {}
         self.gone: set[str] = set()
         self.live = True
@@ -63,6 +59,10 @@ class FakeHostClient:
         self.probes: list[tuple[str, str, float]] = []
 
     def _alive(self, session_id: str, host_url: str) -> None:
+        if not (
+            isinstance(session_id, str) and session_id and isinstance(host_url, str) and host_url
+        ):
+            raise TypeError(f"the host is asked for session {session_id!r} at {host_url!r}")
         if session_id in self.gone:
             raise BrowserSessionGone(
                 f"Browser host returned 404 for {host_url}/sessions/{session_id}"
@@ -80,7 +80,6 @@ class FakeHostClient:
             cdp_ws=f"ws://host/cdp/{session_id}",
             live_ws=f"ws://host/live/{session_id}",
             engine=self.engine,
-            fortress=self.fortress,
         )
 
     async def delete_session(self, session_id: str, host_url: str) -> StorageState:
@@ -101,10 +100,52 @@ class FakeHostClient:
             raise self.renew_errors.pop(0)
         self._alive(session_id, host_url)
 
-    async def get_session(self, session_id: str, host_url: str, *, timeout: float) -> SessionInfo:
+    async def get_session(
+        self, session_id: str, host_url: str, *, timeout: float = 10.0
+    ) -> SessionInfo:
         self.probes.append((session_id, host_url, timeout))
         self._alive(session_id, host_url)
-        return SessionInfo(session_id=session_id, live=self.live)
+        return SessionInfo(session_id=session_id, live=self.live, url=self.url, title=self.title)
+
+    async def read_load(self, session_id: str, host_url: str) -> PageLoad:
+        self._alive(session_id, host_url)
+        if self.loads:
+            return self.loads.pop(0)
+        return PageLoad(url=self.url or "", error_code="", status=200)
+
+    async def read_fields(self, session_id: str, host_url: str) -> list[FieldValue]:
+        self._alive(session_id, host_url)
+        return list(self.fields)
+
+    async def restore_fields(self, session_id: str, fields: list[FieldValue], host_url: str) -> int:
+        self._alive(session_id, host_url)
+        self.restored.extend(fields)
+        return len(fields)
+
+    async def screenshot(self, session_id: str, host_url: str) -> bytes:
+        self._alive(session_id, host_url)
+        if isinstance(self.photo, Exception):
+            raise self.photo
+        return self.photo
+
+    async def read_refusal(self, session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
+        self._alive(session_id, host_url)
+        if refusal_id not in self.refusals:
+            raise BrowserSessionGone(f"no refusal {refusal_id}")
+        return self.refusals[refusal_id]
+
+    async def permit_refusal(self, session_id: str, refusal_id: str, host_url: str) -> None:
+        refusal = await self.read_refusal(session_id, refusal_id, host_url)
+        if not refusal.permittable:
+            raise BrowserHostConflict("not permittable")
+        self.permitted.append(refusal_id)
+
+    async def type_secret(self, session_id: str, text: str, site: str, host_url: str) -> str:
+        self._alive(session_id, host_url)
+        if self.off_site:
+            raise BrowserHostConflict(f"the focused field is not on {site}")
+        self.typed.append((text, site))
+        return site
 
     def _state(self, session_id: str) -> StorageState:
         state: StorageState = self.states.get(session_id, {"cookies": [], "origins": []})
@@ -121,9 +162,10 @@ def host_client(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
 
 @pytest.fixture(autouse=True)
 def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
-    """Answer the lease every record write holds its host context for: no test here reaches a real host."""
+    """Answer every call the live browser makes of its host: no test here reaches a real host."""
     fake = FakeHostClient()
-    monkeypatch.setattr(live_mod, "host_client", fake)
+    for module in (live_mod, cards, python_cell):
+        monkeypatch.setattr(module, "host_client", fake)
     return fake
 
 
@@ -169,151 +211,12 @@ def button(label: str, *, substantial: bool = False) -> PageElement:
     return element(label, tag="button", input_type="submit", form=form(substantial=substantial))
 
 
-#: A page as one read saw it; tests vary it with dataclasses.replace.
-PAGE = PageRead(
-    url="https://shop.test/cart",
-    title="Cart",
-    tabs=(),
-    screens_above=None,
-    screens_below=None,
-    elements="[1]<button>Pay</button>",
-    dialogs=(),
-    field_values=(),
-)
-
-
-class FakeDriver:
-    """The page as a Browser-Use session would answer: elements by number, scripted outcomes and navigations.
-
-    An action named in moves takes the page to that URL, one named in switches focuses
-    that tab; one named in outcomes
-    answers with that outcome; photo is the capture bytes, or the error a capture raises.
-    """
-
-    def __init__(
-        self,
-        elements: Mapping[int, PageElement] | None = None,
-        *,
-        url: str = "https://shop.test/cart",
-        page: PageRead | None = None,
-    ) -> None:
-        self.elements_by_index = dict(elements or {})
-        self.current_url = url
-        self.focused = "AB12"
-        #: Stands in for the CdpTab Jev drives; fill hands it to JevPage untouched.
-        self.tab: object = object()
-        self.page = page or PAGE
-        self.outcomes: dict[str, ActionOutcome] = {}
-        #: Outcomes an action answers with in turn, before falling back to outcomes.
-        self.queued: dict[str, list[ActionOutcome]] = {}
-        self.moves: dict[str, str] = {}
-        self.switches: dict[str, str] = {}
-        #: The element that has focus, which an Enter press reaches; None when nothing has.
-        self.focused_on: PageElement | None = None
-        #: How many times the page was read (and numbered afresh).
-        self.reads = 0
-        self.photo: bytes | Exception = b"jpeg"
-        self.acted: list[tuple[str, dict[str, object], object]] = []
-        self.readers: list[object] = []
-        self.disconnected = False
-        #: The field values put back on the page, as restore_fields was given them.
-        self.restored: list[FieldValue] = []
-        #: Elements Jev's own snapshot numbered, by node.
-        self.jev_targets: dict[int, PageElement] = {}
-        self.stalls: object = object()
-        #: What the page's fields hold, as page_state digests it.
-        self.form_state = ""
-        #: The page's sign-in state now: no password field unless a test sets one.
-        self.signing_in = SignInPage(
-            password_field=False, password_empty=False, password_invalid=False, alert=""
-        )
-        #: The fields the page's own validation holds a submit on, as blocking_fields reads them.
-        self.blocking: list[BlockingField] = []
-        #: The numbered field each numbered <label> stands for.
-        self.label_fields: dict[int, int] = {}
-        #: How the page's last load went; None reads as the current URL loaded with a 200.
-        self.loaded: PageLoad | None = None
-        #: What the page says of itself, as page_context reads it.
-        self.context = PageContext(title="Cart")
-
-    async def load(self) -> PageLoad:
-        return self.loaded or PageLoad(url=self.current_url, error_code="", status=200)
-
-    async def blocking_fields(self) -> list[BlockingField]:
-        return list(self.blocking)
-
-    async def page_state(self) -> str:
-        return f"{self.current_url}#{self.form_state}"
-
-    async def sign_in_page(self) -> SignInPage:
-        return self.signing_in
-
-    async def element(self, index: int) -> PageElement | None:
-        return self.elements_by_index.get(index)
-
-    async def labelled_field(self, index: int) -> int:
-        return self.label_fields.get(index, index)
-
-    async def run_step(self, step: BrowserStep, sensitive_data: object) -> ActionOutcome:
-        return self._act(step_call(step), sensitive_data, None)
-
-    async def extract(self, query: str, reader: object) -> ActionOutcome:
-        return self._act(extract_call(query), None, reader)
-
-    def _act(self, call: BrowserUseCall, sensitive_data: object, reader: object) -> ActionOutcome:
-        """Record the Browser-Use action the real driver would run, and answer as the test set it to."""
-        name = call.name
-        self.acted.append((name, dict(call.params), sensitive_data))
-        self.readers.append(reader)
-        if name in self.moves:
-            self.current_url = self.moves[name]
-        self.focused = self.switches.get(name, self.focused)
-        if queued := self.queued.get(name):
-            return queued.pop(0)
-        return self.outcomes.get(name, ActionOutcome(error=None, content=None))
-
-    async def url(self) -> str:
-        return self.current_url
-
-    def focused_tab(self) -> str | None:
-        return self.focused
-
-    async def page_context(self) -> PageContext:
-        return self.context
-
-    async def focused_element(self) -> PageElement | None:
-        return self.focused_on
-
-    async def elements(self) -> dict[int, PageElement]:
-        return dict(self.elements_by_index)
-
-    async def photograph(self) -> bytes:
-        if isinstance(self.photo, Exception):
-            raise self.photo
-        return self.photo
-
-    async def read(self) -> PageRead:
-        self.reads += 1
-        return self.page
-
-    async def jev_target(self, node: int) -> PageElement | None:
-        return self.jev_targets.get(node)
-
-    async def restore_fields(self, fields: list[FieldValue]) -> int:
-        self.restored.extend(fields)
-        return len(fields)
-
-    async def disconnect(self) -> None:
-        self.disconnected = True
-
-
 def host_session(session_id: str = "s1") -> BrowserHostSession:
     return BrowserHostSession(
         session_id=session_id,
         cdp_url=f"ws://host/cdp/{session_id}",
         host_url="http://host",
         engine=BrowserEngine.CHROMIUM,
-        fortress=False,
         live_ws=f"ws://host/live/{session_id}",
         start_domain="shop.test",
     )
@@ -350,7 +253,6 @@ def browser_owner(
 
 
 def live_browser(
-    driver: FakeDriver | None = None,
     *,
     owner: BrowserOwner | None = None,
     secrets: RunSecrets | None = None,
@@ -359,6 +261,5 @@ def live_browser(
     return LiveBrowser(
         owner=owner,
         record=record(user_id=owner.user_id),
-        driver=cast(PageDriver, driver or FakeDriver()),
         secrets=secrets or RunSecrets({}),
     )

@@ -31,6 +31,7 @@ from app.browser_host.pumps import is_closed, pump_until_first_close
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    BROWSER_WS_SESSION_GONE,
 )
 from app.constants.log_tags import LogTag
 from app.schemas.browser import HandoffDecisionRequest, HandoffDecisionResponse
@@ -47,9 +48,6 @@ from app.services.browser.takeover_token import (
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/browser", tags=["Browser"])
-
-# WebSocket close code for "session unknown or has no live stream" (app 4xxx range).
-_WS_SESSION_GONE = 4404
 
 #: What ends a live-view connection besides either side closing: its authority running out.
 _ConnectionEnd = Callable[[], Awaitable[None]]
@@ -176,7 +174,7 @@ async def live_view_ws(
         log.warning(
             f"{LogTag.BROWSER} browser live view has no host stream", reason="no_host_stream"
         )
-        await websocket.close(code=_WS_SESSION_GONE)
+        await websocket.close(code=BROWSER_WS_SESSION_GONE)
         return
 
     await websocket.accept()
@@ -186,6 +184,7 @@ async def live_view_ws(
 
 async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _ConnectionEnd) -> None:
     """Bridge the viewer's WebSocket to the host's live-view WebSocket both ways, until either closes or ends returns."""
+    close_code = status.WS_1000_NORMAL_CLOSURE
     try:
         async with websockets.connect(host_ws_url, max_size=None) as host_ws:
             await pump_until_first_close(
@@ -194,13 +193,15 @@ async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _Connec
                 ends(),
                 sockets=(client_ws,),
             )
+            if host_ws.close_code == BROWSER_WS_SESSION_GONE:
+                close_code = BROWSER_WS_SESSION_GONE
     except (OSError, websockets.exceptions.WebSocketException) as exc:
         log.warning(
             f"{LogTag.BROWSER} browser live view host unreachable", error_type=type(exc).__name__
         )
     finally:
         if not is_closed(client_ws):
-            await client_ws.close()
+            await client_ws.close(code=close_code)
     log.info(f"{LogTag.BROWSER} browser live view proxy closed")
 
 

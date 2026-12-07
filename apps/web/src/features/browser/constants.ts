@@ -4,6 +4,11 @@ import { SITE_URL } from "@/config/site";
  * saved-site session data auto-expires this long after its last use. */
 export const SAVED_LOGIN_TTL_DAYS = 90;
 
+/** Mirrors `BROWSER_WS_SESSION_GONE` in apps/api/app/constants/browser.py — the
+ * live-view socket closes with it when the session has ended, so a viewer stops
+ * instead of minting a new link for a session that no longer exists. */
+export const LIVE_VIEW_SESSION_GONE_CLOSE_CODE = 4404;
+
 /** The API the `gaia connect` tool talks to unless told otherwise — mirrors the
  * `--api` default in tools/gaia-connect/flags.go. The modal only spells out
  * `--api` when the web's own API origin differs (dev, self-hosted). */

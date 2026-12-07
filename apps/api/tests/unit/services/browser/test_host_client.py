@@ -22,6 +22,7 @@ from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
+    BrowserHostConflict,
     BrowserSessionGone,
     BrowserUnavailableError,
 )
@@ -74,7 +75,6 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
                     "cdp_ws": "ws://c",
                     "live_ws": "ws://l",
                     "engine": "obscura",
-                    "fortress": False,
                 },
             )
         }
@@ -87,36 +87,12 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
         cdp_ws="ws://c",
         live_ws="ws://l",
         engine=BrowserEngine.OBSCURA,
-        fortress=False,
     )
     sent = fake.requests[0]
     assert json.loads(sent.content) == {"storage_state": _STATE}
     assert server._key_valid(sent.headers.get(BROWSER_HOST_KEY_HEADER)) is True
     assert sent.headers["X-Host-Deadline"] == "30.0"
     assert fake.timeouts == [30.0]
-
-
-async def test_a_host_older_than_fortress_creates_a_session_that_is_not_fortress(
-    host: Any,
-) -> None:
-    """A rolling deploy puts a new API in front of an old host, whose reply has no fortress key."""
-    host(
-        {
-            "POST /sessions": httpx.Response(
-                200,
-                json={
-                    "session_id": "s1",
-                    "cdp_ws": "ws://c",
-                    "live_ws": "ws://l",
-                    "engine": "chromium",
-                },
-            )
-        }
-    )
-
-    created = await host_client.create_session(None, _HOST)
-
-    assert created.fortress is False
 
 
 async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
@@ -193,6 +169,16 @@ async def test_a_gone_session_is_session_gone_and_anything_else_unavailable(
     with pytest.raises(BrowserUnavailableError, match="503") as unavailable:
         await call()
     assert not isinstance(unavailable.value, BrowserSessionGone)
+
+
+async def test_a_step_the_host_can_never_take_is_a_conflict_carrying_its_reason(
+    host: Any,
+) -> None:
+    route = "POST /sessions/s1/refusals/r1/permit"
+    host({route: httpx.Response(409, json={"detail": "not_permittable"})})
+    with pytest.raises(BrowserHostConflict) as conflict:
+        await host_client.permit_refusal("s1", "r1", _HOST)
+    assert str(conflict.value) == "not_permittable"
 
 
 async def test_an_unreachable_host_is_unavailable_naming_the_host(

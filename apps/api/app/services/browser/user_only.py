@@ -2,24 +2,21 @@
 
 A human check (a CAPTCHA widget, its frame, an "I'm not a robot" box) is the
 user's to pass; the browser's own security warning (a certificate error, a
-Safe Browsing page) is never clicked through; a sign-in field is never typed
-from a guess; a password the site refused is never sent again; a one-time code
-is typed only when the user gave it. Decided from the page's raw facts (driver.page.PageElement), as
-irreversible.py decides final steps: browser_act refuses such a step and says
-what to do instead, and Jev withholds it.
+Safe Browsing page) is never clicked through; a password or one-time-code field
+takes only what the user gave. Decided from the page's raw facts (elements.PageElement), as
+irreversible.py decides final steps. The browser host's CDP gate applies it: a click on a
+human check or a warning is refused, and only GAIA types into a password or code field,
+from the user's own secret or words (typed_by_gaia_only).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
 import re
 from urllib.parse import urlsplit
 
 from app.constants.browser import UserOnlyStep
-from app.services.browser.driver.page import PageElement, SignInPage
-from app.services.browser.irreversible import FIELD_TAGS, signs_in
-from app.utils.sites import PLACEHOLDER
+from app.services.browser.elements import PageElement
+from app.services.browser.irreversible import FIELD_TAGS
 
 #: The scheme of the browser's own error and warning pages (Chrome's interstitials).
 BROWSER_ERROR_SCHEMES = frozenset({"chrome-error"})
@@ -55,28 +52,6 @@ CODE_INPUTMODES = frozenset({"numeric", "decimal"})
 CODE_MAX_LENGTH = 10
 
 
-@dataclass(frozen=True)
-class Typed:
-    """What a typing step puts in: a guess, words the user said, or a secret the site refused."""
-
-    guessed: bool
-    from_user: bool
-    refused_secret: bool
-
-    @classmethod
-    def of(
-        cls, text: str, *, guessed: bool, said_by_user: Sequence[str], refused: Sequence[str]
-    ) -> Typed:
-        """Read what typing text puts in: a guess, the user's own words or secret, or a refused secret."""
-        names = set(PLACEHOLDER.findall(text))
-        value = text.strip()
-        return cls(
-            guessed=guessed,
-            from_user=bool(names) or any(value in said for said in said_by_user),
-            refused_secret=bool(names.intersection(refused)),
-        )
-
-
 def _from_widget_host(url: str) -> bool:
     lowered = url.lower()
     return any(host in lowered for host in HUMAN_CHECK_HOSTS)
@@ -97,26 +72,6 @@ def is_security_warning(element: PageElement) -> bool:
     return urlsplit(element.document_url).scheme in BROWSER_ERROR_SCHEMES
 
 
-def _is_sign_in_field(element: PageElement) -> bool:
-    if element.is_password:
-        return True
-    return element.tag in FIELD_TAGS and signs_in(element.form)
-
-
-def sign_in_refused(page: SignInPage, *, moved: bool) -> bool | None:
-    """Judge a sign-in just sent from the page now: True refused, False taken, None not answered yet.
-
-    No password field left means it was taken. An error beside the field, the field
-    marked invalid, the sign-in page coming back after the page moved, or the same
-    form left with its password emptied, means refused.
-    """
-    if not page.password_field:
-        return False
-    if page.password_invalid or page.alert or moved or page.password_empty:
-        return True
-    return None
-
-
 def is_one_time_code_field(element: PageElement) -> bool:
     """Whether the field takes a one-time code: its autocomplete says so, or a code label on a short numeric field."""
     if element.autocomplete == ONE_TIME_CODE_AUTOCOMPLETE:
@@ -125,20 +80,19 @@ def is_one_time_code_field(element: PageElement) -> bool:
     return element.tag in FIELD_TAGS and short and bool(_CODE_LABEL.search(element.label))
 
 
-def _typing_step(element: PageElement, typed: Typed) -> UserOnlyStep | None:
-    if typed.refused_secret and element.is_password:
-        return UserOnlyStep.REFUSED_SECRET
-    if typed.guessed and _is_sign_in_field(element):
-        return UserOnlyStep.GUESSED_SIGN_IN
-    if not typed.from_user and is_one_time_code_field(element):
+def typed_by_gaia_only(element: PageElement) -> UserOnlyStep | None:
+    """Return why only GAIA may type into the field (a password or one-time-code field); None for any other."""
+    if element.is_password:
+        return UserOnlyStep.PASSWORD_FIELD
+    if is_one_time_code_field(element):
         return UserOnlyStep.ONE_TIME_CODE
     return None
 
 
-def user_only_step(element: PageElement, typed: Typed | None = None) -> UserOnlyStep | None:
-    """Return why reaching the element (typing typed into it, for a typing step) is the user's step alone; None when the executor may."""
+def user_only_step(element: PageElement) -> UserOnlyStep | None:
+    """Return why clicking the element is the user's step alone; None when the executor may."""
     if is_security_warning(element):
         return UserOnlyStep.SECURITY_WARNING
     if _is_human_check(element):
         return UserOnlyStep.HUMAN_CHECK
-    return _typing_step(element, typed) if typed is not None else None
+    return None

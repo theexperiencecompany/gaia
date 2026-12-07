@@ -18,11 +18,15 @@ from typing import Any, cast
 from unittest.mock import AsyncMock
 
 from fastapi import WebSocketDisconnect
+from pydantic import JsonValue
 import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import proxy
+from app.browser_host.cdp_policy import BATCH_METHOD
+from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.proxy import (
+    SECRET_MASK,
     _filter_downstream,
     _navigation_url,
     _refusal_reason,
@@ -31,7 +35,10 @@ from app.browser_host.proxy import (
     _refused_private_target,
     _rewrite_upstream,
     run_cdp_proxy,
+    without_secrets,
 )
+from app.browser_host.proxy_gate import SECRET_PAGE_READ
+from app.config.browser_host_settings import browser_host_settings
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event
 
@@ -82,7 +89,7 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
         "params": {"behavior": "allow", "downloadPath": "/tmp/browser-use-downloads"},
     }
 
-    reason = _refusal_reason(message, _OWN)
+    reason = _refusal_reason(message)
 
     assert reason is not None
     assert "downloads are denied" in reason
@@ -91,10 +98,10 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
 @pytest.mark.unit
 def test_ordinary_command_is_forwarded() -> None:
     """The refusal check must not block anything browser-use legitimately sends."""
-    assert _refusal_reason({"id": 8, "method": "Page.enable", "params": {}}, _OWN) is None
+    assert _refusal_reason({"id": 8, "method": "Page.enable", "params": {}}) is None
     assert (
         _refusal_reason(
-            {"id": 9, "method": "Page.navigate", "params": {"url": "https://example.com"}}, _OWN
+            {"id": 9, "method": "Page.navigate", "params": {"url": "https://example.com"}}
         )
         is None
     )
@@ -103,8 +110,8 @@ def test_ordinary_command_is_forwarded() -> None:
 def test_context_lifecycle_is_refused() -> None:
     """A session must not mint or dispose contexts itself — the host owns the context lifecycle so untracked contexts can't escape capacity/reaper math."""
     for method in ("Target.createBrowserContext", "Target.disposeBrowserContext"):
-        msg = {"id": 1, "method": method, "params": {}}
-        reason = _refusal_reason(msg, _OWN)
+        msg: dict[str, Any] = {"id": 1, "method": method, "params": {}}
+        reason = _refusal_reason(msg)
         assert reason is not None
         assert "context lifecycle" in reason
 
@@ -115,35 +122,34 @@ def test_context_lifecycle_is_refused() -> None:
 )
 def test_a_browser_wide_command_is_refused(method: str) -> None:
     """Listing contexts leaks every tenant's ids; closing or crashing ends every tenant's browser."""
-    assert _refusal_reason({"id": 1, "method": method}, _OWN) == (
+    assert _refusal_reason({"id": 1, "method": method}) == (
         f"{method} refused: it reaches past this session's browser context"
     )
 
 
-def test_a_command_naming_another_context_is_refused() -> None:
-    message = {
-        "id": 1,
-        "method": "Browser.getWindowForTarget",
-        "params": {"browserContextId": _FOREIGN},
-    }
-
-    assert _refusal_reason(message, _OWN) == (
-        f"Browser.getWindowForTarget refused: browser context {_FOREIGN} is not this session's"
-    )
-    message["params"]["browserContextId"] = _OWN
-    assert _refusal_reason(message, _OWN) is None
-
-
 @pytest.mark.parametrize(
     "method",
-    ["Storage.getCookies", "Storage.setCookies", "Storage.clearCookies", "Browser.setPermission"],
+    [
+        "Storage.getCookies",
+        "Network.getCookies",
+        "Browser.setPermission",
+        "Browser.getWindowForTarget",
+        "Page.addScriptToEvaluateOnNewDocument",
+        "Fetch.enable",
+    ],
 )
-def test_a_context_scoped_command_acts_on_this_context_whatever_it_names(method: str) -> None:
-    """Without a context it reads the browser's default jar, which every tenant shares."""
-    named = {"id": 1, "method": method, "params": {"browserContextId": _FOREIGN}}
-    bare = {"id": 2, "method": method}
+def test_a_command_off_the_allowlist_is_refused(method: str) -> None:
+    """Cookie jars, permissions and page-wide hooks are not the sandbox's to touch, in any context."""
+    assert _refusal_reason({"id": 1, "method": method}) == (
+        f"{method} refused: not available to the sandbox"
+    )
 
-    assert _refusal_reason(named, _OWN) is None
+
+def test_a_new_page_opens_in_this_context_whatever_it_names() -> None:
+    """Without a context it opens in the browser's default one, whose jar every tenant shares."""
+    named = {"id": 1, "method": "Target.createTarget", "params": {"browserContextId": _FOREIGN}}
+    bare = {"id": 2, "method": "Target.createTarget"}
+
     assert _rewrite_upstream(named, _OWN, set())["params"]["browserContextId"] == _OWN
     assert _rewrite_upstream(bare, _OWN, set())["params"] == {"browserContextId": _OWN}
 
@@ -188,7 +194,7 @@ async def test_only_an_allowed_private_origin_skips_the_resolver(monkeypatch) ->
     guard = AsyncMock(side_effect=ValueError("refusing to connect to non-public address 127.0.0.1"))
     monkeypatch.setattr(proxy, "assert_public_http_url", guard)
     monkeypatch.setattr(
-        proxy.browser_host_settings,
+        browser_host_settings,
         "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
         frozenset({"http://localhost:8123"}),
     )
@@ -234,7 +240,7 @@ def test_navigation_url_is_the_target_or_none_for_blank_missing_or_non_string() 
 def test_refusal_reason_names_the_foreign_scheme_navigation_it_refuses() -> None:
     assert (
         _refusal_reason(
-            {"id": 1, "method": "Page.navigate", "params": {"url": "file:///etc/passwd"}}, _OWN
+            {"id": 1, "method": "Page.navigate", "params": {"url": "file:///etc/passwd"}}
         )
         == "navigation to file:///etc/passwd refused: only http and https URLs are allowed"
     )
@@ -434,6 +440,32 @@ class _FakeMux:
         self.forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self.sinks: list[Callable[[dict[str, Any]], None]] = []
         self._closed = asyncio.Event()
+        #: What the gate sent the engine itself, and the replies it gets, by method.
+        self.exchanged: list[dict[str, Any]] = []
+        self.exchange_reply: dict[str, Any] = {"result": {"result": {"value": 1}}}
+        self.reads: dict[str, dict[str, Any]] = {}
+        #: Replies for the next exchanges, in order, before exchange_reply.
+        self.exchange_replies: list[dict[str, Any]] = []
+        #: Set to hold every exchange until the engine is told to answer.
+        self.answer: asyncio.Event | None = None
+        self.cancelled = 0
+        self.exchange_started = asyncio.Event()
+
+    async def exchange(self, frame: dict[str, Any]) -> dict[str, Any]:
+        self.exchanged.append(frame)
+        self.exchange_started.set()
+        if self.answer is not None:
+            try:
+                await self.answer.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+        return self.exchange_replies.pop(0) if self.exchange_replies else dict(self.exchange_reply)
+
+    async def send_raw(
+        self, method: str, params: dict[str, Any] | None = None, session_id: str | None = None
+    ) -> dict[str, Any]:
+        return self.reads[method]
 
     def subscribe(self, sink: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
         self.sinks.append(sink)
@@ -492,7 +524,14 @@ class _Proxy:
         self.host = _FakeHost()
         self.mux = _FakeMux()
         self.client = _FakeClient()
-        self.session = SimpleNamespace(session_id="s1", context_id=_OWN, mux=self.mux)
+        self.session = SimpleNamespace(
+            session_id="s1",
+            context_id=_OWN,
+            mux=self.mux,
+            gate=GateRecord(),
+            typed_secrets=set(),
+            secret_documents=set(),
+        )
         self.task: asyncio.Task[None] | None = None
         self.event: dict[str, Any] = {}
 
@@ -511,12 +550,20 @@ class _Proxy:
 async def running(public_targets: None) -> AsyncIterator[_Proxy]:
     """Start a proxy inside a wide-event boundary, so what it logs is observable on bridge.event."""
     bridge = _Proxy()
-    async with captured_wide_event() as event:
-        bridge.event = event
-        bridge.start()
-        yield bridge
-        if bridge.task is not None and not bridge.task.done():
-            await bridge.stop()
+    loop = asyncio.get_running_loop()
+    escaped: list[dict[str, Any]] = []
+    loop.set_exception_handler(lambda _loop, context: escaped.append(context))
+    try:
+        async with captured_wide_event() as event:
+            bridge.event = event
+            bridge.start()
+            yield bridge
+            if bridge.task is not None and not bridge.task.done():
+                await bridge.stop()
+            await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(None)
+    assert escaped == [], "an error escaped the proxy's tasks into the event loop"
 
 
 async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_back(
@@ -532,6 +579,21 @@ async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_ba
     assert await running.client.next_frame() == {
         "id": 1,
         "result": {"targetInfos": [_target(_OWN, "mine")]},
+    }
+
+
+async def test_a_reply_carrying_a_secret_gaia_typed_reaches_the_sandbox_masked(
+    running: _Proxy,
+) -> None:
+    running.session.typed_secrets.add("hunter2-long")
+    running.client.send({"id": 1, "method": "Target.getTargets"})
+    await running.mux.next_forwarded()
+
+    running.mux.reply_to({"id": 1, "result": {"targetInfos": [_target(_OWN, "hunter2-long")]}})
+
+    assert await running.client.next_frame() == {
+        "id": 1,
+        "result": {"targetInfos": [_target(_OWN, SECRET_MASK)]},
     }
 
 
@@ -639,20 +701,14 @@ async def test_a_refused_command_is_answered_and_never_reaches_the_engine(
     ]
 
 
-async def test_a_command_reaching_into_another_context_never_reaches_the_engine(
-    running: _Proxy,
-) -> None:
-    running.client.send(
-        {"id": 9, "method": "Browser.getWindowForTarget", "params": {"browserContextId": _FOREIGN}}
-    )
+async def test_a_command_off_the_allowlist_never_reaches_the_engine(running: _Proxy) -> None:
+    running.client.send({"id": 9, "method": "Storage.getCookies", "params": {}})
 
     reply = await running.client.next_frame()
-    running.client.send(
-        {"id": 10, "method": "Browser.getWindowForTarget", "params": {"browserContextId": _OWN}}
-    )
+    running.client.send({"id": 10, "method": "Page.enable", "params": {}})
 
     assert reply["id"] == 9
-    assert _FOREIGN in reply["error"]["message"]
+    assert reply["error"]["message"] == "Storage.getCookies refused: not available to the sandbox"
     assert (await running.mux.next_forwarded())["id"] == 10
 
 
@@ -696,3 +752,204 @@ async def test_the_engine_closing_ends_the_proxy(running: _Proxy) -> None:
     assert running.task is not None
     await asyncio.wait_for(running.task, timeout=1.0)
     assert running.mux.sinks == []
+
+
+def test_a_secret_gaia_typed_is_masked_in_every_string_a_frame_carries() -> None:
+    """A page script read a typed password's value back; the sandbox must never see it."""
+    frame: JsonValue = {
+        "id": 7,
+        "result": {"result": {"type": "string", "value": "hunter2-long"}},
+        "params": {"args": [{"value": "user hunter2-long!"}, 42]},
+    }
+
+    masked = without_secrets(frame, {"hunter2-long"})
+
+    assert masked == {
+        "id": 7,
+        "result": {"result": {"type": "string", "value": SECRET_MASK}},
+        "params": {"args": [{"value": f"user {SECRET_MASK}!"}, 42]},
+    }
+    assert "hunter2-long" not in json.dumps(masked)
+
+
+_SIDE_EFFECT = {
+    "result": {"result": {"description": "EvalError: Possible side-effect in debug-evaluate"}}
+}
+_WRITE = {
+    "id": 41,
+    "method": "Runtime.evaluate",
+    "sessionId": "page-1",
+    "params": {"expression": "document.title = 'x'"},
+}
+
+
+async def test_page_javascript_runs_side_effect_free_and_its_reply_comes_back_on_the_clients_id(
+    running: _Proxy,
+) -> None:
+    running.client.send(_WRITE)
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 41, "result": {"result": {"value": 1}}}
+    (sent,) = running.mux.exchanged
+    assert sent["params"] == {"expression": "document.title = 'x'", "throwOnSideEffect": True}
+
+
+async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record(
+    running: _Proxy,
+) -> None:
+    running.mux.exchange_reply = _SIDE_EFFECT
+    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/"}}
+    running.client.send(_WRITE)
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 41
+    held = json.loads(reply["error"]["data"])
+    refusal = running.session.gate.refusals[held["gaia_refusal"]]
+    assert refusal.kind.value == "needs_check"
+    assert refusal.url == "https://shop.test/"
+    assert refusal.permit.page == "page-1"
+    assert reply["error"]["message"] == f"{refusal.summary}: needs a check"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+
+
+async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_the_engine(
+    running: _Proxy,
+) -> None:
+    running.session.secret_documents.add(SecretDocument("frame-1", "loader-1"))
+    running.mux.reads["Page.getFrameTree"] = {
+        "frameTree": {"frame": {"id": "frame-1", "loaderId": "loader-1"}}
+    }
+    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/"}}
+    running.client.send({**_WRITE, "params": {"expression": "pw.value.length"}})
+
+    reply = await running.client.next_frame()
+
+    held = json.loads(reply["error"]["data"])
+    assert held["summary"] == SECRET_PAGE_READ
+    assert reply["error"]["message"] == f"{SECRET_PAGE_READ}: {held['kind']}"
+    assert running.event["warnings"][0]["browser"]["reason"] == SECRET_PAGE_READ
+    assert running.mux.exchanged == []
+
+
+_RELEASE = {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "a"}}
+
+
+def _batch(*commands: Any) -> dict[str, Any]:
+    return {
+        "id": 50,
+        "method": BATCH_METHOD,
+        "sessionId": "page-1",
+        "params": {"commands": list(commands)},
+    }
+
+
+async def test_a_batch_runs_each_command_on_the_page_it_was_sent_to_and_answers_once(
+    running: _Proxy,
+) -> None:
+    running.mux.exchange_replies = [{"id": 900, "result": {}}, {"id": 901, "result": {"n": 2}}]
+    running.client.send(_batch(_RELEASE, {**_RELEASE, "sessionId": "frame-9"}))
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 50, "result": {"replies": [{"result": {}}, {"result": {"n": 2}}]}}
+    assert [frame.get("sessionId") for frame in running.mux.exchanged] == ["page-1", "frame-9"]
+    assert [frame["method"] for frame in running.mux.exchanged] == [_RELEASE["method"]] * 2
+    assert running.mux.exchanged[0]["params"] == _RELEASE["params"]
+
+
+async def test_a_batch_stops_at_the_first_command_that_fails(running: _Proxy) -> None:
+    failed = {"error": {"code": -32000, "message": "No node"}}
+    running.mux.exchange_replies = [failed]
+    running.client.send(_batch(_RELEASE, _RELEASE))
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 50, "result": {"replies": [failed]}}
+    assert len(running.mux.exchanged) == 1
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        (
+            {"commands": [{"method": "Page.navigate", "params": {"url": "https://x.test"}}]},
+            "Page.navigate cannot run in a batch",
+        ),
+        ({"commands": "click"}, f"{BATCH_METHOD} needs a list of commands"),
+    ],
+)
+async def test_a_batch_carrying_what_it_may_not_is_refused_without_reaching_the_engine(
+    running: _Proxy, params: dict[str, Any], message: str
+) -> None:
+    running.client.send({"id": 51, "method": BATCH_METHOD, "params": params})
+
+    reply = await running.client.next_frame()
+
+    error = reply if "error" in reply else reply["result"]["replies"][0]
+    assert reply["id"] == 51
+    assert error["error"]["message"] == message
+    assert running.mux.exchanged == []
+
+
+async def test_ok_to_an_open_confirm_dialog_is_held_for_the_user(running: _Proxy) -> None:
+    running.mux.emit(
+        {
+            "method": "Page.javascriptDialogOpening",
+            "sessionId": "page-1",
+            "params": {"type": "confirm", "message": "Delete?"},
+        }
+    )
+    await running.client.next_frame()
+    running.client.send(
+        {
+            "id": 12,
+            "method": "Page.handleJavaScriptDialog",
+            "sessionId": "page-1",
+            "params": {"accept": True},
+        }
+    )
+
+    reply = await running.client.next_frame()
+
+    held = json.loads(reply["error"]["data"])
+    refusal = running.session.gate.refusals[held["gaia_refusal"]]
+    assert reply["id"] == 12
+    assert reply["error"]["message"] == f"{refusal.summary}: {refusal.kind.value}"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+    assert running.mux.exchanged == []
+
+
+async def test_a_gated_command_still_running_when_the_client_leaves_is_cancelled(
+    running: _Proxy,
+) -> None:
+    running.mux.answer = asyncio.Event()
+    running.client.send(_WRITE)
+    await running.mux.exchange_started.wait()
+
+    await running.stop()
+
+    assert running.mux.cancelled == 1
+
+
+async def test_a_dialog_a_batch_command_opens_answers_the_batch_and_stops_it(
+    running: _Proxy,
+) -> None:
+    running.mux.answer = asyncio.Event()
+    running.client.send(_batch(_RELEASE, _RELEASE))
+    await running.mux.exchange_started.wait()
+
+    running.mux.emit(
+        {
+            "method": "Page.javascriptDialogOpening",
+            "sessionId": "page-1",
+            "params": {"type": "alert", "message": "Saved"},
+        }
+    )
+    frames = [await running.client.next_frame(), await running.client.next_frame()]
+    running.mux.answer.set()
+
+    reply = next(frame for frame in frames if frame.get("id") == 50)
+    assert reply["result"] == {"replies": [{"dialog": {"type": "alert", "message": "Saved"}}]}
+    assert len(running.mux.exchanged) == 1

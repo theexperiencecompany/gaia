@@ -4,7 +4,7 @@ import pytest
 
 from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
-from app.services.browser.secrets import RunSecrets, SecretWithheld
+from app.services.browser.secrets import RunSecrets
 
 pytestmark = pytest.mark.unit
 
@@ -31,53 +31,22 @@ def test_a_later_task_adds_its_secrets_beside_the_ones_the_run_already_holds() -
     assert secrets.mask("hunter2-long 4821") == "<secret>password</secret> <secret>pin</secret>"
 
 
-def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
+def test_a_secret_is_handed_out_by_its_name_with_the_site_it_is_bound_to() -> None:
     secrets = RunSecrets(
         {
-            "password": BrowserSecret(value=PASSWORD, site="https://www.Example.test/login"),
-            "pin": BrowserSecret(value="1234", site="bank.test"),
+            "password": BrowserSecret(value=PASSWORD, site="example.test"),
             "empty": BrowserSecret(value="", site="example.test"),
         }
     )
 
-    assert secrets.value_for("<secret>password</secret>", "https://example.test/login") == PASSWORD
-    assert secrets.value_for("<secret>password</secret>", "https://sso.example.test/") == PASSWORD
-    assert secrets.value_for("<secret>pin</secret>", "https://bank.test/") == "1234"
-    for placeholder, url in [
-        ("<secret>password</secret>", "https://bank.test/"),
-        ("<secret>pin</secret>", "https://example.test/"),
-        ("<secret>password</secret>", "https://evil.test/example.test"),
-        ("<secret>password</secret>", "about:blank"),
-        # Browser-Use fills a secret on https only; Jev types on the same pages, no others.
-        ("<secret>password</secret>", "http://example.test/login"),
-        ("<secret>unknown</secret>", "https://example.test/"),
-    ]:
-        with pytest.raises(SecretWithheld, match=r"<secret>\w+</secret>"):
-            secrets.value_for(placeholder, url)
-    assert secrets.names == ["password", "pin"]
+    assert secrets.get("password") == BrowserSecret(value=PASSWORD, site="example.test")
+    assert secrets.get("empty") is None
+    assert secrets.get("unknown") is None
 
 
 def test_a_site_that_names_no_host_is_refused() -> None:
     with pytest.raises(ValueError, match="names no site"):
         BrowserSecret(value=PASSWORD, site="https://")
-
-
-def test_the_agent_fills_each_placeholder_only_on_its_own_site() -> None:
-    secrets = RunSecrets(
-        {
-            "password": BrowserSecret(value=PASSWORD, site="example.test"),
-            "user": BrowserSecret(value="ada", site="example.test"),
-            "pin": BrowserSecret(value="1234", site="bank.test"),
-        }
-    )
-
-    assert secrets.sensitive_data() == {
-        "https://example.test": {"password": PASSWORD, "user": "ada"},
-        "https://*.example.test": {"password": PASSWORD, "user": "ada"},
-        "https://bank.test": {"pin": "1234"},
-        "https://*.bank.test": {"pin": "1234"},
-    }
-    assert RunSecrets({}).sensitive_data() == {}
 
 
 def test_a_model_reads_the_placeholder_and_a_person_the_mask_in_every_form_a_url_carries() -> None:
@@ -95,18 +64,6 @@ def test_masking_twice_leaves_a_placeholder_whole_even_when_it_holds_a_value() -
     once = secrets.mask("signed in as admin")
 
     assert secrets.mask(once) == once == "signed in as <secret>admin</secret>"
-
-
-def test_a_text_cut_inside_a_value_keeps_no_prefix_of_it() -> None:
-    secrets = _secrets(password="hunter2-secret")
-
-    assert secrets.excerpt("welcome back hunter2-se", cut=True) == "welcome back "
-    assert secrets.excerpt("welcome back h", cut=True) == "welcome back "
-    assert secrets.excerpt("welcome back hunter2-secret", cut=True) == (
-        "welcome back <secret>password</secret>"
-    )
-    assert secrets.excerpt("a hunter", cut=False) == "a hunter"
-    assert RunSecrets({}).excerpt("a hunter", cut=True) == "a hunter"
 
 
 def test_a_password_the_task_spelled_out_is_hidden_from_people_once_it_is_typed() -> None:

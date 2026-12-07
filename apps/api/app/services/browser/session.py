@@ -48,8 +48,6 @@ class BrowserHostSession(BaseModel):
     host_url: str
     #: The engine the host runs this context on, as the host reported it.
     engine: BrowserEngine
-    #: Whether that engine is Fortress, which fingerprints itself, as the host reported it.
-    fortress: bool
     #: Where the host streams this context's live view; None when it streams none.
     live_ws: str | None
     #: The site the session opened on, where a sign-in on an unknown page is saved.
@@ -117,7 +115,6 @@ async def open_host_session(
         cdp_url=host.cdp_ws,
         host_url=host_url,
         engine=host.engine,
-        fortress=host.fortress,
         live_ws=host.live_ws,
         start_domain=domain,
         seeded_domains=seeded_domains,
