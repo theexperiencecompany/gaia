@@ -31,8 +31,12 @@ async def test_a_code_opens_its_record_until_its_time_runs_out(
     code = await codes.mint(_Grant(user_id="u1"), ttl=60)
 
     assert await codes.resolve(code) == _Grant(user_id="u1")
-    assert 50 < await fake_redis.ttl(f"test:grant:{code}") <= 60
-    assert await codes.seconds_left(code) == await fake_redis.ttl(f"test:grant:{code}")
+    before = await fake_redis.ttl(f"test:grant:{code}")
+    left = await codes.seconds_left(code)
+    after = await fake_redis.ttl(f"test:grant:{code}")
+    assert 50 < before <= 60
+    # Read on both sides: a second can pass between two reads of the key's TTL.
+    assert after <= left <= before
     assert await codes.resolve("never-minted") is None
 
 
