@@ -155,6 +155,7 @@ class ConversationEntryRow(Base):
     text: Mapped[str | None] = mapped_column(Text)
     reply_id: Mapped[str | None] = mapped_column(Text)
     task_id: Mapped[str | None] = mapped_column(Text)
+    # No foreign key: the log is history, and names an approval the ledger may since have dropped.
     approval_id: Mapped[str | None] = mapped_column(Text)
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     tool_data: Mapped[list[dict[str, object]] | None] = mapped_column(

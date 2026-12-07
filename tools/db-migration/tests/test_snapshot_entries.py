@@ -115,3 +115,14 @@ def test_faked_words_never_end_on_whitespace_a_one_line_validator_would_strip(le
 
     assert len(faked) == length
     assert faked == " ".join(faked.split())
+
+
+def test_a_platform_integration_id_the_code_defines_is_kept(anonymiser: Anonymiser) -> None:
+    """integration_id "gmail" names code, not a person; faking it leaves no gmail user to test."""
+
+    class _Record(BaseModel):
+        integration_id: str
+
+    stored = {"integration_id": "gmail"}
+
+    assert anonymiser.document(stored, policy_for((_Record,))) == stored
