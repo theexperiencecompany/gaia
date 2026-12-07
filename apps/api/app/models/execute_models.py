@@ -60,6 +60,31 @@ class DispatchErrorKind(StrEnum):
     # The call was sent before its run restarted and its result was lost; like a
     # timeout, its effect is unknown.
     INTERRUPTED = "interrupted"
+    # An outside app's call that needs the user's approval: asked in GAIA, nothing ran yet.
+    APPROVAL_PENDING = "approval_pending"
+    # The user declined an outside app's call in GAIA.
+    APPROVAL_DENIED = "approval_denied"
+    # Nobody decided an outside app's call before its approval lapsed.
+    APPROVAL_EXPIRED = "approval_expired"
+    # The user approved an outside app's call, but GAIA could not run what they approved.
+    APPROVAL_NOT_RUN = "approval_not_run"
+
+
+class ConnectedApp(BaseModel):
+    """An outside app calling through the user's grant: its approvals and idempotency keys are its own."""
+
+    model_config = ConfigDict(frozen=True)
+
+    grant_id: str
+    #: The app's name as the user knows it, shown where GAIA asks them about its calls.
+    name: str
+
+
+class ApprovalLink(BaseModel):
+    """An outside app's call waiting on the user: the approval and the GAIA page they decide it on."""
+
+    approval_id: str
+    url: str
 
 
 class DispatchError(BaseModel):

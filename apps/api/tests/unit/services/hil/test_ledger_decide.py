@@ -15,7 +15,7 @@ import time_machine
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
 from app.agents.core.outcome_review import finish_gate
-from app.agents.tools.execute.dispatch import ToolSpace
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
@@ -25,7 +25,7 @@ from app.constants.cache import (
 from app.constants.hil import DECISION_HANDOFF_LEASE, STAMPS_CHANGED, ApprovalDecision
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -1941,7 +1941,8 @@ class TestRedeemOutcomes:
 
     async def test_the_proposing_worker_may_redeem_its_own_ticket(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
-        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None)
+        ran = ToolExecutionResult(ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent")
+        seams.dispatch.return_value = ran
 
         result = await self._redeem(caller="gmail_conv-1")
 
@@ -1950,6 +1951,7 @@ class TestRedeemOutcomes:
             approval_id="ap_1",
             action=ActionResult.EXECUTED,
             detail="sent",
+            result=ran,
         )
         seams.repo.claim_executing.assert_awaited_once_with("ap_1")
         seams.dispatch.assert_awaited_once_with(
@@ -1958,7 +1960,7 @@ class TestRedeemOutcomes:
             data={"to": "b@x"},
             account=None,
             config={"user": USER_ID},
-            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
