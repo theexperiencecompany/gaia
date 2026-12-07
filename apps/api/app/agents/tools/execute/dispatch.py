@@ -100,7 +100,7 @@ async def dispatch_config_for(
     subagent_id: str | None = None,
     idempotency_key: str | None = None,
 ) -> RunnableConfig:
-    """Return a run config carrying the caller's identity in configurable and metadata, which wrappers split.
+    """Return a run config carrying the caller's identity in configurable and metadata.
 
     Layered onto run_config inside a graph run, so the tool keeps that run's stream writer and surface.
     stream_id and workflow_id name the run an off-graph call belongs to; idempotency_key is an outside
