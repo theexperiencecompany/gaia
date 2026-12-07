@@ -122,12 +122,19 @@ async def test_an_app_meets_gaia_by_name_with_instructions_naming_every_tool(
         assert tool in hello.instructions
 
 
-async def test_an_app_lists_exactly_the_code_mode_tools(seams: dict[str, Any]) -> None:
+async def test_an_app_lists_exactly_the_code_mode_and_ask_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
-    assert sorted(by_name) == ["execute", "get_tool_schema", "run_code", "search_tools"]
+    assert sorted(by_name) == [
+        "ask_gaia",
+        "ask_gaia_status",
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
     for read_tool in ("search_tools", "get_tool_schema"):
         annotations = by_name[read_tool].annotations
         assert annotations is not None

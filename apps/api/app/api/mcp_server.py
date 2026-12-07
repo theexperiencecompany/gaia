@@ -30,15 +30,20 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
-from app.api.v1.middleware.auth import get_connected_app
+from app.api.v1.middleware.auth import get_connected_app, get_current_user
 from app.api.v1.middleware.tiered_rate_limiter import (
     CostBudgetExceededException,
     RateLimitExceededException,
 )
 from app.config.connected_apps import AuthorizationServerAddresses
-from app.constants.connected_apps import MCP_RESOURCE_PATH
+from app.constants.connected_apps import (
+    ASK_GAIA_STATUS_WAIT_SECONDS,
+    ASK_GAIA_WAIT_SECONDS,
+    MCP_RESOURCE_PATH,
+)
 from app.constants.log_tags import LogTag
 from app.models.connected_app import ConnectedAppAccess
+from app.models.conversation_send_models import AskAnswer, AskPending, AskRefusal, AskReplied
 from app.models.execute_models import (
     ApprovalLink,
     DispatchError,
@@ -46,8 +51,10 @@ from app.models.execute_models import (
     ExposedTool,
     Exposure,
 )
+from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.connected_apps.clients import connected_app
+from app.services.conversation.ask import ask, read_answer
 from app.services.sandbox.errors import SandboxRateLimitError
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
@@ -65,8 +72,8 @@ _SERVER_NAME = "GAIA"
 _INSTRUCTIONS = (
     "GAIA is the user's personal assistant: their todos, memory, calendar, email and every "
     "integration they connected. Find a tool with search_tools, read its arguments with "
-    "get_tool_schema, then run it with execute. For work that takes many calls, run a script "
-    "in a fresh GAIA sandbox with run_code. A tool error says what to do next."
+    "get_tool_schema, then run it with execute. For open-ended work that needs GAIA's own "
+    "judgement, ask GAIA in plain words with ask_gaia. A tool error says what to do next."
 )
 #: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
 _UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
@@ -75,6 +82,23 @@ _TRUNCATED_NOTE = (
     f"{DEFAULT_TAIL_BYTES // 1024} KB. To see the part that was cut, run the tool again with "
     "data that narrows what it returns, such as a filter, a smaller limit or one page."
 )
+
+_ASK_NEEDS_WRITE = DispatchError(
+    kind=DispatchErrorKind.READ_ONLY,
+    detail="Asking GAIA can change the user's data, and this app has read-only access.",
+    hint="Use search_tools and execute with read tools, or ask the user to give this app "
+    "read and write access in GAIA.",
+)
+_ASK_REFUSALS: dict[AskRefusal, tuple[str, str]] = {
+    AskRefusal.UNKNOWN_CONVERSATION: (
+        "No conversation with that id belongs to this user.",
+        "Leave conversation_id out to start a new conversation.",
+    ),
+    AskRefusal.UNKNOWN_MESSAGE: (
+        "The conversation holds no message this app asked at that seq.",
+        "Pass the conversation_id and seq that ask_gaia returned.",
+    ),
+}
 
 
 class _FoundTools(BaseModel):
@@ -89,7 +113,7 @@ class _RunCodeRefusal(StrEnum):
 
 
 class _ToolError(BaseModel):
-    error: DispatchErrorKind | _RunCodeRefusal
+    error: DispatchErrorKind | _RunCodeRefusal | AskRefusal
     detail: str
     hint: str
     approval: ApprovalLink | None = None
@@ -135,6 +159,8 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
     server.tool(annotations=read_only)(_failures_logged(get_tool_schema))
     server.tool()(_failures_logged(execute))
     server.tool()(_failures_logged(run_code))
+    server.tool()(_failures_logged(ask_gaia))
+    server.tool(annotations=read_only)(_failures_logged(ask_gaia_status))
     return server
 
 
@@ -292,6 +318,31 @@ _READ_ONLY_RUN_CODE = DispatchError(
 )
 
 
+async def ask_gaia(
+    message: str, ctx: Context, conversation_id: str | None = None
+) -> CallToolResult:
+    """Ask GAIA in plain words for open-ended work: it answers as it would in its own chat.
+
+    Returns GAIA's reply, or status pending when GAIA needs longer: then call ask_gaia_status
+    with the conversation_id and seq it returned. Pass conversation_id to continue a conversation.
+    """
+    principal = _principal(ctx)
+    if not ConnectedAppAccess.of(principal.scopes).can_write:
+        return _error(_ASK_NEEDS_WRITE, None)
+    return _answered(await ask(_user(ctx), message, conversation_id, ASK_GAIA_WAIT_SECONDS))
+
+
+async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallToolResult:
+    """Read GAIA's answer to an ask_gaia call that returned pending: its reply, pending, or why it failed."""
+    principal = _principal(ctx)
+    if not ConnectedAppAccess.of(principal.scopes).can_write:
+        return _error(_ASK_NEEDS_WRITE, None)
+    answer = await read_answer(
+        principal.user_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
+    )
+    return _answered(answer)
+
+
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
     """Return the app the auth middleware signed this request in as; it admits no /mcp call without one."""
     request = ctx.request_context.request
@@ -301,6 +352,15 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
             "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
         )
     return principal
+
+
+def _user(ctx: Context) -> AuthenticatedUser:
+    """Return the user the auth middleware signed this request in as, beside its app."""
+    request = ctx.request_context.request
+    user = get_current_user(request) if isinstance(request, Request) else None
+    if user is None:
+        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+    return user
 
 
 def _ok(payload: BaseModel) -> CallToolResult:
@@ -323,3 +383,31 @@ def _refusal(payload: _ToolError) -> CallToolResult:
         content=[TextContent(type="text", text=f"{payload.detail} {payload.hint}")],
         structuredContent=payload.model_dump(mode="json", exclude_none=True),
     )
+
+
+def _answered(answer: AskAnswer | AskRefusal) -> CallToolResult:
+    """Answer an ask with GAIA's words as the text, and the whole answer as structured content."""
+    if isinstance(answer, AskRefusal):
+        detail, hint = _ASK_REFUSALS[answer]
+        return _refusal(_ToolError(error=answer, detail=detail, hint=hint))
+    return CallToolResult(
+        content=[TextContent(type="text", text=_answer_text(answer))],
+        structuredContent=answer.model_dump(mode="json"),
+    )
+
+
+def _answer_text(answer: AskAnswer) -> str:
+    if isinstance(answer, AskReplied):
+        return answer.reply
+    if isinstance(answer, AskPending):
+        waiting = (
+            "GAIA is waiting for the user to approve an action in GAIA."
+            if answer.awaiting_approval
+            else "GAIA is still working on this."
+        )
+        text = (
+            f"{waiting} Call ask_gaia_status with conversation_id {answer.conversation_id} "
+            f"and seq {answer.seq} for its answer."
+        )
+        return f"{text} GAIA said so far: {answer.reply}" if answer.reply else text
+    return f"GAIA could not carry this out ({answer.failure}). {answer.reply}".strip()

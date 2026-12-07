@@ -1,5 +1,8 @@
 """The wire shapes of the conversation runtime's surfaces: a send, its acknowledgement, one event."""
 
+from enum import StrEnum
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from app.constants.chat import ConversationSource
@@ -130,3 +133,42 @@ class ConversationEvent(ResponseModel):
     """One frame on a conversation's events stream: the screen, a patch to it, or a live delta."""
 
     frame: ScreenStreamFrame
+
+
+class _AskAnswer(BaseModel):
+    conversation_id: str
+    seq: int
+    # GAIA's latest reply to the message; empty while it has said nothing yet.
+    reply: str
+
+
+class AskReplied(_AskAnswer):
+    """GAIA answered an outside app's message and finished all the work it caused."""
+
+    status: Literal["replied"] = "replied"
+
+
+class AskPending(_AskAnswer):
+    """GAIA is still answering an outside app's message, or its work waits on the user's approval."""
+
+    status: Literal["pending"] = "pending"
+    awaiting_approval: bool
+
+
+class AskFailed(_AskAnswer):
+    """GAIA did not carry out an outside app's message: a failure, or a Stop."""
+
+    status: Literal["failed"] = "failed"
+    failure: str
+
+
+AskAnswer = AskReplied | AskPending | AskFailed
+
+
+class AskRefusal(StrEnum):
+    """Why an outside app's ask named nothing it may read."""
+
+    # No conversation with that id belongs to the app's user.
+    UNKNOWN_CONVERSATION = "unknown_conversation"
+    # The conversation holds no message an outside app asked at that seq.
+    UNKNOWN_MESSAGE = "unknown_message"
