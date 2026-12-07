@@ -17,11 +17,9 @@ and are matched whole.
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 
-# The health router also answers on these two; as prefixes they would free every
-# path in the app, so they are compared for equality. The connected-apps OAuth
-# endpoints run before any GAIA session exists; /authorize carries the user's API
-# cookie, so without this a free user would get a 402 JSON page instead of the
-# consent page.
+# The health router also answers on these two; as prefixes they would free every path,
+# so they are compared for equality. The OAuth endpoints run before any session exists,
+# and /authorize carries the API cookie: gated, a free user would get a 402, not consent.
 FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
