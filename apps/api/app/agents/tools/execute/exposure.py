@@ -10,12 +10,15 @@ is exactly what it can run.
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel
 
+from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.execute.tool_info import ToolContract, tool_contract
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.connected_app import ConnectedAppAccess
+from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.integrations.integration_status import get_all_integrations_status
+from app.services.tools.tools_service import category_display_name
 
 
 def needs_graph_state(tool: BaseTool) -> bool:
@@ -85,3 +88,29 @@ async def exposed_tool_contract(user_id: str, tool_name: str) -> ToolContract | 
     if refusal is not None:
         return refusal
     return await tool_contract(resolved)
+
+
+async def access_level_categories() -> dict[ConnectedAppAccess, list[str]]:
+    """Name the categories of GAIA's own tools each access level lets an outside app use.
+
+    read lists a category with an exposed tool declared READ; read_write, one exposing any
+    tool. Integration toolkits are left out: which are registered depends on the process.
+    """
+    registry = await get_tool_registry()
+    read: list[str] = []
+    read_write: list[str] = []
+    for category in registry.get_all_category_objects().values():
+        if category.require_integration:
+            continue
+        exposed = [
+            tool
+            for tool in category.tools
+            if category.exposes(tool.name) and not needs_graph_state(tool.tool)
+        ]
+        if not exposed:
+            continue
+        name = category_display_name(category.name)
+        read_write.append(name)
+        if any(tool.effect is ToolEffect.READ for tool in exposed):
+            read.append(name)
+    return {ConnectedAppAccess.READ: read, ConnectedAppAccess.READ_WRITE: read_write}
