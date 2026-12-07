@@ -61,7 +61,6 @@ _MESSAGING_APPROVAL: Final[str] = (
 )
 
 
-# An outside app cannot decide an approval: it goes to the phone's push and the linked chat app.
 _MCP_APPROVAL: Final[str] = (
     "APPROVALS ON THIS PLATFORM:\n"
     "- When an action needs the user's approval, it does not run until they decide, and "
