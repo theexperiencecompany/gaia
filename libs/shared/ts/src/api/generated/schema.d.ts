@@ -7770,7 +7770,7 @@ export interface components {
         BotSettingsResponse: {
             /**
              * Account Created At
-             * @description Account creation date ISO string (null if not available)
+             * @description Account creation time (null if not available)
              */
             account_created_at: string | null;
             /**
@@ -10009,7 +10009,10 @@ export interface components {
         CreateConversationResponse: {
             /** Conversation Id */
             conversation_id: string;
-            /** Createdat */
+            /**
+             * Createdat
+             * Format: date-time
+             */
             createdAt: string;
             /** Detail */
             detail: string;
@@ -21252,7 +21255,10 @@ export interface components {
          * @description One item in the ``GET /usage/history`` response list.
          */
         UsageHistoryEntry: {
-            /** Date */
+            /**
+             * Date
+             * Format: date-time
+             */
             date: string;
             /** Features */
             features: {

@@ -37,7 +37,7 @@ class LLMCallDocument(StoredDocument):
 
     Every field is a count, a flag, a timestamp or an identifier. Adding a field
     that carries prompt or completion text — even a truncated preview — breaks
-    the collection's one invariant.
+    the ledger's one invariant.
     """
 
     created_at: datetime

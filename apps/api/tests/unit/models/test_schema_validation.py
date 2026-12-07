@@ -1,5 +1,7 @@
 """Unit tests for Pydantic model validation across chat, message, and user models."""
 
+from datetime import UTC, datetime
+
 from pydantic import ValidationError
 import pytest
 
@@ -138,6 +140,11 @@ class TestBatchSyncRequest:
         )
         assert len(r.conversations) == 2
         assert r.conversations[1].last_updated is None
+        assert r.conversations[0].last_updated == datetime(2024, 1, 1, tzinfo=UTC)
+
+    def test_a_last_updated_that_is_not_a_timestamp_is_rejected(self):
+        with pytest.raises(ValidationError, match="last_updated"):
+            ConversationSyncItem(conversation_id="c1", last_updated="yesterday")
 
 
 class TestOnboardingRequest:

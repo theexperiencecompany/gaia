@@ -639,7 +639,7 @@ class CalendarPreferencesDocument(OwnedDocument):
 
 
 class CalendarPreferencesUpdate(BaseModel):
-    """Typed ``$set`` fields for calendar preferences."""
+    """Typed fields to set on calendar preferences."""
 
     model_config = ConfigDict(extra="forbid")
 

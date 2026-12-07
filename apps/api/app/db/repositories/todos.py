@@ -951,7 +951,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def add_labels(
         self, todo_id: str, *, user_id: str, labels: list[str]
     ) -> TodoDocument | None:
-        """Add labels to a todo without duplicating existing ones ($addToSet)."""
+        """Add labels to a todo without duplicating existing ones."""
         return await self._set(
             {"labels": appended_unique(Todo.labels, labels)}, *owned(todo_id, user_id)
         )

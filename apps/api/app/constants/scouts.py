@@ -71,7 +71,7 @@ SCOUT_PAGE_SIZE_ARGS: Final[frozenset[str]] = frozenset(
         "top",
     }
 )
-#: How long the brief remembers an item no brief has seen since; the TTL index expires the rest.
+#: How long the brief remembers an item no brief has seen since; the retention purge deletes the rest.
 SIGNAL_MEMORY_RETENTION: Final = timedelta(days=90)
 #: How recently an app must say an item was created for a brief to call its first sighting new.
 SIGNAL_NEW_WITHIN: Final = timedelta(days=1)
