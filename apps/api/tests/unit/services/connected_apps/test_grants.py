@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Iterator
 import contextlib
 from datetime import datetime, timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 from bson import ObjectId
@@ -25,6 +25,7 @@ from app.services.connected_apps import grants
 from app.services.refresh_credential import (
     CredentialRevoked,
     InvalidRefreshToken,
+    RetryRecordNotStored,
     generate_refresh_token,
     hash_refresh_token,
 )
@@ -390,6 +391,29 @@ class TestRetryGrace:
         assert list(cache.store) == [
             f"connectedapp:refreshretry:{hash_refresh_token(issued.refresh_token.get_secret_value())}"
         ]
+
+    async def test_a_rotation_whose_retry_record_was_not_stored_keeps_the_grant_and_its_token(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        user_id: str,
+        cache: RotationRetryCache,
+        captured: MagicMock,
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        token = issued.refresh_token.get_secret_value()
+        captured.reset_mock()
+
+        with (
+            patch.object(cache, "set", AsyncMock(return_value=False)),
+            pytest.raises(RetryRecordNotStored),
+        ):
+            await grants.rotate(token)
+
+        row = await _row(sessions, issued.grant_id)
+        assert (row.status, row.revoke_reason) == (ConnectedAppGrantStatus.ACTIVE, None)
+        assert row.refresh_token_hash == hash_refresh_token(token)
+        captured.assert_not_called()
+        assert (await grants.rotate(token)).credential_id == issued.grant_id
 
     async def test_a_retry_after_a_revoke_is_refused(self, user_id: str) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")

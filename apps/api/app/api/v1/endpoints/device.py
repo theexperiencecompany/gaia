@@ -53,6 +53,7 @@ from app.services.device.device_service import (
     self_pair_device,
     start_pairing,
 )
+from app.services.refresh_credential import RetryRecordNotStored
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.devices import DeviceApproved, DeviceRevoked, DeviceSelfPaired
 from shared.py.wide_events import log
@@ -182,6 +183,10 @@ async def device_token(payload: DeviceTokenRequest) -> DeviceTokenResponse:
             reason=str(e),
         )
         raise HTTPException(status_code=401, detail=str(e)) from e
+    except RetryRecordNotStored as e:
+        raise HTTPException(
+            status_code=503, detail="Token exchange is temporarily unavailable, retry"
+        ) from e
     access_token, expires_in = create_device_token(device_id, user_id)
     log.set_ns("device", device_id=device_id)
     log.audit("device token exchanged", actor=user_id, resource=device_id)

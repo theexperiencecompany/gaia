@@ -103,8 +103,9 @@ async def authorize_grant(
 async def rotate(refresh_token: str) -> RotatedCredential:
     """Exchange a grant's refresh token for its replacement, revoking the grant on a replay.
 
-    Raises InvalidRefreshToken for an unknown or replayed token and CredentialRevoked when
-    the grant is revoked or has been idle past CONNECTED_APP_GRANT_IDLE_EXPIRY.
+    Raises InvalidRefreshToken for an unknown or replayed token and CredentialRevoked for a
+    revoked or idle grant. RetryRecordNotStored leaves the grant and token untouched, so it is
+    a temporary failure to retry, never an invalid token.
     """
     await _expire_if_idle(refresh_token)
     return await rotate_refresh_credential(ConnectedAppGrant, refresh_token, _revoke_replayed)

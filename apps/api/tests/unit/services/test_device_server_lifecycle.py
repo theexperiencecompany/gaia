@@ -31,7 +31,11 @@ from app.db.sql_base import Base
 from app.models.device import Device, DeviceMCPServer, DeviceServerStatus, DeviceStatus
 from app.services import refresh_credential
 from app.services.device import device_service
-from app.services.refresh_credential import RotatedCredential, hash_refresh_token
+from app.services.refresh_credential import (
+    RetryRecordNotStored,
+    RotatedCredential,
+    hash_refresh_token,
+)
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 from tests.refresh_credential_fakes import RotationRetryCache
@@ -801,6 +805,22 @@ class TestRefreshTokenRotation:
                 await s.commit()
             with pytest.raises(device_service.PairingError, match="revoked"):
                 await device_service.rotate_refresh_token("old-token")
+
+    async def test_a_rotation_whose_retry_record_was_not_stored_is_not_taken_for_a_rejected_token(
+        self, sqlite_session: async_sessionmaker
+    ) -> None:
+        await self._seed_device(sqlite_session)
+        with (
+            self._cache() as cache,
+            patch.object(cache, "set", AsyncMock(return_value=False)),
+            pytest.raises(RetryRecordNotStored),
+        ):
+            await device_service.rotate_refresh_token("old-token")
+
+        async with sqlite_session() as s:
+            device = (await s.execute(select(Device).where(Device.id == "dev1"))).scalar_one()
+        assert device.status == DeviceStatus.ACTIVE
+        assert device.refresh_token_hash == hash_refresh_token("old-token")
 
     async def test_an_unknown_token_is_rejected_as_invalid(
         self, sqlite_session: async_sessionmaker

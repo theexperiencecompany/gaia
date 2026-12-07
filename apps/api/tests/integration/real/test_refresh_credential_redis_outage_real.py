@@ -17,7 +17,7 @@ from app.models.connected_app import (
     ConnectedAppScope,
 )
 from app.services.connected_apps import grants
-from app.services.refresh_credential import hash_refresh_token
+from app.services.refresh_credential import RetryRecordNotStored, hash_refresh_token
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("pg_engine")]
 
@@ -47,7 +47,9 @@ async def _grant(grant_id: str) -> ConnectedAppGrant:
 
 
 @pytest.mark.usefixtures("redis_down")
-async def test_concurrent_rotations_while_redis_is_down_leave_the_grant_active() -> None:
+async def test_concurrent_rotations_while_redis_is_down_fail_retryably_and_leave_the_grant_active(
+    real_redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
     issued = await grants.authorize_grant(
         str(ObjectId()), "claude-desktop", [ConnectedAppScope.READ], "dcr"
     )
@@ -57,6 +59,9 @@ async def test_concurrent_rotations_while_redis_is_down_leave_the_grant_active()
         grants.rotate(token), grants.rotate(token), return_exceptions=True
     )
 
+    assert [type(outcome) for outcome in outcomes] == [RetryRecordNotStored] * 2
     grant = await _grant(issued.grant_id)
-    assert (grant.status, grant.revoke_reason) == (ConnectedAppGrantStatus.ACTIVE, None), outcomes
+    assert (grant.status, grant.revoke_reason) == (ConnectedAppGrantStatus.ACTIVE, None)
     assert grant.refresh_token_hash == hash_refresh_token(token)
+    monkeypatch.setattr(redis_cache, "redis", real_redis)
+    assert (await grants.rotate(token)).credential_id == issued.grant_id

@@ -29,6 +29,10 @@ class CredentialRevoked(Exception):
     """The credential behind the token has been revoked."""
 
 
+class RetryRecordNotStored(Exception):
+    """Redis did not store the rotation's retry record, so the rotation was abandoned and the token still works."""
+
+
 class RotatedCredential(BaseModel):
     """A rotation's outcome, which a lost-response retry is handed again."""
 
@@ -74,7 +78,8 @@ async def rotate_refresh_credential(
 
     A concurrent or lost-response retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS gets the
     same replacement; a replayed, already-rotated token past the grace has on_replay revoke
-    the credential.
+    the credential. Raises RetryRecordNotStored before committing when Redis cannot hold the
+    retry record, since a retry would otherwise read its absence as a replay.
     """
     token_hash = hash_refresh_token(refresh_token)
     retry_key = _refresh_retry_key(model, token_hash)
@@ -109,7 +114,8 @@ async def rotate_refresh_credential(
         rotated = RotatedCredential(
             credential_id=current.id, user_id=current.user_id, refresh_token=new_token
         )
-        await redis_cache.set(retry_key, rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS)
+        if not await redis_cache.set(retry_key, rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS):
+            raise RetryRecordNotStored
         await session.commit()
 
     return rotated
