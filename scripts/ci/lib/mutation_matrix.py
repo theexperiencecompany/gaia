@@ -630,6 +630,28 @@ def _is_untracked(path: str) -> bool:
     )
 
 
+@cache
+def _renamed_from(revisions: tuple[str, ...]) -> dict[str, str]:
+    """Map each path this diff renamed to the path it had on the base."""
+    try:
+        out = subprocess.check_output(
+            ["git", "diff", "--find-renames", "--name-status", "--diff-filter=R", *revisions],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"::error::mutation gate: could not list renames against {revisions[0]}: {exc}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    renames: dict[str, str] = {}
+    for line in out.splitlines():
+        _status, old, new = line.split("\t")
+        renames[new] = old
+    return renames
+
+
 def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
     """PR-changed line ranges for a file, from the merge-base diff (unified=0).
 
@@ -645,10 +667,13 @@ def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
     if not in_ci and _is_untracked(path):
         line_count = len(Path(path).read_text().splitlines())
         return [[1, line_count]] if line_count else []
-    revisions = [merge_base, "HEAD"] if in_ci else [merge_base]
+    revisions = (merge_base, "HEAD") if in_ci else (merge_base,)
+    # A moved module diffs against its old path, or every line would read as added.
+    source = _renamed_from(revisions).get(path)
+    pathspec = [source, path] if source else [path]
     try:
         out = subprocess.check_output(
-            ["git", "diff", "--unified=0", *revisions, "--", path],
+            ["git", "diff", "--unified=0", "--find-renames", *revisions, "--", *pathspec],
             text=True,
             stderr=subprocess.DEVNULL,
         )
