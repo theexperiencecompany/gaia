@@ -141,8 +141,6 @@ class Tool:
         # HIL destructive flag: None = unclassified (LLM classifier decides
         # later); True/False = reviewed (internal tools + curated slugs).
         self.destructive = destructive
-        # What the tool may do: declared by its in-repo category's read set; None
-        # for a provider tool, whose own metadata declares it (execute/effect.py).
         self.effect = effect
 
 
@@ -174,9 +172,6 @@ class CategoryRisk:
     Tools that ask in every HIL mode are ``ALWAYS_ASK_TOOLS`` (app.constants.hil).
     """
 
-    # The tools that only read. An in-repo category passes its set (frozenset() when
-    # every tool writes) and every tool outside it is WRITE; a provider category
-    # (Composio, MCP) passes None and its tools declare the effect in their metadata.
     read_tools: frozenset[str] | None
     destructive_tools: set[str] | None = None
 
@@ -353,11 +348,7 @@ class ToolRegistry:
     def _initialize_categories(self) -> None:
         """Initialize core tool categories. Provider tools are loaded lazily.
 
-        INVARIANT: every in-repo category passes an explicit ``destructive_tools``
-        set (empty when none are destructive) and an explicit ``read_tools`` set
-        (empty when every tool writes), so no in-repo tool is ever left unclassified
-        and a read-only caller is refused everything outside the read set. The
-        destructive built-ins are code-reviewed: ``send_notification`` (external
+        The destructive built-ins are code-reviewed: ``send_notification`` (external
         delivery) and ``execute_workflow`` (autonomous run-now). Everything else is
         reversible / user-owned / read-only / sandbox-local and therefore safe.
         """

@@ -318,9 +318,6 @@ HIL_ACKS_DENIED_ONLY: Final[tuple[str, ...]] = (
     "Okay, leaving it.",
 )
 
-# A read-only caller may run a tool only when it reads: its registry category says so (in-repo),
-# its own metadata does (MCP readOnlyHint, Composio tags), or no write-intent token appears and
-# a cheap model finds no side effect (agents/tools/execute/effect.py).
 MCP_READ_ONLY_HINT: Final[str] = "readOnlyHint"
 MCP_DESTRUCTIVE_HINT: Final[str] = "destructiveHint"
 #: Key under a tool's metadata where the Composio tags of its slug are stashed.

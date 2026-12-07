@@ -23,7 +23,6 @@ from app.utils.errors import AppError
 class ExecuteGrant(BaseModel):
     """What one sandbox token lets a script do, and for which run."""
 
-    # A claim the verifier does not know fails the token instead of being dropped.
     model_config = ConfigDict(extra="forbid")
 
     user_id: str
@@ -38,9 +37,7 @@ class ExecuteGrant(BaseModel):
     # Minting agent tool space, confined as the in-graph proxy confines direct
     # calls; None is the executor space (whole registry).
     scoped_tool_names: list[str] | None
-    # What the token's calls may do. Required like scoped_tool_names: a default
-    # would be READ_WRITE, and a token minted before the claim existed must not
-    # read as one.
+    # No default: a token minted before this claim existed must not read as READ_WRITE.
     effect: AllowedEffect
 
 
