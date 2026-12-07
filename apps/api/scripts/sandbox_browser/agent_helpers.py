@@ -40,7 +40,7 @@ class GaiaRefusal(RuntimeError):
         self.summary = summary
 
 
-def _ask(question: dict) -> dict:
+def _ask(question: _wire.CheckQuestion | _wire.TypeSecretQuestion | _wire.RefusedQuestion):
     """Ask GAIA through the runner and return its answer."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(_ANSWER_TIMEOUT_SECONDS)
@@ -52,11 +52,12 @@ def _ask(question: dict) -> dict:
     return json.loads(line)
 
 
-def _refusal(error: BaseException | dict) -> dict | None:
-    """The gate's refusal record carried by a CDP error, or None for any other error."""
+def _refusal(error: BaseException | dict) -> tuple[_wire.RefusalNote, str] | None:
+    """The gate's refusal a CDP error carries, with the error's message; None for any other error."""
     if isinstance(error, dict):
         payload = error
     else:
+        # cdp-use 1.4.5 raises RuntimeError(data["error"]): its str() is the CDP error dict's repr.
         try:
             payload = ast.literal_eval(str(error))
         except (ValueError, SyntaxError):
@@ -64,23 +65,20 @@ def _refusal(error: BaseException | dict) -> dict | None:
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, str) or _wire.REFUSAL_KEY not in data:
         return None
-    record = json.loads(data)
-    return record | {"message": payload.get("message", "")}
+    return json.loads(data)[_wire.REFUSAL_KEY], payload.get("message", "")
 
 
-def _stop(record: dict) -> GaiaRefusal:
+def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
     """Report a stopped step to the runner and return the exception that ends the cell."""
-    kind, refusal_id, summary = record["kind"], record[_wire.REFUSAL_KEY], record["summary"]
-    _ask(
-        {"type": _wire.Question.REFUSED, "refusal_id": refusal_id, "kind": kind, "summary": summary}
-    )
+    _ask(_wire.RefusedQuestion(type=_wire.Question.REFUSED, refusal=note))
+    kind, refusal_id, summary = note["kind"], note["refusal_id"], note["summary"]
     if kind == _wire.RefusalKind.NEEDS_APPROVAL:
         message = (
             f"Stopped before a final step: {summary}. It needs the user's approval: call "
             f"{_wire.SUBMIT_CALL.format(refusal_id=refusal_id)}, then repeat exactly this step."
         )
     else:
-        message = f"Refused: {record['message']}"
+        message = f"Refused: {message}"
     return GaiaRefusal(kind, refusal_id, summary, message)
 
 
@@ -89,20 +87,20 @@ def _checked(run):
     try:
         return run()
     except RuntimeError as error:
-        record = _refusal(error)
-        if record is None:
+        refused = _refusal(error)
+        if refused is None:
             raise
-        if record["kind"] != _wire.RefusalKind.NEEDS_CHECK:
-            raise _stop(record) from None
-    answer = _ask({"type": _wire.Question.CHECK, "refusal_id": record[_wire.REFUSAL_KEY]})
-    if not answer.get("permitted"):
-        raise _stop(
-            record
-            | {
-                "kind": _wire.RefusalKind.NEEDS_APPROVAL,
-                "summary": answer.get("summary") or record["summary"],
-            }
-        ) from None
+        note, message = refused
+        if note["kind"] != _wire.RefusalKind.NEEDS_CHECK:
+            raise _stop(note, message) from None
+    answer = _ask(_wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"]))
+    if not answer["permitted"]:
+        held = _wire.RefusalNote(
+            refusal_id=note["refusal_id"],
+            kind=_wire.RefusalKind.NEEDS_APPROVAL,
+            summary=answer["summary"] or note["summary"],
+        )
+        raise _stop(held, message) from None
     return run()
 
 
@@ -118,10 +116,10 @@ def _batch(commands: list[dict]) -> list[dict]:
                 'cdp("Page.handleJavaScriptDialog", accept=True) (or accept=False).'
             )
         if "error" in reply:
-            record = _refusal(reply["error"])
-            if record is None:
+            refused = _refusal(reply["error"])
+            if refused is None:
                 raise RuntimeError(reply["error"])
-            raise _stop(record)
+            raise _stop(*refused)
     return replies
 
 
@@ -222,7 +220,7 @@ def gaia_type_secret(name, selector=None):
         if object_id is None:
             raise RuntimeError(f"type_secret: element not found: {selector!r}")
         _batch([{"method": "DOM.focus", "params": {"objectId": object_id}}])
-    answer = _ask({"type": _wire.Question.TYPE_SECRET, "name": name})
+    answer = _ask(_wire.TypeSecretQuestion(type=_wire.Question.TYPE_SECRET, name=name))
     if "error" in answer:
         raise RuntimeError(f"type_secret({name!r}): {answer['error']}")
     return f"typed {name} on {answer['typed']}"

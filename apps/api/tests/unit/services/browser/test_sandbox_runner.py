@@ -16,7 +16,7 @@ from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from pydantic import ValidationError
 import pytest
 
-from app.browser_host.sandbox_wire import Question
+from app.browser_host.sandbox_wire import Answer, CheckQuestion, Question
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
@@ -43,7 +43,8 @@ from tests.unit.services.browser.conftest import host_session
 
 pytestmark = pytest.mark.unit
 
-_RESULT = {"result": {"output": "42", "page": {"attached": {"id": "t", "url": "u", "title": "T"}}}}
+_TAB = {"id": "t", "url": "u", "title": "T"}
+_RESULT = {"result": {"output": "42", "page": {"attached": _TAB, "tabs": [_TAB], "unread": None}}}
 
 
 def _line(payload: dict[str, Any]) -> str:
@@ -148,7 +149,7 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Sandbox]:
     return _install
 
 
-async def _no_questions(question: CellQuestion) -> dict[str, object]:
+async def _no_questions(question: CellQuestion) -> Answer:
     raise AssertionError(f"the cell asked {question}")
 
 
@@ -158,8 +159,7 @@ async def test_a_cell_runs_on_the_serving_runner_and_its_result_comes_back(sandb
     result = await run_cell("u1", "c1", host_session(), "print(42)", _no_questions)
 
     assert result.output == "42"
-    assert result.page.attached is not None
-    assert result.page.attached.title == "T"
+    assert result.page["attached"] == _TAB
     cmd, kw, handle = fake.handles[0]
     assert cmd.endswith("gaia_browser.py cell s1")
     assert kw["stdin"] is True
@@ -175,20 +175,32 @@ async def test_a_cell_s_questions_are_answered_on_its_stdin(sandbox: Any) -> Non
     fake = sandbox([[ask, _line(_RESULT)]])
     asked: list[CellQuestion] = []
 
-    async def answer(question: CellQuestion) -> dict[str, object]:
+    async def answer(question: CellQuestion) -> Answer:
         asked.append(question)
-        return {"permitted": True}
+        return {"permitted": True, "summary": ""}
 
     await run_cell("u1", "c1", host_session(), "js('x')", answer)
 
-    assert asked == [CellQuestion(type=Question.CHECK, refusal_id="r1")]
-    assert fake.handles[0][2].stdin[1] == {"permitted": True}
+    assert asked == [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
+    assert fake.handles[0][2].stdin[1] == {"permitted": True, "summary": ""}
 
 
-async def test_a_question_the_api_does_not_know_fails_the_cell(sandbox: Any) -> None:
-    sandbox([[_line({"ask": {"type": "read_secret", "name": "pw"}})]])
+@pytest.mark.parametrize(
+    "question",
+    [
+        {"type": "read_secret", "name": "pw"},
+        {"type": "check"},
+        {"type": "type_secret"},
+        {"type": "refused", "refusal_id": "r1"},
+    ],
+    ids=["unknown", "check-without-refusal", "secret-without-name", "refused-is-the-runners-own"],
+)
+async def test_a_question_the_api_cannot_answer_fails_the_cell(
+    sandbox: Any, question: dict[str, str]
+) -> None:
+    sandbox([[_line({"ask": question})]])
 
-    with pytest.raises(ValidationError, match="read_secret"):
+    with pytest.raises(ValidationError):
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
 
@@ -208,14 +220,14 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
     fake = sandbox([[_line({"down": True})], [ask, _line(_RESULT)]])
     asked: list[CellQuestion] = []
 
-    async def answer(question: CellQuestion) -> dict[str, object]:
+    async def answer(question: CellQuestion) -> Answer:
         asked.append(question)
-        return {"permitted": True}
+        return {"permitted": True, "summary": ""}
 
     result = await run_cell("u1", "c1", host_session(), "1", answer)
 
     assert result.output == "42"
-    assert asked == [CellQuestion(type=Question.CHECK, refusal_id="r1")]
+    assert asked == [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
     assert fake.written == {
         str(SANDBOX_BROWSER_RUNNER_DIR / path.name): path.read_text() for path in RUNNER_SOURCES
     }

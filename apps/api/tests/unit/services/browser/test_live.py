@@ -13,6 +13,7 @@ import pytest
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.browser_host.page_reads import PASSWORD_SET
+from app.browser_host.sandbox_wire import Page
 from app.browser_host.wire import FieldValue
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
@@ -65,7 +66,7 @@ from app.services.browser.live import (
     update_record,
 )
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
-from app.services.browser.sandbox_runner import Answerer, CellPage, CellResult
+from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
 from app.services.browser.session import BrowserHostSession, chrome_host_url
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
@@ -151,7 +152,9 @@ class _Host:
         if not (user_id and isinstance(user_id, str) and callable(answer)):
             raise TypeError(f"a cell needs its user and an answerer, got {user_id!r}, {answer!r}")
         self.cells.append((conversation_id, host.session_id, code))
-        return CellResult(output="", error=self.cell_error, page=CellPage(attached=None, tabs=[]))
+        return CellResult(
+            output="", error=self.cell_error, page=Page(attached=None, tabs=[], unread=None)
+        )
 
     async def engine_failure(self, session: BrowserHostSession) -> EngineFailure | None:
         self.probed.append(session.session_id)
@@ -785,7 +788,7 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
     # Reopened, it still names the step it waited on, so its release frees that site.
     assert browser.record.user_step == UserStep(url="https://accounts.shop.test/login")
     assert host.opened[0]["start_url"] == "https://shop.test/apply"
-    assert host.cells == [("c1", "s1", 'goto_url("https://shop.test/apply")\nwait_for_load()')]
+    assert host.cells == [("c1", "s1", navigation_cell("https://shop.test/apply"))]
     assert host.client.restored == [FieldValue(label="Full name", value="Ada")]
     assert browser.record.secret_names == ["pw"]
     told = browser.take_resume_note()

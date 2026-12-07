@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 import re
+from typing import Literal, TypedDict
 
 
 class RefusalKind(StrEnum):
@@ -43,7 +44,74 @@ class Question(StrEnum):
     REFUSED = "refused"
 
 
-#: The key of a refused command's CDP error data that names its refusal.
+class RefusalNote(TypedDict):
+    """A command the gate stopped, as its refused reply carries it and the sandbox relays it."""
+
+    refusal_id: str
+    kind: RefusalKind
+    summary: str
+
+
+class CheckQuestion(TypedDict):
+    """Judge the page JavaScript the gate held under refusal_id."""
+
+    type: Literal[Question.CHECK]
+    refusal_id: str
+
+
+class TypeSecretQuestion(TypedDict):
+    """Type the user's secret name into the focused field."""
+
+    type: Literal[Question.TYPE_SECRET]
+    name: str
+
+
+class RefusedQuestion(TypedDict):
+    """A step the gate stopped, told to the runner for the cell's result."""
+
+    type: Literal[Question.REFUSED]
+    refusal: RefusalNote
+
+
+class CheckAnswer(TypedDict):
+    """Whether held page JavaScript may run; summary names the final step it would take, "" when permitted."""
+
+    permitted: bool
+    summary: str
+
+
+class TypedAnswer(TypedDict):
+    """The page host the secret was typed on."""
+
+    typed: str
+
+
+class AnswerError(TypedDict):
+    """Why a question could not be answered."""
+
+    error: str
+
+
+#: What GAIA answers a cell's question with: one JSON line back to the cell.
+Answer = CheckAnswer | TypedAnswer | AnswerError
+
+
+class Tab(TypedDict):
+    id: str
+    url: str
+    title: str
+
+
+class Page(TypedDict):
+    """The page after a cell: the tab it drives and every tab open."""
+
+    attached: Tab | None
+    tabs: list[Tab]
+    #: Why the page could not be read after the cell (the tab closed, the route dropped).
+    unread: str | None
+
+
+#: The key of a refused command's CDP error data that holds its RefusalNote.
 REFUSAL_KEY = "gaia_refusal"
 #: GAIA's own CDP method: input commands run in order on the host, one round trip.
 BATCH_METHOD = "Gaia.batch"

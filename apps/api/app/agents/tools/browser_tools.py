@@ -13,7 +13,6 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
-import json
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -53,7 +52,7 @@ from app.services.browser.live import (
 )
 from app.services.browser.python_cell import run_python
 from app.services.browser.run_rules import as_written, unreachable, users_site
-from app.services.browser.sandbox_runner import prepare_sandbox, start_cell_runner
+from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
 from app.templates.docstrings.browser_docs import (
@@ -125,9 +124,7 @@ async def _open_page(browser: LiveBrowser, url: str) -> str | list[ContentBlock]
     """Open url, once more when it was not reached; the user's own site missed twice ends the run (run_stop)."""
     host = browser.host
     for _attempt in range(_OPEN_ATTEMPTS):
-        opened = await run_python(
-            browser, f"goto_url({json.dumps(url)})\n_ = wait_for_load()", goal=f"Opening {url}"
-        )
+        opened = await run_python(browser, navigation_cell(url), goal=f"Opening {url}")
         missed = unreachable(await host_client.read_load(host))
         if missed is None:
             return opened

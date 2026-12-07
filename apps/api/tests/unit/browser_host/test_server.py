@@ -66,6 +66,13 @@ class _HostStub:
         self.stop = AsyncMock()
         self.failed = False
 
+    def session(self, session_id: str) -> MagicMock:
+        """Raise as BrowserHost.session does when get finds nothing."""
+        found = self.get(session_id)
+        if found is None:
+            raise SessionNotFoundError(session_id)
+        return found
+
 
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> _HostStub:
@@ -285,12 +292,12 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
     )
 
 
-def test_a_refusal_of_a_gone_session_is_a_404(client: TestClient, host: _HostStub) -> None:
+def test_a_refusal_of_a_gone_session_is_the_tables_404(client: TestClient, host: _HostStub) -> None:
     host.get.return_value = None
 
     resp = client.get("/sessions/gone/refusals/r1")
 
-    assert (resp.status_code, resp.json()) == (404, {"detail": "session_not_found"})
+    assert (resp.status_code, resp.json()) == (404, {"detail": "session not found"})
 
 
 def test_healthz_is_503_when_the_engine_does_not_answer(

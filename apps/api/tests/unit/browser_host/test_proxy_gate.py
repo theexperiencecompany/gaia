@@ -183,9 +183,11 @@ def test_a_refusal_reply_is_a_cdp_error_carrying_what_the_sandbox_relays() -> No
     assert reply["error"]["code"] == CDP_REFUSED_CODE
     assert reply["error"]["message"] == "stopped"
     assert json.loads(reply["error"]["data"]) == {
-        "gaia_refusal": refusal.refusal_id,
-        "kind": "needs_approval",
-        "summary": 'Click "Pay"',
+        "gaia_refusal": {
+            "refusal_id": refusal.refusal_id,
+            "kind": "needs_approval",
+            "summary": 'Click "Pay"',
+        }
     }
     assert "data" not in refusal_reply(8, "refused")["error"]
 

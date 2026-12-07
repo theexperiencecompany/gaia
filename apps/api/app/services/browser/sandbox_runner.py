@@ -11,20 +11,27 @@ the cell sent once more.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 import json
 from pathlib import Path
 import re
 import shlex
 import time
+from typing import Annotated
 
 from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from app.browser_host import sandbox_wire
-from app.browser_host.sandbox_wire import Question, RunnerLine
-from app.browser_host.wire import RefusalNote
+from app.browser_host.sandbox_wire import (
+    Answer,
+    CheckQuestion,
+    Page,
+    RefusalNote,
+    RunnerLine,
+    TypeSecretQuestion,
+)
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
@@ -55,34 +62,17 @@ _LOG_TAIL_LINES = 20
 _STDERR_TAIL_CHARS = 2000
 
 
-class CellQuestion(BaseModel):
-    """What a running cell asks GAIA: a page-JavaScript check, or a secret to type."""
+#: A question a running cell asks GAIA, told apart by its type.
+CellQuestion = Annotated[CheckQuestion | TypeSecretQuestion, Field(discriminator="type")]
+_QUESTION: TypeAdapter[CellQuestion] = TypeAdapter(CellQuestion)
 
-    type: Question
-    refusal_id: str | None = None
-    name: str | None = None
-
-
-#: Answers a cell's question; its dict goes back to the cell as one JSON line.
-Answerer = Callable[[CellQuestion], Awaitable[dict[str, object]]]
-
-
-class CellTab(BaseModel):
-    id: str
-    url: str
-    title: str
-
-
-class CellPage(BaseModel):
-    """The page after the cell: the tab it drives and every tab open."""
-
-    attached: CellTab | None = None
-    tabs: list[CellTab] = Field(default_factory=list)
-    #: Why the page could not be read after the cell (the tab closed, the route dropped).
-    unread: str | None = None
+#: Answers a cell's question; the answer goes back to the cell as one JSON line.
+Answerer = Callable[[CellQuestion], Awaitable[Answer]]
 
 
 class CellImage(BaseModel):
+    """An image the cell showed, as browser-use's screenshot helpers report it."""
+
     data: str
     media_type: str
 
@@ -94,7 +84,7 @@ class CellResult(BaseModel):
     error: str | None = None
     #: Images the cell showed (browser-use's screenshot helpers).
     images: list[CellImage] = Field(default_factory=list)
-    page: CellPage = Field(default_factory=CellPage)
+    page: Page
     refusal: RefusalNote | None = None
 
 
@@ -166,7 +156,7 @@ async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHo
     await handle.disconnect()
 
 
-async def _send(handle: AsyncCommandHandle, message: dict[str, object]) -> None:
+async def _send(handle: AsyncCommandHandle, message: Mapping[str, object]) -> None:
     await handle.send_stdin(json.dumps(message) + "\n")
 
 
@@ -214,7 +204,7 @@ async def _cell(
     try:
         async with asyncio.timeout(deadline):
             while RunnerLine.ASK in (line := await _next_line(lines, exited)):
-                await _send(handle, await answer(CellQuestion.model_validate(line[RunnerLine.ASK])))
+                await _send(handle, await answer(_QUESTION.validate_python(line[RunnerLine.ASK])))
     except TimeoutError as exc:
         raise BrowserUnavailableError(
             f"The browser runner did not answer the cell within {deadline:g}s"
@@ -223,6 +213,11 @@ async def _cell(
         exited.cancel()
         await handle.kill()
     return line
+
+
+def navigation_cell(url: str) -> str:
+    """Return the cell that opens url and waits for it to load."""
+    return f"goto_url({json.dumps(url)})\n_ = wait_for_load()"
 
 
 async def prepare_sandbox(user_id: str) -> None:
@@ -253,14 +248,16 @@ async def run_cell(
         if RunnerLine.RESULT not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
         result = CellResult.model_validate(line[RunnerLine.RESULT])
+    refusal: RefusalNote | None = result.refusal
+    page: Page = result.page
     log.set_ns(
         "browser",
         cell={
             "ms": round((time.monotonic() - started) * 1000),
             "runner_started": restarted,
             "errored": bool(result.error),
-            "refusal": result.refusal.kind if result.refusal else None,
-            "page_unread": bool(result.page.unread),
+            "refusal": refusal["kind"] if refusal else None,
+            "page_unread": bool(page["unread"]),
         },
     )
     return result

@@ -60,19 +60,15 @@ class HealthResponse(BaseModel):
     cdp_responsive: bool
 
 
-class RefusalNote(BaseModel):
-    """A command the CDP gate stopped, as its refused reply names it to the sandbox."""
+class RefusalInfo(BaseModel):
+    """A command the CDP gate stopped, as the host recorded it (gate_records.Refusal)."""
 
     model_config = ConfigDict(frozen=True)
 
     refusal_id: str
     kind: RefusalKind
+    #: What it would have done, in the user's words.
     summary: str
-
-
-class RefusalInfo(RefusalNote):
-    """A command the CDP gate stopped, as the host recorded it (gate_records.Refusal)."""
-
     url: str
     #: The final-step or user-only category, "" for page JavaScript.
     category: str

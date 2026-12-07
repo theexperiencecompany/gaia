@@ -300,7 +300,7 @@ class BrowserHost:
 
     async def dispose_context(self, session_id: str) -> StorageState:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
-        session = self._get(session_id)
+        session = self.session(session_id)
         # The caller is releasing it now; an expiry must not dispose it under the dump.
         self._cancel_lease(session)
         self.sample_resources(session_id)
@@ -321,11 +321,11 @@ class BrowserHost:
 
     async def read_storage_state(self, session_id: str) -> StorageState:
         """Return the open context's storage_state now, leaving it open."""
-        return await self._dump(self._get(session_id))
+        return await self._dump(self.session(session_id))
 
     def renew_lease(self, session_id: str, seconds: float) -> None:
         """Hold the session for seconds from now: the lifetime of the record it backs."""
-        self._arm_lease(self._get(session_id), seconds)
+        self._arm_lease(self.session(session_id), seconds)
 
     def get(self, session_id: str) -> HostSession | None:
         """Return the live session, or None if unknown or gone."""
@@ -387,7 +387,7 @@ class BrowserHost:
         Liveness is read on the engine's root connection, which no page's work can
         hold up; the page on the session's own, which a heavy page holds for seconds.
         """
-        session = self._get(session_id)
+        session = self.session(session_id)
         responsive, (url, title) = await asyncio.gather(
             session.engine.responsive(BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS),
             self._focused_page_meta(session),
@@ -414,7 +414,8 @@ class BrowserHost:
 
     # --- internals ---
 
-    def _get(self, session_id: str) -> HostSession:
+    def session(self, session_id: str) -> HostSession:
+        """Return the live session; SessionNotFoundError if unknown or gone."""
         session = self._sessions.get(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)

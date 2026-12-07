@@ -27,7 +27,7 @@ import time
 from browser_use import Browser
 from browser_use.browser.browser import _daemon_cdp, _daemon_request
 from browser_use.repl.session import Repl
-from sandbox_wire import Question, RunnerLine
+from sandbox_wire import Answer, AnswerError, Page, Question, RefusalNote, RunnerLine, Tab
 
 #: Where serve listens, one socket per host session; the worker reaches it through
 #: BU_GAIA_SOCKET (a BU_ name crosses its env allowlist).
@@ -52,7 +52,7 @@ class _Runner:
         self.repl = repl
         self.worker_pid: int | None = None
         self.client: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
-        self.refusal: dict | None = None
+        self.refusal: RefusalNote | None = None
         self.last_used = time.monotonic()
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -67,12 +67,13 @@ class _Runner:
                 await writer.drain()
             writer.close()
 
-    async def _answer(self, question: dict) -> dict:
+    async def _answer(self, question: dict) -> Answer | None:
+        """Answer a cell's question through its client; a refused step is kept here and needs no answer."""
         if question["type"] == Question.REFUSED:
-            self.refusal = question
-            return {}
+            self.refusal = question["refusal"]
+            return None
         if self.client is None:
-            return {"error": "no cell is running"}
+            return AnswerError(error="no cell is running")
         reader, writer = self.client
         writer.write(json.dumps({RunnerLine.ASK: question}).encode() + b"\n")
         await writer.drain()
@@ -93,7 +94,7 @@ class _Runner:
                 result["page"] = await asyncio.to_thread(self._page)
         except (RuntimeError, OSError, TimeoutError) as exc:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
-            result["page"] = {"attached": None, "tabs": [], "unread": repr(exc)}
+            result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
         result["refusal"] = self.refusal
         writer.write(json.dumps({RunnerLine.RESULT: result}).encode() + b"\n")
 
@@ -116,18 +117,18 @@ class _Runner:
         await self.repl.call("exec", _SETUP_CELL, 30)
         self.worker_pid = self.repl.proc.pid if self.repl.proc is not None else None
 
-    def _page(self) -> dict:
+    def _page(self) -> Page:
         """The attached tab and every page tab, read after the cell."""
         name = self.browser.name
         current = _daemon_request(name, {"meta": "current_tab"}).get("targetId")
         targets = _daemon_cdp(name, "Target.getTargets")["targetInfos"]
         tabs = [
-            {"id": t["targetId"], "url": t["url"], "title": t["title"]}
+            Tab(id=t["targetId"], url=t["url"], title=t["title"])
             for t in targets
             if t["type"] == "page"
         ]
         attached = next((tab for tab in tabs if tab["id"] == current), None)
-        return {"attached": attached, "tabs": tabs}
+        return Page(attached=attached, tabs=tabs, unread=None)
 
 
 def _socket(session: str) -> Path:

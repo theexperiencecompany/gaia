@@ -755,7 +755,9 @@ async def test_a_reload_of_a_page_whose_address_cannot_be_read_is_refused_never_
     reply = await running.client.next_frame()
 
     assert reply["id"] == 7
-    refusal = running.session.gate.refusals[json.loads(reply["error"]["data"])[REFUSAL_KEY]]
+    refusal = running.session.gate.refusals[
+        json.loads(reply["error"]["data"])[REFUSAL_KEY]["refusal_id"]
+    ]
     assert refusal.kind is RefusalKind.FORBIDDEN
     assert reply["error"]["message"] == f"{refusal.summary}: forbidden"
     assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
@@ -785,7 +787,7 @@ async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record
 
     assert reply["id"] == 41
     held = json.loads(reply["error"]["data"])
-    refusal = running.session.gate.refusals[held[REFUSAL_KEY]]
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]["refusal_id"]]
     assert refusal.kind.value == "needs_check"
     assert refusal.url == "https://shop.test/"
     assert refusal.permit.page == "page-1"
@@ -805,7 +807,7 @@ async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_th
 
     reply = await running.client.next_frame()
 
-    held = json.loads(reply["error"]["data"])
+    held = json.loads(reply["error"]["data"])[REFUSAL_KEY]
     assert held["summary"] == SECRET_PAGE_READ
     assert reply["error"]["message"] == f"{SECRET_PAGE_READ}: {held['kind']}"
     assert running.event["warnings"][0]["browser"]["reason"] == SECRET_PAGE_READ
@@ -893,7 +895,7 @@ async def test_ok_to_an_open_confirm_dialog_is_held_for_the_user(running: _Proxy
     reply = await running.client.next_frame()
 
     held = json.loads(reply["error"]["data"])
-    refusal = running.session.gate.refusals[held[REFUSAL_KEY]]
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]["refusal_id"]]
     assert reply["id"] == 12
     assert reply["error"]["message"] == f"{refusal.summary}: {refusal.kind.value}"
     assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary

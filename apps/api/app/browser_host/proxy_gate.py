@@ -46,7 +46,12 @@ from app.browser_host.gate_records import (
     dialog_permit,
 )
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
-from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, REFUSAL_KEY, RefusalKind
+from app.browser_host.sandbox_wire import (
+    CALL_FUNCTION_METHOD,
+    REFUSAL_KEY,
+    RefusalKind,
+    RefusalNote,
+)
 from app.services.browser.irreversible import (
     Gesture,
     accepted_terms,
@@ -90,13 +95,10 @@ def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None =
     """Build the CDP error a refused command gets; data carries the refusal for the sandbox to relay."""
     error: dict[str, Any] = {"code": CDP_REFUSED_CODE, "message": reason}
     if refusal is not None:
-        error["data"] = json.dumps(
-            {
-                REFUSAL_KEY: refusal.refusal_id,
-                "kind": refusal.kind.value,
-                "summary": refusal.summary,
-            }
+        note = RefusalNote(
+            refusal_id=refusal.refusal_id, kind=refusal.kind, summary=refusal.summary
         )
+        error["data"] = json.dumps({REFUSAL_KEY: note})
     return {"id": message_id, "error": error}
 
 

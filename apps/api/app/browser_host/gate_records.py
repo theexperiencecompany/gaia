@@ -15,6 +15,7 @@ import secrets
 import time
 
 from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.wire import RefusalInfo
 
 #: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
 _REFUSALS_KEPT = 32
@@ -76,6 +77,18 @@ class Refusal:
     code: str
     #: The permit that would let it through; None when it can never be permitted.
     permit: PermitKey | None
+
+    def info(self) -> RefusalInfo:
+        """Return the refusal as the API reads it: its permit only as whether one can be given."""
+        return RefusalInfo(
+            refusal_id=self.refusal_id,
+            kind=self.kind,
+            summary=self.summary,
+            url=self.url,
+            category=self.category,
+            code=self.code,
+            permittable=self.permit is not None,
+        )
 
 
 @dataclass(slots=True)

@@ -24,10 +24,10 @@ from operator import attrgetter
 import os
 import secrets
 import signal
-from typing import TypeVar
+from typing import Annotated, TypeVar
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, status
 from fastapi.responses import JSONResponse
 
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
@@ -282,70 +282,72 @@ async def get_session(request: Request, session_id: str) -> SessionInfo:
     return await _within_deadline(request, partial(_host.session_info, session_id))
 
 
-@app.get("/sessions/{session_id}/refusals/{refusal_id}")
-async def read_refusal(request: Request, session_id: str, refusal_id: str) -> RefusalInfo:
-    """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
+async def _authorized_session(request: Request, session_id: str) -> HostSession:
+    """Check the host key and return the live session; a gone one raises SessionNotFoundError, the table's 404."""
     _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "read_refusal"})
-    refusal = _host_session(session_id).gate.refusals.get(refusal_id)
+    return _host.session(session_id)
+
+
+#: A route's own session: the host key checked and the session live.
+AuthorizedSession = Annotated[HostSession, Depends(_authorized_session)]
+
+
+@app.get("/sessions/{session_id}/refusals/{refusal_id}")
+async def read_refusal(session: AuthorizedSession, refusal_id: str) -> RefusalInfo:
+    """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
+    log.set(browser={"session_id": session.session_id, "operation": "read_refusal"})
+    refusal = session.gate.refusals.get(refusal_id)
     if refusal is None:
-        raise HTTPException(status_code=409, detail=ConflictReason.REFUSAL_NOT_FOUND)
-    return RefusalInfo(
-        refusal_id=refusal.refusal_id,
-        kind=refusal.kind,
-        summary=refusal.summary,
-        url=refusal.url,
-        category=refusal.category,
-        code=refusal.code,
-        permittable=refusal.permit is not None,
-    )
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.REFUSAL_NOT_FOUND)
+    return refusal.info()
 
 
 @app.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
-async def permit_refusal(request: Request, session_id: str, refusal_id: str) -> None:
+async def permit_refusal(session: AuthorizedSession, refusal_id: str) -> None:
     """Let the one action a refusal stopped through once; 409 when it can never be permitted."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "permit"})
+    log.set(browser={"session_id": session.session_id, "operation": "permit"})
     try:
-        _host_session(session_id).gate.permit(refusal_id)
+        session.gate.permit(refusal_id)
     except KeyError as exc:
-        raise HTTPException(status_code=409, detail=ConflictReason.NOT_PERMITTABLE) from exc
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_PERMITTABLE
+        ) from exc
 
 
 @app.post("/sessions/{session_id}/type")
-async def type_secret(request: Request, session_id: str, payload: TypeSecretRequest) -> TypedSecret:
+async def type_secret(
+    request: Request, session: AuthorizedSession, payload: TypeSecretRequest
+) -> TypedSecret:
     """Type a secret into the focused field when it is on the secret's site; 409 when it is not."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "type_secret"})
-    session = _host_session(session_id)
+    log.set(browser={"session_id": session.session_id, "operation": "type_secret"})
     try:
         host = await _within_deadline(
             request, partial(type_into_focus, _host, session, payload.text, payload.site)
         )
     except FieldNotOnSiteError as exc:
-        raise HTTPException(status_code=409, detail=ConflictReason.FIELD_NOT_ON_SITE) from exc
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail=ConflictReason.FIELD_NOT_ON_SITE
+        ) from exc
     except FieldNotForSecretError as exc:
-        raise HTTPException(status_code=409, detail=ConflictReason.FIELD_NOT_FOR_SECRET) from exc
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail=ConflictReason.FIELD_NOT_FOR_SECRET
+        ) from exc
     return TypedSecret(host=host)
 
 
 @app.get("/sessions/{session_id}/fields")
-async def read_session_fields(request: Request, session_id: str) -> FieldValues:
+async def read_session_fields(request: Request, session: AuthorizedSession) -> FieldValues:
     """Read what the focused page's visible fields hold, a password only as set."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "read_fields"})
-    session = _host_session(session_id)
+    log.set(browser={"session_id": session.session_id, "operation": "read_fields"})
     return FieldValues(fields=await _within_deadline(request, partial(read_fields, _host, session)))
 
 
 @app.post("/sessions/{session_id}/fields")
 async def restore_session_fields(
-    request: Request, session_id: str, payload: FieldValues
+    request: Request, session: AuthorizedSession, payload: FieldValues
 ) -> RestoredFields:
     """Put recorded field values back on the focused page by their labels."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "restore_fields"})
-    session = _host_session(session_id)
+    log.set(browser={"session_id": session.session_id, "operation": "restore_fields"})
     restored = await _within_deadline(
         request, partial(restore_fields, _host, session, payload.fields)
     )
@@ -353,29 +355,18 @@ async def restore_session_fields(
 
 
 @app.get("/sessions/{session_id}/load")
-async def read_session_load(request: Request, session_id: str) -> PageLoad:
+async def read_session_load(request: Request, session: AuthorizedSession) -> PageLoad:
     """Read how the focused page's last load went: the browser's error page or a server error shows here."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "read_load"})
-    session = _host_session(session_id)
+    log.set(browser={"session_id": session.session_id, "operation": "read_load"})
     return await _within_deadline(request, partial(read_load, _host, session))
 
 
 @app.get("/sessions/{session_id}/screenshot")
-async def screenshot(request: Request, session_id: str) -> Response:
+async def screenshot(request: Request, session: AuthorizedSession) -> Response:
     """Photograph the focused page's visible area as a JPEG step photo."""
-    _require_host_key(request)
-    log.set(browser={"session_id": session_id, "operation": "screenshot"})
-    session = _host_session(session_id)
+    log.set(browser={"session_id": session.session_id, "operation": "screenshot"})
     shot = await _within_deadline(request, partial(photograph, _host, session))
     return Response(content=shot, media_type="image/jpeg")
-
-
-def _host_session(session_id: str) -> HostSession:
-    session = _host.get(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="session_not_found")
-    return session
 
 
 @app.get("/healthz")

@@ -12,7 +12,17 @@ from functools import partial
 import hashlib
 import json
 
-from app.browser_host.sandbox_wire import Question, RefusalKind
+from app.browser_host.sandbox_wire import (
+    Answer,
+    AnswerError,
+    CheckAnswer,
+    Page,
+    Question,
+    RefusalKind,
+    RefusalNote,
+    Tab,
+    TypedAnswer,
+)
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_HARMLESS_KEPT,
@@ -41,7 +51,7 @@ def _harmless_key(refusal: RefusalInfo) -> str:
     return hashlib.sha256(held.encode()).hexdigest()
 
 
-async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
+async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
     """Judge held page JavaScript: permit a harmless change on the host, hold a final step for approval."""
     host = browser.host
     refusal = await host_client.read_refusal(host, refusal_id)
@@ -52,7 +62,7 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     if seen in browser.record.harmless:
         log.set_ns("browser", page_check={"final": None, "cached": True})
         await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True}
+        return {"permitted": True, "summary": ""}
     verdict = await check_page_change(browser.owner.user_id, refusal)
     log.set_ns(
         "browser",
@@ -61,13 +71,13 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     if verdict.final is None:
         browser.record.harmless = [*browser.record.harmless, seen][-BROWSER_HARMLESS_KEPT:]
         await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True}
+        return {"permitted": True, "summary": ""}
     summary = browser.secrets.mask(verdict.summary)
     browser.record.judged[refusal_id] = JudgedStep(kind=verdict.final, step=summary)
     return {"permitted": False, "summary": summary}
 
 
-async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
+async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerError:
     """Have the host type the named secret into the focused field, on the secret's site only."""
     secret = browser.secrets.get(name)
     if secret is None:
@@ -82,12 +92,10 @@ async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
     return {"typed": typed_on}
 
 
-async def _answer(browser: LiveBrowser, question: CellQuestion) -> dict[str, object]:
-    if question.type is Question.CHECK and question.refusal_id:
-        return await _check(browser, question.refusal_id)
-    if question.type is Question.TYPE_SECRET and question.name:
-        return await _type_secret(browser, question.name)
-    raise ValueError(f"A browser cell asked an unknown question: {question.type}")
+async def _answer(browser: LiveBrowser, question: CellQuestion) -> Answer:
+    if question["type"] is Question.CHECK:
+        return await _check(browser, question["refusal_id"])
+    return await _type_secret(browser, question["name"])
 
 
 async def _user_only_said(browser: LiveBrowser, refusal_id: str) -> str:
@@ -99,24 +107,32 @@ async def _user_only_said(browser: LiveBrowser, refusal_id: str) -> str:
     return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
 
 
+def _page_said(page: Page) -> list[str]:
+    """Say the tab the cell left the browser on and the other tabs open."""
+    attached: Tab | None = page["attached"]
+    if attached is not None:
+        lines = [f"Page: {attached['title'] or '(untitled)'} — {attached['url']}"]
+    elif page["unread"]:
+        lines = [f"Page: not read after the cell ({page['unread']})"]
+    else:
+        lines = []
+    others: list[Tab] = [tab for tab in page["tabs"] if tab != attached]
+    if others:
+        lines.append(
+            "Other tabs: " + json.dumps([{"title": t["title"], "url": t["url"]} for t in others])
+        )
+    return lines
+
+
 async def _said(browser: LiveBrowser, result: CellResult) -> str:
     """Return the cell's answer as the executor reads it, every secret masked."""
     lines = [result.output] if result.output else []
-    refusal = result.refusal
-    if refusal is not None and refusal.kind == RefusalKind.USER_ONLY:
-        lines.append(await _user_only_said(browser, refusal.refusal_id))
+    refusal: RefusalNote | None = result.refusal
+    if refusal is not None and refusal["kind"] is RefusalKind.USER_ONLY:
+        lines.append(await _user_only_said(browser, refusal["refusal_id"]))
     elif result.error:
         lines.append(f"Error: {result.error}")
-    page = result.page.attached
-    if page is not None:
-        lines.append(f"Page: {page.title or '(untitled)'} — {page.url}")
-    elif result.page.unread:
-        lines.append(f"Page: not read after the cell ({result.page.unread})")
-    others = [tab for tab in result.page.tabs if page is None or tab.id != page.id]
-    if others:
-        lines.append(
-            "Other tabs: " + json.dumps([{"title": t.title, "url": t.url} for t in others])
-        )
+    lines += _page_said(result.page)
     return browser.secrets.mask("\n".join(lines))
 
 
@@ -126,12 +142,13 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     result = await run_cell(
         owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
     )
-    page = result.page.attached
+    page: Page = result.page
+    attached: Tab | None = page["attached"]
     show_step(
         browser,
         caption=goal,
-        url=page.url if page else None,
-        title=page.title if page else None,
+        url=attached["url"] if attached else None,
+        title=attached["title"] if attached else None,
     )
     said = await _said(browser, result)
     if not result.images:

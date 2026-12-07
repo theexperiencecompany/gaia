@@ -22,7 +22,6 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-import json
 import time
 from typing import TypeVar
 
@@ -30,6 +29,7 @@ from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
 from app.browser_host.page_reads import PASSWORD_SET
+from app.browser_host.sandbox_wire import Answer
 from app.browser_host.wire import FieldValue
 from app.constants.browser import (
     BROWSER_DEADLINE_CHECK_SECONDS,
@@ -67,7 +67,7 @@ from app.services.browser.exceptions import (
     BrowserWaitsOnUser,
 )
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
-from app.services.browser.sandbox_runner import CellQuestion, run_cell
+from app.services.browser.sandbox_runner import CellQuestion, navigation_cell, run_cell
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import (
     BrowserHostSession,
@@ -391,7 +391,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
         owner.user_id,
         owner.conversation_id,
         host,
-        f"goto_url({json.dumps(paused.url)})\nwait_for_load()",
+        navigation_cell(paused.url),
         _asks_nothing,
     )
     if navigated.error:
@@ -406,9 +406,9 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     await browser.touch()
 
 
-async def _asks_nothing(question: CellQuestion) -> dict[str, object]:
+async def _asks_nothing(question: CellQuestion) -> Answer:
     raise BrowserUnavailableError(
-        f"Reopening the page asked {question.type}, which it never should."
+        f"Reopening the page asked {question['type']}, which it never should."
     )
 
 

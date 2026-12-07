@@ -174,13 +174,15 @@ class _Sandbox:
     async def refusal(self, reply: dict[str, Any]) -> dict[str, Any]:
         """Read what the gate stopped from the host's own record, as the API does."""
         data = json.loads(reply["error"]["data"])
-        record = await self.http.get(f"/sessions/{self.session_id}/refusals/{data['gaia_refusal']}")
+        record = await self.http.get(
+            f"/sessions/{self.session_id}/refusals/{data['gaia_refusal']['refusal_id']}"
+        )
         return dict(record.json())
 
     async def permit(self, reply: dict[str, Any]) -> int:
         data = json.loads(reply["error"]["data"])
         permitted = await self.http.post(
-            f"/sessions/{self.session_id}/refusals/{data['gaia_refusal']}/permit"
+            f"/sessions/{self.session_id}/refusals/{data['gaia_refusal']['refusal_id']}/permit"
         )
         return permitted.status_code
 
@@ -226,7 +228,7 @@ async def test_page_javascript_reads_freely_and_changes_nothing_until_checked(
     await sandbox.send("Runtime.evaluate", expression="document.title = 'changed'")
     assert await sandbox.read("document.title") == "changed"
     again = await sandbox.send("Runtime.evaluate", expression="document.title = 'changed'")
-    assert json.loads(again["error"]["data"])["kind"] == "needs_check"
+    assert json.loads(again["error"]["data"])["gaia_refusal"]["kind"] == "needs_check"
 
 
 async def test_a_permit_holds_for_the_sandbox_s_next_connection_to_the_same_page(
