@@ -385,7 +385,6 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def no_stored_home_timezone() -> Iterator[AsyncMock]:
-    """Leave the user with no profile, where an off-graph dispatch config reads the home timezone."""
     with patch(
         "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
     ) as lookup:

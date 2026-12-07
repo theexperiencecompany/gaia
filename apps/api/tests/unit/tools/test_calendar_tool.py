@@ -26,7 +26,7 @@ from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.agents.tools.integrations.calendar_tool import (
     _calendar_card,
     _extract_datetime,
-    _get_user_timezone,
+    _run_config_home_timezone,
     _run_sync,
     register_calendar_custom_tools,
 )
@@ -263,7 +263,7 @@ class TestAuthCredentials:
 
 
 # ---------------------------------------------------------------------------
-# _get_user_timezone
+# _run_config_home_timezone
 # ---------------------------------------------------------------------------
 
 
@@ -271,21 +271,21 @@ class TestGetUserTimezone:
     def test_returns_tzinfo_from_config(self) -> None:
         cfg = {"configurable": {"user_timezone": "+05:30"}}
         with patch(f"{MODULE}.get_config", return_value=cfg):
-            tz = _get_user_timezone()
+            tz = _run_config_home_timezone()
         assert tz is not None
         assert tz.utcoffset(None) == timedelta(hours=5, minutes=30)
 
     def test_returns_none_when_config_has_no_timezone(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_when_configurable_is_none(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": None}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_outside_runnable_context(self) -> None:
         with patch(f"{MODULE}.get_config", side_effect=RuntimeError("no context")):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
 
 # ---------------------------------------------------------------------------
@@ -1480,7 +1480,6 @@ class TestCreateEvent:
     async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
         self, tools, writer, stored: str | None
     ) -> None:
-        """Regression: an off-graph dispatch config carried an unknown stored zone as UTC."""
         user = UserDocument.model_validate({"timezone": stored})
         naive = CreateEventInput(
             events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],

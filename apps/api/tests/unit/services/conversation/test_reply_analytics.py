@@ -57,7 +57,6 @@ def test_a_message_is_counted_on_the_surface_it_was_sent_from(
 def test_a_handoff_click_in_a_todo_or_workflow_chat_is_counted_on_web(
     source: ConversationSource,
 ) -> None:
-    """A browser-handoff button sends its decision with the chat's own source, clicked in GAIA's app."""
     assert spoken_context(_said(source)).attribution.surface is EntrySurface.WEB
 
 
