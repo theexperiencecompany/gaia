@@ -55,8 +55,8 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
-from app.models.device import Device
+from app.db.tables.devices import Device
+from app.db.tables.oauth import MCPCredential
 from app.models.integration_models import (
     Integration,
     IntegrationToolsRecord,
@@ -69,6 +69,7 @@ from app.models.mcp_config import (
     OAuthDiscovery,
     OidcTokenResponse,
 )
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
@@ -1726,7 +1727,7 @@ def _stored_credential(
     **overrides: Any,
 ) -> MCPCredential:
     """Persist a real MCPCredential row (SQLAlchemy model, not a mock)."""
-    from app.models.db_oauth import MCPCredential as _Row
+    from app.db.tables.oauth import MCPCredential as _Row
 
     row = _Row(
         user_id=user_id,

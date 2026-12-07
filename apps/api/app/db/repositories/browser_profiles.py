@@ -5,8 +5,7 @@ written once when a task ends with a fresh storage_state. Rows expire 90 days af
 write (app/db/retention.py).
 """
 
-from datetime import UTC, datetime
-
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -47,12 +46,11 @@ class BrowserProfilesRepository(
         provenance is written only on the CLI import path; the generic task-end save passes
         None and leaves any existing provenance intact.
         """
-        now = datetime.now(UTC)
-        written: dict[str, object] = {"storage_state_blob": storage_state_blob, "updated_at": now}
+        written: dict[str, object] = {"storage_state_blob": storage_state_blob}
         if provenance is not None:
             written.update(provenance.model_dump())
         statement = pg_insert(BrowserProfileRow).values(
-            id=new_object_id(), user_id=user_id, domain=domain, created_at=now, **written
+            id=new_object_id(), user_id=user_id, domain=domain, created_at=func.now(), **written
         )
         await self._rowcount(
             statement.on_conflict_do_update(

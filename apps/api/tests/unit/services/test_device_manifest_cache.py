@@ -14,7 +14,7 @@ import pytest
 
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
-from app.models.device import DeviceStatus
+from app.models.device_models import DeviceStatus
 from app.schemas.device.manifest import DeviceManifestEntry
 from app.services.device import device_service
 from app.utils.errors import AppError

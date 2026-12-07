@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -68,7 +68,7 @@ async def _brief_rows(user_id: str) -> None:
     await briefing_repository.upsert_briefing(
         BriefingModel(
             user_id=user_id,
-            date="2026-11-01",
+            date=date(2026, 11, 1),
             payload=make_briefing_payload(),
             edition=EditionRender(key=f"edition-{user_id}"),
         )

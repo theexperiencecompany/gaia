@@ -12,7 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.payments import CLAIMED_STATUS
@@ -72,16 +72,10 @@ class SubscriptionRow(Base):
     subscription_period_count: Mapped[int | None] = mapped_column(Integer)
     recurring_pre_tax_amount: Mapped[int | None] = mapped_column(Integer)
     cancel_at_next_billing_date: Mapped[bool | None] = mapped_column(Boolean)
-    # Dodo's ISO strings, stored verbatim as the model declares them.
-    next_billing_date: Mapped[str | None] = mapped_column(Text)
-    previous_billing_date: Mapped[str | None] = mapped_column(Text)
-    cancelled_at: Mapped[str | None] = mapped_column(Text)
+    next_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    metadata_: Mapped[dict[str, object] | None] = mapped_column(
-        "metadata",
-        JSONB,
-        comment="Dodo's checkout metadata as sent, written once at activation and never read",
-    )
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = updated_at_column()
 

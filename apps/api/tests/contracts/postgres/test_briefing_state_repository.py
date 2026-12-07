@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import ColumnElement, func, select
@@ -81,7 +81,7 @@ class TestOneRowPerUser:
         await repo.upsert(USER, BriefingStateUpdate(schedule=schedule))
         await repo.upsert(USER, BriefingStateUpdate(editions={"menu": EditionChoice.OFF}))
         await repo.set_bag(USER, BriefingBag.EDITION_FAMILY, bag)
-        await repo.set_idle_day(USER, idle_days=1, date_str="2026-11-18")
+        await repo.set_idle_day(USER, idle_days=1, day=date(2026, 11, 18))
         await repo.mark_day_zero_hello_sent(USER, "telegram")
         await repo.upsert(OTHER, BriefingStateUpdate(schedule=make_schedule(hour=9)))
 
@@ -93,7 +93,7 @@ class TestOneRowPerUser:
             {"menu": EditionChoice.OFF},
             {BriefingBag.EDITION_FAMILY: bag},
         )
-        assert stored.wind_down == BriefingWindDown(idle_days=1, date="2026-11-18")
+        assert stored.wind_down == BriefingWindDown(idle_days=1, date=date(2026, 11, 18))
         assert stored.day_zero_hello is not None
         assert (await repo.state_for(OTHER)).schedule == make_schedule(hour=9)
 
@@ -164,19 +164,19 @@ class TestTheIdleLadder:
     async def test_it_counts_goes_dormant_in_utc_and_clears_keeping_the_goal_question(
         self, repo: BriefingStateRepository, local_time_offset_from_utc: None
     ) -> None:
-        await repo.set_idle_day(USER, idle_days=3, date_str="2026-10-14")
+        await repo.set_idle_day(USER, idle_days=3, day=date(2026, 10, 14))
         counted = (await repo.state_for(USER)).wind_down
-        assert counted == BriefingWindDown(idle_days=3, date="2026-10-14")
+        assert counted == BriefingWindDown(idle_days=3, date=date(2026, 10, 14))
 
         before = _just_before()
         await repo.record_goal_question(USER)
         asked = (await repo.state_for(USER)).wind_down
-        assert asked is not None and (asked.idle_days, asked.date) == (3, "2026-10-14")
+        assert asked is not None and (asked.idle_days, asked.date) == (3, date(2026, 10, 14))
         assert _stamped_now(asked.goal_asked_at, before)
 
         await repo.enter_wind_down(USER)
         dormant = (await repo.state_for(USER)).wind_down
-        assert dormant is not None and (dormant.idle_days, dormant.date) == (3, "2026-10-14")
+        assert dormant is not None and (dormant.idle_days, dormant.date) == (3, date(2026, 10, 14))
         assert _stamped_now(dormant.wound_down_since, before)
 
         await repo.clear_wind_down(USER)
@@ -196,7 +196,7 @@ class TestTheIdleLadder:
     async def test_a_cleared_ladder_with_no_goal_question_reads_as_none(
         self, repo: BriefingStateRepository
     ) -> None:
-        await repo.set_idle_day(USER, idle_days=2, date_str="2026-10-14")
+        await repo.set_idle_day(USER, idle_days=2, day=date(2026, 10, 14))
 
         await repo.clear_wind_down(USER)
 

@@ -18,13 +18,13 @@ from app.constants.memory import (
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
+from app.db.tables.memory import MemoryEntityLink, MemoryRecord
 from app.memory.pg_store._session import (
     LIKE_ESCAPE_CHAR,
     escape_like,
     memory_session,
     rowcount,
 )
-from app.models.memory_db_models import MemoryEntityLink, MemoryRecord
 
 _EXPIRY_FORGET_REASON = "expired"
 

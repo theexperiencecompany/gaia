@@ -20,7 +20,8 @@ import pytest
 from app.db.postgresql import get_db_session
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.device import Device, DeviceStatus
+from app.db.tables.devices import Device
+from app.models.device_models import DeviceStatus
 from app.services.device.bridge import down_channel
 from app.services.device.device_service import (
     deregister_device_server,

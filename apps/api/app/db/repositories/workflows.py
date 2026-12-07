@@ -324,7 +324,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         statement = (
             sql_update(WorkflowRow)
             .where(*where)
-            .values({**values, "updated_at": datetime.now(UTC)})
+            .values(self._touching(values))
             .returning(*self._document_columns())
         )
         return await self._one(statement)

@@ -118,7 +118,7 @@ class TestGetSubscriptionDetails:
             amount=3000,
             currency="USD",
             billing_cycle=PlanDuration.MONTHLY,
-            next_billing_date="2026-04-14T12:00:00Z",
+            next_billing_date=datetime(2026, 4, 14, 12, tzinfo=UTC),
             payments=[
                 PaymentHistoryEntry(
                     payment_id="pay_1",
@@ -139,7 +139,7 @@ class TestGetSubscriptionDetails:
             "Plan: Pro\n"
             "Subscribed: yes (status: active)\n"
             "Price: 30.00 USD per month\n"
-            "Renews on: 2026-04-14T12:00:00Z\n"
+            "Renews on: 2026-04-14\n"
             "Recent charges (1):\n"
             "  - 2026-03-14 30.00 USD (succeeded)"
         )
@@ -238,7 +238,7 @@ class TestGetSubscriptionDetails:
             amount=3000,
             currency="USD",
             billing_cycle=PlanDuration.MONTHLY,
-            next_billing_date="2026-04-14T12:00:00Z",
+            next_billing_date=datetime(2026, 4, 14, 12, tzinfo=UTC),
             cancel_at_next_billing_date=True,
         )
 
@@ -251,7 +251,7 @@ class TestGetSubscriptionDetails:
             "Plan: Pro\n"
             "Subscribed: yes (status: active)\n"
             "Price: 30.00 USD per month\n"
-            "Cancels on: 2026-04-14T12:00:00Z\n"
+            "Cancels on: 2026-04-14\n"
             "Cancellation is scheduled: Pro access continues until the date above, "
             "then the account returns to Free.\n"
             "Recent charges: none recorded yet."

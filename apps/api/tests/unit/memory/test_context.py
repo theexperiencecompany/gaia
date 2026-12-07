@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryEpisode
 from app.memory import context, pg_store, user_time
-from app.models.memory_db_models import MemoryEpisode
 
 USER = "user-1"
 

@@ -1,5 +1,6 @@
 """A stored brief: its row in the briefings table, its edition render and how far its delivery got."""
 
+import datetime as dt
 from datetime import UTC, datetime
 from enum import StrEnum
 import uuid
@@ -101,7 +102,8 @@ class BriefingModel(UserScopedDocument):
     )
 
     id: str = Field(default_factory=new_briefing_id)
-    date: str  # user-local YYYY-MM-DD
+    #: The user's local day the brief is for.
+    date: dt.date
     kind: BriefingKind = BriefingKind.DAILY
     payload: BriefingPayload
     delivered_channels: list[str] = Field(default_factory=list)
@@ -151,7 +153,7 @@ class BriefCardRecord(BaseModel):
     """A stored brief read for its card alone, never its whole payload: what the archive and Postmarks list."""
 
     id: str
-    date: str
+    date: dt.date
     kind: BriefingKind
     edition: EditionRender | None = None
     payload: BriefCardPayload

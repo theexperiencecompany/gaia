@@ -18,12 +18,12 @@ from app.constants.memory import (
     MemoryShelfLife,
     ReconcileOutcome,
 )
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import pg_store, reconciliation
 from app.memory.extraction import SimilarMemory
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
-from app.models.memory_db_models import MemoryRecord
 
 USER = "user-1"
 EMBEDDING = [0.1, 0.2]
@@ -73,7 +73,6 @@ def make_row(
         created_at=NOW - timedelta(days=2),
         updated_at=NOW,
         source_type="conversation",
-        metadata_json={},
     )
 
 

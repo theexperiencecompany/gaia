@@ -44,14 +44,10 @@ from app.db.postgresql import get_db_session
 from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
 from app.db.repositories.cache import CachePolicy, bump_generation, read_generation
 from app.db.repositories.integrations import integration_repository
+from app.db.tables.devices import Device, DeviceMCPServer
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_frontend_url
-from app.models.device import (
-    Device,
-    DeviceMCPServer,
-    DeviceServerStatus,
-    DeviceStatus,
-)
+from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry

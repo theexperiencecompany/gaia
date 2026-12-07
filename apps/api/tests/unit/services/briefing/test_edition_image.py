@@ -6,6 +6,7 @@ Faked seams: the Chromium render and the briefings repository.
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import UTC, datetime, timedelta
 import io
 from pathlib import Path
@@ -40,7 +41,7 @@ from app.services.briefing.view import briefing_view
 from app.services.render.image import RenderedImage
 
 USER_ID = make_user_id()
-_DATE = "2026-10-14"
+_DATE = dt.date(2026, 10, 14)
 _BRIEF_ID = "brief_0123456789ab"
 _NOW = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 _PLAN = BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY)

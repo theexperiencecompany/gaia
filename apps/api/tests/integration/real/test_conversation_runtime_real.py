@@ -1928,7 +1928,6 @@ async def test_a_restarted_bot_finds_the_conversation_whose_work_is_still_runnin
         platform_user_id=platform_user,
         channel_id=None,
         candidate_conversation_id=rig.conversation_id,
-        timestamp=_now(),
     )
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "find me flights")

@@ -125,8 +125,8 @@ SUBSCRIPTION_DATA_PAYLOAD: dict[str, Any] = {
     "payment_frequency_interval": "month",
     "subscription_period_count": 1,
     "subscription_period_interval": "month",
-    "next_billing_date": "2025-02-01",
-    "previous_billing_date": "2025-01-01",
+    "next_billing_date": "2025-02-01T00:00:00Z",
+    "previous_billing_date": "2025-01-01T00:00:00Z",
     "created_at": "2025-01-01T00:00:00Z",
     "metadata": {"user_id": FAKE_USER_ID},
 }

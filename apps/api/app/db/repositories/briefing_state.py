@@ -7,7 +7,7 @@ child row, read in the same statement as a JSON object keyed by bag. No cache: b
 briefing settings read it a few times a day, never per request.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import ClassVar
 
 from sqlalchemy import (
@@ -106,12 +106,12 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
         return await self.get(user_id) or BriefingStateDocument(user_id=user_id)
 
     async def _set(self, user_id: str, values: dict[str, object]) -> None:
-        """Set values on the user's row, creating it when absent."""
-        changed = {**values, "updated_at": datetime.now(UTC)}
+        """Set values on the user's row, creating it when absent; no values only touches the row."""
+        row = {"user_id": user_id, **values}
         await self._rowcount(
             pg_insert(BriefingStateRow)
-            .values(user_id=user_id, **changed)
-            .on_conflict_do_update(index_elements=[BriefingStateRow.user_id], set_=changed)
+            .values(row)
+            .on_conflict_do_update(index_elements=[BriefingStateRow.user_id], set_=row)
         )
 
     async def set_bag(self, user_id: str, bag: BriefingBag, state: ShuffleBag) -> None:
@@ -119,7 +119,6 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
         values = {
             "member_order": state.order,
             "next_index": state.index,
-            "updated_at": datetime.now(UTC),
         }
         async with unit_of_work():
             await self._set(user_id, {})
@@ -129,9 +128,9 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
                 .on_conflict_do_update(index_elements=[_Bag.user_id, _Bag.bag], set_=values)
             )
 
-    async def set_idle_day(self, user_id: str, *, idle_days: int, date_str: str) -> None:
+    async def set_idle_day(self, user_id: str, *, idle_days: int, day: date) -> None:
         """Persist today's idle/active outcome on the idle ladder."""
-        await self._set(user_id, {"wind_down_idle_days": idle_days, "wind_down_date": date_str})
+        await self._set(user_id, {"wind_down_idle_days": idle_days, "wind_down_date": day})
 
     async def enter_wind_down(self, user_id: str) -> None:
         """Stamp now as when the brief loop wound down."""
@@ -146,7 +145,7 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
         await self._rowcount(
             sql_update(BriefingStateRow)
             .where(BriefingStateRow.user_id == user_id)
-            .values({**dict.fromkeys(_IDLE_STREAK), "updated_at": datetime.now(UTC)})
+            .values(dict.fromkeys(_IDLE_STREAK))
         )
 
     async def mark_day_zero_hello_sent(self, user_id: str, platform: str) -> None:

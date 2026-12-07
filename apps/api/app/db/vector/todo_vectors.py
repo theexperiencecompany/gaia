@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.log_tags import LogTag
@@ -101,7 +101,6 @@ async def upsert_todo_embeddings(
                 index_elements=[TodoEmbedding.todo_id, TodoEmbedding.model],
                 set_={
                     "embedding": statement.excluded.embedding,
-                    "updated_at": func.now(),
                 },
             )
         )

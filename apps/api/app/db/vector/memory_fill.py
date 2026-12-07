@@ -14,16 +14,16 @@ from sqlalchemy import String, select
 from sqlalchemy.sql import Select
 
 from app.constants.log_tags import LogTag
-from app.db.vector import memory_vectors
-from app.embeddings.engine import active_model, embed_batch
-from app.embeddings.fill import PAGE, Tally
-from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryEmbedding,
     MemoryEpisode,
     MemoryEpisodeEmbedding,
     MemoryRecord,
 )
+from app.db.vector import memory_vectors
+from app.embeddings.engine import active_model, embed_batch
+from app.embeddings.fill import PAGE, Tally
+from app.memory.pg_store._session import memory_session
 from shared.py.wide_events import log
 
 MEMORIES = "memories"

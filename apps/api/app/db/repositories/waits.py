@@ -9,7 +9,7 @@ claimed_by / claimed_at lease until it settles it.
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, and_, delete, or_, update as sql_update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
@@ -56,8 +56,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
         repeat ask clears the lease: the resume holding the old ask then settles nothing.
         """
-        now = datetime.now(UTC)
-        asked = {**update.model_dump(exclude_unset=True), "created_at": now, "updated_at": now}
+        asked = {**update.model_dump(exclude_unset=True), "created_at": func.now()}
         statement = (
             pg_insert(WaitRow)
             .values(id=new_object_id(), **key.model_dump(mode="json"), **asked)
@@ -157,7 +156,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         await self._rowcount(
             sql_update(WaitRow)
             .where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
-            .values(claimed_by=None, claimed_at=None, updated_at=datetime.now(UTC))
+            .values(claimed_by=None, claimed_at=None)
         )
 
     async def drop_subject(self, user_id: str, condition: WaitCondition, subject_id: str) -> None:

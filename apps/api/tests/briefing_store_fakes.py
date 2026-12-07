@@ -10,7 +10,8 @@ tests/integration/real.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime
+import datetime as dt
+from datetime import UTC, date, datetime
 import inspect
 from operator import attrgetter
 from typing import Any
@@ -125,7 +126,7 @@ class InMemoryBriefings(Store):
     def _of(self, user_id: str) -> list[BriefingModel]:
         return [b for b in self.rows.values() if b.user_id == user_id]
 
-    def _find(self, user_id: str, date: str, kind: BriefingKind) -> BriefingModel | None:
+    def _find(self, user_id: str, date: dt.date, kind: BriefingKind) -> BriefingModel | None:
         return next((b for b in self._of(user_id) if (b.date, b.kind) == (date, kind)), None)
 
     async def get(self, briefing_id: str, *, user_id: str) -> BriefingModel | None:
@@ -133,7 +134,7 @@ class InMemoryBriefings(Store):
         return brief.model_copy(deep=True) if brief and brief.user_id == user_id else None
 
     async def get_before_date(
-        self, user_id: str, *, kind: BriefingKind, before_date: str
+        self, user_id: str, *, kind: BriefingKind, before_date: dt.date
     ) -> BriefingModel | None:
         earlier = [b for b in self._of(user_id) if b.kind == kind and b.date < before_date]
         return max(earlier, key=lambda b: b.date).model_copy(deep=True) if earlier else None
@@ -187,7 +188,7 @@ class InMemoryBriefings(Store):
     async def has_daily_briefing(self, user_id: str) -> bool:
         return any(b.kind == BriefingKind.DAILY for b in self._of(user_id))
 
-    async def was_delivered(self, user_id: str, date: str, kind: BriefingKind) -> bool:
+    async def was_delivered(self, user_id: str, date: dt.date, kind: BriefingKind) -> bool:
         brief = self._find(user_id, date, kind)
         return (
             brief is not None
@@ -196,12 +197,12 @@ class InMemoryBriefings(Store):
         )
 
     async def find_for_date(
-        self, user_id: str, date: str, kind: BriefingKind
+        self, user_id: str, date: dt.date, kind: BriefingKind
     ) -> BriefingModel | None:
         brief = self._find(user_id, date, kind)
         return brief.model_copy(deep=True) if brief else None
 
-    async def briefing_id_for(self, user_id: str, date: str, kind: BriefingKind) -> str:
+    async def briefing_id_for(self, user_id: str, date: dt.date, kind: BriefingKind) -> str:
         existing = self._find(user_id, date, kind)
         return existing.id if existing else self.fresh_id
 
@@ -262,9 +263,9 @@ class InMemoryBriefingState(Store):
     async def set_bag(self, user_id: str, bag: BriefingBag, state: ShuffleBag) -> None:
         self.row(user_id).shuffle_bags[BriefingBag(bag)] = state.model_copy(deep=True)
 
-    async def set_idle_day(self, user_id: str, *, idle_days: int, date_str: str) -> None:
+    async def set_idle_day(self, user_id: str, *, idle_days: int, day: date) -> None:
         marker = self._wind_down(user_id)
-        marker.idle_days, marker.date = idle_days, date_str
+        marker.idle_days, marker.date = idle_days, day
 
     async def enter_wind_down(self, user_id: str) -> None:
         self._wind_down(user_id).wound_down_since = datetime.now(UTC)

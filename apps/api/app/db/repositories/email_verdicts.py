@@ -4,8 +4,9 @@ Keyed by the business (user_id, message_id) pair (UNIQUE); a verdict expires 48h
 last asked (app/db/retention.py).
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -29,7 +30,7 @@ class EmailVerdictsRepository(
                 answers=verdict.answers, bucket=verdict.bucket, urgency=verdict.urgency
             )
         )
-        kept = {**fields, "created_at": datetime.now(UTC)}
+        kept = {**fields, "created_at": func.now()}
         statement = pg_insert(EmailVerdictRow).values(
             user_id=verdict.user_id, message_id=verdict.message_id, **kept
         )

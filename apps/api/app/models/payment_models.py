@@ -259,16 +259,13 @@ class SubscriptionDocument(StoredDocument):
     subscription_period_count: int | None = None
     recurring_pre_tax_amount: int | None = None
     cancel_at_next_billing_date: bool | None = None
-    #: The ISO strings Dodo sends, stored verbatim (see ``SubscriptionUpdate``).
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    cancelled_at: str | None = None
+    next_billing_date: datetime | None = None
+    previous_billing_date: datetime | None = None
+    cancelled_at: datetime | None = None
     #: When, by Dodo's clock, the last applied event happened. The reducer
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
-    #: Dodo's checkout metadata as sent (GAIA's user_id among it), written once at activation.
-    metadata: dict[str, str | None] | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -278,8 +275,7 @@ class SubscriptionUpdate(BaseModel):
 
     Covers every field the Dodo subscription webhooks write. Types mirror
     ``DodoSubscriptionData`` (``app/models/webhook_models.py``), which is where
-    these values come from — the billing dates are the ISO **strings** Dodo
-    sends and are stored verbatim, not parsed to ``datetime``.
+    these values come from.
 
     ``validate_assignment`` because the renewal handler sets the billing dates by
     assignment, only when the event carries them. Without it assignment neither
@@ -293,9 +289,9 @@ class SubscriptionUpdate(BaseModel):
     product_id: str | None = None
     quantity: int | None = None
     recurring_pre_tax_amount: int | None = None
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    cancelled_at: str | None = None
+    next_billing_date: datetime | None = None
+    previous_billing_date: datetime | None = None
+    cancelled_at: datetime | None = None
     cancel_at_next_billing_date: bool | None = None
     last_event_at: datetime | None = None
 
@@ -391,6 +387,6 @@ class SubscriptionDetails(BaseModel):
     amount: int | None = None
     currency: str | None = None
     billing_cycle: PlanDuration | None = None
-    next_billing_date: str | None = None
+    next_billing_date: datetime | None = None
     cancel_at_next_billing_date: bool = False
     payments: list[PaymentHistoryEntry] = Field(default_factory=list)

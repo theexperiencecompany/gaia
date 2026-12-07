@@ -10,8 +10,6 @@ Uncached: a playbook is read once per run, and the overwrite-on-revise shape is 
 entity cache would misrepresent.
 """
 
-from datetime import UTC, datetime
-
 from sqlalchemy import ColumnElement, case, update as sql_update
 
 from app.db.repositories.errors import RepositoryError
@@ -91,7 +89,7 @@ class PlaybooksRepository(PostgresRepository[PlaybookDocument, PlaybookUpdate]):
         statement = (
             sql_update(PlaybookRow)
             .where(*where)
-            .values({**values, "updated_at": datetime.now(UTC)})
+            .values(dict(values))
             .returning(*self._document_columns())
         )
         return await self._one(statement)

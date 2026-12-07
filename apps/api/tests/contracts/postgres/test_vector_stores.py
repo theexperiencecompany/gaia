@@ -173,7 +173,7 @@ async def test_a_late_index_write_for_a_deleted_todo_is_refused(
 
     assert not await todo_vectors.store_todo_embedding(todo)
     assert not await canvas_vectors.update_canvas_embedding(
-        CanvasRow(todo.id, user_id, "flight plan", revision="2026-01-01T00:00:00+00:00")
+        CanvasRow(todo.id, user_id, "flight plan", revision=datetime(2026, 1, 1, tzinfo=UTC))
     )
     assert await _count(pg_engine, TodoEmbedding, TodoEmbedding.todo_id == todo.id) == 0
     assert await _count(pg_engine, CanvasEmbedding, CanvasEmbedding.todo_id == todo.id) == 0
@@ -181,8 +181,8 @@ async def test_a_late_index_write_for_a_deleted_todo_is_refused(
 
 async def test_a_canvas_write_with_an_older_revision_is_dropped(user_id: str) -> None:
     todo_id = (await _todo(user_id, "plan")).id
-    newer = CanvasRow(todo_id, user_id, "garden plan", revision="2026-02-01T00:00:00+00:00")
-    older = CanvasRow(todo_id, user_id, "flight notes", revision="2026-01-01T00:00:00+00:00")
+    newer = CanvasRow(todo_id, user_id, "garden plan", revision=datetime(2026, 2, 1, tzinfo=UTC))
+    older = CanvasRow(todo_id, user_id, "flight notes", revision=datetime(2026, 1, 1, tzinfo=UTC))
 
     assert await canvas_vectors.update_canvas_embedding(newer)
     assert await canvas_vectors.update_canvas_embedding(older)
@@ -195,11 +195,11 @@ async def test_completing_the_todo_hides_its_canvas_from_active_searches_and_a_r
     user_id: str,
 ) -> None:
     todo_id = (await _todo(user_id, "plan")).id
-    row = CanvasRow(todo_id, user_id, "invoice plan", revision="2026-01-01T00:00:00+00:00")
+    row = CanvasRow(todo_id, user_id, "invoice plan", revision=datetime(2026, 1, 1, tzinfo=UTC))
     await canvas_vectors.update_canvas_embedding(row)
     await todo_repository.update(todo_id, user_id=user_id, update=TodoUpdate(completed=True))
     await canvas_vectors.update_canvas_embedding(
-        CanvasRow(todo_id, user_id, "invoice plan v2", revision="2026-01-02T00:00:00+00:00")
+        CanvasRow(todo_id, user_id, "invoice plan v2", revision=datetime(2026, 1, 2, tzinfo=UTC))
     )
 
     everything = await canvas_vectors.search_canvas_context("invoice", user_id)

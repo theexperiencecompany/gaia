@@ -20,10 +20,10 @@ from app.constants.memory import (
     MemoryDocType,
 )
 from app.db.redis import delete_cache, get_cache, set_cache
+from app.db.tables.memory import MemoryEpisode
 from app.memory import pg_store
 from app.memory.retrieval import invalidate_recall_cache
 from app.memory.user_time import local_today
-from app.models.memory_db_models import MemoryEpisode
 from shared.py.wide_events import log
 
 # Public: message_helpers re-splits the joined string on these headings to

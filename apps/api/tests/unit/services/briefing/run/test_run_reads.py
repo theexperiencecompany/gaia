@@ -72,7 +72,7 @@ class TestTheDailyRunReads:
         self, world: World, sent_days_ago: int, since: datetime
     ) -> None:
         sent = NOW - timedelta(days=sent_days_ago)
-        last = stored_brief(sent.date().isoformat(), BriefForm.EDITION)
+        last = stored_brief(sent.date(), BriefForm.EDITION)
         world.briefs_read([last.model_copy(update={"created_at": sent})])
         world.todos.rows.clear()
         world.todos.add(

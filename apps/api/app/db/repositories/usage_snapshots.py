@@ -36,7 +36,6 @@ class UsageSnapshotsRepository(
                 .values(
                     plan_type=snapshot.plan_type,
                     features=[feature.model_dump(mode="json") for feature in snapshot.features],
-                    updated_at=datetime.now(UTC),
                 )
                 .returning(UsageSnapshotRow.id)
             )

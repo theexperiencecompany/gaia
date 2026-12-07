@@ -4,7 +4,7 @@ import asyncio
 from typing import Any
 
 from app.constants.log_tags import LogTag
-from app.models.device import DeviceMCPServer
+from app.db.tables.devices import DeviceMCPServer
 from app.services.device.device_service import (
     get_active_device,
     list_device_servers,

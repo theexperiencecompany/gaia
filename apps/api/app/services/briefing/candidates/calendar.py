@@ -41,14 +41,15 @@ def event_detail(event: BriefingEvent) -> str | None:
     return " | ".join(part for part in parts if part) or None
 
 
-def event_time(event: BriefingEvent, today: str) -> str | None:
+def event_time(event: BriefingEvent, today: date) -> str | None:
     """Say when an event starts; one on another day than today names its weekday too."""
-    on = "" if event.date == today else short_weekday(date.fromisoformat(event.date))
+    on_day = date.fromisoformat(event.date)
+    on = "" if on_day == today else short_weekday(on_day)
     return " ".join(part for part in (on, start_time(event)) if part) or None
 
 
-def calendar_candidates(events: list[BriefingEvent], today: str) -> list[BriefCandidate]:
-    """Return one candidate per event, timed in the user's own clock; today is its ISO date."""
+def calendar_candidates(events: list[BriefingEvent], today: date) -> list[BriefCandidate]:
+    """Return one candidate per event, timed in the user's own clock."""
     if not events:
         return []
     app = integration_name(GOOGLE_CALENDAR_INTEGRATION_ID)

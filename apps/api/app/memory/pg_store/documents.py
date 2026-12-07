@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from app.constants.memory import DOCUMENT_HISTORY_LIMIT, MemoryDocType
+from app.db.tables.memory import MemoryDocument
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryDocument
 
 
 async def get_documents(user_id: str) -> list[MemoryDocument]:

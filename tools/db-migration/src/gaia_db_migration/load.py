@@ -30,7 +30,7 @@ from sqlalchemy.sql.elements import Null
 from sqlalchemy.types import DateTime, Text
 
 from app.db.postgresql import Base, postgres_json
-from app.db.tables.rollback_log import TOUCH_UPDATED_AT
+from app.db.tables.touch import TOUCH_UPDATED_AT
 from gaia_db_migration.spec import Row
 
 #: Foreign keys from a table the transfer does not own into one it does.

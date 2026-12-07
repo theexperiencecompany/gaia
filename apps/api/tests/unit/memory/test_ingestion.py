@@ -45,6 +45,7 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
@@ -64,7 +65,6 @@ from app.memory.schemas import (
     ExtractedMemoryBatch,
     FactCategorization,
 )
-from app.models.memory_db_models import MemoryRecord
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
 from tests.helpers import captured_wide_event

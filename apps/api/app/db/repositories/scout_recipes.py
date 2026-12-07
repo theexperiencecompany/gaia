@@ -82,7 +82,6 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
             set_={
                 "watch": upsert.excluded.watch,
                 "learned_at": upsert.excluded.learned_at,
-                "updated_at": upsert.excluded.updated_at,
             },
         ).returning(ScoutRecipeRow.id)
         async with unit_of_work():

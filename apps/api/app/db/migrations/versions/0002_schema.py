@@ -18,12 +18,14 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from app.db.tables.automation import TRACED_RUN
 from app.db.tables.rollback_log import (
     CREATE_FUNCTIONS,
     DROP_FUNCTIONS,
-    attach_triggers,
-    detach_triggers,
+    attach_trigger,
+    detach_trigger,
 )
+from app.db.tables.touch import touch_trigger, drop_touch_trigger
 
 revision: str = '0002_schema'
 down_revision: str | Sequence[str] | None = '0001_baseline'
@@ -74,6 +76,75 @@ VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
 
 
 
+
+
+#: The tables this revision creates with updated_at; each gets the touch trigger.
+TABLES_WITH_UPDATED_AT = (
+    "approval_ledger",
+    "artifacts",
+    "auth_credentials",
+    "auth_invites",
+    "bot_session_owed_reactions",
+    "bot_sessions",
+    "briefing_state",
+    "briefing_state_shuffle_bags",
+    "briefings",
+    "browser_profiles",
+    "browser_tasks",
+    "calendar",
+    "checkout_sessions",
+    "composio_toolkits",
+    "conversation_entries",
+    "conversations",
+    "device_tokens",
+    "e2b_sandboxes",
+    "email_verdicts",
+    "files",
+    "hil_tool_risk",
+    "instance_settings",
+    "integration_tools",
+    "integrations",
+    "link_reports",
+    "llm_calls",
+    "notes",
+    "notification_channels",
+    "notifications",
+    "pending_brief_items",
+    "pending_platform_registrations",
+    "playbooks",
+    "processed_webhooks",
+    "projects",
+    "provider_credentials",
+    "reminders",
+    "scout_recipe_failures",
+    "scout_recipes",
+    "scouts",
+    "search_urls",
+    "short_links",
+    "signal_memory",
+    "skills",
+    "subscription_plans",
+    "subscriptions",
+    "support_requests",
+    "todo_subtasks",
+    "todo_trigger_subscriptions",
+    "todos",
+    "tool_output_shapes",
+    "tool_read_only_verdicts",
+    "usage_daily",
+    "usage_snapshots",
+    "user_instructions",
+    "user_integration_accounts",
+    "user_integrations",
+    "user_onboarding",
+    "user_onboarding_steps",
+    "user_platform_links",
+    "users",
+    "waits",
+    "workflow_executions",
+    "workflow_steps",
+    "workflows",
+)
 
 
 def _on_delete(column: str, action: str) -> str:
@@ -344,7 +415,7 @@ def upgrade() -> None:
     sa.Column('schedule', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Daily and weekly brief settings, replaced whole; NULL reads as the defaults'),
     sa.Column('editions', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment='Edition family to on/off/favourite, replaced whole by the settings page'),
     sa.Column('wind_down_idle_days', sa.Integer(), nullable=True),
-    sa.Column('wind_down_date', sa.Text(), nullable=True),
+    sa.Column('wind_down_date', sa.Date(), nullable=True),
     sa.Column('wind_down_wound_down_since', sa.DateTime(timezone=True), nullable=True),
     sa.Column('wind_down_goal_asked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('day_zero_hello', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="When and on which platform GAIA's first text after a link went out, set whole once"),
@@ -356,7 +427,7 @@ def upgrade() -> None:
     op.create_table('briefings',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
-    sa.Column('date', sa.Text(), nullable=False),
+    sa.Column('date', sa.Date(), nullable=False),
     sa.Column('kind', sa.Text(), server_default='daily', nullable=False),
     sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='The composed brief (sections, calendar, blocks, pool), written and read whole'),
     sa.Column('delivered_channels', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
@@ -427,6 +498,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('browser_tasks_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('browser_tasks_pkey'))
     )
+    op.create_index('ix_browser_tasks_user_id_conversation_id', 'browser_tasks', ['user_id', 'conversation_id'], unique=False)
     op.create_index('ix_browser_tasks_user_id_created_at', 'browser_tasks', ['user_id', 'created_at'], unique=False)
     op.create_index('ix_browser_tasks_user_id_handoff_domain_created_at', 'browser_tasks', ['user_id', 'handoff_domain', 'created_at'], unique=False)
     op.create_table('calendar',
@@ -641,7 +713,7 @@ def upgrade() -> None:
     )
     op.create_index('ix_llm_calls_backfill_key', 'llm_calls', ['backfill_key'], unique=True, postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.create_index('ix_llm_calls_created_at', 'llm_calls', ['created_at'], unique=False)
-    op.create_index('ix_llm_calls_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False)
+    op.create_index('ix_llm_calls_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False, postgresql_include=['cost_usd'])
     op.create_index('ix_llm_calls_workflow_execution_id', 'llm_calls', ['workflow_execution_id'], unique=False, postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
     op.create_table('notes',
     sa.Column('id', sa.Text(), nullable=False),
@@ -804,11 +876,10 @@ def upgrade() -> None:
     sa.Column('subscription_period_count', sa.Integer(), nullable=True),
     sa.Column('recurring_pre_tax_amount', sa.Integer(), nullable=True),
     sa.Column('cancel_at_next_billing_date', sa.Boolean(), nullable=True),
-    sa.Column('next_billing_date', sa.Text(), nullable=True),
-    sa.Column('previous_billing_date', sa.Text(), nullable=True),
-    sa.Column('cancelled_at', sa.Text(), nullable=True),
+    sa.Column('next_billing_date', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('previous_billing_date', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_event_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('metadata', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="Dodo's checkout metadata as sent, written once at activation and never read"),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('subscriptions_id_object_id_check')),
@@ -1479,6 +1550,7 @@ def upgrade() -> None:
     op.create_index('ix_workflow_executions_conversation_id', 'workflow_executions', ['conversation_id'], unique=False, postgresql_where=sa.text('conversation_id IS NOT NULL'))
     op.create_index('ix_workflow_executions_user_id_started_at', 'workflow_executions', ['user_id', sa.literal_column('started_at DESC')], unique=False)
     op.create_index('ix_workflow_executions_workflow_id_status', 'workflow_executions', ['workflow_id', 'status'], unique=False)
+    op.create_index('ix_workflow_executions_with_trace', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False, postgresql_where=sa.text(TRACED_RUN))
     op.create_index('ix_workflow_executions_workflow_id_user_id_started_at', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False)
     op.create_table('workflow_steps',
     sa.Column('workflow_id', sa.Text(), nullable=False),
@@ -1591,8 +1663,9 @@ def upgrade() -> None:
     for statement in CREATE_FUNCTIONS:
         op.execute(statement)
     for table, document_id_column in MONGO_DOCUMENT_ID.items():
-        for statement in attach_triggers(table, document_id_column):
-            op.execute(statement)
+        op.execute(attach_trigger(table, document_id_column))
+    for table in TABLES_WITH_UPDATED_AT:
+        op.execute(touch_trigger(table))
 
     op.create_table(
         "deploy_steps",
@@ -1632,9 +1705,10 @@ def downgrade() -> None:
     for table in USER_OWNED_TABLES:
         op.drop_constraint(f"{table}_user_id_fkey", table, type_="foreignkey")
     op.drop_table("deploy_steps")
+    for table in TABLES_WITH_UPDATED_AT:
+        op.execute(drop_touch_trigger(table))
     for table in MONGO_DOCUMENT_ID:
-        for statement in detach_triggers(table):
-            op.execute(statement)
+        op.execute(detach_trigger(table))
     op.execute(f"DROP STATISTICS {ENTRY_OWNER_STATISTICS}")
     for statement in DROP_FUNCTIONS:
         op.execute(statement)
@@ -1655,6 +1729,7 @@ def downgrade() -> None:
     op.drop_table('bot_session_owed_reactions')
     op.drop_table('workflow_steps')
     op.drop_index('ix_workflow_executions_workflow_id_user_id_started_at', table_name='workflow_executions')
+    op.drop_index('ix_workflow_executions_with_trace', table_name='workflow_executions', postgresql_where=sa.text(TRACED_RUN))
     op.drop_index('ix_workflow_executions_workflow_id_status', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_user_id_started_at', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_conversation_id', table_name='workflow_executions', postgresql_where=sa.text('conversation_id IS NOT NULL'))
@@ -1823,6 +1898,7 @@ def downgrade() -> None:
     op.drop_table('calendar')
     op.drop_index('ix_browser_tasks_user_id_handoff_domain_created_at', table_name='browser_tasks')
     op.drop_index('ix_browser_tasks_user_id_created_at', table_name='browser_tasks')
+    op.drop_index('ix_browser_tasks_user_id_conversation_id', table_name='browser_tasks')
     op.drop_table('browser_tasks')
     op.drop_index('ix_browser_profiles_updated_at', table_name='browser_profiles')
     op.drop_table('browser_profiles')

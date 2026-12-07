@@ -9,7 +9,7 @@ workspace file read (a tmp file standing in for JuiceFS) are replaced.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -1025,7 +1025,7 @@ class TestTheBriefsLink:
         """Replay runs logged short_link.mint_failed ("Target not found") for every brief."""
         payload = BriefingPayload(
             kicker="THE MORNING BRIEF",
-            date="2026-11-09",
+            date=date(2026, 11, 9),
             headline="Google Cloud waits",
             lede="One upload.",
             mood=BriefingMood.CLEAR,
@@ -1040,7 +1040,7 @@ class TestTheBriefsLink:
         ):
             stored = await brief_store.store_brief(
                 OWNER.user_id,
-                "2026-11-09",
+                date(2026, 11, 9),
                 BriefingKind.DAILY,
                 payload,
                 BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY),

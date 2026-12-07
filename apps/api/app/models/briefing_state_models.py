@@ -1,5 +1,6 @@
 """One user's briefing state: their schedule and editions, and what the brief engine keeps between runs."""
 
+import datetime as dt
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,7 +15,7 @@ class BriefingWindDown(BaseModel):
     wound down (None while it is still running), and when it last asked about a goal."""
 
     idle_days: int = Field(default=0, ge=0)
-    date: str | None = None
+    date: dt.date | None = None
     wound_down_since: datetime | None = None
     #: When a brief last asked whether the user's remembered goal is still live.
     goal_asked_at: datetime | None = None

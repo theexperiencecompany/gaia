@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from tests.brief_schedule_helpers import WEEKLY_ONLY
@@ -219,7 +219,7 @@ class TestAQuietDay:
     ) -> None:
         """Founder: one quiet note says it is quiet; the days after it stay silent until something real."""
         quiet_day(world)
-        days = ["2026-10-13", "2026-10-12", "2026-10-11"]
+        days = [date(2026, 10, 13), date(2026, 10, 12), date(2026, 10, 11)]
         world.briefs_read([stored_brief(day, form) for day, form in zip(days, before)])
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SILENT
@@ -232,8 +232,8 @@ class TestAQuietDay:
         quiet_day(world)
         world.briefs_read(
             [
-                stored_brief("2026-10-13", BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
-                stored_brief("2026-10-13", BriefForm.EDITION),
+                stored_brief(date(2026, 10, 13), BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
+                stored_brief(date(2026, 10, 13), BriefForm.EDITION),
             ]
         )
 
@@ -310,9 +310,9 @@ class TestAQuietWeek:
         world.todos.rows.clear()
         # A todo past due is due news, so a quiet week holds only their undated backlog.
         world.todos.add(own("u9", "Sort the garage"))
-        edition = stored_brief("2026-10-05", BriefForm.EDITION, BriefingKind.WEEKLY)
+        edition = stored_brief(date(2026, 10, 5), BriefForm.EDITION, BriefingKind.WEEKLY)
         world.briefs_read(
-            [stored_brief("2026-10-07", BriefForm.QUIET_NOTE, BriefingKind.WEEKLY), edition]
+            [stored_brief(date(2026, 10, 7), BriefForm.QUIET_NOTE, BriefingKind.WEEKLY), edition]
         )
 
         await run_brief(USER, BriefingKind.WEEKLY)

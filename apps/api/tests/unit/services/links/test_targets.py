@@ -6,7 +6,7 @@ message) and asserts they are absent from the serialized public response.
 Repositories are mocked at the seam; the projection logic is real.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Final
 from unittest.mock import AsyncMock, patch
 
@@ -146,11 +146,11 @@ def _brief_with_items(*todo_ids: str) -> BriefingModel:
     return BriefingModel(
         id="brief_abc",
         user_id="owner",
-        date="2026-10-14",
+        date=date(2026, 10, 14),
         payload=BriefingPayload(
             kicker="Tuesday",
             template_family=EditionFamily.SWISS,
-            date="Oct 14",
+            date=date(2026, 10, 14),
             headline="A clear day",
             lede="Two things moved.",
             sections=[
@@ -195,12 +195,12 @@ class TestBriefing:
         briefing = BriefingModel(
             id="brief_abc",
             user_id="owner",
-            date="2026-10-14",
+            date=date(2026, 10, 14),
             edition=EditionRender(key="edition-key"),
             payload=BriefingPayload(
                 kicker="Tuesday",
                 template_family=EditionFamily.SWISS,
-                date="Oct 14",
+                date=date(2026, 10, 14),
                 headline="A clear day",
                 lede="Two things moved.",
                 sections=[
@@ -236,7 +236,7 @@ class TestBriefing:
             target_type=ShortLinkTargetType.BRIEFING,
             kind=briefing.kind,
             kicker="Tuesday",
-            date="Oct 14",
+            date=date(2026, 10, 14),
             headline="A clear day",
         )
 

@@ -28,9 +28,9 @@ from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.schema_migrations import upgrade_to_head
+from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryRecord
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at

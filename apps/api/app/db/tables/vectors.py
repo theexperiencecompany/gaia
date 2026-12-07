@@ -19,6 +19,7 @@ from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
     owned_reference,
+    updated_at_column,
 )
 
 
@@ -34,15 +35,17 @@ class CatalogEmbedding(Base):
     namespace: Mapped[str] = mapped_column(String, primary_key=True)
     key: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
-    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    value: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        comment="The catalog document this row embeds; read and written whole.",
+    )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (Index("ix_catalog_embeddings_model_namespace", "model", "namespace"),)
 
@@ -58,9 +61,7 @@ class TodoEmbedding(Base):
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference("todo_id", "todos", OnDelete.CASCADE),
@@ -83,12 +84,10 @@ class CanvasEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    revision: Mapped[str | None] = mapped_column(String, nullable=True)
+    revision: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     snippet: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference("todo_id", "todos", OnDelete.CASCADE),
@@ -113,9 +112,7 @@ class DocumentEmbedding(Base):
     file_id: Mapped[str] = mapped_column(String, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference("file_id", "files", OnDelete.CASCADE, parent_key="file_id"),
@@ -132,8 +129,6 @@ class PublicIntegrationEmbedding(Base):
     integration_id: Mapped[str] = mapped_column(String, primary_key=True)
     model: Mapped[str] = mapped_column(String(64), primary_key=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (Index("ix_public_integration_embeddings_model", "model"),)

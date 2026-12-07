@@ -311,7 +311,7 @@ def _brief_payload(
     filled = [(heading, items) for heading, items in keyed_items if items]
     return BriefingPayload(
         kicker=DAILY_KICKER,
-        date=iso_day,
+        date=day,
         headline=seed.headline,
         lede=seed.lede,
         sections=[
@@ -395,11 +395,10 @@ async def seed_dev_editions(user: UserDocument, count: int) -> None:
 
 
 def _weekly_payload(user: UserDocument) -> BriefingPayload:
-    iso_day = _WEEKLY_SEEDED_DATE.isoformat()
     shipped = [seed.done[0] for seed in _SEED_DAYS[:4]]
     return BriefingPayload(
         kicker=WEEKLY_KICKER,
-        date=iso_day,
+        date=_WEEKLY_SEEDED_DATE,
         headline=_WEEKLY_HEADLINE,
         lede=_WEEKLY_LEDE,
         sections=[

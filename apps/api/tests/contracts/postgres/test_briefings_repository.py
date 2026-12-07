@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import UTC, datetime, timedelta
 import hashlib
 import re
@@ -43,7 +44,7 @@ def _is_now(stamp: datetime | None) -> bool:
 async def _upsert(
     repo: BriefingsRepository,
     user_id: str,
-    date: str,
+    date: dt.date,
     kind: BriefingKind,
     payload: BriefingPayload,
     *,
@@ -68,14 +69,14 @@ async def _upsert(
     )
 
 
-def _edition_key(user_id: str, date: str, kind: BriefingKind) -> str:
+def _edition_key(user_id: str, date: dt.date, kind: BriefingKind) -> str:
     return f"edition-{user_id}-{date}-{kind}"
 
 
 async def _delivered(
     repo: BriefingsRepository,
     user_id: str,
-    date: str,
+    date: dt.date,
     kind: BriefingKind,
     payload: BriefingPayload,
     *,
@@ -88,7 +89,7 @@ async def _delivered(
 
 
 async def _deliver(
-    repo: BriefingsRepository, user_id: str, date: str, kind: BriefingKind, channels: list[str]
+    repo: BriefingsRepository, user_id: str, date: dt.date, kind: BriefingKind, channels: list[str]
 ) -> None:
     """Record the brief's notification as reaching channels, then complete its delivery."""
     brief = await repo.find_for_date(user_id, date, kind)
@@ -160,7 +161,7 @@ class TestBriefingsCore:
         created = await _upsert(
             repo,
             _user("owner"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -172,7 +173,7 @@ class TestBriefingsCore:
         created = await _upsert(
             repo,
             _user("owner"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -184,7 +185,7 @@ class TestBriefingsCore:
         created = await _upsert(
             repo,
             _user("owner"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -198,13 +199,13 @@ class TestBriefingsUpsert:
         stored = await _upsert(
             repo,
             _user("u-image"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
         fetched = await repo.get(stored.id, user_id=_user("u-image"))
-        key = _edition_key(_user("u-image"), "2026-08-06", BriefingKind.DAILY)
+        key = _edition_key(_user("u-image"), dt.date(2026, 8, 6), BriefingKind.DAILY)
         assert fetched is not None and fetched.edition == EditionRender(key=key)
         assert await repo.owner_of_edition(key) == _user("u-image")
         assert await repo.owner_of_edition("another-key") is None
@@ -214,7 +215,7 @@ class TestBriefingsUpsert:
         stored = await repo.upsert_briefing(
             BriefingModel(
                 user_id=_user("u-link"),
-                date="2026-08-06",
+                date=dt.date(2026, 8, 6),
                 payload=make_briefing_payload(),
                 link=link,
                 edition=_EDITION,
@@ -229,7 +230,7 @@ class TestBriefingsUpsert:
         stored = await _upsert(
             repo,
             _user("u-fold"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=edition,
@@ -247,7 +248,7 @@ class TestBriefingsUpsert:
             stored = await _upsert(
                 repo,
                 _user("u-mint"),
-                "2026-08-06",
+                dt.date(2026, 8, 6),
                 BriefingKind.DAILY,
                 make_briefing_payload(),
                 edition=_EDITION,
@@ -264,7 +265,7 @@ class TestBriefingsUpsert:
         first = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -273,7 +274,7 @@ class TestBriefingsUpsert:
         second = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(headline="Busy day"),
             edition=_EDITION,
@@ -287,7 +288,7 @@ class TestBriefingsUpsert:
         briefing = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -299,7 +300,7 @@ class TestBriefingsUpsert:
         rerun = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(headline="rerun"),
             edition=_EDITION,
@@ -311,17 +312,19 @@ class TestBriefingsUpsert:
         stored = await _upsert(
             repo,
             _user("u-id"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
 
         assert (
-            await repo.briefing_id_for(_user("u-id"), "2026-08-06", BriefingKind.DAILY) == stored.id
+            await repo.briefing_id_for(_user("u-id"), dt.date(2026, 8, 6), BriefingKind.DAILY)
+            == stored.id
         )
         assert (
-            await repo.briefing_id_for(_user("u-id"), "2026-08-07", BriefingKind.DAILY) != stored.id
+            await repo.briefing_id_for(_user("u-id"), dt.date(2026, 8, 7), BriefingKind.DAILY)
+            != stored.id
         )
 
     async def test_a_brief_stored_first_under_another_id_refuses_the_late_upsert(
@@ -331,7 +334,7 @@ class TestBriefingsUpsert:
         stored = await _upsert(
             repo,
             _user("u-race"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -353,7 +356,7 @@ class TestBriefingsUpsert:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -361,7 +364,7 @@ class TestBriefingsUpsert:
         await _upsert(
             repo,
             user_id,
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -369,7 +372,7 @@ class TestBriefingsUpsert:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.WEEKLY,
             make_briefing_payload(mood="weekly"),
             edition=_EDITION,
@@ -383,7 +386,7 @@ class TestBriefingsReads:
         earlier = await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -391,7 +394,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -399,13 +402,13 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
         result = await repo.get_before_date(
-            user_id, kind=BriefingKind.DAILY, before_date="2026-08-05"
+            user_id, kind=BriefingKind.DAILY, before_date=dt.date(2026, 8, 5)
         )
         assert result is not None and result.id == earlier.id
 
@@ -414,7 +417,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-03",
+            dt.date(2026, 8, 3),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -422,7 +425,7 @@ class TestBriefingsReads:
         latest = await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -430,19 +433,21 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.WEEKLY,
             make_briefing_payload(mood="weekly"),
             edition=_EDITION,
         )
 
         result = await repo.get_before_date(
-            user_id, kind=BriefingKind.DAILY, before_date="2026-08-06"
+            user_id, kind=BriefingKind.DAILY, before_date=dt.date(2026, 8, 6)
         )
 
         assert result is not None and result.id == latest.id
         assert (
-            await repo.get_before_date(user_id, kind=BriefingKind.DAILY, before_date="2026-08-03")
+            await repo.get_before_date(
+                user_id, kind=BriefingKind.DAILY, before_date=dt.date(2026, 8, 3)
+            )
             is None
         )
 
@@ -451,7 +456,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-03",
+            dt.date(2026, 8, 3),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -459,7 +464,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -467,16 +472,18 @@ class TestBriefingsReads:
         digest = await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.WEEKLY,
             make_briefing_payload(mood="weekly"),
             edition=_EDITION,
         )
 
-        result = await repo.get_before_date(user_id, kind=None, before_date="2026-08-05")
+        result = await repo.get_before_date(user_id, kind=None, before_date=dt.date(2026, 8, 5))
 
         assert result is not None and result.id == digest.id
-        assert await repo.get_before_date(user_id, kind=None, before_date="2026-08-03") is None
+        assert (
+            await repo.get_before_date(user_id, kind=None, before_date=dt.date(2026, 8, 3)) is None
+        )
 
     async def test_get_before_date_orders_by_date_before_when_each_was_made(self, repo):
         """A brief re-run for an earlier date is made later, and is still not the latest."""
@@ -484,7 +491,7 @@ class TestBriefingsReads:
         later_date = await _upsert(
             repo,
             user_id,
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -492,13 +499,13 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-02",
+            dt.date(2026, 8, 2),
             BriefingKind.WEEKLY,
             make_briefing_payload(),
             edition=_EDITION,
         )
 
-        result = await repo.get_before_date(user_id, kind=None, before_date="2026-08-05")
+        result = await repo.get_before_date(user_id, kind=None, before_date=dt.date(2026, 8, 5))
 
         assert result is not None and result.id == later_date.id
 
@@ -508,16 +515,16 @@ class TestBriefingsReads:
         delivered = await _upsert(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
-        await _deliver(repo, user_id, "2026-08-05", BriefingKind.DAILY, ["inapp"])
+        await _deliver(repo, user_id, dt.date(2026, 8, 5), BriefingKind.DAILY, ["inapp"])
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -525,7 +532,7 @@ class TestBriefingsReads:
         part_way = await _upsert(
             repo,
             user_id,
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -539,7 +546,7 @@ class TestBriefingsReads:
         await _delivered(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -547,7 +554,7 @@ class TestBriefingsReads:
         newest = await _delivered(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -555,7 +562,7 @@ class TestBriefingsReads:
         await _delivered(
             repo,
             _user("other-user"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -570,7 +577,7 @@ class TestBriefingsReads:
         edition = await _delivered(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -578,7 +585,7 @@ class TestBriefingsReads:
         note = await _delivered(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(form=BriefForm.QUIET_NOTE),
             edition=None,
@@ -602,7 +609,7 @@ class TestBriefingsReads:
         stored = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(template_family="postal", stamp_city="tokyo", sections=[section]),
             edition=EditionRender(key="k", fold=0.3, paper=[0.1, 0.1, 0.9, 0.9]),
@@ -619,7 +626,7 @@ class TestBriefingsReads:
         later_day = await _delivered(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -627,7 +634,7 @@ class TestBriefingsReads:
         earlier_day = await _delivered(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -635,7 +642,7 @@ class TestBriefingsReads:
         weekly_same_day = await _delivered(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.WEEKLY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -653,7 +660,7 @@ class TestBriefingsReads:
         older = await _upsert(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -661,7 +668,7 @@ class TestBriefingsReads:
         same_day = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -669,7 +676,7 @@ class TestBriefingsReads:
         weekly = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.WEEKLY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -677,7 +684,7 @@ class TestBriefingsReads:
         newest = await _upsert(
             repo,
             user_id,
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -685,7 +692,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             _user("other-user"),
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -705,8 +712,8 @@ class TestBriefingsReads:
         user_id = _user("u-weekly-first")
         stored: dict[tuple[str, BriefingKind], str] = {}
         for date, kinds in [
-            ("2026-08-06", (BriefingKind.DAILY, BriefingKind.WEEKLY)),
-            ("2026-08-05", (BriefingKind.WEEKLY, BriefingKind.DAILY)),
+            (dt.date(2026, 8, 6), (BriefingKind.DAILY, BriefingKind.WEEKLY)),
+            (dt.date(2026, 8, 5), (BriefingKind.WEEKLY, BriefingKind.DAILY)),
         ]:
             for kind in kinds:
                 brief = await _upsert(
@@ -717,10 +724,10 @@ class TestBriefingsReads:
         cards = await repo.list_cards(user_id, limit=10)
 
         assert [c.id for c in cards] == [
-            stored[("2026-08-06", BriefingKind.WEEKLY)],
-            stored[("2026-08-06", BriefingKind.DAILY)],
-            stored[("2026-08-05", BriefingKind.WEEKLY)],
-            stored[("2026-08-05", BriefingKind.DAILY)],
+            stored[(dt.date(2026, 8, 6), BriefingKind.WEEKLY)],
+            stored[(dt.date(2026, 8, 6), BriefingKind.DAILY)],
+            stored[(dt.date(2026, 8, 5), BriefingKind.WEEKLY)],
+            stored[(dt.date(2026, 8, 5), BriefingKind.DAILY)],
         ]
 
     async def test_list_stamped_orders_its_cities_by_the_day_each_arrived_not_by_city(self, repo):
@@ -749,7 +756,7 @@ class TestBriefingsReads:
             "nice",
         ]
         for day, city in reversed(list(zip(range(1, 21), arrived, strict=True))):
-            date = f"2026-08-{day:02d}"
+            date = dt.date(2026, 8, day)
             await _upsert(
                 repo,
                 user_id,
@@ -771,7 +778,7 @@ class TestBriefingsReads:
         later = await _upsert(
             repo,
             user_id,
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="lima"),
             edition=_EDITION,
@@ -779,7 +786,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -788,7 +795,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-09",
+            dt.date(2026, 8, 9),
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="tokyo"),
             edition=_EDITION,
@@ -796,7 +803,7 @@ class TestBriefingsReads:
         earlier = await _upsert(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="tokyo"),
             edition=_EDITION,
@@ -804,7 +811,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             _user("other-user"),
-            "2026-08-04",
+            dt.date(2026, 8, 4),
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="paris"),
             edition=_EDITION,
@@ -813,17 +820,17 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-08",
+            dt.date(2026, 8, 8),
             BriefingKind.DAILY,
             make_briefing_payload(stamp_city="oslo"),
             edition=_EDITION,
         )
         for owner, date in [
-            (user_id, "2026-08-05"),
-            (user_id, "2026-08-06"),
-            (user_id, "2026-08-07"),
-            (user_id, "2026-08-09"),
-            (_user("other-user"), "2026-08-04"),
+            (user_id, dt.date(2026, 8, 5)),
+            (user_id, dt.date(2026, 8, 6)),
+            (user_id, dt.date(2026, 8, 7)),
+            (user_id, dt.date(2026, 8, 9)),
+            (_user("other-user"), dt.date(2026, 8, 4)),
         ]:
             await _deliver(repo, owner, date, BriefingKind.DAILY, ["inapp"])
 
@@ -836,7 +843,7 @@ class TestBriefingsReads:
         oldest = await _delivered(
             repo,
             user_id,
-            "2026-08-05",
+            dt.date(2026, 8, 5),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -844,7 +851,7 @@ class TestBriefingsReads:
         newest_daily = await _delivered(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -852,7 +859,7 @@ class TestBriefingsReads:
         weekly = await _delivered(
             repo,
             user_id,
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.WEEKLY,
             make_briefing_payload(mood="weekly"),
             edition=_EDITION,
@@ -871,7 +878,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.WEEKLY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -880,7 +887,7 @@ class TestBriefingsReads:
         await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -889,25 +896,25 @@ class TestBriefingsReads:
 
     async def test_was_delivered_needs_its_delivery_completed_on_that_date_and_kind(self, repo):
         user_id = _user("u-delivered")
-        assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.DAILY) is False
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is False
         stored = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
         # Stored, then delivered part-way: a retry still finishes it.
-        assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.DAILY) is False
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is False
         await repo.record_step(user_id, stored.id, DeliveryStep.NOTIFICATION, ["inapp"])
-        assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.DAILY) is False
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is False
 
         await repo.complete_delivery(user_id, stored.id)
 
-        assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.DAILY) is True
-        assert await repo.was_delivered(user_id, "2026-08-07", BriefingKind.DAILY) is False
-        assert await repo.was_delivered(user_id, "2026-08-06", BriefingKind.WEEKLY) is False
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is True
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 7), BriefingKind.DAILY) is False
+        assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.WEEKLY) is False
 
 
 class TestBriefingsMarkOpened:
@@ -916,7 +923,7 @@ class TestBriefingsMarkOpened:
         briefing = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -932,7 +939,7 @@ class TestBriefingsMarkOpened:
         briefing = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -944,7 +951,12 @@ class TestBriefingsMarkOpened:
 class TestBriefingsRetention:
     async def test_expired_briefs_are_listed_oldest_first_up_to_the_limit(self, repo, pg_engine):
         now = datetime.now(UTC)
-        ages = {"2026-08-01": 3, "2026-08-02": 5, "2026-08-03": 4, "2026-08-04": 0}
+        ages = {
+            dt.date(2026, 8, 1): 3,
+            dt.date(2026, 8, 2): 5,
+            dt.date(2026, 8, 3): 4,
+            dt.date(2026, 8, 4): 0,
+        }
         ids: dict[str, str] = {}
         for date, days in ages.items():
             stored = await _upsert(
@@ -962,7 +974,7 @@ class TestBriefingsRetention:
 
         assert [(b.id, b.user_id, b.edition_key) for b in expired] == [
             (ids[d], _user("u-old"), _edition_key(_user("u-old"), d, BriefingKind.DAILY))
-            for d in ("2026-08-02", "2026-08-03")
+            for d in (dt.date(2026, 8, 2), dt.date(2026, 8, 3))
         ]
 
 
@@ -972,7 +984,7 @@ class TestBriefingsDeliverySteps:
         stored = await _upsert(
             repo,
             user_id,
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -992,7 +1004,12 @@ class TestBriefingsDeliverySteps:
     async def test_completing_delivery_stamps_the_utc_instant_whatever_the_local_zone(self, repo):
         user_id = _user("u-complete")
         stored = await _upsert(
-            repo, user_id, "2026-08-06", BriefingKind.DAILY, make_briefing_payload(), edition=None
+            repo,
+            user_id,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=None,
         )
 
         with local_timezone("Asia/Kolkata"):
@@ -1006,7 +1023,7 @@ class TestBriefingsDeliverySteps:
         stored = await _upsert(
             repo,
             _user("u-replan"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
@@ -1042,7 +1059,7 @@ class TestTheDeliveryPlanColumns:
         stored = await _upsert(
             repo,
             _user("u-plan"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.WEEKLY,
             make_briefing_payload(),
             edition=None,
@@ -1055,7 +1072,7 @@ class TestTheDeliveryPlanColumns:
     async def test_a_brief_with_no_plan_reads_none_and_is_never_delivered(self, repo, pg_engine):
         stored = await repo.upsert_briefing(
             BriefingModel(
-                user_id=_user("u-plan"), date="2026-08-06", payload=make_briefing_payload()
+                user_id=_user("u-plan"), date=dt.date(2026, 8, 6), payload=make_briefing_payload()
             )
         )
 
@@ -1065,27 +1082,33 @@ class TestTheDeliveryPlanColumns:
                 select(BriefingRow.delivery_draws.is_(None)).where(BriefingRow.id == stored.id)
             )
         assert draws_unset is True
-        assert await repo.was_delivered(_user("u-plan"), "2026-08-06", BriefingKind.DAILY) is False
+        assert (
+            await repo.was_delivered(_user("u-plan"), dt.date(2026, 8, 6), BriefingKind.DAILY)
+            is False
+        )
 
     async def test_an_id_another_brief_holds_is_refused(self, repo):
         stored = await _upsert(
             repo,
             _user("u-race"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=_EDITION,
         )
 
         with pytest.raises(AlreadyExistsError):
-            await repo.upsert_briefing(stored.model_copy(update={"date": "2026-08-07"}))
+            await repo.upsert_briefing(stored.model_copy(update={"date": dt.date(2026, 8, 7)}))
         assert await repo.get(stored.id, user_id=_user("u-race")) == stored
-        assert await repo.find_for_date(_user("u-race"), "2026-08-07", BriefingKind.DAILY) is None
+        assert (
+            await repo.find_for_date(_user("u-race"), dt.date(2026, 8, 7), BriefingKind.DAILY)
+            is None
+        )
 
 
 class TestEditionKeys:
     async def test_the_keys_of_a_users_editions_are_listed_once_each(self, repo):
-        for date, key in [("2026-08-05", "k1"), ("2026-08-06", "k2")]:
+        for date, key in [(dt.date(2026, 8, 5), "k1"), (dt.date(2026, 8, 6), "k2")]:
             await _upsert(
                 repo,
                 _user("u-image"),
@@ -1097,7 +1120,7 @@ class TestEditionKeys:
         await _upsert(
             repo,
             _user("u-image"),
-            "2026-08-07",
+            dt.date(2026, 8, 7),
             BriefingKind.DAILY,
             make_briefing_payload(form=BriefForm.QUIET_NOTE),
             edition=None,
@@ -1105,7 +1128,7 @@ class TestEditionKeys:
         await _upsert(
             repo,
             _user("other-user"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(),
             edition=EditionRender(key="theirs"),
@@ -1123,7 +1146,7 @@ class TestCardsOfOlderPayloads:
         stored = await _upsert(
             repo,
             _user("u-card"),
-            "2026-08-06",
+            dt.date(2026, 8, 6),
             BriefingKind.DAILY,
             make_briefing_payload(sections=[section]),
             edition=_EDITION,

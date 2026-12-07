@@ -62,7 +62,7 @@ NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
 #: When the last stored brief was made, before which the passed-over rows were first read.
 LAST_BRIEF = NOW - timedelta(hours=20)
 TZ = ZoneInfo("Asia/Kolkata")
-CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ), date_str="2026-11-11", day_of_year=315)
+CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ))
 
 
 @pytest.fixture(autouse=True)

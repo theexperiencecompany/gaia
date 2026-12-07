@@ -13,7 +13,7 @@ import uuid
 import pytest
 
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
-from app.models.device import DeviceStatus
+from app.models.device_models import DeviceStatus
 from app.services.device import device_service
 from app.services.device.device_auth import hash_refresh_token
 from app.utils.errors import AppError

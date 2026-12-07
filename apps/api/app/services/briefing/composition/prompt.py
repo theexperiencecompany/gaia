@@ -46,7 +46,7 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
     return COMPOSITION_PROMPT.format(
         untrusted=UNTRUSTED_DATA_NOTE.format(fence=fence),
         fence=fence,
-        frame=frame.format(reader=context.reader, today=context.clock.date_str),
+        frame=frame.format(reader=context.reader, today=context.clock.today),
         reader=context.reader,
         criteria="\n".join(
             CRITERIA_LINE.format(app=app, text=text) for app, text in pool.criteria.items()

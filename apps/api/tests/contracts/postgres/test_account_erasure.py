@@ -60,7 +60,6 @@ async def _owner_of_everything(engine: AsyncEngine) -> UserDocument:
         platform_user_id=f"tg-{user.id}",
         channel_id=None,
         candidate_conversation_id=conversation_id,
-        timestamp=AT,
     )
     await DeviceTokensRepository().register(
         user_id=user.id,

@@ -811,7 +811,7 @@ def test_a_subclass_of_a_non_runtime_twin_is_still_checked(tmp_path: Path) -> No
     row = _write(
         tmp_path,
         "app/models/rows.py",
-        "from app.models.memory_db_models import MemoryDocument\n\n\n"
+        "from app.db.tables.memory import MemoryDocument\n\n\n"
         'class Row(MemoryDocument):\n    """Row with ``markup``."""\n',
     )
     violations = docstring_slop.check([*_same_named_bases(tmp_path), row])
@@ -842,7 +842,7 @@ def test_a_base_named_through_an_aliased_module_import_is_still_checked(tmp_path
     row = _write(
         tmp_path,
         "app/models/rows.py",
-        "import app.models.memory_db_models as db_models\n\n\n"
+        "import app.db.tables.memory as db_models\n\n\n"
         'class Row(db_models.MemoryDocument):\n    """Row with ``markup``."""\n',
     )
     violations = docstring_slop.check([*_same_named_bases(tmp_path), row])

@@ -84,7 +84,7 @@ class DailyStanding(Standing):
         ladder = await wind_down.climb_idle_ladder(
             self.user,
             self.prior,
-            self.clock.date_str,
+            self.clock.today,
             has_news=gathered.has_news,
             has_goal=bool(self.goals),
         )
@@ -135,7 +135,7 @@ class DailyStanding(Standing):
             signals=inputs.signals,
         )
         prompt = build_briefing_voice_prompt(
-            date_local=self.clock.date_str,
+            date_local=self.clock.today,
             blocks=blocks,
             situation=VoiceSituation(
                 winback=self.winback.is_winback and ladder.wind_down is None,

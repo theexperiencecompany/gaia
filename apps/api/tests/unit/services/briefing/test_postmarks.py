@@ -3,6 +3,7 @@
 The repository is faked; the real stamp catalogue (cities.json) is read.
 """
 
+import datetime as dt
 from unittest.mock import AsyncMock, patch
 
 from tests.factories import make_user_id
@@ -39,7 +40,7 @@ def _unsigned(postmark: Postmark) -> Postmark:
     return postmark.model_copy(update={"card": card})
 
 
-def _brief(brief_id: str, date: str, stamp_city: str) -> BriefCardRecord:
+def _brief(brief_id: str, date: dt.date, stamp_city: str) -> BriefCardRecord:
     brief = BriefingModel(
         id=brief_id,
         user_id=USER_ID,
@@ -59,7 +60,7 @@ def _brief(brief_id: str, date: str, stamp_city: str) -> BriefCardRecord:
     return BriefCardRecord.model_validate(brief, from_attributes=True)
 
 
-def _card(brief_id: str, date: str, city: str) -> BriefCard:
+def _card(brief_id: str, date: dt.date, city: str) -> BriefCard:
     return BriefCard(
         briefing_id=brief_id,
         date=date,
@@ -75,7 +76,10 @@ def _card(brief_id: str, date: str, city: str) -> BriefCard:
 
 
 async def test_each_city_is_shown_with_the_card_of_the_brief_it_first_came_on() -> None:
-    briefs = [_brief("brief_1", "2026-09-01", "tokyo"), _brief("brief_2", "2026-09-04", "lima")]
+    briefs = [
+        _brief("brief_1", dt.date(2026, 9, 1), "tokyo"),
+        _brief("brief_2", dt.date(2026, 9, 4), "lima"),
+    ]
     with patch(
         f"{MODULE}.briefing_repository.list_stamped", AsyncMock(return_value=briefs)
     ) as list_stamped:
@@ -91,7 +95,7 @@ async def test_each_city_is_shown_with_the_card_of_the_brief_it_first_came_on() 
             lat=35.68,
             lng=139.69,
             stamp_url=f"{_STAMP_URL}tokyo.webp",
-            card=_card("brief_1", "2026-09-01", "Tokyo"),
+            card=_card("brief_1", dt.date(2026, 9, 1), "Tokyo"),
         ),
         Postmark(
             city_slug="lima",
@@ -100,7 +104,7 @@ async def test_each_city_is_shown_with_the_card_of_the_brief_it_first_came_on() 
             lat=-12.05,
             lng=-77.04,
             stamp_url=f"{_STAMP_URL}lima.webp",
-            card=_card("brief_2", "2026-09-04", "Lima"),
+            card=_card("brief_2", dt.date(2026, 9, 4), "Lima"),
         ),
     ]
 
@@ -108,7 +112,7 @@ async def test_each_city_is_shown_with_the_card_of_the_brief_it_first_came_on() 
 async def test_a_postmark_carries_its_briefs_edition_so_the_stamp_opens_without_fetching_it() -> (
     None
 ):
-    briefs = [_brief("brief_1", "2026-09-01", "tokyo")]
+    briefs = [_brief("brief_1", dt.date(2026, 9, 1), "tokyo")]
     with patch(f"{MODULE}.briefing_repository.list_stamped", AsyncMock(return_value=briefs)):
         result = await collected_postmarks(USER_ID)
 
@@ -128,8 +132,8 @@ async def test_no_stamped_briefs_is_an_empty_collection_of_the_full_set() -> Non
 
 async def test_a_stamp_city_no_longer_in_the_catalogue_is_left_out_and_logged() -> None:
     briefs = [
-        _brief("brief_1", "2026-09-01", "atlantis"),
-        _brief("brief_2", "2026-09-04", "lima"),
+        _brief("brief_1", dt.date(2026, 9, 1), "atlantis"),
+        _brief("brief_2", dt.date(2026, 9, 4), "lima"),
     ]
     with patch(f"{MODULE}.briefing_repository.list_stamped", AsyncMock(return_value=briefs)):
         async with captured_wide_event() as event:

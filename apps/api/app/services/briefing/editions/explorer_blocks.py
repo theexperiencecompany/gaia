@@ -154,12 +154,12 @@ def _item(item: BriefingItem) -> ExplorerItem:
     }
 
 
-def _event(event: BriefingEvent, today: str) -> ExplorerEvent:
+def _event(event: BriefingEvent, today: date) -> ExplorerEvent:
     start = datetime.strptime(event.start, EVENT_TIME_FORMAT) if event.start else None
     return {
         "t12": clock_time(start) if start else None,
         "t24": event.start or None,
-        "day": None if event.date == today else short_weekday(date.fromisoformat(event.date)),
+        "day": None if (on := date.fromisoformat(event.date)) == today else short_weekday(on),
         "title": event.title,
         "detail": event.location or None,
         "logo": GOOGLE_CALENDAR_INTEGRATION_ID,
@@ -259,7 +259,7 @@ def _data_block(block: BriefBlock) -> ExplorerBlock:
     raise ValueError(f"a {block.kind} block is drawn from its section")
 
 
-def _calendar(events: list[BriefingEvent], today: str) -> ExplorerCalendar:
+def _calendar(events: list[BriefingEvent], today: date) -> ExplorerCalendar:
     starts = sorted(e.start for e in events if e.start)
     return {
         "kind": "calendar",
@@ -274,7 +274,7 @@ def build_blocks(
     blocks: list[BriefBlock],
     sections: list[BriefingSection],
     calendar: list[BriefingEvent],
-    today: str,
+    today: date,
 ) -> list[ExplorerBlock]:
     """Return the edition's blocks in reading order, the calendar after the first group of items."""
     drawn: list[ExplorerBlock] = [

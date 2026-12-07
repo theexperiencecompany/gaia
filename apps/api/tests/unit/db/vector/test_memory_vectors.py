@@ -69,11 +69,10 @@ class TestUpsertMemories:
         sql, params = _sql(statement)
         assert sql == (
             "INSERT INTO memory_embeddings "
-            "(memory_id, model, user_id, embedding, created_at, updated_at) VALUES "
-            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s, now(), now()), "
-            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s, now(), now()) "
-            "ON CONFLICT (memory_id, model) DO UPDATE SET embedding = excluded.embedding, "
-            "updated_at = now()"
+            "(memory_id, model, user_id, embedding, created_at) VALUES "
+            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s, now()), "
+            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s, now()) "
+            "ON CONFLICT (memory_id, model) DO UPDATE SET embedding = excluded.embedding"
         )
         assert params == {
             "memory_id_m0": first,

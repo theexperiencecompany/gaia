@@ -4,8 +4,6 @@ Global, one row per user (UNIQUE user_id). Stores the ids of the calendars a use
 selected to surface in the app.
 """
 
-from datetime import UTC, datetime
-
 from sqlalchemy import update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -39,13 +37,11 @@ class CalendarRepository(
             id=new_object_id(),
             user_id=user_id,
             selected_calendars=selected_calendars,
-            updated_at=datetime.now(UTC),
         )
         statement = insert.on_conflict_do_update(
             index_elements=[CalendarPreferencesRow.user_id],
             set_={
                 "selected_calendars": insert.excluded.selected_calendars,
-                "updated_at": insert.excluded.updated_at,
             },
             where=CalendarPreferencesRow.selected_calendars.is_distinct_from(
                 insert.excluded.selected_calendars
@@ -73,7 +69,7 @@ class CalendarRepository(
                 CalendarPreferencesRow.user_id == user_id,
                 CalendarPreferencesRow.selected_calendars == loaded,
             )
-            .values(selected_calendars=repaired, updated_at=datetime.now(UTC))
+            .values(selected_calendars=repaired)
         )
 
 

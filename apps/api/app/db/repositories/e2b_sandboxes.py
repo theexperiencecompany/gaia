@@ -4,7 +4,7 @@ Global, keyed by user_id. record_acquisition is one upsert that stamps the live 
 increments the invocation counter; the state transitions (pause, dead, touch) are single UPDATEs.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import ColumnElement, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -33,9 +33,7 @@ class E2bSandboxesRepository(PostgresRepository[E2bSandboxDocument, E2bSandboxUp
         return await self._find_one(E2bSandboxRow.user_id == user_id)
 
     async def _set(self, values: dict[str, object], *where: ColumnElement[bool]) -> None:
-        await self._rowcount(
-            sql_update(E2bSandboxRow).where(*where).values(**values, updated_at=datetime.now(UTC))
-        )
+        await self._rowcount(sql_update(E2bSandboxRow).where(*where).values(**values))
 
     async def record_acquisition(self, acquisition: SandboxAcquisition) -> None:
         """Upsert the user's active sandbox and bump total_invocations.
@@ -50,7 +48,6 @@ class E2bSandboxesRepository(PostgresRepository[E2bSandboxDocument, E2bSandboxUp
             "workspace_version": acquisition.workspace_version,
             "last_used_at": acquisition.timestamp,
             "last_canary_ts": acquisition.last_canary_ts,
-            "updated_at": datetime.now(UTC),
         }
         statement = pg_insert(E2bSandboxRow).values(
             id=new_object_id(),

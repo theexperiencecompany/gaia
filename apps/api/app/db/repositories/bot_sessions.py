@@ -139,19 +139,17 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         platform_user_id: str,
         channel_id: str | None,
         candidate_conversation_id: str,
-        timestamp: datetime,
     ) -> BotSessionDocument:
         """Reuse or create the session for session_key in one statement.
 
         On an existing session the stored conversation_id is returned and the candidate is
-        discarded; on a fresh session the candidate is inserted. timestamp is the message's
-        time, the session's last use.
+        discarded; on a fresh session the candidate is inserted. Either way updated_at, the
+        session's last use, is now.
         """
         seen = {
             "platform": platform,
             "platform_user_id": platform_user_id,
             "channel_id": channel_id,
-            "updated_at": timestamp,
         }
         statement = (
             pg_insert(BotSessionRow)
@@ -159,7 +157,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
                 id=new_object_id(),
                 session_key=session_key,
                 conversation_id=candidate_conversation_id,
-                created_at=timestamp,
+                created_at=func.now(),
                 **seen,
             )
             .on_conflict_do_update(index_elements=[BotSessionRow.session_key], set_=seen)

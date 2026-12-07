@@ -9,6 +9,7 @@ No cache: the hot read (get_latest) is cheap, and list and range queries cannot 
 single-id entity cache.
 """
 
+import datetime as dt
 from datetime import UTC, datetime
 from typing import ClassVar
 
@@ -218,11 +219,11 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
     # ------------------------------------------------------------------ reads
 
     async def get_before_date(
-        self, user_id: str, *, kind: BriefingKind | None, before_date: str
+        self, user_id: str, *, kind: BriefingKind | None, before_date: dt.date
     ) -> BriefingModel | None:
         """Return the latest briefing of kind, or of any kind when None, strictly before before_date.
 
-        before_date is YYYY-MM-DD, compared lexically; a daily and a digest on one date go
+        before_date is the user-local day; a daily and a digest on one date go
         newest made first.
         """
         of_kind = () if kind is None else (BriefingRow.kind == kind,)
@@ -327,7 +328,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         """Whether the user has ever received a daily briefing (first-briefing gate)."""
         return await self._exists(self._owned_by(user_id), BriefingRow.kind == BriefingKind.DAILY)
 
-    async def was_delivered(self, user_id: str, date: str, kind: BriefingKind) -> bool:
+    async def was_delivered(self, user_id: str, date: dt.date, kind: BriefingKind) -> bool:
         """Whether the (user, date, kind) brief's delivery completed.
 
         A brief whose delivery never completed does not count, so a retry can still finish it.
@@ -335,17 +336,17 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         return await self._exists(*self._brief_of(user_id, date, kind), _DELIVERED)
 
     def _brief_of(
-        self, user_id: str, date: str, kind: BriefingKind
+        self, user_id: str, date: dt.date, kind: BriefingKind
     ) -> tuple[ColumnElement[bool], ...]:
         return (self._owned_by(user_id), BriefingRow.date == date, BriefingRow.kind == kind)
 
     async def find_for_date(
-        self, user_id: str, date: str, kind: BriefingKind
+        self, user_id: str, date: dt.date, kind: BriefingKind
     ) -> BriefingModel | None:
         """Return the (user, date, kind) brief, delivered or not."""
         return await self._find_one(*self._brief_of(user_id, date, kind))
 
-    async def briefing_id_for(self, user_id: str, date: str, kind: BriefingKind) -> str:
+    async def briefing_id_for(self, user_id: str, date: dt.date, kind: BriefingKind) -> str:
         """Return the id the (user, date, kind) brief has, or the fresh one it will be stored under."""
         existing = await self.find_for_date(user_id, date, kind)
         return existing.id if existing else new_briefing_id()
@@ -387,7 +388,6 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
             .values(
                 delivery_done=appended_unique(BriefingRow.delivery_done, [step.value]),
                 delivered_channels=appended_unique(BriefingRow.delivered_channels, reached),
-                updated_at=datetime.now(UTC),
             )
         )
 
@@ -397,7 +397,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         await self._rowcount(
             sql_update(BriefingRow)
             .where(BriefingRow.id == briefing_id, self._owned_by(user_id))
-            .values(delivery_completed_at=now, updated_at=now)
+            .values(delivery_completed_at=now)
         )
 
     async def mark_opened(self, user_id: str, briefing_id: str) -> BriefingModel | None:

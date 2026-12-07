@@ -248,7 +248,6 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
                 error_message=outcome.error_message,
                 retry_count=outcome.retry_count,
                 skipped=outcome.skipped,
-                updated_at=datetime.now(UTC),
             )
         )
 
@@ -257,7 +256,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         await self._rowcount(
             sql_update(NotificationRow)
             .where(self._identity_is(notification_id))
-            .values(request_content=content.model_dump(mode="json"), updated_at=datetime.now(UTC))
+            .values(request_content=content.model_dump(mode="json"))
         )
 
     async def list_for_user(
@@ -291,7 +290,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         return await self._rowcount(
             sql_update(NotificationRow)
             .where(*_user_filter(user_id, NotificationStatus.DELIVERED, channel_type, None, None))
-            .values(status=NotificationStatus.READ.value, read_at=now, updated_at=now)
+            .values(status=NotificationStatus.READ.value, read_at=now)
         )
 
     async def delete_all_for_user(self, user_id: str) -> int:

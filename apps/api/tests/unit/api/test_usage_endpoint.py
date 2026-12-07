@@ -5,7 +5,7 @@ Tests cover:
 - GET /api/v1/usage/history
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient
@@ -254,7 +254,7 @@ class TestGetUsageActivity:
         mock_result = UsageActivityResponse(
             days=[
                 ActivityDay(
-                    date="2025-01-01",
+                    date=date(2025, 1, 1),
                     count=3,
                     tokens=1200,
                     input_tokens=800,

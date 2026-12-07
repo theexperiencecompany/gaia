@@ -13,11 +13,11 @@ import uuid
 import pytest
 
 from app.constants.memory import MemoryDocType, MemoryKind, MemoryShelfLife, MemorySourceType
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, consolidation, management, pg_store, vector_index
 from app.memory.management import MemoryNotFoundError, forget_memory, update_memory
-from app.models.memory_db_models import MemoryRecord
 
 USER = "user-1"
 

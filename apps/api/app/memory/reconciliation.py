@@ -19,12 +19,12 @@ from app.constants.memory import (
     EmbeddingModel,
     ReconcileOutcome,
 )
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import pg_store
 from app.memory.extraction import SimilarMemory, reconcile_facts
 from app.memory.schemas import ExtractedFact
-from app.models.memory_db_models import MemoryRecord
 
 _WHITESPACE = re.compile(r"\s+")
 

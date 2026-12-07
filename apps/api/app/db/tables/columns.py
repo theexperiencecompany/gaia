@@ -124,5 +124,5 @@ def user_id_column() -> MappedColumn[str]:
 
 
 def updated_at_column() -> MappedColumn[datetime]:
-    """Return the last-write column the rollback_touch_updated_at trigger keeps on every UPDATE."""
+    """Return the last-write column the touch_updated_at trigger keeps on every UPDATE."""
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

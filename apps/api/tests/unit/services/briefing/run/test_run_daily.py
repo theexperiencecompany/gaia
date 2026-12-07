@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
@@ -195,14 +197,18 @@ class TestADailyBrief:
         self, world: World
     ) -> None:
         world.briefs_read(
-            [stored_brief("2026-10-13", BriefForm.EDITION, message="Priya replied overnight.")]
+            [
+                stored_brief(
+                    date(2026, 10, 13), BriefForm.EDITION, message="Priya replied overnight."
+                )
+            ]
         )
 
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             "Ada",
             DATE,
             TZ,
@@ -221,7 +227,7 @@ class TestADailyBrief:
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             UNNAMED_READER,
             DATE,
             "UTC",
@@ -387,7 +393,7 @@ class TestTheEdition:
         world.family_first(EditionFamily.POSTAL)
         world.stamp_first("tokyo")
         collected = stored_brief(
-            "2026-09-01",
+            date(2026, 9, 1),
             BriefForm.EDITION,
             template_family=EditionFamily.POSTAL,
             stamp_city="tokyo",

@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.log_tags import LogTag
@@ -47,7 +47,7 @@ async def upsert_public_integrations(
                     PublicIntegrationEmbedding.integration_id,
                     PublicIntegrationEmbedding.model,
                 ],
-                set_={"embedding": statement.excluded.embedding, "updated_at": func.now()},
+                set_={"embedding": statement.excluded.embedding},
             )
         )
         await session.commit()

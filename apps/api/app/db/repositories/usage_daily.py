@@ -121,7 +121,7 @@ class UsageDailyRepository(UserScopedPostgresRepository[UsageDailyDocument, Usag
         await self._rowcount(
             statement.on_conflict_do_update(
                 index_elements=[UsageDailyRow.user_id, UsageDailyRow.date],
-                set_={**added, "updated_at": func.now()},
+                set_=added,
             )
         )
 

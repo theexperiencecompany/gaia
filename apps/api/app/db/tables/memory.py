@@ -33,14 +33,22 @@ from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
     EMBEDDING_MODELS,
     FORGET_REASON_MAX_CHARS,
+    MemoryDocType,
+    MemoryEntityType,
+    MemoryKind,
+    MemoryRelationType,
     MemoryShelfLife,
+    MemorySourceType,
 )
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    members,
+    one_of,
     owned_reference,
     owner_key,
+    updated_at_column,
 )
 
 # Weighted FTS document: content carries weight A, the category folder path
@@ -57,9 +65,9 @@ class MemoryRecord(Base):
     """An atomic memory: a semantic fact or an experience.
 
     Never hard-deleted from agent flows. Contradictions create a new row
-    linked via ``parent_id``/``root_id`` with ``relation_type='updates'``
-    and flip the old row's ``is_latest`` to False. User-initiated deletes
-    set ``is_forgotten=True``.
+    linked via parent_id/root_id with relation_type='updates'
+    and flip the old row's is_latest to False. User-initiated deletes
+    set is_forgotten=True.
     """
 
     __tablename__ = "memories"
@@ -69,7 +77,7 @@ class MemoryRecord(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # MemoryKind
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
     # MemoryShelfLife. Decides expiry (see ingestion._forget_after) and which
     # rows may feed a core document — a value that was only true "as of" a
     # moment must never be consolidated into the always-injected identity doc.
@@ -98,12 +106,11 @@ class MemoryRecord(Base):
     forget_reason: Mapped[str | None] = mapped_column(
         String(FORGET_REASON_MAX_CHARS), nullable=True
     )
-    source_type: Mapped[str] = mapped_column(String(20), nullable=False)  # MemorySourceType
+    source_type: Mapped[str] = mapped_column(String(20), nullable=False)
     source_id: Mapped[str | None] = mapped_column(String, nullable=True)
     importance: Mapped[float] = mapped_column(
         Float, default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
     )
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     search_tsv: Mapped[Any] = mapped_column(
         TSVECTOR,
         Computed(_MEMORY_SEARCH_TSV, persisted=True),
@@ -112,9 +119,7 @@ class MemoryRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owner_key(),
@@ -122,6 +127,10 @@ class MemoryRecord(Base):
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),
         Index("ix_memories_search_tsv", "search_tsv", postgresql_using="gin"),
+        one_of("kind", members(MemoryKind)),
+        one_of("shelf_life", members(MemoryShelfLife)),
+        one_of("relation_type", members(MemoryRelationType)),
+        one_of("source_type", members(MemorySourceType)),
     )
 
 
@@ -144,9 +153,7 @@ class MemoryEmbedding(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference("memory_id", "memories", OnDelete.CASCADE),
@@ -188,6 +195,7 @@ class MemoryEntity(Base):
     __table_args__ = (
         owner_key(),
         UniqueConstraint("user_id", "name_lower", name="uq_memory_entities_user_name"),
+        one_of("entity_type", members(MemoryEntityType)),
     )
 
 
@@ -255,15 +263,16 @@ class MemoryEpisode(Base):
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     entries: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONB, default=list, nullable=False
-    )  # [{time, text, source}]
+        JSONB,
+        default=list,
+        nullable=False,
+        comment="Entries of the day in ingestion order, each {time, text, source}; appended whole.",
+    )
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owner_key(),
@@ -327,13 +336,19 @@ class MemoryDocument(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    doc_type: Mapped[str] = mapped_column(String(20), nullable=False)  # MemoryDocType
+    doc_type: Mapped[str] = mapped_column(String(20), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     # Last N previous versions: [{version, content, updated_at}], newest first.
-    history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
+    history: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB,
+        default=list,
+        nullable=False,
+        comment="Earlier versions of the document, newest first; read and written whole.",
     )
+    updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (UniqueConstraint("user_id", "doc_type", name="uq_memory_documents_user_doc"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "doc_type", name="uq_memory_documents_user_doc"),
+        one_of("doc_type", members(MemoryDocType)),
+    )

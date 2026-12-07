@@ -8,21 +8,23 @@ from app.db.tables import (
     browser_sandbox,
     content,
     conversations,
+    devices,
     identity,
     integrations,
+    memory,
     notifications,
+    oauth,
     productivity,
     release,
     rollback_log,
     usage,
     vectors,
 )
-from app.models import db_oauth, device, memory_db_models
 
 TABLE_MODULES = (
-    db_oauth,
-    device,
-    memory_db_models,
+    oauth,
+    devices,
+    memory,
     identity,
     conversations,
     productivity,

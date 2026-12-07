@@ -1,11 +1,9 @@
-"""SQLAlchemy models for OAuth tokens and MCP credentials."""
+"""The OAuth token and MCP credential tables."""
 
 from datetime import datetime
-from enum import Enum
 
 from sqlalchemy import (
     DateTime,
-    Enum as SQLEnum,
     ForeignKey,
     Integer,
     String,
@@ -16,23 +14,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
-from app.db.tables.columns import USERS_ID
-
-
-class MCPAuthType(str, Enum):
-    """Authentication types for MCP integrations."""
-
-    NONE = "none"
-    OAUTH = "oauth"
-    BEARER = "bearer"
-
-
-class MCPCredentialStatus(str, Enum):
-    """Status values for MCP credentials."""
-
-    PENDING = "pending"
-    CONNECTED = "connected"
-    ERROR = "error"
+from app.db.tables.columns import USERS_ID, members, one_of, updated_at_column
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 
 
 class OAuthToken(Base):
@@ -57,9 +40,7 @@ class OAuthToken(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
 
 class MCPCredential(Base):
@@ -72,14 +53,9 @@ class MCPCredential(Base):
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
     integration_id: Mapped[str] = mapped_column(String(100), nullable=False)
-    auth_type: Mapped[MCPAuthType] = mapped_column(
-        SQLEnum(MCPAuthType, values_callable=lambda x: [e.value for e in x]),
-        nullable=False,
-    )
+    auth_type: Mapped[MCPAuthType] = mapped_column(Text, nullable=False)
     status: Mapped[MCPCredentialStatus] = mapped_column(
-        SQLEnum(MCPCredentialStatus, values_callable=lambda x: [e.value for e in x]),
-        nullable=False,
-        default=MCPCredentialStatus.PENDING,
+        Text, nullable=False, default=MCPCredentialStatus.PENDING
     )
     access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -92,10 +68,10 @@ class MCPCredential(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
-    )
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         UniqueConstraint("user_id", "integration_id", name="uq_mcp_creds_user_integration"),
+        one_of("auth_type", members(MCPAuthType)),
+        one_of("status", members(MCPCredentialStatus)),
     )

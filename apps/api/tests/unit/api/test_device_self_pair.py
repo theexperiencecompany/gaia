@@ -13,7 +13,7 @@ import pytest
 
 from app.api.v1.endpoints.device import self_pair
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
-from app.models.device import DeviceStatus
+from app.models.device_models import DeviceStatus
 from app.models.user_models import AuthenticatedUser
 from app.schemas.device.requests import SelfPairRequest
 from app.services.device.device_auth import hash_refresh_token

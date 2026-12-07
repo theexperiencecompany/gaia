@@ -15,8 +15,8 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.db.tables.memory import MemoryGraphEdge
 from app.memory.pg_store.graph import _dedupe_edges, get_graph, insert_edges, upsert_entities
-from app.models.memory_db_models import MemoryGraphEdge
 from tests.integration.real.memory.conftest import MakeMemoryUser
 
 pytestmark = pytest.mark.memory
@@ -178,7 +178,7 @@ async def test_get_graph_deduplicates_preexisting_duplicate_edges(
     # Insert two edges for the same pair directly (bypassing insert_edges guard)
     # to simulate pre-existing duplicates.
     from app.constants.memory import MemoryKind, MemorySourceType
-    from app.models.memory_db_models import MemoryRecord
+    from app.db.tables.memory import MemoryRecord
 
     # We need a real memory_id so the get_graph join works.
     mem = MemoryRecord(

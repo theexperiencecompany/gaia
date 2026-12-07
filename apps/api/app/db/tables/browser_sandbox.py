@@ -49,7 +49,6 @@ class BrowserTaskRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    # Not a FK: the history outlives the conversation the task ran in.
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     task: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
@@ -79,6 +78,7 @@ class BrowserTaskRow(Base):
         object_id(),
         one_of("status", members(BrowserSessionStatus)),
         one_of("end", members(BrowserEnd)),
+        Index("ix_browser_tasks_user_id_conversation_id", "user_id", "conversation_id"),
         Index("ix_browser_tasks_user_id_created_at", "user_id", "created_at"),
         Index(
             "ix_browser_tasks_user_id_handoff_domain_created_at",

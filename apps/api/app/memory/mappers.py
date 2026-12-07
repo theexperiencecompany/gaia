@@ -12,7 +12,7 @@ from app.constants.memory import (
     MemoryRelationType,
     MemorySourceType,
 )
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryDocument as MemoryDocumentRecord,
     MemoryEntity,
     MemoryEpisode as MemoryEpisodeRecord,

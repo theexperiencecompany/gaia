@@ -7,8 +7,8 @@ from sqlalchemy import cast, or_, select
 from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.sql import func
 
+from app.db.tables.memory import MemoryEpisode
 from app.memory.pg_store._session import LIKE_ESCAPE_CHAR, escape_like, memory_session
-from app.models.memory_db_models import MemoryEpisode
 
 
 class EpisodeEntry(TypedDict, total=False):
@@ -78,7 +78,6 @@ async def append_episode_entries(
         constraint="uq_memory_episodes_user_date",
         set_={
             "entries": MemoryEpisode.entries.op("||")(cast(entries, JSONB)),
-            "updated_at": func.now(),
         },
     )
     async with memory_session() as session:

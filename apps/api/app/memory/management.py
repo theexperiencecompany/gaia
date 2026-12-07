@@ -16,13 +16,13 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model, embed_batch
 from app.memory import cap_counter, pg_store, vector_index
 from app.memory.context import invalidate_core_context, invalidate_user_memory_caches
 from app.memory.mappers import document_to_model, episode_to_model, row_to_entry
 from app.memory.schemas import ExtractedFact
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import (
     MemoryDocument,
     MemoryDocumentPreview,

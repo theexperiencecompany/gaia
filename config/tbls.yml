@@ -14,5 +14,8 @@ lint:
     # index. Adding one to the live table is its own change (CREATE INDEX CONCURRENTLY).
     exclude:
       - public.memory_graph_edges.memory_id
+      # (user_id, integration_id, primary_account_id): the primary key's (user_id, integration_id)
+      # prefix finds the one row an account delete checks.
+      - public.user_integrations.primary_account_id
   duplicateRelations:
     enabled: true

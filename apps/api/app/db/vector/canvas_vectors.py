@@ -2,9 +2,10 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TypedDict
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.log_tags import LogTag
@@ -25,7 +26,7 @@ class CanvasRow:
     todo_id: str
     user_id: str
     text: str
-    revision: str | None = None
+    revision: datetime | None = None
 
 
 class CanvasSearchMatch(TypedDict):
@@ -65,7 +66,6 @@ async def upsert_canvas_embeddings(
                     "revision": statement.excluded.revision,
                     "snippet": statement.excluded.snippet,
                     "embedding": statement.excluded.embedding,
-                    "updated_at": func.now(),
                 },
                 where=or_(
                     CanvasEmbedding.revision.is_(None),

@@ -97,7 +97,7 @@ class TestScheduleReindex:
                 todo_id=TODO_ID,
                 user_id=USER_ID,
                 text="c\n\na",
-                revision=doc.updated_at.isoformat(),
+                revision=doc.updated_at,
             ),
         )
 

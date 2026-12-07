@@ -4,9 +4,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select
 
-from app.memory.pg_store._session import memory_session, rowcount
-from app.memory.pg_store.memories import _not_expired_clause
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryDocument,
     MemoryEntity,
     MemoryEntityLink,
@@ -14,6 +12,8 @@ from app.models.memory_db_models import (
     MemoryGraphEdge,
     MemoryRecord,
 )
+from app.memory.pg_store._session import memory_session, rowcount
+from app.memory.pg_store.memories import _not_expired_clause
 
 
 @dataclass

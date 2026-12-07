@@ -512,7 +512,6 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
             last_event_at=event.occurred_at,
             created_at=now,
             updated_at=now,
-            metadata=data.metadata.model_dump(exclude_unset=True),
         )
     )
     uow.after_commit(partial(_after_activation, event, user_id))

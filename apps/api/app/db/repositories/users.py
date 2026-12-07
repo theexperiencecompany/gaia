@@ -304,7 +304,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = (
             sql_update(UserRow)
             .where(UserRow.id == user_id, *guards)
-            .values({**values, "updated_at": _now()})
+            .values(dict(values))
             .returning(*self._document_columns())
         )
         async with unit_of_work():

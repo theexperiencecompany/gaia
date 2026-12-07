@@ -18,17 +18,53 @@ import pgvector.sqlalchemy.vector
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from app.db.tables.touch import CREATE_TOUCH_FUNCTION, DROP_TOUCH_FUNCTION, touch_trigger
+
 revision: str = "0001_baseline"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_ENUMS: dict[str, tuple[str, ...]] = {
-    "devicestatus": ("active", "revoked"),
-    "deviceserverstatus": ("connected", "error"),
-    "mcpauthtype": ("none", "oauth", "bearer"),
-    "mcpcredentialstatus": ("pending", "connected", "error"),
-}
+#: Each closed value set as (table, column, members, the native enum type older builds stored
+#: it in, if any). Text plus a CHECK, so growing a set never alters a type.
+_CLOSED_SETS: tuple[tuple[str, str, tuple[str, ...], str | None], ...] = (
+    ("bridge_devices", "status", ("active", "revoked"), "devicestatus"),
+    ("bridge_device_mcp_servers", "status", ("connected", "error"), "deviceserverstatus"),
+    ("mcp_credentials", "auth_type", ("none", "oauth", "bearer"), "mcpauthtype"),
+    ("mcp_credentials", "status", ("pending", "connected", "error"), "mcpcredentialstatus"),
+    ("memories", "kind", ("fact", "experience"), None),
+    ("memories", "shelf_life", ("durable", "state", "task", "journal"), None),
+    ("memories", "relation_type", ("updates", "extends", "derives"), None),
+    (
+        "memories",
+        "source_type",
+        ("conversation", "tool", "email", "manual", "migration"),
+        None,
+    ),
+    (
+        "memory_entities",
+        "entity_type",
+        ("person", "place", "organization", "project", "topic", "other"),
+        None,
+    ),
+    ("memory_documents", "doc_type", ("user_md", "memory_md", "agenda_md", "people_md"), None),
+)
+#: The tables here with updated_at, which the touch_updated_at trigger owns.
+_TOUCHED_TABLES: tuple[str, ...] = (
+    "bridge_devices",
+    "bridge_device_mcp_servers",
+    "mcp_credentials",
+    "oauth_tokens",
+    "memories",
+    "memory_documents",
+    "memory_embeddings",
+    "memory_episodes",
+    "catalog_embeddings",
+    "todo_embeddings",
+    "canvas_embeddings",
+    "document_embeddings",
+    "public_integration_embeddings",
+)
 
 # Columns later builds added to tables that already existed; NOT NULL ones carry the
 # default the old bootstrap gave existing rows.
@@ -58,19 +94,8 @@ _TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (
     ("mcp_credentials", "created_at"),
     ("mcp_credentials", "updated_at"),
 )
-
-
-def _enum(name: str) -> postgresql.ENUM:
-    return postgresql.ENUM(*_ENUMS[name], name=name, create_type=False)
-
-
-def _create_enum_types() -> None:
-    for name, values in _ENUMS.items():
-        labels = ", ".join(f"'{value}'" for value in values)
-        op.execute(
-            f"DO $$ BEGIN CREATE TYPE {name} AS ENUM ({labels}); "
-            "EXCEPTION WHEN duplicate_object THEN NULL; END $$"
-        )
+#: Columns older builds stored as ISO text; each holds an instant with its offset.
+_TEXT_TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (("canvas_embeddings", "revision"),)
 
 
 def _create_tables() -> None:
@@ -82,7 +107,7 @@ def _create_tables() -> None:
         sa.Column("platform", sa.String(length=60), nullable=True),
         sa.Column("daemon_version", sa.String(length=40), nullable=True),
         sa.Column("client", sa.String(length=20), nullable=True),
-        sa.Column("status", _enum("devicestatus"), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
         sa.Column("refresh_token_hash", sa.String(length=64), nullable=False),
         sa.Column("previous_refresh_token_hash", sa.String(length=64), nullable=True),
         sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
@@ -96,8 +121,8 @@ def _create_tables() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("integration_id", sa.String(length=100), nullable=False),
-        sa.Column("auth_type", _enum("mcpauthtype"), nullable=False),
-        sa.Column("status", _enum("mcpcredentialstatus"), nullable=False),
+        sa.Column("auth_type", sa.Text(), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
         sa.Column("access_token", sa.Text(), nullable=True),
         sa.Column("refresh_token", sa.Text(), nullable=True),
         sa.Column("token_expires_at", sa.DateTime(timezone=True), nullable=True),
@@ -132,7 +157,6 @@ def _create_tables() -> None:
         sa.Column("source_type", sa.String(length=20), nullable=False),
         sa.Column("source_id", sa.String(), nullable=True),
         sa.Column("importance", sa.Float(), nullable=False),
-        sa.Column("metadata_json", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column(
             "search_tsv",
             postgresql.TSVECTOR(),
@@ -210,7 +234,7 @@ def _create_tables() -> None:
         sa.Column("server_key", sa.String(length=120), nullable=False),
         sa.Column("display_name", sa.String(length=120), nullable=False),
         sa.Column("kind", sa.String(length=20), server_default="stdio", nullable=False),
-        sa.Column("status", _enum("deviceserverstatus"), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("tools_synced_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -371,7 +395,7 @@ def _create_vector_tables() -> None:
         sa.Column("title", sa.String(), nullable=False),
         sa.Column("completed", sa.Boolean(), nullable=False),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("revision", sa.String(), nullable=True),
+        sa.Column("revision", sa.DateTime(timezone=True), nullable=True),
         sa.Column("snippet", sa.Text(), nullable=False),
         _vector("embedding"),
         _stamp("updated_at"),
@@ -408,7 +432,6 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_memories_category_path", "memories", ("category_path",)),
     ("ix_memories_user_category", "memories", ("user_id", "category_path")),
     ("ix_memories_user_created", "memories", ("user_id", "created_at")),
-    ("ix_memories_user_id", "memories", ("user_id",)),
     ("ix_memories_user_latest", "memories", ("user_id", "is_latest")),
     ("ix_memory_documents_user_id", "memory_documents", ("user_id",)),
     ("ix_memory_entities_user_id", "memory_entities", ("user_id",)),
@@ -445,6 +468,8 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 
 def _create_indexes() -> None:
+    # Redundant: ix_memories_user_category, _user_created and _user_latest each lead with user_id.
+    op.drop_index("ix_memories_user_id", table_name="memories", if_exists=True)
     for name, table, columns in _INDEXES:
         op.create_index(name, table, list(columns), if_not_exists=True)
     op.create_index(
@@ -483,6 +508,15 @@ def _adopt_legacy_columns() -> None:
             f"TYPE timestamptz USING {column} AT TIME ZONE 'UTC'; "
             "END IF; END $$"
         )
+    for table, column in _TEXT_TIMESTAMPTZ_COLUMNS:
+        op.execute(
+            "DO $$ BEGIN "
+            "IF (SELECT data_type FROM information_schema.columns "
+            f"WHERE table_name = '{table}' AND column_name = '{column}') "
+            "IN ('text', 'character varying') THEN "
+            f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamptz USING {column}::timestamptz; "
+            "END IF; END $$"
+        )
 
 
 #: Each adopted parent's (key, user_id) pair that an owned reference points at.
@@ -502,8 +536,10 @@ _OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
     ("memory_graph_edges", "target_entity_id", "memory_entities", "CASCADE"),
     ("bridge_device_mcp_servers", "device_id", "bridge_devices", "CASCADE"),
 )
-#: Columns the vector tables copied from the todo they embed; the todo owns them.
-_COPIED_TODO_COLUMNS: tuple[tuple[str, str], ...] = (
+#: Columns older builds had that this schema does not: the vector tables' copies of the todo
+#: they embed (the todo owns them), and memories' metadata, which nothing read.
+_DROPPED_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("memories", "metadata_json"),
     ("todo_embeddings", "completed"),
     ("todo_embeddings", "priority"),
     ("todo_embeddings", "project_id"),
@@ -523,7 +559,7 @@ def _once(constraint: str, statement: str) -> str:
 
 def _adopt_owned_shape() -> None:
     """Bring the adopted tables to the shape this schema owns: owner-carrying keys, no copies."""
-    for table, column in _COPIED_TODO_COLUMNS:
+    for table, column in _DROPPED_COLUMNS:
         op.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS {column}")
     for table, key in _OWNER_KEYS:
         name = f"{table}_{key}_user_id_key"
@@ -541,15 +577,59 @@ def _adopt_owned_shape() -> None:
         )
 
 
+def _adopt_closed_sets() -> None:
+    """Store each closed set as text with a CHECK; an older build's native enum type is dropped."""
+    for table, column, values, enum_type in _CLOSED_SETS:
+        if enum_type:
+            op.execute(
+                "DO $$ BEGIN IF (SELECT data_type FROM information_schema.columns "
+                f"WHERE table_name = '{table}' AND column_name = '{column}') = 'USER-DEFINED' THEN "
+                f"ALTER TABLE {table} ALTER COLUMN {column} TYPE text USING {column}::text; "
+                "END IF; END $$"
+            )
+        name = f"{table}_{column}_check"
+        allowed = ", ".join(f"'{value}'" for value in sorted(values))
+        op.execute(
+            _once(name, f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ({column} IN ({allowed})) NOT VALID")
+        )
+        op.execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {name}")
+    for _, _, _, enum_type in _CLOSED_SETS:
+        if enum_type:
+            op.execute(f"DROP TYPE IF EXISTS {enum_type}")
+
+
+def _own_updated_at() -> None:
+    """Hand updated_at to the touch_updated_at trigger; an INSERT takes the default."""
+    op.execute(CREATE_TOUCH_FUNCTION)
+    for table in _TOUCHED_TABLES:
+        op.execute(f"ALTER TABLE {table} ALTER COLUMN updated_at SET DEFAULT now()")
+        op.execute(touch_trigger(table))
+
+
+#: Each native JSONB column and why it is a document (COMMENT ON is idempotent, so it adopts too).
+_DOCUMENT_COMMENTS: tuple[tuple[str, str, str], ...] = (
+    ("memory_documents", "history", "Earlier versions of the document, newest first; read and written whole."),
+    ("catalog_embeddings", "value", "The catalog document this row embeds; read and written whole."),
+    ("memory_episodes", "entries", "Entries of the day in ingestion order, each {time, text, source}; appended whole."),
+)
+
+
+def _describe_documents() -> None:
+    for table, column, comment in _DOCUMENT_COMMENTS:
+        op.execute(f"COMMENT ON COLUMN {table}.{column} IS '{comment}'")
+
+
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     # Superseded by memory_embeddings; a build before pgvector left it behind.
     op.execute("DROP TABLE IF EXISTS memory_vectors")
-    _create_enum_types()
     _create_tables()
     _create_indexes()
     _adopt_legacy_columns()
     _adopt_owned_shape()
+    _adopt_closed_sets()
+    _own_updated_at()
+    _describe_documents()
 
 
 def downgrade() -> None:
@@ -574,5 +654,4 @@ def downgrade() -> None:
         "bridge_devices",
     ):
         op.drop_table(table)
-    for name in _ENUMS:
-        op.execute(f"DROP TYPE {name}")
+    op.execute(DROP_TOUCH_FUNCTION)

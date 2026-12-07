@@ -1,8 +1,8 @@
 """The temporary change log that lets a cutover roll back to Mongo: dropped with Mongo.
 
-Every table moved from a Mongo collection carries two triggers. One stamps updated_at on
-each UPDATE, so export-back finds the rows changed since cutover; the other writes a
-tombstone per DELETE, so it can replay deletes. A child table's tombstone names its
+Every table moved from a Mongo collection carries a trigger that writes a tombstone per
+DELETE, so export-back can replay deletes; it finds changed rows by updated_at, which the
+permanent touch_updated_at trigger keeps (app/db/tables/touch.py). A child table's tombstone names its
 parent's id, the Mongo document the deleted row was part of.
 """
 
@@ -13,18 +13,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 
-TOUCH_UPDATED_AT = "rollback_touch_updated_at"
 LOG_DELETE = "rollback_log_delete"
 
 CREATE_FUNCTIONS: tuple[str, ...] = (
-    f"""
-    CREATE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-        NEW.updated_at := now();
-        RETURN NEW;
-    END
-    $$
-    """,
     """
     CREATE FUNCTION rollback_log_delete() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
@@ -36,10 +27,7 @@ CREATE_FUNCTIONS: tuple[str, ...] = (
     $$
     """,
 )
-DROP_FUNCTIONS: tuple[str, ...] = (
-    f"DROP FUNCTION {LOG_DELETE}()",
-    f"DROP FUNCTION {TOUCH_UPDATED_AT}()",
-)
+DROP_FUNCTIONS: tuple[str, ...] = (f"DROP FUNCTION {LOG_DELETE}()",)
 
 
 class RowTombstoneRow(Base):
@@ -61,19 +49,14 @@ class RowTombstoneRow(Base):
     )
 
 
-def attach_triggers(table: str, document_id_column: str = "id") -> list[str]:
-    """Return the DDL that puts both rollback triggers on table; the column holds the Mongo document id."""
-    return [
-        f"CREATE TRIGGER {TOUCH_UPDATED_AT} BEFORE UPDATE ON {table} "
-        f"FOR EACH ROW EXECUTE FUNCTION {TOUCH_UPDATED_AT}()",
+def attach_trigger(table: str, document_id_column: str = "id") -> str:
+    """Return the DDL that puts the delete log on table; the column holds the Mongo document id."""
+    return (
         f"CREATE TRIGGER {LOG_DELETE} AFTER DELETE ON {table} "
-        f"FOR EACH ROW EXECUTE FUNCTION {LOG_DELETE}('{document_id_column}')",
-    ]
+        f"FOR EACH ROW EXECUTE FUNCTION {LOG_DELETE}('{document_id_column}')"
+    )
 
 
-def detach_triggers(table: str) -> list[str]:
-    """Return the DDL that removes both rollback triggers from table."""
-    return [
-        f"DROP TRIGGER {LOG_DELETE} ON {table}",
-        f"DROP TRIGGER {TOUCH_UPDATED_AT} ON {table}",
-    ]
+def detach_trigger(table: str) -> str:
+    """Return the DDL that removes the delete log from table."""
+    return f"DROP TRIGGER {LOG_DELETE} ON {table}"

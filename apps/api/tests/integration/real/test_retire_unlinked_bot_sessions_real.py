@@ -45,7 +45,6 @@ async def _session(
         platform_user_id=platform_user_id,
         channel_id=None,
         candidate_conversation_id=conversation_id,
-        timestamp=datetime.now(UTC),
     )
 
 

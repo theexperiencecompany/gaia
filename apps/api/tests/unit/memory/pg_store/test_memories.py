@@ -24,6 +24,7 @@ from app.constants.memory import (
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
+from app.db.tables.memory import MemoryRecord
 from app.memory.pg_store._session import escape_like
 from app.memory.pg_store.memories import (
     SweptMemory,
@@ -48,7 +49,6 @@ from app.memory.pg_store.memories import (
     supersede_memory,
     sweep_expired_memories,
 )
-from app.models.memory_db_models import MemoryRecord
 
 USER = "user-1"
 
@@ -81,7 +81,6 @@ def make_record(
         created_at=now,
         updated_at=now,
         source_type="conversation",
-        metadata_json={},
     )
 
 

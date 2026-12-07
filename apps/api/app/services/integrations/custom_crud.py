@@ -15,12 +15,12 @@ from app.db.postgresql import get_db_session
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.tables.oauth import MCPCredential
 from app.db.unit_of_work import unit_of_work
 from app.db.vector.public_integration_store import remove_public_integration
 from app.db.vector.tool_catalog import cleanup_integration_catalog
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
-from app.models.db_oauth import MCPCredential
 from app.models.integration_models import (
     CreateCustomIntegrationRequest,
     Integration,

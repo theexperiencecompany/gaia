@@ -7,7 +7,7 @@ as it was stored, brief cards included.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -290,7 +290,7 @@ async def _edition_details(family: EditionFamily) -> BriefEditionNotification:
     brief = BriefingModel(
         id="brief-1",
         user_id=USER,
-        date="2026-11-08",
+        date=date(2026, 11, 8),
         kind=BriefingKind.WEEKLY if weekly else BriefingKind.DAILY,
         edition=EditionRender(key="k1"),
         payload=make_briefing_payload(

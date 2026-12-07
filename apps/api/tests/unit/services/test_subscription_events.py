@@ -175,8 +175,8 @@ class TestRecovery:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(
                 status=lapsed_status,
-                next_billing_date="2025-01-01",
-                previous_billing_date="2024-12-01",
+                next_billing_date="2025-01-01T00:00:00Z",
+                previous_billing_date="2024-12-01T00:00:00Z",
                 last_event_at=datetime.fromisoformat(BEFORE_RECOVERY),
             )
         )
@@ -188,9 +188,11 @@ class TestRecovery:
         assert result.status == "processed"
         written = _written_fields(mock_webhook_subscription_repository)
         assert written["status"] == "active"
-        assert written["next_billing_date"] == SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
-        assert (
-            written["previous_billing_date"] == (SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"])
+        assert written["next_billing_date"] == datetime.fromisoformat(
+            SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
+        )
+        assert written["previous_billing_date"] == datetime.fromisoformat(
+            SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"]
         )
         assert written["last_event_at"] == datetime.fromisoformat(RECOVERED_AT)
         mock_track_subscription.assert_called_once()
@@ -254,7 +256,7 @@ class TestScheduledCancelNeverDowngradesEarly:
         written = _written_fields(mock_webhook_subscription_repository)
         assert "status" not in written
         assert written["cancel_at_next_billing_date"] is True
-        assert written["cancelled_at"] == "2025-01-15T00:00:00Z"
+        assert written["cancelled_at"] == datetime(2025, 1, 15, tzinfo=UTC)
         # One cancellation, captured where it was recorded — the webhook that
         # follows finds the state already written (see TestIdempotency).
         mock_track_subscription.assert_called_once()
@@ -308,10 +310,9 @@ class TestActivationCreatesTheRow:
         assert created.payment_frequency_interval == "month"
         assert created.subscription_period_count == 1
         assert created.subscription_period_interval == "month"
-        assert created.next_billing_date == "2025-02-01"
-        assert created.previous_billing_date == "2025-01-01"
+        assert created.next_billing_date == datetime(2025, 2, 1, tzinfo=UTC)
+        assert created.previous_billing_date == datetime(2025, 1, 1, tzinfo=UTC)
         assert created.last_event_at == NOW
-        assert created.metadata == {"user_id": FAKE_USER_ID}
         # One UTC-aware instant on both timestamps, never a naive local one.
         assert created.created_at is not None
         assert created.created_at.utcoffset() == timedelta(0)
@@ -417,9 +418,6 @@ class TestActivationCreatesTheRow:
 
         mock_webhook_user_repository.get_by_email.assert_awaited_once_with(FAKE_EMAIL)
         assert result.user_id == FAKE_USER_ID
-        # Stored as Dodo sent it: no user_id key it never carried.
-        created = mock_webhook_subscription_repository.create.await_args.args[0]
-        assert created.metadata == {"campaign": "spring"}
 
     async def test_a_subscription_belonging_to_nobody_is_not_written(
         self,
@@ -544,7 +542,7 @@ class TestTransitionsDriveTheSideEffects:
 
         written = _written_fields(mock_webhook_subscription_repository)
         assert written["status"] == "cancelled"
-        assert written["cancelled_at"] == "2025-03-02T00:00:00Z"
+        assert written["cancelled_at"] == datetime(2025, 3, 2, tzinfo=UTC)
         mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
@@ -940,8 +938,8 @@ class TestDesiredState:
             desired = DESIRED_STATE[kind](_sub_data()).model_dump(exclude_unset=True)
             assert desired == {
                 "status": "active",
-                "next_billing_date": "2025-02-01",
-                "previous_billing_date": "2025-01-01",
+                "next_billing_date": datetime(2025, 2, 1, tzinfo=UTC),
+                "previous_billing_date": datetime(2025, 1, 1, tzinfo=UTC),
             }
 
     def test_a_scheduled_cancel_records_the_flag_and_leaves_the_status_alone(self) -> None:
@@ -950,8 +948,8 @@ class TestDesiredState:
         )
         assert desired.model_dump(exclude_unset=True) == {
             "cancel_at_next_billing_date": True,
-            "cancelled_at": "2025-01-15T00:00:00Z",
-            "next_billing_date": "2025-02-01",
+            "cancelled_at": datetime(2025, 1, 15, tzinfo=UTC),
+            "next_billing_date": datetime(2025, 2, 1, tzinfo=UTC),
         }
 
     def test_an_immediate_cancel_drops_the_status_now(self) -> None:

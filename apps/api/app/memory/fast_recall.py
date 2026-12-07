@@ -27,13 +27,13 @@ from app.constants.memory import (
     PRECOMPUTED_RECALL_TTL,
 )
 from app.db.redis import redis_cache
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.embeddings.engine import embed_query
 from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry
 from app.services.latency_metrics import observe_fast_recall_semantic_missed
 from app.utils.background_tasks import spawn_background_task

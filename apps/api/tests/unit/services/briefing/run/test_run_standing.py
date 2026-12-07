@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from tests.brief_schedule_helpers import make_schedule
@@ -69,7 +69,7 @@ class TestWhereTheDailyStarts:
         self, world: World
     ) -> None:
         world.briefs.clear()
-        earlier = stored_brief("2026-10-12", BriefForm.EDITION)
+        earlier = stored_brief(date(2026, 10, 12), BriefForm.EDITION)
         world.briefs[earlier.id] = earlier
 
         standing = await stand_daily(world.user, world.state, resolve_clock(TZ))
@@ -195,7 +195,7 @@ class TestTheIdleLadder:
         world.post.assert_awaited_once()
 
     async def test_a_long_streak_with_work_to_report_does_not_wind_down(self, world: World) -> None:
-        world.state.wind_down = BriefingWindDown(idle_days=4, date="2026-10-13")
+        world.state.wind_down = BriefingWindDown(idle_days=4, date=date(2026, 10, 13))
         world.track(brief_work())
 
         await run_brief(USER, BriefingKind.DAILY)

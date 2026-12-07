@@ -2,9 +2,9 @@
 
 `fresh` drops and recreates the scratch database on POSTGRES_URL's server, migrates it to
 head with the app's Alembic migrations, and prints its DSN (tbls lints and draws it).
-`check` asserts, on that database, three rules no linter knows: every table has a primary
-key, every JSONB column has a comment, and every table moved from Mongo carries both
-rollback triggers.
+`check` asserts, on that database, four rules no linter knows: every table has a primary
+key, every JSONB column has a comment, every table with updated_at carries the
+touch_updated_at trigger, and every table moved from Mongo carries the rollback delete log.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import psycopg
 API_DIR = Path(__file__).resolve().parents[2] / "apps" / "api"
 SCRATCH_DB = "gaia_schema_scratch"
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/postgres"  # pragma: allowlist secret
-#: Tables Alembic owns that never lived in Mongo, so they carry no rollback triggers.
+#: Tables Alembic owns that never lived in Mongo, so they carry no rollback delete log.
 NATIVE_TABLES = frozenset(
     {
         "alembic_version",
@@ -38,9 +38,19 @@ NATIVE_TABLES = frozenset(
         "memory_graph_edges",
         "memory_episodes",
         "memory_documents",
+        # Embeddings: rebuilt from their source rows by the vector catch-up, never exported back.
+        "memory_embeddings",
+        "memory_episode_embeddings",
+        "memory_conversation_chunks",
+        "todo_embeddings",
+        "canvas_embeddings",
+        "document_embeddings",
+        "catalog_embeddings",
+        "public_integration_embeddings",
     }
 )
-ROLLBACK_TRIGGERS = frozenset({"rollback_touch_updated_at", "rollback_log_delete"})
+ROLLBACK_TRIGGER = "rollback_log_delete"
+TOUCH_TRIGGER = "touch_updated_at"
 
 TABLES_WITHOUT_PK = """
 SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -53,15 +63,16 @@ SELECT c.relname || '.' || a.attname FROM pg_attribute a
 JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
   AND a.atttypid = 'jsonb'::regtype AND col_description(c.oid, a.attnum) IS NULL
-  AND c.relname <> ALL(%(native)s)
 ORDER BY 1
 """
 TRIGGERS_BY_TABLE = """
-SELECT c.relname, array_agg(t.tgname::text) FILTER (WHERE t.tgname IS NOT NULL)
+SELECT c.relname, array_agg(t.tgname::text) FILTER (WHERE t.tgname IS NOT NULL),
+  EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'updated_at'
+          AND NOT a.attisdropped)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 LEFT JOIN pg_trigger t ON t.tgrelid = c.oid AND NOT t.tgisinternal
-WHERE c.relkind = 'r' AND n.nspname = 'public' AND c.relname <> ALL(%(native)s)
-GROUP BY c.relname ORDER BY 1
+WHERE c.relkind = 'r' AND n.nspname = 'public'
+GROUP BY c.relname, c.oid ORDER BY 1
 """
 
 
@@ -88,20 +99,21 @@ def fresh(server_url: str) -> str:
 
 
 def check(server_url: str) -> list[str]:
-    """Return every violation of the three rules on the scratch database."""
-    native = {"native": sorted(NATIVE_TABLES)}
+    """Return every violation of the four rules on the scratch database."""
     with psycopg.connect(_with_database(server_url, SCRATCH_DB)) as conn:
         problems = [
             f"{table}: no primary key" for (table,) in conn.execute(TABLES_WITHOUT_PK).fetchall()
         ]
         problems += [
             f"{column}: JSONB column without a comment saying what it holds"
-            for (column,) in conn.execute(JSONB_WITHOUT_COMMENT, native).fetchall()
+            for (column,) in conn.execute(JSONB_WITHOUT_COMMENT).fetchall()
         ]
-        for table, triggers in conn.execute(TRIGGERS_BY_TABLE, native).fetchall():
-            missing = ROLLBACK_TRIGGERS - set(triggers or ())
-            if missing:
-                problems.append(f"{table}: missing rollback trigger(s) {sorted(missing)}")
+        for table, triggers, has_updated_at in conn.execute(TRIGGERS_BY_TABLE).fetchall():
+            present = set(triggers or ())
+            if has_updated_at and TOUCH_TRIGGER not in present:
+                problems.append(f"{table}: updated_at without the {TOUCH_TRIGGER} trigger")
+            if table not in NATIVE_TABLES and ROLLBACK_TRIGGER not in present:
+                problems.append(f"{table}: missing the {ROLLBACK_TRIGGER} trigger")
     return problems
 
 

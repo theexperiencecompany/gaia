@@ -115,7 +115,7 @@ async def _next_run_base(user: UserDocument, kind: BriefingKind) -> datetime:
     fires today instead of being skipped (a past-due next run fires at once).
     """
     clock = resolve_clock(user.timezone)
-    delivered = await briefing_repository.was_delivered(user.id, clock.date_str, kind)
+    delivered = await briefing_repository.was_delivered(user.id, clock.today, kind)
     return clock.day_start(days_ago=-1 if delivered else 0)
 
 

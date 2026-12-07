@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import call
 
 import pytest
@@ -212,7 +212,9 @@ class TestAWeeklyDigest:
         self, world: World
     ) -> None:
         """The weekly passed no recent lines and the daily read only dailies."""
-        world.briefs_read([stored_brief("2026-10-13", BriefForm.EDITION, headline="A good week")])
+        world.briefs_read(
+            [stored_brief(date(2026, 10, 13), BriefForm.EDITION, headline="A good week")]
+        )
         world.replies = [weekly_reply(), weekly_reply(headline="A full week")]
 
         await run_brief(USER, BriefingKind.WEEKLY)
@@ -257,7 +259,11 @@ class TestAWeeklyDigest:
         a_full_week(world)
         world.scouts = [*scouted(LOGIN), skipped("Notion")]
         world.briefs_read(
-            [stored_brief("2026-10-13", BriefForm.EDITION, message="Priya replied overnight.")]
+            [
+                stored_brief(
+                    date(2026, 10, 13), BriefForm.EDITION, message="Priya replied overnight."
+                )
+            ]
         )
         world.memory = [remembered("ENG-12", "In Progress")]
         world.todos.add(

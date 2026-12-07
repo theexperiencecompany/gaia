@@ -3,7 +3,7 @@
 Faked seams: the repository reads each reading producer makes.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
@@ -75,7 +75,7 @@ USER_ID = make_user_id()
 NOW = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
 #: When the last stored brief ran, before which every passed-over row was first read.
 SINCE = NOW - timedelta(hours=20)
-CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW, date_str="2026-11-10", day_of_year=314)
+CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW)
 DESK_ID = "desk-1"
 
 
@@ -867,7 +867,7 @@ class TestCalendar:
             BriefingEvent(date="2026-11-10", title="Offsite", location="Goa"),
         ]
 
-        found = calendar_candidates(events, "2026-11-10")
+        found = calendar_candidates(events, date(2026, 11, 10))
 
         assert [(c.is_event, c.title, c.time, c.detail, c.action) for c in found] == [
             (True, "Sequoia", "11:00 AM", "Zoom", BriefAction.ATTEND),
@@ -899,7 +899,7 @@ class TestCalendar:
             response=response,
         )
 
-        [found] = calendar_candidates([event], "2026-11-10")
+        [found] = calendar_candidates([event], date(2026, 11, 10))
 
         assert found.detail == (
             "until 12:30 PM | Zoom | on the Work calendar | organized by Priya"

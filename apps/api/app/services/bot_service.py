@@ -1,6 +1,5 @@
 """Business logic for bot chat sessions, rate limiting, and conversation management."""
 
-from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -126,7 +125,6 @@ class BotService:
             await BotService._absorb_channel_keyed_dm(platform, platform_user_id, channel_id)
             channel_id = None
         session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-        now = datetime.now(UTC)
 
         # The conversation and the session naming it commit together. A racing first message
         # waits on this one's session key, then reads its session and discards its own chat.
@@ -156,7 +154,6 @@ class BotService:
                 platform_user_id=platform_user_id,
                 channel_id=channel_id,
                 candidate_conversation_id=conversation_id,
-                timestamp=now,
             )
             if session.conversation_id != conversation_id:
                 uow.discard()

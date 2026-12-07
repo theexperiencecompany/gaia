@@ -63,6 +63,4 @@ def user_clock(tz_name: str, day: date, hour: int = 8) -> UserClock:
     """Return the brief's clock for a user in tz_name at hour on their local day."""
     tz = zoneinfo.ZoneInfo(tz_name)
     now = datetime(day.year, day.month, day.day, hour, tzinfo=tz)
-    return UserClock(
-        tz=tz, now_local=now, date_str=day.isoformat(), day_of_year=now.timetuple().tm_yday
-    )
+    return UserClock(tz=tz, now_local=now)

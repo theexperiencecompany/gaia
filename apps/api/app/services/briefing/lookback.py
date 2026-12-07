@@ -24,12 +24,12 @@ _WINBACK_RECENT = 10
 
 async def last_brief(user_id: str, clock: UserClock, kind: BriefingKind) -> BriefingModel | None:
     """Return the latest brief of kind before today; a same-day re-run looks past its own."""
-    return await briefing_repository.get_before_date(user_id, kind=kind, before_date=clock.date_str)
+    return await briefing_repository.get_before_date(user_id, kind=kind, before_date=clock.today)
 
 
 async def last_brief_made(user_id: str, clock: UserClock) -> datetime | None:
     """Return when the latest brief before today, daily or weekly, was made; None before any."""
-    last = await briefing_repository.get_before_date(user_id, kind=None, before_date=clock.date_str)
+    last = await briefing_repository.get_before_date(user_id, kind=None, before_date=clock.today)
     return None if last is None else _created(last)
 
 

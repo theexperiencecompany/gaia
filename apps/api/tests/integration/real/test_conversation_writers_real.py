@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -177,7 +177,7 @@ async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefi
     user_id = await conversation_owners.own(new_object_id())
     card = BriefCard(
         briefing_id="brief_1",
-        date="2026-10-23",
+        date=date(2026, 10, 23),
         kind=BriefingKind.DAILY,
         headline="Three decisions are waiting",
         edition=EditionImage(image_url="https://cdn.test/brief_1.png", fold=0.3),

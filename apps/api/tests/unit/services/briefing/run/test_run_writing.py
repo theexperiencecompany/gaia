@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import call
 
 import pytest
@@ -189,9 +189,13 @@ class TestTheVoice:
         world.briefs_read(
             [
                 stored_brief(
-                    "2026-10-13", BriefForm.EDITION, message="\n  Priya replied overnight.\nMore."
+                    date(2026, 10, 13),
+                    BriefForm.EDITION,
+                    message="\n  Priya replied overnight.\nMore.",
                 ),
-                stored_brief("2026-10-12", BriefForm.EDITION, BriefingKind.WEEKLY, message=None),
+                stored_brief(
+                    date(2026, 10, 12), BriefForm.EDITION, BriefingKind.WEEKLY, message=None
+                ),
             ]
         )
 

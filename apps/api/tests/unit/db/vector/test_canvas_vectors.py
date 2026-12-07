@@ -4,6 +4,7 @@ The SQL itself (revision guard, the todo's completion, scoping) is proved on a r
 tests/contracts/postgres/test_vector_stores.py.
 """
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -81,7 +82,7 @@ class TestUpsertCanvasEmbeddings:
             todo_id="todo-1",
             user_id="user-1",
             text="x" * (canvas_vectors.SNIPPET_CHARS + 5),
-            revision="2026-12-01T00:00:00+00:00",
+            revision=datetime(2026, 12, 1, tzinfo=UTC),
         )
         session = new_session(MagicMock())
 
@@ -92,12 +93,12 @@ class TestUpsertCanvasEmbeddings:
         sql, params = compiled(statement)
         assert sql == (
             "INSERT INTO canvas_embeddings (todo_id, model, user_id, revision, snippet, "
-            "embedding, updated_at) VALUES "
+            "embedding) VALUES "
             "(%(todo_id_m0)s, %(model_m0)s, %(user_id_m0)s, %(revision_m0)s, %(snippet_m0)s, "
-            "%(embedding_m0)s, now()) "
+            "%(embedding_m0)s) "
             "ON CONFLICT (todo_id, model) DO UPDATE SET "
             "revision = excluded.revision, snippet = excluded.snippet, "
-            "embedding = excluded.embedding, updated_at = now() "
+            "embedding = excluded.embedding "
             "WHERE canvas_embeddings.revision IS NULL OR excluded.revision IS NULL "
             "OR canvas_embeddings.revision < excluded.revision"
         )
@@ -105,7 +106,7 @@ class TestUpsertCanvasEmbeddings:
             "todo_id_m0": "todo-1",
             "model_m0": MODEL,
             "user_id_m0": "user-1",
-            "revision_m0": "2026-12-01T00:00:00+00:00",
+            "revision_m0": datetime(2026, 12, 1, tzinfo=UTC),
             "snippet_m0": "x" * canvas_vectors.SNIPPET_CHARS,
             "embedding_m0": [0.5, 0.25],
         }

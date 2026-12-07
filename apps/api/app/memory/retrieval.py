@@ -47,6 +47,7 @@ from app.constants.memory import (
     MemoryRelationType,
 )
 from app.db.redis import delete_cache
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.decorators.caching import Cacheable
 from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
@@ -54,7 +55,6 @@ from app.memory import pg_store
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import MemoryContext, UserContext, log

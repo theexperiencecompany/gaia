@@ -43,7 +43,6 @@ async def _claim(
     platform_user_id: str = "u1",
     channel_id: str | None = None,
     conversation_id: str | None = None,
-    at: datetime = SEEN_AT,
 ) -> str:
     session = await repo.claim_session(
         session_key=session_key,
@@ -51,7 +50,6 @@ async def _claim(
         platform_user_id=platform_user_id,
         channel_id=channel_id,
         candidate_conversation_id=conversation_id or await _conversation(),
-        timestamp=at,
     )
     assert session.conversation_id is not None
     return session.conversation_id
@@ -71,7 +69,6 @@ class TestClaim:
             platform_user_id="u1",
             channel_id=None,
             candidate_conversation_id=candidate,
-            timestamp=SEEN_AT,
         )
 
         assert (session.session_key, session.conversation_id, session.channel_id) == (
@@ -79,7 +76,7 @@ class TestClaim:
             candidate,
             None,
         )
-        assert session.created_at == session.updated_at == SEEN_AT
+        assert session.created_at is not None and session.created_at == session.updated_at
         assert session.delivery is None
 
     async def test_racing_claims_share_one_conversation(self) -> None:
@@ -91,8 +88,13 @@ class TestClaim:
 
     async def test_a_later_claim_keeps_the_conversation_and_moves_the_last_use(self) -> None:
         key = _key()
-        first = await _claim(key, at=SEEN_AT)
-        later = SEEN_AT + timedelta(hours=1)
+        first = await repo.claim_session(
+            session_key=key,
+            platform="telegram",
+            platform_user_id="u1",
+            channel_id=None,
+            candidate_conversation_id=await _conversation(),
+        )
 
         again = await repo.claim_session(
             session_key=key,
@@ -100,13 +102,12 @@ class TestClaim:
             platform_user_id="u1",
             channel_id=None,
             candidate_conversation_id=await _conversation(),
-            timestamp=later,
         )
 
-        assert again.conversation_id == first
-        assert again.created_at == SEEN_AT
-        # The rollback trigger stamps every UPDATE with the write's own now(), at or after later.
-        assert again.updated_at is not None and again.updated_at >= later
+        assert again.conversation_id == first.conversation_id
+        assert again.created_at == first.created_at
+        assert again.updated_at is not None and first.updated_at is not None
+        assert again.updated_at > first.updated_at
 
     async def test_reads_never_mint_a_session(self) -> None:
         key = _key()

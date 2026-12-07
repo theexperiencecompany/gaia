@@ -84,7 +84,7 @@ async def publish(
         settlement=sending.settlement,
     )
     store = store_note if note else store_brief
-    stored = await store(user.id, clock.date_str, spec.kind, payload, plan)
+    stored = await store(user.id, clock.today, spec.kind, payload, plan)
     channels = await deliver_brief(user, stored)
     _record_sent(user, stored, channels, sending)
     return stored
@@ -124,7 +124,7 @@ async def finish_started_delivery(user: UserDocument, clock: UserClock, kind: Br
     The steps already done are not repeated and nothing is regenerated: the user gets exactly the
     brief its first channels showed. Its analytics event went unsent with the run that died.
     """
-    stored = await briefing_repository.find_for_date(user.id, clock.date_str, kind)
+    stored = await briefing_repository.find_for_date(user.id, clock.today, kind)
     plan = stored.delivery if stored is not None else None
     if plan is None or not plan.done or plan.completed_at is not None:
         return False

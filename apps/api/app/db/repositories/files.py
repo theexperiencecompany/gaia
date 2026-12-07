@@ -4,8 +4,6 @@ Every access is by the business file_id (UNIQUE) scoped to the owning user; the 
 (ObjectId) is incidental but surfaces as id because the update endpoint still returns it.
 """
 
-from datetime import UTC, datetime
-
 from sqlalchemy import or_, update as sql_update
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -61,7 +59,7 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
         return await self._one(
             sql_update(FileRow)
             .where(FileRow.file_id == file_id, FileRow.user_id == user_id)
-            .values({**self._dump(update, exclude_unset=True), "updated_at": datetime.now(UTC)})
+            .values(self._touching(self._dump(update, exclude_unset=True)))
             .returning(*self._document_columns())
         )
 

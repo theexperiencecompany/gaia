@@ -9,10 +9,10 @@ from sqlalchemy import delete, func, select
 from app.db.postgresql import get_db_session
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
+from app.db.tables.memory import MemoryEmbedding
 from app.db.tables.vectors import TodoEmbedding
 from app.embeddings.engine import active_model
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryEmbedding
 from app.models.todo_models import TodoDocument
 from app.workers.tasks.vector_fill_tasks import fill_missing_vectors
 from tests.integration.real.memory.store import seed_memories

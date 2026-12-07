@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 
@@ -51,8 +52,12 @@ async def test_a_bot_session_quiet_past_its_retention_is_purged(pg_engine: Async
             platform_user_id=key,
             channel_id=None,
             candidate_conversation_id=key,
-            timestamp=NOW - age,
         )
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("UPDATE bot_sessions SET updated_at = :at WHERE session_key = :key"),
+                {"at": NOW - age, "key": key},
+            )
 
     assert (await purge_expired(NOW))["bot_sessions"] == 1
     assert await sessions.get_by_session_key("quiet") is None

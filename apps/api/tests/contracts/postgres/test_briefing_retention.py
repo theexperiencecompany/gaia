@@ -5,6 +5,7 @@ Real seams: Postgres (the briefings table), a local-volume blob store and the ed
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import UTC, datetime, timedelta
 import io
 from pathlib import Path
@@ -50,7 +51,7 @@ def _png() -> bytes:
 
 
 async def _brief(
-    date: str, *, with_edition: bool, age: timedelta, engine: AsyncEngine
+    date: dt.date, *, with_edition: bool, age: timedelta, engine: AsyncEngine
 ) -> BriefingModel:
     briefing_id = await briefing_repository.briefing_id_for(USER_ID, date, BriefingKind.DAILY)
     edition = (
@@ -87,12 +88,14 @@ async def test_an_expired_brief_goes_with_its_image_and_a_younger_one_stays(
     pg_engine: AsyncEngine, tmp_path: Path
 ) -> None:
     past = BRIEFING_RETENTION + timedelta(days=1)
-    expired = await _brief("2025-10-01", with_edition=True, age=past, engine=pg_engine)
-    older = await _brief("2025-09-30", with_edition=True, age=past, engine=pg_engine)
-    note = await _brief("2025-10-02", with_edition=False, age=past, engine=pg_engine)
-    kept = await _brief("2026-10-01", with_edition=True, age=timedelta(days=1), engine=pg_engine)
+    expired = await _brief(dt.date(2025, 10, 1), with_edition=True, age=past, engine=pg_engine)
+    older = await _brief(dt.date(2025, 9, 30), with_edition=True, age=past, engine=pg_engine)
+    note = await _brief(dt.date(2025, 10, 2), with_edition=False, age=past, engine=pg_engine)
+    kept = await _brief(
+        dt.date(2026, 10, 1), with_edition=True, age=timedelta(days=1), engine=pg_engine
+    )
     nearly = await _brief(
-        "2025-10-03",
+        dt.date(2025, 10, 3),
         with_edition=False,
         age=BRIEFING_RETENTION - timedelta(hours=2),
         engine=pg_engine,
@@ -120,7 +123,7 @@ async def test_the_cutoff_is_a_utc_instant_whatever_zone_the_worker_runs_in(
 ) -> None:
     with time_machine.travel(datetime(2026, 11, 19, 12, tzinfo=ZoneInfo("America/New_York"))):
         just_past = await _brief(
-            "2025-11-18",
+            dt.date(2025, 11, 18),
             with_edition=False,
             age=BRIEFING_RETENTION + timedelta(hours=1),
             engine=pg_engine,

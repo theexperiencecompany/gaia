@@ -36,6 +36,7 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.db.vector.memory_vectors import ConversationChunk
 from app.embeddings.engine import active_model, embed_batch, embed_query
@@ -50,7 +51,6 @@ from app.memory.pg_store.episodes import entry_text, journal_entries
 from app.memory.reconciliation import ReconciledFact, reconcile
 from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch
 from app.memory.user_time import resolve_user_timezone
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry
 from app.models.payment_models import PlanType
 from app.services.memory_fs import schedule_memory_vfs_sync

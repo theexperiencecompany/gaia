@@ -15,9 +15,9 @@ import stat
 import pytest
 
 from app.constants.memory import MemoryDocType
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.engine import memory_engine
-from app.models.memory_db_models import MemoryRecord
 from app.services import _vfs_scheduler
 from app.services.memory_fs import sync_user_memory_fs
 from tests.integration.real.memory.store import seed_memories

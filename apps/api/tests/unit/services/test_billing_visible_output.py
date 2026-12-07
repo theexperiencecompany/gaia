@@ -112,7 +112,7 @@ ZAR_SUBSCRIPTION = SubscriptionDocument(
     quantity=1,
     currency="ZAR",
     recurring_pre_tax_amount=57284,
-    next_billing_date="2026-11-01T00:00:00Z",
+    next_billing_date=datetime(2026, 11, 1, tzinfo=UTC),
     cancel_at_next_billing_date=False,
 )
 
@@ -284,7 +284,7 @@ class TestAgentBillingAnswers:
             "Plan: Pro\n"
             "Subscribed: yes (status: active)\n"
             "Price: 30.00 USD per month\n"
-            "Renews on: 2026-11-01T00:00:00Z\n"
+            "Renews on: 2026-11-01\n"
             "Recent charges (3):\n"
             "  - 2026-10-01 592.44 ZAR (succeeded)\n"
             "  - 2026-09-01 25.84 EUR (succeeded)\n"

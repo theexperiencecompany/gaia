@@ -19,9 +19,9 @@ from app.constants.integrations import (
     ConnectMode,
 )
 from app.constants.log_tags import LogTag
+from app.db.tables.devices import Device
 from app.decorators import with_doc
 from app.models.agent_models import agent_configurable, current_stream_writer
-from app.models.device import Device
 from app.models.device_models import DeviceInfo, DeviceServerInfo, ListDevicesResult
 from app.models.integration_card_models import IntegrationListCard, SuggestedIntegrationCard
 from app.models.integration_models import (

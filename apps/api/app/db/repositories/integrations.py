@@ -190,7 +190,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         statement = (
             sql_update(IntegrationRow)
             .where(*where)
-            .values({**values, "updated_at": datetime.now(UTC)})
+            .values(dict(values))
             .returning(*self._document_columns())
         )
         async with unit_of_work():

@@ -1,5 +1,6 @@
 """OAuth integration models."""
 
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
@@ -15,6 +16,22 @@ from app.models.mcp_config import (
     SubAgentConfig,
 )
 from app.models.trigger_config import TriggerConfig
+
+
+class MCPAuthType(StrEnum):
+    """How an MCP integration authenticates."""
+
+    NONE = "none"
+    OAUTH = "oauth"
+    BEARER = "bearer"
+
+
+class MCPCredentialStatus(StrEnum):
+    """Where a user's MCP connection stands."""
+
+    PENDING = "pending"
+    CONNECTED = "connected"
+    ERROR = "error"
 
 
 class OAuthStateData(TypedDict):

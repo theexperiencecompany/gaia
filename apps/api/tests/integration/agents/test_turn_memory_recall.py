@@ -24,12 +24,12 @@ from app.agents.core.subagents.subagent_runner import (
 from app.constants.chat import ConversationSource
 from app.constants.memory import MemoryKind
 from app.db.redis import redis_cache
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.helpers.agent_helpers import AgentIdentity, AgentTurn, build_agent_config
 from app.memory import pg_store, retrieval
 from app.models import agent_models
 from app.models.agent_models import AgentConfigurable
-from app.models.memory_db_models import MemoryRecord
 from tests._harness.context_chain import comms_turn_messages, message_in_slot, text_of
 from tests._harness.context_sources import ContextSources, fake_context_sources
 
@@ -57,7 +57,6 @@ def _row(content: str) -> MemoryRecord:
         created_at=now,
         updated_at=now,
         source_type="conversation",
-        metadata_json={},
     )
 
 

@@ -37,13 +37,14 @@ from app.constants.mcp import (
 )
 from app.db.postgresql import get_db_session
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import (
     DCRClientRegistration,
     OAuthDiscovery,
     OAuthPendingState,
     OAuthStateOwner,
 )
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
 from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log

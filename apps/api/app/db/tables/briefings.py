@@ -1,10 +1,12 @@
 """Briefs and their delivery, each user's brief state, held items, scouts and what they have seen."""
 
+import datetime as dt
 from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -55,7 +57,7 @@ class BriefingRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    date: Mapped[str] = mapped_column(Text, nullable=False)
+    date: Mapped[dt.date] = mapped_column(Date, nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False, server_default="daily")
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,
@@ -130,7 +132,7 @@ class BriefingStateRow(Base):
         comment="Edition family to on/off/favourite, replaced whole by the settings page",
     )
     wind_down_idle_days: Mapped[int | None] = mapped_column(Integer)
-    wind_down_date: Mapped[str | None] = mapped_column(Text)
+    wind_down_date: Mapped[dt.date | None] = mapped_column(Date)
     wind_down_wound_down_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     wind_down_goal_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     day_zero_hello: Mapped[dict[str, object] | None] = mapped_column(

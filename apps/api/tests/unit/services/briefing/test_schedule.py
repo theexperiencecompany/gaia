@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -215,7 +215,7 @@ class TestResyncBriefingSchedules:
             _user(seams, QuietHours(enabled=True, start_hour=0, end_hour=10))
         )
 
-        seams.was_delivered.assert_awaited_once_with(USER_ID, "2026-10-14", "daily")
+        seams.was_delivered.assert_awaited_once_with(USER_ID, date(2026, 10, 14), "daily")
         assert _moves(seams.update)["wf-daily_briefing"][2] == _TOMORROW_START
 
     async def test_a_brief_already_in_place_does_not_stop_the_other_moving(

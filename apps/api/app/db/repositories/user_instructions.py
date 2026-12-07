@@ -4,8 +4,6 @@ One row per (user_id, scope) (UNIQUE). Writes carry an optional expected revisio
 editors cannot silently overwrite each other: the guard is part of the one statement that writes.
 """
 
-from datetime import UTC, datetime
-
 from sqlalchemy import update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -54,7 +52,6 @@ class UserInstructionsRepository(
         written: dict[str, object] = {
             "content": content,
             "updated_by": updated_by.value,
-            "updated_at": datetime.now(UTC),
         }
         bumped = {**written, "revision": UserInstructionsRow.revision + 1}
         if expected_revision is not None and expected_revision > 0:

@@ -153,14 +153,13 @@ class UserIntegrationsRepository(
         self, user_id: str, integration_id: str, values: dict[str, object]
     ) -> UserIntegrationDocument:
         """Set values on the user's record, creating it (created now) when absent."""
-        now = datetime.now(UTC)
-        changed = {**values, "updated_at": now}
+        changed = dict(values)
         statement = (
             pg_insert(UserIntegrationRow)
             .values(
                 user_id=user_id,
                 integration_id=integration_id,
-                created_at=now,
+                created_at=func.now(),
                 **changed,
             )
             .on_conflict_do_update(
@@ -184,7 +183,7 @@ class UserIntegrationsRepository(
         statement = (
             sql_update(UserIntegrationRow)
             .where(*where)
-            .values({**values, "updated_at": datetime.now(UTC)})
+            .values(dict(values))
             .returning(*self._document_columns())
         )
         async with unit_of_work():
@@ -331,7 +330,7 @@ class UserIntegrationsRepository(
                 _Account.integration_id == integration_id,
                 _Account.id == account_id,
             )
-            .values(nickname=nickname, updated_at=datetime.now(UTC))
+            .values(nickname=nickname)
             .returning(_Account.id)
         )
         async with unit_of_work():

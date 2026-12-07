@@ -1,7 +1,7 @@
 """The idle ladder state the daily run reads off the user document."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -34,7 +34,9 @@ class TestLadderState:
 
     def test_the_marker_is_read_whole(self) -> None:
         marker = BriefingWindDown(
-            idle_days=5, date="2026-10-13", wound_down_since=datetime(2026, 10, 13, 8, tzinfo=UTC)
+            idle_days=5,
+            date=date(2026, 10, 13),
+            wound_down_since=datetime(2026, 10, 13, 8, tzinfo=UTC),
         )
 
         assert ladder_state(BriefingStateDocument(user_id=USER_ID, wind_down=marker)) == marker
@@ -106,16 +108,16 @@ class TestClimbIdleLadder:
         set_day = AsyncMock()
         monkeypatch.setattr(briefing_state_repository, "set_idle_day", set_day)
         user = UserDocument(id=USER_ID, created_at=datetime.now(UTC) - timedelta(days=90))
-        prior = BriefingWindDown(idle_days=1, date="2026-10-13", wound_down_since=None)
+        prior = BriefingWindDown(idle_days=1, date=date(2026, 10, 13), wound_down_since=None)
 
         ladder = await wind_down.climb_idle_ladder(
-            user, prior, "2026-10-14", has_news=False, has_goal=False
+            user, prior, date(2026, 10, 14), has_news=False, has_goal=False
         )
 
         assert ladder == wind_down.IdleLadder(
             first_week=False, idle_days=2, wind_down=WindDown.WARN
         )
-        set_day.assert_awaited_once_with(USER_ID, idle_days=2, date_str="2026-10-14")
+        set_day.assert_awaited_once_with(USER_ID, idle_days=2, day=date(2026, 10, 14))
 
 
 _NOW = datetime(2026, 11, 12, 2, 30, tzinfo=UTC)
@@ -125,7 +127,7 @@ _VETERAN = UserDocument(id=USER_ID, created_at=_NOW - timedelta(days=300))
 def _asked(days_ago: float, *, idle_days: int = 0) -> BriefingWindDown:
     return BriefingWindDown(
         idle_days=idle_days,
-        date="2026-11-11",
+        date=date(2026, 11, 11),
         wound_down_since=None,
         goal_asked_at=_NOW - timedelta(days=days_ago),
     )
@@ -151,7 +153,7 @@ class TestTheGoalQuestion:
         prior = BriefingWindDown(idle_days=0, date=None, wound_down_since=None)
 
         ladder = await wind_down.climb_idle_ladder(
-            _VETERAN, prior, "2026-11-12", has_news=False, has_goal=True
+            _VETERAN, prior, date(2026, 11, 12), has_news=False, has_goal=True
         )
 
         assert (ladder.goal_question, ladder.idle_days) == (wind_down.GoalQuestion.ASK, 0)
@@ -162,7 +164,7 @@ class TestTheGoalQuestion:
         prior = BriefingWindDown(idle_days=0, date=None, wound_down_since=None)
 
         ladder = await wind_down.climb_idle_ladder(
-            _VETERAN, prior, "2026-11-12", has_news=True, has_goal=False
+            _VETERAN, prior, date(2026, 11, 12), has_news=True, has_goal=False
         )
 
         assert (ladder.idle_days, ladder.wind_down) == (0, None)
@@ -176,7 +178,7 @@ class TestTheGoalQuestion:
         ladder = await wind_down.climb_idle_ladder(
             _VETERAN,
             _asked(GOAL_QUESTION_REASK.days - 1),
-            "2026-11-12",
+            date(2026, 11, 12),
             has_news=False,
             has_goal=True,
         )
@@ -185,7 +187,11 @@ class TestTheGoalQuestion:
 
     async def test_a_goal_asked_a_full_window_ago_is_asked_again(self) -> None:
         ladder = await wind_down.climb_idle_ladder(
-            _VETERAN, _asked(GOAL_QUESTION_REASK.days), "2026-11-12", has_news=False, has_goal=True
+            _VETERAN,
+            _asked(GOAL_QUESTION_REASK.days),
+            date(2026, 11, 12),
+            has_news=False,
+            has_goal=True,
         )
 
         assert ladder.goal_question is wind_down.GoalQuestion.ASK
@@ -196,7 +202,7 @@ class TestTheGoalQuestion:
         read = self._active_at(monkeypatch, _NOW - timedelta(days=3))
 
         ladder = await wind_down.climb_idle_ladder(
-            _VETERAN, _asked(2, idle_days=1), "2026-11-12", has_news=False, has_goal=True
+            _VETERAN, _asked(2, idle_days=1), date(2026, 11, 12), has_news=False, has_goal=True
         )
 
         assert ladder == wind_down.IdleLadder(
@@ -205,7 +211,7 @@ class TestTheGoalQuestion:
             wind_down=WindDown.WARN,
             goal_question=wind_down.GoalQuestion.ASKED,
         )
-        _frozen.assert_awaited_once_with(USER_ID, idle_days=2, date_str="2026-11-12")
+        _frozen.assert_awaited_once_with(USER_ID, idle_days=2, day=date(2026, 11, 12))
         read.assert_awaited_once_with(USER_ID)
 
     async def test_news_keeps_an_ignored_goal_day_active(
@@ -214,7 +220,7 @@ class TestTheGoalQuestion:
         self._active_at(monkeypatch, None)
 
         ladder = await wind_down.climb_idle_ladder(
-            _VETERAN, _asked(2, idle_days=1), "2026-11-12", has_news=True, has_goal=True
+            _VETERAN, _asked(2, idle_days=1), date(2026, 11, 12), has_news=True, has_goal=True
         )
 
         assert (ladder.idle_days, ladder.wind_down) == (0, None)
@@ -229,7 +235,7 @@ class TestTheGoalQuestion:
 
 
 _ONE_DIGEST_FROM_DORMANT = BriefingWindDown(
-    idle_days=IDLE_DORMANT_DAYS - 1, date="2026-11-01", wound_down_since=None
+    idle_days=IDLE_DORMANT_DAYS - 1, date=date(2026, 11, 1), wound_down_since=None
 )
 
 
@@ -251,14 +257,14 @@ class TestTheWeeklyLadder:
             _VETERAN,
             WEEKLY_ONLY,
             _ONE_DIGEST_FROM_DORMANT,
-            "2026-11-08",
+            date(2026, 11, 8),
             has_news=False,
             has_goal=False,
         )
 
         assert goodbye is True
         set_day.assert_awaited_once_with(
-            USER_ID, idle_days=IDLE_DORMANT_DAYS, date_str="2026-11-08"
+            USER_ID, idle_days=IDLE_DORMANT_DAYS, day=date(2026, 11, 8)
         )
 
     async def test_a_digest_with_news_resets_the_count(
@@ -270,22 +276,22 @@ class TestTheWeeklyLadder:
             _VETERAN,
             WEEKLY_ONLY,
             _ONE_DIGEST_FROM_DORMANT,
-            "2026-11-08",
+            date(2026, 11, 8),
             has_news=True,
             has_goal=False,
         )
 
         assert goodbye is False
-        set_day.assert_awaited_once_with(USER_ID, idle_days=0, date_str="2026-11-08")
+        set_day.assert_awaited_once_with(USER_ID, idle_days=0, day=date(2026, 11, 8))
 
     async def test_a_same_day_rerun_with_news_is_no_goodbye_whatever_the_count(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         set_day = self._set_day(monkeypatch)
-        counted = BriefingWindDown(idle_days=IDLE_DORMANT_DAYS, date="2026-11-08")
+        counted = BriefingWindDown(idle_days=IDLE_DORMANT_DAYS, date=date(2026, 11, 8))
 
         goodbye = await wind_down.climb_weekly_ladder(
-            _VETERAN, WEEKLY_ONLY, counted, "2026-11-08", has_news=True, has_goal=False
+            _VETERAN, WEEKLY_ONLY, counted, date(2026, 11, 8), has_news=True, has_goal=False
         )
 
         assert goodbye is False
@@ -300,7 +306,7 @@ class TestTheWeeklyLadder:
             _VETERAN,
             BriefingSchedule(),
             _ONE_DIGEST_FROM_DORMANT,
-            "2026-11-08",
+            date(2026, 11, 8),
             has_news=False,
             has_goal=False,
         )

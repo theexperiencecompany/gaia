@@ -9,7 +9,7 @@ store are replaced with fakes that fail the test if the email path ever calls th
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -115,7 +115,7 @@ _NOW = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 _STORED_BRIEF = BriefingModel(
     id=_BRIEF_ID,
     user_id=_USER_ID,
-    date="2026-10-14",
+    date=date(2026, 10, 14),
     payload=_BRIEF,
     edition=EditionRender(key=_EDITION_KEY),
 )

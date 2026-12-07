@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 import contextlib
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 import re
 from types import SimpleNamespace
 from typing import Any
@@ -148,7 +148,7 @@ TZ = "Asia/Kolkata"
 SLOT_MINUTE = f"{slot_minute(USER):02d}"
 # 07:05 in Kolkata on Wednesday 14 October 2026.
 NOW = datetime(2026, 10, 14, 1, 35, tzinfo=UTC)
-DATE = "2026-10-14"
+DATE = date(2026, 10, 14)
 #: Yesterday's local midnight: where the look-back starts after yesterday's brief.
 DAY_START = datetime(2026, 10, 12, 18, 30, tzinfo=UTC)
 #: Monday's local midnight: where the week the digest recaps starts.
@@ -532,12 +532,12 @@ def delivered_plan(
     )
 
 
-def local_midnight(day: str) -> datetime:
-    return datetime.fromisoformat(day).replace(tzinfo=ZoneInfo(TZ)).astimezone(UTC)
+def local_midnight(day: date) -> datetime:
+    return datetime.combine(day, time(), ZoneInfo(TZ)).astimezone(UTC)
 
 
 def stored_brief(
-    day: str, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY, **payload: Any
+    day: date, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY, **payload: Any
 ) -> BriefingModel:
     """Return a brief of day as the store holds it once delivered, written at that day's local midnight."""
     note = form is BriefForm.QUIET_NOTE
@@ -560,7 +560,7 @@ def stored_brief(
 
 #: Yesterday's daily brief, which every default run follows; its lines are none the voice repeats.
 YESTERDAY = stored_brief(
-    "2026-10-13",
+    date(2026, 10, 13),
     BriefForm.EDITION,
     headline="Yesterday, in short",
     lede="A slower start.",
@@ -778,12 +778,12 @@ def idle_day(world: World, streak: int) -> None:
     """Make today a day with nothing to report and no goal, reaching the given idle streak."""
     world.goals = []
     if streak:
-        world.state.wind_down = BriefingWindDown(idle_days=streak - 1, date="2026-10-13")
+        world.state.wind_down = BriefingWindDown(idle_days=streak - 1, date=date(2026, 10, 13))
 
 
 def winback(world: World) -> None:
     """Have the last WINBACK_THRESHOLD daily briefs go out with the reader never active since."""
-    days = ["2026-10-13", "2026-10-12", "2026-10-11"][:WINBACK_THRESHOLD]
+    days = [date(2026, 10, 13), date(2026, 10, 12), date(2026, 10, 11)][:WINBACK_THRESHOLD]
     world.briefs_read(
         [
             stored_brief(

@@ -37,6 +37,7 @@ from app.constants.memory import (
     MemoryKind,
     MemoryRelationType,
 )
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import pg_store, retrieval
@@ -61,7 +62,6 @@ from app.memory.retrieval import (
     recall_transcripts,
     tokenize,
 )
-from app.models.memory_db_models import MemoryRecord
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import wide_task
 from tests.helpers import WideEventRecorder, captured_wide_event
@@ -95,7 +95,6 @@ def make_row(content: str = "a fact", **overrides: object) -> MemoryRecord:
         "created_at": now,
         "updated_at": now,
         "source_type": "conversation",
-        "metadata_json": {},
     }
     return MemoryRecord(**{**fields, **overrides})
 

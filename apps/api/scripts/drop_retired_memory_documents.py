@@ -25,8 +25,8 @@ from sqlalchemy import delete, select
 from app.constants.memory import MemoryDocType
 from app.core.provider_registration import boot_process
 from app.db.postgresql import close_postgresql_db
+from app.db.tables.memory import MemoryDocument
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryDocument
 
 _CURRENT_DOC_TYPES = [doc_type.value for doc_type in MemoryDocType]
 

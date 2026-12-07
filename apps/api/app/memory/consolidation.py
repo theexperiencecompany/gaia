@@ -34,6 +34,7 @@ from app.constants.memory import (
 )
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.extraction import rewrite_core_document, verify_core_document
 from app.memory.management import update_document
@@ -43,7 +44,6 @@ from app.memory.prompts import (
     USER_DOC_CONSOLIDATION_PROMPT,
 )
 from app.memory.schemas import ExtractedFact
-from app.models.memory_db_models import MemoryRecord
 from shared.py.wide_events import MemoryContext, UserContext, log, wide_task
 
 # Which core documents a fact feeds, keyed by its top-level category folder.

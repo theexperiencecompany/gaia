@@ -23,14 +23,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
 from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
-from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryConversationChunk,
     MemoryEmbedding,
     MemoryEpisode,
     MemoryEpisodeEmbedding,
     MemoryRecord,
 )
+from app.memory.pg_store._session import memory_session
 
 
 @dataclass(frozen=True)
@@ -82,7 +82,7 @@ async def upsert_memories(
         await session.execute(
             statement.on_conflict_do_update(
                 index_elements=[MemoryEmbedding.memory_id, MemoryEmbedding.model],
-                set_={"embedding": statement.excluded.embedding, "updated_at": func.now()},
+                set_={"embedding": statement.excluded.embedding},
             )
         )
         await session.commit()

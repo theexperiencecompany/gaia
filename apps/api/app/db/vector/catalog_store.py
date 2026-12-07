@@ -28,7 +28,7 @@ from langgraph.store.base import (
     get_text_at_path,
     tokenize_path,
 )
-from sqlalchemy import CursorResult, delete, func, select, tuple_
+from sqlalchemy import CursorResult, delete, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
@@ -315,7 +315,6 @@ class CatalogStore(BaseStore):
                             "value": statement.excluded.value,
                             "content_hash": statement.excluded.content_hash,
                             "embedding": statement.excluded.embedding,
-                            "updated_at": func.now(),
                         },
                     )
                 )

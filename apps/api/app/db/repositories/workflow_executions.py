@@ -78,7 +78,6 @@ class WorkflowExecutionsRepository(
             "status": status,
             "completed_at": completed_at,
             "duration_seconds": extract("epoch", completed_at - _Run.started_at),
-            "updated_at": completed_at,
         }
         if summary:
             values["summary"] = summary

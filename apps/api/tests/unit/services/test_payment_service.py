@@ -952,7 +952,7 @@ class TestCancelSubscription:
         assert event.kind is SubscriptionEventKind.CANCELLED
         assert event.data.subscription_id == "sub_xyz789"
         assert event.data.cancel_at_next_billing_date is True
-        assert event.data.cancelled_at == "2025-06-15T00:00:00Z"
+        assert event.data.cancelled_at == datetime(2025, 6, 15, tzinfo=UTC)
         # Ordered against Dodo's own event clock, so it must be a real UTC
         # instant of now — not None, not naive.
         assert event.occurred_at.tzinfo is UTC
@@ -1371,9 +1371,8 @@ class TestVerifyPaymentCompletion:
         assert doc.payment_frequency_interval == "Year"
         assert doc.subscription_period_count == 1
         assert doc.subscription_period_interval == "Year"
-        assert doc.next_billing_date == "2027-08-24T00:00:00Z"
-        assert doc.previous_billing_date == "2026-08-24T00:00:00Z"
-        assert doc.metadata == {"user_id": FAKE_USER_ID}
+        assert doc.next_billing_date == datetime(2027, 8, 24, tzinfo=UTC)
+        assert doc.previous_billing_date == datetime(2026, 8, 24, tzinfo=UTC)
         assert doc.created_at is not None
         assert doc.created_at.tzinfo is not None
         assert doc.updated_at == doc.created_at
@@ -2415,7 +2414,7 @@ class TestGetSubscriptionDetails:
         assert details.plan_name == "Pro"
         assert (details.amount, details.currency) == (3000, "USD")
         assert details.billing_cycle == PlanDuration.MONTHLY
-        assert details.next_billing_date == "2026-04-14T12:00:00Z"
+        assert details.next_billing_date == datetime(2026, 4, 14, 12, tzinfo=UTC)
         assert details.cancel_at_next_billing_date is True
         assert [entry.payment_id for entry in details.payments] == ["pay_1"]
 

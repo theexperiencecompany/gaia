@@ -9,8 +9,7 @@ subclass seam: they take SQLAlchemy clauses and return documents. See CLAUDE.md 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import UTC, datetime
+from collections.abc import Mapping, Sequence
 from typing import ClassVar, Generic, TypeVar
 
 import asyncpg
@@ -80,7 +79,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     uses_object_id: ClassVar[bool]
     #: The column get/update/delete address a row by; a business key (webhook_id) where the code uses one.
     identity_field: ClassVar[str] = _ID
-    #: Whether the base stamps created_at (when unset) and updated_at on writes.
+    #: Whether the base stamps created_at when unset; updated_at is the touch_updated_at trigger's.
     auto_stamp_timestamps: ClassVar[bool] = True
     #: Document fields with no column of their own: the subclass composes them from several
     #: columns or child rows in _document_columns and _to_model, and writes them in named methods.
@@ -217,12 +216,14 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
                     "the document must carry one"
                 )
             values[_ID] = new_object_id()
-        if self.auto_stamp_timestamps:
-            now = datetime.now(UTC)
-            if _CREATED_AT in self._columns and values.get(_CREATED_AT) is None:
-                values[_CREATED_AT] = now
-            if _UPDATED_AT in self._columns:
-                values[_UPDATED_AT] = now
+        if (
+            self.auto_stamp_timestamps
+            and _CREATED_AT in self._columns
+            and values.get(_CREATED_AT) is None
+        ):
+            # The statement's now(), the same instant updated_at's default takes.
+            values[_CREATED_AT] = func.now()
+        values.pop(_UPDATED_AT, None)
         return values
 
     def _set_values(self, update: BaseModel) -> dict[str, object]:
@@ -233,9 +234,12 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
                 why="a write that changes nothing is a bug (a typo'd or empty update)",
                 fix="set at least one field on the update model",
             )
-        if self.auto_stamp_timestamps and _UPDATED_AT in self._columns:
-            values[_UPDATED_AT] = datetime.now(UTC)
-        return values
+        values.pop(_UPDATED_AT, None)
+        return self._touching(values)
+
+    def _touching(self, values: Mapping[str, object]) -> dict[str, object]:
+        """Return values, or a self-assignment of the identity when empty (a heartbeat's touch)."""
+        return dict(values) or {self.identity_field: self._column(self.identity_field)}
 
     # ---- statement builders and runners (subclasses compose these for named finders) ----
 

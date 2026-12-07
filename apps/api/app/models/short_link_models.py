@@ -12,6 +12,7 @@ raw canvas.
 """
 
 from dataclasses import dataclass
+import datetime as dt
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, Self, get_args
@@ -284,7 +285,7 @@ class PublicBriefing(_PublicView):
     target_type: Literal[ShortLinkTargetType.BRIEFING]
     kind: BriefingKind
     kicker: str
-    date: str
+    date: dt.date
     headline: str
     #: The full brief in the app, where its owner is sent; None for every other viewer.
     full_url: str | None = None

@@ -116,7 +116,9 @@ class TestSubscriptions:
         self, make_user: MakeUser
     ) -> None:
         user = await make_user(new_object_id())
-        created = await subscriptions.create(_sub(user, "s", next_billing_date="2026-06-01"))
+        created = await subscriptions.create(
+            _sub(user, "s", next_billing_date=datetime(2026, 6, 1, tzinfo=UTC))
+        )
 
         applied = await subscriptions.apply_update_by_dodo_id(
             "s", SubscriptionUpdate(status="cancelled"), if_not_newer_than=EVENT_AT
@@ -125,7 +127,10 @@ class TestSubscriptions:
         stored = await subscriptions.get_by_dodo_id("s")
         assert applied is True
         assert stored is not None
-        assert (stored.status, stored.next_billing_date) == ("cancelled", "2026-06-01")
+        assert (stored.status, stored.next_billing_date) == (
+            "cancelled",
+            datetime(2026, 6, 1, tzinfo=UTC),
+        )
         assert stored.updated_at is not None and created.updated_at is not None
         assert stored.updated_at >= created.updated_at
 
@@ -181,13 +186,11 @@ class TestSubscriptions:
                 subscription_period_interval="Year",
                 subscription_period_count=10,
                 recurring_pre_tax_amount=57284,
-                next_billing_date="2026-03-01T00:00:00Z",
-                metadata={"user_id": user, "product_id": "pdt_pro"},
+                next_billing_date=datetime(2026, 3, 1, tzinfo=UTC),
             )
         )
 
         assert await subscriptions.get_by_dodo_id("s") == created
-        assert created.metadata == {"user_id": user, "product_id": "pdt_pro"}
 
     def test_a_status_outside_the_enum_is_refused_before_it_reaches_the_table(self) -> None:
         with pytest.raises(ValidationError, match="status"):

@@ -7,9 +7,9 @@ from scripts.drop_retired_memory_documents import drop_retired_documents
 from sqlalchemy import delete
 
 from app.constants.memory import MemoryDocType
+from app.db.tables.memory import MemoryDocument
 from app.memory import management, pg_store
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryDocument
 
 _LEGACY_INSIGHTS = "insights_md"
 

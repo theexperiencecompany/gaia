@@ -12,10 +12,14 @@ from app.constants.integrations import (
     HOW_IT_WORKS_COUNT,
     USE_CASES_COUNT,
 )
-from app.models.db_oauth import MCPAuthType
 from app.models.integration_models import StoredIntegrationTool
 from app.models.mcp_config import AuthType
-from app.models.oauth_models import IntegrationContent, IntegrationFAQ, IntegrationHowItWorksStep
+from app.models.oauth_models import (
+    IntegrationContent,
+    IntegrationFAQ,
+    IntegrationHowItWorksStep,
+    MCPAuthType,
+)
 
 # Leading verbs cycle so integrations with fewer than USE_CASES_COUNT tools still
 # get five distinct lines, each naming a real tool.

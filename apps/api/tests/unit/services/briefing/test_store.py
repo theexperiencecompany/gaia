@@ -3,6 +3,7 @@
 Faked seams: the briefing repository, the short-link mint, the render and the edition store.
 """
 
+from datetime import date
 from unittest.mock import AsyncMock
 
 import pytest
@@ -19,7 +20,7 @@ from app.services.briefing import store
 from app.services.render.image import RenderedImage
 
 USER_ID = make_user_id()
-_DATE = "2026-10-14"
+_DATE = date(2026, 10, 14)
 _BRIEF_ID = "brief-1"
 _PLAN = BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY)
 

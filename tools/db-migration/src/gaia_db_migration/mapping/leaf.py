@@ -81,7 +81,19 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "subscriptions",
         subscription_repository,
-        Rules(normalisers=(iso_dates("created_at", "updated_at"),), references=(OWNED,)),
+        Rules(
+            normalisers=(
+                iso_dates(
+                    "created_at",
+                    "updated_at",
+                    "next_billing_date",
+                    "previous_billing_date",
+                    "cancelled_at",
+                ),
+            ),
+            references=(OWNED,),
+            dropped=frozenset({"metadata"}),
+        ),
     ),
     collection("checkout_sessions", checkout_session_repository, Rules(references=(OWNED,))),
     collection("processed_webhooks", processed_webhook_repository),

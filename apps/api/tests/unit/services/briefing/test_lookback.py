@@ -57,7 +57,7 @@ def _finished_at_cutoff(*docs: TodoDocument) -> AsyncMock:
 def _brief(mood: BriefingMood, *, items: list[str] | None = None) -> BriefingModel:
     return BriefingModel(
         user_id=USER_ID,
-        date="2026-10-12",
+        date=date(2026, 10, 12),
         payload=make_briefing_payload(
             date="2026-10-12",
             mood=mood,
@@ -175,7 +175,7 @@ class TestFormatLookbackBlock:
         self, reads: SimpleNamespace
     ) -> None:
         friday = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
-        friday.date = "2026-10-09"
+        friday.date = date(2026, 10, 9)
 
         block = await _lookback(friday, friday.created_at)
 
@@ -188,7 +188,7 @@ class TestFormatLookbackBlock:
         self, reads: SimpleNamespace
     ) -> None:
         old = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
-        old.date = "2026-09-20"
+        old.date = date(2026, 9, 20)
         old.created_at = datetime(2026, 9, 20, 2, tzinfo=UTC)
         since = lookback_since(CLOCK, old)
 
@@ -313,7 +313,7 @@ async def test_the_last_brief_made_is_the_newest_of_any_kind(
     monkeypatch.setattr(briefing_repository, "get_before_date", read)
 
     assert await lookback.last_brief_made(USER_ID, CLOCK) == weekly.created_at
-    read.assert_awaited_once_with(USER_ID, kind=None, before_date=CLOCK.date_str)
+    read.assert_awaited_once_with(USER_ID, kind=None, before_date=CLOCK.today)
 
 
 async def test_before_any_brief_there_is_no_last_brief(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import (
     AliasChoices,
     AliasPath,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -159,10 +160,10 @@ class DodoSubscriptionData(BaseModel):
     payment_frequency_interval: str
     subscription_period_count: int
     subscription_period_interval: str
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    created_at: str
-    cancelled_at: str | None = None
+    next_billing_date: AwareDatetime | None = None
+    previous_billing_date: AwareDatetime | None = None
+    created_at: AwareDatetime
+    cancelled_at: AwareDatetime | None = None
     cancel_at_next_billing_date: bool = False
     tax_inclusive: bool = False
     trial_period_days: int = 0

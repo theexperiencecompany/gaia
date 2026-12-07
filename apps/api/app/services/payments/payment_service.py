@@ -90,9 +90,9 @@ def _billing_day(subscription: SubscriptionDocument | None) -> int | None:
     """Return the day of month a subscription bills on (UTC), from Dodo's billing dates."""
     if subscription is None:
         return None
-    for iso in (subscription.next_billing_date, subscription.previous_billing_date):
-        if iso:
-            return datetime.fromisoformat(iso).astimezone(UTC).day
+    for billed in (subscription.next_billing_date, subscription.previous_billing_date):
+        if billed:
+            return billed.astimezone(UTC).day
     return subscription.created_at.day if subscription.created_at else None
 
 

@@ -11,7 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from cryptography.fernet import Fernet
 import pytest
 
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp.mcp_token_store import MCPTokenStore
 
 

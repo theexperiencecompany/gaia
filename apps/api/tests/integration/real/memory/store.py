@@ -27,11 +27,7 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
-from app.db.vector import memory_vectors
-from app.embeddings.engine import active_model, embed_batch
-from app.memory import pg_store
-from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryDocument,
     MemoryEmbedding,
     MemoryEntity,
@@ -41,6 +37,10 @@ from app.models.memory_db_models import (
     MemoryGraphEdge,
     MemoryRecord,
 )
+from app.db.vector import memory_vectors
+from app.embeddings.engine import active_model, embed_batch
+from app.memory import pg_store
+from app.memory.pg_store._session import memory_session
 
 
 class MemorySpec(TypedDict, total=False):

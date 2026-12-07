@@ -114,8 +114,8 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
 def _brief(mood: BriefingMood, sent_at: datetime) -> BriefingModel:
     return BriefingModel(
         user_id=make_user_id(),
-        date=sent_at.date().isoformat(),
-        payload=make_briefing_payload(date=sent_at.date().isoformat(), mood=mood),
+        date=sent_at.date(),
+        payload=make_briefing_payload(date=sent_at.date(), mood=mood),
         created_at=sent_at,
     )
 
