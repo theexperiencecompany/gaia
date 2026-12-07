@@ -10,7 +10,12 @@ from app.agents.core.background.todo_run_delivery import write_up_note
 from app.agents.core.messages import MessageScope, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
-from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
+from app.constants.chat import (
+    BOT_CONVERSATION_SOURCES,
+    UNRENDERED_SOURCES,
+    ConversationSource,
+    SourceCategory,
+)
 from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
@@ -204,7 +209,7 @@ async def _delivery_note(
         return [HumanMessage(content=await write_up_note(run)) for _work, run in reported]
     if await conversation_repository.is_workflow_execution(claim.conversation_id):
         return [HumanMessage(content=PLATFORM_DELIVERY_NOTE)]
-    if source in BOT_CONVERSATION_SOURCES or source is ConversationSource.VOICE:
+    if source in BOT_CONVERSATION_SOURCES or source in UNRENDERED_SOURCES:
         return []
     return [HumanMessage(content=note) for work in finished if (note := work_cards_note(work))]
 
