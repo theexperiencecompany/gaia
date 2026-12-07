@@ -23,6 +23,7 @@ from app.api.v1.endpoints.sandbox_execute import (
 from app.api.v1.middleware.auth import SANDBOX_CALLBACK_PATHS, request_analytics_context
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
+from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from shared.py.analytics.context import analytics_context
 
@@ -37,6 +38,7 @@ def mcp_test_app(principal: ConnectedAppPrincipal) -> FastAPI:
     class _SignIn(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
             request.state.connected_app = principal
+            request.state.user = AuthenticatedUser(user_id=principal.user_id)
             return await call_next(request)
 
     app.add_middleware(_SignIn)
