@@ -36,6 +36,7 @@ from app.agents.middleware.factory import (
 )
 from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT
 from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.workspace.offload import mark_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.hil import HIL_STATUS_KWARG
@@ -3340,8 +3341,13 @@ class TestReplayCalls:
     async def _replay(
         self, steps: Sequence[ToolStep], tools: dict[str, BaseTool], *, read_only: bool = False
     ) -> Any:
+        async def resolve(user_id: str | None, name: str) -> ResolvedTool | None:
+            tool = tools.get(name)
+            return None if tool is None else ResolvedTool(name, tool, is_integration=True)
+
         with (
             patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=_FakeRegistry(tools))),
+            patch("app.agents.tools.execute.resolver.resolve_tool", AsyncMock(side_effect=resolve)),
             _gate_policy("allow"),
         ):
             return await replay_calls(
