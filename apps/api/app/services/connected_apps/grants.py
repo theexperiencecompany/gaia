@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Final
 import uuid
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 from sqlalchemy import ColumnElement, and_, literal, not_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,7 +53,7 @@ class IssuedGrant(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     grant_id: str
-    refresh_token: str
+    refresh_token: SecretStr
 
 
 async def authorize_grant(
@@ -98,7 +98,7 @@ async def authorize_grant(
         ),
     )
     log.set(connected_app={"operation": "authorize", "grant_id": grant_id})
-    return IssuedGrant(grant_id=grant_id, refresh_token=refresh_token)
+    return IssuedGrant(grant_id=grant_id, refresh_token=SecretStr(refresh_token))
 
 
 async def rotate(refresh_token: str) -> RotatedCredential:

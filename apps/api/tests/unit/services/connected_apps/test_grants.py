@@ -127,7 +127,7 @@ class TestConsent:
         assert (row.user_id, row.client_id) == (user_id, CLIENT)
         assert row.scopes == [READ]
         assert row.status == ConnectedAppGrantStatus.ACTIVE
-        assert row.refresh_token_hash == hash_refresh_token(issued.refresh_token)
+        assert row.refresh_token_hash == hash_refresh_token(issued.refresh_token.get_secret_value())
         assert row.previous_refresh_token_hash is None
         assert row.last_seen_at == NOON
         assert row.revoked_at is None
@@ -135,6 +135,11 @@ class TestConsent:
         assert _events(captured) == [
             ConnectedAppAuthorized(registration="dcr", access="read", reauthorized=False)
         ]
+
+    async def test_the_issued_refresh_token_stays_out_of_its_repr(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        assert issued.refresh_token.get_secret_value() not in repr(issued)
 
     async def test_a_write_consent_holds_read_too(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
@@ -149,7 +154,7 @@ class TestConsent:
     async def test_the_refresh_token_it_hands_out_rotates(self, user_id: str) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
 
-        rotated = await grants.rotate(issued.refresh_token)
+        rotated = await grants.rotate(issued.refresh_token.get_secret_value())
 
         assert (rotated.credential_id, rotated.user_id) == (issued.grant_id, user_id)
 
@@ -197,10 +202,10 @@ class TestReconsent:
         again = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
 
         assert again.grant_id == first.grant_id
-        assert again.refresh_token != first.refresh_token
+        assert again.refresh_token.get_secret_value() != first.refresh_token.get_secret_value()
         row = await _row(sessions, first.grant_id)
         assert row.scopes == [READ, WRITE]
-        assert row.refresh_token_hash == hash_refresh_token(again.refresh_token)
+        assert row.refresh_token_hash == hash_refresh_token(again.refresh_token.get_secret_value())
         assert len(await grants.list_active_grants(user_id)) == 1
         assert _events(captured) == [
             ConnectedAppAuthorized(registration="dcr", access="read_write", reauthorized=True)
@@ -219,7 +224,7 @@ class TestReconsent:
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
     ) -> None:
         first = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        await grants.rotate(first.refresh_token)
+        await grants.rotate(first.refresh_token.get_secret_value())
         await _set(sessions, first.grant_id, last_seen_at=NOON - timedelta(days=60))
 
         await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
@@ -235,9 +240,11 @@ class TestReconsent:
         again = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
 
         with pytest.raises(InvalidRefreshToken):
-            await grants.rotate(first.refresh_token)
+            await grants.rotate(first.refresh_token.get_secret_value())
 
-        assert (await grants.rotate(again.refresh_token)).credential_id == first.grant_id
+        assert (
+            await grants.rotate(again.refresh_token.get_secret_value())
+        ).credential_id == first.grant_id
         assert await grants.get_active_grant(first.grant_id) is not None
 
     async def test_after_a_revoke_the_same_app_gets_a_new_grant(
@@ -278,7 +285,7 @@ class TestRevoke:
         assert await grants.get_active_grant(issued.grant_id) is None
         assert await grants.list_active_grants(user_id) == []
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
         assert _events(captured) == [ConnectedAppRevoked(reason="user")]
 
     async def test_a_second_revoke_does_nothing_and_emits_nothing(
@@ -317,12 +324,12 @@ class TestRefreshReuse:
         cache: RotationRetryCache,
     ) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        rotated = await grants.rotate(issued.refresh_token)
+        rotated = await grants.rotate(issued.refresh_token.get_secret_value())
         cache.store.clear()
         captured.reset_mock()
 
         with pytest.raises(InvalidRefreshToken):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
 
         row = await _row(sessions, issued.grant_id)
         assert row.status == ConnectedAppGrantStatus.REVOKED
@@ -344,12 +351,12 @@ class TestRefreshReuse:
     ) -> None:
         replayed = await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
         bystander = await grants.authorize_grant(user_id, "app-two", [READ], "dcr")
-        await grants.rotate(replayed.refresh_token)
-        await grants.rotate(bystander.refresh_token)
+        await grants.rotate(replayed.refresh_token.get_secret_value())
+        await grants.rotate(bystander.refresh_token.get_secret_value())
         cache.store.clear()
 
         with pytest.raises(InvalidRefreshToken):
-            await grants.rotate(replayed.refresh_token)
+            await grants.rotate(replayed.refresh_token.get_secret_value())
 
         assert await grants.get_active_grant(replayed.grant_id) is None
         assert await grants.get_active_grant(bystander.grant_id) is not None
@@ -363,10 +370,10 @@ class TestRetryGrace:
         captured: MagicMock,
     ) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        first = await grants.rotate(issued.refresh_token)
+        first = await grants.rotate(issued.refresh_token.get_secret_value())
         captured.reset_mock()
 
-        retried = await grants.rotate(issued.refresh_token)
+        retried = await grants.rotate(issued.refresh_token.get_secret_value())
 
         assert retried == first
         assert (await _row(sessions, issued.grant_id)).refresh_token_hash == hash_refresh_token(
@@ -378,19 +385,19 @@ class TestRetryGrace:
         self, user_id: str, cache: RotationRetryCache
     ) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        await grants.rotate(issued.refresh_token)
+        await grants.rotate(issued.refresh_token.get_secret_value())
 
         assert list(cache.store) == [
-            f"connectedapp:refreshretry:{hash_refresh_token(issued.refresh_token)}"
+            f"connectedapp:refreshretry:{hash_refresh_token(issued.refresh_token.get_secret_value())}"
         ]
 
     async def test_a_retry_after_a_revoke_is_refused(self, user_id: str) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        await grants.rotate(issued.refresh_token)
+        await grants.rotate(issued.refresh_token.get_secret_value())
         await grants.revoke_grant(user_id, issued.grant_id)
 
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
 
 
 class TestIdleExpiry:
@@ -406,7 +413,7 @@ class TestIdleExpiry:
         captured.reset_mock()
 
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
 
         row = await _row(sessions, issued.grant_id)
         assert row.status == ConnectedAppGrantStatus.REVOKED
@@ -421,7 +428,7 @@ class TestIdleExpiry:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
         await _set(sessions, issued.grant_id, last_seen_at=NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY)
 
-        await grants.rotate(issued.refresh_token)
+        await grants.rotate(issued.refresh_token.get_secret_value())
 
         row = await _row(sessions, issued.grant_id)
         assert row.status == ConnectedAppGrantStatus.ACTIVE
@@ -437,7 +444,7 @@ class TestIdleExpiry:
         )
 
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(stale.refresh_token)
+            await grants.rotate(stale.refresh_token.get_secret_value())
 
         assert await grants.get_active_grant(fresh.grant_id) is not None
 
@@ -450,7 +457,7 @@ class TestIdleExpiry:
             sessions, stale.grant_id, last_seen_at=NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY * 2
         )
 
-        await grants.rotate(fresh.refresh_token)
+        await grants.rotate(fresh.refresh_token.get_secret_value())
 
         assert (await _row(sessions, stale.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
 
@@ -482,7 +489,7 @@ class TestIdleExpiry:
         assert (await _row(sessions, idle.grant_id)).revoke_reason is None
         captured.assert_not_called()
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(idle.refresh_token)
+            await grants.rotate(idle.refresh_token.get_secret_value())
         assert (await _row(sessions, idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
 
     async def test_removing_a_member_leaves_their_idle_grant_to_expire_as_idle(

@@ -173,14 +173,14 @@ class TestRotationInRealRedis:
         self, user_id: str, real_redis: Redis
     ) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        first = await grants.rotate(issued.refresh_token)
+        first = await grants.rotate(issued.refresh_token.get_secret_value())
 
         keys = await real_redis.keys(f"{CONNECTED_APP_REFRESH_RETRY_PREFIX}*")
 
         assert keys == [
-            f"{CONNECTED_APP_REFRESH_RETRY_PREFIX}{hash_refresh_token(issued.refresh_token)}"
+            f"{CONNECTED_APP_REFRESH_RETRY_PREFIX}{hash_refresh_token(issued.refresh_token.get_secret_value())}"
         ]
-        assert await grants.rotate(issued.refresh_token) == first
+        assert await grants.rotate(issued.refresh_token.get_secret_value()) == first
 
     async def test_two_concurrent_rotations_of_one_token_both_get_the_one_replacement(
         self, user_id: str, captured: MagicMock
@@ -189,7 +189,8 @@ class TestRotationInRealRedis:
         captured.reset_mock()
 
         first, second = await asyncio.gather(
-            grants.rotate(issued.refresh_token), grants.rotate(issued.refresh_token)
+            grants.rotate(issued.refresh_token.get_secret_value()),
+            grants.rotate(issued.refresh_token.get_secret_value()),
         )
 
         assert first == second
@@ -201,11 +202,11 @@ class TestRotationInRealRedis:
         self, user_id: str, real_redis: Redis
     ) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
-        rotated = await grants.rotate(issued.refresh_token)
+        rotated = await grants.rotate(issued.refresh_token.get_secret_value())
         await real_redis.flushdb()
 
         with pytest.raises(InvalidRefreshToken):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
 
         row = await _row(issued.grant_id)
         assert row.status == ConnectedAppGrantStatus.REVOKED
@@ -226,6 +227,6 @@ class TestRotationInRealRedis:
             await session.commit()
 
         with pytest.raises(CredentialRevoked):
-            await grants.rotate(issued.refresh_token)
+            await grants.rotate(issued.refresh_token.get_secret_value())
 
         assert (await _row(issued.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
