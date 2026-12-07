@@ -25,12 +25,22 @@ from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.config.settings import settings
 from app.constants.execute import TICKET_APPROVE_NAME
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
-EXTERNAL = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL)
-INTERNAL = ToolSpace(effect=AllowedEffect.READ_WRITE)
+EXTERNAL = ToolSpace(
+    effect=AllowedEffect.READ_WRITE,
+    exposure=Exposure.EXTERNAL,
+    app=ConnectedApp(grant_id="grant-1", name="Claude"),
+)
+INTERNAL = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL)
 
 #: Decision D: never open to an outside app, at any scope.
 NEVER_EXPOSED = [
@@ -104,6 +114,13 @@ def connected() -> Iterator[dict[str, bool]]:
         AsyncMock(side_effect=lambda user_id: statuses if user_id == USER_ID else {}),
     ):
         yield statuses
+
+
+@pytest.fixture
+def no_approval_asked() -> Iterator[None]:
+    """Let the user's policy run every call, so nothing waits on approval."""
+    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")):
+        yield
 
 
 async def _dispatch(
@@ -218,6 +235,7 @@ async def test_gaias_own_callers_keep_their_reach_to_unexposed_tools() -> None:
     run.assert_awaited_once()
 
 
+@pytest.mark.usefixtures("no_approval_asked")
 async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -> None:
     run = AsyncMock(return_value=[{"title": "Buy milk"}])
 
@@ -290,6 +308,7 @@ async def test_an_unconnected_integration_tool_names_where_to_connect_it(
     )
 
 
+@pytest.mark.usefixtures("no_approval_asked")
 async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> None:
     connected["gmail"] = True
     gmail = _gmail_tool()
