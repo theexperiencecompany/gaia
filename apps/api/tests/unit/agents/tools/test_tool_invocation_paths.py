@@ -39,7 +39,7 @@ from app.config.settings import settings
 from app.models.agent_config import ComposioAccountSelection
 from app.models.execute_models import AccountChoice
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
-from app.services.sandbox.execute_client import mint_execute_env
+from app.services.sandbox.execute_client import agent_run_grant, mint_execute_env
 from tests.factories import make_tool_call
 
 APP = Path(__file__).resolve().parents[4] / "app"
@@ -349,14 +349,10 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
         "user_id": USER_ID,
         "subagent_id": subagent_id,
     }
-    token = mint_execute_env(
-        user_id=USER_ID,
-        run_id="bash-run-1",
-        config={"configurable": configurable},
-        sandbox_id=None,
-        command_timeout_seconds=60,
-        scoped_tool_names=None,
-    )["GAIA_EXECUTE_TOKEN"]
+    grant = agent_run_grant(
+        {"configurable": configurable}, user_id=USER_ID, run_id="bash-run-1", scoped_tool_names=None
+    )
+    token = mint_execute_env(grant, command_timeout_seconds=60)["GAIA_EXECUTE_TOKEN"]
     resolved = ResolvedTool(name="probe", tool=probe, is_integration=True)
     with (
         patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),

@@ -26,6 +26,7 @@ from app.constants.sandbox import (
     BASH_MAX_COMMAND_LENGTH,
     BASH_MAX_TIMEOUT_SECONDS,
 )
+from app.models.execute_models import AllowedEffect
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
 from app.services.links.placeholders import link_placeholder
 from app.services.sandbox import SandboxAcquisitionError
@@ -34,6 +35,7 @@ from shared.py.wide_events import log
 
 ARTIFACTS_MODULE = "app.agents.tools.coding._artifacts"
 MODULE = "app.agents.tools.coding.bash_tool"
+SCRIPT_RUN = "app.services.sandbox.script_run"
 CONFIG = RunnableConfig(configurable={"user_id": "u1", "stream_id": "s1"})
 EXECUTE_ENV = {
     "GAIA_EXECUTE_URL": "https://api.test/api/v1/sandbox/execute",
@@ -54,10 +56,10 @@ def _sbx() -> AsyncMock:
 
 def _code_mode_on(mint: MagicMock) -> ExitStack:
     stack = ExitStack()
-    stack.enter_context(patch(f"{MODULE}.sandbox_execute_enabled", return_value=True))
-    stack.enter_context(patch(f"{MODULE}.is_code_mode_enabled", return_value=True))
-    stack.enter_context(patch(f"{MODULE}.seed_execute_client", new=AsyncMock()))
-    stack.enter_context(patch(f"{MODULE}.mint_execute_env", new=mint))
+    stack.enter_context(patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True))
+    stack.enter_context(patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True))
+    stack.enter_context(patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()))
+    stack.enter_context(patch(f"{SCRIPT_RUN}.mint_execute_env", new=mint))
     return stack
 
 
@@ -74,20 +76,20 @@ class TestBashExecuteEnv:
         sbx = _sbx()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()) as seed,
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
         ):
             await bash.ainvoke({"command": "python3 script.py", "timeout": 45}, config=CONFIG)
         seed.assert_awaited_once_with(sbx)
         run_kwargs = sbx.commands.run.await_args.kwargs
         assert run_kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
-        mint_kwargs = mint.call_args.kwargs
-        assert mint_kwargs["user_id"] == "u1"
-        assert mint_kwargs["sandbox_id"] == "sbx-9"
+        grant = mint.call_args.args[0]
+        assert grant.user_id == "u1"
+        assert grant.sandbox_id == "sbx-9"
         # TTL rides the command's own timeout, not a fixed long window.
-        assert mint_kwargs["command_timeout_seconds"] == 45
+        assert mint.call_args.kwargs["command_timeout_seconds"] == 45
 
     async def test_a_subagents_bash_carries_its_tool_space_into_the_token(self) -> None:
         """Code mode is the proxy's other door."""
@@ -95,33 +97,33 @@ class TestBashExecuteEnv:
         scoped = build_bash_tool({"GMAIL_SEND_EMAIL": MagicMock(), "bash": MagicMock()})
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()),
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
         ):
             await scoped.ainvoke({"command": "python3 mine.py"}, config=CONFIG)
-        assert mint.call_args.kwargs["scoped_tool_names"] == ["GMAIL_SEND_EMAIL", "bash"]
+        assert mint.call_args.args[0].scoped_tool_names == ["GMAIL_SEND_EMAIL", "bash"]
 
     async def test_the_executors_bash_is_unscoped(self) -> None:
         """The executor's space IS the registry — confining it would refuse tools it is entitled to run."""
         sbx = _sbx()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()),
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
-        assert mint.call_args.kwargs["scoped_tool_names"] is None
+        assert mint.call_args.args[0].scoped_tool_names is None
 
     async def test_unconfigured_run_injects_nothing(self) -> None:
         sbx = _sbx()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()) as seed,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
@@ -132,10 +134,10 @@ class TestBashExecuteEnv:
         sbx = _sbx()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=False),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()) as seed,
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
@@ -149,10 +151,10 @@ class TestBashExecuteEnv:
         )
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()),
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV),
         ):
             await bash.ainvoke({"command": "python3 long.py", "background": True}, config=CONFIG)
         assert sbx.commands.run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
@@ -161,8 +163,8 @@ class TestBashExecuteEnv:
         sbx = _sbx()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=False) as flag,
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=False) as flag,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         flag.assert_awaited_once_with("u1")
@@ -177,8 +179,22 @@ class TestBashExecuteEnv:
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
-        assert mint.call_args.kwargs["run_id"] == run_id
-        assert mint.call_args.kwargs["config"]["configurable"]["user_id"] == "u1"
+        grant = mint.call_args.args[0]
+        assert grant.run_id == run_id
+        assert (grant.user_id, grant.stream_id) == ("u1", "s1")
+
+    @pytest.mark.parametrize(
+        ("read_only", "effect"),
+        [(True, AllowedEffect.READ_ONLY), (False, AllowedEffect.READ_WRITE)],
+    )
+    async def test_the_token_may_do_what_the_run_may_do(
+        self, read_only: bool, effect: AllowedEffect
+    ) -> None:
+        mint = MagicMock(return_value=EXECUTE_ENV)
+        config = RunnableConfig(configurable={"user_id": "u1", "read_only": read_only})
+        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(_sbx())), _code_mode_on(mint):
+            await bash.ainvoke({"command": "echo hi"}, config=config)
+        assert mint.call_args.args[0].effect is effect
 
     async def test_a_sandbox_without_an_id_still_mints(self) -> None:
         sbx = SimpleNamespace(
@@ -191,7 +207,7 @@ class TestBashExecuteEnv:
         with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)), _code_mode_on(mint):
             out = await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         assert out.startswith("exit_code: 0")
-        assert mint.call_args.kwargs["sandbox_id"] is None
+        assert mint.call_args.args[0].sandbox_id is None
 
     async def test_background_token_lives_for_the_max_window_not_the_command_timeout(
         self,
