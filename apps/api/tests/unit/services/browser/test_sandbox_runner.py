@@ -38,6 +38,7 @@ from app.services.browser.sandbox_runner import (
     run_cell,
 )
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import host_session
 
 pytestmark = pytest.mark.unit
@@ -336,6 +337,41 @@ async def test_a_last_line_written_as_the_cell_exits_is_still_read(sandbox: Any)
     result = await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert result.output == "42"
+
+
+async def test_a_line_that_lands_in_the_same_turn_as_the_exit_is_read_not_lost() -> None:
+    lines = sandbox_runner._Lines()
+    exited: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+    async def last_words() -> None:
+        await asyncio.sleep(0)
+        exited.set_result("")
+        # The line lands after the exit wakes _next_line but before it reads the queue.
+        await asyncio.sleep(0)
+        lines.feed(_line({"down": True}))
+
+    speaker = asyncio.ensure_future(last_words())
+
+    line = await sandbox_runner._next_line(lines, cast(asyncio.Task[str], exited))
+
+    assert line == {"down": True}
+    await speaker
+
+
+def test_a_navigation_cell_opens_the_url_as_a_python_string_whatever_it_holds() -> None:
+    assert sandbox_runner.navigation_cell('https://a.test/?q="x"') == (
+        'goto_url("https://a.test/?q=\\"x\\"")\n_ = wait_for_load()'
+    )
+
+
+async def test_a_cell_the_gate_stopped_logs_the_stops_kind(sandbox: Any) -> None:
+    refusal = {"refusal_id": "r1", "kind": "needs_approval", "summary": "Pay"}
+    sandbox([[_line({"result": {**_RESULT["result"], "refusal": refusal}})]])
+
+    async with captured_wide_event() as event:
+        await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+    assert event["browser"]["cell"]["refusal"] == "needs_approval"
 
 
 async def test_a_runner_still_down_after_its_restart_is_unavailable(sandbox: Any) -> None:

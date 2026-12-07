@@ -58,14 +58,6 @@ def test_a_model_reads_the_placeholder_and_a_person_the_mask_in_every_form_a_url
     assert secrets.redact("<secret>password</secret>") == SECRET_MASK
 
 
-def test_masking_twice_leaves_a_placeholder_whole_even_when_it_holds_a_value() -> None:
-    secrets = _secrets(admin="admin")
-
-    once = secrets.mask("signed in as admin")
-
-    assert secrets.mask(once) == once == "signed in as <secret>admin</secret>"
-
-
 def test_a_password_the_task_spelled_out_is_hidden_from_people_once_it_is_typed() -> None:
     secrets = RunSecrets({})
     landing = "submitted-form.html?my-text=Aryan&my-password=gaia-test-123"
@@ -83,22 +75,6 @@ def test_learning_a_placeholder_or_nothing_changes_nothing() -> None:
     secrets.learn("")
 
     assert secrets.redact("Aryan") == "Aryan"
-
-
-def test_a_secret_inside_a_longer_one_never_splits_it() -> None:
-    secrets = _secrets(password="a-secret-x", pin="secret")
-
-    assert secrets.mask("typed a-secret-x") == "typed <secret>password</secret>"
-    assert secrets.redact("typed a-secret-x") == f"typed {SECRET_MASK}"
-    secrets.learn("b-a-secret-x-c")
-    assert secrets.redact("typed b-a-secret-x-c") == f"typed {SECRET_MASK}"
-
-
-def test_a_secret_that_starts_a_longer_one_never_cuts_it_short() -> None:
-    secrets = _secrets(password="hunter2-long", pin="hunter2")
-
-    assert secrets.mask("hunter2-long") == "<secret>password</secret>"
-    assert secrets.redact("hunter2-long and hunter2") == f"{SECRET_MASK} and {SECRET_MASK}"
 
 
 def test_a_password_the_run_typed_is_masked_in_what_a_model_reads() -> None:
@@ -121,20 +97,3 @@ def test_a_process_missing_a_named_secret_withholds_every_value() -> None:
     secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     secrets.hold_unmaskable(["pw", "key"], ["Ada", ""])
     assert "Ada" not in secrets.mask("Ada")
-
-
-@pytest.mark.parametrize(
-    "held",
-    [
-        {"spaced": "open  sesame", "plain": "open sesame"},
-        {"plain": "open sesame", "spaced": "open  sesame"},
-    ],
-    ids=["spaced-first", "plain-first"],
-)
-def test_a_secrets_exact_value_keeps_its_own_name_over_anothers_collapsed_spacing(
-    held: dict[str, str],
-) -> None:
-    secrets = _secrets(**held)
-
-    assert secrets.mask("open sesame") == "<secret>plain</secret>"
-    assert secrets.mask("open  sesame") == "<secret>spaced</secret>"

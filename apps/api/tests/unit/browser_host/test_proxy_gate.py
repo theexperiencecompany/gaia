@@ -32,6 +32,7 @@ from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
     DIALOG_METHOD,
     EVALUATE_METHOD,
+    FOCUS_METHOD,
     INSERT_TEXT_METHOD,
     KEY_METHOD,
     MOUSE_METHOD,
@@ -638,6 +639,20 @@ async def test_a_page_question_of_any_length_is_kept_to_one_bounded_summary() ->
     assert refusal is not None
     assert len(refusal.summary) <= BROWSER_REFUSAL_SUMMARY_MAX_CHARS
     assert refusal.summary.startswith("Answer OK to the page's question \"Delete this?")
+    assert refusal.summary.endswith("…")
+
+
+async def test_a_command_the_gate_has_no_rule_for_reaches_the_engine_and_its_reply_comes_back() -> (
+    None
+):
+    engine = _Engine()
+    gate, _ = _gate(engine)
+    focus = {"id": 9, "method": FOCUS_METHOD, "sessionId": _PAGE, "params": {"backendNodeId": 4}}
+
+    outcome = await gate.run(focus)
+
+    assert outcome == _SIDE_EFFECT
+    assert engine.exchanged == [focus]
 
 
 async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreadable() -> None:
