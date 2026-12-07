@@ -97,7 +97,7 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY
+from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY, BackgroundOwner
 from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
@@ -3407,8 +3407,8 @@ async def _parked_on_a_ledger_approval(
     model: GatedModel,
     *,
     expires_at: datetime | None = None,
-    owner_run_type: str = "",
-    owner_id: str = "",
+    owner_run_type: BackgroundOwner | None = None,
+    owner_id: str | None = None,
 ) -> str:
     """Start t1 asking for a ledger approval, then end t1 waiting on it."""
     approval_id = await _asking_on_a_ledger_approval(
@@ -3420,7 +3420,7 @@ async def _parked_on_a_ledger_approval(
         "t1",
         WorkOutcome.DONE,
         WorkReport("Approve the send?"),
-        continued_by_decision=not owner_run_type,
+        continued_by_decision=owner_run_type is None,
     )
     await rig.settle()
     return approval_id
@@ -3431,8 +3431,8 @@ async def _asking_on_a_ledger_approval(
     model: GatedModel,
     *,
     expires_at: datetime | None = None,
-    owner_run_type: str = "",
-    owner_id: str = "",
+    owner_run_type: BackgroundOwner | None = None,
+    owner_id: str | None = None,
 ) -> str:
     """Start t1 in a chat turn, register its gated call and log it as the gate does; t1 is still running."""
     _during(model, 0, lambda: rig.start_work("t1"))

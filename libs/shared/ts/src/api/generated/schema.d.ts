@@ -32264,7 +32264,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only mark notifications on this channel */
-                channel_type?: string | null;
+                channel_type?: components["schemas"]["NotificationChannel"] | ("push" | "conversation") | null;
             };
             header?: never;
             path?: never;

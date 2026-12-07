@@ -47063,6 +47063,13 @@
             "schema": {
               "anyOf": [
                 {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
                   "type": "string"
                 },
                 {

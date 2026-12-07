@@ -78,6 +78,18 @@ def drop_fields(*fields: str) -> Normaliser:
     return rewrite
 
 
+def null_empty(*fields: str) -> Normaliser:
+    """Return the rewrite storing a field's empty-string "none" sentinel as null, the column's none."""
+
+    def rewrite(document: RawDocument) -> RawDocument:
+        return {
+            key: None if key in fields and value == "" else value for key, value in document.items()
+        }
+
+    rewrite.__name__ = f"null_empty({', '.join(fields)})"
+    return rewrite
+
+
 def default_fields(**defaults: object) -> Normaliser:
     """Return the rewrite giving a missing or null field the value the column requires."""
 

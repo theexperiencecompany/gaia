@@ -268,8 +268,8 @@ class TestLedgerBranch:
         ):
             await gate.decide_tool_call(request)
 
-        assert ledger.register.await_args.args[0].owner_run_type == ""
-        assert ledger.register.await_args.args[0].owner_id == ""
+        assert ledger.register.await_args.args[0].owner_run_type is None
+        assert ledger.register.await_args.args[0].owner_id is None
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")
@@ -602,7 +602,7 @@ class TestLedgerRegistration:
         result = await gate.decide_tool_call(gated_request(execution_mode="background"))
 
         proposal = gate_seams.ledger.register.await_args.args[0]
-        assert (proposal.owner_run_type, proposal.owner_id) == ("", "")
+        assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
         assert gate_seams.announce.await_args.kwargs["background"] is True
         _assert_pending(result)
 

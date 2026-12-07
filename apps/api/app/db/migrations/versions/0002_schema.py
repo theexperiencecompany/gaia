@@ -1111,8 +1111,8 @@ def upgrade() -> None:
     sa.Column('summary', sa.Text(), server_default='', nullable=False),
     sa.Column('preview', sa.Text(), server_default='', nullable=False),
     sa.Column('owner_agent', sa.Text(), server_default='', nullable=False),
-    sa.Column('owner_run_type', sa.Text(), server_default='', nullable=False),
-    sa.Column('owner_id', sa.Text(), server_default='', nullable=False),
+    sa.Column('owner_run_type', sa.Text(), nullable=True),
+    sa.Column('owner_id', sa.Text(), nullable=True),
     sa.Column('proposing_run_id', sa.Text(), nullable=True),
     sa.Column('approved_draft_digest', sa.Text(), nullable=True),
     sa.Column('task_id', sa.Text(), nullable=True),
@@ -1127,6 +1127,8 @@ def upgrade() -> None:
     sa.Column('executing_started_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("action IN ('executed', 'executing', 'failed', 'unknown')", name=op.f('approval_ledger_action_check')),
+    sa.CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name=op.f('approval_ledger_owner_whole_check')),
+    sa.CheckConstraint("owner_run_type IN ('todo', 'workflow')", name=op.f('approval_ledger_owner_run_type_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('approval_ledger_id_object_id_check')),
     sa.CheckConstraint("outcome IN ('approved', 'cancelled', 'denied', 'expired', 'withdrawn')", name=op.f('approval_ledger_outcome_check')),
     sa.ForeignKeyConstraint(['conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('approval_ledger_conversation_id_user_id_fkey'), ondelete='CASCADE'),
@@ -1138,7 +1140,7 @@ def upgrade() -> None:
     op.create_index('ix_approval_ledger_conversation_id_outcome', 'approval_ledger', ['conversation_id', 'outcome'], unique=False)
     op.create_index('ix_approval_ledger_delivering_since', 'approval_ledger', ['delivering_since'], unique=False, postgresql_where=sa.text('delivering_since IS NOT NULL'))
     op.create_index('ix_approval_ledger_live_conversation_id_fingerprint', 'approval_ledger', ['conversation_id', 'fingerprint'], unique=True, postgresql_where=sa.text("outcome IS NULL OR (outcome = 'approved' AND action IS NULL)"))
-    op.create_index('ix_approval_ledger_owner_run_type_owner_id_created_at', 'approval_ledger', ['owner_run_type', 'owner_id', 'created_at'], unique=False)
+    op.create_index('ix_approval_ledger_owner_run_type_owner_id_created_at', 'approval_ledger', ['owner_run_type', 'owner_id', 'created_at'], unique=False, postgresql_where=sa.text('owner_run_type IS NOT NULL'))
     op.create_index('ix_approval_ledger_pending_tool_name_created_at', 'approval_ledger', ['tool_name', 'created_at'], unique=False, postgresql_where=sa.text('outcome IS NULL'))
     op.create_index('ix_approval_ledger_user_id_outcome_created_at', 'approval_ledger', ['user_id', 'outcome', 'created_at'], unique=False)
     op.create_table('artifacts',

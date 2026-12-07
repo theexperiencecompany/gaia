@@ -35,7 +35,7 @@ def _row(
     created_at: datetime | None,
     *,
     conversation_id: str = CONVERSATION_ID,
-    owner_id: str = "",
+    owner_id: str | None = None,
 ) -> ApprovalLedgerDocument:
     return ApprovalLedgerDocument(
         approval_id=approval_id,
@@ -44,7 +44,7 @@ def _row(
         fingerprint=f"fp-{approval_id}",
         tool_name="GMAIL_SEND_EMAIL",
         created_at=created_at,
-        owner_run_type="todo" if owner_id else "",
+        owner_run_type="todo" if owner_id else None,
         owner_id=owner_id,
     )
 

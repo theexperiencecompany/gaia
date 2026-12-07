@@ -36,6 +36,7 @@ from app.constants.hil import (
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
     RULE_SETTING_TOOLS,
+    BackgroundOwner,
     HILToolMessageStatus,
     PermissionScope,
 )
@@ -153,10 +154,10 @@ class GateContext:
     # A background run has no live client watching: its cards publish at once, not at the run's end.
     background: bool
     # Background owner parked on any approval this run registers, for the resume
-    # driver: ("workflow"|"todo", the workflow/todo id). Empty on live runs,
+    # driver: ("workflow"|"todo", the workflow/todo id). None on live runs,
     # which resume through the executor inbox instead of re-enqueueing.
-    owner_run_type: str = ""
-    owner_id: str = ""
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     # The chat the user lived before and in their turn, in order, inherited from comms:
     # what a bare "send it" answers, which a run started by that turn never said itself.
     conversation: tuple[ConversationLine, ...] = ()
@@ -438,8 +439,9 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     conversation = _conversation_of(configurable.get("recent_conversation"))
     # Background owner for the resume driver: stamped on any approval this run
     # registers so the verdict can wake the right unit of work. Live runs leave
-    # it empty — they resume through the executor inbox, never re-enqueueing.
-    owner_run_type, owner_id = "", ""
+    # it unset — they resume through the executor inbox, never re-enqueueing.
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     if background:
         workflow_id = configurable.get("workflow_id") or ""
         todo_id = configurable.get("active_todo_id") or ""

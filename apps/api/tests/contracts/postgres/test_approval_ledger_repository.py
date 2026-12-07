@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import NotRequired, Protocol, TypedDict, Unpack
 
 import pytest
 from sqlalchemy import text, update
@@ -12,7 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 
+from app.constants.hil import BackgroundOwner
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository, new_approval_id
+from app.db.repositories.errors import RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalProposal
@@ -49,25 +51,38 @@ async def conversation_id(make_conversation: MakeConversation) -> str:
     return await make_conversation()
 
 
+class _Owner(TypedDict):
+    owner_run_type: NotRequired[BackgroundOwner]
+    owner_id: NotRequired[str]
+
+
 def _proposal(
-    conversation_id: str, user_id: str, fingerprint: str = "fp", **extra: str
+    conversation_id: str,
+    user_id: str,
+    fingerprint: str = "fp",
+    tool_name: str = "GMAIL_SEND_EMAIL",
+    **owner: Unpack[_Owner],
 ) -> ApprovalProposal:
     return ApprovalProposal(
         conversation_id=conversation_id,
         user_id=user_id,
         fingerprint=fingerprint,
-        tool_name=extra.pop("tool_name", "GMAIL_SEND_EMAIL"),
+        tool_name=tool_name,
         args={"to": "a@b.c", "nested": {"n": 1}},
         summary="Send it",
-        **extra,
+        **owner,
     )
 
 
 async def _register(
-    conversation_id: str, user_id: str, fingerprint: str = "fp", **extra: str
+    conversation_id: str,
+    user_id: str,
+    fingerprint: str = "fp",
+    tool_name: str = "GMAIL_SEND_EMAIL",
+    **owner: Unpack[_Owner],
 ) -> str:
     return await ledger.register(
-        _proposal(conversation_id, user_id, fingerprint, **extra), new_approval_id()
+        _proposal(conversation_id, user_id, fingerprint, tool_name, **owner), new_approval_id()
     )
 
 
@@ -446,6 +461,14 @@ class TestReads:
         assert await ledger.find_amended(plain, conversation_id) is None
         assert await ledger.find_amended(ran, conversation_id) is None
 
+    async def test_an_owner_kind_without_its_id_is_refused(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        with pytest.raises(RepositoryError) as caught:
+            await _register(conversation_id, user_id, "a", owner_run_type="todo")
+
+        assert "approval_ledger_owner_whole_check" in str(caught.value.__cause__)
+
     async def test_rows_by_owner_are_one_query_since_a_time_oldest_first(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
     ) -> None:
@@ -463,7 +486,6 @@ class TestReads:
 
         assert [row.approval_id for row in rows] == [first, second]
         assert await ledger.list_by_owners("todo", [], created_since=since) == []
-        assert await ledger.list_by_owners("", ["t1"], created_since=since) == []
 
     async def test_recent_tool_outcomes_are_decided_rows_newest_first_within_the_window(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str

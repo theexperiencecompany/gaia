@@ -5,7 +5,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.constants.hil import STANDING_PERMISSION_MAX_CHARS, ApprovalDecision, PermissionScope
+from app.constants.hil import (
+    STANDING_PERMISSION_MAX_CHARS,
+    ApprovalDecision,
+    BackgroundOwner,
+    PermissionScope,
+)
 from app.models.document_models import StoredDocument
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -164,8 +169,8 @@ class ApprovalProposal(BaseModel):
     # Background owner parked on this approval, for the resume driver: who to wake
     # when it decides ("workflow"|"todo" plus the id). Empty on live runs, which
     # resume through the executor inbox; set once at registration.
-    owner_run_type: str = ""
-    owner_id: str = ""
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     proposing_run_id: str | None = None
     # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
     # verified again at redeem so edits after approval cannot slip through.

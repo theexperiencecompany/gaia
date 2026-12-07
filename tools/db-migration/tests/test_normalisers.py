@@ -58,6 +58,7 @@ from gaia_db_migration.normalise import (
     default_fields,
     drop_fields,
     iso_dates,
+    null_empty,
     parse_iso,
 )
 from gaia_db_migration.spec import Quarantined
@@ -135,6 +136,19 @@ def test_drop_and_default_fields() -> None:
 
 
 # ---- users ----
+
+
+def test_null_empty_nulls_only_the_named_empty_strings() -> None:
+    rewrite = null_empty("owner_run_type", "owner_id")
+    assert rewrite({"owner_run_type": "", "owner_id": "", "summary": ""}) == {
+        "owner_run_type": None,
+        "owner_id": None,
+        "summary": "",
+    }
+    assert rewrite({"owner_run_type": "todo", "owner_id": "t1"}) == {
+        "owner_run_type": "todo",
+        "owner_id": "t1",
+    }
 
 
 def test_canonical_user_email_lowercases_and_trims() -> None:

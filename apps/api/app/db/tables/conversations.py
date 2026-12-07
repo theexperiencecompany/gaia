@@ -1,6 +1,7 @@
 """Conversations: heads, their entry log, chat-platform sessions, and approvals."""
 
 from datetime import datetime
+from typing import get_args
 
 from sqlalchemy import (
     Boolean,
@@ -25,6 +26,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
+from app.constants.hil import BackgroundOwner
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     CONVERSATION_ID,
@@ -289,8 +291,8 @@ class ApprovalLedgerRow(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     preview: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    owner_run_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    owner_id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    owner_run_type: Mapped[str | None] = mapped_column(Text)
+    owner_id: Mapped[str | None] = mapped_column(Text)
     proposing_run_id: Mapped[str | None] = mapped_column(Text)
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)
     task_id: Mapped[str | None] = mapped_column(Text)
@@ -312,6 +314,8 @@ class ApprovalLedgerRow(Base):
         object_id(),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
+        one_of("owner_run_type", get_args(BackgroundOwner)),
+        CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name="owner_whole"),
         UniqueConstraint("approval_id"),
         # Dedup atomicity: the loser of a concurrent propose reads the winner's live row.
         Index(
@@ -327,6 +331,7 @@ class ApprovalLedgerRow(Base):
             "owner_run_type",
             "owner_id",
             "created_at",
+            postgresql_where=sql_text("owner_run_type IS NOT NULL"),
         ),
         Index("ix_approval_ledger_action_executing_started_at", "action", "executing_started_at"),
         Index(

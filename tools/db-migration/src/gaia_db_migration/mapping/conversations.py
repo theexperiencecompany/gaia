@@ -38,6 +38,7 @@ from gaia_db_migration.normalise import (
     document_time,
     drop_fields,
     iso_dates,
+    null_empty,
     parse_iso,
 )
 from gaia_db_migration.source import RawDocument
@@ -397,7 +398,10 @@ CONVERSATION_SPECS: tuple[CollectionSpec, ...] = (
         "approval_ledger",
         approval_ledger_repository,
         Rules(
-            normalisers=(drop_fields("blocked_by", "owner_resumed", "rationale"),),
+            normalisers=(
+                drop_fields("blocked_by", "owner_resumed", "rationale"),
+                null_empty("owner_run_type", "owner_id"),
+            ),
             references=(OWNED, Reference(("conversation_id",), CONVERSATIONS, OnMissing.DROP)),
         ),
     ),

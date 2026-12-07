@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from sqlalchemy import ColumnElement, or_, update as sql_update
 
+from app.constants.hil import BackgroundOwner
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow
@@ -254,14 +255,14 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         )
 
     async def list_by_owners(
-        self, owner_run_type: str, owner_ids: list[str], *, created_since: datetime
+        self, owner_run_type: BackgroundOwner, owner_ids: list[str], *, created_since: datetime
     ) -> list[ApprovalLedgerDocument]:
         """Rows background owners registered since created_since, oldest first.
 
         Batch read for list views (one query per page, not per row). Whether one still waits is
         the conversation log's to say, not the row's.
         """
-        if not owner_run_type or not owner_ids:
+        if not owner_ids:
             return []
         return await self._find(
             ApprovalLedgerRow.owner_run_type == owner_run_type,
