@@ -103,7 +103,7 @@ class TestTodosSingleItemRoutesStillWork:
     async def test_put_single_todo_still_updates(self, test_client) -> None:
         real_id = "507f1f77bcf86cd799439099"
         mock_update = AsyncMock(
-            side_effect=lambda todo_id, updates, user_id: _todo_response(todo_id)
+            side_effect=lambda todo_id, updates, user_id, *, by: _todo_response(todo_id)
         )
 
         with (

@@ -206,6 +206,7 @@ from app.services.conversation.event_stream import (
 )
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.outcome import await_outcome
 from app.services.conversation.ports import (
     Appended,
     ApprovalReplies,
@@ -365,13 +366,13 @@ class Rig:
         return sent.accepted.seq
 
     async def submit(self, message_id: str, text: str) -> int:
-        accepted = await submit_message(
+        sent = await submit_message(
             self.conversation_id,
             AuthenticatedUser(user_id=self.user_id),
             SendMessageRequest(message_id=message_id, text=text),
             ConversationSource.WEB,
         )
-        return accepted.seq
+        return sent.accepted.seq
 
     async def settle(self) -> None:
         """Wait until no step runs here; a step's appends may kick another, so wait again."""
@@ -1518,7 +1519,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
         patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
-        accepted = await submit_message(
+        sent = await submit_message(
             rig.conversation_id,
             AuthenticatedUser(user_id=rig.user_id),
             SendMessageRequest(message_id="m1", text="book a week then"),
@@ -1526,7 +1527,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
         )
     await rig.settle()
     shown = model.prompts[1]
-    assert accepted.seq == 4
+    assert sent.accepted.seq == 4
     assert [reply.text for reply in await rig.of(Reply)] == [
         "Paris is lovely in May",
         "May 12 to 19 then",
@@ -1535,6 +1536,30 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
     assert humans(shown).count("when should I visit Paris?") == 1
     assert [str(m.content) for m in shown if isinstance(m, AIMessage)] == ["Paris is lovely in May"]
     assert humans(shown).count("book a week then") == 1
+
+
+@pytest.mark.service
+async def test_a_submitted_message_is_awaited_to_the_reply_that_answers_it(
+    rig_for: RigFactory,
+) -> None:
+    rig = await rig_for(gated("Paris is lovely in May"))
+    with (
+        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.capture"),
+    ):
+        sent = await submit_message(
+            rig.conversation_id,
+            AuthenticatedUser(user_id=rig.user_id),
+            SendMessageRequest(message_id="m1", text="when should I visit Paris?"),
+            ConversationSource.WEB,
+        )
+
+    outcome = await await_outcome(
+        rig.ports.log, rig.conversation_id, rig.user_id, sent.logged, _SETTLE_SECONDS
+    )
+    await rig.settle()
+
+    assert (outcome.failure, outcome.text) == (None, "Paris is lovely in May")
 
 
 def _card(tool_name: str) -> ToolDataEntry:

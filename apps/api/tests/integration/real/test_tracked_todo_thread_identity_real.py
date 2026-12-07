@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
+from app.constants.todos import EDITED_IN_THE_APP_BY, GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import (
@@ -314,7 +314,9 @@ async def test_reopening_a_thread_todo_whose_thread_is_taken_is_a_conflict(
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
 
     with pytest.raises(ExternalRefTakenError) as taken:
-        await TodoService.update_todo(done_id, TodoUpdateRequest(completed=False), user_id)
+        await TodoService.update_todo(
+            done_id, TodoUpdateRequest(completed=False), user_id, by=EDITED_IN_THE_APP_BY
+        )
 
     assert taken.value.status_code == 409
     assert current_id in taken.value.message
@@ -328,7 +330,9 @@ async def test_a_bulk_reopen_with_one_taken_thread_reopens_nothing(
 ) -> None:
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
     plain = await TodoService.create_todo(TodoModel(title="Buy milk"), user_id)
-    await TodoService.update_todo(plain.id, TodoUpdateRequest(completed=True), user_id)
+    await TodoService.update_todo(
+        plain.id, TodoUpdateRequest(completed=True), user_id, by=EDITED_IN_THE_APP_BY
+    )
 
     with pytest.raises(ExternalRefTakenError) as taken:
         await TodoService.bulk_update_todos(
@@ -351,7 +355,9 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
         first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
     )
 
-    await TodoService.update_todo(first.id, TodoUpdateRequest(completed=False), user_id)
+    await TodoService.update_todo(
+        first.id, TodoUpdateRequest(completed=False), user_id, by=EDITED_IN_THE_APP_BY
+    )
 
     (todo,) = await _stored(mongo_db, user_id)
     assert not todo.completed

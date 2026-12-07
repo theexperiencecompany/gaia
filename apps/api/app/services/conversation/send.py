@@ -12,7 +12,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.decorators import enforce_cost_budget
 from app.models.bot_models import BotChatRequest
 from app.models.chat_models import ConversationModel
-from app.models.conversation_log_models import BargeIn, UserMessage
+from app.models.conversation_log_models import BargeIn, LoggedEntry, UserMessage
 from app.models.conversation_send_models import (
     BargeInAccepted,
     BargeInRequest,
@@ -58,10 +58,11 @@ _TITLE_TASK_NAME = "conversation-title"
 
 @dataclass(frozen=True)
 class Sent:
-    """An accepted send, the message it logged, and whether it was a resend of one already accepted."""
+    """An accepted send, the message it logged and where, and whether it was a resend of one already accepted."""
 
     accepted: MessageAccepted
     message: UserMessage
+    logged: LoggedEntry
     duplicate: bool
 
 
@@ -128,7 +129,8 @@ async def _accept_message(
     with turn_step(TurnStep.ACCEPT):
         accepted = await accept(runtime_ports(), conversation_id, user.user_id, message)
     _report_ingress(message.surface)
-    seq = accepted.appended.logged.seq
+    logged = accepted.appended.logged
+    seq = logged.seq
     if accepted.kick_failed:
         # The message is durable and unsettled, so the sweeper starts its step.
         log.error(
@@ -141,6 +143,7 @@ async def _accept_message(
     return Sent(
         accepted=MessageAccepted(conversation_id=conversation_id, message_id=message.id, seq=seq),
         message=message,
+        logged=logged,
         duplicate=duplicate,
     )
 
@@ -160,7 +163,7 @@ async def submit_message(
     user: AuthenticatedUser,
     body: SendMessageRequest,
     surface: ConversationSource,
-) -> MessageAccepted:
+) -> Sent:
     """Charge the day's budget, open the conversation on the step, accept the message and count it."""
     await enforce_cost_budget(user.user_id, feature_key="chat_messages")
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
@@ -174,7 +177,7 @@ async def submit_message(
     else:
         created = False
     if sent.duplicate:
-        return sent.accepted
+        return sent
     if created:
         spawn_background_task(
             title_conversation(conversation_id, user, sent.message), name=_TITLE_TASK_NAME
@@ -191,7 +194,7 @@ async def submit_message(
             is_reply=body.reply_to is not None,
         ),
     )
-    return sent.accepted
+    return sent
 
 
 async def submit_retry(

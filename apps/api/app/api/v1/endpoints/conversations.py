@@ -181,9 +181,9 @@ async def send_message_endpoint(
         user={"id": user.user_id},
         conversation={"operation": ConversationOperation.SEND, "id": conversation_id},
     )
-    accepted = await submit_message(conversation_id, user, body, request_client_source(request))
-    log.set_ns("conversation", message_id=accepted.message_id, seq=accepted.seq)
-    return accepted
+    sent = await submit_message(conversation_id, user, body, request_client_source(request))
+    log.set_ns("conversation", message_id=sent.accepted.message_id, seq=sent.accepted.seq)
+    return sent.accepted
 
 
 @router.post("/conversations/{conversation_id}/retry", status_code=status.HTTP_202_ACCEPTED)

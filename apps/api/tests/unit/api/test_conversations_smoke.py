@@ -15,6 +15,7 @@ Covers:
 - GET /messages/pinned — get pinned messages
 """
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
@@ -22,7 +23,7 @@ import pytest
 
 from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import StateFrame
-from app.models.conversation_log_models import DisplayState
+from app.models.conversation_log_models import DisplayState, LoggedEntry, UserMessage
 from app.models.conversation_models import (
     ConversationActionResponse,
     ConversationListResponse,
@@ -35,11 +36,43 @@ from app.models.conversation_models import (
     StarConversationResponse,
     UpdateDescriptionResponse,
 )
+from app.models.conversation_send_models import MessageAccepted
+from app.services.conversation.send import Sent
 from tests.conftest import FAKE_USER
 from tests.factories import make_reply_item
 from tests.helpers import captured_wide_event
 
 CONV_SERVICE = "app.api.v1.endpoints.conversations"
+
+
+class TestSendMessage:
+    async def test_the_response_is_the_accepted_message_not_the_logged_entry(
+        self, client: AsyncClient
+    ):
+        accepted = MessageAccepted(conversation_id="conv_1", message_id="m1", seq=3)
+        message = UserMessage(id="m1", text="hello", surface=ConversationSource.WEB)
+        sent = Sent(
+            accepted=accepted,
+            message=message,
+            logged=LoggedEntry(seq=3, at=datetime(2026, 12, 7, tzinfo=UTC), entry=message),
+            duplicate=False,
+        )
+        with patch(f"{CONV_SERVICE}.submit_message", new=AsyncMock(return_value=sent)) as submit:
+            resp = await client.post(
+                "/api/v1/conversations/conv_1/messages",
+                json={"message_id": "m1", "text": "hello"},
+                headers={"X-Client-Type": "desktop"},
+            )
+
+        assert resp.status_code == 202
+        assert resp.json() == {"conversation_id": "conv_1", "message_id": "m1", "seq": 3}
+        conversation_id, user, body, source = submit.await_args.args
+        assert (conversation_id, user.user_id, body.text, source) == (
+            "conv_1",
+            FAKE_USER.user_id,
+            "hello",
+            ConversationSource.DESKTOP,
+        )
 
 
 class TestCreateConversation:

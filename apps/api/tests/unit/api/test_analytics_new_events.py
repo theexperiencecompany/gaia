@@ -416,7 +416,7 @@ class TestMemoryNewEvents:
     async def test_create_captures(self, client: AsyncClient) -> None:
         with (
             patch(f"{_MEM}.memory_engine.retain_single", new_callable=AsyncMock) as mock_ret,
-            patch(_MEM_CAPTURE) as mock_capture,
+            patch("app.services.memory_service.capture") as mock_capture,
         ):
             mock_ret.return_value = SimpleNamespace(
                 entry=SimpleNamespace(id="mem-1", category_path="general")

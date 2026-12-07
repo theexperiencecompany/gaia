@@ -253,6 +253,8 @@ class TodoActivityEvent(StrEnum):
 # The activity detail of a reopen made from the todos page, as completion's is "Completed via UI".
 REOPENED_IN_THE_APP_DETAIL: Final[str] = "via UI"
 
+EDITED_IN_THE_APP_BY: Final[str] = "the user in the app"
+
 # What a reopen starts again from zero, as on a new todo: its retries.
 REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count",)
 

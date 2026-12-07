@@ -16,7 +16,11 @@ from app.constants.todos import (
 )
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
-from app.models.agent_models import current_stream_writer, get_user_id
+from app.models.agent_models import (
+    current_stream_writer,
+    get_user_id,
+    read_agent_configurable,
+)
 from app.models.todo_card_models import (
     ProjectCounts,
     RecentlyCompletedBucket,
@@ -42,6 +46,7 @@ from app.models.todo_models import (
     UpdateProjectRequest,
 )
 from app.models.tool_card_registry import tool_card
+from app.services.todo_activity import agent_actor
 from app.services.todos.errors import TodoNotFoundError
 from app.services.todos.todo_bulk_service import (
     bulk_complete_todos as bulk_complete_service,
@@ -63,7 +68,6 @@ from app.services.todos.todo_service import (
     semantic_search_todos as semantic_search_todos_service,
     todo_responses,
     update_project as update_project_service,
-    update_todo as update_todo_service,
     user_todo_counts,
 )
 from app.templates.docstrings.todo_tool_docs import (
@@ -341,6 +345,10 @@ async def _unknown_todos_note(user_id: str, todo_ids: list[str]) -> str:
     return " ".join([*parts, "Copy todo ids exactly as list_todos returns them."])
 
 
+def _timeline_actor(config: RunnableConfig) -> str:
+    return agent_actor(read_agent_configurable(config).conversation_id)
+
+
 @tool
 @with_doc(UPDATE_TODO)
 async def update_todo(
@@ -372,7 +380,9 @@ async def update_todo(
             project_id=project_id,
             completed=completed,
         )
-        result = await update_todo_service(todo_id, update_request, user_id)
+        result = await TodoService.update_todo(
+            todo_id, update_request, user_id, by=_timeline_actor(config)
+        )
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo to frontend
@@ -1031,7 +1041,9 @@ async def add_checklist_item(
 
         update_data = TodoUpdateRequest(subtasks=todo.subtasks + [new_subtask])
 
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await TodoService.update_todo(
+            todo_id, update_data, user_id, by=_timeline_actor(config)
+        )
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its new checklist item to the frontend
@@ -1093,7 +1105,9 @@ async def update_checklist_item(
 
         # Update todo with modified subtasks
         update_data = TodoUpdateRequest(subtasks=updated_subtasks)
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await TodoService.update_todo(
+            todo_id, update_data, user_id, by=_timeline_actor(config)
+        )
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its edited checklist item to the frontend
@@ -1145,7 +1159,9 @@ async def delete_checklist_item(
 
         # Update todo with remaining subtasks
         update_data = TodoUpdateRequest(subtasks=updated_subtasks)
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await TodoService.update_todo(
+            todo_id, update_data, user_id, by=_timeline_actor(config)
+        )
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo without the removed checklist item to the frontend

@@ -41,11 +41,11 @@ from app.models.memory_models import (
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
+from app.services.memory_service import add_user_memory
 from app.utils.log_identifiers import user_text_shape
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.memory import (
     MemoryCleared,
-    MemoryCreated,
     MemoryDocumentUpdated,
     MemoryItemDeleted,
     MemoryUpdated,
@@ -275,7 +275,7 @@ async def create_memory(
     )
 
     try:
-        retained = await memory_engine.retain_single(
+        retained = await add_user_memory(
             user_id,
             request.content,
             category_path=request.category_path,
@@ -298,7 +298,6 @@ async def create_memory(
 
     entry = retained.entry
     log.set(memory=MemoryContext(operation="create", memory_id=entry.id, success=True))
-    capture(UserId(user_id), MemoryCreated())
     return CreateMemoryResponse(
         success=True,
         memory_id=entry.id,

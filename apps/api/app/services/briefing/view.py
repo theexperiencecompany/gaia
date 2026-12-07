@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from app.constants.briefing import EditionVariant
+from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, EditionImage
 from app.models.brief_payload_models import BriefingPayload
 from app.models.brief_view_models import (
@@ -74,6 +75,12 @@ async def briefing_view(briefing: BriefingModel) -> BriefingView:
         created_at=briefing.created_at,
         left_out=edition_left_out(briefing.payload),
     )
+
+
+async def latest_briefing_view(user_id: str) -> BriefingView | None:
+    """Return the user's newest delivered brief as its owner reads it, or None; reading it never marks it opened."""
+    recent = await briefing_repository.list_recent(user_id, limit=1)
+    return await briefing_view(recent[0]) if recent else None
 
 
 def public_view(briefing: BriefingModel) -> PublicBriefing:

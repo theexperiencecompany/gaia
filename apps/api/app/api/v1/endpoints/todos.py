@@ -10,8 +10,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_user_id,
     get_user_timezone_from_preferences,
 )
-from app.constants.log_tags import LogTag
-from app.constants.todos import GAIA_TRACKED_LABEL
+from app.constants.todos import EDITED_IN_THE_APP_BY, GAIA_TRACKED_LABEL
 from app.db.redis import delete_cache, get_cache, set_cache
 from app.db.repositories.todos import todo_repository
 from app.decorators import tiered_rate_limit
@@ -43,8 +42,6 @@ from app.models.todo_models import (
 from app.models.trigger_gate_models import GateEdit
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
-from app.services.briefing.errors import refuse_a_missing_brief
-from app.services.todo_activity import record_field_changes
 from app.services.todos.errors import TrackedTodoWorkflowError
 from app.services.todos.subscription_gate import edit_subscription_gate
 from app.services.todos.todo_conversation import open_todo_conversation
@@ -54,7 +51,6 @@ from app.services.todos.todo_service import (
     todo_responses,
     user_todo_counts,
 )
-from app.services.tracked_todo_service import tracked_todo_service
 from app.services.workflow.service import WorkflowService
 from app.utils.errors import AppError
 from app.utils.log_identifiers import user_text_shape
@@ -176,8 +172,6 @@ async def create_todo(
             "project_id": todo.project_id,
         },
     )
-    # The REST body takes any delivery; the system's own todos (the Inbox desk) choose theirs.
-    await refuse_a_missing_brief(user.user_id, todo.delivery)
     try:
         return await TodoService.create_todo(todo, user.user_id)
     except AppError:
@@ -355,25 +349,9 @@ async def update_todo(
         },
     )
     try:
-        updated_todo = await TodoService.update_todo(todo_id, updates, user.user_id)
-
-        if GAIA_TRACKED_LABEL in updated_todo.labels:
-            await record_field_changes(todo_id, user.user_id, updates, by="the user in the app")
-
-        # If this is a tracked todo and scheduled_at changed, reschedule ARQ job
-        if updates.scheduled_at is not None and updated_todo.vfs_path:
-            try:
-                await tracked_todo_service.schedule_execution(todo_id, updates.scheduled_at)
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.TODO} Failed to reschedule todo after update",
-                    todo_id=todo_id,
-                    user_id=user.user_id,
-                    error_type=type(e).__name__,
-                    error=str(e),
-                )
-
-        return updated_todo
+        return await TodoService.update_todo(
+            todo_id, updates, user.user_id, by=EDITED_IN_THE_APP_BY
+        )
     except AppError:
         raise
     except ValueError as e:

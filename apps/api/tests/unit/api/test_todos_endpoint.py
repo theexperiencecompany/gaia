@@ -15,7 +15,7 @@ import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.general import MAX_PAGE_NUMBER
-from app.constants.todos import GAIA_TRACKED_LABEL
+from app.constants.todos import EDITED_IN_THE_APP_BY, GAIA_TRACKED_LABEL
 from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -49,7 +49,7 @@ from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosChatOpened, TodosToggled
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
-from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 
@@ -640,32 +640,21 @@ class TestGenerateTodoWorkflow:
 class TestBriefDeliveryWithoutADailyBrief:
     """A todo may deliver to the brief only while the user gets a daily brief, as a workflow may."""
 
-    @pytest.mark.parametrize(
-        ("briefs", "status"),
-        [
-            (NO_BRIEFS, 409),
-            (WEEKLY_ONLY, 409),
-            (make_schedule(), 201),
-        ],
-    )
-    async def test_creating_a_brief_todo(
-        self, client: AsyncClient, briefs: BriefingSchedule, status: int
+    @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY])
+    async def test_creating_a_brief_todo_is_409_and_writes_nothing(
+        self, client: AsyncClient, briefs: BriefingSchedule
     ) -> None:
         with (
             patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
-            patch(
-                "app.services.todos.todo_service.TodoService.create_todo",
-                new=AsyncMock(return_value=_todo_response()),
-            ) as create,
+            patch.object(todo_repository, "create", new=AsyncMock()) as create,
         ):
             resp = await client.post(
                 "/api/v1/todos", json={"title": "Watch prices", "delivery": "brief"}
             )
 
-        assert resp.status_code == status
-        if status == 409:
-            assert resp.json()["code"] == BRIEFS_OFF
-            create.assert_not_called()
+        assert resp.status_code == 409
+        assert resp.json()["code"] == BRIEFS_OFF
+        create.assert_not_called()
 
     async def test_moving_a_todo_onto_the_brief_writes_nothing(self, client: AsyncClient) -> None:
         with (
@@ -709,20 +698,23 @@ class TestUpdateTodoWorkflowLink:
         )
 
 
-class TestUpdateTodoReschedule:
-    async def test_a_tracked_todos_new_time_gets_its_own_job(self, client: AsyncClient) -> None:
-        """The run drops a fire its todo's scheduled_at does not name, so the new time needs a job."""
-        when = datetime(2026, 10, 1, 4, 30, tzinfo=UTC)
-        updated = _todo_response().model_copy(update={"vfs_path": "/workspace/gaia-tasks/todo-1"})
-        schedule = AsyncMock(return_value=True)
-        with (
-            patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=AsyncMock(return_value=updated)),
-            patch(f"{TODOS_ENDPOINT}.tracked_todo_service.schedule_execution", new=schedule),
-        ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"scheduled_at": when.isoformat()})
+class TestUpdateTodoAttribution:
+    async def test_an_edit_from_the_app_is_the_users_on_a_tracked_todos_timeline(
+        self, client: AsyncClient
+    ) -> None:
+        update = AsyncMock(return_value=_todo_response())
+        with patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=update):
+            resp = await client.put("/api/v1/todos/todo-1", json={"delivery": "silent"})
 
         assert resp.status_code == 200
-        schedule.assert_awaited_once_with("todo-1", when)
+        update.assert_awaited_once()
+        todo_id, updates, user_id = update.await_args.args
+        assert (todo_id, updates.delivery, user_id) == (
+            "todo-1",
+            WorkflowDelivery.SILENT,
+            FAKE_USER.user_id,
+        )
+        assert update.await_args.kwargs == {"by": EDITED_IN_THE_APP_BY}
 
 
 class TestUpdateTodoRecurrence:
@@ -760,36 +752,6 @@ class TestUpdateTodoRecurrence:
 
         assert resp.status_code == 422
         assert "Schedules can repeat at most once an hour." in resp.text
-
-
-class TestUpdateTodoTimeline:
-    """A user's change to a tracked todo's schedule lands on its timeline, attributed to them."""
-
-    async def _put(self, client: AsyncClient, body: dict[str, object], labels: list[str]):
-        updated = _todo_response().model_copy(update={"labels": labels})
-        recorded = AsyncMock()
-        with (
-            patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=AsyncMock(return_value=updated)),
-            patch(f"{TODOS_ENDPOINT}.record_field_changes", new=recorded),
-        ):
-            resp = await client.put("/api/v1/todos/todo-1", json=body)
-        assert resp.status_code == 200
-        return recorded
-
-    async def test_turning_a_tracked_todos_delivery_off_is_recorded_as_the_users(
-        self, client: AsyncClient
-    ) -> None:
-        recorded = await self._put(client, {"delivery": "silent"}, [GAIA_TRACKED_LABEL])
-
-        todo_id, user_id, update = recorded.await_args.args
-        assert (todo_id, user_id) == ("todo-1", "507f1f77bcf86cd799439011")
-        assert update.delivery is WorkflowDelivery.SILENT
-        assert recorded.await_args.kwargs == {"by": "the user in the app"}
-
-    async def test_a_classic_todo_has_no_timeline(self, client: AsyncClient) -> None:
-        recorded = await self._put(client, {"priority": "high"}, [])
-
-        recorded.assert_not_awaited()
 
 
 class TestTodoCanvas:

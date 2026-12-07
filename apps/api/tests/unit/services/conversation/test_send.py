@@ -202,9 +202,9 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         posthog_session_id="ph-session",
     )
     with analytics_context(session):
-        accepted = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+        sent = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
 
-    assert accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
+    assert sent.accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
     message = UserMessage(
         id="m1",
         text="summarise these",
@@ -252,9 +252,9 @@ async def test_a_send_into_an_open_conversation_is_neither_created_nor_titled(
         selected_workflow=workflow_run().workflow,
         selected_calendar_event=CALENDAR_EVENT,
     )
-    accepted = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+    sent = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
 
-    assert accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
+    assert sent.accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
     assert await world.entries() == [
         UserMessage(
             id="m1",
@@ -297,11 +297,28 @@ async def test_a_resent_message_keeps_its_first_seq_and_is_counted_once(world: W
     first = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
     again = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
 
-    assert again == first == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
+    assert (
+        again.accepted
+        == first.accepted
+        == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
+    )
+    assert (first.duplicate, again.duplicate) == (False, True)
     assert len(await world.entries()) == 1
     world.capture.assert_called_once()
     world.spawn.assert_called_once()
     assert world.wide.set_ns.call_args_list[-1].kwargs == {"seq": 1, "duplicate": True}
+
+
+async def test_a_send_returns_the_logged_entry_a_caller_awaits_its_outcome_on(
+    world: World,
+) -> None:
+    body = SendMessageRequest(message_id="m1", text="hello")
+    first = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+    again = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+
+    [stored] = await world.log.read_after(CONVERSATION, USER, 0)
+    assert first.logged == again.logged == stored
+    assert (first.logged.seq, first.logged.entry.id) == (first.accepted.seq, "m1")
 
 
 async def test_a_first_send_that_lost_the_create_race_is_not_titled_as_new(world: World) -> None:
@@ -313,9 +330,9 @@ async def test_a_first_send_that_lost_the_create_race_is_not_titled_as_new(world
 
     world.create.side_effect = created_by_the_other_send
     body = SendMessageRequest(message_id="m1", text="hello")
-    accepted = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+    sent = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
 
-    assert accepted.seq == 1
+    assert sent.accepted.seq == 1
     world.spawn.assert_not_called()
     world.capture.assert_called_once_with(UserId(USER), _submitted(is_new_conversation=False))
 
@@ -325,9 +342,9 @@ async def test_a_message_whose_kick_failed_is_still_accepted_for_the_sweeper(
 ) -> None:
     kick_failing.log.opened.add(CONVERSATION)
     body = SendMessageRequest(message_id="m1", text="hello")
-    accepted = await submit_message(CONVERSATION, kick_failing.user, body, ConversationSource.WEB)
+    sent = await submit_message(CONVERSATION, kick_failing.user, body, ConversationSource.WEB)
 
-    assert accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
+    assert sent.accepted == MessageAccepted(conversation_id=CONVERSATION, message_id="m1", seq=1)
     kick_failing.wide.error.assert_called_once_with(
         "conversation step kick failed after accept; the sweeper will advance it",
         conversation_id=CONVERSATION,

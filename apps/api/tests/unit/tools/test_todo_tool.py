@@ -72,10 +72,16 @@ class _UTCOnlyDateTime(datetime):
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)
 
 
+RUN_ACTOR = "GAIA in conversation conv-123"
+
+
 def _make_config(user_id: str = FAKE_USER_ID) -> dict[str, Any]:
-    """Return a minimal RunnableConfig-like dict naming the run user and their IST home zone."""
     return {
-        "configurable": {"user_id": user_id, "user_timezone": "Asia/Kolkata"},
+        "configurable": {
+            "user_id": user_id,
+            "user_timezone": "Asia/Kolkata",
+            "conversation_id": "conv-1234567890",
+        },
         "metadata": {"user_id": user_id},
     }
 
@@ -425,7 +431,7 @@ class TestUpdateTodo:
     """Tests for the update_todo tool."""
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     async def test_happy_path(
         self,
         mock_service: AsyncMock,
@@ -447,7 +453,27 @@ class TestUpdateTodo:
         assert result["todo"]["title"] == "Updated Title"
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
+    async def test_a_tracked_todos_timeline_names_the_run_that_changed_it(
+        self,
+        mock_service: AsyncMock,
+        mock_writer_factory: MagicMock,
+    ) -> None:
+        mock_writer_factory.return_value = _writer_mock()
+        mock_service.return_value = _make_todo_response()
+
+        from app.agents.tools.todo_tool import update_todo
+
+        await update_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            config=_make_config(), todo_id="todo-1", title="Updated Title"
+        )
+
+        mock_service.assert_awaited_once_with(
+            "todo-1", TodoUpdateRequest(title="Updated Title"), FAKE_USER_ID, by=RUN_ACTOR
+        )
+
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     async def test_mark_complete(
         self,
         mock_service: AsyncMock,
@@ -469,7 +495,7 @@ class TestUpdateTodo:
         assert result["todo"]["completed"] is True
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     async def test_service_failure(
         self,
         mock_service: AsyncMock,
@@ -1209,7 +1235,7 @@ def _checklist_item(item_id: str, title: str, completed: bool = False) -> SubTas
 
 class TestAddChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
     async def test_appends_item_streams_the_todo_and_stamps_the_wide_event(
         self,
@@ -1244,6 +1270,7 @@ class TestAddChecklistItem:
         )
         todo_id, update_data, user_id = mock_update.await_args.args
         assert (todo_id, user_id) == ("todo-1", FAKE_USER_ID)
+        assert mock_update.await_args.kwargs == {"by": RUN_ACTOR}
         assert [(s.title, s.completed) for s in update_data.subtasks] == [
             ("Existing", True),
             ("Buy milk", False),
@@ -1268,7 +1295,7 @@ class TestAddChecklistItem:
 
 class TestUpdateChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
     async def test_edits_only_the_target_item_streams_the_todo_and_stamps_the_wide_event(
         self,
@@ -1314,6 +1341,7 @@ class TestUpdateChecklistItem:
                 ]
             ),
             FAKE_USER_ID,
+            by=RUN_ACTOR,
         )
 
     @patch(f"{MODULE}.current_stream_writer")
@@ -1350,7 +1378,7 @@ class TestUpdateChecklistItem:
 
 class TestDeleteChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
     async def test_removes_only_the_target_item_streams_the_todo_and_stamps_the_wide_event(
         self,
@@ -1387,6 +1415,7 @@ class TestDeleteChecklistItem:
             "todo-1",
             TodoUpdateRequest(subtasks=[_checklist_item("sub-2", "Keep me")]),
             FAKE_USER_ID,
+            by=RUN_ACTOR,
         )
 
     @patch(f"{MODULE}.current_stream_writer")
@@ -1629,7 +1658,7 @@ class TestAnIdThatMatchesNoTodoNamesTheOneMeant:
 
     @patch(f"{MODULE}.get_all_todos_service", new_callable=AsyncMock)
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.TodoService.update_todo", new_callable=AsyncMock)
     async def test_update_todo_names_every_near_todo_nearest_first(
         self,
         mock_update: AsyncMock,
@@ -1874,7 +1903,7 @@ class TestEveryTodoToolStreamsWhatItActedOn:
         writer = _writer_mock()
         with (
             patch(f"{MODULE}.current_stream_writer", return_value=writer),
-            patch(f"{MODULE}.update_todo_service", AsyncMock(return_value=todo)),
+            patch(f"{MODULE}.TodoService.update_todo", AsyncMock(return_value=todo)),
         ):
             await tool_coroutine(todo_tool_module.update_todo, todo_tool_module.TodoResult)(
                 config=_make_config(), todo_id="todo-1", title="Buy oat milk"

@@ -8,6 +8,7 @@ import math
 from typing import NamedTuple, NoReturn
 import uuid
 
+from app.constants.log_tags import LogTag
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     NO_INBOX_PROJECT_ID,
@@ -54,7 +55,7 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.conversation_service import delete_todo_conversations
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.hil.pending import pending_approvals_by_owner
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import record_field_changes, record_todo_activity
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
@@ -476,6 +477,29 @@ async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -
     return _drop_completion_fields(update)
 
 
+async def _follow_a_tracked_todos_update(
+    updated: TodoDocument, user_id: str, updates: TodoUpdateRequest, *, by: str
+) -> None:
+    if GAIA_TRACKED_LABEL in updated.labels:
+        await record_field_changes(updated.id, user_id, updates, by=by)
+    if updates.scheduled_at is None or not updated.vfs_path:
+        return
+    try:
+        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
+            tracked_todo_service,
+        )
+
+        await tracked_todo_service.schedule_execution(updated.id, updates.scheduled_at)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.TODO} Failed to reschedule todo after update",
+            todo_id=updated.id,
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+
+
 async def _reindex_after_bulk_update(user_id: str, todo_ids: list[str], update: TodoUpdate) -> None:
     """Embed the todos a bulk edit changed the text of; a failure is logged, never raised."""
     if not changes_embedded_text(update):
@@ -512,7 +536,8 @@ class TodoService:
         """Create a new todo with automatic inbox assignment.
 
         parent_todo_id must already be validated (tracked_todo_service does it).
-        Raises ExternalRefTakenError when another open todo already holds external_ref.
+        Raises ExternalRefTakenError when another open todo already holds external_ref,
+        BriefsOffError when delivery is the brief and the user gets no daily brief.
         """
         log.set(
             component="todo_service",
@@ -527,6 +552,7 @@ class TodoService:
                 "user_id": user_id,
             },
         )
+        await refuse_a_missing_brief(user_id, todo.delivery)
         if GAIA_TRACKED_LABEL in todo.labels and todo.workflow_id:
             raise TrackedTodoWorkflowError()
         # Every creator (route, tool, worker) lands here, so none can save a todo for a non-user.
@@ -634,8 +660,9 @@ class TodoService:
 
     @classmethod
     async def update_todo(
-        cls, todo_id: str, updates: TodoUpdateRequest, user_id: str
+        cls, todo_id: str, updates: TodoUpdateRequest, user_id: str, *, by: str
     ) -> TodoResponse:
+        """Update a todo; by names who made the change on a tracked todo's timeline."""
         log.set(
             component="todo_service",
             operation="update_todo",
@@ -706,6 +733,7 @@ class TodoService:
                     has_subtasks=bool(updated.subtasks),
                 ),
             )
+        await _follow_a_tracked_todos_update(updated, user_id, updates, by=by)
         (response,) = await todo_responses(user_id, [updated])
         return response
 
@@ -1033,11 +1061,6 @@ async def get_all_todos(
 
     response = await TodoService.list_todos(user_id, params)
     return response.data
-
-
-async def update_todo(todo_id: str, updates: TodoUpdateRequest, user_id: str) -> TodoResponse:
-    """Compatibility wrapper for old update_todo function."""
-    return await TodoService.update_todo(todo_id, updates, user_id)
 
 
 async def delete_todo(todo_id: str, user_id: str) -> None:

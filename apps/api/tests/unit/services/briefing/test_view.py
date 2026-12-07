@@ -4,6 +4,7 @@ The real explorer templates and stamp catalogue (cities.json) are read.
 """
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ import time_machine
 
 from app.config.settings import settings
 from app.constants.briefing import EDITION_ROWS_SHOWN, BriefAction, BriefOutcome, EditionFamily
+from app.db.repositories.briefings import briefing_repository
 from app.models.brief_composition_models import BriefBlock, SectionBlock
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_item_models import ItemState
@@ -24,7 +26,12 @@ from app.models.brief_payload_models import (
     BriefingSection,
     BriefPoolItem,
 )
-from app.services.briefing.view import briefing_card, briefing_view, public_view
+from app.services.briefing.view import (
+    briefing_card,
+    briefing_view,
+    latest_briefing_view,
+    public_view,
+)
 
 USER_ID = make_user_id()
 
@@ -245,3 +252,23 @@ def test_a_public_viewer_sees_the_front_page_never_an_item_the_calendar_or_the_e
     assert "Three things wait on you" in seen
     for private in ("Reply to Priya", "Waiting on you", "Therapy", "k1", USER_ID, "brief_1"):
         assert private not in seen
+
+
+async def test_the_latest_brief_is_the_newest_delivered_one_and_is_not_marked_opened() -> None:
+    newest = _brief(template_family=EditionFamily.POSTAL)
+    with (
+        patch.object(
+            briefing_repository, "list_recent", new=AsyncMock(return_value=[newest])
+        ) as read,
+        patch.object(briefing_repository, "mark_opened", new=AsyncMock()) as mark_opened,
+    ):
+        view = await latest_briefing_view(USER_ID)
+
+    read.assert_awaited_once_with(USER_ID, limit=1)
+    assert view == await briefing_view(newest)
+    mark_opened.assert_not_awaited()
+
+
+async def test_a_user_with_no_delivered_brief_has_no_latest_brief() -> None:
+    with patch.object(briefing_repository, "list_recent", new=AsyncMock(return_value=[])):
+        assert await latest_briefing_view(USER_ID) is None

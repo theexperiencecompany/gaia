@@ -19,6 +19,7 @@ import pytest
 import time_machine
 
 from app.constants.todos import (
+    EDITED_IN_THE_APP_BY,
     GAIA_TRACKED_LABEL,
     NO_INBOX_PROJECT_ID,
     TodoActivityEvent,
@@ -27,6 +28,7 @@ from app.constants.todos import (
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.models.todo_models import (
     BulkMoveRequest,
@@ -58,6 +60,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscription,
 )
+from app.services.briefing.errors import BriefsOffError
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
@@ -85,6 +88,7 @@ from app.services.todos.todo_service import (
     update_project,
     user_todo_counts,
 )
+from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import SubscriptionError
 from app.utils import auth_utils
 from app.utils.errors import AppError
@@ -97,6 +101,8 @@ from shared.py.analytics.catalog.todos import (
     TodosToggled,
     TodosUpdated,
 )
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
+from tests.briefing_helpers import briefs_on
 from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
@@ -141,6 +147,18 @@ def retitled_chats() -> Iterator[AsyncMock]:
         new=AsyncMock(),
     ) as retitled:
         yield retitled
+
+
+@pytest.fixture(autouse=True)
+def timeline() -> Iterator[AsyncMock]:
+    with patch("app.services.todos.todo_service.record_field_changes", new=AsyncMock()) as recorded:
+        yield recorded
+
+
+@pytest.fixture(autouse=True)
+def reschedules() -> Iterator[AsyncMock]:
+    with patch.object(tracked_todo_service, "schedule_execution", new=AsyncMock()) as scheduled:
+        yield scheduled
 
 
 @pytest.fixture(autouse=True)
@@ -412,6 +430,31 @@ class TestCreateTodo:
                 FAKE_USER_ID,
             )
         mock_todo_repo.create.assert_not_awaited()
+
+    @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY])
+    async def test_a_brief_todo_is_refused_while_the_user_gets_no_daily_brief(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, briefs
+    ):
+        with (
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
+            pytest.raises(BriefsOffError),
+        ):
+            await TodoService.create_todo(
+                TodoModel(title="Watch prices", delivery=WorkflowDelivery.BRIEF), FAKE_USER_ID
+            )
+
+        mock_todo_repo.create.assert_not_awaited()
+
+    async def test_a_brief_todo_is_created_while_the_user_gets_a_daily_brief(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
+    ):
+        mock_todo_repo.create = AsyncMock(return_value=_make_todo_doc(project_id=FAKE_INBOX_ID))
+        with patch.object(briefing_state_repository, "state_for", new=briefs_on()):
+            await TodoService.create_todo(
+                TodoModel(title="Watch prices", delivery=WorkflowDelivery.BRIEF), FAKE_USER_ID
+            )
+
+        assert mock_todo_repo.create.await_args.args[0].delivery is WorkflowDelivery.BRIEF
 
     async def test_captures_todo_created(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, mock_workflow_queue
@@ -814,7 +857,7 @@ class TestUpdateTodo:
     ):
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
 
-        await TodoService.update_todo(FAKE_TODO_ID, updates, FAKE_USER_ID)
+        await TodoService.update_todo(FAKE_TODO_ID, updates, FAKE_USER_ID, by=EDITED_IN_THE_APP_BY)
 
         assert mock_vector_utils["store_embedding"].await_count == int(reembedded)
 
@@ -824,7 +867,7 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=None)
         with pytest.raises(TodoNotFoundError) as raised:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID
+                FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
             )
         assert raised.value.todo_id == FAKE_TODO_ID
 
@@ -835,7 +878,10 @@ class TestUpdateTodo:
         mock_todo_repo.link_workflow = AsyncMock(return_value=linked)
         mock_todo_repo.get = AsyncMock(return_value=linked)
         result = await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(workflow_id="wf1"), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(workflow_id="wf1"),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
         mock_todo_repo.link_workflow.assert_awaited_once_with(
             FAKE_TODO_ID, user_id=FAKE_USER_ID, workflow_id="wf1"
@@ -853,7 +899,10 @@ class TestUpdateTodo:
         mock_todo_repo.count_open_sub_todos = AsyncMock(return_value={FAKE_TODO_ID: 2})
 
         result = await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(title="Inbox desk"), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(title="Inbox desk"),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         assert result.sub_todo_count == 2
@@ -878,7 +927,10 @@ class TestUpdateTodo:
         monkeypatch.setattr("app.services.briefing.held.release_held_items", release)
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(delivery=delivery), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(delivery=delivery),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         assert release.await_args_list == (
@@ -893,7 +945,10 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=edited)
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(title="Watch production"), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(title="Watch production"),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         retitled_chats.assert_awaited_once_with(FAKE_USER_ID, [FAKE_TODO_ID], "Watch production")
@@ -907,7 +962,10 @@ class TestUpdateTodo:
 
         with pytest.raises(RuntimeError, match="mongo is down"):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(title="Watch production"), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(title="Watch production"),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         mock_todo_repo.update.assert_not_awaited()
@@ -918,7 +976,10 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(priority=Priority.HIGH), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(priority=Priority.HIGH),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         retitled_chats.assert_not_awaited()
@@ -931,7 +992,10 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=tracked)
         with pytest.raises(TrackedTodoWorkflowError) as refused:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(workflow_id="wf1"), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(workflow_id="wf1"),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         mock_todo_repo.get.assert_awaited_once_with(FAKE_TODO_ID, user_id=FAKE_USER_ID)
         assert refused.value.message == (
@@ -962,7 +1026,10 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=existing)
         with pytest.raises(TrackedLabelChangeError) as refused:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(labels=new_labels), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(labels=new_labels),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         assert refused.value.status_code == 400
         assert refused.value.message == "A label change cannot add or remove the tracked label"
@@ -979,6 +1046,7 @@ class TestUpdateTodo:
                 FAKE_TODO_ID,
                 TodoUpdateRequest(workflow_id="wf1", labels=[GAIA_TRACKED_LABEL]),
                 FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         mock_todo_repo.link_workflow.assert_not_awaited()
         mock_todo_repo.update.assert_not_awaited()
@@ -993,7 +1061,9 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=legacy)
         mock_todo_repo.update = AsyncMock(return_value=legacy)
         labels = [GAIA_TRACKED_LABEL, "errands"]
-        await TodoService.update_todo(FAKE_TODO_ID, TodoUpdateRequest(labels=labels), FAKE_USER_ID)
+        await TodoService.update_todo(
+            FAKE_TODO_ID, TodoUpdateRequest(labels=labels), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
+        )
         assert mock_todo_repo.update.await_args.kwargs["update"].labels == labels
 
     async def test_relabelling_a_linked_classic_todo_is_allowed(
@@ -1003,7 +1073,10 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=linked)
         mock_todo_repo.update = AsyncMock(return_value=linked)
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(labels=["errands"]), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(labels=["errands"]),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
         assert mock_todo_repo.update.await_args.kwargs["update"].labels == ["errands"]
 
@@ -1015,7 +1088,10 @@ class TestUpdateTodo:
         mock_todo_repo.link_workflow = AsyncMock(return_value=None)
         with pytest.raises(TrackedTodoWorkflowError):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(workflow_id="wf1"), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(workflow_id="wf1"),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         mock_todo_repo.get.assert_awaited_once_with(FAKE_TODO_ID, user_id=FAKE_USER_ID)
         mock_todo_repo.update.assert_not_awaited()
@@ -1025,7 +1101,10 @@ class TestUpdateTodo:
     ):
         with pytest.raises(TodoNotFoundError) as raised:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(workflow_id="wf1"), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(workflow_id="wf1"),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         assert raised.value.todo_id == FAKE_TODO_ID
 
@@ -1039,7 +1118,7 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=plain)
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(recurrence=rrule), FAKE_USER_ID
+            FAKE_TODO_ID, TodoUpdateRequest(recurrence=rrule), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
         )
 
         assert mock_todo_repo.update.await_args.kwargs["update"].recurrence == rrule
@@ -1061,7 +1140,10 @@ class TestUpdateTodo:
 
         with pytest.raises(AppError) as refused:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(recurrence=recurrence), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(recurrence=recurrence),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert refused.value.status_code == 422
@@ -1076,7 +1158,10 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=tracked)
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(recurrence="every_1h"), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(recurrence="every_1h"),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         assert mock_todo_repo.update.await_args.kwargs["update"].recurrence == "every_1h"
@@ -1087,7 +1172,7 @@ class TestUpdateTodo:
         updated = _make_todo_doc(todo_id=FAKE_TODO_ID, title="new")
         mock_todo_repo.update = AsyncMock(return_value=updated)
         result = await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID
+            FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
         )
         assert result.title == "new"
         update = mock_todo_repo.update.call_args.kwargs["update"]
@@ -1107,7 +1192,7 @@ class TestUpdateTodo:
         )
         with patch("app.services.todos.todo_service.capture") as mock_capture:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID
+                FAKE_TODO_ID, TodoUpdateRequest(title="new"), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
             )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID),
@@ -1129,7 +1214,10 @@ class TestUpdateTodo:
         )
         with patch("app.services.todos.todo_service.capture") as mock_capture:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=True),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID),
@@ -1147,7 +1235,9 @@ class TestUpdateTodo:
     ):
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
 
-        await TodoService.update_todo(FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID)
+        await TodoService.update_todo(
+            FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
+        )
 
         written = mock_todo_repo.update.await_args.kwargs["update"]
         assert written.completed_by is TodoCompleter.USER
@@ -1166,7 +1256,10 @@ class TestUpdateTodo:
         with patch("app.services.tracked_todo_service.tracked_todo_service") as mock_tracked:
             mock_tracked.complete_tracked_todo = AsyncMock(return_value=True)
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=True),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
             mock_tracked.complete_tracked_todo.assert_awaited_once_with(
                 FAKE_TODO_ID, FAKE_USER_ID, summary="Completed via UI", by=TodoCompleter.USER
@@ -1186,11 +1279,97 @@ class TestUpdateTodo:
         ):
             mock_tracked.complete_tracked_todo = AsyncMock(side_effect=RuntimeError("vfs down"))
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=True),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
         log.warning.assert_called_once_with(
             "tracked_todo.ui_complete_failed", todo_id=FAKE_TODO_ID, error="vfs down"
         )
+
+
+class TestAnUpdateFollowsATrackedTodo:
+    WHEN = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
+
+    @staticmethod
+    async def _update(
+        mock_todo_repo: MagicMock, updated: TodoDocument, updates: TodoUpdateRequest
+    ) -> TodoResponse:
+        mock_todo_repo.get = AsyncMock(return_value=updated)
+        mock_todo_repo.update = AsyncMock(return_value=updated)
+        return await TodoService.update_todo(
+            FAKE_TODO_ID, updates, FAKE_USER_ID, by="a connected app"
+        )
+
+    async def test_a_tracked_todos_change_is_recorded_as_whoever_made_it(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, timeline
+    ):
+        tracked = _make_todo_doc(todo_id=FAKE_TODO_ID, labels=[GAIA_TRACKED_LABEL])
+        updates = TodoUpdateRequest(delivery=WorkflowDelivery.SILENT)
+
+        await self._update(mock_todo_repo, tracked, updates)
+
+        timeline.assert_awaited_once_with(FAKE_TODO_ID, FAKE_USER_ID, updates, by="a connected app")
+
+    async def test_a_classic_todo_has_no_timeline(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, timeline
+    ):
+        await self._update(
+            mock_todo_repo,
+            _make_todo_doc(todo_id=FAKE_TODO_ID),
+            TodoUpdateRequest(priority=Priority.HIGH),
+        )
+
+        timeline.assert_not_awaited()
+
+    async def test_a_tracked_todos_new_time_gets_its_own_job(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reschedules
+    ):
+        tracked = _make_todo_doc(
+            todo_id=FAKE_TODO_ID, labels=[GAIA_TRACKED_LABEL], vfs_path="/workspace/t"
+        )
+
+        await self._update(mock_todo_repo, tracked, TodoUpdateRequest(scheduled_at=self.WHEN))
+
+        reschedules.assert_awaited_once_with(FAKE_TODO_ID, self.WHEN)
+
+    @pytest.mark.parametrize(
+        ("vfs_path", "updates"),
+        [
+            (None, TodoUpdateRequest(scheduled_at=WHEN)),
+            ("/workspace/t", TodoUpdateRequest(priority=Priority.HIGH)),
+        ],
+    )
+    async def test_no_job_is_queued_without_a_tracked_todo_and_a_new_time(
+        self,
+        mock_todo_repo,
+        mock_project_repo,
+        mock_vector_utils,
+        mock_sync,
+        reschedules,
+        vfs_path,
+        updates,
+    ):
+        todo = _make_todo_doc(todo_id=FAKE_TODO_ID, vfs_path=vfs_path)
+
+        await self._update(mock_todo_repo, todo, updates)
+
+        reschedules.assert_not_awaited()
+
+    async def test_a_reschedule_that_fails_is_logged_and_the_saved_update_returned(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reschedules
+    ):
+        reschedules.side_effect = RuntimeError("redis down")
+        tracked = _make_todo_doc(todo_id=FAKE_TODO_ID, vfs_path="/workspace/t")
+
+        with patch("app.services.todos.todo_service.log") as wide:
+            result = await self._update(
+                mock_todo_repo, tracked, TodoUpdateRequest(scheduled_at=self.WHEN)
+            )
+
+        assert result.id == FAKE_TODO_ID
+        assert wide.warning.call_args.kwargs["error"] == "redis down"
 
 
 class TestDeleteTodo:
@@ -2017,7 +2196,10 @@ class TestEveryProjectLookupIsTheUsersOwn:
         mock_todo_repo.update = AsyncMock(return_value=moved)
 
         result = await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(project_id=FAKE_PROJECT_ID), FAKE_USER_ID
+            FAKE_TODO_ID,
+            TodoUpdateRequest(project_id=FAKE_PROJECT_ID),
+            FAKE_USER_ID,
+            by=EDITED_IN_THE_APP_BY,
         )
 
         assert result.project_id == FAKE_PROJECT_ID
@@ -2295,7 +2477,10 @@ class TestReopenUnderItsParent:
 
         with pytest.raises(SubTodoParentError) as refused:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert refused.value.message == (
@@ -2329,7 +2514,7 @@ class TestReopenUnderItsParent:
         mock_todo_repo.update = AsyncMock(return_value=self._family(False)[0])
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+            FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
         )
 
         mock_todo_repo.update.assert_awaited_once()
@@ -2350,7 +2535,10 @@ class TestReopenOfATakenRef:
 
         with pytest.raises(ExternalRefTakenError) as raised:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert raised.value.existing is holder
@@ -2375,7 +2563,10 @@ class TestReopenOfATakenRef:
 
         with pytest.raises(AlreadyExistsError):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
     async def test_bulk_reopen_is_refused_before_any_write(
@@ -2528,7 +2719,7 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         mock_todo_repo.update = AsyncMock(return_value=_tracked(FAKE_TODO_ID, completed=False))
 
         await TodoService.update_todo(
-            FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+            FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
         )
 
         reopen_seams.record.assert_awaited_once_with(
@@ -2589,7 +2780,10 @@ class TestAReopenedTrackedTodoIsOpenAgain:
 
         with pytest.raises(RuntimeError):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         reopen_seams.record.assert_not_awaited()
@@ -2608,7 +2802,10 @@ class TestReopenWatchesTheRefAgain:
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert sorted(c.kwargs["trigger_name"] for c in register.await_args_list) == sorted(
@@ -2635,7 +2832,10 @@ class TestReopenWatchesTheRefAgain:
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         register.assert_awaited_once()
@@ -2666,7 +2866,10 @@ class TestReopenWatchesTheRefAgain:
             pytest.raises(RuntimeError),
         ):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         (added,) = created
@@ -2691,7 +2894,10 @@ class TestReopenWatchesTheRefAgain:
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert register.await_count == 2
@@ -2707,7 +2913,10 @@ class TestReopenWatchesTheRefAgain:
             pytest.raises(SubscriptionError),
         ):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         mock_todo_repo.update.assert_not_awaited()
@@ -2724,7 +2933,10 @@ class TestReopenWatchesTheRefAgain:
             pytest.raises(ExternalRefTakenError) as raised,
         ):
             await TodoService.update_todo(
-                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+                FAKE_TODO_ID,
+                TodoUpdateRequest(completed=False),
+                FAKE_USER_ID,
+                by=EDITED_IN_THE_APP_BY,
             )
 
         assert raised.value.existing is holder
@@ -2738,7 +2950,9 @@ class TestReopenWatchesTheRefAgain:
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
-            await TodoService.update_todo(FAKE_TODO_ID, TodoUpdateRequest(title="x"), FAKE_USER_ID)
+            await TodoService.update_todo(
+                FAKE_TODO_ID, TodoUpdateRequest(title="x"), FAKE_USER_ID, by=EDITED_IN_THE_APP_BY
+            )
 
         register.assert_not_awaited()
         mock_todo_repo.find_by_ids.assert_not_awaited()
