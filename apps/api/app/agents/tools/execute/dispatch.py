@@ -24,6 +24,7 @@ from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
+from app.agents.tools.execute.effect import effect_refusal
 from app.agents.tools.execute.effect_claims import EffectClaim, EffectInterrupted, StoredEffect
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
@@ -38,7 +39,12 @@ from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS, TOOL_TIMEOUT_EXEMP
 from app.constants.log_tags import LogTag
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
+from app.models.execute_models import (
+    AccountChoice,
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+)
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
@@ -111,21 +117,24 @@ def dispatch_config_for(
 
 @dataclass(frozen=True)
 class ToolSpace:
-    """What one caller may reach through the proxy.
+    """What one caller may reach through the proxy, and what it may do there.
 
-    integration_only is the sandbox route's scope: internal tools need graph
-    runtime the route doesn't have, and excluding them narrows what a leaked
-    token can reach. tool_names is a subagent's complete legitimate space (its
-    toolkit, its MCP tools, the internals); any resolved tool outside it is
-    refused, so a scoped subagent cannot reach another integration on demand.
-    None is the executor's space: the whole registry.
+    effect is the caller's grant (the run, the sandbox token, an OAuth grant); it has
+    no default, so every caller states it. integration_only is the sandbox route's
+    scope: internal tools need graph runtime the route doesn't have, and excluding
+    them narrows what a leaked token can reach. tool_names is a subagent's complete
+    legitimate space (its toolkit, its MCP tools, the internals); any resolved tool
+    outside it is refused, so a scoped subagent cannot reach another integration on
+    demand. None is the executor's space: the whole registry.
     """
 
+    effect: AllowedEffect
     integration_only: bool = False
     tool_names: Container[str] | None = None
 
 
-def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
+async def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
+    """Refuse a tool outside the caller's reach, then one outside its allowed effect."""
     if space.integration_only and not resolved.is_integration:
         log.warning(
             f"{LogTag.TOOL} execute: internal tool refused on integration-only surface",
@@ -152,7 +161,7 @@ def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
                 "finish your task here and let the executor handle it."
             ),
         )
-    return None
+    return await effect_refusal(space.effect, resolved.name, resolved)
 
 
 @dataclass(frozen=True)
@@ -176,7 +185,7 @@ async def _admit(
     expired since, and the call it answers already ran.
     """
     name = call.resolved.name
-    refusal = _refusal(call.resolved, call.space)
+    refusal = await _refusal(call.resolved, call.space)
     if refusal is not None:
         return _failure(call.user_id, name, refusal)
     validated = _validate_args(call.resolved.tool, call.data)
@@ -201,13 +210,12 @@ async def dispatch_tool(
     data: dict[str, object],
     config: RunnableConfig,
     account: str | None = None,
-    space: ToolSpace | None = None,
+    space: ToolSpace,
 ) -> ToolExecutionResult:
     """Run one proxied tool, as the named connected account (the primary when None).
 
-    space is the caller's reach (see ToolSpace); None is the executor's whole registry.
+    space is the caller's reach and allowed effect (see ToolSpace).
     """
-    space = space or ToolSpace()
     if tool_name in TICKET_NAMES:
         if space.integration_only:
             # Tickets need a conversation (owner/caller checks) the sandbox
@@ -226,6 +234,10 @@ async def dispatch_tool(
                     hint="Approve, revoke, and redeem only from the conversation, never from a sandbox script.",
                 ),
             )
+        # approve redeems a stored write, so a read-only caller is refused the ticket itself.
+        refusal = await effect_refusal(space.effect, tool_name, None)
+        if refusal is not None:
+            return _failure(user_id, tool_name, refusal)
         return await _dispatch_ticket(
             user_id=user_id,
             tool_name=tool_name,
