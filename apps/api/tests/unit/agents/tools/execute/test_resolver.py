@@ -240,7 +240,9 @@ class TestResolveAgainstARealRegistry:
         registry._add_category(
             "todos",
             tools=[_named("list_todos"), _named("purge_todos")],
-            options=CategoryOptions(external_tools=frozenset({"list_todos"})),
+            options=CategoryOptions(
+                external_tools=frozenset({"list_todos"}), consent_label="Your todos"
+            ),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )
         with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)):
