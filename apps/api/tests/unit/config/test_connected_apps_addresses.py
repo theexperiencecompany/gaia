@@ -18,7 +18,9 @@ def fresh_addresses() -> Iterator[None]:
     authorization_server_addresses.cache_clear()
 
 
-def _host(monkeypatch: pytest.MonkeyPatch, host: str, frontend: str = "https://app.example") -> None:
+def _host(
+    monkeypatch: pytest.MonkeyPatch, host: str, frontend: str = "https://app.example"
+) -> None:
     monkeypatch.setattr(settings, "HOST", host)
     monkeypatch.setattr(settings, "FRONTEND_URL", frontend)
 

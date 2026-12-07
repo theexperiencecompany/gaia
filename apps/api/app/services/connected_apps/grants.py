@@ -1,18 +1,20 @@
 """The grant lifecycle of connected apps: consent, rotation, revocation and listing."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
 import uuid
 
 from pydantic import BaseModel, ConfigDict, SecretStr
-from sqlalchemy import ColumnElement, and_, literal, not_, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, literal, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.connected_apps import CONNECTED_APP_GRANT_IDLE_EXPIRY
 from app.db.postgresql import get_db_session
 from app.models.connected_app import (
+    ConnectedAppClient,
     ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
@@ -28,6 +30,7 @@ from app.services.refresh_credential import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.connected_apps import (
+    ConnectedAppAccessNarrowed,
     ConnectedAppAuthorized,
     ConnectedAppRegistrationName,
     ConnectedAppRevoked,
@@ -44,6 +47,14 @@ _IS_ACTIVE: Final = ConnectedAppGrant.status == literal(
 def _live() -> ColumnElement[bool]:
     idle_since = datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
     return and_(_IS_ACTIVE, ConnectedAppGrant.last_seen_at >= idle_since)
+
+
+@dataclass(frozen=True, slots=True)
+class GrantedApp:
+    """A live grant with the app it was given to: what Settings lists, narrows and disconnects."""
+
+    grant: ConnectedAppGrant
+    client: ConnectedAppClient
 
 
 class IssuedGrant(BaseModel):
@@ -203,15 +214,87 @@ async def get_active_grant(grant_id: str) -> ConnectedAppGrant | None:
         ).scalar_one_or_none()
 
 
-async def list_active_grants(user_id: str) -> list[ConnectedAppGrant]:
-    """List a user's live grants, newest first."""
+async def grant_for_refresh_token(refresh_token: str) -> ConnectedAppGrant | None:
+    """Find the ACTIVE grant whose current or previous refresh hash matches; read-only.
+
+    The previous hash counts on purpose: the library loads a token before it exchanges it,
+    and a load that dropped a replayed token would answer invalid_grant without reaching
+    rotate(), where reuse revokes the grant. ACTIVE rather than live for the same reason,
+    so an idle grant reaches rotate() and is recorded as revoked for IDLE.
+    """
+    token_hash = hash_refresh_token(refresh_token)
     async with get_db_session() as session:
-        return list(
-            (
-                await session.execute(
-                    select(ConnectedAppGrant)
-                    .where(ConnectedAppGrant.user_id == user_id, _live())
-                    .order_by(ConnectedAppGrant.created_at.desc())
+        return (
+            await session.execute(
+                select(ConnectedAppGrant).where(
+                    _IS_ACTIVE,
+                    or_(
+                        ConnectedAppGrant.refresh_token_hash == token_hash,
+                        ConnectedAppGrant.previous_refresh_token_hash == token_hash,
+                    ),
                 )
-            ).scalars()
+            )
+        ).scalar_one_or_none()
+
+
+async def revoke_grant_by_app(grant_id: str) -> bool:
+    """End a grant because its app revoked its refresh token; False when the grant is not live."""
+    async with get_db_session() as session:
+        revoked = await _revoke_and_report(
+            session, ConnectedAppRevokeReason.CLIENT, _live(), ConnectedAppGrant.id == grant_id
         )
+    return revoked > 0
+
+
+async def live_grant_for_app(user_id: str, client_id: str) -> ConnectedAppGrant | None:
+    """Find the user's live grant to one app, if any."""
+    async with get_db_session() as session:
+        return (
+            await session.execute(
+                select(ConnectedAppGrant).where(
+                    ConnectedAppGrant.user_id == user_id,
+                    ConnectedAppGrant.client_id == client_id,
+                    _live(),
+                )
+            )
+        ).scalar_one_or_none()
+
+
+def _granted_apps(user_id: str) -> Select[tuple[ConnectedAppGrant, ConnectedAppClient]]:
+    return (
+        select(ConnectedAppGrant, ConnectedAppClient)
+        .join(ConnectedAppClient, ConnectedAppClient.client_id == ConnectedAppGrant.client_id)
+        .where(ConnectedAppGrant.user_id == user_id, _live())
+    )
+
+
+async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
+    """Drop write from one of the user's live grants; the app's next request sees it.
+
+    Idempotent: a read-only grant stays read-only and is still returned. None when the grant
+    is not the user's or not live.
+    """
+    async with get_db_session() as session:
+        found = (
+            await session.execute(_granted_apps(user_id).where(ConnectedAppGrant.id == grant_id))
+        ).one_or_none()
+        if found is None:
+            return None
+        grant, client = found._t
+        narrowed = ConnectedAppScope.WRITE in grant.scopes
+        if narrowed:
+            grant.scopes = [ConnectedAppScope.READ]
+            await session.commit()
+    if narrowed:
+        log.audit("connected app grant narrowed", actor=user_id, resource=grant_id)
+        capture(UserId(user_id), ConnectedAppAccessNarrowed(registration=client.registration.value))
+    return GrantedApp(grant=grant, client=client)
+
+
+async def list_connected_apps(user_id: str) -> list[GrantedApp]:
+    """List the user's live grants with their apps, newest first."""
+    async with get_db_session() as session:
+        rows = await session.execute(
+            _granted_apps(user_id).order_by(ConnectedAppGrant.created_at.desc())
+        )
+        return [GrantedApp(grant=grant, client=client) for grant, client in rows.tuples()]

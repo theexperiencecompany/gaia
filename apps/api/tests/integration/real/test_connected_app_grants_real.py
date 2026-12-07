@@ -2,13 +2,16 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 import uuid
 
 from bson import ObjectId
+from mcp.shared.auth import OAuthClientMetadata
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -17,6 +20,7 @@ from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
 import app.db.postgresql as postgresql_module
 from app.db.postgresql import get_db_session
 from app.models.connected_app import (
+    ConnectedAppClient,
     ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
@@ -33,6 +37,7 @@ from app.services.refresh_credential import (
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("pg_engine", "real_redis")]
 
 CLIENT = "claude-desktop"
+APPS = (CLIENT, *(f"app-{n}" for n in range(8)))
 READ = ConnectedAppScope.READ
 WRITE = ConnectedAppScope.WRITE
 
@@ -41,6 +46,35 @@ WRITE = ConnectedAppScope.WRITE
 def captured() -> Iterator[MagicMock]:
     with patch.object(grants, "capture") as capture:
         yield capture
+
+
+@pytest.fixture(autouse=True)
+async def registered_apps() -> None:
+    """Register the apps a grant lists against; rows outlive the test, so the insert tolerates them."""
+    now = datetime.now(UTC)
+    async with get_db_session() as session:
+        await session.execute(
+            insert(ConnectedAppClient)
+            .values(
+                [
+                    {
+                        "client_id": client_id,
+                        "client_metadata": OAuthClientMetadata(
+                            redirect_uris=["https://app.example/callback"]
+                        ),
+                        "client_id_issued_at": now,
+                        "refreshed_at": now,
+                    }
+                    for client_id in APPS
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=[ConnectedAppClient.client_id])
+        )
+        await session.commit()
+
+
+async def _listed(user_id: str) -> list[ConnectedAppGrant]:
+    return [app.grant for app in await grants.list_connected_apps(user_id)]
 
 
 @pytest.fixture
@@ -145,7 +179,7 @@ class TestOneActiveGrantPerApp:
 
         assert again.grant_id != idle.grant_id
         assert (await _row(idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
-        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [again.grant_id]
+        assert [grant.id for grant in await _listed(user_id)] == [again.grant_id]
 
     async def test_a_reconsent_updates_the_active_grant_instead_of_adding_a_second(
         self, user_id: str
@@ -156,7 +190,7 @@ class TestOneActiveGrantPerApp:
 
         assert again.grant_id == first.grant_id
         assert (await _row(first.grant_id)).scopes == [READ, WRITE]
-        assert len(await grants.list_active_grants(user_id)) == 1
+        assert len(await _listed(user_id)) == 1
 
     @pytest.mark.usefixtures("one_pooled_connection")
     async def test_consents_keep_working_once_postgres_caches_a_generic_plan(
@@ -168,7 +202,7 @@ class TestOneActiveGrantPerApp:
             await grants.authorize_grant(user_id, client_id, [READ], "dcr")
         again = await grants.authorize_grant(user_id, clients[0], [WRITE], "dcr")
 
-        listed = await grants.list_active_grants(user_id)
+        listed = await _listed(user_id)
         assert sorted(grant.client_id for grant in listed) == clients
         assert (await _row(again.grant_id)).scopes == [READ, WRITE]
 

@@ -24,7 +24,7 @@ class AuthorizationServerAddresses:
 
 @cache
 def authorization_server_addresses() -> AuthorizationServerAddresses | None:
-    """The server's addresses, or None when HOST is not an issuer OAuth clients accept.
+    """Return the server's addresses, or None when HOST is not an issuer OAuth clients accept.
 
     The library's validate_issuer_url is the rule (https, or plain http on localhost). None is
     logged once with the fix, and every reader branches on it so a plain-http self-host boots.

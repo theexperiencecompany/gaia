@@ -2,11 +2,12 @@
 
 from collections.abc import AsyncIterator, Iterator
 import contextlib
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 from bson import ObjectId
+from mcp.shared.auth import OAuthClientMetadata
 import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -15,6 +16,7 @@ from sqlalchemy.pool import StaticPool
 from app.constants.connected_apps import CONNECTED_APP_GRANT_IDLE_EXPIRY
 from app.db.sql_base import Base
 from app.models.connected_app import (
+    ConnectedAppClient,
     ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
@@ -29,13 +31,35 @@ from app.services.refresh_credential import (
     generate_refresh_token,
     hash_refresh_token,
 )
-from shared.py.analytics.catalog.connected_apps import ConnectedAppAuthorized, ConnectedAppRevoked
+from shared.py.analytics.catalog.connected_apps import (
+    ConnectedAppAccessNarrowed,
+    ConnectedAppAuthorized,
+    ConnectedAppRevoked,
+)
 from tests.helpers import captured_wide_event
 from tests.refresh_credential_fakes import NOON_UTC, ClockAtUtcPlusThree, RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
 CLIENT = "claude-desktop"
+CIMD_CLIENT = "https://claude.ai/.well-known/oauth-client"
+# Every app the tests consent to; a grant lists only once its client row exists.
+APPS = (
+    CLIENT,
+    CIMD_CLIENT,
+    "app-one",
+    "app-two",
+    "app-three",
+    "a-older",
+    "z-newer",
+    "revoked",
+    "theirs",
+    "stale-app",
+    "fresh-app",
+    "idle-app",
+    "edge-app",
+    "live-app",
+)
 READ = ConnectedAppScope.READ
 WRITE = ConnectedAppScope.WRITE
 
@@ -49,9 +73,14 @@ async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     )
     async with engine.begin() as conn:
         await conn.run_sync(
-            lambda c: Base.metadata.create_all(c, tables=[ConnectedAppGrant.__table__])
+            lambda c: Base.metadata.create_all(
+                c, tables=[ConnectedAppGrant.__table__, ConnectedAppClient.__table__]
+            )
         )
     maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as session:
+        session.add_all(_client_row(client_id) for client_id in APPS)
+        await session.commit()
 
     @contextlib.asynccontextmanager
     async def _session() -> AsyncIterator[AsyncSession]:
@@ -95,6 +124,22 @@ def user_id() -> str:
 
 NOON = NOON_UTC.replace(tzinfo=None)  # SQLite stores instants without their zone
 _JUST_PAST_THE_IDLE_LIMIT = NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY - timedelta(seconds=1)
+
+
+def _client_row(client_id: str) -> ConnectedAppClient:
+    now = datetime.now(UTC)
+    return ConnectedAppClient(
+        client_id=client_id,
+        client_metadata=OAuthClientMetadata(
+            redirect_uris=["https://app.example/callback"], client_name=client_id
+        ),
+        client_id_issued_at=now,
+        refreshed_at=now,
+    )
+
+
+async def _listed(user_id: str) -> list[str]:
+    return [app.grant.id for app in await grants.list_connected_apps(user_id)]
 
 
 def _events(captured: MagicMock) -> list[object]:
@@ -164,10 +209,7 @@ class TestConsent:
         second = await grants.authorize_grant(user_id, "app-two", [WRITE], "dcr")
 
         assert first.grant_id != second.grant_id
-        assert {grant.id for grant in await grants.list_active_grants(user_id)} == {
-            first.grant_id,
-            second.grant_id,
-        }
+        assert set(await _listed(user_id)) == {first.grant_id, second.grant_id}
 
     async def test_two_users_may_each_grant_the_same_app(self, user_id: str) -> None:
         mine = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
@@ -207,7 +249,7 @@ class TestReconsent:
         row = await _row(sessions, first.grant_id)
         assert row.scopes == [READ, WRITE]
         assert row.refresh_token_hash == hash_refresh_token(again.refresh_token.get_secret_value())
-        assert len(await grants.list_active_grants(user_id)) == 1
+        assert await _listed(user_id) == [first.grant_id]
         assert _events(captured) == [
             ConnectedAppAuthorized(registration="dcr", access="read_write", reauthorized=True)
         ]
@@ -232,7 +274,7 @@ class TestReconsent:
         )
         fresh = await _row(sessions, again.grant_id)
         assert fresh.created_at > long_ago
-        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [again.grant_id]
+        assert await _listed(user_id) == [again.grant_id]
         assert _events(captured) == [
             ConnectedAppRevoked(reason="idle"),
             ConnectedAppAuthorized(registration="dcr", access="read_write", reauthorized=False),
@@ -325,7 +367,7 @@ class TestRevoke:
             }
         ]
         assert await grants.get_active_grant(issued.grant_id) is None
-        assert await grants.list_active_grants(user_id) == []
+        assert await _listed(user_id) == []
         with pytest.raises(CredentialRevoked):
             await grants.rotate(issued.refresh_token.get_secret_value())
         assert _events(captured) == [ConnectedAppRevoked(reason="user")]
@@ -538,7 +580,7 @@ class TestIdleExpiry:
         await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
         await _set(sessions, edge.grant_id, last_seen_at=NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY)
 
-        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [edge.grant_id]
+        assert await _listed(user_id) == [edge.grant_id]
         assert await grants.get_active_grant(idle.grant_id) is None
         assert await grants.get_active_grant(edge.grant_id) is not None
 
@@ -632,9 +674,10 @@ class TestReads:
         await _set(sessions, older.grant_id, created_at=NOON - timedelta(days=2))
         await _set(sessions, newer.grant_id, created_at=NOON - timedelta(days=1))
 
-        listed = await grants.list_active_grants(user_id)
+        listed = await grants.list_connected_apps(user_id)
 
-        assert [grant.id for grant in listed] == [newer.grant_id, older.grant_id]
+        assert [app.grant.id for app in listed] == [newer.grant_id, older.grant_id]
+        assert [app.client.client_id for app in listed] == ["z-newer", "a-older"]
 
     async def test_a_grant_read_by_id_reflects_the_row_the_moment_it_changes(
         self, user_id: str
@@ -651,3 +694,122 @@ class TestReads:
 
     async def test_an_unknown_grant_id_is_not_active(self) -> None:
         assert await grants.get_active_grant(str(uuid.uuid4())) is None
+
+
+class TestRefreshTokenLookup:
+    async def test_the_current_token_names_its_grant(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        found = await grants.grant_for_refresh_token(issued.refresh_token.get_secret_value())
+
+        assert found is not None and found.id == issued.grant_id
+
+    async def test_a_rotated_away_token_still_names_its_grant_so_a_replay_reaches_rotate(
+        self, user_id: str
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.rotate(issued.refresh_token.get_secret_value())
+
+        found = await grants.grant_for_refresh_token(issued.refresh_token.get_secret_value())
+
+        assert found is not None and found.id == issued.grant_id
+
+    async def test_an_idle_grant_is_still_found_so_rotate_can_record_it_as_idle(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+
+        found = await grants.grant_for_refresh_token(idle.refresh_token.get_secret_value())
+
+        assert found is not None and found.id == idle.grant_id
+
+    async def test_a_revoked_grant_and_an_unknown_token_name_nothing(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.revoke_grant(user_id, issued.grant_id)
+
+        assert await grants.grant_for_refresh_token(issued.refresh_token.get_secret_value()) is None
+        assert await grants.grant_for_refresh_token(generate_refresh_token()) is None
+
+
+class TestAppRevocation:
+    async def test_an_app_revoking_its_refresh_token_ends_the_grant_as_the_clients_doing(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        captured.reset_mock()
+
+        assert await grants.revoke_grant_by_app(issued.grant_id) is True
+
+        row = await _row(sessions, issued.grant_id)
+        assert row.status == ConnectedAppGrantStatus.REVOKED
+        assert row.revoke_reason == ConnectedAppRevokeReason.CLIENT
+        assert _events(captured) == [ConnectedAppRevoked(reason="client")]
+        with pytest.raises(CredentialRevoked):
+            await grants.rotate(issued.refresh_token.get_secret_value())
+
+    async def test_revoking_twice_or_an_unknown_grant_does_nothing(
+        self, user_id: str, captured: MagicMock
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.revoke_grant_by_app(issued.grant_id)
+        captured.reset_mock()
+
+        assert await grants.revoke_grant_by_app(issued.grant_id) is False
+        assert await grants.revoke_grant_by_app(str(uuid.uuid4())) is False
+
+        captured.assert_not_called()
+
+
+class TestNarrowing:
+    async def test_dropping_write_leaves_a_read_only_grant_with_its_app(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CIMD_CLIENT, [WRITE], "cimd")
+        captured.reset_mock()
+
+        narrowed = await grants.narrow_to_read(user_id, issued.grant_id)
+
+        assert narrowed is not None
+        assert narrowed.grant.scopes == [READ]
+        assert narrowed.client.client_id == CIMD_CLIENT
+        assert (await _row(sessions, issued.grant_id)).scopes == [READ]
+        assert _events(captured) == [ConnectedAppAccessNarrowed(registration="cimd")]
+
+    async def test_narrowing_a_read_only_grant_changes_nothing_and_reports_nothing(
+        self, user_id: str, captured: MagicMock
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        captured.reset_mock()
+
+        narrowed = await grants.narrow_to_read(user_id, issued.grant_id)
+
+        assert narrowed is not None and narrowed.grant.scopes == [READ]
+        captured.assert_not_called()
+
+    async def test_only_the_owner_narrows_a_live_grant(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        revoked = await grants.authorize_grant(user_id, "app-one", [WRITE], "dcr")
+        await grants.revoke_grant(user_id, revoked.grant_id)
+
+        assert await grants.narrow_to_read(str(ObjectId()), issued.grant_id) is None
+        assert await grants.narrow_to_read(user_id, revoked.grant_id) is None
+
+        reread = await grants.get_active_grant(issued.grant_id)
+        assert reread is not None and reread.scopes == [READ, WRITE]
+
+
+class TestLiveGrantForApp:
+    async def test_the_users_live_grant_to_an_app_is_found_by_client(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        found = await grants.live_grant_for_app(user_id, CLIENT)
+
+        assert found is not None and found.id == issued.grant_id
+
+    async def test_a_revoked_grant_or_another_app_is_not_a_live_grant(self, user_id: str) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.revoke_grant(user_id, issued.grant_id)
+
+        assert await grants.live_grant_for_app(user_id, CLIENT) is None
+        assert await grants.live_grant_for_app(user_id, "app-one") is None
