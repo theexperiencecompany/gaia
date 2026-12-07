@@ -28,6 +28,8 @@ _ANSWER_TIMEOUT_SECONDS = 60.0
 #: Modifier bits: Alt, Ctrl, Meta turn a key into a shortcut; Shift is 8.
 _SHORTCUT_MODIFIERS = 1 | 2 | 4
 _SHIFT = 8
+#: The holds one page-JavaScript call can meet: a read on a page holding a secret, then its change to the page.
+_HOLDS_PER_CALL = 2
 
 
 class GaiaRefusal(RuntimeError):
@@ -57,7 +59,7 @@ def _refusal(error: BaseException | dict) -> tuple[_wire.RefusalNote, str] | Non
     if isinstance(error, dict):
         payload = error
     else:
-        # cdp-use 1.4.5 raises RuntimeError(data["error"]): its str() is the CDP error dict's repr.
+        # browser-harness 0.1.13 (pinned by browser-use 1.0.9) raises RuntimeError(error dict): str() is its repr.
         try:
             payload = ast.literal_eval(str(error))
         except (ValueError, SyntaxError):
@@ -83,25 +85,27 @@ def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
 
 
 def _checked(run):
-    """Run a page-JavaScript call; when the gate holds it for a check, ask GAIA and run it once more if allowed."""
-    try:
-        return run()
-    except RuntimeError as error:
-        refused = _refusal(error)
-        if refused is None:
-            raise
+    """Run a page-JavaScript call; each hold the gate puts on it is checked by GAIA and the call sent again once allowed."""
+    checks = 0
+    while True:
+        try:
+            return run()
+        except RuntimeError as error:
+            refused = _refusal(error)
+            if refused is None:
+                raise
         note, message = refused
-        if note["kind"] != _wire.RefusalKind.NEEDS_CHECK:
-            raise _stop(note, message) from None
-    answer = _ask(_wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"]))
-    if not answer["permitted"]:
-        held = _wire.RefusalNote(
-            refusal_id=note["refusal_id"],
-            kind=_wire.RefusalKind.NEEDS_APPROVAL,
-            summary=answer["summary"] or note["summary"],
-        )
-        raise _stop(held, message) from None
-    return run()
+        if note["kind"] != _wire.RefusalKind.NEEDS_CHECK or checks == _HOLDS_PER_CALL:
+            raise _stop(note, message)
+        answer = _ask(_wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"]))
+        if not answer["permitted"]:
+            held = _wire.RefusalNote(
+                refusal_id=note["refusal_id"],
+                kind=_wire.RefusalKind.NEEDS_APPROVAL,
+                summary=answer["summary"] or note["summary"],
+            )
+            raise _stop(held, message)
+        checks += 1
 
 
 def _batch(commands: list[dict]) -> list[dict]:

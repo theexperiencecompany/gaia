@@ -20,6 +20,7 @@ import uuid
 import pytest
 
 from app.browser_host.page_reads import PASSWORD_SET
+from app.browser_host.sandbox_wire import REFUSAL_KEY
 from app.constants.browser import (
     BROWSER_END_SUMMARY,
     BROWSER_PAUSED_PREFIX,
@@ -49,6 +50,10 @@ pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCEN
 
 #: A page script reading the sign-up form's password back.
 _PASSWORD_VALUE = "document.querySelector('input[name=password]').value"
+#: A page script that changes the page: V8 stops it as a side effect.
+_CHANGE_TITLE = "document.title = 'changed'"
+#: How a cell says it stopped before a step the user approves.
+_APPROVAL_STOP = "Stopped before a final step"
 #: The handoff message's live-view line; the link is the page whose Done a person presses.
 _LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
 
@@ -236,6 +241,38 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     assert paused is not None and given not in paused
     kept = PausedBrowser.model_validate_json(paused).fields
     assert [(field.label, field.value) for field in kept] == [("Password", PASSWORD_SET)]
+    assert stack.models.errors == []
+
+
+async def test_page_javascript_changing_a_page_with_a_typed_password_stops_for_the_user(
+    stack: BrowserStack,
+) -> None:
+    """Held twice (a read on the secret's page, then a change to a password page), it ends as one approval stop."""
+    user = await stack.new_user()
+    signup = stack.site.url("/signup")
+    marker = _marker()
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "task": "Create an account",
+                    "url": signup,
+                    "secrets": {"key": {"value": "correct-horse-fixture", "site": host_of(signup)}},
+                },
+            ),
+            cell("Typing your password", "type_secret('key', 'input[name=password]')"),
+            cell("Renaming the tab", f"js({json.dumps(_CHANGE_TITLE)})"),
+            "Stopped before renaming the tab.",
+        ],
+    )
+    reply = await stack.say(user, _ask("Create an account", signup, marker))
+    await stack.settled(reply.conversation_id)
+
+    changed = stack.models.executor_results[marker][2]
+    assert _APPROVAL_STOP in changed, changed
+    assert REFUSAL_KEY not in changed, changed
     assert stack.models.errors == []
 
 
