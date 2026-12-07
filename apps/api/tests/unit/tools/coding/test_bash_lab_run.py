@@ -61,6 +61,7 @@ from shared.py.analytics.catalog.todos import TodosSubscriptionRegistered
 USER_ID = "507f1f77bcf86cd799439011"
 
 MODULE = "app.agents.tools.coding.bash_tool"
+SCRIPT_RUN = "app.services.sandbox.script_run"
 LAB_RUNS = "app.services.agent_lab.lab_runs"
 SUBSCRIPTIONS = "app.services.triggers.subscription_service"
 CONFIG = RunnableConfig(configurable={"user_id": USER_ID, "stream_id": "s1"})
@@ -107,7 +108,7 @@ def _lab_stack(
     activity = AsyncMock(return_value=True)
     with ExitStack() as stack:
         stack.enter_context(patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)))
-        stack.enter_context(patch(f"{MODULE}.sandbox_execute_enabled", return_value=False))
+        stack.enter_context(patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False))
         stack.enter_context(
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=lab_enabled))
         )
@@ -203,7 +204,7 @@ class TestLabGate:
         todos.get = AsyncMock(side_effect=ValueError("not a todo id"))
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=True)),
             patch(f"{LAB_RUNS}.is_paid", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.todo_repository", new=todos),
@@ -290,10 +291,12 @@ class TestLabHappyPath:
         todos = AsyncMock()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value={"GAIA_EXECUTE_TOKEN": "tok-exec"}),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()),
+            patch(
+                f"{SCRIPT_RUN}.mint_execute_env", return_value={"GAIA_EXECUTE_TOKEN": "tok-exec"}
+            ),
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=True)),
             patch(f"{LAB_RUNS}.is_paid", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.todo_repository", new=todos),
@@ -424,7 +427,7 @@ class TestFailedLaunchUnsubscribes:
         error_log = MagicMock()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=acquire),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
             patch(f"{MODULE}.log.error", error_log),
         ):
             out = await bash.ainvoke({"command": "sleep 60", "background": True}, config=CONFIG)
