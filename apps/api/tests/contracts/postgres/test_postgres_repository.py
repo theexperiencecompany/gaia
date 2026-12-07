@@ -10,6 +10,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import assert_num_db_calls
@@ -17,6 +18,7 @@ from tests.helpers import assert_num_db_calls
 import app.db.postgresql as postgresql_module
 from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
@@ -259,3 +261,21 @@ class TestMisconfiguration:
                 update_model = PlanUpdate
                 uses_object_id = True
                 identity_field = "dodo_product_id"
+
+
+class TestOrdering:
+    def test_a_column_that_is_never_null_orders_plainly_so_its_index_serves_the_sort(self) -> None:
+        """Regression: NULLS LAST on a NOT NULL column kept every ascending index from serving a newest-first list."""
+        (newest_first,) = notification_repository._order_by([("created_at", -1)])
+
+        assert (
+            str(newest_first.compile(dialect=postgresql.dialect()))
+            == "notifications.created_at DESC"
+        )
+
+    def test_a_nullable_column_still_orders_its_nulls_below_every_value(self) -> None:
+        (latest_read,) = notification_repository._order_by([("read_at", -1)])
+
+        assert str(latest_read.compile(dialect=postgresql.dialect())) == (
+            "notifications.read_at DESC NULLS LAST"
+        )

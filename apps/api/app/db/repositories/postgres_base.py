@@ -165,13 +165,19 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         )
 
     def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
-        """Order with a null below every value, so first ascending and last descending."""
-        return [
-            self._column(field).desc().nulls_last()
-            if direction == DESCENDING
-            else self._column(field).asc().nulls_first()
-            for field, direction in sort
-        ]
+        """Order with a null below every value, so first ascending and last descending.
+
+        A column that is never null orders plainly: an explicit null order a plain index does
+        not hold would stop the index from serving the sort.
+        """
+        ordered: list[ColumnElement[object]] = []
+        for field, direction in sort:
+            column = self._column(field)
+            if direction == DESCENDING:
+                ordered.append(column.desc().nulls_last() if column.nullable else column.desc())
+            else:
+                ordered.append(column.asc().nulls_first() if column.nullable else column.asc())
+        return ordered
 
     def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
         """Dump a model as column values: a JSONB column's value in JSON mode, since datetimes and enums nest there.

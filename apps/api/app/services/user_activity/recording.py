@@ -23,37 +23,52 @@ from shared.py.wide_events import log
 async def mark_user_seen(user_id: str, surface: EntrySurface) -> None:
     """Mark user_id as seen now, queueing their reactivation when they were dormant.
 
-    One write per user per debounce window. A Redis failure is logged, never
-    raised: it must not fail the request. A failed reactivation enqueue skips
-    the write, so the user stays dormant and the next request retries it.
+    One write per user per debounce window: the first request claims the window (SET NX), so
+    a burst of requests never queues several updates on one users row. A Redis failure is
+    logged, never raised. A failed reactivation enqueue or a failed write gives the window
+    back, so the next request retries.
     """
     gate = f"{LAST_ACTIVE_GATE_PREFIX}:{user_id}"
     client = redis_cache.redis
+    claimed = client is not None
     if client is not None:
         try:
-            if await client.exists(gate):
+            if not await client.set(gate, "1", nx=True, ex=LAST_ACTIVE_DEBOUNCE_SECONDS):
                 return
         except RedisError as e:
-            _log_redis_failure("gate_read", e)
-    previous = await activity_status_of(user_id)
-    if previous is ActivityStatus.DORMANT:
-        try:
-            await enqueue_worker_job(
-                await RedisPoolManager.get_pool(),
-                REACTIVATE_USER_TASK,
-                user_id,
-                _job_id=f"{REACTIVATE_USER_TASK}:{user_id}",
-            )
-        except RedisError as e:
-            _log_redis_failure("reactivation_enqueue", e)
-            return
-    await user_repository.set_last_active(user_id, datetime.now(UTC))
-    if client is not None:
-        try:
-            await client.set(gate, "1", ex=LAST_ACTIVE_DEBOUNCE_SECONDS)
-        except RedisError as e:
-            _log_redis_failure("gate_write", e)
+            claimed = False
+            _log_redis_failure("gate_claim", e)
+    recorded = False
+    try:
+        previous = await activity_status_of(user_id)
+        if previous is ActivityStatus.DORMANT:
+            try:
+                await enqueue_worker_job(
+                    await RedisPoolManager.get_pool(),
+                    REACTIVATE_USER_TASK,
+                    user_id,
+                    _job_id=f"{REACTIVATE_USER_TASK}:{user_id}",
+                )
+            except RedisError as e:
+                _log_redis_failure("reactivation_enqueue", e)
+                return
+        await user_repository.set_last_active(user_id, datetime.now(UTC))
+        recorded = True
+    finally:
+        if not recorded:
+            await _release(gate, claimed)
     log.set_ns("activity", surface=surface.value, previous_status=previous.value)
+
+
+async def _release(gate: str, claimed: bool) -> None:
+    """Give the debounce window back, so the next request records the activity."""
+    client = redis_cache.redis
+    if not claimed or client is None:
+        return
+    try:
+        await client.delete(gate)
+    except RedisError as e:
+        _log_redis_failure("gate_release", e)
 
 
 def _log_redis_failure(step: str, error: RedisError) -> None:
