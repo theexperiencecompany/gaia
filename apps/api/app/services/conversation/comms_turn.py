@@ -13,8 +13,8 @@ from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.constants.chat import (
     BOT_CONVERSATION_SOURCES,
     UNRENDERED_SOURCES,
+    USER_CHAT_SOURCES,
     ConversationSource,
-    SourceCategory,
 )
 from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
@@ -265,6 +265,6 @@ async def _reply_surface(claim: StepClaim, said: list[UserMessage]) -> Conversat
     stored = await conversation_repository.get_source(claim.conversation_id, user_id=claim.user_id)
     if stored is None:
         raise not_found(claim.conversation_id)
-    if SourceCategory.from_source(stored) is not SourceCategory.BG:
+    if stored in USER_CHAT_SOURCES:
         return stored
     return proactive_surface(await resolve_proactive_target(claim.user_id))
