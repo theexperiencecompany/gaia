@@ -12,15 +12,19 @@ from datetime import UTC, datetime
 import hashlib
 import hmac
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
+from app.models.execute_models import AllowedEffect
 from app.utils.errors import AppError
 
 
 class ExecuteGrant(BaseModel):
     """What one sandbox token lets a script do, and for which run."""
+
+    # A claim the verifier does not know fails the token instead of being dropped.
+    model_config = ConfigDict(extra="forbid")
 
     user_id: str
     run_id: str
@@ -34,6 +38,10 @@ class ExecuteGrant(BaseModel):
     # Minting agent tool space, confined as the in-graph proxy confines direct
     # calls; None is the executor space (whole registry).
     scoped_tool_names: list[str] | None
+    # What the token's calls may do. Required like scoped_tool_names: a default
+    # would be READ_WRITE, and a token minted before the claim existed must not
+    # read as one.
+    effect: AllowedEffect
 
 
 class SandboxExecuteClaims(ExecuteGrant):
