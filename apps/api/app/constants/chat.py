@@ -2,6 +2,8 @@
 
 from enum import Enum
 
+from shared.py.analytics.catalog.attribution import EntrySurface
+
 # Sized so small files (images, short PDFs) come through in full; only large
 # multi-page summaries truncate, with the full text in the `<file>.summary.md` sidecar.
 
@@ -70,6 +72,11 @@ class ConversationSource(str, Enum):
         """
         return _SOURCE_DISPLAY_NAMES.get(self, self.value.capitalize())
 
+    @property
+    def entry_surface(self) -> EntrySurface:
+        """The surface analytics attributes a turn from this source to."""
+        return _ENTRY_SURFACES[self]
+
 
 #: Only the channels whose brand casing differs from value.capitalize().
 _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
@@ -124,6 +131,16 @@ BOT_CONVERSATION_SOURCES: frozenset[ConversationSource] = frozenset(
         ConversationSource.IMESSAGE,
     }
 )
+
+_ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
+    ConversationSource.WEB: EntrySurface.WEB,
+    ConversationSource.MOBILE: EntrySurface.WEB,
+    ConversationSource.DESKTOP: EntrySurface.DESKTOP,
+    ConversationSource.VOICE: EntrySurface.VOICE,
+    ConversationSource.WORKFLOW_SYSTEM: EntrySurface.WORKER,
+    ConversationSource.BACKGROUND: EntrySurface.WORKER,
+    **dict.fromkeys(BOT_CONVERSATION_SOURCES, EntrySurface.BOT),
+}
 
 # Max characters of an uploaded file's summary inlined into the turn context.
 # Small files (images, short PDFs) come through in full; only large multi-page
