@@ -256,7 +256,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # env_context) so Loki queries can correlate errors with deploys.
 ARG GIT_COMMIT_SHA=""
 
+# SSL_CERT_FILE: psycopg's wheel bundles an OpenSSL that cannot find Debian's CA store, so a
+# verify-full URL's sslrootcert=system fails without it (libpq reads this variable).
 ENV ENV=production \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
