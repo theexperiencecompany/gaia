@@ -210,8 +210,7 @@ class TestToolSchema:
 
     def test_a_zero_arg_tool_reads_as_no_schema(self) -> None:
         from app.services.hil.utils import tool_schema
-
-        from .conftest import make_tool
+        from tests.factories import make_tool
 
         assert tool_schema(make_tool()) is None
 

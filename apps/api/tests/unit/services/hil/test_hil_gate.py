@@ -20,15 +20,9 @@ from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
+from tests.factories import make_tool
 
-from .conftest import (
-    CONVERSATION_ID,
-    STREAM_ID,
-    USER_ID,
-    make_request,
-    make_tool,
-    run_through_gate,
-)
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, run_through_gate
 
 MODULE = "app.services.hil.gate"
 

@@ -22,7 +22,8 @@ OUTPUT_SCHEMA = {
 }
 
 
-def _noop_execute(_tool: str, _kwargs: dict[str, Any]) -> dict[str, Any]:
+def _noop_execute(slug: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    del slug, arguments
     return {"successful": True, "data": {}, "error": None}
 
 
