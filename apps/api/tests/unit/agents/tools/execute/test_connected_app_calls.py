@@ -26,6 +26,8 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed
 
 MODULE = "app.agents.tools.execute.dispatch"
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
 CURSOR = ConnectedApp(grant_id="grant-cursor", name="Cursor")
@@ -81,7 +83,7 @@ async def _call(
         user_id=USER_ID,
         tool_name="create_todo",
         data={"title": "Buy milk"} if data is None else data,
-        config=dispatch_config_for(USER_ID, idempotency_key=key),
+        config=await dispatch_config_for(USER_ID, idempotency_key=key),
         space=space,
     )
 

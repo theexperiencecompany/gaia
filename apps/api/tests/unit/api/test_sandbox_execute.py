@@ -104,7 +104,13 @@ class TestSandboxExecuteRoute:
 
     async def test_a_script_call_runs_in_the_users_home_timezone(self) -> None:
         token = mint_execute_token(
-            ExecuteGrant(user_id=USER_ID, run_id="run-1", scoped_tool_names=None), ttl_seconds=60
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id=USER_ID,
+                run_id="run-1",
+                scoped_tool_names=None,
+            ),
+            ttl_seconds=60,
         )
         result = ToolExecutionResult(ok=True, resolved_name="GMAIL_FETCH_EMAILS")
         with (
