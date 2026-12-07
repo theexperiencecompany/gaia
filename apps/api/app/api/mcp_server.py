@@ -1,0 +1,205 @@
+"""The /mcp resource: code mode over the execute proxy for an outside app, with no tools of its own.
+
+Each tool reads the connected app the auth middleware signed in on the request, then calls the
+discovery, schema and dispatch functions every other caller uses. A refusal is an MCP tool error
+the app's model can act on; only the auth 401 is the middleware's HTTP answer.
+"""
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+import functools
+from typing import ParamSpec
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI
+from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import BaseModel
+from starlette.requests import Request
+
+from app.agents.tools.core.retrieval import search_exposed_tools
+from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
+from app.agents.tools.execute.execute_tool import output_for_model
+from app.agents.tools.execute.exposure import exposed_tool_contract
+from app.api.v1.middleware.auth import get_connected_app
+from app.config.connected_apps import AuthorizationServerAddresses
+from app.constants.connected_apps import MCP_RESOURCE_PATH
+from app.constants.log_tags import LogTag
+from app.models.connected_app import ConnectedAppAccess
+from app.models.execute_models import (
+    ApprovalLink,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    ExposedTool,
+    Exposure,
+)
+from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.connected_apps.clients import client_identity, get_client
+from shared.py.analytics.catalog.properties import Identifier
+from shared.py.wide_events import log
+
+_P = ParamSpec("_P")
+_SERVER_NAME = "GAIA"
+_INSTRUCTIONS = (
+    "GAIA is the user's personal assistant: their todos, memory, calendar, email and every "
+    "integration they connected. Find a tool with search_tools, read its arguments with "
+    "get_tool_schema, then run it with execute. A tool error says what to do next."
+)
+
+
+class _FoundTools(BaseModel):
+    tools: list[ExposedTool]
+
+
+class _ToolError(BaseModel):
+    error: DispatchErrorKind
+    detail: str
+    hint: str
+    approval: ApprovalLink | None = None
+
+
+#: The app.state attribute holding the mounted server's session manager, for the lifespan to run.
+_SESSIONS_STATE = "mcp_session_manager"
+
+
+def mount_mcp_server(app: FastAPI, addresses: AuthorizationServerAddresses) -> None:
+    """Serve the stateless MCP server at MCP_RESOURCE_PATH; any replica answers any request."""
+    server = _mcp_server(addresses)
+    app.router.routes.extend(server.streamable_http_app().routes)
+    setattr(app.state, _SESSIONS_STATE, server.session_manager)
+
+
+@asynccontextmanager
+async def running_mcp_sessions(app: FastAPI) -> AsyncIterator[None]:
+    """Run the mounted server's session manager for the block; Starlette never runs a mounted app's lifespan."""
+    manager = getattr(app.state, _SESSIONS_STATE, None)
+    if not isinstance(manager, StreamableHTTPSessionManager):
+        yield
+        return
+    async with manager.run():
+        yield
+
+
+def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
+    """Build the server, answering only on the resource's own host, with the three code-mode tools."""
+    resource = urlsplit(str(addresses.resource))
+    server = FastMCP(
+        _SERVER_NAME,
+        instructions=_INSTRUCTIONS,
+        stateless_http=True,
+        streamable_http_path=MCP_RESOURCE_PATH,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[resource.netloc],
+            allowed_origins=[f"{resource.scheme}://{resource.netloc}"],
+        ),
+    )
+    read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+    server.tool(annotations=read_only)(_failures_logged(search_tools))
+    server.tool(annotations=read_only)(_failures_logged(get_tool_schema))
+    server.tool()(_failures_logged(execute))
+    return server
+
+
+def _failures_logged(
+    tool: Callable[_P, Awaitable[CallToolResult]],
+) -> Callable[_P, Awaitable[CallToolResult]]:
+    """Log a tool's unexpected failure on the request's event; the library hands the app only its text."""
+
+    @functools.wraps(tool)
+    async def run(*args: _P.args, **kwargs: _P.kwargs) -> CallToolResult:
+        try:
+            return await tool(*args, **kwargs)
+        except Exception as e:
+            log.error(
+                f"{LogTag.API} connected app MCP tool failed",
+                tool=tool.__name__,
+                error_type=type(e).__name__,
+                exc_info=True,
+            )
+            raise
+
+    return run
+
+
+async def search_tools(query: str, ctx: Context) -> CallToolResult:
+    """Find the user's GAIA tools for a task, best match first, each with whether it reads or writes."""
+    principal = _principal(ctx)
+    found = await search_exposed_tools(principal.user_id, query)
+    return _ok(_FoundTools(tools=found))
+
+
+async def get_tool_schema(tool_name: Identifier, ctx: Context) -> CallToolResult:
+    """Read one tool's description, the arguments execute's data must match, and what it returns."""
+    principal = _principal(ctx)
+    contract = await exposed_tool_contract(principal.user_id, tool_name)
+    if isinstance(contract, DispatchError):
+        return _error(contract, None)
+    return _ok(contract)
+
+
+async def execute(
+    tool_name: Identifier,
+    data: dict[str, object],
+    ctx: Context,
+    idempotency_key: Identifier | None = None,
+) -> CallToolResult:
+    """Run one tool by its exact name with data matching its schema.
+
+    Send the same idempotency_key when retrying a call that changes data: a repeat returns the
+    first run's result instead of acting twice.
+    """
+    principal = _principal(ctx)
+    result = await dispatch_tool(
+        user_id=principal.user_id,
+        tool_name=tool_name,
+        data=data,
+        config=await dispatch_config_for(principal.user_id, idempotency_key=idempotency_key),
+        space=ToolSpace(
+            effect=ConnectedAppAccess.of(principal.scopes).effect,
+            exposure=Exposure.EXTERNAL,
+            app=ConnectedApp(grant_id=principal.grant_id, name=await _app_name(principal)),
+        ),
+    )
+    if result.error is not None:
+        return _error(result.error, result.approval)
+    return CallToolResult(
+        content=[TextContent(type="text", text=output_for_model(result.output, result.account))]
+    )
+
+
+def _principal(ctx: Context) -> ConnectedAppPrincipal:
+    """Return the app the auth middleware signed this request in as; it admits no /mcp call without one."""
+    request = ctx.request_context.request
+    principal = get_connected_app(request) if isinstance(request, Request) else None
+    if principal is None:
+        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+    return principal
+
+
+async def _app_name(principal: ConnectedAppPrincipal) -> str:
+    """Return the name the user knows the app by, as the consent page and Settings show it."""
+    client = await get_client(principal.client_id)
+    if client is None:
+        raise RuntimeError(f"connected app {principal.client_id} has an active grant but no client")
+    return client_identity(client).name
+
+
+def _ok(payload: BaseModel) -> CallToolResult:
+    return CallToolResult(
+        content=[TextContent(type="text", text=payload.model_dump_json())],
+        structuredContent=payload.model_dump(mode="json"),
+    )
+
+
+def _error(error: DispatchError, approval: ApprovalLink | None) -> CallToolResult:
+    """Answer a refusal as a tool error naming the fix, and the approval page when one waits."""
+    payload = _ToolError(error=error.kind, detail=error.detail, hint=error.hint, approval=approval)
+    return CallToolResult(
+        isError=True,
+        content=[TextContent(type="text", text=f"{error.detail} {error.hint}")],
+        structuredContent=payload.model_dump(mode="json", exclude_none=True),
+    )

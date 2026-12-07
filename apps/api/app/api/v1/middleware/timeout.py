@@ -4,7 +4,7 @@ Request timeout middleware.
 Pure ASGI middleware (not BaseHTTPMiddleware) using anyio structured concurrency.
 Cancels HTTP requests that exceed a time limit and returns 504 Gateway Timeout.
 
-SSE, WebSocket, and conversation events paths are excluded — they are long-lived by design.
+SSE, WebSocket, conversation events and /mcp paths are excluded — they are long-lived by design.
 """
 
 import re
@@ -13,12 +13,16 @@ import anyio
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.middleware.asgi_scope import AsgiMessage, AsgiScope
+from app.constants.connected_apps import MCP_RESOURCE_PATH
 from app.constants.http import RETRY_AFTER_HEADER
 from app.constants.log_tags import LogTag
 from app.schemas.errors import ErrorEnvelope, error_response
 from shared.py.wide_events import log
 
-TIMEOUT_EXCLUDED_PATHS = re.compile(r"/api/v1/(ws/|sse/|conversations/[^/]+/events$)")
+#: /mcp streams one tool call each, and a tool exempt from the tool bound (deep_research) outlives this one.
+TIMEOUT_EXCLUDED_PATHS = re.compile(
+    rf"/api/v1/(ws/|sse/|conversations/[^/]+/events$)|{re.escape(MCP_RESOURCE_PATH)}$"
+)
 
 DEFAULT_TIMEOUT_SECONDS: float = 300.0  # 5 minutes — enough for long agent runs
 

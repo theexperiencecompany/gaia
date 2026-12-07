@@ -16,6 +16,7 @@ from app.models.connected_app import (
     ConnectedAppRevokeReason,
     ConnectedAppScope,
 )
+from app.models.execute_models import AllowedEffect
 
 pytestmark = pytest.mark.unit
 
@@ -62,6 +63,10 @@ class TestConnectedAppAccess:
         assert ConnectedAppAccess.READ_WRITE.scopes == [READ, WRITE]
         assert not ConnectedAppAccess.READ.can_write
         assert ConnectedAppAccess.READ_WRITE.can_write
+
+    def test_only_read_and_write_access_lets_dispatch_run_a_write(self) -> None:
+        assert ConnectedAppAccess.READ.effect is AllowedEffect.READ_ONLY
+        assert ConnectedAppAccess.READ_WRITE.effect is AllowedEffect.READ_WRITE
 
     @pytest.mark.parametrize(
         ("live", "ceiling", "effective"),
