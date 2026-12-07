@@ -9,6 +9,7 @@ import {
   type SetupStatus,
 } from "@/features/settings/api/providersApi";
 import { setupKeys } from "@/features/settings/api/queryKeys";
+import { apiOrigin } from "@/lib/api/client";
 import { isSelfhostWeb } from "@/lib/selfhost";
 
 /** The one browser read of GET /setup/status; imperative callers pass it to queryClient.fetchQuery. */
@@ -31,6 +32,9 @@ export function useSetupStatus() {
   });
 }
 
+/** The MCP resource every connected app is pointed at; the API mounts it at its origin's root (RFC 9728). */
+const MCP_RESOURCE_PATH = "/mcp";
+
 /** GAIA Cloud's profile; hosted GAIA never serves /setup/status. */
 const HOSTED_DEPLOYMENT: DeploymentStatus = {
   kind: "production",
@@ -40,6 +44,7 @@ const HOSTED_DEPLOYMENT: DeploymentStatus = {
   gaia_support: true,
   instance_toolkits: false,
   private_network_endpoints: false,
+  mcp_server_url: `${apiOrigin}${MCP_RESOURCE_PATH}`,
 };
 
 /** A self-hosted instance's baseline profile (ENV=selfhost with nothing optional set). */
@@ -51,6 +56,7 @@ const SELFHOST_DEPLOYMENT: DeploymentStatus = {
   gaia_support: false,
   instance_toolkits: true,
   private_network_endpoints: true,
+  mcp_server_url: null,
 };
 
 /**

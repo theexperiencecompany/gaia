@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { selfhostDeployment } from "./helpers/deployment";
 
 const fetchSetupStatus = vi.fn<() => Promise<SetupStatusResponse>>();
 
@@ -30,15 +31,7 @@ const RELEASE = {
 
 const SELFHOST_STATUS: SetupStatusResponse = {
   auth_mode: "local",
-  deployment: {
-    kind: "selfhost",
-    bills: false,
-    local_code_sandbox: false,
-    blob_store: "local",
-    gaia_support: false,
-    instance_toolkits: true,
-    private_network_endpoints: true,
-  },
+  deployment: selfhostDeployment(),
   has_admin_account: true,
   registration_policy: "invite_only",
   needs_setup: false,

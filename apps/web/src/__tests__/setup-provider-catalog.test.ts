@@ -10,6 +10,7 @@ import type {
   ProviderCatalog,
   SetupStatus,
 } from "@/features/settings/api/providersApi";
+import { selfhostDeployment } from "./helpers/deployment";
 
 const withQueryClient = ({ children }: { children: ReactNode }) =>
   createElement(QueryClientProvider, { client: new QueryClient() }, children);
@@ -92,15 +93,7 @@ const CATALOG: ProviderCatalog = {
 
 const statusWith = (configured: string[]): SetupStatus => ({
   auth_mode: "local",
-  deployment: {
-    kind: "selfhost",
-    bills: false,
-    local_code_sandbox: false,
-    blob_store: "local",
-    gaia_support: false,
-    instance_toolkits: true,
-    private_network_endpoints: true,
-  },
+  deployment: selfhostDeployment(),
   has_admin_account: true,
   registration_policy: "invite_only",
   needs_setup: true,
