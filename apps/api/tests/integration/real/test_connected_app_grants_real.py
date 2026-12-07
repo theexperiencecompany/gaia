@@ -1,6 +1,6 @@
 """What only real Postgres and Redis can prove about connected-app grants."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 import subprocess
 import sys
 from unittest.mock import MagicMock, patch
@@ -11,8 +11,11 @@ import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
+import app.db.postgresql as postgresql_module
 from app.db.postgresql import get_db_session
 from app.models.connected_app import (
     ConnectedAppGrant,
@@ -99,6 +102,22 @@ class TestSchema:
         assert (await _row(issued.grant_id)).scopes == [READ, WRITE]
 
 
+@pytest.fixture
+async def one_pooled_connection(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncEngine]:
+    """Production's pooled engine, cut to one connection so every statement reuses its prepared plans."""
+    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
+    engine = create_async_engine(url, pool_size=1, max_overflow=0, connect_args=connect_args)
+
+    async def _get_engine() -> AsyncEngine:
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
+    yield engine
+    await engine.dispose()
+
+
 class TestOneActiveGrantPerApp:
     async def test_the_database_refuses_a_second_active_grant_for_the_same_app(
         self, user_id: str
@@ -132,6 +151,20 @@ class TestOneActiveGrantPerApp:
         assert again.grant_id == first.grant_id
         assert (await _row(first.grant_id)).scopes == [READ, WRITE]
         assert len(await grants.list_active_grants(user_id)) == 1
+
+    @pytest.mark.usefixtures("one_pooled_connection")
+    async def test_consents_keep_working_once_postgres_caches_a_generic_plan(
+        self, user_id: str
+    ) -> None:
+        clients = [f"app-{n}" for n in range(8)]
+
+        for client_id in clients:
+            await grants.authorize_grant(user_id, client_id, [READ], "dcr")
+        again = await grants.authorize_grant(user_id, clients[0], [WRITE], "dcr")
+
+        listed = await grants.list_active_grants(user_id)
+        assert sorted(grant.client_id for grant in listed) == clients
+        assert (await _row(again.grant_id)).scopes == [READ, WRITE]
 
 
 class TestRotationInRealRedis:
