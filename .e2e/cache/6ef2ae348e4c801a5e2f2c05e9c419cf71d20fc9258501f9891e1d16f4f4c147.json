@@ -1,8 +1,13 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:04:26.546Z",
+  "createdAt": "2026-12-07T16:34:29.142Z",
   "payload": {
     "actions": [
+      {
+        "name": "scroll",
+        "summary": "scroll down",
+        "direction": "down"
+      },
       {
         "name": "tap",
         "summary": "tap button \"Engineering\" in \"Founder / CEO\"",
@@ -19,6 +24,11 @@
           "role": "button",
           "name": "Continue"
         }
+      },
+      {
+        "name": "scroll",
+        "summary": "scroll down",
+        "direction": "down"
       },
       {
         "name": "tap",
@@ -70,7 +80,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Onboarding answered as specified and each Continue pressed: selected \"Engineering\" (screen echoed \"Engineering, got it.\"), then \"Inbox out of control\" (echoed in progress rail), then \"Friend or colleague\". After the final Continue the wizard advanced to the billing step (monthly/yearly), confirming…",
+    "summary": "Onboarding answered: selected Engineering, then Inbox out of control, then Friend or colleague, pressing Continue after each. The app echoed each answer and advanced to the next question (now the monthly/yearly step).",
     "startPath": "/onboarding",
     "endPath": "/onboarding",
     "endAnchors": [
@@ -88,19 +98,19 @@
         "text": "So, monthly or yearly?"
       },
       {
-        "text": "Yearly"
+        "text": "$"
       },
       {
-        "text": "No pricing plans available at the moment."
+        "text": "/ month"
       },
       {
-        "text": "v3.0.2"
+        "text": "Billed"
       },
       {
-        "text": "Standard"
+        "text": "monthly"
       }
     ],
-    "endWaitMs": 17167,
+    "endWaitMs": 22595,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
