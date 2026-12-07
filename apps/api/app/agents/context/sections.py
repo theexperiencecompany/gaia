@@ -131,6 +131,7 @@ _USER_PLATFORMS: frozenset[ConversationSource] = (
             ConversationSource.MOBILE,
             ConversationSource.DESKTOP,
             ConversationSource.VOICE,
+            ConversationSource.MCP,
         }
     )
     | BOT_CONVERSATION_SOURCES
@@ -146,6 +147,11 @@ async def _executor_platform(ctx: SectionContext) -> str:
     source = ConversationSource.coerce(ctx.source)
     if source is None or source not in _USER_PLATFORMS:
         return ""
+    if source is ConversationSource.MCP:
+        return (
+            "The user is in an outside AI app connected over MCP. Your reply reaches them "
+            "through that app's model as plain text: no cards, components or artifacts."
+        )
     line = f"The user is on {source.display_name}."
     if source is ConversationSource.DESKTOP:
         line += (

@@ -51,6 +51,9 @@ class TestSourceCategoryFromSource:
     def test_anything_else_falls_back_to_bg(self, source: ConversationSource | str | None) -> None:
         assert SourceCategory.from_source(source) is SourceCategory.BG
 
+    def test_an_outside_app_over_mcp_is_followed_by_no_gaia_client(self) -> None:
+        assert SourceCategory.from_source(ConversationSource.MCP) is SourceCategory.BG
+
     def test_a_raw_string_is_categorised_like_its_member(self) -> None:
         assert SourceCategory.from_source("slack") is SourceCategory.BOT
 
@@ -63,6 +66,7 @@ class TestEntrySurface:
             (ConversationSource.MOBILE, EntrySurface.WEB),
             (ConversationSource.DESKTOP, EntrySurface.DESKTOP),
             (ConversationSource.VOICE, EntrySurface.VOICE),
+            (ConversationSource.MCP, EntrySurface.MCP),
             (ConversationSource.WORKFLOW_SYSTEM, EntrySurface.WORKER),
             (ConversationSource.BACKGROUND, EntrySurface.WORKER),
         ],
@@ -79,3 +83,8 @@ class TestEntrySurface:
     @pytest.mark.parametrize("source", list(ConversationSource))
     def test_no_source_is_left_without_a_surface(self, source: ConversationSource) -> None:
         assert isinstance(source.entry_surface, EntrySurface)
+
+
+class TestSourceSpelling:
+    def test_mcp_is_spelled_in_capitals_not_capitalised(self) -> None:
+        assert ConversationSource.MCP.display_name == "MCP"

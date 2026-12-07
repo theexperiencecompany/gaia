@@ -100,9 +100,12 @@ def is_live_chat(source: str | None, execution_mode: ExecutionMode) -> bool:
     )
 
 
+_UNMESSAGEABLE_SURFACES = frozenset({EntrySurface.VOICE, EntrySurface.MCP})
+
+
 def is_presence_surface(entry_surface: EntrySurface) -> bool:
-    """Whether a turn entering here counts as presence; a call cannot be messaged, so it never does."""
-    return entry_surface is not EntrySurface.VOICE
+    """Whether a turn entering here counts as presence; a call or an outside app cannot be messaged, so it never does."""
+    return entry_surface not in _UNMESSAGEABLE_SURFACES
 
 
 def note_is_due(
@@ -116,7 +119,7 @@ def note_is_due(
     """Whether a run gets a presence note: a background run, a live surface switch, or a thread's first turn."""
     if not presence or not surfaces_by_recency(presence):
         return False
-    # A call cannot be messaged, so it switched nowhere.
+    # A call or an outside app cannot be messaged, so it switched nowhere.
     if execution_mode != "background" and not is_presence_surface(entry_surface):
         return False
     if not is_live_chat(source, execution_mode) or opens_thread:

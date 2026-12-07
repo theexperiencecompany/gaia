@@ -100,7 +100,6 @@ def _bearer_challenge(
 #: Routes a third party calls on its own schedule, not a user's request.
 WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
-#: The routes a script the agent runs calls back on; its run token is the credential, so no user or client is on the request.
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
 
