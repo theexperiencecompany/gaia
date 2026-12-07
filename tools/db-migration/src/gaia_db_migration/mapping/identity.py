@@ -229,7 +229,7 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
         "starting_jobs_fingerprint": None if jobs is None else jobs.answers_fingerprint,
         "starting_jobs_chips": None if jobs is None else jobs.chips,
     }
-    steps = [
+    steps: list[Row] = [
         {"user_id": user_id, "step": step.value, "reached_at": reached}
         for step, reached in onboarding.steps_reached.items()
     ]

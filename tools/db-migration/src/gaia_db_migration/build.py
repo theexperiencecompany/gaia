@@ -168,7 +168,12 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         by_key = {tuple(str(row[c]) for c in columns): row for row in rows}
         exported: dict[DocumentKey, RawDocument] = {}
         for doc in await repository._find(wanted):
-            row = by_key[tuple(str(getattr(doc, c)) for c in columns)]
+            # The repository's own row mapping names the key columns, whatever the fields are called.
+            shape = self.shape
+            values = repository._row_values(
+                doc if shape.row_document is None else shape.row_document(doc)
+            )
+            row = by_key[tuple(str(values[c]) for c in columns)]
             stored = stored_document(doc, str(row[ID]) if self.row_key == ID else None)
             if self.stamped and not self.models_updated_at:
                 stored[UPDATED_AT] = row[UPDATED_AT]
