@@ -54,32 +54,21 @@ class DispatchCaller:
     effect_from: str
 
 
-#: Every dispatch_tool call in app/, as (file, enclosing function).
-DISPATCH_CALLERS: dict[tuple[str, str], DispatchCaller] = {
-    ("agents/tools/execute/execute_tool.py", "execute"): DispatchCaller(
+#: Every file in app/ that calls dispatch_tool, keyed by file alone: mutmut renames the
+#: enclosing function in every copy it makes.
+DISPATCH_CALLERS: dict[str, DispatchCaller] = {
+    "agents/tools/execute/execute_tool.py": DispatchCaller(
         "execute", "the run: run_effect(configurable)"
     ),
-    ("api/v1/endpoints/sandbox_execute.py", "sandbox_execute"): DispatchCaller(
+    "api/v1/endpoints/sandbox_execute.py": DispatchCaller(
         "sandbox", "the token's signed effect claim"
     ),
-    ("services/hil/ledger_decide.py", "_dispatch_and_finish"): DispatchCaller(
+    "services/hil/ledger_decide.py": DispatchCaller(
         None,
         "READ_WRITE: it redeems a write the user approved, and a READ_ONLY space refuses "
         "the approve ticket before the ledger is read",
     ),
 }
-
-
-def _calls_in_functions(
-    node: ast.AST, function: str = "<module>"
-) -> Iterator[tuple[str, ast.Call]]:
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-            yield from _calls_in_functions(child, child.name)
-            continue
-        if isinstance(child, ast.Call):
-            yield function, child
-        yield from _calls_in_functions(child, function)
 
 
 def _callee(call: ast.Call) -> str | None:
@@ -90,30 +79,33 @@ def _callee(call: ast.Call) -> str | None:
     return None
 
 
-def _dispatch_sites() -> dict[tuple[str, str], bool]:
-    """Every dispatch_tool call in app/ as (file, enclosing function): whether it passes space=."""
-    sites: dict[tuple[str, str], bool] = {}
+def _dispatch_calls() -> dict[str, list[ast.Call]]:
+    """Every dispatch_tool call in app/, by file relative to app/."""
+    calls: dict[str, list[ast.Call]] = {}
     for path in sorted(APP.rglob("*.py")):
-        for function, call in _calls_in_functions(ast.parse(path.read_text())):
-            if _callee(call) == "dispatch_tool":
-                sites[(str(path.relative_to(APP)), function)] = any(
-                    keyword.arg == "space" for keyword in call.keywords
-                )
-    return sites
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and _callee(node) == "dispatch_tool":
+                calls.setdefault(str(path.relative_to(APP)), []).append(node)
+    return calls
 
 
 def test_every_dispatch_call_site_is_classified_and_states_its_space() -> None:
-    sites = _dispatch_sites()
+    calls = _dispatch_calls()
 
-    assert sorted(set(sites) - set(DISPATCH_CALLERS)) == [], (
+    assert sorted(set(calls) - set(DISPATCH_CALLERS)) == [], (
         "Name the new dispatch_tool caller in DISPATCH_CALLERS with the PATHS entry that "
         "proves a READ_ONLY caller there is refused a write"
     )
-    assert [site for site, states_space in sites.items() if not states_space] == []
+    assert [
+        (file, call.lineno)
+        for file, file_calls in calls.items()
+        for call in file_calls
+        if not any(keyword.arg == "space" for keyword in call.keywords)
+    ] == []
 
 
 def test_the_dispatch_caller_table_has_no_stale_entries() -> None:
-    assert set(DISPATCH_CALLERS) <= set(_dispatch_sites())
+    assert set(DISPATCH_CALLERS) <= set(_dispatch_calls())
 
 
 def test_every_read_only_capable_caller_has_a_contract_path() -> None:

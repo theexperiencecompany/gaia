@@ -171,10 +171,11 @@ async def _read_only_refusal(
     The canonical tool is resolved by name, never read off the request: a scout binds
     row-sampled copies, and a proxied request's tool is the proxy.
     """
-    if run_effect(configurable) is AllowedEffect.READ_WRITE or is_proxied(request):
+    allowed = run_effect(configurable)
+    if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
         return None
     resolved = await find_tool(configurable.get("user_id"), call.name)
-    refusal = await effect_refusal(AllowedEffect.READ_ONLY, call.name, resolved)
+    refusal = await effect_refusal(allowed, call.name, resolved)
     if refusal is None:
         return None
     return _tool_message(call, f"{refusal.detail} {refusal.hint}", "denied")
