@@ -412,15 +412,22 @@ async def test_finished_works_cards_are_not_named_to_an_outside_app_that_cannot_
     assert turn.closing == [seams.context.clock]
 
 
-async def test_work_finishing_in_an_outside_apps_conversation_is_told_where_the_user_is_reached(
+async def test_work_finishing_in_an_outside_apps_conversation_is_answered_there_for_its_model(
     seams: Seams,
 ) -> None:
-    """The outside app cannot be pushed to, so a wake with no message answers on the proactive target."""
     seams.conversations.get_source.return_value = ConversationSource.MCP
 
-    await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+    turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
-    assert seams.turn_context.await_args.args[1].source is ConversationSource.WEB
+    seams.target.assert_not_awaited()
+    scope = seams.turn_context.await_args.args[1]
+    assert scope.source is ConversationSource.MCP
+    assert seams.agent_config.await_args.kwargs["turn"].source == "mcp"
+    assert turn.closing == [seams.context.clock]
+    stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
+    with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
+        system = (await build_turn_context("report", scope)).chain[0]
+    assert "outside AI app" in str(system.content)
 
 
 async def test_a_workflows_finished_work_is_written_for_a_plain_text_platform(
