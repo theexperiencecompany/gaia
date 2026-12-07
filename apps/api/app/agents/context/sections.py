@@ -46,6 +46,7 @@ from app.agents.prompts.user_instructions_prompts import render_user_instruction
 from app.agents.skills.discovery import get_available_skills_text
 from app.agents.workspace.skill_loader import target_to_subagent
 from app.agents.workspace.system_docs import integration_skills_block
+from app.constants.chat import USER_CHAT_SOURCES
 from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS, MEMORY_RECALL_BUDGET_SECONDS
@@ -123,21 +124,6 @@ async def _platform_banner(ctx: SectionContext) -> str:
     )
 
 
-#: The sources a user chats from, as the executor's platform line names them.
-_USER_PLATFORMS: frozenset[ConversationSource] = (
-    frozenset(
-        {
-            ConversationSource.WEB,
-            ConversationSource.MOBILE,
-            ConversationSource.DESKTOP,
-            ConversationSource.VOICE,
-            ConversationSource.MCP,
-        }
-    )
-    | BOT_CONVERSATION_SOURCES
-)
-
-
 async def _executor_platform(ctx: SectionContext) -> str:
     """State the platform the user is on, which decides the executor's output formats.
 
@@ -145,7 +131,7 @@ async def _executor_platform(ctx: SectionContext) -> str:
     source, so naming them for every channel cost tokens off-desktop.
     """
     source = ConversationSource.coerce(ctx.source)
-    if source is None or source not in _USER_PLATFORMS:
+    if source is None or source not in USER_CHAT_SOURCES:
         return ""
     if source is ConversationSource.MCP:
         return (

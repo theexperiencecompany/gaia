@@ -139,6 +139,11 @@ UNRENDERED_SOURCES: frozenset[ConversationSource] = frozenset(
     {ConversationSource.VOICE, ConversationSource.MCP}
 )
 
+#: The sources a user chats from; a background or workflow conversation has no reader of its own.
+USER_CHAT_SOURCES: frozenset[ConversationSource] = (
+    _UI_SOURCES | BOT_CONVERSATION_SOURCES | {ConversationSource.MCP}
+)
+
 _ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
     ConversationSource.WEB: EntrySurface.WEB,
     ConversationSource.MOBILE: EntrySurface.WEB,
