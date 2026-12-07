@@ -7,7 +7,14 @@ from typing import Any
 from playwright.sync_api import StorageState
 import pytest
 
-from app.browser_host.wire import CreatedSession, FieldValue, PageLoad, RefusalInfo, SessionInfo
+from app.browser_host.wire import (
+    ConflictReason,
+    CreatedSession,
+    FieldValue,
+    PageLoad,
+    RefusalInfo,
+    SessionInfo,
+)
 from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
 from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
@@ -42,9 +49,9 @@ class FakeHostClient:
         #: The gate's refusals by id; a permit of one not permittable is a conflict.
         self.refusals: dict[str, RefusalInfo] = {}
         self.permitted: list[str] = []
-        #: Secrets the host typed, with the site each was bound to; off_site refuses.
+        #: Secrets the host typed, with the site each was bound to; a typing_refused reason refuses.
         self.typed: list[tuple[str, str]] = []
-        self.off_site = False
+        self.typing_refused: ConflictReason | None = None
         self.states: dict[str, Any] = {}
         self.gone: set[str] = set()
         self.live = True
@@ -131,19 +138,19 @@ class FakeHostClient:
     async def read_refusal(self, session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
         self._alive(session_id, host_url)
         if refusal_id not in self.refusals:
-            raise BrowserHostConflict(f"no refusal {refusal_id}")
+            raise BrowserHostConflict(ConflictReason.REFUSAL_NOT_FOUND)
         return self.refusals[refusal_id]
 
     async def permit_refusal(self, session_id: str, refusal_id: str, host_url: str) -> None:
         refusal = await self.read_refusal(session_id, refusal_id, host_url)
         if not refusal.permittable:
-            raise BrowserHostConflict("not permittable")
+            raise BrowserHostConflict(ConflictReason.NOT_PERMITTABLE)
         self.permitted.append(refusal_id)
 
     async def type_secret(self, session_id: str, text: str, site: str, host_url: str) -> str:
         self._alive(session_id, host_url)
-        if self.off_site:
-            raise BrowserHostConflict(f"the focused field is not on {site}")
+        if self.typing_refused is not None:
+            raise BrowserHostConflict(self.typing_refused)
         self.typed.append((text, site))
         return site
 

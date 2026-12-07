@@ -9,10 +9,14 @@ images it showed; a step card with the page's photo follows in the background.
 from __future__ import annotations
 
 from functools import partial
+import hashlib
 import json
 
 from app.browser_host.gate_records import RefusalKind
+from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
+    BROWSER_HARMLESS_KEPT,
+    SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
     SECRET_OFF_SITE,
     SECRET_UNKNOWN,
@@ -27,8 +31,16 @@ from app.services.browser.page_check import check_page_change
 from app.services.browser.sandbox_runner import CellQuestion, CellResult, run_cell
 from app.services.browser.store import JudgedStep
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
+from app.utils.sites import host_of
+from shared.py.wide_events import log
 
 _CHECK, _TYPE_SECRET = "check", "type_secret"
+
+
+def _harmless_key(refusal: RefusalInfo) -> str:
+    """Name held page JavaScript by its site, why it was held and its code: the judge's whole input."""
+    held = f"{host_of(refusal.url)}\n{refusal.summary}\n{refusal.code}"
+    return hashlib.sha256(held.encode()).hexdigest()
 
 
 async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
@@ -38,8 +50,18 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     if refusal.kind is not RefusalKind.NEEDS_CHECK:
         # The judge only weighs held page JavaScript: a final click waits for the user.
         return {"permitted": False, "summary": browser.secrets.mask(refusal.summary)}
+    seen = _harmless_key(refusal)
+    if seen in browser.record.harmless:
+        log.set_ns("browser", page_check={"final": None, "cached": True})
+        await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
+        return {"permitted": True}
     verdict = await check_page_change(browser.owner.user_id, refusal)
+    log.set_ns(
+        "browser",
+        page_check={"final": verdict.final.value if verdict.final else None, "cached": False},
+    )
     if verdict.final is None:
+        browser.record.harmless = [*browser.record.harmless, seen][-BROWSER_HARMLESS_KEPT:]
         await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
         return {"permitted": True}
     summary = browser.secrets.mask(verdict.summary)
@@ -58,7 +80,9 @@ async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
         typed_on = await host_client.type_secret(
             host.session_id, secret.value, secret.site, host.host_url
         )
-    except BrowserHostConflict:
+    except BrowserHostConflict as exc:
+        if exc.reason is ConflictReason.FIELD_NOT_FOR_SECRET:
+            return {"error": SECRET_FIELD_SHOWS_IT.format(name=name)}
         return {"error": SECRET_OFF_SITE.format(name=name, site=secret.site)}
     return {"typed": typed_on}
 

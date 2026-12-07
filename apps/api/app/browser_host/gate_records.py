@@ -128,4 +128,13 @@ class GateRecord:
 
     def follow_with_dialog(self, page: str) -> None:
         """Let the confirm an approved step opens be answered OK: the user approved the step, not half of it."""
-        self.permits[PermitKey(page, "dialog", "")] = time.monotonic() + PERMIT_TTL_SECONDS
+        self.permits[dialog_permit(page)] = time.monotonic() + PERMIT_TTL_SECONDS
+
+    def end_dialog_follow(self, page: str) -> None:
+        """Close what follow_with_dialog opened once the step's dispatch is over: a later confirm asks again."""
+        self.permits.pop(dialog_permit(page), None)
+
+
+def dialog_permit(page: str) -> PermitKey:
+    """Return the permit to answer OK to a dialog on page."""
+    return PermitKey(page, "dialog", "")

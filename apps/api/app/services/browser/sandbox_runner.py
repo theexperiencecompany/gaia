@@ -16,11 +16,13 @@ import json
 from pathlib import Path
 import re
 import shlex
+import time
 
 from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from pydantic import BaseModel, Field
 
+from app.browser_host.gate_records import RefusalKind
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
@@ -39,6 +41,7 @@ from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.session import BrowserHostSession
 from app.services.sandbox import CodingSandbox, acquire_sandbox
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from shared.py.wide_events import log
 
 _RUNNER_SOURCE = Path(__file__).resolve().parents[3] / "scripts" / "sandbox_browser"
 _READY, _ASK, _RESULT, _DOWN = "ready", "ask", "result", "down"
@@ -77,7 +80,7 @@ class CellRefusal(BaseModel):
     """A step the host's gate stopped during the cell."""
 
     refusal_id: str
-    kind: str
+    kind: RefusalKind
     summary: str
 
 
@@ -236,16 +239,29 @@ async def run_cell(
     user_id: str, conversation_id: str, host: BrowserHostSession, code: str, answer: Answerer
 ) -> CellResult:
     """Run code as one browser-use cell on host's session, answering its questions through answer."""
+    started = time.monotonic()
     async with acquire_sandbox(user_id) as sbx:
         sandbox = _e2b(sbx)
         line = await _cell(sandbox, host.session_id, code, answer)
-        if _DOWN in line:
+        restarted = _DOWN in line
+        if restarted:
             await _install(sandbox)
             await _start_runner(sandbox, conversation_id, host)
             line = await _cell(sandbox, host.session_id, code, answer)
         if _RESULT not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
-        return CellResult.model_validate(line[_RESULT])
+        result = CellResult.model_validate(line[_RESULT])
+    log.set_ns(
+        "browser",
+        cell={
+            "ms": round((time.monotonic() - started) * 1000),
+            "runner_started": restarted,
+            "errored": bool(result.error),
+            "refusal": result.refusal.kind if result.refusal else None,
+            "page_unread": bool(result.page.unread),
+        },
+    )
+    return result
 
 
 def _e2b(sbx: CodingSandbox) -> AsyncSandbox:

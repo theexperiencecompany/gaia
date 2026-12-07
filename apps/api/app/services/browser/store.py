@@ -115,6 +115,8 @@ class BrowserRecord(BaseModel):
     task_id: str | None = None
     #: What each page-JavaScript refusal was judged to do, by refusal id: browser_submit asks about it.
     judged: dict[str, JudgedStep] = Field(default_factory=dict)
+    #: Page JavaScript the check found harmless, as harmless_key names it: let through unjudged again.
+    harmless: list[str] = Field(default_factory=list)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None

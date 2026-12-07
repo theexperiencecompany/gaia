@@ -42,8 +42,9 @@ from app.browser_host.page_reads import photograph, read_fields, read_load, rest
 from app.browser_host.proxy import run_cdp_proxy
 from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
-from app.browser_host.typing import FieldNotOnSiteError, type_into_focus
+from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
+    ConflictReason,
     CreatedSession,
     CreateSessionRequest,
     FieldValues,
@@ -288,7 +289,7 @@ async def read_refusal(request: Request, session_id: str, refusal_id: str) -> Re
     log.set(browser={"session_id": session_id, "operation": "read_refusal"})
     refusal = _host_session(session_id).gate.refusals.get(refusal_id)
     if refusal is None:
-        raise HTTPException(status_code=409, detail="refusal_not_found")
+        raise HTTPException(status_code=409, detail=ConflictReason.REFUSAL_NOT_FOUND)
     return RefusalInfo(
         refusal_id=refusal.refusal_id,
         kind=refusal.kind,
@@ -308,7 +309,7 @@ async def permit_refusal(request: Request, session_id: str, refusal_id: str) -> 
     try:
         _host_session(session_id).gate.permit(refusal_id)
     except KeyError as exc:
-        raise HTTPException(status_code=409, detail="not_permittable") from exc
+        raise HTTPException(status_code=409, detail=ConflictReason.NOT_PERMITTABLE) from exc
 
 
 @app.post("/sessions/{session_id}/type")
@@ -322,7 +323,9 @@ async def type_secret(request: Request, session_id: str, payload: TypeSecretRequ
             request, partial(type_into_focus, _host, session, payload.text, payload.site)
         )
     except FieldNotOnSiteError as exc:
-        raise HTTPException(status_code=409, detail="field_not_on_site") from exc
+        raise HTTPException(status_code=409, detail=ConflictReason.FIELD_NOT_ON_SITE) from exc
+    except FieldNotForSecretError as exc:
+        raise HTTPException(status_code=409, detail=ConflictReason.FIELD_NOT_FOR_SECRET) from exc
     return TypedSecret(host=host)
 
 

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from app.browser_host import typing as typing_mod
+from app.browser_host import typing as typing_mod, typing as typing_module
 from app.browser_host.cdp_mux import CDPTimeoutError
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.typing import FieldNotOnSiteError, type_into_focus
@@ -85,6 +85,34 @@ async def test_a_field_off_the_secret_s_site_is_never_typed_into(document_url: s
     assert "Input.insertText" not in engine.methods
     assert session.typed_secrets == set()
     assert session.secret_documents == set()
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "field",
+    [{"input_type": "text", "label": "Search"}, {"tag": "textarea", "input_type": ""}],
+    ids=["text", "textarea"],
+)
+async def test_a_secret_is_never_typed_into_a_field_that_shows_it(field: dict[str, Any]) -> None:
+    engine = _engine({**_field("https://github.com/search"), **field})
+    session = make_session(mux=engine)
+
+    with pytest.raises(typing_module.FieldNotForSecretError):
+        await type_into_focus(make_host(mux=engine), session, "hunter2", "github.com")
+
+    assert "Input.insertText" not in engine.methods
+    assert session.typed_secrets == set()
+
+
+async def test_a_one_time_code_field_takes_a_secret() -> None:
+    engine = _engine(
+        {**_field("https://github.com/2fa"), "input_type": "text", "autocomplete": "one-time-code"}
+    )
+    session = make_session(mux=engine)
+
+    await type_into_focus(make_host(mux=engine), session, "123456", "github.com")
+
+    assert engine.params_for("Input.insertText") == [{"text": "123456"}]
 
 
 async def test_with_nothing_focused_nothing_is_typed() -> None:

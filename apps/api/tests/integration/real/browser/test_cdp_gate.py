@@ -210,13 +210,15 @@ def _plain_keys(text: str, session: str | None = None) -> list[dict[str, Any]]:
 async def test_page_javascript_reads_freely_and_changes_nothing_until_checked(
     gated: _Gated, sandbox: _Sandbox
 ) -> None:
-    await sandbox.open(gated.site.url("/form"))
+    # A form with no password or code field: its page JavaScript goes to GAIA's check.
+    await sandbox.open(gated.site.url("/apply"))
 
     assert await sandbox.read("document.querySelectorAll('input').length") > 0
+    title = await sandbox.read("document.title")
     stopped = await sandbox.send("Runtime.evaluate", expression="document.title = 'changed'")
     record = await sandbox.refusal(stopped)
     assert (record["kind"], record["code"]) == ("needs_check", "document.title = 'changed'")
-    assert await sandbox.read("document.title") == "Web form"
+    assert await sandbox.read("document.title") == title
 
     assert await sandbox.permit(stopped) == 204
     await sandbox.send("Runtime.evaluate", expression="document.title = 'changed'")
@@ -289,6 +291,29 @@ async def test_enter_in_a_message_box_is_its_send(gated: _Gated, sandbox: _Sandb
     )
 
     assert (await sandbox.refusal(stopped))["kind"] == "needs_approval"
+
+
+async def test_changing_page_javascript_on_a_sign_in_page_waits_for_the_user(
+    gated: _Gated, sandbox: _Sandbox
+) -> None:
+    await sandbox.open(gated.site.url("/login"))
+    fill = "document.querySelector('#password').value = 'guessed'"
+
+    stopped = await sandbox.send("Runtime.evaluate", expression=fill)
+
+    record = await sandbox.refusal(stopped)
+    assert (record["kind"], record["code"]) == ("needs_approval", fill)
+    assert await sandbox.read("document.querySelector('#password').value") == ""
+
+
+async def test_a_reload_loads_the_pages_address_afresh(gated: _Gated, sandbox: _Sandbox) -> None:
+    await sandbox.open(gated.site.url("/form"))
+
+    reloaded = await sandbox.send("Page.reload")
+
+    assert "error" not in reloaded
+    await sandbox.until("document.readyState === 'complete'")
+    assert await sandbox.read("location.pathname") == "/form"
 
 
 async def test_a_batch_types_a_username_but_nothing_types_a_password(

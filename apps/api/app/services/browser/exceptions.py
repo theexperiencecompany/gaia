@@ -1,5 +1,6 @@
 """Typed failures for the browser-automation capability."""
 
+from app.browser_host.wire import ConflictReason
 from app.constants.browser import BROWSER_RECORD_STALE
 
 
@@ -40,4 +41,8 @@ class BrowserHandoffNotOwned(BrowserAutomationError):
 
 
 class BrowserHostConflict(BrowserAutomationError):
-    """The host refused a step as asked: a secret's field is off its site, or a refusal cannot be permitted."""
+    """The host refused a step as asked: a secret's field is off its site or shows it, or a refusal cannot be permitted."""
+
+    def __init__(self, reason: ConflictReason) -> None:
+        super().__init__(reason.value)
+        self.reason = reason

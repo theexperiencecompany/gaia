@@ -1,8 +1,9 @@
 """GAIA's own typing of a secret: into the focused field, only when that field is on the secret's site.
 
 The sandbox never holds a secret's value. The API sends it here; the host reads the
-focused field itself (through any cross-origin frame) and types only when that field's
-document is https on the secret's site, so the value cannot land on another page.
+focused field itself (through any cross-origin frame) and types only into a password or
+one-time-code field whose document is https on the secret's site, so the value can land
+neither on another page nor in a field that shows it.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.focused_page import focused_page
 from app.browser_host.host import BrowserHost, HostSession
 from app.browser_host.proxy_gate import PageInspector
+from app.services.browser.user_only import typed_by_gaia_only
 from app.utils.sites import on_site
 
 _TYPING_TIMEOUT_SECONDS = 10.0
@@ -21,6 +23,10 @@ _SECURE_SCHEME = "https"
 
 class FieldNotOnSiteError(RuntimeError):
     """Raised when the focused field is missing or its page is not on the secret's site."""
+
+
+class FieldNotForSecretError(RuntimeError):
+    """Raised when the focused field would show the secret: only a password or one-time-code field takes one."""
 
 
 async def type_into_focus(host: BrowserHost, session: HostSession, text: str, site: str) -> str:
@@ -37,6 +43,8 @@ async def type_into_focus(host: BrowserHost, session: HostSession, text: str, si
                 or not on_site(page.hostname, site)
             ):
                 raise FieldNotOnSiteError(f"the focused field is not on {site}")
+            if typed_by_gaia_only(located.element) is None:
+                raise FieldNotForSecretError("the focused field is not a password or code field")
             await cdp_call(
                 session.mux,
                 "Input.insertText",

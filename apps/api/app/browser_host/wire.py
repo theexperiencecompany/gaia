@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from playwright.sync_api import StorageState
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -88,10 +90,19 @@ class TypedSecret(BaseModel):
     host: str
 
 
-class HostConflict(BaseModel):
-    """A 409's body: why the host can never take the step (not_permittable, refusal_not_found, field_not_on_site)."""
+class ConflictReason(StrEnum):
+    """Why the host can never take a step as asked: a 409's detail."""
 
-    detail: str
+    NOT_PERMITTABLE = "not_permittable"
+    REFUSAL_NOT_FOUND = "refusal_not_found"
+    FIELD_NOT_ON_SITE = "field_not_on_site"
+    FIELD_NOT_FOR_SECRET = "field_not_for_secret"  # nosec B105 -- a refusal reason, not a credential
+
+
+class HostConflict(BaseModel):
+    """A 409's body."""
+
+    detail: ConflictReason
 
 
 class PageLoad(BaseModel):

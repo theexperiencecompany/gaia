@@ -26,6 +26,8 @@ class CdpRule(StrEnum):
     KEY = "key"
     #: Text typed into the focused element: refused into a sign-in or code field.
     TYPE = "type"
+    #: Reloads the page: sent as a fresh load of its address, so a form's result never re-posts.
+    RELOAD = "reload"
     #: Answers a JavaScript dialog: accepting a confirm or prompt is a final step.
     DIALOG = "dialog"
     #: GAIA's own batch: its commands run here, in order, each under this table.
@@ -41,6 +43,8 @@ MOUSE_METHOD = "Input.dispatchMouseEvent"
 KEY_METHOD = "Input.dispatchKeyEvent"
 INSERT_TEXT_METHOD = "Input.insertText"
 DIALOG_METHOD = "Page.handleJavaScriptDialog"
+RELOAD_METHOD = "Page.reload"
+NAVIGATE_METHOD = "Page.navigate"
 
 _FORWARDED = frozenset(
     {
@@ -100,7 +104,6 @@ _FORWARDED = frozenset(
 _NAVIGATIONS = frozenset(
     {
         "Page.navigate",
-        "Page.reload",
         "Page.navigateToHistoryEntry",
         "Target.createTarget",
     }
@@ -108,6 +111,7 @@ _NAVIGATIONS = frozenset(
 _RULES: dict[str, CdpRule] = {
     **dict.fromkeys(_FORWARDED, CdpRule.FORWARD),
     **dict.fromkeys(_NAVIGATIONS, CdpRule.NAVIGATE),
+    RELOAD_METHOD: CdpRule.RELOAD,
     EVALUATE_METHOD: CdpRule.EVALUATE,
     CALL_FUNCTION_METHOD: CdpRule.EVALUATE,
     MOUSE_METHOD: CdpRule.POINTER,

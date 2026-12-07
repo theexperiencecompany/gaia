@@ -788,6 +788,24 @@ _WRITE = {
 }
 
 
+@pytest.mark.regression
+async def test_a_reload_is_a_fresh_load_of_the_pages_address_never_a_form_re_post(
+    running: _Proxy,
+) -> None:
+    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/thanks"}}
+    running.client.send({"id": 7, "method": "Page.reload", "sessionId": "page-1", "params": {}})
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 7
+    (sent,) = running.mux.exchanged
+    assert (sent["method"], sent["sessionId"], sent["params"]) == (
+        "Page.navigate",
+        "page-1",
+        {"url": "https://shop.test/thanks"},
+    )
+
+
 async def test_page_javascript_runs_side_effect_free_and_its_reply_comes_back_on_the_clients_id(
     running: _Proxy,
 ) -> None:

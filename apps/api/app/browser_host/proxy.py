@@ -27,12 +27,14 @@ from pydantic import JsonValue
 from app.browser_host.cdp_mux import CdpFrame
 from app.browser_host.cdp_policy import (
     BATCH_METHOD,
+    NAVIGATE_METHOD,
     REQUEST_WILL_BE_SENT,
     WITHHELD_EVENTS,
     WITHHELD_REQUEST_FIELDS,
     CdpRule,
     rule_for,
 )
+from app.browser_host.gate_records import Refusal
 from app.browser_host.proxy_gate import CdpGate, OpenDialog, is_side_effect_reply, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
 from app.config.browser_host_settings import browser_host_settings
@@ -59,9 +61,8 @@ _CONTEXT_SCOPED_EVENTS = frozenset(
 # Network.setBlockedURLs filters subresources only and does not stop a top-level
 # navigation, so file:///etc/passwd and chrome:// are refused here, before the engine.
 _ALLOWED_NAVIGATION_SCHEMES = frozenset({"http", "https"})
-_NAVIGATE_METHOD = "Page.navigate"
 _CREATE_TARGET_METHOD = "Target.createTarget"
-_NAVIGATION_METHODS = frozenset({_NAVIGATE_METHOD, _CREATE_TARGET_METHOD})
+_NAVIGATION_METHODS = frozenset({NAVIGATE_METHOD, _CREATE_TARGET_METHOD})
 # The engine's inert blank page, the one non-web URL the host itself opens.
 _BLANK_URL = "about:blank"
 # The load signal that closes a navigation's timing (see metrics.py).
@@ -254,7 +255,7 @@ def _masked_json(value: JsonValue, mask: Callable[[str], str]) -> JsonValue:
 def _note_command(host: BrowserHost, session: HostSession, message: dict[str, Any]) -> None:
     """Record what a forwarded command tells the host: navigation timing, a new page, a tab brought forward."""
     method = message.get("method")
-    if method == _NAVIGATE_METHOD:
+    if method == NAVIGATE_METHOD:
         host.note_navigation_started(session.session_id)
     elif method == _CREATE_TARGET_METHOD:
         host.note_page_created(session.session_id)
@@ -319,7 +320,15 @@ class _Bridge:
     async def _run_gated(self, message: CdpFrame) -> CdpFrame:
         """Run one gated command (or a batch's command) and return the reply it earns."""
         mux = self.session.mux
-        if rule_for(message.get("method")) is CdpRule.EVALUATE:
+        rule = rule_for(message.get("method"))
+        if rule is CdpRule.RELOAD:
+            load = await self.gate.as_fresh_load(message)
+            if isinstance(load, Refusal):
+                self._log_refusal(message, load.summary)
+                return refusal_reply(None, f"{load.summary}: {load.kind.value}", load)
+            _note_command(self.host, self.session, load)
+            return await mux.exchange(load)
+        if rule is CdpRule.EVALUATE:
             held = await self.gate.hold_secret_read(message)
             if held is not None:
                 self._log_refusal(message, held.summary)
@@ -335,7 +344,10 @@ class _Bridge:
         if refusal is not None:
             self._log_refusal(message, refusal.summary)
             return refusal_reply(None, f"{refusal.summary}: {refusal.kind.value}", refusal)
-        return await mux.exchange(message)
+        try:
+            return await mux.exchange(message)
+        finally:
+            self.gate.dispatched(message)
 
     async def _run_batch(self, message: CdpFrame) -> CdpFrame:
         """Run a batch's commands in order under the gate; stop at the first error or a dialog one opens."""

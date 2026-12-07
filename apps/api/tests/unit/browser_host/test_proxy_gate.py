@@ -574,6 +574,39 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     assert await gate.check(_dialog()) is not None
 
 
+async def test_an_approved_click_lets_the_confirm_it_opens_through_and_no_later_one() -> None:
+    engine = _Engine()
+    _at_point(engine, (42, _submit()), (42, _submit()))
+    gate, record = _gate(engine)
+    held = await gate.check(_press())
+    assert held is not None
+    record.permit(held.refusal_id)
+
+    approved = _press()
+    assert await gate.check(approved) is None
+    gate.dispatched(approved)
+    gate.note_event(_opened("confirm"))
+    assert await gate.check(_dialog()) is None
+
+
+@pytest.mark.regression
+async def test_an_approved_click_that_opened_no_confirm_leaves_no_permit_for_a_later_one() -> None:
+    engine = _Engine()
+    _at_point(engine, (42, _submit()), (42, _submit()))
+    gate, record = _gate(engine)
+    held = await gate.check(_press())
+    assert held is not None
+    record.permit(held.refusal_id)
+    approved = _press()
+    assert await gate.check(approved) is None
+
+    gate.dispatched(approved)
+    gate.dispatched(_press(event="mouseReleased"))
+    gate.note_event(_opened("confirm"))
+
+    assert await gate.check(_dialog()) is not None
+
+
 async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreadable() -> None:
     gate, _ = _gate(_Engine())
     gate.note_event(_opened("confirm", "Are you sure?"))

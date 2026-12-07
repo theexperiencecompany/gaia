@@ -28,6 +28,7 @@ from app.browser_host.cdp_mux import (
 )
 from app.browser_host.cdp_policy import (
     CALL_FUNCTION_METHOD,
+    NAVIGATE_METHOD,
     CdpRule,
     rule_for,
 )
@@ -38,6 +39,7 @@ from app.browser_host.gate_records import (
     RefusalKind,
     SecretDocument,
     code_hash,
+    dialog_permit,
 )
 from app.constants.browser import UserOnlyStep
 from app.services.browser.elements import (
@@ -299,7 +301,8 @@ class PageInspector:
         """Return why only GAIA may type on the session's document (a password or code field); None without one."""
         reply = await self._call(
             "Runtime.evaluate",
-            {"expression": FIELD_FACTS_SCRIPT, "returnByValue": True, "throwOnSideEffect": True},
+            # The gate's own read: innerText lays the page out, which V8 counts as a side effect.
+            {"expression": FIELD_FACTS_SCRIPT, "returnByValue": True},
             session,
         )
         fields = PAGE_FIELDS.validate_python(reply["result"].get("value"))
@@ -429,6 +432,25 @@ class CdpGate:
             session, "Run page JavaScript that changes the page", code, key
         )
 
+    async def as_fresh_load(self, message: CdpFrame) -> CdpFrame | Refusal:
+        """Return a reload as a load of the page's address, which never re-posts a form; refused when unreadable."""
+        session = _session_of(message)
+        try:
+            url = await self._inspect.url(session)
+        except (CdpCommandError, CDPTimeoutError) as exc:
+            return self._refuse_unreadable(exc)
+        return {**message, "method": NAVIGATE_METHOD, "params": {"url": url}}
+
+    def dispatched(self, message: CdpFrame) -> None:
+        """Note the engine answered a command it let through, closing an approved step's confirm once its gesture ends.
+
+        A click's confirm opens on its release, and Chrome holds the release's reply until
+        the dialog closes: a press (or key down) leaves the permit for the release that follows.
+        """
+        if _params(message).get("type") in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
+            return
+        self._record.end_dialog_follow(self._page(_session_of(message)))
+
     async def check(self, message: CdpFrame) -> Refusal | None:
         """Return the refusal for a gated, non-evaluation command, or None to let it through."""
         rule = rule_for(message.get("method"))
@@ -536,7 +558,7 @@ class CdpGate:
         opened = self._dialogs.get(session)
         if opened is None or opened.type not in _COMMITTING_DIALOGS:
             return None
-        key = PermitKey(self._page(session), "dialog", "")
+        key = dialog_permit(self._page(session))
         if self._record.take(key):
             return None
         kind = label_kind(opened.message)

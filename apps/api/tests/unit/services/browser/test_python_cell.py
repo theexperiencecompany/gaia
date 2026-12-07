@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from app.browser_host.gate_records import RefusalKind
-from app.browser_host.wire import RefusalInfo
+from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
+    SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
     SECRET_OFF_SITE,
     SECRET_UNKNOWN,
@@ -125,6 +126,23 @@ async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_t
     assert browser.record.judged == {}
 
 
+async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+) -> None:
+    leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_CHECK)
+    verdict.append(PageCheck(final=None, summary="Opens a menu"))
+    cell.questions = [
+        CellQuestion(type="check", refusal_id="r1"),
+        CellQuestion(type="check", refusal_id="r2"),
+    ]
+
+    await python_cell.run_python(_browser(), "js(...)", "Opening the menu twice")
+
+    assert cell.answers == [{"permitted": True}, {"permitted": True}]
+    assert leases.permitted == ["r1", "r2"]
+
+
 @pytest.mark.parametrize("kind", [RefusalKind.NEEDS_APPROVAL, RefusalKind.USER_ONLY])
 async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
     cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient, kind: RefusalKind
@@ -168,16 +186,23 @@ async def test_a_secret_is_typed_by_the_host_bound_to_its_own_site(
     assert cell.answers == [{"typed": "shop.test"}]
 
 
-async def test_a_secret_off_its_site_is_refused_and_never_typed(
-    cell: _Cell, leases: FakeHostClient
+@pytest.mark.parametrize(
+    ("reason", "said"),
+    [
+        (ConflictReason.FIELD_NOT_ON_SITE, SECRET_OFF_SITE.format(name="pw", site="shop.test")),
+        (ConflictReason.FIELD_NOT_FOR_SECRET, SECRET_FIELD_SHOWS_IT.format(name="pw")),
+    ],
+)
+async def test_a_secret_the_host_will_not_type_is_refused_with_its_reason(
+    cell: _Cell, leases: FakeHostClient, reason: ConflictReason, said: str
 ) -> None:
-    leases.off_site = True
+    leases.typing_refused = reason
     cell.questions = [CellQuestion(type="type_secret", name="pw")]
 
     await python_cell.run_python(_browser(), "type_secret('pw')", "Signing in")
 
     assert leases.typed == []
-    assert cell.answers == [{"error": SECRET_OFF_SITE.format(name="pw", site="shop.test")}]
+    assert cell.answers == [{"error": said}]
 
 
 async def test_a_secret_given_to_another_server_asks_for_it_again_and_an_unknown_one_says_so(

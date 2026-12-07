@@ -375,6 +375,9 @@ SECRET_UNKNOWN = "{name} names no secret you gave this browser; nothing was type
 SECRET_OFF_SITE = (  # nosec B105 -- report wording, not a credential
     "{name} is only typed on {site} over https; the focused field is not there."
 )
+SECRET_FIELD_SHOWS_IT = (  # nosec B105 -- report wording, not a credential
+    "{name} is only typed into a password or one-time-code field; the focused field is neither."
+)
 SUBMIT_NOT_PERMITTABLE = (
     "That stop cannot be let through: it is a step only the user may take, or it is no "
     "longer held (it expired, or went through already). Run the step again to see where it stands."
@@ -468,6 +471,8 @@ ALREADY_ON_PAGE = (
 )
 #: How many of a run's browser tool results its wide event keeps, newest last.
 BROWSER_LOGGED_RESULTS = 40
+#: How many page scripts found harmless a browser remembers, newest last, to let through unjudged.
+BROWSER_HARMLESS_KEPT = 64
 
 
 #: How long one executor run may drive the browser before it stops and says where it got to.
