@@ -7262,13 +7262,13 @@
         "type": "string"
       },
       "ConnectedAppAccessLevel": {
-        "description": "What one access level lets an app use.",
+        "description": "What one access level adds to the levels below it.",
         "properties": {
           "access": {
             "$ref": "#/components/schemas/ConnectedAppAccess"
           },
           "allows": {
-            "description": "Display names of the GAIA tool categories it reaches",
+            "description": "For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding",
             "items": {
               "type": "string"
             },
@@ -7392,7 +7392,7 @@
         "description": "What the consent page shows for a pending request.",
         "properties": {
           "access_levels": {
-            "description": "What each access level lets the app use, read first",
+            "description": "What each access level adds, read first; read_write also holds read's",
             "items": {
               "$ref": "#/components/schemas/ConnectedAppAccessLevel"
             },
