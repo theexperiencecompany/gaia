@@ -1,31 +1,36 @@
 """An outside app connects to a user's GAIA end to end on the real app, Postgres, Redis and Mongo.
 
 Only WorkOS is a double: a wos_session cookie whose value is a user id signs that user in. The
-/mcp route is a stub added to the test app; the real MCP mount is the tool track's.
+/mcp resource is the real mount, with its MCP sessions running as the app's lifespan runs them.
 """
 
+import asyncio
 import base64
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 import hashlib
 import http.server
 import json
 import secrets
 import threading
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
+from langgraph.store.base import SearchItem, SearchOp
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextContent
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select
 
-from app.api.v1.middleware.auth import (
-    PostHogRequestContextMiddleware,
-    WorkOSAuthMiddleware,
-    get_current_user,
-)
+from app.agents.tools.core import retrieval
+from app.api.mcp_server import running_mcp_sessions
+from app.api.v1.middleware.auth import PostHogRequestContextMiddleware, WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement import EntitlementMiddleware
 from app.api.v1.middleware.logging import LoggingMiddleware
 from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddleware
@@ -43,17 +48,18 @@ from app.models.connected_app import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps import clients, grants
-from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.hil.preferences import set_tool_override
 from app.services.refresh_credential import hash_refresh_token
 from app.utils.auth_utils import build_user_context
-from tests.helpers import pick_free_port
+from tests.helpers import pick_free_port, search_store
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("pg_engine", "real_redis", "mongo_db"),
+    pytest.mark.usefixtures("pg_engine", "real_redis", "mongo_db", "real_tool_registry"),
 ]
 
 REDIRECT = "http://127.0.0.1:33418/callback"
+TODO_TITLE = "Buy milk"
 SCOPES = "gaia:read gaia:write"
 
 
@@ -82,7 +88,8 @@ def _middleware(app: FastAPI) -> None:
 
 
 @pytest.fixture
-async def api() -> AsyncIterator[httpx.AsyncClient]:
+async def transport() -> AsyncIterator[httpx.ASGITransport]:
+    """Serve the real app, its OAuth routes and its /mcp mount, with the MCP sessions running."""
     with (
         patch("app.core.app_factory.configure_middleware", _middleware),
         patch("app.core.app_factory.lifespan", _noop_lifespan),
@@ -91,22 +98,28 @@ async def api() -> AsyncIterator[httpx.AsyncClient]:
         from app.core.app_factory import create_app
 
         app = create_app()
+        stop = asyncio.Event()
+        running = asyncio.Event()
 
-        @app.post("/mcp")
-        async def mcp_stub(request: Request) -> dict[str, object]:
-            user = get_current_user(request)
-            principal: ConnectedAppPrincipal | None = getattr(request.state, "connected_app", None)
-            assert user is not None and principal is not None
-            return {
-                "user_id": user.user_id,
-                "auth_provider": user.auth_provider,
-                "grant_id": principal.grant_id,
-                "scopes": sorted(scope.value for scope in principal.scopes),
-            }
+        async def serve_sessions() -> None:
+            # One task owns the session manager's task group from entry to exit, as a lifespan does.
+            async with running_mcp_sessions(app):
+                running.set()
+                await stop.wait()
 
-        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-        async with httpx.AsyncClient(transport=transport, base_url=settings.HOST) as client:
-            yield client
+        sessions = asyncio.create_task(serve_sessions())
+        await running.wait()
+        try:
+            yield httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        finally:
+            stop.set()
+            await sessions
+
+
+@pytest.fixture
+async def api(transport: httpx.ASGITransport) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(transport=transport, base_url=settings.HOST) as client:
+        yield client
 
 
 async def _noop_lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -223,7 +236,42 @@ async def _connect(
 
 
 async def _mcp(api: httpx.AsyncClient, access_token: str) -> httpx.Response:
-    return await api.post("/mcp", headers={"Authorization": f"Bearer {access_token}"})
+    """List the tools with one bare JSON-RPC request, for the HTTP answer the auth layers give."""
+    return await api.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+
+
+@asynccontextmanager
+async def _mcp_session(
+    transport: httpx.ASGITransport, access_token: str
+) -> AsyncIterator[ClientSession]:
+    """Connect the real MCP client to /mcp as the app the access token belongs to."""
+    async with (
+        httpx.AsyncClient(
+            transport=transport,
+            base_url=settings.HOST,
+            headers={"Authorization": f"Bearer {access_token}"},
+        ) as http,
+        streamable_http_client(f"{settings.HOST}/mcp", http_client=http) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        yield session
+
+
+async def _listed_todo_titles(session: ClientSession) -> list[str]:
+    """Return the titles list_todos shows the app, read through /mcp as the app reads them."""
+    listed = await session.call_tool("execute", {"tool_name": "list_todos", "data": {}})
+    assert not listed.isError, listed.content
+    [block] = listed.content
+    assert isinstance(block, TextContent)
+    return [todo["title"] for todo in json.loads(block.text)["todos"]]
 
 
 async def _grant_row(grant_id: str) -> ConnectedAppGrant:
@@ -271,12 +319,6 @@ class TestDynamicRegistrationJourney:
         assert called.status_code == 200, called.text
         grant = await grants.live_grant_for_app(pro_user, client_id)
         assert grant is not None
-        assert called.json() == {
-            "user_id": pro_user,
-            "auth_provider": "connected_app",
-            "grant_id": grant.id,
-            "scopes": ["gaia:read", "gaia:write"],
-        }
 
         refreshed = await _refresh(api, client_id, tokens["refresh_token"])
         assert refreshed.status_code == 200, refreshed.text
@@ -346,7 +388,7 @@ class TestDynamicRegistrationJourney:
         assert _query(declined.json()["redirect_url"]) == {"error": "access_denied", "state": "xyz"}
 
     async def test_narrowing_in_settings_lands_on_the_apps_next_request(
-        self, api: httpx.AsyncClient, pro_user: str
+        self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
     ) -> None:
         client_id = await _register(api)
         tokens = await _connect(api, client_id, pro_user)
@@ -360,8 +402,15 @@ class TestDynamicRegistrationJourney:
         )
 
         assert narrowed.status_code == 200 and narrowed.json()["access"] == "read"
-        called = await _mcp(api, tokens["access_token"])
-        assert called.status_code == 200 and called.json()["scopes"] == ["gaia:read"]
+        async with _mcp_session(transport, tokens["access_token"]) as session:
+            refused = await session.call_tool(
+                "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+            )
+            listed = await _listed_todo_titles(session)
+        assert refused.isError
+        assert refused.structuredContent is not None
+        assert refused.structuredContent["error"] == "read_only"
+        assert TODO_TITLE not in listed
 
     async def test_a_wrong_verifier_burns_the_code(
         self, api: httpx.AsyncClient, pro_user: str
@@ -395,6 +444,106 @@ class TestDynamicRegistrationJourney:
         assert wrong.status_code == 400 and wrong.json()["error"] == "invalid_grant"
         assert right.status_code == 400 and right.json()["error"] == "invalid_grant"
         assert await grants.live_grant_for_app(pro_user, client_id) is None
+
+
+def _catalog_answer(op: SearchOp) -> list[SearchItem]:
+    """Rank list_todos first in the todos space, as the real index does for "list my todos"."""
+    now = datetime.now(UTC)
+    hits = {"todos": [("list_todos", 0.9), ("create_todo", 0.6)]}.get(op.namespace_prefix[0], [])
+    return [
+        SearchItem(
+            namespace=op.namespace_prefix,
+            key=key,
+            value={},
+            created_at=now,
+            updated_at=now,
+            score=score,
+        )
+        for key, score in hits
+    ]
+
+
+class TestTheMcpResource:
+    """An outside app's model finds, reads and runs the user's tools through the real /mcp mount."""
+
+    async def test_a_read_grant_finds_reads_and_runs_a_read_tool_and_is_refused_a_write(
+        self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
+    ) -> None:
+        tokens = await _connect(api, await _register(api), pro_user, access="read")
+
+        # The one double: the catalog's vector index, which needs an embeddings provider.
+        index = search_store(_catalog_answer)
+        with patch.object(retrieval, "get_catalog_store", AsyncMock(return_value=index)):
+            async with _mcp_session(transport, tokens["access_token"]) as session:
+                tools = await session.list_tools()
+                found = await session.call_tool("search_tools", {"query": "list my todos"})
+                schema = await session.call_tool("get_tool_schema", {"tool_name": "list_todos"})
+                refused = await session.call_tool(
+                    "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+                )
+                listed = await _listed_todo_titles(session)
+
+        assert sorted(tool.name for tool in tools.tools) == [
+            "execute",
+            "get_tool_schema",
+            "search_tools",
+        ]
+        assert not found.isError, found.content
+        assert found.structuredContent is not None
+        assert "list_todos" in [tool["name"] for tool in found.structuredContent["tools"]]
+        assert not schema.isError, schema.content
+        assert schema.structuredContent is not None
+        assert schema.structuredContent["tool_name"] == "list_todos"
+        assert refused.isError
+        assert refused.structuredContent is not None
+        assert refused.structuredContent["error"] == "read_only"
+        assert TODO_TITLE not in listed
+
+    async def test_a_write_grant_runs_a_write_tool_as_its_user(
+        self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
+    ) -> None:
+        tokens = await _connect(api, await _register(api), pro_user, access="read_write")
+
+        async with _mcp_session(transport, tokens["access_token"]) as session:
+            wrote = await session.call_tool(
+                "execute",
+                {
+                    "tool_name": "create_todo",
+                    "data": {"title": TODO_TITLE},
+                    "idempotency_key": "create-milk",
+                },
+            )
+            listed = await _listed_todo_titles(session)
+
+        assert not wrote.isError, wrote.content
+        assert TODO_TITLE in listed
+
+    @pytest.mark.usefixtures("conversation_runtime")
+    async def test_a_write_the_user_asks_about_waits_on_them_in_gaia_and_runs_nothing(
+        self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
+    ) -> None:
+        tokens = await _connect(api, await _register(api), pro_user, access="read_write")
+        await set_tool_override(pro_user, "create_todo", True)
+
+        with (
+            patch("app.services.hil.bridge.notify_approval_pending", AsyncMock()) as pushed,
+            patch("app.services.hil.bridge.capture"),
+            patch("app.services.hil.preferences.capture"),
+        ):
+            async with _mcp_session(transport, tokens["access_token"]) as session:
+                asked = await session.call_tool(
+                    "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+                )
+                listed = await _listed_todo_titles(session)
+
+        assert asked.isError
+        assert asked.structuredContent is not None
+        assert asked.structuredContent["error"] == "approval_pending"
+        link = asked.structuredContent["approval"]["url"]
+        [block] = asked.content
+        assert isinstance(block, TextContent) and link in block.text
+        assert TODO_TITLE not in listed
+        pushed.assert_awaited_once()
 
 
 class _DocumentHandler(http.server.BaseHTTPRequestHandler):
@@ -474,7 +623,6 @@ class TestClientMetadataDocumentJourney:
         called = await _mcp(api, tokens["access_token"])
 
         assert called.status_code == 200, called.text
-        assert called.json()["scopes"] == ["gaia:read", "gaia:write"]
         async with get_db_session() as session:
             stored = await session.get(ConnectedAppClient, document_url)
         assert stored is not None
