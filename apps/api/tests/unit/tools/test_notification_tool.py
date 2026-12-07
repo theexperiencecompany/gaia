@@ -24,7 +24,7 @@ from app.agents.tools.notification_tool import (
     search_notifications,
     send_notification,
 )
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES
+from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
 from app.models.agent_config import agent_configurable, read_agent_configurable
@@ -696,10 +696,12 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
                 created_at=datetime(2026, 1, 1, tzinfo=UTC),
                 channels=[
                     ChannelDeliveryStatus(
-                        channel_type="inapp", status=NotificationStatus.DELIVERED
+                        channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
                     ),
                     ChannelDeliveryStatus(
-                        channel_type="telegram", status=NotificationStatus.DELIVERED, skipped=True
+                        channel_type=NotificationChannel.TELEGRAM,
+                        status=NotificationStatus.DELIVERED,
+                        skipped=True,
                     ),
                 ],
                 original_request=request,

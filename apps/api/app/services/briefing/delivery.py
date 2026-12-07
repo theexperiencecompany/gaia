@@ -18,6 +18,7 @@ from app.constants.briefing import (
 )
 from app.constants.notifications import (
     BriefNotificationKind,
+    DeliveryChannelType,
     NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
@@ -85,7 +86,7 @@ def _notification_metadata(
 
 async def _notify(
     user: UserDocument, brief: BriefingModel, plan: BriefDelivery, card: BriefCard | None
-) -> list[str]:
+) -> list[DeliveryChannelType]:
     """Notify in-app and, when pushed to email and wanted, by email; return the channels it reached."""
     payload = brief.payload
     by_email = plan.push and BriefChannel.EMAIL in plan.channels and _wants_email(user)
@@ -155,7 +156,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
     return result is OutboundResult.PUBLISHED
 
 
-async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[str]:
+async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[DeliveryChannelType]:
     """Run every delivery step the stored brief has left, then complete it; return the channels it reached.
 
     The orchestrator gets only in-app (plus email when wanted), never the chat platform: that
@@ -178,7 +179,11 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[str]:
     if plan.push and BriefChannel.CHAT in plan.channels and DeliveryStep.CHAT not in plan.done:
         target = await resolve_proactive_target(user.id)
         posted = isinstance(target, ChatChannel) and await _post_to_chat(user, target, brief)
-        platform = [target.source.value] if isinstance(target, ChatChannel) and posted else []
+        platform: list[DeliveryChannelType] = (
+            [NotificationChannel(target.source.value)]
+            if isinstance(target, ChatChannel) and posted
+            else []
+        )
         await briefing_repository.record_step(user.id, brief.id, DeliveryStep.CHAT, platform)
         reached += platform
     if plan.held_ids:

@@ -38,6 +38,10 @@ class NotificationChannel(StrEnum):
 CHANNEL_TYPE_PUSH: Final = "push"
 #: A Notice in the conversation the fact belongs to.
 CHANNEL_TYPE_CONVERSATION: Final = "conversation"
+#: A channel a notification's delivery is recorded under: a user-facing channel or an internal route.
+DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
+#: Every DeliveryChannelType value, for the column CHECK.
+DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 #: The title a pending approval's push carries.

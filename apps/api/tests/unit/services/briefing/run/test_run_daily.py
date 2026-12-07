@@ -42,6 +42,7 @@ from app.constants.briefing import (
     EditionFamily,
 )
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
@@ -137,7 +138,7 @@ class TestADailyBrief:
             f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
             f"{delivered_message(payload)}\n\nFull brief: {BRIEF_LINK}",
         ]
-        assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+        assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.TELEGRAM]
 
     async def test_a_brief_set_to_chat_only_sends_no_email(self, world: World) -> None:
         world.state.schedule = make_schedule(daily_channels=[BriefChannel.CHAT])

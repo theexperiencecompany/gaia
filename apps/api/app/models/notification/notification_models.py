@@ -5,7 +5,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import DeliveryChannelType, ProactiveMessageClass
 from app.models.document_models import OwnedDocument
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
@@ -156,7 +156,7 @@ class NotificationContent(BaseModel):
 class ChannelConfig(BaseModel):
     """Per-channel delivery settings for a notification request."""
 
-    channel_type: str  # 'inapp', 'telegram', 'discord'
+    channel_type: DeliveryChannelType
     enabled: bool = True
     priority: int = 1  # 1 highest
     template: str | None = None
@@ -202,7 +202,7 @@ class NotificationRequest(BaseModel):
 class ChannelDeliveryStatus(BaseModel):
     """Delivery outcome of a notification on a single channel."""
 
-    channel_type: str
+    channel_type: DeliveryChannelType
     status: NotificationStatus
     delivered_at: datetime | None = None
     error_message: str | None = None
@@ -284,7 +284,7 @@ class NotificationChannelView(BaseModel):
     internal and deliberately not serialized.
     """
 
-    channel_type: str
+    channel_type: DeliveryChannelType
     status: NotificationStatus
     skipped: bool
     delivered_at: str | None = None
@@ -392,7 +392,7 @@ class NotificationListFilters(BaseModel):
     """
 
     status: NotificationStatus | None = None
-    channel_type: str | None = None
+    channel_type: DeliveryChannelType | None = None
     notification_type: NotificationType | None = None
     source: NotificationSourceEnum | None = None
     limit: int = 50

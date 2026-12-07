@@ -4246,7 +4246,18 @@
           },
           "delivered_channels": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
+                  "type": "string"
+                }
+              ]
             },
             "title": "Delivered Channels",
             "type": "array"
@@ -5904,8 +5915,19 @@
         "description": "Per-channel delivery settings for a notification request.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "config": {
             "additionalProperties": true,
@@ -5944,8 +5966,19 @@
         "description": "Delivery outcome of a notification on a single channel.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "delivered_at": {
             "anyOf": [
@@ -18189,12 +18222,37 @@
         "title": "NotificationActionView",
         "type": "object"
       },
+      "NotificationChannel": {
+        "description": "Every surface a notification can be delivered on.\n\nSingle source of truth: the preference model, the endpoint, the repository\nwrites and the delivery-time preference lookup all derive from these members,\nso a channel cannot be honoured by delivery while staying invisible in the API.",
+        "enum": [
+          "inapp",
+          "telegram",
+          "discord",
+          "whatsapp",
+          "slack",
+          "imessage",
+          "email"
+        ],
+        "title": "NotificationChannel",
+        "type": "string"
+      },
       "NotificationChannelView": {
         "description": "One channel's delivery outcome as it appears on the wire.\n\nA narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is\ninternal and deliberately not serialized.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "delivered_at": {
             "anyOf": [
@@ -25749,7 +25807,18 @@
         "properties": {
           "delivered_channels": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
+                  "type": "string"
+                }
+              ]
             },
             "title": "Delivered Channels",
             "type": "array"
@@ -46853,6 +46922,13 @@
             "schema": {
               "anyOf": [
                 {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
                   "type": "string"
                 },
                 {

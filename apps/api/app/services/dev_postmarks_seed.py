@@ -23,6 +23,7 @@ from app.constants.briefing import (
 )
 from app.constants.notifications import (
     BriefNotificationKind,
+    DeliveryChannelType,
     NotificationChannel,
     NotificationKind,
 )
@@ -47,7 +48,7 @@ from app.services.briefing.editions.stamps import stamp_weights
 from app.services.briefing.store import store_brief
 from app.utils.errors import create_error
 
-_SEEDED_CHANNELS: list[str] = [NotificationChannel.INAPP.value, NotificationChannel.EMAIL.value]
+_SEEDED_CHANNELS: list[DeliveryChannelType] = [NotificationChannel.INAPP, NotificationChannel.EMAIL]
 _SEEDED_NOTIFICATION_KINDS: dict[BriefingKind, BriefNotificationKind] = {
     BriefingKind.DAILY: NotificationKind.BRIEFING_DAILY,
     BriefingKind.WEEKLY: NotificationKind.BRIEFING_WEEKLY,

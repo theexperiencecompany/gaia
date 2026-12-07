@@ -450,6 +450,7 @@ def upgrade() -> None:
     sa.Column('opened_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("delivered_channels <@ ARRAY['conversation', 'discord', 'email', 'imessage', 'inapp', 'push', 'slack', 'telegram', 'whatsapp']::text[]", name=op.f('briefings_delivered_channels_check')),
     sa.CheckConstraint("delivery_channels <@ ARRAY['chat', 'email']::text[]", name=op.f('briefings_delivery_channels_check')),
     sa.CheckConstraint("delivery_done <@ ARRAY['chat', 'conversation', 'notification']::text[]", name=op.f('briefings_delivery_done_check')),
     sa.CheckConstraint("delivery_notification_kind IN ('briefing_daily', 'briefing_note', 'briefing_weekly')", name=op.f('briefings_delivery_notification_kind_check')),
@@ -1575,6 +1576,7 @@ def upgrade() -> None:
     sa.Column('retry_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('skipped', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("channel_type IN ('conversation', 'discord', 'email', 'imessage', 'inapp', 'push', 'slack', 'telegram', 'whatsapp')", name=op.f('notification_channels_channel_type_check')),
     sa.CheckConstraint("status IN ('archived', 'delivered', 'failed', 'pending', 'read')", name=op.f('notification_channels_status_check')),
     sa.ForeignKeyConstraint(['notification_id'], ['notifications.notification_id'], name=op.f('notification_channels_notification_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('notification_id', 'channel_type', name=op.f('notification_channels_pkey'))

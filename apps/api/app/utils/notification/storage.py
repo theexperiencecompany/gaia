@@ -1,4 +1,5 @@
 from app.constants.log_tags import LogTag
+from app.constants.notifications import DeliveryChannelType
 from app.db.repositories.notifications import notification_repository
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -46,14 +47,16 @@ class NotificationStorage:
         self,
         user_id: str,
         status: NotificationStatus | None = None,
-        channel_type: str | None = None,
+        channel_type: DeliveryChannelType | None = None,
     ) -> int:
         """Get count of notifications for a user with optional status filtering."""
         return await notification_repository.count_for_user(
             user_id, status=status, channel_type=channel_type
         )
 
-    async def mark_all_read(self, user_id: str, channel_type: str | None = None) -> int:
+    async def mark_all_read(
+        self, user_id: str, channel_type: DeliveryChannelType | None = None
+    ) -> int:
         """Mark every delivered notification for a user as read. Returns the count updated."""
         return await notification_repository.mark_all_read_for_user(
             user_id, channel_type=channel_type

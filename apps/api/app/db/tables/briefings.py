@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, BriefItemSource
 from app.constants.desk_buckets import DeskBucket
+from app.constants.notifications import DELIVERY_CHANNEL_TYPES
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
@@ -96,6 +97,7 @@ class BriefingRow(Base):
     __table_args__ = (
         one_of("kind", members(BriefingKind)),
         one_of("delivery_notification_kind", literal_members(BriefDelivery, "notification_kind")),
+        each_one_of("delivered_channels", DELIVERY_CHANNEL_TYPES),
         each_one_of("delivery_channels", members(BriefChannel)),
         each_one_of("delivery_done", members(DeliveryStep)),
         CheckConstraint(

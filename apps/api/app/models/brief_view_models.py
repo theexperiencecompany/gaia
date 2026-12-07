@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefingKind
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationKind
 from app.models.brief_document_models import EditionImage
 from app.models.brief_payload_models import (
     BriefingEvent,
@@ -88,7 +88,7 @@ class BriefingView(BaseModel):
 
     card: BriefCard
     payload: BriefingPayload
-    delivered_channels: list[str]
+    delivered_channels: list[DeliveryChannelType]
     opened_at: datetime | None
     created_at: datetime
     left_out: EditionLeftOut

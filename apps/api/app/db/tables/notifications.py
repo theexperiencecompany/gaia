@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import DELIVERY_CHANNEL_TYPES, ProactiveMessageClass
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
@@ -116,5 +116,6 @@ class NotificationChannelRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("notification_id", "channel_type"),
+        one_of("channel_type", DELIVERY_CHANNEL_TYPES),
         one_of("status", members(NotificationStatus)),
     )

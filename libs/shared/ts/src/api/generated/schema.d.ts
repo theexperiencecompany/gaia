@@ -8056,7 +8056,7 @@ export interface components {
              */
             created_at: string;
             /** Delivered Channels */
-            delivered_channels: string[];
+            delivered_channels: (components["schemas"]["NotificationChannel"] | ("push" | "conversation"))[];
             left_out: components["schemas"]["EditionLeftOut"];
             /** Opened At */
             opened_at: string | null;
@@ -8849,7 +8849,7 @@ export interface components {
          */
         ChannelConfig: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Config */
             config?: {
                 [key: string]: unknown;
@@ -8873,7 +8873,7 @@ export interface components {
          */
         ChannelDeliveryStatus: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Delivered At */
             delivered_at?: string | null;
             /** Error Message */
@@ -14568,6 +14568,16 @@ export interface components {
             type: components["schemas"]["ActionType"];
         };
         /**
+         * NotificationChannel
+         * @description Every surface a notification can be delivered on.
+         *
+         *     Single source of truth: the preference model, the endpoint, the repository
+         *     writes and the delivery-time preference lookup all derive from these members,
+         *     so a channel cannot be honoured by delivery while staying invisible in the API.
+         * @enum {string}
+         */
+        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email";
+        /**
          * NotificationChannelView
          * @description One channel's delivery outcome as it appears on the wire.
          *
@@ -14576,7 +14586,7 @@ export interface components {
          */
         NotificationChannelView: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Delivered At */
             delivered_at?: string | null;
             /** Error Message */
@@ -17943,7 +17953,7 @@ export interface components {
          */
         SentNotificationCard: {
             /** Delivered Channels */
-            delivered_channels: string[];
+            delivered_channels: (components["schemas"]["NotificationChannel"] | ("push" | "conversation"))[];
             /** Message */
             message: string;
             /** Notification Id */
@@ -22654,6 +22664,7 @@ export type NoteSearchResult = components['schemas']['NoteSearchResult'];
 export type NoticeItem = components['schemas']['NoticeItem'];
 export type NotificationAction = components['schemas']['NotificationAction'];
 export type NotificationActionView = components['schemas']['NotificationActionView'];
+export type NotificationChannel = components['schemas']['NotificationChannel'];
 export type NotificationChannelView = components['schemas']['NotificationChannelView'];
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
@@ -31994,7 +32005,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter by channel type (e.g., email, sms) */
-                channel_type?: string | null;
+                channel_type?: components["schemas"]["NotificationChannel"] | ("push" | "conversation") | null;
                 /** @description Number of notifications to return */
                 limit?: number;
                 /** @description Number of notifications to skip */

@@ -18,7 +18,7 @@ from typing import Protocol
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.users import user_repository
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
@@ -72,7 +72,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         self._renderers = renderers
 
     @property
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         return NotificationChannel.EMAIL
 
     def can_handle(self, notification: NotificationRequest) -> bool:

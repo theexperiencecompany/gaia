@@ -8,7 +8,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefChannel, BriefingKind, EditionFamily
-from app.constants.notifications import BriefNotificationKind
+from app.constants.notifications import BriefNotificationKind, DeliveryChannelType
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import BriefingPayload
 from app.models.briefing_state_models import BagDraw
@@ -106,7 +106,7 @@ class BriefingModel(UserScopedDocument):
     date: dt.date
     kind: BriefingKind = BriefingKind.DAILY
     payload: BriefingPayload
-    delivered_channels: list[str] = Field(default_factory=list)
+    delivered_channels: list[DeliveryChannelType] = Field(default_factory=list)
     #: Minted once the brief is stored, before its edition renders (whose codes encode it): its
     #: heygaia.link, or its page URL when minting failed; None for a quiet day's note.
     link: str | None = None
@@ -128,7 +128,7 @@ class BriefingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     payload: BriefingPayload | None = None
-    delivered_channels: list[str] | None = None
+    delivered_channels: list[DeliveryChannelType] | None = None
     opened_at: datetime | None = None
 
 

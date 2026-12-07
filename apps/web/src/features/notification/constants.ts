@@ -1,4 +1,4 @@
-import type { ChannelPlatform } from "@gaia/shared/types";
+import type { NotificationChannel } from "@gaia/shared/api/generated";
 import {
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
@@ -26,8 +26,7 @@ export const NOTIFICATION_PLATFORM_ICONS: Record<NotificationPlatform, string> =
 // Channel-level maps extend the platform maps with the channels that are not bot
 // platforms: the always-available in-app channel (delivered over WebSocket) and
 // email (delivered to the account address).
-/** Every channel a notification goes out on: the user's switchable channels and the always-on in-app one. */
-export type NotificationChannel = ChannelPlatform | "inapp";
+export type { NotificationChannel } from "@gaia/shared/api/generated";
 
 export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> =
   {

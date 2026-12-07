@@ -15,7 +15,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import local_timezone
 
 from app.constants.briefing import BriefChannel, BriefForm, BriefingBag, BriefingKind
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.briefings import BriefingsRepository
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.tables.briefings import BriefingRow
@@ -84,12 +84,16 @@ async def _delivered(
 ) -> BriefingModel:
     """Store the brief, then deliver it in-app."""
     stored = await _upsert(repo, user_id, date, kind, payload, edition=edition)
-    await _deliver(repo, user_id, date, kind, ["inapp"])
+    await _deliver(repo, user_id, date, kind, [NotificationChannel.INAPP])
     return stored
 
 
 async def _deliver(
-    repo: BriefingsRepository, user_id: str, date: dt.date, kind: BriefingKind, channels: list[str]
+    repo: BriefingsRepository,
+    user_id: str,
+    date: dt.date,
+    kind: BriefingKind,
+    channels: list[DeliveryChannelType],
 ) -> None:
     """Record the brief's notification as reaching channels, then complete its delivery."""
     brief = await repo.find_for_date(user_id, date, kind)
@@ -520,7 +524,9 @@ class TestBriefingsReads:
             make_briefing_payload(),
             edition=_EDITION,
         )
-        await _deliver(repo, user_id, dt.date(2026, 8, 5), BriefingKind.DAILY, ["inapp"])
+        await _deliver(
+            repo, user_id, dt.date(2026, 8, 5), BriefingKind.DAILY, [NotificationChannel.INAPP]
+        )
         await _upsert(
             repo,
             user_id,
@@ -537,7 +543,9 @@ class TestBriefingsReads:
             make_briefing_payload(),
             edition=_EDITION,
         )
-        await repo.record_step(user_id, part_way.id, DeliveryStep.NOTIFICATION, ["inapp"])
+        await repo.record_step(
+            user_id, part_way.id, DeliveryStep.NOTIFICATION, [NotificationChannel.INAPP]
+        )
 
         assert [b.id for b in await repo.list_recent(user_id, limit=10)] == [delivered.id]
 
@@ -765,7 +773,7 @@ class TestBriefingsReads:
                 make_briefing_payload(stamp_city=city),
                 edition=_EDITION,
             )
-            await _deliver(repo, user_id, date, BriefingKind.DAILY, ["inapp"])
+            await _deliver(repo, user_id, date, BriefingKind.DAILY, [NotificationChannel.INAPP])
 
         stamped = await repo.list_stamped(user_id)
 
@@ -832,7 +840,7 @@ class TestBriefingsReads:
             (user_id, dt.date(2026, 8, 9)),
             (_user("other-user"), dt.date(2026, 8, 4)),
         ]:
-            await _deliver(repo, owner, date, BriefingKind.DAILY, ["inapp"])
+            await _deliver(repo, owner, date, BriefingKind.DAILY, [NotificationChannel.INAPP])
 
         stamped = await repo.list_stamped(user_id)
 
@@ -907,7 +915,9 @@ class TestBriefingsReads:
         )
         # Stored, then delivered part-way: a retry still finishes it.
         assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is False
-        await repo.record_step(user_id, stored.id, DeliveryStep.NOTIFICATION, ["inapp"])
+        await repo.record_step(
+            user_id, stored.id, DeliveryStep.NOTIFICATION, [NotificationChannel.INAPP]
+        )
         assert await repo.was_delivered(user_id, dt.date(2026, 8, 6), BriefingKind.DAILY) is False
 
         await repo.complete_delivery(user_id, stored.id)
@@ -992,7 +1002,9 @@ class TestBriefingsDeliverySteps:
         await repo.record_step(user_id, stored.id, DeliveryStep.NOTIFICATION, ["inapp", "email"])
         await repo.record_step(user_id, stored.id, DeliveryStep.CHAT, ["telegram"])
         await repo.record_step(user_id, stored.id, DeliveryStep.CHAT, ["telegram"])
-        await repo.record_step(_user("attacker"), stored.id, DeliveryStep.CONVERSATION, ["inapp"])
+        await repo.record_step(
+            _user("attacker"), stored.id, DeliveryStep.CONVERSATION, [NotificationChannel.INAPP]
+        )
 
         fetched = await repo.get(stored.id, user_id=user_id)
 

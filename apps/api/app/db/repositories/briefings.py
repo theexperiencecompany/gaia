@@ -30,6 +30,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.engine import RowMapping
 
 from app.constants.briefing import BriefForm, BriefingKind
+from app.constants.notifications import DeliveryChannelType
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.repositories.sql_arrays import appended_unique
@@ -379,7 +380,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         return stored
 
     async def record_step(
-        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[str]
+        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[DeliveryChannelType]
     ) -> None:
         """Record one delivery step done, and the channels it reached the user on."""
         await self._rowcount(

@@ -98,6 +98,7 @@ from app.constants.conversation import (
 )
 from app.constants.graphs import GraphName
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY
+from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
@@ -2221,7 +2222,9 @@ def _sent_on_telegram(request: NotificationRequest, channel: ChatChannel) -> Not
         user_id=request.user_id,
         status=delivered,
         created_at=request.created_at,
-        channels=[ChannelDeliveryStatus(channel_type="telegram", status=delivered)],
+        channels=[
+            ChannelDeliveryStatus(channel_type=NotificationChannel.TELEGRAM, status=delivered)
+        ],
         original_request=request,
     )
     return Notified(record=record, target=channel)

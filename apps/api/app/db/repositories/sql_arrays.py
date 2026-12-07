@@ -1,5 +1,6 @@
 """SQL for text[] columns updated with array operators, shared by the repositories that need it."""
 
+from collections.abc import Sequence
 from typing import TypeVar
 
 from sqlalchemy import ARRAY, ColumnElement, Text, cast, column, func, literal, select
@@ -12,7 +13,7 @@ TEXT_EMPTY_ARRAY = cast(literal("{}"), ARRAY(Text))
 
 
 def appended_unique(
-    array: QueryableAttribute[TextArray], values: list[str]
+    array: QueryableAttribute[TextArray], values: Sequence[str]
 ) -> ColumnElement[TextArray]:
     """Return array with each of values it lacks appended in order, as $addToSet $each did."""
     fresh = (

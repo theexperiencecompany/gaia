@@ -7,7 +7,7 @@ precedes delivery so the dashboard never misses a brief that reached a channel.
 from dataclasses import dataclass, field
 
 from app.constants.briefing import BriefForm, BriefingKind
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_composition_models import ChartBlock
@@ -91,7 +91,7 @@ async def publish(
 
 
 def _record_sent(
-    user: UserDocument, stored: BriefingModel, channels: list[str], sending: Sending
+    user: UserDocument, stored: BriefingModel, channels: list[DeliveryChannelType], sending: Sending
 ) -> None:
     """Report a delivered brief to analytics and its run's wide event."""
     payload = stored.payload

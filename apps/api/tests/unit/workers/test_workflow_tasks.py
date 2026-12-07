@@ -19,7 +19,7 @@ from app.config.rate_limits import RateLimitPeriod
 from app.constants.briefing import BriefItemSource
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind, ProactiveMessageClass
+from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.short_links import short_link_repository
@@ -1350,7 +1350,8 @@ class TestWorkflowNotificationSenders:
                 NotificationStatus.DELIVERED,
                 [
                     ChannelDeliveryStatus(
-                        channel_type="telegram", status=NotificationStatus.DELIVERED
+                        channel_type=NotificationChannel.TELEGRAM,
+                        status=NotificationStatus.DELIVERED,
                     )
                 ],
                 ChatChannel(

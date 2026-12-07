@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.notifications import CHANNEL_TYPE_PUSH, NotificationKind
+from app.constants.notifications import (
+    CHANNEL_TYPE_PUSH,
+    DeliveryChannelType,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.models.chat_models import ConversationSource
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
@@ -57,7 +62,7 @@ def _make_request(
         channels=(
             channels
             if channels is not None
-            else [ChannelConfig(channel_type="inapp", enabled=True, priority=1)]
+            else [ChannelConfig(channel_type=NotificationChannel.INAPP, enabled=True, priority=1)]
         ),
         content=NotificationContent(
             title="Test Notification",
@@ -86,7 +91,7 @@ def _make_record(
 
 
 def _mock_channel_adapter(
-    channel_type: str = "inapp",
+    channel_type: DeliveryChannelType = NotificationChannel.INAPP,
     can_handle: bool = True,
     transform_return: dict[str, Any] | None = None,
     deliver_return: ChannelDeliveryStatus | None = None,
@@ -160,7 +165,7 @@ class TestOrchestratorInit:
         )
         request = _make_request()
 
-        assert await orch.channel_adapters["email"].transform(request) is rendered
+        assert await orch.channel_adapters[NotificationChannel.EMAIL].transform(request) is rendered
         renderer.assert_awaited_once_with(request)
 
     def test_custom_storage_is_used(self) -> None:
@@ -173,9 +178,9 @@ class TestOrchestratorInit:
         """register_channel_adapter adds adapter under its channel_type key."""
         orch = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
         adapter = MagicMock()
-        adapter.channel_type = "custom_channel"
+        adapter.channel_type = NotificationChannel.SLACK
         orch.register_channel_adapter(adapter)
-        assert orch.channel_adapters["custom_channel"] is adapter
+        assert orch.channel_adapters[NotificationChannel.SLACK] is adapter
 
     def test_register_action_handler(self) -> None:
         """register_action_handler adds handler under its action_type key."""
@@ -521,7 +526,7 @@ class TestGetNotifications:
             status=NotificationStatus.DELIVERED,
             limit=10,
             offset=5,
-            channel_type="inapp",
+            channel_type=NotificationChannel.INAPP,
             notification_type=NotificationType.WARNING,
             source=NotificationSourceEnum.AI_REMINDER,
         )
@@ -651,7 +656,7 @@ class TestSerializeNotification:
         record.read_at = datetime.now(UTC)
         record.channels = [
             ChannelDeliveryStatus(
-                channel_type="inapp",
+                channel_type=NotificationChannel.INAPP,
                 status=NotificationStatus.DELIVERED,
                 delivered_at=datetime.now(UTC),
             )
@@ -769,7 +774,7 @@ class TestRouting:
         source.assert_awaited_once_with("conv-1", user_id="user-1")
 
     async def test_named_channels_are_sent_as_named_and_nothing_is_resolved(self) -> None:
-        request = _make_request(channels=[ChannelConfig(channel_type="inapp")])
+        request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)])
         with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock()) as resolve:
             channels, routed = await NotificationOrchestrator(
                 email_renderers={}, storage=MagicMock()

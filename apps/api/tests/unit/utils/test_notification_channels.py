@@ -59,7 +59,7 @@ def _make_request(
 ) -> NotificationRequest:
     resolved_channels: list[ChannelConfig]
     if channels is _SENTINEL:
-        resolved_channels = [ChannelConfig(channel_type="inapp", enabled=True)]
+        resolved_channels = [ChannelConfig(channel_type=NotificationChannel.INAPP, enabled=True)]
     else:
         resolved_channels = channels
     return NotificationRequest(

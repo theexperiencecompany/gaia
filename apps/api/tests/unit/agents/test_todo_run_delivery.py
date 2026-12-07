@@ -26,7 +26,7 @@ from app.config.settings import settings
 from app.constants import todos as todo_constants
 from app.constants.briefing import DAILY_BRIEFING_WORKFLOW_KEY, BriefItemSource
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind, ProactiveMessageClass
+from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -145,10 +145,16 @@ def _seams(
 
 def _notified(request: NotificationRequest, sent_on: object, target: ProactiveTarget) -> Notified:
     """Answer as the pipeline does: the inbox always took it, a chat app when sent_on names one."""
-    channels = [ChannelDeliveryStatus(channel_type="inapp", status=NotificationStatus.DELIVERED)]
+    channels = [
+        ChannelDeliveryStatus(
+            channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
+        )
+    ]
     if isinstance(sent_on, ConversationSource):
         channels.append(
-            ChannelDeliveryStatus(channel_type=sent_on.value, status=NotificationStatus.DELIVERED)
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel(sent_on.value), status=NotificationStatus.DELIVERED
+            )
         )
     record = NotificationRecord(
         id=request.id,

@@ -31,6 +31,7 @@ from tests.helpers import captured_wide_event
 
 from app.agents.prompts.briefing_prompts import VoiceSituation
 from app.constants.briefing import BriefForm, BriefingKind
+from app.constants.notifications import NotificationChannel
 from app.models.brief_payload_models import BriefingMood
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
@@ -162,8 +163,10 @@ class TestWhatARunRecords:
 
     async def test_an_email_wanted_and_not_sent_is_a_warning(self, world: World) -> None:
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
         )
 
         async with captured_wide_event() as event:
@@ -190,10 +193,14 @@ class TestWhatARunRecords:
     ) -> None:
         world.chat = None
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
             ChannelDeliveryStatus(
-                channel_type="telegram", status=NotificationStatus.DELIVERED, skipped=True
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.TELEGRAM,
+                status=NotificationStatus.DELIVERED,
+                skipped=True,
             ),
         )
 

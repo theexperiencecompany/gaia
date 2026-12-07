@@ -46,7 +46,12 @@ from app.constants.briefing import (
 )
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.memory import MemoryEntityType, MemoryKind
-from app.constants.notifications import BriefNotificationKind, NotificationKind
+from app.constants.notifications import (
+    BriefNotificationKind,
+    DeliveryChannelType,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -167,7 +172,7 @@ EDITION_KEY = "edition0key0of0the0brief0abc0123"
 EDITION_URL = f"{settings.HOST}/api/v1/briefings/editions/{EDITION_KEY}/png?t="
 CHAT_EDITION_URL = f"{settings.HOST}/api/v1/briefings/editions/{EDITION_KEY}/jpg?t="
 BRIEF_LINK = f"{settings.SHORTLINK_BASE_URL}/briefabc123"
-ORCHESTRATED = ["inapp", "email"]
+ORCHESTRATED: list[DeliveryChannelType] = [NotificationChannel.INAPP, NotificationChannel.EMAIL]
 DIGEST_REPORT = "3 new papers on retrieval\nThe longest is 40 pages; two cite your draft."
 #: When the default world's completions were finished: inside every window a run reads.
 JUST_NOW = NOW - timedelta(hours=1)
@@ -405,7 +410,7 @@ def from_google(event: BriefingEvent) -> GoogleCalendarEventResource:
     )
 
 
-def delivered(channel: str) -> ChannelDeliveryStatus:
+def delivered(channel: DeliveryChannelType) -> ChannelDeliveryStatus:
     return ChannelDeliveryStatus(channel_type=channel, status=NotificationStatus.DELIVERED)
 
 
@@ -727,7 +732,7 @@ class World:
         assert brief is not None, "no brief was stored today"
         return brief.payload
 
-    def delivered_to(self, kind: BriefingKind = BriefingKind.DAILY) -> list[str]:
+    def delivered_to(self, kind: BriefingKind = BriefingKind.DAILY) -> list[DeliveryChannelType]:
         """Return the channels today's brief of kind reached, once its delivery completed."""
         brief = self.today(kind)
         assert brief is not None and brief.delivery is not None

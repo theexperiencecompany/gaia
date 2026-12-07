@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
+from app.constants.notifications import DeliveryChannelType
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.notifications import NotificationChannelRow, NotificationRow
@@ -106,7 +107,7 @@ def _request_values(request: NotificationRequest) -> dict[str, object]:
 def _user_filter(
     user_id: str,
     status: NotificationStatus | None,
-    channel_type: str | None,
+    channel_type: DeliveryChannelType | None,
     notification_type: NotificationType | None,
     source: NotificationSourceEnum | None,
 ) -> list[ColumnElement[bool]]:
@@ -218,7 +219,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
                 await self._insert_channels(record.id, record.channels)
         return stored
 
-    async def claim_channel(self, notification_id: str, channel_type: str) -> bool:
+    async def claim_channel(self, notification_id: str, channel_type: DeliveryChannelType) -> bool:
         """Record a send on channel_type as started; False when one already was, so it is not repeated."""
         statement = (
             pg_insert(_Channel)
@@ -279,12 +280,14 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         user_id: str,
         *,
         status: NotificationStatus | None = None,
-        channel_type: str | None = None,
+        channel_type: DeliveryChannelType | None = None,
     ) -> int:
         """Count the user's notifications, optionally in one status or on one channel."""
         return await self._count(*_user_filter(user_id, status, channel_type, None, None))
 
-    async def mark_all_read_for_user(self, user_id: str, *, channel_type: str | None = None) -> int:
+    async def mark_all_read_for_user(
+        self, user_id: str, *, channel_type: DeliveryChannelType | None = None
+    ) -> int:
         """Mark every DELIVERED notification for a user as READ in one statement; returns the count."""
         now = datetime.now(UTC)
         return await self._rowcount(

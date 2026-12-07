@@ -44,6 +44,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
@@ -357,8 +358,10 @@ class TestHowARunEnds:
         self, world: World
     ) -> None:
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
         )
 
         async with captured_wide_event() as event:
@@ -371,7 +374,7 @@ class TestHowARunEnds:
         self, world: World
     ) -> None:
         world.user.notification_channel_prefs = {"email": False}
-        world.notify.return_value = notified(delivered("inapp"))
+        world.notify.return_value = notified(delivered(NotificationChannel.INAPP))
 
         await run_brief(USER, BriefingKind.DAILY)
 

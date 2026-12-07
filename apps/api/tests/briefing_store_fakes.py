@@ -21,6 +21,7 @@ import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
 from app.constants.integrations import IntegrationStatus
+from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
@@ -225,7 +226,7 @@ class InMemoryBriefings(Store):
         return stored.model_copy(deep=True)
 
     async def record_step(
-        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[str]
+        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[DeliveryChannelType]
     ) -> None:
         brief = self.rows.get(briefing_id)
         if brief is None or brief.user_id != user_id or brief.delivery is None:

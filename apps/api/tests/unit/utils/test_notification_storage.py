@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.notifications import NotificationChannel
 from app.models.notification.notification_models import (
     NotificationListFilters,
     NotificationSourceEnum,
@@ -64,7 +65,7 @@ class TestNotificationStorageDelegation:
             status=NotificationStatus.READ,
             limit=10,
             offset=5,
-            channel_type="in_app",
+            channel_type=NotificationChannel.INAPP,
             notification_type=NotificationType.INFO,
             source=NotificationSourceEnum.AI_AGENT,
         )
@@ -74,11 +75,11 @@ class TestNotificationStorageDelegation:
     async def test_count_forwards_filters(self, storage, mock_repo):
         mock_repo.count_for_user.return_value = 7
         result = await storage.get_notification_count(
-            "user-1", status=NotificationStatus.PENDING, channel_type="in_app"
+            "user-1", status=NotificationStatus.PENDING, channel_type=NotificationChannel.INAPP
         )
         assert result == 7
         mock_repo.count_for_user.assert_awaited_once_with(
-            "user-1", status=NotificationStatus.PENDING, channel_type="in_app"
+            "user-1", status=NotificationStatus.PENDING, channel_type=NotificationChannel.INAPP
         )
 
 

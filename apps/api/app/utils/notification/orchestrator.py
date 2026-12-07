@@ -10,6 +10,7 @@ from app.constants.notifications import (
     CHANNEL_TYPE_CONVERSATION,
     CHANNEL_TYPE_PUSH,
     EXTERNAL_NOTIFICATION_CHANNELS,
+    DeliveryChannelType,
     NotificationChannel,
 )
 from app.core.websocket_manager import websocket_manager
@@ -102,7 +103,7 @@ class NotificationOrchestrator:
         # Erased element type: the registry is heterogeneous by design (each
         # adapter has its own payload shape). ``_deliver_via_channel`` rebinds
         # the real one per adapter, so transform → deliver stays checked.
-        self.channel_adapters: dict[str, ChannelAdapter[Any]] = {}
+        self.channel_adapters: dict[DeliveryChannelType, ChannelAdapter[Any]] = {}
         self.action_handlers: dict[str, ActionHandler] = {}
 
         self._register_default_components(email_renderers)
@@ -213,7 +214,7 @@ class NotificationOrchestrator:
 
     async def _route(
         self, request: NotificationRequest
-    ) -> tuple[list[str], ProactiveTarget | None]:
+    ) -> tuple[list[DeliveryChannelType], ProactiveTarget | None]:
         """Choose the channels once: the ones the request names, else by where the user is reached.
 
         By default: the inbox; the conversation the fact belongs to, unless the
@@ -228,7 +229,7 @@ class NotificationOrchestrator:
             ]
             return list(dict.fromkeys(named)), None
         target = await self._proactive_target(request.user_id)
-        channels: list[str] = [NotificationChannel.INAPP]
+        channels: list[DeliveryChannelType] = [NotificationChannel.INAPP]
         chat_app = target.source if isinstance(target, ChatChannel) else None
         if request.conversation_id is not None:
             source = await conversation_repository.get_source(
@@ -239,12 +240,12 @@ class NotificationOrchestrator:
                 if source is chat_app:
                     chat_app = None
         if chat_app is not None:
-            channels.append(chat_app.value)
+            channels.append(NotificationChannel(chat_app.value))
         if self._can_send(CHANNEL_TYPE_PUSH, request):
             channels.append(CHANNEL_TYPE_PUSH)
         return channels, target
 
-    def _can_send(self, channel_type: str, request: NotificationRequest) -> bool:
+    def _can_send(self, channel_type: DeliveryChannelType, request: NotificationRequest) -> bool:
         """Whether a channel the request names exists and takes this request; the inbox always does."""
         if channel_type == NotificationChannel.INAPP:
             return True
@@ -400,7 +401,9 @@ class NotificationOrchestrator:
 
         return updated_notification
 
-    async def mark_all_read(self, user_id: str, channel_type: str | None = None) -> int:
+    async def mark_all_read(
+        self, user_id: str, channel_type: DeliveryChannelType | None = None
+    ) -> int:
         """Mark every delivered notification for a user as read in one write.
 
         Unlike bulk_actions, this does not require the caller to already know

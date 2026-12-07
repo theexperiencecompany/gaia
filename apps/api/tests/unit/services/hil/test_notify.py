@@ -9,7 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import NotificationChannel, NotificationKind
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
@@ -101,7 +101,12 @@ async def test_an_approval_in_a_bot_chat_no_session_follows_also_goes_to_the_use
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request([ChannelConfig(channel_type="push"), ChannelConfig(channel_type="telegram")])
+        _request(
+            [
+                ChannelConfig(channel_type="push"),
+                ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
+            ]
+        )
     )
 
 
@@ -111,5 +116,10 @@ async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() 
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request([ChannelConfig(channel_type="push"), ChannelConfig(channel_type="telegram")])
+        _request(
+            [
+                ChannelConfig(channel_type="push"),
+                ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
+            ]
+        )
     )
