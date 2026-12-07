@@ -12,7 +12,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.types import TypeDecorator
 
 from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
-from app.db.postgresql import Base
+from app.db.sql_base import Base
 from app.models.refresh_credential import RefreshCredentialMixin
 
 _ENUM_LENGTH = 32

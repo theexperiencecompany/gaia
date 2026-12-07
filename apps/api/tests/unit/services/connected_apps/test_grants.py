@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.constants.connected_apps import CONNECTED_APP_GRANT_IDLE_EXPIRY
-from app.db.postgresql import Base
+from app.db.sql_base import Base
 from app.models.connected_app import (
     ConnectedAppGrant,
     ConnectedAppGrantStatus,

@@ -11,18 +11,22 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
-from sqlalchemy.orm import declarative_base
 from sqlalchemy.schema import DDL
 
 from app.config.settings import settings
 from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.db.sql_base import Base
 from app.db.store_timing import instrument_postgres
+from app.models import (
+    connected_app,  # noqa: F401 -- maps its tables onto Base for bootstrap_schema
+    db_oauth,  # noqa: F401 -- maps its tables onto Base for bootstrap_schema
+    device,  # noqa: F401 -- maps its tables onto Base for bootstrap_schema
+    memory_db_models,  # noqa: F401 -- maps its tables onto Base for bootstrap_schema
+    vector_db_models,  # noqa: F401 -- maps its tables onto Base for bootstrap_schema
+)
 from shared.py.wide_events import log
-
-# Create a SQLAlchemy base class for declarative models
-Base = declarative_base()
 
 # Datetime columns that must store tz-aware instants. create_all only CREATEs
 # missing tables and never ALTERs existing ones, so legacy tables still hold

@@ -26,8 +26,8 @@ from app.constants.device_bridge import (
     MAX_ACTIVE_DEVICES_PER_USER,
 )
 from app.constants.refresh_credential import REFRESH_TOKEN_RETRY_GRACE_SECONDS
-from app.db.postgresql import Base
 from app.db.repositories.integrations import integration_repository
+from app.db.sql_base import Base
 from app.models.device import Device, DeviceMCPServer, DeviceServerStatus, DeviceStatus
 from app.services import refresh_credential
 from app.services.device import device_service

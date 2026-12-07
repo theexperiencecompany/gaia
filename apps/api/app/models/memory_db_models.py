@@ -35,7 +35,7 @@ from app.constants.memory import (
     FORGET_REASON_MAX_CHARS,
     MemoryShelfLife,
 )
-from app.db.postgresql import Base
+from app.db.sql_base import Base
 
 # Weighted FTS document: content carries weight A, the category folder path
 # weight B (slashes become spaces so each folder segment is a lexeme).

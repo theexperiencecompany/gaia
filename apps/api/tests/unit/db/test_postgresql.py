@@ -9,6 +9,9 @@ Covers:
 
 from collections.abc import Iterator
 from contextlib import suppress
+import json
+import subprocess
+import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,7 +19,6 @@ import pytest
 from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.constants.log_tags import LogTag
 from app.db.postgresql import (
-    Base,
     _adapt_url_for_asyncpg,
     _ensure_added_columns,
     _ensure_timestamptz_columns,
@@ -25,6 +27,7 @@ from app.db.postgresql import (
     get_postgresql_engine,
     init_postgresql_engine,
 )
+from app.db.sql_base import Base
 
 
 def _get_original_init_fn():
@@ -456,17 +459,29 @@ class TestInitPostgresqlEngine:
 
 
 # ---------------------------------------------------------------------------
-# Base declarative model
+# Schema registration
 # ---------------------------------------------------------------------------
 
 
-class TestBaseDeclarativeModel:
-    """Tests for the SQLAlchemy Base."""
+class TestSchemaRegistration:
+    def test_the_bootstrap_module_alone_maps_every_table_the_booted_app_maps(self) -> None:
+        probe = (
+            "import json\n"
+            "import app.db.postgresql\n"
+            "from app.db.sql_base import Base\n"
+            "bootstrapped = set(Base.metadata.tables)\n"
+            "import app.main\n"
+            "print(json.dumps({'bootstrapped': sorted(bootstrapped),"
+            " 'missing': sorted(set(Base.metadata.tables) - bootstrapped)}))"
+        )
 
-    def test_base_exists(self) -> None:
-        """Base should be a declarative base for defining ORM models."""
-        assert Base is not None
-        assert hasattr(Base, "metadata")
+        booted = subprocess.run(
+            [sys.executable, "-c", probe], capture_output=True, text=True, check=True
+        )
+
+        tables = json.loads(booted.stdout.splitlines()[-1])
+        assert tables["missing"] == []
+        assert {"connected_app_grants", "memories", "bridge_devices"} <= set(tables["bootstrapped"])
 
 
 class TestAdaptUrlForAsyncpg:

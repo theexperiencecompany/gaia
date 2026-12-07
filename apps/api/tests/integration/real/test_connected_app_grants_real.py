@@ -2,8 +2,6 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-import subprocess
-import sys
 from unittest.mock import MagicMock, patch
 import uuid
 
@@ -73,19 +71,6 @@ async def _insert_active(user_id: str, client_id: str) -> None:
 
 
 class TestSchema:
-    def test_a_fresh_boot_of_the_app_registers_the_table_for_create_all(self) -> None:
-        probe = (
-            "import app.main\n"
-            "from app.db.postgresql import Base\n"
-            "print('connected_app_grants' in Base.metadata.tables)"
-        )
-
-        booted = subprocess.run(
-            [sys.executable, "-c", probe], capture_output=True, text=True, check=True
-        )
-
-        assert booted.stdout.splitlines()[-1] == "True"
-
     async def test_the_scopes_are_stored_as_json_and_read_back_as_scopes(
         self, user_id: str
     ) -> None:
