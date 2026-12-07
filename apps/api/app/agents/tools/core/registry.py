@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import ItemsView, Iterator, KeysView, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
@@ -144,6 +145,12 @@ class Tool:
         self.effect = effect
 
 
+class WholeCategory(Enum):
+    """Every tool of a category, including tools added to it later."""
+
+    EXPOSED = "exposed"
+
+
 @dataclass(frozen=True)
 class CategoryOptions:
     """Category-level placement and visibility metadata.
@@ -163,6 +170,23 @@ class CategoryOptions:
     # flow, instruction loading) that must never surface in the user-facing
     # tool/slash-command listings, but stay available to the executor.
     internal: bool = False
+    # The tools an outside app (Connected apps) may call: named, or the whole category.
+    # Empty by default, so a new category, or a new tool outside a named set, is unexposed.
+    external_tools: frozenset[str] | WholeCategory = frozenset()
+
+    def __post_init__(self) -> None:
+        if self.internal and self.external_tools:
+            raise ValueError("an internal category holds agent plumbing and exposes no tool")
+
+    def check(self, category: str, tool_names: set[str]) -> None:
+        """Raise ValueError when external_tools names a tool the category does not hold."""
+        if isinstance(self.external_tools, WholeCategory):
+            return
+        unknown = self.external_tools - tool_names
+        if unknown:
+            raise ValueError(
+                f"{category}: external_tools names no tool of the category: {sorted(unknown)}"
+            )
 
 
 @dataclass(frozen=True)
@@ -210,7 +234,14 @@ class ToolCategory:
         # flow, instruction loading) that must never surface in the user-facing
         # tool/slash-command listings, but stay available to the executor.
         self.internal = options.internal
+        self.external_tools = options.external_tools
         self.tools: list[Tool] = []
+
+    def exposes(self, tool_name: str) -> bool:
+        """Whether an outside app may call this category's tool."""
+        if isinstance(self.external_tools, WholeCategory):
+            return True
+        return tool_name in self.external_tools
 
     def add_tool(
         self,
@@ -299,7 +330,9 @@ class ToolRegistry:
         """
         options = options or CategoryOptions()
         space = options.space
-        risk.check(name, {tool.name for tool in (*(core_tools or ()), *(tools or ()))})
+        tool_names = {tool.name for tool in (*(core_tools or ()), *(tools or ()))}
+        risk.check(name, tool_names)
+        options.check(name, tool_names)
         replacing = name in self._categories
         prior_tools_count = len(self._categories[name].tools) if replacing else 0
         category = ToolCategory(
@@ -393,6 +426,10 @@ class ToolRegistry:
                 research_tool.deep_research,
                 *download_tool.tools,
             ],
+            # download writes into the conversation's session workspace.
+            options=CategoryOptions(
+                external_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"})
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"}),
                 destructive_tools=set(),
@@ -410,6 +447,7 @@ class ToolRegistry:
         self._add_category(
             "notifications",
             tools=[*notification_tool.tools],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -427,12 +465,39 @@ class ToolRegistry:
         self._add_category(
             "account",
             tools=[*account_tools.tools],
+            # Approval rules, standing permissions and linked accounts would let an
+            # outside app widen its own access.
+            options=CategoryOptions(
+                external_tools=frozenset(
+                    {
+                        "set_briefing_schedule",
+                        "set_selected_voice",
+                        "update_notification_settings",
+                        "update_preferences",
+                    }
+                )
+            ),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
         self._add_category(
             "tracked_todos",
             tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
-            options=CategoryOptions(space="tasks"),
+            # record_inbox_desk_progress is the Inbox desk run's own cursor.
+            options=CategoryOptions(
+                space="tasks",
+                external_tools=frozenset(
+                    {
+                        "complete_tracked_todo",
+                        "create_tracked_todo",
+                        "list_tracked_todos",
+                        "list_trigger_fields",
+                        "search_todo_context",
+                        "subscribe_todo_to_trigger",
+                        "unsubscribe_todo_from_trigger",
+                        "update_tracked_todo",
+                    }
+                ),
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
@@ -447,6 +512,7 @@ class ToolRegistry:
                 is_delegated=True,
                 integration_name="todos",
                 space="todos",
+                external_tools=WholeCategory.EXPOSED,
             ),
             risk=CategoryRisk(
                 read_tools=frozenset(
@@ -472,6 +538,7 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
@@ -486,6 +553,8 @@ class ToolRegistry:
                 is_delegated=True,
                 integration_name="skills",
                 space="skills",
+                # A skill is instructions GAIA's agent follows; writing one edits them.
+                external_tools=frozenset({"list_installed_skills"}),
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
@@ -496,6 +565,7 @@ class ToolRegistry:
         self._add_category(
             "workflows",
             tools=workflow_tool.tools,
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
                 destructive_tools={"execute_workflow"},
@@ -520,6 +590,7 @@ class ToolRegistry:
             self._add_category(
                 "support",
                 tools=[support_tool.create_support_ticket],
+                options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
                 risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
@@ -528,6 +599,7 @@ class ToolRegistry:
         self._add_category(
             "billing",
             tools=[*subscription_tool.tools],
+            options=CategoryOptions(external_tools=frozenset({"get_subscription_details"})),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_subscription_details"}), destructive_tools=set()
             ),
@@ -535,11 +607,13 @@ class ToolRegistry:
         self._add_category(
             "manual",
             tools=[*manual_tool.tools],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(read_tools=frozenset({"read_manual"}), destructive_tools=set()),
         )
         self._add_category(
             "memory",
             tools=memory_tools.tools,
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -556,6 +630,11 @@ class ToolRegistry:
         self._add_category(
             "integrations",
             tools=[*integration_tool.tools, *integration_account_tools.tools],
+            # Connecting, publishing, pairing a device or running on one would let an
+            # outside app widen its own reach.
+            options=CategoryOptions(
+                external_tools=frozenset({"find_integrations", "list_devices"})
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset({"find_integrations", "list_devices"}),
                 # approve_device_pairing and disconnect_integration ask in every HIL mode
@@ -602,16 +681,22 @@ class ToolRegistry:
                 flowchart_tool.create_flowchart,
                 artifact_tool.create_artifact,
             ],
+            # An artifact renders in the conversation it was made in.
+            options=CategoryOptions(
+                external_tools=frozenset({"create_flowchart", "generate_image"})
+            ),
             risk=CategoryRisk(read_tools=frozenset({"create_flowchart"}), destructive_tools=set()),
         )
         self._add_category(
             "weather",
             tools=[weather_tool.get_weather],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(read_tools=frozenset({"get_weather"}), destructive_tools=set()),
         )
         self._add_category(
             "context",
             tools=[context_tool.gather_context],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(read_tools=frozenset({"gather_context"}), destructive_tools=set()),
         )
         # browser_submit is gated by HIL: the user approves each final step it takes.
@@ -675,6 +760,7 @@ class ToolRegistry:
                 integration_name=toolkit_name,
                 is_delegated=True,
                 space=space_name,
+                external_tools=WholeCategory.EXPOSED,
             ),
             risk=CategoryRisk(
                 read_tools=None,
