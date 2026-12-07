@@ -10,7 +10,8 @@ from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.api.v1.middleware import rate_limiter
@@ -18,7 +19,7 @@ from app.api.v1.middleware.auth import WorkOSAuthMiddleware
 from app.api.v1.middleware.rate_limiter import (
     RateLimitMiddleware,
     RequestBucket,
-    find_route_handler,
+    is_routed,
     rate_limit_handler,
 )
 from app.config.settings import settings
@@ -118,24 +119,11 @@ THING = "/api/v1/included/thing"
 OTHER = "/api/v1/included/other"
 
 
-def test_the_handler_of_a_route_under_an_include_time_prefix_is_found() -> None:
+def test_a_route_under_an_include_time_prefix_is_routed() -> None:
     """Regression: matching the unprefixed original route found no handler for any /api/v1 route."""
     scope = {"type": "http", "path": THING, "method": "GET", "headers": []}
 
-    handler = find_route_handler(_app(), scope)
-
-    assert handler is not None
-    assert handler.__name__ == "thing"
-
-
-def test_the_handler_is_the_route_starlette_dispatches_to_not_a_later_match() -> None:
-    """Regression: /workflows/explore resolved to the later /workflows/{id} handler."""
-    scope = {"type": "http", "path": THING, "method": "GET", "headers": []}
-
-    handler = find_route_handler(_app(), scope)
-
-    assert handler is not None
-    assert handler.__name__ == "thing"
+    assert is_routed(_app(), scope)
 
 
 @pytest.mark.usefixtures("small_limits")
@@ -145,10 +133,25 @@ async def test_a_route_with_its_own_limit_still_counts_against_the_callers_ceili
         assert (await client.get(THING)).status_code == 429
 
 
-def test_an_unmatched_path_has_no_handler() -> None:
+def test_an_unmatched_path_is_not_routed() -> None:
     scope = {"type": "http", "path": "/nope", "method": "GET", "headers": []}
 
-    assert find_route_handler(_app(), scope) is None
+    assert not is_routed(_app(), scope)
+
+
+@pytest.mark.usefixtures("small_limits")
+async def test_a_root_starlette_route_is_charged_like_any_other() -> None:
+    """The OAuth endpoints and /mcp are plain Starlette routes; unlimited, /register is free abuse."""
+    app = _app()
+
+    async def token(_: Request) -> JSONResponse:
+        return JSONResponse({"ok": True})
+
+    app.router.routes.append(Route("/token", token, methods=["POST"]))
+
+    async with _client(app) as client:
+        assert (await client.post("/token")).status_code == 200
+        assert (await client.post("/token")).status_code == 429
 
 
 @pytest.mark.usefixtures("small_limits")

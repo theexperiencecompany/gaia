@@ -60,7 +60,9 @@ class GaiaAuthorizationServerProvider(
         except clients.ClientNotRegistrable as refused:
             raise RegistrationError("invalid_client_metadata", str(refused)) from refused
 
-    async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
+    async def authorize(
+        self, client: OAuthClientInformationFull, params: AuthorizationParams
+    ) -> str:
         if params.resource not in (None, str(self._addresses.resource)):
             raise AuthorizeError("invalid_request", "resource must be this server's MCP endpoint")
         if client.client_id is None:

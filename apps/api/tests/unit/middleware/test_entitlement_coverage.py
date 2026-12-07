@@ -17,6 +17,7 @@ from httpx import ASGITransport, AsyncClient
 import pytest
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.v1.middleware.auth import WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement import (
     ENTITLEMENT_UNAVAILABLE_MESSAGE,
     UNMATCHED_ROUTE,
@@ -594,9 +595,13 @@ def test_allowlist_entries_are_absolute_paths() -> None:
 
 
 @pytest.mark.parametrize("path", sorted(AUTHORIZATION_SERVER_PATHS))
-def test_every_authorization_server_path_is_free(path: str) -> None:
-    """An OAuth client authenticates itself; a plan read there would refuse a free user's app."""
+def test_every_authorization_server_path_is_free_and_needs_no_gaia_session(path: str) -> None:
+    """An OAuth client authenticates itself; a GAIA session or plan read there would refuse it."""
+    middleware = WorkOSAuthMiddleware(app=MagicMock(), workos_client=MagicMock())
+
     assert is_free_path(path)
+    assert middleware._is_excluded(path)
+    assert not middleware._is_excluded(path + "s")
 
 
 def test_approving_a_connected_app_stays_paid() -> None:
