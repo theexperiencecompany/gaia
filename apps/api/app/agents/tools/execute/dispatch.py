@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
 from app.agents.tools.execute.effect import effect_refusal
 from app.agents.tools.execute.effect_claims import EffectClaim, EffectInterrupted, StoredEffect
+from app.agents.tools.execute.exposure import exposure_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -44,6 +45,7 @@ from app.models.execute_models import (
     AllowedEffect,
     DispatchError,
     DispatchErrorKind,
+    Exposure,
 )
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
@@ -125,16 +127,29 @@ class ToolSpace:
     tool_names is a subagent's complete legitimate space (its toolkit, its MCP tools,
     the internals); any resolved tool outside it is refused, so a scoped subagent
     cannot reach another integration on demand. None is the executor's space: the
-    whole registry.
+    whole registry. exposure is EXTERNAL for an outside app, which reaches only the
+    tools exposed to it (see exposure.py).
     """
 
     effect: AllowedEffect
     integration_only: bool = False
     tool_names: Container[str] | None = None
+    exposure: Exposure = Exposure.INTERNAL
 
 
-async def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
+async def _refusal(
+    user_id: str | None, resolved: ResolvedTool, space: ToolSpace
+) -> DispatchError | None:
     """Refuse a tool outside the caller's reach, then one outside its allowed effect."""
+    if space.exposure is Exposure.EXTERNAL and (
+        refusal := await exposure_refusal(user_id, resolved)
+    ):
+        log.warning(
+            f"{LogTag.TOOL} execute: tool refused to an outside app",
+            tool_name=resolved.name,
+            reason=str(refusal.kind),
+        )
+        return refusal
     if space.integration_only and not resolved.is_integration:
         log.warning(
             f"{LogTag.TOOL} execute: internal tool refused on integration-only surface",
@@ -164,6 +179,36 @@ async def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | 
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
+async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
+    """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
+    if space.exposure is Exposure.EXTERNAL:
+        # Approving a ticket redeems a write the user has not approved to this app.
+        log.warning(
+            f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
+            tool_name=tool_name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{tool_name}' is a GAIA conversation ticket, not a tool.",
+            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
+        )
+    if space.integration_only:
+        # Tickets need a conversation (owner/caller checks) the sandbox
+        # route deliberately withholds: without it every ticket call
+        # misses, so refuse loudly instead of failing silently downstream.
+        log.warning(
+            f"{LogTag.TOOL} execute: ticket operation refused on integration-only surface",
+            tool_name=tool_name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.INTERNAL_TOOL,
+            detail=f"'{tool_name}' is a conversation ticket, not an integration tool.",
+            hint="Approve, revoke, and redeem only from the conversation, never from a sandbox script.",
+        )
+    # approve redeems a stored write, so a read-only caller is refused the ticket itself.
+    return await effect_refusal(space.effect, tool_name, None)
+
+
 @dataclass(frozen=True)
 class _Call:
     """One proxied call as dispatch admits it: who asks, for what, as which account, under which claim."""
@@ -185,7 +230,7 @@ async def _admit(
     expired since, and the call it answers already ran.
     """
     name = call.resolved.name
-    refusal = await _refusal(call.resolved, call.space)
+    refusal = await _refusal(call.user_id, call.resolved, call.space)
     if refusal is not None:
         return _failure(call.user_id, name, refusal)
     validated = _validate_args(call.resolved.tool, call.data)
@@ -217,25 +262,7 @@ async def dispatch_tool(
     space is the caller's reach and allowed effect (see ToolSpace).
     """
     if tool_name in TICKET_NAMES:
-        if space.integration_only:
-            # Tickets need a conversation (owner/caller checks) the sandbox
-            # route deliberately withholds: without it every ticket call
-            # misses, so refuse loudly instead of failing silently downstream.
-            log.warning(
-                f"{LogTag.TOOL} execute: ticket operation refused on integration-only surface",
-                tool_name=tool_name,
-            )
-            return _failure(
-                user_id,
-                tool_name,
-                DispatchError(
-                    kind=DispatchErrorKind.INTERNAL_TOOL,
-                    detail=f"'{tool_name}' is a conversation ticket, not an integration tool.",
-                    hint="Approve, revoke, and redeem only from the conversation, never from a sandbox script.",
-                ),
-            )
-        # approve redeems a stored write, so a read-only caller is refused the ticket itself.
-        refusal = await effect_refusal(space.effect, tool_name, None)
+        refusal = await _ticket_refusal(tool_name, space)
         if refusal is not None:
             return _failure(user_id, tool_name, refusal)
         return await _dispatch_ticket(
