@@ -120,7 +120,7 @@ async def test_a_field_inside_a_cross_origin_frame_marks_both_documents_as_holdi
     ]
     engine.queues["DOM.describeNode"] = [
         {"node": {"backendNodeId": 7}},
-        {"node": {"frameId": "login-frame"}},
+        {"node": {"backendNodeId": 7, "frameId": "login-frame"}},
         {"node": {"backendNodeId": 8}},
     ]
     engine.queues["Runtime.callFunctionOn"] = [
