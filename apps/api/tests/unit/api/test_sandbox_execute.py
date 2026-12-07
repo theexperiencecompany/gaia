@@ -77,6 +77,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -92,6 +93,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -117,6 +119,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -142,6 +145,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=["GMAIL_SEND_EMAIL"],
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -179,6 +183,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -201,6 +206,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -229,6 +235,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -249,6 +256,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -287,6 +295,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -305,6 +314,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -324,6 +334,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -343,6 +354,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -382,7 +394,7 @@ def _bearer(
             run_id=run_id,
             sandbox_id=sandbox_id,
             scoped_tool_names=None,
-            **({} if app is None else {"app": app}),
+            app=app,
         ),
         ttl_seconds=60,
     )
@@ -514,6 +526,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -534,6 +547,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -550,6 +564,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -623,6 +638,20 @@ class TestSandboxExecuteRecord:
         assert err.value.message == refusal.detail
         full.assert_not_awaited()
 
+    async def test_an_apps_script_reading_an_unknown_tools_schema_is_404(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        unknown = DispatchError(
+            kind=DispatchErrorKind.UNKNOWN_TOOL, detail="Unknown tool 'NOPE'.", hint="Search."
+        )
+        with patch(f"{MODULE}.exposed_tool_contract", new=AsyncMock(return_value=unknown)):
+            with pytest.raises(AppError) as err:
+                await sandbox_tool_schema(
+                    SandboxToolSchemaRequest(tool_name="NOPE"), authorization=_bearer(app=CLAUDE)
+                )
+
+        assert err.value.status_code == 404
+
     async def test_the_call_is_audited_and_recorded_on_the_wide_event(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -693,6 +722,7 @@ class TestReadOnlyToken:
                 run_id="run-1",
                 scoped_tool_names=None,
                 effect=AllowedEffect.READ_ONLY,
+                app=None,
             ),
             ttl_seconds=60,
         )
