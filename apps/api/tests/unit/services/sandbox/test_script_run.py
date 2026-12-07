@@ -14,7 +14,7 @@ from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
@@ -29,6 +29,7 @@ from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
 EXIT_CODE_METRIC = "tool_bash_exit_code_total"
+APP = ConnectedApp(grant_id="grant-claude", name="Claude")
 
 
 def _exit_code_count(bucket: str) -> float:
@@ -53,7 +54,9 @@ async def _run(
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
-        result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
+        result = await run_script(
+            user_id=USER_ID, script=script, effect=effect, run_id="run-1", app=APP
+        )
     return result, sbx, acquire
 
 
@@ -70,6 +73,7 @@ class TestRunScript:
             run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is effect
+        assert claims.app == APP
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
@@ -145,6 +149,7 @@ class TestRunScript:
                 script=script,
                 effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                app=APP,
             )
         acquire.assert_not_called()
         assert refused.value.status_code == 422
@@ -168,6 +173,7 @@ class TestRunScript:
                 script="python job.py",
                 effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                app=APP,
             )
         assert result == ScriptExited(
             exit_code=0, stdout="ok", stderr="", truncated=False, log_path=log_path
@@ -234,6 +240,7 @@ class TestCodeModeOff:
                 script="python job.py",
                 effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                app=APP,
             )
         acquire.assert_not_called()
         return refused.value
