@@ -22,6 +22,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    canonical_email,
     members,
     object_id,
     one_of,
@@ -297,6 +298,7 @@ class SupportRequestRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        canonical_email("user_email"),
         one_of("type", members(SupportRequestType)),
         one_of("status", members(SupportRequestStatus)),
         one_of("priority", members(SupportRequestPriority)),

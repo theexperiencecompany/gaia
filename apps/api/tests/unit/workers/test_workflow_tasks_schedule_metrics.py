@@ -41,7 +41,9 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
     workflow.repeat = None
     workflow.activated = True
     workflow.scheduled_at = NOW - timedelta(seconds=90)
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.user_repository.get", new_callable=AsyncMock, return_value=user),

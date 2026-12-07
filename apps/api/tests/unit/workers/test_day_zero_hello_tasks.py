@@ -63,6 +63,7 @@ def _chat_state(*, busy: bool) -> ConversationState:
 def _user(**overrides: Any) -> UserDocument:
     data: dict[str, Any] = {
         "id": _USER,
+        "email": "ada@example.com",
         "name": "Ada Lovelace",
         "created_at": _NOW - timedelta(days=1),
         "platform_links": {"telegram": {"id": "42"}},
@@ -157,15 +158,8 @@ class TestGuards:
         seams.state.assert_awaited_once_with(_USER)
         seams.assert_nothing_sent()
 
-    @pytest.mark.parametrize(
-        "created_at",
-        [None, _NOW - timedelta(days=14, seconds=1)],
-        ids=["unknown-age", "just-past-14-days"],
-    )
-    async def test_an_old_account_is_not_a_day_zero_moment(
-        self, seams: Seams, created_at: datetime | None
-    ) -> None:
-        seams.get_user.return_value = _user(created_at=created_at)
+    async def test_an_old_account_is_not_a_day_zero_moment(self, seams: Seams) -> None:
+        seams.get_user.return_value = _user(created_at=_NOW - timedelta(days=14, seconds=1))
 
         assert await seams.send() == f"skip {_USER}: account older than 14 days"
 

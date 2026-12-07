@@ -16,6 +16,7 @@ from app.services.quiet_hours import message_class, quiet_hours_end
 @pytest.fixture
 def owner() -> Iterator[AsyncMock]:
     user = UserDocument(
+        email="user@example.com",
         id="user-1",
         timezone="Asia/Kolkata",
         quiet_hours=QuietHours(enabled=True, start_hour=17, end_hour=19),

@@ -145,20 +145,6 @@ class TestCreateSupportTicket:
         )
         assert "not found" in result.lower()
 
-    @patch(f"{MODULE}.user_service")
-    async def test_user_no_email(self, mock_user_svc: MagicMock) -> None:
-        mock_user_svc.get_user_by_id = AsyncMock(return_value=UserDocument(name="Test User"))
-
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
-            config=_cfg(),
-            ticket_type="support",
-            title="Test",
-            description="A test description for the ticket.",
-        )
-        assert "email is required" in result.lower()
-
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.user_service")
     async def test_strips_whitespace(self, mock_user_svc: MagicMock, mock_gsw: MagicMock) -> None:

@@ -66,7 +66,11 @@ class TestDeliverDeferredChatMessage:
         )
         post = AsyncMock(return_value=OutboundResult.PUBLISHED)
         with (
-            patch.object(user_repository, "get", AsyncMock(return_value=UserDocument(id="user-1"))),
+            patch.object(
+                user_repository,
+                "get",
+                AsyncMock(return_value=UserDocument(email="user@example.com", id="user-1")),
+            ),
             patch.object(proactive_delivery_tasks, "post_to_platform_chat", post),
         ):
             await proactive_delivery_tasks.deliver_deferred_chat_message({}, held)

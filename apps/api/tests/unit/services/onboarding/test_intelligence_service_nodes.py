@@ -547,7 +547,7 @@ def holo_stack() -> Any:
 class TestRunHoloCard:
     async def test_saves_the_generated_card(self, holo_stack: Any) -> None:
         _, save = holo_stack
-        user = UserDocument(id=USER)
+        user = UserDocument(email="user@example.com", id=USER)
         assert await _run_holo_card(_ctx(), user, []) is True
 
         args = save.await_args.args
@@ -562,7 +562,10 @@ class TestRunHoloCard:
             patch(f"{MODULE}.time.monotonic", side_effect=clock),
             patch(f"{MODULE}.log") as log,
         ):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is True
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is True
+            )
 
         done = [c for c in log.info.call_args_list if "holo_card done" in c.args[0]]
         assert len(done) == 1
@@ -589,7 +592,7 @@ class TestRunHoloCard:
                 ),
                 clarify_answers=[{"kind": "goal", "value": "grow the team"}],
             ),
-            UserDocument(id=USER),
+            UserDocument(email="user@example.com", id=USER),
             [SocialProfile(platform="x", url="u1")],
         )
 
@@ -610,7 +613,9 @@ class TestRunHoloCard:
             EmailSummary(sender=f"s{i}@x.com", subject="s", why_important="w") for i in range(6)
         ]
         await _run_holo_card(
-            _ctx(triage=_triage(important_emails=emails)), UserDocument(id=USER), []
+            _ctx(triage=_triage(important_emails=emails)),
+            UserDocument(email="user@example.com", id=USER),
+            [],
         )
 
         summary = content.await_args.args[1]
@@ -621,7 +626,7 @@ class TestRunHoloCard:
         content, _ = holo_stack
         await _run_holo_card(
             _ctx(clarify_answers=[{"kind": "goal", "value": "   "}]),
-            UserDocument(id=USER),
+            UserDocument(email="user@example.com", id=USER),
             [],
         )
 
@@ -632,14 +637,16 @@ class TestRunHoloCard:
     ) -> None:
         content, _ = holo_stack
         await _run_holo_card(
-            _ctx(clarify_answers=[{"value": "some note"}]), UserDocument(id=USER), []
+            _ctx(clarify_answers=[{"value": "some note"}]),
+            UserDocument(email="user@example.com", id=USER),
+            [],
         )
 
         assert "Context: some note" in content.await_args.args[1]
 
     async def test_absent_signals_produce_an_empty_summary(self, holo_stack: Any) -> None:
         content, _ = holo_stack
-        await _run_holo_card(_ctx(), UserDocument(id=USER), [])
+        await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
 
         assert content.await_args.args[1] == ""
 
@@ -647,7 +654,10 @@ class TestRunHoloCard:
         # The caller links the public card page off this; a card that never got
         # persisted 404s there.
         with patch(f"{MODULE}.generate_profile_card_design", side_effect=ValueError("bad design")):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is False
+            )
 
     async def test_a_failed_save_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The card only becomes viewable once its content lands in Postgres.
@@ -655,4 +665,7 @@ class TestRunHoloCard:
             f"{MODULE}.user_repository.save_personalization",
             AsyncMock(side_effect=RuntimeError("db")),
         ):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is False
+            )

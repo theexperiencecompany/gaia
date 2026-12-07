@@ -301,9 +301,9 @@ async def _limit_email_recipient(user_id: str) -> UserDocument | None:
     of any kind in a 7-day span.
     """
     user = await user_repository.get(user_id)
-    if user is None or not user.email:
+    if user is None:
         log.warning(
-            f"{LogTag.MAIL} Limit email skipped — user not found or no email",
+            f"{LogTag.MAIL} Limit email skipped — user not found",
             user={"id": user_id},
         )
         return None

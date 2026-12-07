@@ -168,19 +168,16 @@ class TestUpdateUserProfile:
             updated_at=None,
         )
 
-    async def test_a_legacy_account_with_no_name_or_email_degrades_to_empty_strings(
-        self, mock_repo
-    ):
-        """A legacy account with no name/email degrades both to "" — not None, which would fail validation and 500."""
+    async def test_a_legacy_account_with_no_name_degrades_to_an_empty_string(self, mock_repo):
+        """A legacy account with no name degrades it to "", not None, which would fail validation and 500."""
         mock_get, mock_update = mock_repo
-        bare = UserDocument(id=new_object_id(), email=None, name=None)
+        bare = UserDocument(id=new_object_id(), email="user@example.com", name=None)
         mock_get.return_value = bare
         mock_update.return_value = bare.model_copy(update={"updated_at": UPDATED_AT})
 
         result = await update_user_profile(bare.id, name="Nino")
 
         assert result.name == ""
-        assert result.email == ""
 
     async def test_raises_404_when_user_not_found(self, mock_repo):
         mock_get, _ = mock_repo
@@ -250,20 +247,6 @@ class TestUpdateUserProfile:
         assert update_arg.model_dump(exclude_unset=True) == {"picture": uploaded_url}
         assert result.picture == uploaded_url
         assert result.updated_at == UPDATED_AT
-
-    async def test_public_id_handles_missing_email(self, mock_repo):
-        mock_get, mock_update = mock_repo
-        user_no_email = UserDocument(id=new_object_id(), email=None, name="No Email")
-        mock_get.return_value = user_no_email
-        mock_update.return_value = user_no_email
-
-        with _patched_store() as mock_upload:
-            mock_upload.return_value = "https://res.cloudinary.com/pic.jpg"
-            await update_user_profile(
-                user_no_email.id, picture=ProfilePictureUpload(b"fake_image", "image/jpeg")
-            )
-
-        assert mock_upload.await_args.args[:2] == (user_no_email.id, "user_")
 
     async def test_empty_picture_bytes_skip_upload(self, mock_repo, sample_user):
         mock_get, mock_update = mock_repo

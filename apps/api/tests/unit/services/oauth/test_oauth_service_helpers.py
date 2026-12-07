@@ -189,7 +189,8 @@ class TestRefreshBioStatusForReconnect:
     @staticmethod
     def _no_gmail_user() -> UserDocument:
         return UserDocument(
-            onboarding=OnboardingSubdocument(completed=True, bio_status=BioStatus.NO_GMAIL)
+            email="user@example.com",
+            onboarding=OnboardingSubdocument(completed=True, bio_status=BioStatus.NO_GMAIL),
         )
 
     async def test_a_no_gmail_bio_goes_back_to_processing(self, mock_user_repo):
@@ -229,7 +230,9 @@ class TestHandleGmailConnection:
         self, mock_user_repo, mock_redis_pool_manager, mock_enqueue_personalization
     ):
         """The wrong document hides a completed onboarding, so the reconnect never refreshes the bio."""
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
 
         await _handle_gmail_connection(self.USER_ID)
 
@@ -263,7 +266,9 @@ class TestHandleGmailConnection:
     async def test_a_failed_ingestion_queue_is_recorded_with_its_traceback(
         self, mock_user_repo, mock_redis_pool_manager, mock_enqueue_personalization
     ):
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         mock_enqueue_personalization.return_value = None
         mock_redis_pool_manager.enqueue_job.side_effect = RuntimeError("Redis down")
         spy = LoguruErrorSpy()

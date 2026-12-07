@@ -107,7 +107,9 @@ class TestClimbIdleLadder:
     ) -> None:
         set_day = AsyncMock()
         monkeypatch.setattr(briefing_state_repository, "set_idle_day", set_day)
-        user = UserDocument(id=USER_ID, created_at=datetime.now(UTC) - timedelta(days=90))
+        user = UserDocument(
+            email="user@example.com", id=USER_ID, created_at=datetime.now(UTC) - timedelta(days=90)
+        )
         prior = BriefingWindDown(idle_days=1, date=date(2026, 10, 13), wound_down_since=None)
 
         ladder = await wind_down.climb_idle_ladder(
@@ -121,7 +123,7 @@ class TestClimbIdleLadder:
 
 
 _NOW = datetime(2026, 11, 12, 2, 30, tzinfo=UTC)
-_VETERAN = UserDocument(id=USER_ID, created_at=_NOW - timedelta(days=300))
+_VETERAN = UserDocument(email="user@example.com", id=USER_ID, created_at=_NOW - timedelta(days=300))
 
 
 def _asked(days_ago: float, *, idle_days: int = 0) -> BriefingWindDown:

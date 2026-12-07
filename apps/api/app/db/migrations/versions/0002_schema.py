@@ -338,7 +338,7 @@ def upgrade() -> None:
     op.create_index('ix_tool_read_only_verdicts_classified_at', 'tool_read_only_verdicts', ['classified_at'], unique=False)
     op.create_table('users',
     sa.Column('id', sa.Text(), nullable=False),
-    sa.Column('email', sa.Text(), nullable=True),
+    sa.Column('email', sa.Text(), nullable=False),
     sa.Column('name', sa.Text(), nullable=True),
     sa.Column('picture', sa.Text(), nullable=True),
     sa.Column('timezone', sa.Text(), nullable=True),
@@ -374,6 +374,7 @@ def upgrade() -> None:
     sa.CheckConstraint('(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL) AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)', name=op.f('users_quiet_hours_whole_check')),
     sa.CheckConstraint('quiet_hours_start_hour BETWEEN 0 AND 23 AND quiet_hours_end_hour BETWEEN 0 AND 23', name=op.f('users_quiet_hours_hours_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('users_pkey')),
+    sa.CheckConstraint("email = lower(email) AND email ~ '^[^@[:space:]]+@[^@[:space:]]+$'", name=op.f('users_email_check')),
     sa.UniqueConstraint('email', name=op.f('users_email_key'))
     )
     op.create_index('ix_users_created_at', 'users', ['created_at'], unique=False)
@@ -904,6 +905,7 @@ def upgrade() -> None:
     sa.Column('metadata', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment='Submission context (source, user agent, image count), written once and read whole'),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("priority IN ('high', 'low', 'medium', 'urgent')", name=op.f('support_requests_priority_check')),
+    sa.CheckConstraint("user_email = lower(user_email) AND user_email ~ '^[^@[:space:]]+@[^@[:space:]]+$'", name=op.f('support_requests_user_email_check')),
     sa.CheckConstraint("status IN ('closed', 'in_progress', 'open', 'resolved')", name=op.f('support_requests_status_check')),
     sa.CheckConstraint("type IN ('feature', 'support')", name=op.f('support_requests_type_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('support_requests_user_id_fkey'), ondelete='CASCADE'),

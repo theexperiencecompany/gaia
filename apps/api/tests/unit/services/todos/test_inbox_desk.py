@@ -94,7 +94,7 @@ def _response() -> TrackedTodoCreation:
 def seams() -> Iterator[SimpleNamespace]:
     """Every call the provisioner makes; the repository holds whatever desk a test puts in it."""
     stored: dict[str, TodoDocument] = {}
-    users = {USER_ID: UserDocument(id=USER_ID, timezone="Asia/Kolkata")}
+    users = {USER_ID: UserDocument(email="user@example.com", id=USER_ID, timezone="Asia/Kolkata")}
     states = {USER_ID: BriefingStateDocument(user_id=USER_ID)}
 
     async def _create(*_args: object, **kwargs: object) -> TrackedTodoCreation:

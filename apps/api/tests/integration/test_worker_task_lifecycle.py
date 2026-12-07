@@ -199,6 +199,7 @@ class TestCleanupTaskSafety:
 
         stuck_user_id = new_object_id()
         stuck_user = UserDocument(
+            email="user@example.com",
             id=stuck_user_id,
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
             updated_at=datetime(2026, 3, 31, 10, 0, 0, tzinfo=UTC),
@@ -245,6 +246,7 @@ class TestCleanupTaskSafety:
         """If enqueue_gmail_personalization returns None for a user, count it as an error."""
 
         stuck_user = UserDocument(
+            email="user@example.com",
             id=new_object_id(),
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
             updated_at=datetime(2026, 3, 30, tzinfo=UTC),

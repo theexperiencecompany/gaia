@@ -1116,7 +1116,7 @@ class TestGetUserTz:
         with patch(
             "app.agents.tools.tracked_todo_fields.get_user_by_id",
             new_callable=AsyncMock,
-            return_value=UserDocument(timezone="America/New_York"),
+            return_value=UserDocument(email="user@example.com", timezone="America/New_York"),
         ) as lookup:
             tz = await get_user_tz("u1")
         assert tz == "America/New_York"
@@ -1126,7 +1126,7 @@ class TestGetUserTz:
         with patch(
             "app.agents.tools.tracked_todo_fields.get_user_by_id",
             new_callable=AsyncMock,
-            return_value=UserDocument(timezone="Not/A_Real_Zone"),
+            return_value=UserDocument(email="user@example.com", timezone="Not/A_Real_Zone"),
         ):
             tz = await get_user_tz("u1")
         assert tz == "UTC"

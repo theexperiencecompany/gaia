@@ -29,7 +29,7 @@ CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7
 TEXT = f"Invoice overdue.{NEW_MESSAGE_BREAKER}Chase them?"
 NOON_UTC = datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
 NIGHT_UTC = datetime(2026, 10, 14, 23, 30, tzinfo=UTC)
-AWAKE_USER = UserDocument(timezone="UTC")
+AWAKE_USER = UserDocument(email="user@example.com", timezone="UTC")
 POOL = MagicMock(name="arq-pool")
 IMAGE_URL = "https://cdn.test/brief.png"
 
@@ -205,6 +205,7 @@ class TestQuietHours:
     async def test_the_users_own_window_and_clock_decide(self) -> None:
         # 12:00 UTC is 17:30 in Kolkata, inside a 17-19 window that ends 13:30 UTC.
         user = UserDocument(
+            email="user@example.com",
             timezone="Asia/Kolkata",
             quiet_hours=QuietHours(enabled=True, start_hour=17, end_hour=19),
         )
@@ -241,7 +242,9 @@ class TestQuietHours:
 
     async def test_switched_off_quiet_hours_hold_nothing(self) -> None:
         user = UserDocument(
-            timezone="UTC", quiet_hours=QuietHours(enabled=False, start_hour=22, end_hour=8)
+            email="user@example.com",
+            timezone="UTC",
+            quiet_hours=QuietHours(enabled=False, start_hour=22, end_hour=8),
         )
         result, enqueue, _ = await self._post_at(NIGHT_UTC, ProactiveMessageClass.ROUTINE, user)
 
@@ -269,7 +272,9 @@ class TestQuietHours:
             NIGHT_UTC, ProactiveMessageClass.ROUTINE, text="Rent is due."
         )
         moved_window = UserDocument(
-            timezone="UTC", quiet_hours=QuietHours(enabled=True, start_hour=22, end_hour=9)
+            email="user@example.com",
+            timezone="UTC",
+            quiet_hours=QuietHours(enabled=True, start_hour=22, end_hour=9),
         )
         _, other_release, _ = await self._post_at(
             NIGHT_UTC, ProactiveMessageClass.ROUTINE, moved_window

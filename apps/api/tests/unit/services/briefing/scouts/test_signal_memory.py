@@ -279,7 +279,9 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
     )
 
-    signals = await scout_service.scout_signals(UserDocument(id=USER_ID), NOW)
+    signals = await scout_service.scout_signals(
+        UserDocument(email="user@example.com", id=USER_ID), NOW
+    )
 
     assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
         ("old", True),

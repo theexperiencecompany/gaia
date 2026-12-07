@@ -19,6 +19,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import ClassVar
 
+from pydantic import TypeAdapter
 from sqlalchemy import (
     Column,
     ColumnClause,
@@ -179,6 +180,9 @@ def _onboarding_document(
     )
 
 
+_CONNECTED_AT = TypeAdapter(dict[str, datetime])
+
+
 def _link_records(
     stored: Sequence[Mapping[str, object]] | None,
 ) -> tuple[dict[str, PlatformLinkRecord] | None, dict[str, datetime] | None]:
@@ -197,8 +201,7 @@ def _link_records(
         links[platform] = record
         if row.get("connected_at") is not None:
             connected[platform] = row["connected_at"]
-    connected_at = UserDocument.model_validate({"platform_links_connected_at": connected})
-    return links, connected_at.platform_links_connected_at or None
+    return links, _CONNECTED_AT.validate_python(connected) or None
 
 
 def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[bool]:
@@ -379,10 +382,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         """Return a user by email: the authentication hot path."""
         return await self._find_one(UserRow.email == canonical_email(email))
 
-    async def find_by_email_ignoring_case(self, email: str) -> list[UserDocument]:
-        """Every user whose email equals this one in any case: account erasure refuses all but one."""
-        return await self._find(func.lower(UserRow.email) == email.lower())
-
     async def find_by_ids(self, user_ids: Collection[str]) -> list[UserDocument]:
         """Return the users whose id is in user_ids; an unknown or malformed id matches no one."""
         return await self._find(UserRow.id.in_(list(user_ids)))
@@ -440,13 +439,10 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         return UserHours(timezone=row["timezone"], quiet_hours=hours)
 
     async def find_named_with_email(self) -> list[NamedEmailRow]:
-        """Return every user holding both a name and an email: the derived-name cleanup scan."""
+        """Return every user holding a name, with their email: the derived-name cleanup scan."""
         rows = await self._rows(
             select(UserRow.id, UserRow.name, UserRow.email).where(
-                UserRow.name.is_not(None),
-                UserRow.name != "",
-                UserRow.email.is_not(None),
-                UserRow.email != "",
+                UserRow.name.is_not(None), UserRow.name != ""
             )
         )
         return [NamedEmailRow.model_validate(dict(row)) for row in rows]

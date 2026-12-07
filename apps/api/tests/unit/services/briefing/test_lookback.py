@@ -37,7 +37,7 @@ from app.services.briefing.work import read_work
 USER_ID = make_user_id()
 # Tuesday 13 Oct 2026, 09:00 in Kolkata.
 CLOCK = user_clock("Asia/Kolkata", date(2026, 10, 13), 9)
-_WINBACK_USER = UserDocument(id=USER_ID)
+_WINBACK_USER = UserDocument(email="user@example.com", id=USER_ID)
 
 
 async def _lookback(last: BriefingModel | None, since: datetime) -> str:

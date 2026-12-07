@@ -85,11 +85,8 @@ async def send_day_zero_hello(
             log.set(skipped="already_sent")
             return f"skip {user_id}: day-zero hello already sent"
 
-        created_at = as_utc(user.created_at)
-        account_too_old = created_at is None or datetime.now(UTC) - created_at > timedelta(
-            days=DAY_ZERO_MAX_ACCOUNT_AGE_DAYS
-        )
-        if account_too_old:
+        account_age = datetime.now(UTC) - as_utc(user.created_at)
+        if account_age > timedelta(days=DAY_ZERO_MAX_ACCOUNT_AGE_DAYS):
             log.set(skipped="account_too_old")
             return f"skip {user_id}: account older than {DAY_ZERO_MAX_ACCOUNT_AGE_DAYS} days"
 

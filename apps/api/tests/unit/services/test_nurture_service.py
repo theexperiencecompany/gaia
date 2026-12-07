@@ -258,10 +258,6 @@ class TestProcessUser:
         with patch("app.services.nurture.service.is_within_local_daytime", return_value=False):
             assert await _process_user(self._user(), NOW) is False
 
-    async def test_returns_false_without_email(self) -> None:
-        with patch("app.services.nurture.service.is_within_local_daytime", return_value=True):
-            assert await _process_user(self._user(email=None), NOW) is False
-
     async def test_a_user_who_turned_email_off_gets_nothing(self) -> None:
         with (
             patch("app.services.nurture.service.is_within_local_daytime", return_value=True),

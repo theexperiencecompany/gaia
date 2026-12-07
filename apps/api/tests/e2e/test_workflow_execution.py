@@ -571,7 +571,9 @@ class TestWorkflowExecutionFailurePropagation:
             MagicMock(return_value=MagicMock(log=MagicMock(state=AsyncMock(return_value=EMPTY)))),
         )
         monkeypatch.setattr(
-            workflow_tasks, "get_user_by_id", AsyncMock(return_value=UserDocument(timezone="UTC"))
+            workflow_tasks,
+            "get_user_by_id",
+            AsyncMock(return_value=UserDocument(email="user@example.com", timezone="UTC")),
         )
         # The owner check reads the users collection; every owner here is a real user.
         monkeypatch.setattr(user_repository, "get", users_get)

@@ -43,7 +43,9 @@ def _patch_scheduler(workflow: MagicMock):
 @pytest.fixture(autouse=True)
 def _onboarded_user():
     """Keep the onboarding gate out of the way — this file is about the subscription gate, which runs before it."""
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=user)):
         yield
 

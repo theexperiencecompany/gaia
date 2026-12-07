@@ -417,7 +417,9 @@ class TestRedeemLinkCode:
         _first_contact: AsyncMock,
     ):
         """The greeting and connect links are composed off the linked GAIA account, not the platform profile, or they'd greet the wrong person."""
-        _linked_user.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _linked_user.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
         with (
             patch(
                 CLAIM_PATCH,
@@ -438,7 +440,9 @@ class TestRedeemLinkCode:
         self, _auth: AsyncMock, client: AsyncClient, _linked_user: AsyncMock
     ):
         """No chat turn ran, so nothing else writes this; without it the user's next message lands in an empty thread."""
-        _linked_user.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _linked_user.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
         with (
             patch(
                 CLAIM_PATCH,
@@ -596,7 +600,9 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
             patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
-            _already_linked.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+            _already_linked.return_value = UserDocument(
+                email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+            )
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
 
         assert response.status_code == 200
@@ -713,7 +719,9 @@ class TestRedeemLinkCode:
         request.state = _make_request()
         body = RedeemLinkCodeRequest(**REDEEM_BODY)
         # The link the first redemption wrote before it fell over.
-        _already_linked.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _already_linked.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -767,7 +775,7 @@ class TestRedeemLinkCode:
             patch(
                 LINKED_LOOKUP_PATCH,
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=LINKED_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=LINKED_USER_ID),
             ),
         ):
             async with log_context("redeem_link_code_test"):

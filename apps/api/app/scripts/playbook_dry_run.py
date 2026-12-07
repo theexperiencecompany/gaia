@@ -71,7 +71,7 @@ async def _run(args: argparse.Namespace) -> int:
     if user is None:
         raise SystemExit(f"no user {args.user_id}")
     playbook_user = PlaybookUser(
-        email=user.email or "",
+        email=user.email,
         name=user.name or "",
         timezone=user.timezone or Timezone.utc().value,
     )

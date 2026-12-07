@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 from itsdangerous import URLSafeSerializer
 from pydantic import ValidationError
@@ -38,7 +38,6 @@ from app.services.briefing import edition_email, edition_image, notification_ema
 from app.services.briefing.notification_email import EditionEmail, edition_email as edition_email_of
 from app.services.email.models import EmailMessage
 from app.services.notification_service import EMAIL_RENDERERS
-from app.utils.email_utils import normalize_email
 from app.utils.notification import email_templates
 from app.utils.notification.channels import email as email_module
 from app.utils.notification.channels.email import EmailChannelAdapter, PlainEmail
@@ -433,43 +432,8 @@ class TestDeliverSkips:
 
         assert status.skipped is True
         assert status.status == NotificationStatus.FAILED
-        assert status.error_message == "email: no email address on file"
+        assert status.error_message == "email: no user on file"
         assert status.channel_type == NotificationChannel.EMAIL
-        assert not route.called
-
-    async def test_skips_when_user_has_no_email(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(id=_USER_ID, email=None)
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        assert status.skipped is True
-        assert status.error_message == "email: no email address on file"
-        assert not route.called
-
-    async def test_skips_when_email_is_not_a_valid_address(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(id=_USER_ID, email="not-an-address")
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        assert status.skipped is True
-        assert status.error_message == "email: no email address on file"
-        assert not route.called
-
-    async def test_a_missing_address_is_never_replaced_by_a_placeholder(
-        self, user_on_file: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A missing address yields the empty string, never a placeholder."""
-        user_on_file.return_value = UserDocument(id=_USER_ID, email=None)
-        normalizer = MagicMock(side_effect=normalize_email)
-        monkeypatch.setattr(email_module, "normalize_email", normalizer)
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        normalizer.assert_called_once_with("")
-        assert status.skipped is True
         assert not route.called
 
     async def test_reads_the_user_by_id(self, user_on_file: AsyncMock) -> None:
@@ -513,16 +477,6 @@ class TestDeliverRequestShape:
         headers = _sent_body(route)["headers"]
         assert headers == _expected_unsubscribe_headers("another-user")
         assert headers["List-Unsubscribe"] != _UNSUB_HEADERS["List-Unsubscribe"]
-
-    async def test_mailto_address_is_normalized(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(
-            id=_USER_ID, email="mailto:Someone@Example.com?subject=hi"
-        )
-        route = _mock_send()
-
-        await _adapter().deliver(_content(), _USER_ID)
-
-        assert _sent_body(route)["to"] == ["someone@example.com"]
 
     async def test_missing_title_and_body_fall_back_to_defaults(self) -> None:
         route = _mock_send()

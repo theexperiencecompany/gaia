@@ -92,10 +92,10 @@ def _fail(name: str, err: Exception) -> None:
 
 
 async def _resolve_user(email: str) -> UserDocument:
-    matches = await user_repository.find_by_email_ignoring_case(email)
-    if len(matches) != 1:
-        sys.exit(f"ABORT: email resolved to {len(matches)} users, need exactly 1")
-    return matches[0]
+    user = await user_repository.get_by_email(email)
+    if user is None:
+        sys.exit("ABORT: no user has this email")
+    return user
 
 
 async def _pg_inventory(uid: str) -> dict[str, int]:

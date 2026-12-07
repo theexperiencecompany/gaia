@@ -59,9 +59,9 @@ def _link(platform: str, platform_user_id: str) -> PlatformLinkEntry:
 def resolved_users():
     """Patch the email lookup to resolve to one user; tests override return_value."""
     with patch(
-        "app.scripts.delete_user_account.user_repository.find_by_email_ignoring_case",
+        "app.scripts.delete_user_account.user_repository.get_by_email",
         new_callable=AsyncMock,
-        return_value=[_user_doc()],
+        return_value=_user_doc(),
     ) as finder:
         yield finder
 
@@ -770,11 +770,22 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
         )
-        resolved_users.return_value = [_user_doc(uid="not-a-hex-id")]
+        resolved_users.return_value = _user_doc(uid="not-a-hex-id")
 
         with (
             pytest.raises(SystemExit, match="not a 24-hex ObjectId"),
         ):
+            await _run(args)
+
+    async def test_an_unknown_email_aborts_before_anything_runs(
+        self, resolved_users: AsyncMock
+    ) -> None:
+        args = argparse.Namespace(
+            email="nobody@example.com", execute=True, uid=UID, confirm_email="nobody@example.com"
+        )
+        resolved_users.return_value = None
+
+        with pytest.raises(SystemExit, match=r"^ABORT: no user has this email$"):
             await _run(args)
 
     async def test_execute_mode_aborts_when_confirm_email_does_not_match(
@@ -794,7 +805,7 @@ class TestRunExecuteMode:
     ) -> None:
         """Must abort even when the fallback string would coincidentally compare equal to the email."""
         args = argparse.Namespace(email="xxxx", execute=True, uid=UID, confirm_email=None)
-        resolved_users.return_value = [_user_doc(email="xxxx")]
+        resolved_users.return_value = _user_doc(email="xxxx")
 
         with (
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
@@ -903,7 +914,7 @@ class TestRunExecuteMode:
         assert rc == 7
         # Every phase operates on the SAME footprint, built from this run's
         # args, resolved user and uid.
-        build_footprint.assert_awaited_once_with(args, resolved_users.return_value[0], UID)
+        build_footprint.assert_awaited_once_with(args, resolved_users.return_value, UID)
         assert [name for name, _ in order] == [
             "revoke",
             "postgres",

@@ -185,7 +185,9 @@ class TestExternalPlatformTransform:
         assert content.text == "**Workflow Done**\nCompleted in 30s"
 
 
-LINKED_USER = UserDocument(id="user-1", platform_links={"discord": {"id": "dc-7"}})
+LINKED_USER = UserDocument(
+    email="user@example.com", id="user-1", platform_links={"discord": {"id": "dc-7"}}
+)
 EXTERNAL = "app.utils.notification.channels.external"
 
 
@@ -230,7 +232,7 @@ class TestExternalPlatformDeliver:
         with (
             patch(
                 f"{EXTERNAL}.user_repository.get",
-                AsyncMock(return_value=UserDocument(id="user-1")),
+                AsyncMock(return_value=UserDocument(email="user@example.com", id="user-1")),
             ) as get,
             patch(f"{EXTERNAL}.post_to_platform_chat", new_callable=AsyncMock) as post,
         ):

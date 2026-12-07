@@ -83,9 +83,9 @@ async def deliver_signup_emails(_ctx: dict[str, Any], user_id: str) -> str:
     """
     log.set(user=UserContext(id=user_id))
     user = await user_repository.get(user_id)
-    if user is None or not user.email:
+    if user is None:
         log.set(skipped=True)
-        return f"skip {user_id}: no user row or no email to deliver to"
+        return f"skip {user_id}: no user row"
 
     deliveries: list[Coroutine[Any, Any, None]] = []
     if user.welcome_email_sent_at is None:

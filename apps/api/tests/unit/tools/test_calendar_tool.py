@@ -448,7 +448,11 @@ class TestGetDaySummary:
                 side_effect=lambda user_id: {AUTH["user_id"]: metadata or ({}, {})}[user_id]
             )
         )
-        user_doc = UserDocument.model_validate(user) if user is not None else None
+        user_doc = (
+            UserDocument.model_validate({"email": "user@example.com", **user})
+            if user is not None
+            else None
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=AsyncMock(return_value=user_doc)),
             patch(
@@ -476,7 +480,11 @@ class TestGetDaySummary:
         assert out["timezone"] == "Asia/Kolkata"
 
     def test_user_lookup_is_for_the_caller_and_bounded_to_five_seconds(self, tools, writer) -> None:
-        user_lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "UTC"}))
+        user_lookup = AsyncMock(
+            return_value=UserDocument.model_validate(
+                {"email": "user@example.com", "timezone": "UTC"}
+            )
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=user_lookup),
             patch(
@@ -1469,7 +1477,9 @@ class TestCreateEvent:
             patch(
                 f"{MODULE}.user_repository.get",
                 new=AsyncMock(
-                    return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"})
+                    return_value=UserDocument.model_validate(
+                        {"email": "user@example.com", "timezone": "Asia/Calcutta"}
+                    )
                 ),
             ),
         ):
@@ -1503,7 +1513,11 @@ class TestCreateEvent:
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
 
     def test_the_stored_zone_is_read_for_the_calling_user(self, tools, writer) -> None:
-        lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"}))
+        lookup = AsyncMock(
+            return_value=UserDocument.model_validate(
+                {"email": "user@example.com", "timezone": "Asia/Calcutta"}
+            )
+        )
         with (
             patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
             patch(f"{MODULE}.user_repository.get", new=lookup),
@@ -1543,7 +1557,9 @@ class TestCreateEvent:
         self, tools, writer
     ) -> None:
         """Timezone.parse falls back to UTC, so an unrecognized stored zone booked naive times at UTC."""
-        user = UserDocument.model_validate({"timezone": "Mars/Olympus"})
+        user = UserDocument.model_validate(
+            {"email": "user@example.com", "timezone": "Mars/Olympus"}
+        )
         (warning,) = [
             w
             for w in await self._rejected_warnings(tools, AsyncMock(return_value=user))

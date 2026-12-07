@@ -94,12 +94,17 @@ class TestOnboardingSubdocument:
     def test_an_unknown_key_is_refused(self) -> None:
         with pytest.raises(ValidationError):
             UserDocument.model_validate(
-                {"_id": "user-1", "onboarding": {"completed": True, "retired_wizard_step": 4}}
+                {
+                    "email": "user@example.com",
+                    "_id": "user-1",
+                    "onboarding": {"completed": True, "retired_wizard_step": 4},
+                }
             )
 
     def test_declared_keys_are_coerced_to_their_real_types(self) -> None:
         doc = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "_id": "user-1",
                 "onboarding": {
                     "phase": "getting_started",
@@ -121,7 +126,10 @@ class TestOnboardingSubdocument:
         assert onboarding.preferences.needs == [OnboardingNeed.INBOX]
 
     def test_a_missing_subdocument_stays_none(self) -> None:
-        assert UserDocument.model_validate({"_id": "user-1"}).onboarding is None
+        assert (
+            UserDocument.model_validate({"email": "user@example.com", "_id": "user-1"}).onboarding
+            is None
+        )
 
 
 class TestOnboardingSubdocumentRefusesUnknownShapes:

@@ -60,6 +60,7 @@ def _voice(**fields: str) -> BriefVoice:
 class TestReaderBlock:
     def test_the_voice_is_told_the_readers_name_timezone_and_profession(self) -> None:
         user = UserDocument(
+            email="user@example.com",
             id=_USER_ID,
             name="Ada Lovelace",
             timezone="Asia/Kolkata",
@@ -76,7 +77,7 @@ class TestReaderBlock:
         ]
 
     def test_a_reader_without_name_timezone_or_profile_is_told_so(self) -> None:
-        assert reader_block(UserDocument(id=_USER_ID)).splitlines() == [
+        assert reader_block(UserDocument(email="user@example.com", id=_USER_ID)).splitlines() == [
             "You don't know their name, so never address them by name.",
             "Their timezone: UTC.",
         ]

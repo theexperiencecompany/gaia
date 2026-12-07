@@ -109,7 +109,9 @@ USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 @pytest.fixture(autouse=True)
 def _onboarded_user() -> Iterator[None]:
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=user)):
         yield
 

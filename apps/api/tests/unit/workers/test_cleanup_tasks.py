@@ -21,6 +21,7 @@ def _make_stuck_user(
     """Build a minimal stuck-user document as returned by the repository."""
     updated_at = datetime.now(UTC) - timedelta(minutes=updated_at_minutes_ago)
     return UserDocument(
+        email="user@example.com",
         id=user_id,
         onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
         updated_at=updated_at,
@@ -212,6 +213,7 @@ class TestCleanupStuckPersonalization:
     async def test_user_with_no_updated_at_logs_unknown(self, ctx):
         """A user document with no updated_at is reported as "unknown", not "None"."""
         user = UserDocument(
+            email="user@example.com",
             id="id_1",
             onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
             updated_at=None,

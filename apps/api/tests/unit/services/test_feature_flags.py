@@ -446,7 +446,9 @@ class TestLogContract:
 
 
 def _user_with_choices(choices: dict[str, bool] | None) -> UserDocument:
-    return UserDocument.model_validate({"id": USER_ID, "feature_flags": choices})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "id": USER_ID, "feature_flags": choices}
+    )
 
 
 def _posthog_serves(client: MagicMock, values: dict[str, object]) -> None:

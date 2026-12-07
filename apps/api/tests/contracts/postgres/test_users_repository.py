@@ -68,21 +68,6 @@ class TestUserReads:
         assert await repo.get_by_email("x@y.com") == created
         assert await repo.get_by_email("missing@y.com") is None
 
-    async def test_find_by_email_ignoring_case_matches_whole_address_only(
-        self, repo, new_user, pg_engine
-    ):
-        legacy = await repo.create(new_user(email="placeholder@y.com"))
-        # A row stored before emails were stored lowercase.
-        await _sql(
-            pg_engine, "UPDATE users SET email = 'Erase.Me@Y.com' WHERE id = :id", id=legacy.id
-        )
-        await repo.create(new_user(email="erase.me@y.com.evil"))
-        await repo.create(new_user(email="eraseXme@y.com"))
-
-        found = await repo.find_by_email_ignoring_case("erase.me@y.com")
-
-        assert [u.id for u in found] == [legacy.id]
-
     async def test_find_by_ids_skips_invalid(self, repo, new_user):
         a = await repo.create(new_user(email="c1@b.com"))
         b = await repo.create(new_user(email="c2@b.com"))
@@ -92,12 +77,10 @@ class TestUserReads:
 
 
 class TestDerivedNameCleanup:
-    async def test_the_scan_returns_only_users_with_a_name_and_an_email(self, repo, new_user):
+    async def test_the_scan_returns_only_users_with_a_name(self, repo, new_user):
         named = await repo.create(new_user(email="n@b.com", name="Ann"))
         await repo.create(new_user(email="blank@b.com", name=""))
         await repo.create(new_user(email="none@b.com", name=None))
-        await repo.create(new_user(email=None, name="No Email"))
-        await repo.create(new_user(email="", name="Blank Email"))
 
         assert [user.id for user in await repo.find_named_with_email()] == [named.id]
 

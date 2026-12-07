@@ -101,6 +101,7 @@ def _make_onboarding_request(**overrides) -> dict:
 def _make_user_doc(**overrides) -> UserDocument:
     base = {
         "id": "507f1f77bcf86cd799439011",
+        "email": "user@example.com",
         "name": "Test User",
         "onboarding": {
             "phase": "personalization_complete",
@@ -142,7 +143,7 @@ class TestCompleteOnboarding:
             patch(
                 _GET_USER,
                 new_callable=AsyncMock,
-                return_value=UserDocument(email_memory_processed=False),
+                return_value=UserDocument(email="user@example.com", email_memory_processed=False),
             ),
             patch(
                 _REDIS_POOL_MANAGER + ".get_pool",
@@ -648,6 +649,7 @@ class TestGetPersonalization:
     async def test_get_personalization_no_phase_defaults(self, client: AsyncClient):
         """User doc with empty onboarding should return default values."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
@@ -670,6 +672,7 @@ class TestGetPersonalization:
     async def test_get_personalization_defaults_are_pinned(self, client: AsyncClient):
         """Every fallback literal on an empty onboarding doc, pinned exactly."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name=None,
             onboarding=OnboardingSubdocument(),
@@ -783,6 +786,7 @@ class TestGetPersonalizationPins:
 
     async def test_phase_defaults_to_initial_and_is_logged(self, client: AsyncClient):
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
@@ -992,6 +996,7 @@ class TestGetPersonalizationFullShape:
     async def test_minimal_doc_produces_the_exact_default_response(self, client: AsyncClient):
         """Every literal default in the endpoint is pinned in one assertion."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name=None,
             onboarding=OnboardingSubdocument(),
@@ -1016,6 +1021,7 @@ class TestGetPersonalizationFullShape:
 
     async def test_log_context_is_exact(self, client: AsyncClient):
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),

@@ -38,7 +38,7 @@ MULTI_HOP_EMAIL = "prefs-multi-hop@gaia.local"
 class TestPreferencesSurviveTheRealMultiHopChain:
     async def test_root_to_executor_to_subagent(self, real_redis) -> None:
         """Confirm onboarding preferences carry from Postgres through two real comms -> executor -> subagent inheritance calls, not a hand-built stand-in."""
-        for stale in await user_repository.find_by_email_ignoring_case(MULTI_HOP_EMAIL):
+        if stale := await user_repository.get_by_email(MULTI_HOP_EMAIL):
             await user_repository.delete(stale.id)
         seeded = await user_repository.create(UserDocument(email=MULTI_HOP_EMAIL, name="Multi Hop"))
         await user_repository.update_onboarding_preferences(

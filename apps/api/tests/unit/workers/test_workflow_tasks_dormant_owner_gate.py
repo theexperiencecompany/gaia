@@ -46,7 +46,9 @@ def scheduler() -> Iterator[MagicMock]:
         patch(
             f"{MODULE}.user_repository.get",
             AsyncMock(
-                return_value=UserDocument.model_validate({"onboarding": {"completed": True}})
+                return_value=UserDocument.model_validate(
+                    {"email": "user@example.com", "onboarding": {"completed": True}}
+                )
             ),
         ),
         patch(f"{MODULE}._admit_fire", AsyncMock(return_value="admitted")),

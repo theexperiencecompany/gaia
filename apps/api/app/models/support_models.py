@@ -2,12 +2,13 @@
 
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
+from app.utils.email_utils import canonical_email
 
 
 class SupportRequestType(str, Enum):
@@ -190,7 +191,7 @@ class SupportRequestDocument(StoredDocument):
     # Defaulted: the base drops None fields on insert, so a visitor's row has no user_id key.
     user_id: str | None = None
     ticket_id: str
-    user_email: str
+    user_email: Annotated[str, AfterValidator(canonical_email)]
     user_name: str | None = None
     type: SupportRequestType
     title: str

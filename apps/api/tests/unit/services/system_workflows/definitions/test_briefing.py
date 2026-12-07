@@ -122,7 +122,7 @@ class TestBriefingSystemWorkflows:
 )
 async def test_a_brief_runs_on_the_cron_its_users_schedule_gives_it(key: str, cron: str) -> None:
     cron_for = BRIEFING_BEHAVIOURS[key].cron_for
-    user = UserDocument(id=make_user_id())
+    user = UserDocument(email="user@example.com", id=make_user_id())
     stored = BriefingStateDocument(user_id=user.id, schedule=WEEKDAYS)
 
     assert cron_for is not None

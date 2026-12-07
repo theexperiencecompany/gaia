@@ -109,7 +109,7 @@ class TestResetSession:
         mock_capture: MagicMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         mock_reset.return_value = "new-convo-id"
         response = await client.post(
             f"{BOT_BASE}/reset-session",
@@ -186,7 +186,7 @@ class TestStopSession:
         bot_log: MagicMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         mock_stop.return_value = ConversationStopResponse(
             conversation_id="conv-1",
             work=WorkCancelled(executor_stopped=True, executor_task_id="t1"),
@@ -255,7 +255,7 @@ class TestBotSendMessage:
     @patch(
         "app.utils.auth_utils.user_repository.get_by_platform_id",
         new_callable=AsyncMock,
-        return_value=UserDocument(id=USER_ID),
+        return_value=UserDocument(email="user@example.com", id=USER_ID),
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
     async def test_an_entitled_message_is_accepted_for_the_linked_user(
@@ -334,7 +334,7 @@ class TestBotSendMessage:
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=USER_ID),
+                return_value=UserDocument(email="user@example.com", id=USER_ID),
             ),
             patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE),
             patch("app.api.v1.endpoints.bot.is_paid", new_callable=AsyncMock, return_value=False),
@@ -601,7 +601,7 @@ class TestCheckAuthStatus:
         mock_get_user: AsyncMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         response = await client.get(f"{BOT_BASE}/auth-status/discord/u1")
         assert response.status_code == 200
         data = response.json()
@@ -625,7 +625,9 @@ class TestCheckAuthStatus:
         client: AsyncClient,
     ):
         """The linked document's id is the answer — the same distinct_id the chat route uses."""
-        mock_get_user.return_value = UserDocument(id="507f1f77bcf86cd799439011")
+        mock_get_user.return_value = UserDocument(
+            email="user@example.com", id="507f1f77bcf86cd799439011"
+        )
         response = await client.get(f"{BOT_BASE}/auth-status/discord/u1")
         assert response.status_code == 200
         assert response.json()["user_id"] == "507f1f77bcf86cd799439011"
@@ -685,7 +687,10 @@ class TestGetSettings:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(
-            id=USER_ID, name="Alice", picture="https://img.example.com/a.png"
+            email="user@example.com",
+            id=USER_ID,
+            name="Alice",
+            picture="https://img.example.com/a.png",
         )
         mock_integrations.return_value = []
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
@@ -717,7 +722,9 @@ class TestGetSettings:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(
-            id=USER_ID, created_at=datetime(2025, 1, 2, 3, 4, 5, tzinfo=UTC)
+            email="user@example.com",
+            id=USER_ID,
+            created_at=datetime(2025, 1, 2, 3, 4, 5, tzinfo=UTC),
         )
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
         assert response.status_code == 200
@@ -741,7 +748,9 @@ class TestGetSettings:
         mock_details: AsyncMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID, name="Alice")
+        mock_get_user.return_value = UserDocument(
+            email="user@example.com", id=USER_ID, name="Alice"
+        )
         mock_integrations.return_value = [
             make_integration_record(
                 user_id=USER_ID, integration_id="gmail", status=IntegrationStatus.CONNECTED
@@ -800,7 +809,7 @@ class TestUnlinkAccount:
     @patch(
         "app.utils.auth_utils.user_repository.get_by_platform_id",
         new_callable=AsyncMock,
-        return_value=UserDocument(id=USER_ID),
+        return_value=UserDocument(email="user@example.com", id=USER_ID),
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
     async def test_unlink_success(
@@ -1231,7 +1240,7 @@ class TestBotRefusalsSayWhy:
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=USER_ID),
+                return_value=UserDocument(email="user@example.com", id=USER_ID),
             ),
             patch(
                 "app.api.v1.endpoints.bot.reset_bot_session",

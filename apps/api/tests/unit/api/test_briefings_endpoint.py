@@ -338,7 +338,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ) as get,
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state()),
         ):
@@ -362,7 +362,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ),
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state()),
         ):
@@ -397,7 +397,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ) as get_user,
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state(schedule=wanted)),
         ):

@@ -425,7 +425,11 @@ def _repository(stored: StartingJobs | None = None) -> MagicMock:
     """Build a users repository whose user holds stored as their drafted jobs."""
     repository = MagicMock()
     repository.get = AsyncMock(
-        return_value=UserDocument(id="u1", onboarding=OnboardingSubdocument(starting_jobs=stored))
+        return_value=UserDocument(
+            email="user@example.com",
+            id="u1",
+            onboarding=OnboardingSubdocument(starting_jobs=stored),
+        )
     )
     repository.set_starting_jobs = AsyncMock()
     return repository

@@ -119,7 +119,9 @@ async def users_get(user_id: str) -> UserDocument | None:
     """Stand in for user_repository.get: a non-ObjectId and UNKNOWN_USER_ID name no row."""
     if not is_object_id(user_id) or user_id == UNKNOWN_USER_ID:
         return None
-    return UserDocument.model_validate({"id": user_id, "onboarding": {"completed": True}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "id": user_id, "onboarding": {"completed": True}}
+    )
 
 
 def session_set_cookie(name: str, value: str, max_age: int, *, secure: bool) -> str:
@@ -351,7 +353,7 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator
     ):
         if now is not None:
             clock.enter_context(time_machine.travel(now, tick=False))
-        owner = UserDocument(id="gate-owner", timezone=tz.value)
+        owner = UserDocument(email="user@example.com", id="gate-owner", timezone=tz.value)
         users.get = AsyncMock(return_value=owner)
         yield SimpleNamespace(
             jev=router.post(decisions_url(None)),
@@ -1247,12 +1249,17 @@ async def log_history(
         asked = []
 
 
-async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> None:
-    """Insert the bare users row a user-owned row's foreign key needs, without the repository."""
+async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> bool:
+    """Insert the bare users row a user-owned row's foreign key needs; True when this call made it."""
     async with engine.begin() as connection:
-        await connection.execute(
-            text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": user_id}
+        inserted = await connection.execute(
+            text(
+                "INSERT INTO users (id, email) VALUES (:id, :email)"
+                " ON CONFLICT DO NOTHING RETURNING id"
+            ),
+            {"id": user_id, "email": f"{user_id}@example.com"},
         )
+        return inserted.first() is not None
 
 
 async def ensure_postgres_conversation(

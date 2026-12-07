@@ -42,9 +42,9 @@ SMALL_TABLES: frozenset[str] = frozenset(
 UNJUDGED_FINDERS: Mapping[str, str] = {
     "AnalyticsGroundTruth.subscriptions_cancelled_between": "the reconcile script's monthly count",
     "BotSessionsRepository.list_legacy_dm_sessions": "the one-shot legacy DM merge script",
+    "UserRepository.find_named_with_email": "the one-shot derived-name cleanup script",
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
     "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
-    "UserRepository.find_by_email_ignoring_case": "the account deletion script's lookup",
     "WorkflowsRepository.replace_explore_templates": "the explore seed script",
     # Case-insensitive substring searches: no btree index answers '%term%'.
     "IntegrationsRepository.community_search": "substring search of public integration tools",

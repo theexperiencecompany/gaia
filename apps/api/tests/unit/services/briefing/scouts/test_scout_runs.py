@@ -1174,12 +1174,12 @@ class TestWhatEachScoutIsHanded:
         )
 
     async def test_a_user_with_no_profile_learns_as_nobody_in_utc(self, scouts: Scouts) -> None:
-        bare = UserDocument(id=USER_ID, email=None, name=None, timezone=None)
+        bare = UserDocument(id=USER_ID, email="a@b.c", name=None, timezone=None)
 
         await service.run_scouts(bare)
 
         [user, *_] = scouts.learn.await_args.args
-        assert user == PlaybookUser(email="", name="", timezone="UTC")
+        assert user == PlaybookUser(email="a@b.c", name="", timezone="UTC")
 
     async def test_a_replay_is_handed_the_frozen_watch_and_the_read_only_tools(
         self, scouts: Scouts

@@ -67,9 +67,9 @@ from shared.py.wide_events import log
 
 
 def _wants_email(user: UserDocument) -> bool:
-    """Email goes out when the user left it on and has an address on file."""
+    """Email goes out when the user left it on."""
     prefs = normalize_channel_preferences(user.notification_channel_prefs)
-    return prefs[NotificationChannel.EMAIL] and bool((user.email or "").strip())
+    return prefs[NotificationChannel.EMAIL]
 
 
 def _notification_metadata(

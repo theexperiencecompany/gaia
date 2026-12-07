@@ -66,7 +66,7 @@ class TestQuietHours:
     async def test_a_user_who_never_set_them_reads_the_default(self, client: AsyncClient):
         with patch(
             "app.services.quiet_hours.user_repository.get",
-            AsyncMock(return_value=UserDocument(id=FAKE_USER_ID)),
+            AsyncMock(return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID)),
         ):
             response = await client.get(f"{USER_BASE}/quiet-hours")
 
@@ -77,7 +77,11 @@ class TestQuietHours:
         saved = QuietHours(enabled=False, start_hour=1, end_hour=6)
         with patch(
             "app.services.quiet_hours.user_repository.get",
-            AsyncMock(return_value=UserDocument(id=FAKE_USER_ID, quiet_hours=saved)),
+            AsyncMock(
+                return_value=UserDocument(
+                    email="user@example.com", id=FAKE_USER_ID, quiet_hours=saved
+                )
+            ),
         ) as read:
             async with captured_wide_event() as live:
                 response = await client.get(f"{USER_BASE}/quiet-hours")
@@ -92,11 +96,11 @@ class TestQuietHours:
         self, client: AsyncClient
     ):
         body = {"enabled": True, "start_hour": 23, "end_hour": 7}
-        stored = UserDocument(id=FAKE_USER_ID)
+        stored = UserDocument(email="user@example.com", id=FAKE_USER_ID)
         with (
             patch(
                 "app.services.quiet_hours.user_repository.get",
-                AsyncMock(return_value=UserDocument(id=FAKE_USER_ID)),
+                AsyncMock(return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID)),
             ),
             patch(
                 "app.services.quiet_hours.user_repository.set_quiet_hours",
@@ -136,7 +140,7 @@ class TestQuietHours:
         with (
             patch(
                 "app.services.quiet_hours.user_repository.get",
-                AsyncMock(return_value=UserDocument(id=FAKE_USER_ID)),
+                AsyncMock(return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID)),
             ),
             patch(
                 "app.services.quiet_hours.user_repository.set_quiet_hours",
@@ -485,7 +489,7 @@ class TestUpdateTimezone:
         resync.assert_not_awaited()
 
     async def test_the_stored_user_is_what_the_briefs_move_onto(self, client: AsyncClient):
-        stored = UserDocument(timezone="Asia/Kolkata")
+        stored = UserDocument(email="user@example.com", timezone="Asia/Kolkata")
         with (
             patch(
                 "app.services.user_timezone.user_repository.update",
@@ -504,7 +508,9 @@ class TestUpdateTimezone:
     @patch("app.services.user_timezone.resync_briefing_schedules", new=AsyncMock())
     @patch("app.services.user_timezone.user_repository.update", new_callable=AsyncMock)
     async def test_update_timezone_success(self, mock_update: AsyncMock, client: AsyncClient):
-        mock_update.return_value = UserDocument(timezone="America/New_York")
+        mock_update.return_value = UserDocument(
+            email="user@example.com", timezone="America/New_York"
+        )
         with (
             patch("app.api.v1.endpoints.user.capture") as mock_capture,
             patch("app.api.v1.endpoints.user.schedule_account_sync") as mock_schedule_sync,
@@ -525,7 +531,7 @@ class TestUpdateTimezone:
     @patch("app.services.user_timezone.resync_briefing_schedules", new=AsyncMock())
     @patch("app.services.user_timezone.user_repository.update", new_callable=AsyncMock)
     async def test_update_timezone_utc(self, mock_update: AsyncMock, client: AsyncClient):
-        mock_update.return_value = UserDocument(timezone="UTC")
+        mock_update.return_value = UserDocument(email="user@example.com", timezone="UTC")
         response = await client.patch(
             f"{USER_BASE}/timezone",
             data={"timezone": "UTC"},
@@ -584,6 +590,7 @@ class TestGetPublicHoloCard:
         self, mock_get: AsyncMock, _rank: AsyncMock, client: AsyncClient
     ):
         mock_get.return_value = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="Alice",
             onboarding=OnboardingSubdocument.model_validate(
@@ -615,7 +622,9 @@ class TestGetPublicHoloCard:
     @patch("app.api.v1.endpoints.user.user_repository.get", new_callable=AsyncMock)
     async def test_holo_card_no_house(self, mock_get: AsyncMock, client: AsyncClient):
         mock_get.return_value = UserDocument(
-            id="507f1f77bcf86cd799439011", onboarding=OnboardingSubdocument()
+            email="user@example.com",
+            id="507f1f77bcf86cd799439011",
+            onboarding=OnboardingSubdocument(),
         )
         response = await client.get(f"{USER_BASE}/holo-card/507f1f77bcf86cd799439011")
         assert response.status_code == 404

@@ -42,7 +42,9 @@ def _workflow(user_id: str = USER_ID, occurrence_count: int = 2) -> MagicMock:
 
 
 def _user(completed: bool) -> UserDocument:
-    return UserDocument.model_validate({"onboarding": {"completed": completed}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": completed}}
+    )
 
 
 async def _run_task(

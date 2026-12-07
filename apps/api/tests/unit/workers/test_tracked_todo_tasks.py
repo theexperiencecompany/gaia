@@ -3422,7 +3422,11 @@ class TestOneRunPerOccurrence:
             patch(
                 "app.services.quiet_hours.user_repository",
                 MagicMock(
-                    get=AsyncMock(return_value=UserDocument(id=OWNER_ID, timezone=kolkata.value))
+                    get=AsyncMock(
+                        return_value=UserDocument(
+                            email="user@example.com", id=OWNER_ID, timezone=kolkata.value
+                        )
+                    )
                 ),
             ),
             patch(f"{_GATE}.capture"),
@@ -4088,7 +4092,9 @@ class TestQuietHoursHoldAGatedTodosWindow:
         ):
             # Kolkata is the owner's clock alone: a hold read for anyone else would read UTC.
             gate.owner_read.side_effect = lambda user_id: UserDocument(
-                id=user_id, timezone="Asia/Kolkata" if user_id == OWNER_ID else "UTC"
+                email="user@example.com",
+                id=user_id,
+                timezone="Asia/Kolkata" if user_id == OWNER_ID else "UTC",
             )
             gate.jev.mock(return_value=httpx.Response(200, json=_REPLY_CAN_WAIT))
             yield
@@ -4754,6 +4760,7 @@ def _approved_ledger_row() -> Iterator[None]:
         tool_name="GMAIL_SEND_EMAIL",
         args={},
         summary="Send briefing",
+        created_at=datetime.now(UTC) - timedelta(hours=2, minutes=5),
     )
     approved = ApprovalDecided(
         id="approval:ap_1:decided",
@@ -4781,7 +4788,7 @@ def _approved_ledger_row() -> Iterator[None]:
 
 class TestResumeTrackedTodo:
     RESUME_MESSAGE = (
-        "APPROVAL_READY ap_1: the user approved Send briefing (unknown age). "
+        "APPROVAL_READY ap_1: the user approved Send briefing (2h5m old). "
         'Run it now with execute(tool_name="approve", data={"id": "ap_1"}) and continue '
         "with its result. If it is no longer needed, say so instead of running it."
     )

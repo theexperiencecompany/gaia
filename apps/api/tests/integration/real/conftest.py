@@ -117,13 +117,8 @@ class ConversationOwners:
         if user_id in self._owners:
             return user_id
         self._owners.add(user_id)
-        async with self.engine.begin() as connection:
-            inserted = await connection.execute(
-                text("INSERT INTO users (id) VALUES (:id) ON CONFLICT DO NOTHING RETURNING id"),
-                {"id": user_id},
-            )
-            if inserted.first() is not None:
-                self._inserted.append(user_id)
+        if await ensure_postgres_user(self.engine, user_id):
+            self._inserted.append(user_id)
         return user_id
 
     async def drop(self) -> None:

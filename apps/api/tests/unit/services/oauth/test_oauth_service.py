@@ -323,7 +323,7 @@ class TestStoreUserInfo:
         """WorkOS sends no name for email-code signups; a name guessed from the address got greeted as theirs."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
 
         await store_user_info("", "aryan.randeriya@test.com", None, auth_method=None)
 
@@ -346,7 +346,9 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=new_object_id())
+        mock_user_repo.create.return_value = UserDocument(
+            email="user@example.com", id=new_object_id()
+        )
 
         await store_user_info("Bob Vance", "bob.vance@test.com", None, auth_method=None)
 
@@ -358,7 +360,7 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        created = UserDocument(id=new_object_id())
+        created = UserDocument(email="user@example.com", id=new_object_id())
         mock_user_repo.create.return_value = created
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="Password")
@@ -379,7 +381,7 @@ class TestStoreUserInfo:
         """Queues the ESP round-trip on the worker; in-process it was undrained and lost on restart."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
 
         await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
@@ -408,7 +410,7 @@ class TestStoreUserInfo:
         """The sweep selects on a missing delivery stamp; the stamp rides in the insert itself."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
 
         await store_user_info(
             "Bob", "bob@test.com", None, auth_method=None, external_side_effects=False
@@ -430,7 +432,7 @@ class TestStoreUserInfo:
     ):
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
         mock_track_signup.side_effect = Exception("PostHog unavailable")
 
         # Should not raise
@@ -446,7 +448,7 @@ class TestStoreUserInfo:
         """Redis being unreachable costs the signup emails, not a registration that already succeeded."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
         mock_redis_pool_manager.enqueue_job.side_effect = Exception("Redis down")
 
         assert await store_user_info("Bob", "bob@test.com", None, auth_method=None) == (uid, True)
@@ -643,7 +645,9 @@ class TestHandleOAuthConnection:
     ):
         """Connecting Gmail is what triggers the personalization pipeline."""
         user_id = "507f1f77bcf86cd799439011"
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -669,7 +673,9 @@ class TestHandleOAuthConnection:
         """A reconnect whose pipeline already ran still refreshes memory."""
         user_id = "507f1f77bcf86cd799439011"
         mock_enqueue_personalization.return_value = None
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -694,7 +700,8 @@ class TestHandleOAuthConnection:
         """Gmail connection should update bio_status from no_gmail to processing."""
         user_id = "507f1f77bcf86cd799439011"
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": True, "bio_status": BioStatus.NO_GMAIL}
+            email="user@example.com",
+            onboarding={"completed": True, "bio_status": BioStatus.NO_GMAIL},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -717,7 +724,8 @@ class TestHandleOAuthConnection:
     ):
         """If bio_status is 'completed', don't update to processing."""
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": True, "bio_status": BioStatus.COMPLETED}
+            email="user@example.com",
+            onboarding={"completed": True, "bio_status": BioStatus.COMPLETED},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -740,7 +748,8 @@ class TestHandleOAuthConnection:
     ):
         """If onboarding not completed, don't update bio_status."""
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": False, "bio_status": BioStatus.NO_GMAIL}
+            email="user@example.com",
+            onboarding={"completed": False, "bio_status": BioStatus.NO_GMAIL},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -762,7 +771,9 @@ class TestHandleOAuthConnection:
     ):
         """ARQ enqueue failure should be logged, not raised."""
         mock_enqueue_personalization.return_value = None
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -806,7 +817,9 @@ class TestHandleOAuthConnection:
         mock_redis_pool_manager,
         mock_enqueue_personalization,
     ):
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": False})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": False}
+        )
         config = make_integration_config(integration_id="gmail", name="Gmail")
         background_tasks = MagicMock()
 

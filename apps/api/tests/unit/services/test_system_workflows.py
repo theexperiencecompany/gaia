@@ -253,9 +253,14 @@ class TestProvisionSystemWorkflows:
 @pytest.mark.parametrize(
     ("profile", "expected_timezone"),
     [
-        (UserDocument(timezone="Asia/Kolkata"), "Asia/Kolkata"),
-        (UserDocument(), "UTC"),
-        (UserDocument(timezone="   "), "UTC"),
+        (UserDocument(email="user@example.com", timezone="Asia/Kolkata"), "Asia/Kolkata"),
+        (
+            UserDocument(
+                email="user@example.com",
+            ),
+            "UTC",
+        ),
+        (UserDocument(email="user@example.com", timezone="   "), "UTC"),
         (None, "UTC"),
     ],
     ids=["profile-timezone", "unset", "blank", "no-user"],
@@ -890,7 +895,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="Asia/Kolkata")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="Asia/Kolkata")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -911,7 +916,15 @@ class TestResetSystemWorkflowToDefault:
         trigger_config.update_next_run.assert_called_once_with(user_timezone="Asia/Kolkata")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("profile", [UserDocument(), UserDocument(timezone="   ")])
+    @pytest.mark.parametrize(
+        "profile",
+        [
+            UserDocument(
+                email="user@example.com",
+            ),
+            UserDocument(email="user@example.com", timezone="   "),
+        ],
+    )
     @patch("app.services.user_service.get_user_by_id")
     @patch(f"{MODULE}.workflow_scheduler")
     @patch(f"{MODULE}.workflow_repository")
@@ -965,7 +978,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -1005,7 +1018,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=False)
 
         trigger_config = self._schedule_trigger_config()
@@ -1042,7 +1055,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
         install.side_effect = RuntimeError("recipe store down")
         trigger_config = self._schedule_trigger_config()
@@ -1074,7 +1087,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -1453,7 +1466,7 @@ class TestTheDailyBriefFollowsQuietHours:
     ) -> None:
         from app.services.system_workflows.provisioner import provision_briefing_workflows
 
-        user = UserDocument(quiet_hours=quiet_hours)
+        user = UserDocument(email="user@example.com", quiet_hours=quiet_hours)
         with (
             patch(f"{MODULE}.workflow_repository") as mock_repo,
             patch(f"{MODULE}.WorkflowService") as mock_service,
@@ -1513,7 +1526,10 @@ class TestTheDailyBriefFollowsQuietHours:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        user = UserDocument(quiet_hours=QuietHours(enabled=True, start_hour=0, end_hour=10))
+        user = UserDocument(
+            email="user@example.com",
+            quiet_hours=QuietHours(enabled=True, start_hour=0, end_hour=10),
+        )
         mock_users.get = AsyncMock(return_value=user)
         mock_timezone.return_value = MagicMock(value="UTC")
 

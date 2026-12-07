@@ -59,6 +59,7 @@ def _two_linked_user() -> UserDocument:
     """Telegram and Slack both linked and enabled, Slack first in the stored order."""
     return UserDocument.model_validate(
         {
+            "email": "user@example.com",
             "id": USER_ID,
             "chat_channel_priority": [NotificationChannel.SLACK, NotificationChannel.TELEGRAM],
             "platform_links": {
@@ -218,7 +219,11 @@ class TestPickChatChannel:
     def test_an_integer_account_id_is_refused(self) -> None:
         with pytest.raises(ValidationError):
             UserDocument.model_validate(
-                {"id": USER_ID, "platform_links": {"telegram": {"id": 6222050155}}}
+                {
+                    "email": "user@example.com",
+                    "id": USER_ID,
+                    "platform_links": {"telegram": {"id": 6222050155}},
+                }
             )
 
     def test_nothing_usable_is_none_never_every_platform(self) -> None:
@@ -429,6 +434,7 @@ class TestResolveProactiveTarget:
     async def test_reads_order_links_and_preferences_off_one_document(self) -> None:
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "chat_channel_priority": [NotificationChannel.SLACK, NotificationChannel.TELEGRAM],
                 "platform_links": {
@@ -462,7 +468,7 @@ class TestResolveProactiveTarget:
             assert await resolve_proactive_target(USER_ID) == InApp(reason="no_chat_app")
 
     async def test_a_user_with_nothing_linked_has_no_chat_app(self) -> None:
-        user = UserDocument.model_validate({"id": USER_ID})
+        user = UserDocument.model_validate({"email": "user@example.com", "id": USER_ID})
         with patch.object(user_repository, "get", AsyncMock(return_value=user)):
             assert await resolve_proactive_target(USER_ID) == InApp(reason="no_chat_app")
 
@@ -519,6 +525,7 @@ class TestResolveProactiveTarget:
         no_recent_activity.return_value = self._typing_on_telegram()
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "platform_links": {
                     "telegram": {"id": "tg-1", "username": "a", "display_name": "A"}
@@ -537,6 +544,7 @@ class TestResolveProactiveTarget:
         no_recent_activity.return_value = self._typing_on_telegram()
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "platform_links": {"telegram": {"id": "", "username": "a", "display_name": "A"}},
             }

@@ -124,7 +124,9 @@ def _onboarded_user():
 
     The gate's own tests (test_workflow_tasks_onboarding_gate.py) override this.
     """
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with patch(
         "app.workers.tasks.workflow_tasks.user_repository.get",
         AsyncMock(return_value=user),

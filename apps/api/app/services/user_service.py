@@ -74,7 +74,7 @@ async def update_user_profile(
         # Update picture if provided
         if picture and picture.data:
             try:
-                user_email = user.email or ""
+                user_email = user.email
                 public_id = f"user_{user_email.replace('@', '_at_').replace('.', '_dot_')}"
                 update_fields["picture"] = await blob_store().put(
                     user_id,
@@ -111,7 +111,7 @@ async def update_user_profile(
             name=updated_user.name or "",
             # A legacy account can carry no email; the response schema wants a
             # string, so degrade to empty rather than 500-ing the whole update.
-            email=updated_user.email or "",
+            email=updated_user.email,
             picture=updated_user.picture,
             updated_at=updated_user.updated_at,
         )

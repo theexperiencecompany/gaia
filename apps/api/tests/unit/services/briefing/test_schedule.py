@@ -82,7 +82,9 @@ def _user(
     briefs: BriefingSchedule | None = None,
 ) -> UserDocument:
     """Store a user and their briefing schedule, as the repositories hold them; return the user."""
-    seams.user = UserDocument(id=USER_ID, timezone=timezone, quiet_hours=quiet_hours)
+    seams.user = UserDocument(
+        email="user@example.com", id=USER_ID, timezone=timezone, quiet_hours=quiet_hours
+    )
     seams.store.schedule = briefs or BriefingSchedule()
     return seams.user
 
@@ -117,7 +119,9 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[Seams]:
         is_paid=AsyncMock(return_value=True),
         capture=MagicMock(),
         store=BriefingStateDocument(user_id=USER_ID),
-        user=UserDocument(id=USER_ID, timezone=_TZ, quiet_hours=DEFAULT_QUIET_HOURS),
+        user=UserDocument(
+            email="user@example.com", id=USER_ID, timezone=_TZ, quiet_hours=DEFAULT_QUIET_HOURS
+        ),
     )
 
     async def state_for(user_id: str) -> BriefingStateDocument:
@@ -172,7 +176,9 @@ class TestBriefsAreSpreadAcrossTheirHour:
         """Every brief fired at minute 0 of its hour, the whole hour's users in one second."""
         crons = {
             run_times.briefing_cron(
-                DAILY_BRIEFING_WORKFLOW_KEY, UserDocument(id=u), BriefingSchedule()
+                DAILY_BRIEFING_WORKFLOW_KEY,
+                UserDocument(email="user@example.com", id=u),
+                BriefingSchedule(),
             )
             for u in ("user-a", "user-b", "user-c", "user-d")
         }

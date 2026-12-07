@@ -65,7 +65,7 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
     email_count = 0
     email_failures = 0
     for user in idle_users:
-        if not user.email or not _should_send_inactive_email(user, now):
+        if not _should_send_inactive_email(user, now):
             continue
         try:
             await send_inactive_user_email(user.email, user.id, user.name)

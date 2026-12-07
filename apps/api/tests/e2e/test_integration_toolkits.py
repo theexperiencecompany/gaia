@@ -723,7 +723,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {"primary": "#0b8043"}, {"primary": "Work"}
@@ -775,7 +775,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {}, {}

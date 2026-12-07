@@ -163,9 +163,9 @@ class TestGenerateProfileCardDesign:
 
 class TestMemberSince:
     def test_the_join_date_is_the_day_the_account_was_created(self) -> None:
-        assert member_since(UserDocument(created_at=datetime(2025, 6, 15, 12, tzinfo=UTC))) == (
-            "Jun 15, 2025"
-        )
+        assert member_since(
+            UserDocument(email="user@example.com", created_at=datetime(2025, 6, 15, 12, tzinfo=UTC))
+        ) == ("Jun 15, 2025")
 
 
 class TestAccountNumber:
@@ -176,7 +176,10 @@ class TestAccountNumber:
             new_callable=AsyncMock,
             return_value=6,
         ) as rank:
-            assert await account_number(UserDocument(created_at=signed_up)) == 7
+            assert (
+                await account_number(UserDocument(email="user@example.com", created_at=signed_up))
+                == 7
+            )
         rank.assert_awaited_once_with(signed_up)
 
 
@@ -199,6 +202,7 @@ class TestGenerateHoloCardContentProfession:
     @pytest.mark.asyncio
     async def test_profession_comes_from_the_onboarding_preferences(self) -> None:
         user = UserDocument(
+            email="user@example.com",
             name="Ada",
             onboarding=OnboardingSubdocument(
                 preferences=OnboardingPreferences(profession="developer")
@@ -213,7 +217,7 @@ class TestGenerateHoloCardContentProfession:
 
     @pytest.mark.asyncio
     async def test_a_user_without_onboarding_falls_back_to_other(self) -> None:
-        user = UserDocument(name="Ada", onboarding=None)
+        user = UserDocument(email="user@example.com", name="Ada", onboarding=None)
 
         phrase, bio, _ = await generate_holo_card_content("uid", "", user=user)
 
@@ -222,7 +226,9 @@ class TestGenerateHoloCardContentProfession:
 
     @pytest.mark.asyncio
     async def test_onboarding_without_preferences_falls_back_to_other(self) -> None:
-        user = UserDocument(name="Ada", onboarding=OnboardingSubdocument(preferences=None))
+        user = UserDocument(
+            email="user@example.com", name="Ada", onboarding=OnboardingSubdocument(preferences=None)
+        )
 
         phrase, bio, _ = await generate_holo_card_content("uid", "", user=user)
 
@@ -232,6 +238,7 @@ class TestGenerateHoloCardContentProfession:
     @pytest.mark.asyncio
     async def test_preferences_without_a_profession_falls_back_to_other(self) -> None:
         user = UserDocument(
+            email="user@example.com",
             name="Ada",
             onboarding=OnboardingSubdocument(preferences=OnboardingPreferences(profession=None)),
         )
@@ -257,6 +264,7 @@ class TestGenerateHoloCardContentProfession:
     async def test_the_profession_reaches_the_llm_prompt(self) -> None:
         """With a context summary the profession is interpolated into the prompt."""
         user = UserDocument(
+            email="user@example.com",
             name="Ada",
             onboarding=OnboardingSubdocument(
                 preferences=OnboardingPreferences(profession="designer")
@@ -282,7 +290,7 @@ class TestGenerateHoloCardContentProfession:
     @pytest.mark.asyncio
     async def test_a_missing_profession_reaches_the_llm_prompt_empty(self) -> None:
         """No profession must render as nothing — a placeholder would read to the LLM as the real job."""
-        user = UserDocument(name="Ada", onboarding=None)
+        user = UserDocument(email="user@example.com", name="Ada", onboarding=None)
         llm_output = AsyncMock(
             return_value=HoloCardLLMOutput(personality_phrase="Quiet Builder", user_bio="Ada.")
         )

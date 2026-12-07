@@ -23,6 +23,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    canonical_email,
     created_at_column,
     each_one_of,
     members,
@@ -47,7 +48,7 @@ class UserRow(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    email: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str | None] = mapped_column(Text)
     picture: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
@@ -102,6 +103,7 @@ class UserRow(Base):
             name="quiet_hours_hours",
         ),
         UniqueConstraint("email"),
+        canonical_email("email"),
         # The holo card's account number counts the users who signed up earlier.
         Index("ix_users_created_at", "created_at"),
         Index("ix_users_last_active_at_created_at", "last_active_at", "created_at"),

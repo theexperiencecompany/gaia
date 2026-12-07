@@ -287,21 +287,10 @@ class TestADailyBrief:
         assert post["message"].notice_id == f"brief:{BRIEF_ID}:telegram"
         assert post["message"].message_class is ProactiveMessageClass.ROUTINE
 
-    @pytest.mark.parametrize(
-        "user",
-        [
-            UserDocument(
-                id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
-            ),
-            UserDocument(id=USER, timezone=TZ, email=None),
-            UserDocument(id=USER, timezone=TZ, email="   "),
-        ],
-        ids=["turned-off", "no-address", "blank-address"],
-    )
-    async def test_email_is_left_out_when_it_is_off_or_has_no_address(
-        self, world: World, user: UserDocument
-    ) -> None:
-        world.user = user
+    async def test_email_is_left_out_when_it_is_off(self, world: World) -> None:
+        world.user = UserDocument(
+            id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
+        )
 
         await run_brief(USER, BriefingKind.DAILY)
 

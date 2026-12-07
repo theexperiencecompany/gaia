@@ -45,6 +45,7 @@ class TestShouldSendInactiveEmail:
     def test_email_sent_recently(self):
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=now - timedelta(days=2),
         )
@@ -53,6 +54,7 @@ class TestShouldSendInactiveEmail:
     def test_a_user_who_turned_email_off_is_never_emailed(self):
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=None,
             notification_channel_prefs={"email": False},
@@ -61,13 +63,18 @@ class TestShouldSendInactiveEmail:
 
     def test_eligible_first_email(self):
         now = datetime.now(UTC)
-        user = UserDocument(last_active_at=now - timedelta(days=10), last_inactive_email_sent=None)
+        user = UserDocument(
+            email="user@example.com",
+            last_active_at=now - timedelta(days=10),
+            last_inactive_email_sent=None,
+        )
         assert _should_send_inactive_email(user, now) is True
 
     def test_second_email_at_day_14(self):
         """Real-world timing: first email at day 7, second due at day 14."""
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=14),
             last_inactive_email_sent=now - timedelta(days=7),
         )
@@ -76,6 +83,7 @@ class TestShouldSendInactiveEmail:
     def test_overdue_second_email_still_sent(self):
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=15),
             last_inactive_email_sent=now - timedelta(days=8),
         )
@@ -84,6 +92,7 @@ class TestShouldSendInactiveEmail:
     def test_max_2_emails(self):
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=21),
             last_inactive_email_sent=now - timedelta(days=7),
             inactive_email_count=2,
@@ -94,6 +103,7 @@ class TestShouldSendInactiveEmail:
         """An email sent before the user's last activity belongs to a previous episode."""
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=now - timedelta(days=90),
             inactive_email_count=2,
@@ -104,6 +114,7 @@ class TestShouldSendInactiveEmail:
         """The database may return naive datetimes; the policy should handle them."""
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=(now - timedelta(days=10)).replace(tzinfo=None),
             last_inactive_email_sent=None,
         )
@@ -112,6 +123,7 @@ class TestShouldSendInactiveEmail:
     def test_naive_last_email_sent_handled(self):
         now = datetime.now(UTC)
         user = UserDocument(
+            email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=(now - timedelta(days=2)).replace(tzinfo=None),
         )
@@ -264,7 +276,7 @@ class TestReactivateUserTask:
         with patch(
             "app.workers.tasks.user_tasks.user_repository.get",
             new_callable=AsyncMock,
-            return_value=UserDocument(id="u1"),
+            return_value=UserDocument(email="user@example.com", id="u1"),
         ) as get:
             yield get
 

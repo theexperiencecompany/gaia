@@ -39,7 +39,9 @@ def brief_loop_awake() -> Iterator[None]:
     """Serve brief_will_carry's reads past the workflow: a user with no dormancy or winback."""
     with (
         patch.object(
-            user_repository, "get", new=AsyncMock(side_effect=lambda uid: UserDocument(id=uid))
+            user_repository,
+            "get",
+            new=AsyncMock(side_effect=lambda uid: UserDocument(email="user@example.com", id=uid)),
         ),
         patch.object(briefing_state_repository, "state_for", new=briefs_on()),
         patch.object(briefing_repository, "list_recent", new=AsyncMock(return_value=[])),

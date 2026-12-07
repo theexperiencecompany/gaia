@@ -75,7 +75,7 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 class TestHowARunEnds:
     @pytest.mark.parametrize("kind", [BriefingKind.DAILY, BriefingKind.WEEKLY])
     async def test_an_unknown_user_fails_loud(self, world: World, kind: BriefingKind) -> None:
-        world.user = UserDocument(id=make_user_id(), timezone=TZ)
+        world.user = UserDocument(email="user@example.com", id=make_user_id(), timezone=TZ)
 
         with pytest.raises(errors.BriefingGenerationError, match=f"unknown user {USER}$"):
             await run_brief(USER, kind)
@@ -366,16 +366,6 @@ class TestHowARunEnds:
 
         [warning] = [w for w in event["warnings"] if w["msg"] == "briefing.email_not_sent"]
         assert warning["statuses"] == {"inapp": "delivered", "email": "failed"}
-
-    async def test_a_brief_that_asked_for_no_email_reports_none_unsent(self, world: World) -> None:
-        world.user.email = None
-        world.notify.return_value = notified(delivered("inapp"))
-
-        async with captured_wide_event() as event:
-            await run_brief(USER, BriefingKind.DAILY)
-
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
-        assert "briefing.email_not_sent" not in [w["msg"] for w in event.get("warnings", [])]
 
     async def test_a_reader_who_turned_email_off_is_notified_in_app_only(
         self, world: World

@@ -39,7 +39,9 @@ async def _fire(
     rearm_error: Exception | None = None,
     budget_error: Exception | None = None,
 ) -> tuple[str, MagicMock, AsyncMock, AsyncMock, AsyncMock]:
-    onboarded = UserDocument.model_validate({"onboarding": {"completed": True}})
+    onboarded = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=onboarded)),

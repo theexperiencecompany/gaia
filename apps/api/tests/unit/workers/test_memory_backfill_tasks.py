@@ -45,6 +45,7 @@ USER_ID = "507f1f77bcf86cd799439011"
 def _user(**overrides) -> UserDocument:
     fields: dict = {
         "id": USER_ID,
+        "email": "alice@example.com",
         "name": "Alice",
         "memory_backfilled": None,
     }

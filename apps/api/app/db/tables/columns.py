@@ -83,6 +83,16 @@ def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     )
 
 
+#: An address with one @ and no whitespace; the app stores it lowercased (canonical_email).
+EMAIL_SHAPE = "^[^@[:space:]]+@[^@[:space:]]+$"
+
+
+def canonical_email(column: str) -> CheckConstraint:
+    """CHECK that column holds an address in the one form the app stores and compares."""
+    name = _identifier(column)
+    return CheckConstraint(f"{name} = lower({name}) AND {name} ~ '{EMAIL_SHAPE}'", name=column)
+
+
 def object_id(column: str = "id") -> CheckConstraint:
     """CHECK that column holds an ObjectId-format id."""
     return CheckConstraint(

@@ -135,8 +135,6 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1
     ):
         return False
-    if not user.email:
-        return False
     if not normalize_channel_preferences(user.notification_channel_prefs)[
         NotificationChannel.EMAIL
     ]:

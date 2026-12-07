@@ -429,7 +429,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     platform_links_connected_at from child tables (see repositories/users.py).
     """
 
-    email: Annotated[str, AfterValidator(canonical_email)] | None = None
+    email: Annotated[str, AfterValidator(canonical_email)]
     name: str | None = None
     picture: str | None = None
     timezone: str | None = None

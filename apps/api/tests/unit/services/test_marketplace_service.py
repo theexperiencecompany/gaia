@@ -302,7 +302,9 @@ class TestGetIntegrationDetails:
             resp.tools = []
             mock_from_oauth.return_value = resp
             mock_users.get = AsyncMock(
-                return_value=UserDocument(name="Creator", picture="https://pic.com")
+                return_value=UserDocument(
+                    email="user@example.com", name="Creator", picture="https://pic.com"
+                )
             )
 
             result = await get_integration_details("gmail")

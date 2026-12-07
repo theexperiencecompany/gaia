@@ -26,7 +26,6 @@ from app.models.notification.notification_models import (
 )
 from app.services.email.models import EmailMessage
 from app.services.email.service import send_email
-from app.utils.email_utils import normalize_email
 from app.utils.notification.channels.base import ChannelAdapter
 from app.utils.notification.email_templates import render_plain_notification_email
 from app.utils.notification.unsubscribe import (
@@ -97,15 +96,14 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
             return self._skipped("email: RESEND_API_KEY/EMAIL_UNSUBSCRIBE_SECRET not configured")
 
         user = await user_repository.get(user_id)
-        email = normalize_email(user.email or "") if user else None
-        if not email:
-            return self._skipped("email: no email address on file")
+        if user is None:
+            return self._skipped("email: no user on file")
 
         subject, html = content.render(build_unsubscribe_url(user_id))
         await send_email(
             EmailMessage(
                 sender=settings.EMAIL_FROM,
-                to=[email],
+                to=[user.email],
                 subject=subject,
                 html=html,
                 headers=build_unsubscribe_headers(user_id),

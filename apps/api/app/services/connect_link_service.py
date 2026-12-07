@@ -95,5 +95,5 @@ async def preview_connect_code(code: str) -> ConnectLinkPreviewResponse | None:
         integration_id=binding.integration_id,
         integration_name=resolved.name,
         icon_url=resolved.icon_url,
-        account_email=mask_email(user.email) if user.email else None,
+        account_email=mask_email(user.email),
     )
