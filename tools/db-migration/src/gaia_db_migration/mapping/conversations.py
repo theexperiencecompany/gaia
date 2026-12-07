@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 import copy
 from dataclasses import replace
+from datetime import datetime
 
 from pydantic import BaseModel, ValidationError
 from pymongo.database import Database
@@ -146,6 +147,10 @@ def head_columns(document: RawDocument) -> Row:
 def head_back(document: RawDocument, row: RowMapping) -> RawDocument:
     """Put the log's runtime columns and the workflow binding back into the head's Mongo shape."""
     stored = {k: v for k, v in document.items() if k != AWAITING}
+    created = stored.get("createdAt")
+    if isinstance(created, datetime):
+        # The previous build reads createdAt as ISO text, so it goes back as text.
+        stored["createdAt"] = created.isoformat()
     stored.update(log_head=row["log_head"], state=row["state"], runner_epoch=row["runner_epoch"])
     if row["runner_held_epoch"] is not None:
         stored["runner"] = {
