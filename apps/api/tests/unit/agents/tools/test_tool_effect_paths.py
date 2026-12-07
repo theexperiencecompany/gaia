@@ -31,7 +31,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
-from app.services.sandbox.execute_client import mint_execute_env
+from app.services.sandbox.execute_client import agent_run_grant, mint_execute_env
 from tests.factories import make_tool_call
 from tests.unit.services.hil.conftest import make_request, run_through_gate
 
@@ -222,14 +222,13 @@ async def _via_execute(probe: Probe, allowed: AllowedEffect) -> Outcome:
 
 
 async def _via_sandbox(probe: Probe, allowed: AllowedEffect) -> Outcome:
-    token = mint_execute_env(
+    grant = agent_run_grant(
+        {"configurable": _configurable(allowed)},
         user_id=USER_ID,
         run_id="bash-effect",
-        config={"configurable": _configurable(allowed)},
-        sandbox_id=None,
-        command_timeout_seconds=60,
         scoped_tool_names=None,
-    )["GAIA_EXECUTE_TOKEN"]
+    )
+    token = mint_execute_env(grant, command_timeout_seconds=60)["GAIA_EXECUTE_TOKEN"]
     with _seams(probe):
         response = await sandbox_execute(
             SandboxExecuteRequest(tool_name=probe.tool.name, data={"query": "q"}),
