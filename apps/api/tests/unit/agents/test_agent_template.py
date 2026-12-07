@@ -113,6 +113,12 @@ class TestMcpPrompt:
         assert OPENUI_INSTRUCTIONS not in prompt
         assert "NEW_MESSAGE_BREAKER" not in prompt
 
+    def test_a_file_gaia_made_is_handed_over_by_its_link(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert "a file GAIA made reaches them by its heygaia.link" in prompt
+        assert "artifacts or HTML" not in prompt
+
     def test_an_approval_is_sent_to_gaia_not_asked_in_the_outside_app(self) -> None:
         prompt = get_comms_static_prompt(ConversationSource.MCP)
 
