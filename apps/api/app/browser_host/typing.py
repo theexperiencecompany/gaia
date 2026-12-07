@@ -19,7 +19,7 @@ from app.utils.sites import on_site
 
 _TYPING_TIMEOUT_SECONDS = 10.0
 _SECURE_SCHEME = "https"
-NOT_A_SECRET_FIELD = "the focused field is not a password or code field"
+NOT_A_SECRET_FIELD = "the focused field is not a password or code field"  # nosec B105 -- an error message, not a credential
 
 
 class FieldNotOnSiteError(RuntimeError):

@@ -38,7 +38,7 @@ class Question(StrEnum):
     """What a running cell asks: the API answers the first two, the runner keeps the third."""
 
     CHECK = "check"
-    TYPE_SECRET = "type_secret"
+    TYPE_SECRET = "type_secret"  # nosec B105 -- a question name, not a credential
     #: A step the gate stopped, kept for the cell's result.
     REFUSED = "refused"
 
