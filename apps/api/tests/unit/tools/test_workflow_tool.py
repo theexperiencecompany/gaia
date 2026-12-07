@@ -4,6 +4,9 @@ from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.runtime import Runtime
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
@@ -12,6 +15,7 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.models.agent_models import run_analytics_context
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
@@ -22,6 +26,7 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowStep,
 )
+from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.schemas.integrations.responses import (
     IntegrationTool,
     MyIntegrationItem,
@@ -32,7 +37,9 @@ from app.schemas.integrations.responses import (
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.workflows import WorkflowCreated
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.helpers import drain_at_most_once_sends
@@ -501,7 +508,13 @@ class TestExecuteWorkflow:
             steps=[WorkflowStep(id="step_0", title="Send", description="Send it")],
             trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         )
+        users_request = AnalyticsContext(
+            attribution=Attribution(
+                actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB
+            )
+        )
         with (
+            analytics_context(users_request),
             patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
             patch(
                 "app.services.workflow.service.WorkflowService.get_workflow",
@@ -516,12 +529,26 @@ class TestExecuteWorkflow:
                 new=AsyncMock(return_value=True),
             ),
         ):
-            result = await execute_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(), workflow_id="wf-1"
+            config = RunnableConfig(
+                configurable={
+                    **_make_config()["configurable"],
+                    "analytics_context": run_analytics_context({}).model_dump(mode="json"),
+                }
+            )
+            call = {
+                "name": "execute_workflow",
+                "args": {"workflow_id": "wf-1"},
+                "id": "c1",
+                "type": "tool_call",
+            }
+            state: dict[str, Any] = {"messages": [AIMessage(content="", tool_calls=[call])]}
+            result = await DynamicToolNode({"execute_workflow": execute_workflow})._afunc(
+                state, config, Runtime()
             )
         await drain_at_most_once_sends()
 
-        assert result["success"] is True
+        (message,) = result["messages"]
+        assert message.status == "success"
         [counted] = [e for e in posthog_events if e["event"] == "workflow:executed"]
         assert counted["distinct_id"] == FAKE_USER_ID
         assert counted["properties"]["actor"] == "agent"
