@@ -135,8 +135,10 @@ async def _executor_platform(ctx: SectionContext) -> str:
         return ""
     if source is ConversationSource.MCP:
         return (
-            "The user is in an outside AI app connected over MCP. Your reply reaches them "
-            "through that app's model as plain text: no cards, components or artifacts."
+            "The user is in an outside AI app connected over MCP, and your reply reaches them "
+            "through that app's model as plain text. You MAY generate document files (PDF, "
+            "DOCX, PPTX, XLSX, CSV) in `artifacts/` and hand each over by its heygaia.link; "
+            "do NOT create HTML pages, rich cards or components."
         )
     line = f"The user is on {source.display_name}."
     if source is ConversationSource.DESKTOP:
