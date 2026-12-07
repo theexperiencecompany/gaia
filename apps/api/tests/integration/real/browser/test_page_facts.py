@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse
 from starlette.routing import Route
 
-from app.browser_host.proxy_gate import CLICKED_FACTS_FUNCTION, FOCUSED_ELEMENT_SCRIPT
+from app.browser_host.page_inspector import CLICKED_FACTS_FUNCTION, FOCUSED_ELEMENT_SCRIPT
 from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.services.browser.elements import PageElement
 from app.services.browser.irreversible import Gesture, accepted_terms, final_kind

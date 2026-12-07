@@ -125,6 +125,18 @@ class FakeMux:
         self.close_count = 0
         self.close_signal = asyncio.Event()
         self._attach_ids = 0
+        #: Runtime.evaluate replies by expression, ahead of the per-method map.
+        self.evaluations: dict[str, dict[str, Any]] = {}
+        #: The client commands the proxy sent the engine itself (exchange), and how it answers.
+        self.exchanged: list[dict[str, Any]] = []
+        self.exchange_reply: dict[str, Any] = {"result": {"result": {"value": 1}}}
+        self.exchange_replies: list[dict[str, Any]] = []
+        #: Set to hold every exchange until the engine is told to answer.
+        self.answer: asyncio.Event | None = None
+        self.cancelled = 0
+        self.exchange_started = asyncio.Event()
+        self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._reply_sinks: list[Sink] = []
 
     async def _hang(self) -> None:
         """Never answer, counting the calls left hanging."""
@@ -199,7 +211,11 @@ class FakeMux:
         if method == self.hang_on:
             await self._hang()
         queue = self.queues.get(method)
-        reply = queue.pop(0) if queue else self.responses.get(method, {})
+        evaluated = self.evaluations.get((params or {}).get("expression", ""))
+        if method == "Runtime.evaluate" and evaluated is not None:
+            reply = evaluated
+        else:
+            reply = queue.pop(0) if queue else self.responses.get(method, {})
         return self._by_reference_unless_asked(method, params or {}, reply)
 
     def _refuse_as_chrome_would(
@@ -230,6 +246,26 @@ class FakeMux:
 
     async def forward(self, frame: dict[str, Any], reply_to: Sink) -> None:
         self.forwarded.append(frame)
+        self._forwarded.put_nowait(frame)
+        self._reply_sinks.append(reply_to)
+
+    async def next_forwarded(self) -> dict[str, Any]:
+        return await asyncio.wait_for(self._forwarded.get(), timeout=1.0)
+
+    def reply(self, frame: dict[str, Any]) -> None:
+        """Answer the last forwarded command, as the engine's reply reaches its sink."""
+        self._reply_sinks[-1](frame)
+
+    async def exchange(self, frame: dict[str, Any]) -> dict[str, Any]:
+        self.exchanged.append(frame)
+        self.exchange_started.set()
+        if self.answer is not None:
+            try:
+                await self.answer.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+        return self.exchange_replies.pop(0) if self.exchange_replies else dict(self.exchange_reply)
 
     @property
     def methods(self) -> list[str]:

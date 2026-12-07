@@ -10,7 +10,7 @@ never a top-level navigation, so this has to be enforced in the proxy itself.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 import copy
 import json
 from types import SimpleNamespace
@@ -24,6 +24,7 @@ from starlette.websockets import WebSocketState
 
 from app.browser_host import proxy
 from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.page_inspector import URL_SCRIPT
 from app.browser_host.proxy import (
     _filter_downstream,
     _navigation_url,
@@ -40,8 +41,8 @@ from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
-from app.services.browser.elements import FIELD_FACTS_SCRIPT
 from tests.helpers import captured_wide_event
+from tests.unit.browser_host.conftest import FakeMux
 
 
 @pytest.mark.unit
@@ -434,68 +435,6 @@ class _FakeClient:
         return await asyncio.wait_for(self.received.get(), timeout=1.0)
 
 
-class _FakeMux:
-    """The session's engine connection: records what reaches the engine, emits engine frames."""
-
-    def __init__(self) -> None:
-        self.forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        self.sinks: list[Callable[[dict[str, Any]], None]] = []
-        self._closed = asyncio.Event()
-        #: What the gate sent the engine itself, and the replies it gets, by method.
-        self.exchanged: list[dict[str, Any]] = []
-        self.exchange_reply: dict[str, Any] = {"result": {"result": {"value": 1}}}
-        #: The gate's own reads, by method or by an evaluation's expression; a page with no fields by default.
-        self.reads: dict[str, dict[str, Any]] = {FIELD_FACTS_SCRIPT: {"result": {"value": []}}}
-        #: Replies for the next exchanges, in order, before exchange_reply.
-        self.exchange_replies: list[dict[str, Any]] = []
-        #: Set to hold every exchange until the engine is told to answer.
-        self.answer: asyncio.Event | None = None
-        self.cancelled = 0
-        self.exchange_started = asyncio.Event()
-
-    async def exchange(self, frame: dict[str, Any]) -> dict[str, Any]:
-        self.exchanged.append(frame)
-        self.exchange_started.set()
-        if self.answer is not None:
-            try:
-                await self.answer.wait()
-            except asyncio.CancelledError:
-                self.cancelled += 1
-                raise
-        return self.exchange_replies.pop(0) if self.exchange_replies else dict(self.exchange_reply)
-
-    async def send_raw(
-        self, method: str, params: dict[str, Any] | None = None, session_id: str | None = None
-    ) -> dict[str, Any]:
-        expression = (params or {}).get("expression")
-        if expression in self.reads:
-            return self.reads[expression]
-        return self.reads[method]
-
-    def subscribe(self, sink: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
-        self.sinks.append(sink)
-        return lambda: self.sinks.remove(sink)
-
-    async def forward(
-        self, message: dict[str, Any], sink: Callable[[dict[str, Any]], None]
-    ) -> None:
-        self.forwarded.put_nowait(message)
-        self.reply_to = sink
-
-    def emit(self, frame: dict[str, Any]) -> None:
-        for sink in list(self.sinks):
-            sink(frame)
-
-    def close(self) -> None:
-        self._closed.set()
-
-    async def wait_closed(self) -> None:
-        await self._closed.wait()
-
-    async def next_forwarded(self) -> dict[str, Any]:
-        return await asyncio.wait_for(self.forwarded.get(), timeout=1.0)
-
-
 class _FakeHost:
     """Records the navigation, page and focus bookkeeping the proxy reports."""
 
@@ -527,7 +466,7 @@ def public_targets(monkeypatch: pytest.MonkeyPatch) -> None:
 class _Proxy:
     def __init__(self) -> None:
         self.host = _FakeHost()
-        self.mux = _FakeMux()
+        self.mux = FakeMux()
         self.client = _FakeClient()
         self.session = SimpleNamespace(
             session_id="s1",
@@ -577,7 +516,7 @@ async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_ba
     running.client.send({"id": 1, "method": "Target.getTargets"})
     assert await running.mux.next_forwarded() == {"id": 1, "method": "Target.getTargets"}
 
-    running.mux.reply_to(
+    running.mux.reply(
         {"id": 1, "result": {"targetInfos": [_target(_OWN, "mine"), _target(_FOREIGN, "theirs")]}}
     )
 
@@ -594,7 +533,7 @@ async def test_a_reply_carrying_a_secret_gaia_typed_reaches_the_sandbox_masked(
     running.client.send({"id": 1, "method": "Target.getTargets"})
     await running.mux.next_forwarded()
 
-    running.mux.reply_to({"id": 1, "result": {"targetInfos": [_target(_OWN, "hunter2-long")]}})
+    running.mux.reply({"id": 1, "result": {"targetInfos": [_target(_OWN, "hunter2-long")]}})
 
     assert await running.client.next_frame() == {
         "id": 1,
@@ -733,7 +672,7 @@ async def test_a_navigation_to_a_private_address_is_refused(
             "message": "navigation to http://10.0.0.1/ refused: private address",
         },
     }
-    assert running.mux.forwarded.empty()
+    assert running.mux.forwarded == []
 
 
 @pytest.mark.parametrize("closed_under_read", [False, True])
@@ -752,7 +691,7 @@ async def test_the_client_hanging_up_ends_the_proxy_and_releases_the_engine_stre
 
 
 async def test_the_engine_closing_ends_the_proxy(running: _Proxy) -> None:
-    running.mux.close()
+    await running.mux.close()
 
     assert running.task is not None
     await asyncio.wait_for(running.task, timeout=1.0)
@@ -792,7 +731,7 @@ _WRITE = {
 async def test_a_reload_is_a_fresh_load_of_the_pages_address_never_a_form_re_post(
     running: _Proxy,
 ) -> None:
-    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/thanks"}}
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/thanks"}}
     running.client.send({"id": 7, "method": "Page.reload", "sessionId": "page-1", "params": {}})
 
     reply = await running.client.next_frame()
@@ -822,7 +761,7 @@ async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record
     running: _Proxy,
 ) -> None:
     running.mux.exchange_reply = _SIDE_EFFECT
-    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/"}}
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/"}}
     running.client.send(_WRITE)
 
     reply = await running.client.next_frame()
@@ -841,10 +780,10 @@ async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_th
     running: _Proxy,
 ) -> None:
     running.session.secret_documents.add(SecretDocument("frame-1", "loader-1"))
-    running.mux.reads["Page.getFrameTree"] = {
+    running.mux.responses["Page.getFrameTree"] = {
         "frameTree": {"frame": {"id": "frame-1", "loaderId": "loader-1"}}
     }
-    running.mux.reads["Runtime.evaluate"] = {"result": {"value": "https://shop.test/"}}
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/"}}
     running.client.send({**_WRITE, "params": {"expression": "pw.value.length"}})
 
     reply = await running.client.next_frame()
@@ -984,6 +923,16 @@ def test_a_secret_gaia_typed_is_masked_in_the_url_encoded_form_a_request_carries
     masked = json.dumps(without_secrets(frame, {"p@ss w0rd"}))
 
     assert "p%40ss" not in masked
+
+
+@pytest.mark.parametrize(
+    "method", ["Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo"]
+)
+def test_raw_request_and_response_headers_never_reach_the_sandbox(method: str) -> None:
+    """Their headers carry the context's cookies, HttpOnly ones included."""
+    event = {"method": method, "params": {"headers": {"Cookie": "session=s3cret"}}}
+
+    assert _filter_downstream(event, _OWN, set()) is None
 
 
 def test_a_request_body_never_reaches_the_sandbox() -> None:

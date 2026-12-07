@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.browser_host import proxy_gate
+from app.browser_host import gate_records, page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.cdp_policy import (
     DIALOG_METHOD,
@@ -23,12 +23,12 @@ from app.browser_host.gate_records import (
     SecretDocument,
     code_hash,
 )
+from app.browser_host.page_inspector import PageInspector
 from app.browser_host.proxy_gate import (
     CDP_REFUSED_CODE,
     SECRET_PAGE_READ,
     CdpGate,
     OpenDialog,
-    PageInspector,
     is_side_effect_reply,
     refusal_reply,
 )
@@ -147,6 +147,22 @@ _NO_FIELDS: dict[str, Any] = {"result": {"value": []}}
 
 def _eval(code: str = "document.title = 'x'") -> dict[str, Any]:
     return {"id": 3, "method": EVALUATE_METHOD, "sessionId": _PAGE, "params": {"expression": code}}
+
+
+@pytest.mark.parametrize(("after", "holds"), [(119.0, True), (121.0, False)])
+def test_an_approval_lapses_two_minutes_after_it_is_given(
+    monkeypatch: pytest.MonkeyPatch, after: float, holds: bool
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(gate_records.time, "monotonic", lambda: now[0])
+    record = GateRecord()
+    key = PermitKey(_PAGE, PermitAction.CLICK, "42")
+    refusal = record.refuse(RefusalKind.NEEDS_APPROVAL, 'Click "Pay"', permit=key)
+    record.permit(refusal.refusal_id)
+
+    now[0] += after
+
+    assert record.take(key) is holds
 
 
 def test_a_refusal_reply_is_a_cdp_error_carrying_what_the_sandbox_relays() -> None:
@@ -977,7 +993,7 @@ async def test_one_frame_session_failing_to_detach_does_not_keep_the_next_attach
 async def test_a_read_the_engine_never_answers_refuses_at_the_gate_s_timeout(
     wedged: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(proxy_gate, "_GATE_READ_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(page_inspector, "_GATE_READ_TIMEOUT_SECONDS", 0.01)
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
@@ -999,7 +1015,7 @@ async def test_a_read_the_engine_never_answers_refuses_at_the_gate_s_timeout(
 async def test_closing_with_a_wedged_engine_returns_at_the_gate_s_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(proxy_gate, "_GATE_READ_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(page_inspector, "_GATE_READ_TIMEOUT_SECONDS", 0.01)
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
