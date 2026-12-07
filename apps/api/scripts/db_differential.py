@@ -714,6 +714,8 @@ def _boot(checkout: Path) -> str:
         ["uv", "sync", "--directory", "apps/api", "--group", "backend", "--quiet"],
     ):
         _run(command, checkout)
+    # Purge first: a run killed before its tear-down leaves data that a Mongo-era release refuses.
+    _tear_down(checkout)
     _run(
         ["mise", "exec", "--", "bash", "scripts/dev/sim-stack.sh", "up", "--no-web", "--no-seed"],
         checkout,
