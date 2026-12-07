@@ -1,5 +1,6 @@
 """Which integrations a scout watches, where their tools come from, and which of them it may use."""
 
+from collections.abc import Callable
 import hashlib
 from types import SimpleNamespace
 from typing import Annotated
@@ -10,6 +11,9 @@ import pytest
 from tests.factories import make_user_id
 from tests.integration_account_factories import make_integration_record
 
+from app.agents.tools.execute import effect as effect_module
+from app.agents.tools.execute.effect import _ReadOnlyJudgement
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import SCOUT_MAX_BOUND_TOOLS, SCOUT_TOOL_QUERY
@@ -26,8 +30,6 @@ from app.services.briefing.scouts.tools import (
     scout_tools,
     tool_fingerprint,
 )
-from app.services.hil import read_only as read_only_module
-from app.services.hil.read_only import _ReadOnlyJudgement
 from app.services.integrations import user_integrations as user_integrations_module
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
@@ -65,6 +67,23 @@ def _annotated(base: BaseTool, **annotations: bool) -> BaseTool:
     return base.model_copy(update={"metadata": {MCP_ANNOTATIONS_METADATA_KEY: annotations}})
 
 
+def _resolving_from(source: Callable[[], list[BaseTool]]) -> AsyncMock:
+    """Resolve a name the way the live resolver does: to the tool the integration exposes under it."""
+
+    async def resolve(user_id: str, name: str) -> ResolvedTool | None:
+        assert user_id == USER_ID
+        return next(
+            (
+                ResolvedTool(name, tool, is_integration=True)
+                for tool in source()
+                if tool.name == name
+            ),
+            None,
+        )
+
+    return AsyncMock(side_effect=resolve)
+
+
 @pytest.fixture
 def mcp_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     client = MagicMock()
@@ -75,6 +94,11 @@ def mcp_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         return client
 
     monkeypatch.setattr(scout_tools_module, "get_mcp_client", client_for)
+    monkeypatch.setattr(
+        scout_tools_module,
+        "resolve_tool",
+        _resolving_from(lambda: client.ensure_connected.return_value),
+    )
     return client
 
 
@@ -126,6 +150,11 @@ def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
     monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", subagents.get)
     monkeypatch.setattr(scout_tools_module, "get_tool_registry", AsyncMock(return_value=registry))
     monkeypatch.setattr(scout_tools_module, "register_composio_subagent_tools", register)
+    monkeypatch.setattr(
+        scout_tools_module,
+        "resolve_tool",
+        _resolving_from(lambda: [t for tools in registry.categories.values() for t in tools]),
+    )
     return registry
 
 
@@ -329,14 +358,27 @@ class TestReadOnly:
             reads = "list_open_tickets" in prompt
             return schema(has_side_effects=not reads, certain=True)
 
-        monkeypatch.setattr(read_only_module, "tool_read_only_verdict_repository", repository)
-        monkeypatch.setattr(read_only_module, "ainvoke_structured", judge)
-        monkeypatch.setattr(read_only_module, "classifier_fingerprint", lambda: "judge")
+        monkeypatch.setattr(effect_module, "tool_read_only_verdict_repository", repository)
+        monkeypatch.setattr(effect_module, "ainvoke_structured", judge)
+        monkeypatch.setattr(effect_module, "classifier_fingerprint", lambda: "judge")
 
         result = await scout_tools(USER_ID, CUSTOM_MCP)
 
         assert list(result.read_only) == ["list_open_tickets"]
         assert len(judged) == 2
+
+    async def test_a_tool_the_run_cannot_resolve_by_name_is_never_a_scouts(
+        self, mcp_client: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nothing then shows it reads, whatever the listed object's own metadata says."""
+        mcp_client.ensure_connected.return_value = [
+            _annotated(list_open_tickets, readOnlyHint=True)
+        ]
+        monkeypatch.setattr(scout_tools_module, "resolve_tool", AsyncMock(return_value=None))
+
+        result = await scout_tools(USER_ID, CUSTOM_MCP)
+
+        assert (list(result.read_only), result.total) == ([], 1)
 
     @pytest.mark.usefixtures("native")
     async def test_a_composio_tool_without_its_read_only_tag_is_never_a_scouts(self) -> None:

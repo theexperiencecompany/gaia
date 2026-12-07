@@ -92,6 +92,20 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
     return await _materialize_composio_tool(tool_name)
 
 
+async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
+    """Resolve for a caller that goes on without the tool: a resolver failure is logged and reads as None."""
+    try:
+        return await resolve_tool(user_id, tool_name)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.TOOL} tool resolution failed; proceeding without the tool",
+            tool_name=tool_name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return None
+
+
 def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | None:
     meta = registry.get_tool_meta(tool_name)
     if meta is None:

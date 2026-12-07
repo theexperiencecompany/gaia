@@ -1,11 +1,11 @@
-"""Decide whether a tool only reads, for a read-only run (a brief scout) and its call-time guard.
+"""What a tool may do (READ or WRITE), and the one check that refuses a write to a read-only caller.
 
-A tool's own metadata is final: MCP readOnlyHint/destructiveHint or Composio's tags. When the
-metadata is silent, a write-intent token in its name or description is a hard no, and
-otherwise a cheap model judging the name, description and full input schema decides. That
-verdict is cached per tool shape (name, description, input schema) and classifier (the prompt
-and the model judging), so a tool is judged again when either changes, and every verdict
-expires after TOOL_READ_ONLY_VERDICT_TTL.
+Sources, first that speaks wins: the registry's declared read set (in-repo tools), the tool's
+own metadata (MCP readOnlyHint/destructiveHint, Composio tags), then, once a write-intent
+token in its name or description is ruled out, a cheap model judging the name, description
+and full input schema. That verdict is cached per tool shape and classifier (the prompt and
+the model judging), so a tool is judged again when either changes, and every verdict expires
+after TOOL_READ_ONLY_VERDICT_TTL. A tool that cannot be shown to only read is WRITE.
 """
 
 import hashlib
@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions, ainvoke_structured
 from app.agents.llm.lane import one_shot_lane
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import (
     COMPOSIO_TAGS_METADATA_KEY,
     COMPOSIO_WRITE_TAGS,
@@ -25,7 +26,10 @@ from app.constants.hil import (
     MCP_READ_ONLY_HINT,
     WRITE_INTENT_TOKENS,
 )
+from app.constants.log_tags import LogTag
 from app.db.repositories.hil import tool_read_only_verdict_repository
+from app.models.agent_models import AgentConfigurable
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, ToolEffect
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.hil.prompts import TOOL_READ_ONLY_PROMPT
 from app.services.hil.utils import tool_schema, untrusted_fence
@@ -44,25 +48,82 @@ class _ReadOnlyJudgement(BaseModel):
     rationale: str = Field(default="", description="One short sentence of reasoning.")
 
 
-def read_only_declaration(tool: BaseTool | None) -> bool | None:
-    """Return what the tool's own metadata says about reading only; None when it says nothing.
+async def tool_effect(resolved: ResolvedTool) -> ToolEffect:
+    """Return what the tool may do; WRITE whenever no source can show it only reads. Never raises."""
+    if resolved.declared_effect is not None:
+        return resolved.declared_effect
+    tool = resolved.tool
+    declared = declared_effect(tool)
+    if declared is not None:
+        return declared
+    if voices_write_intent(tool.name, tool.description):
+        return ToolEffect.WRITE
+    try:
+        return await _judged(tool)
+    except Exception as e:
+        # The one fail-closed boundary: dispatch answers a refusal instead of a 500, and
+        # nothing is cached, so the next call judges again.
+        log.error(
+            f"{LogTag.TOOL} tool effect judge failed; treating the tool as writing",
+            tool_name=tool.name,
+            error_type=type(e).__name__,
+        )
+        return ToolEffect.WRITE
 
-    MCP: readOnlyHint true and destructiveHint not true; a false readOnlyHint or a true
-    destructiveHint is a no. Composio: tagged readOnlyHint and with none of its write tags.
+
+async def effect_refusal(
+    allowed: AllowedEffect, tool_name: str, resolved: ResolvedTool | None
+) -> DispatchError | None:
+    """Refuse a WRITE tool on a READ_ONLY caller; None when the caller may run it.
+
+    resolved is None for a name that is no tool (a ticket, an unresolvable name): nothing
+    shows it only reads, so a READ_ONLY caller is refused it.
     """
-    metadata = getattr(tool, "metadata", None)
-    if not isinstance(metadata, dict):
+    if allowed is AllowedEffect.READ_WRITE:
+        return None
+    if resolved is not None and await tool_effect(resolved) is ToolEffect.READ:
+        return None
+    log.warning(f"{LogTag.TOOL} write refused on a read-only space", tool_name=tool_name)
+    return DispatchError(
+        kind=DispatchErrorKind.READ_ONLY,
+        detail=f"'{tool_name}' can change data, and this run or connection may only read.",
+        hint=(
+            "Nothing was run. Do not retry it. Use a tool that only reads, "
+            "or tell the user this needs write access."
+        ),
+    )
+
+
+def run_effect(configurable: AgentConfigurable) -> AllowedEffect:
+    """Return what a graph run may do: READ_ONLY when its configurable marks it read-only."""
+    return AllowedEffect.READ_ONLY if configurable.get("read_only") else AllowedEffect.READ_WRITE
+
+
+def declared_effect(tool: BaseTool) -> ToolEffect | None:
+    """Return what the tool's own metadata says it does; None when it says nothing.
+
+    MCP: a true destructiveHint is WRITE, else a present readOnlyHint decides (only true
+    reads). Composio: a tags list declares, READ when tagged readOnlyHint with no write tag.
+    """
+    metadata = tool.metadata
+    if metadata is None:
         return None
     annotations = metadata.get(MCP_ANNOTATIONS_METADATA_KEY)
     if isinstance(annotations, dict):
         if annotations.get(MCP_DESTRUCTIVE_HINT) is True:
-            return False
+            return ToolEffect.WRITE
         if MCP_READ_ONLY_HINT in annotations:
-            return annotations[MCP_READ_ONLY_HINT] is True
+            return _effect_when(annotations[MCP_READ_ONLY_HINT] is True)
     tags = metadata.get(COMPOSIO_TAGS_METADATA_KEY)
     if isinstance(tags, list | tuple | frozenset | set):
-        return MCP_READ_ONLY_HINT in tags and not COMPOSIO_WRITE_TAGS.intersection(tags)
+        return _effect_when(
+            MCP_READ_ONLY_HINT in tags and not COMPOSIO_WRITE_TAGS.intersection(tags)
+        )
     return None
+
+
+def _effect_when(reads: bool) -> ToolEffect:
+    return ToolEffect.READ if reads else ToolEffect.WRITE
 
 
 def _words(text: str) -> list[str]:
@@ -106,24 +167,13 @@ def tool_shape_hash(tool: BaseTool) -> str:
     return hashlib.sha256(json.dumps(shape, sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def is_read_only(tool: BaseTool | None) -> bool:
-    """Return whether a read-only run may call the tool; any doubt is a no.
-
-    Metadata decides when it speaks. Otherwise the write-intent check gates a cached
-    cheap-model verdict, classified on first sight of this tool shape. Raises when that fails.
-    """
-    if tool is None:
-        return False
-    declared = read_only_declaration(tool)
-    if declared is not None:
-        return declared
-    if voices_write_intent(tool.name, tool.description):
-        return False
+async def _judged(tool: BaseTool) -> ToolEffect:
+    """Return the cached verdict for this tool shape, judging and caching it on first sight."""
     shape_hash = tool_shape_hash(tool)
     classifier = classifier_fingerprint()
     cached = await tool_read_only_verdict_repository.find_verdict(shape_hash, classifier)
     if cached is not None:
-        return cached.read_only
+        return _effect_when(cached.read_only)
     verdict = await _classify(tool, shape_hash, classifier)
     await tool_read_only_verdict_repository.upsert_verdict(verdict)
     log.info(
@@ -133,7 +183,7 @@ async def is_read_only(tool: BaseTool | None) -> bool:
         read_only=verdict.read_only,
         rationale=verdict.rationale,
     )
-    return verdict.read_only
+    return _effect_when(verdict.read_only)
 
 
 def classifier_fingerprint() -> str:
