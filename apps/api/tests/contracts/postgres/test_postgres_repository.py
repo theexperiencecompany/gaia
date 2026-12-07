@@ -136,12 +136,12 @@ class TestGlobalRepository:
     async def test_upsert_inserts_then_updates_by_identity(self) -> None:
         repo = ProcessedWebhooksRepository()
 
-        await repo.upsert("wh_upsert", ProcessedWebhookUpdate(status="first"))
+        await repo.upsert("wh_upsert", ProcessedWebhookUpdate(status="processed"))
         await repo.upsert("wh_upsert", ProcessedWebhookUpdate(message="second"))
 
         stored = await repo.get("wh_upsert")
         assert stored is not None
-        assert (stored.status, stored.message) == ("first", "second")
+        assert (stored.status, stored.message) == ("processed", "second")
         assert await repo.count() == 1
 
     async def test_upsert_refuses_a_malformed_identity(self) -> None:

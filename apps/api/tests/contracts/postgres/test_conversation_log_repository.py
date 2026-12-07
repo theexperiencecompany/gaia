@@ -235,7 +235,7 @@ async def test_a_synced_entry_advances_the_activity_without_marking_the_row_unre
     calls = await _announced_by(_commit(repository, conversation, message))
 
     _, unread, activity, *_ = await _head_row(pg_engine, conversation)
-    assert unread is None
+    assert unread is False
     assert isinstance(activity, datetime) and activity > _STALE
     assert len(calls) == 1
 
@@ -248,7 +248,7 @@ async def test_a_quiet_commit_of_an_unsynced_entry_leaves_the_row_as_it_was(
     calls = await _announced_by(_commit(repository, conversation, wait_met("n1")))
 
     log_head, unread, activity, *_ = await _head_row(pg_engine, conversation)
-    assert (log_head, unread, activity, calls) == (1, None, _STALE, [])
+    assert (log_head, unread, activity, calls) == (1, False, _STALE, [])
 
 
 async def test_a_committed_entry_is_stored_for_its_own_user_at_its_seq(

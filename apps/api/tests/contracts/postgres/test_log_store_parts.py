@@ -159,11 +159,10 @@ async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
 
 
 async def _unread(engine: AsyncEngine, conversation: str) -> bool:
-    return bool(
-        await _scalar(
-            engine, "SELECT is_unread FROM conversations WHERE conversation_id = :c", c=conversation
-        )
+    stored = await _scalar(
+        engine, "SELECT is_unread FROM conversations WHERE conversation_id = :c", c=conversation
     )
+    return stored is True
 
 
 async def _claimed(log: ConversationLogStore, conversation: str) -> StepClaim:
@@ -378,7 +377,7 @@ async def test_an_answer_is_unread_only_when_it_answers_nothing_the_user_asked_h
         await store.append(conversation, UID, entry)
     await _execute(
         pg_engine,
-        "UPDATE conversations SET is_unread = NULL WHERE conversation_id = :c",
+        "UPDATE conversations SET is_unread = false WHERE conversation_id = :c",
         c=conversation,
     )
 
@@ -394,7 +393,7 @@ async def test_a_failed_reply_never_marks_unread(
         await store.append(conversation, UID, entry)
     await _execute(
         pg_engine,
-        "UPDATE conversations SET is_unread = NULL WHERE conversation_id = :c",
+        "UPDATE conversations SET is_unread = false WHERE conversation_id = :c",
         c=conversation,
     )
 

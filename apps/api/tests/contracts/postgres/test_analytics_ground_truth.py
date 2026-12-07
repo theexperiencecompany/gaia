@@ -67,7 +67,7 @@ async def _seed(
                     conversation_id=conversation_id,
                     user_id=USER,
                     source=conversation.get("source", "web"),
-                    is_system_generated=conversation.get("is_system_generated"),
+                    is_system_generated=conversation.get("is_system_generated", False),
                     log_head=len(messages),
                 )
             )
