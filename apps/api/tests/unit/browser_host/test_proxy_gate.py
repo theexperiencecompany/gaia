@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.browser_host import gate_records, page_inspector, proxy_gate
+from app.browser_host import page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.cdp_policy import (
     DIALOG_METHOD,
@@ -137,7 +137,7 @@ def test_an_approval_lapses_two_minutes_after_it_is_given(
     monkeypatch: pytest.MonkeyPatch, after: float, holds: bool
 ) -> None:
     now = [1000.0]
-    monkeypatch.setattr(gate_records.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr("app.browser_host.gate_records.time.monotonic", lambda: now[0])
     record = GateRecord()
     key = PermitKey(_PAGE, PermitAction.CLICK, "42")
     refusal = record.refuse(RefusalKind.NEEDS_APPROVAL, 'Click "Pay"', permit=key)

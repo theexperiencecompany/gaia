@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.sandbox_wire import Question, RefusalKind
 from app.browser_host.wire import ConflictReason, RefusalInfo, RefusalNote
 from app.constants.browser import (
     SECRET_FIELD_SHOWS_IT,
@@ -112,7 +112,7 @@ async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_t
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     verdict.append(PageCheck(final=None, summary="Opens a menu"))
-    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+    cell.questions = [CellQuestion(type=Question.CHECK, refusal_id="r1")]
     browser = _browser()
 
     await python_cell.run_python(browser, "js(...)", "Opening the menu")
@@ -129,8 +129,8 @@ async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again
     leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_CHECK)
     verdict.append(PageCheck(final=None, summary="Opens a menu"))
     cell.questions = [
-        CellQuestion(type="check", refusal_id="r1"),
-        CellQuestion(type="check", refusal_id="r2"),
+        CellQuestion(type=Question.CHECK, refusal_id="r1"),
+        CellQuestion(type=Question.CHECK, refusal_id="r2"),
     ]
 
     await python_cell.run_python(_browser(), "js(...)", "Opening the menu twice")
@@ -145,7 +145,7 @@ async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
 ) -> None:
     leases.refusals["r1"] = _refusal(kind, category="submit")
     verdict.append(PageCheck(final=None, summary="Looks harmless"))
-    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+    cell.questions = [CellQuestion(type=Question.CHECK, refusal_id="r1")]
 
     await python_cell.run_python(_browser(), "js(...)", "Submitting")
 
@@ -159,7 +159,7 @@ async def test_held_page_javascript_that_submits_stays_held_and_its_step_is_kept
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     verdict.append(PageCheck(final=IrreversibleKind.SUBMIT, summary=f"Submits {_PASSWORD}"))
-    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+    cell.questions = [CellQuestion(type=Question.CHECK, refusal_id="r1")]
     browser = _browser()
 
     await python_cell.run_python(browser, "js(...)", "Submitting")
@@ -174,7 +174,7 @@ async def test_held_page_javascript_that_submits_stays_held_and_its_step_is_kept
 async def test_a_secret_is_typed_by_the_host_bound_to_its_own_site(
     cell: _Cell, leases: FakeHostClient
 ) -> None:
-    cell.questions = [CellQuestion(type="type_secret", name="pw")]
+    cell.questions = [CellQuestion(type=Question.TYPE_SECRET, name="pw")]
 
     await python_cell.run_python(_browser(), "type_secret('pw')", "Signing in")
 
@@ -193,7 +193,7 @@ async def test_a_secret_the_host_will_not_type_is_refused_with_its_reason(
     cell: _Cell, leases: FakeHostClient, reason: ConflictReason, said: str
 ) -> None:
     leases.typing_refused = reason
-    cell.questions = [CellQuestion(type="type_secret", name="pw")]
+    cell.questions = [CellQuestion(type=Question.TYPE_SECRET, name="pw")]
 
     await python_cell.run_python(_browser(), "type_secret('pw')", "Signing in")
 
@@ -208,8 +208,8 @@ async def test_a_secret_given_to_another_server_asks_for_it_again_and_an_unknown
     browser = live_browser()
     browser.record.secret_names = ["pw"]
     cell.questions = [
-        CellQuestion(type="type_secret", name="pw"),
-        CellQuestion(type="type_secret", name="card"),
+        CellQuestion(type=Question.TYPE_SECRET, name="pw"),
+        CellQuestion(type=Question.TYPE_SECRET, name="card"),
     ]
 
     await python_cell.run_python(browser, "type_secret('pw')", "Signing in")
@@ -333,9 +333,9 @@ async def test_an_untitled_page_is_said_as_untitled(cell: _Cell) -> None:
 @pytest.mark.parametrize(
     "question",
     [
-        CellQuestion(type="check"),
-        CellQuestion(type="type_secret"),
-        CellQuestion(type="refused", refusal_id="r1"),
+        CellQuestion(type=Question.CHECK),
+        CellQuestion(type=Question.TYPE_SECRET),
+        CellQuestion(type=Question.REFUSED, refusal_id="r1"),
     ],
     ids=["check-without-refusal", "secret-without-name", "refused-is-the-runners-own"],
 )
