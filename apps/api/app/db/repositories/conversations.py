@@ -84,7 +84,6 @@ from app.models.conversation_models import (
 from app.services.conversation.screen import RELATED_KINDS, needed_beside, text_item
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.errors import ConversationAlreadyExistsError, ConversationIdTakenError
-from shared.py.ids import new_object_id
 from shared.py.wide_events import spawn_logged_task
 
 _Head = ConversationRow
@@ -249,7 +248,7 @@ class ConversationRepository(
             sql_update(_Head)
             .where(*head_is(conversation_id, user_id))
             .values(source=ConversationSource.WORKFLOW_SYSTEM.value, workflow_id=workflow_id)
-            .returning(_Head.id)
+            .returning(_Head.conversation_id)
         )
         return bool(bound)
 
@@ -443,14 +442,16 @@ class ConversationRepository(
         now = datetime.now(UTC)
         values = {
             **self._dump(doc),
-            "id": new_object_id(),
             _CREATED_AT: datetime.fromisoformat(doc.createdAt) if doc.createdAt else now,
             _ACTIVITY_AT: doc.updatedAt or now,
             "log_head": 0,
             "artifacts_unseeded": doc.artifacts_unseeded,
         }
         inserted = await self._scalars(
-            pg_insert(_Head).values(values).on_conflict_do_nothing().returning(_Head.id)
+            pg_insert(_Head)
+            .values(values)
+            .on_conflict_do_nothing()
+            .returning(_Head.conversation_id)
         )
         if not inserted:
             await self._raise_held(doc)
@@ -672,7 +673,7 @@ class ConversationRepository(
                 sql_update(_Head)
                 .where(*head_is(conversation_id, user_id))
                 .values(**fields, activity_at=func.now())
-                .returning(_Head.id)
+                .returning(_Head.conversation_id)
             )
             if changed:
                 uow.after_commit(self._row_changed(conversation_id, user_id))

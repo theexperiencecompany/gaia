@@ -5,11 +5,11 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.constants.desk_buckets import DeskBucket, Judgment
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
 from app.services.quiet_hours_urgency import Urgency
 
 
-class EmailVerdictDocument(UserScopedDocument):
+class EmailVerdictDocument(OwnedDocument):
     """One user's verdict on one Gmail message, kept 48h so the sweep reuses the gate's call.
 
     answers holds P(true) per judgment JEV was asked; it is empty for a conversation, reply unasked.

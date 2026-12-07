@@ -36,13 +36,17 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationUpdate,
 )
-from shared.py.ids import new_object_id
 
 _ACCOUNTS = "accounts"
 _Account = UserIntegrationAccountRow
-#: The enclosing statement's user_integrations.id, named outright: a child subquery in an
-#: INSERT's or UPDATE's RETURNING list is not auto-correlated.
-_OUTER_RECORD_ID: ColumnClause[str] = literal_column(f"{UserIntegrationRow.__tablename__}.id", Text)
+#: The enclosing statement's record key, named outright: a child subquery in an INSERT's or
+#: UPDATE's RETURNING list is not auto-correlated.
+_OUTER_USER_ID: ColumnClause[str] = literal_column(
+    f"{UserIntegrationRow.__tablename__}.user_id", Text
+)
+_OUTER_INTEGRATION_ID: ColumnClause[str] = literal_column(
+    f"{UserIntegrationRow.__tablename__}.integration_id", Text
+)
 _ACCOUNT_FIELDS = tuple(IntegrationAccount.model_fields)
 
 
@@ -58,7 +62,7 @@ def _accounts_subquery() -> ColumnElement[object]:
     account = func.jsonb_build_object(*pairs)
     return (
         select(func.jsonb_agg(aggregate_order_by(account, _Account.position), type_=JSONB))
-        .where(_Account.user_integration_id == _OUTER_RECORD_ID)
+        .where(_Account.user_id == _OUTER_USER_ID, _Account.integration_id == _OUTER_INTEGRATION_ID)
         .scalar_subquery()
         .label(_ACCOUNTS)
     )
@@ -117,17 +121,18 @@ class UserIntegrationsRepository(
             stored = await super().create(doc)
             if not doc.accounts:
                 return stored
-            await self._insert_accounts(stored.id, doc.accounts)
+            await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
             return await self._refresh(doc.user_id, doc.integration_id)
 
     async def _insert_accounts(
-        self, record_id: str, accounts: Sequence[IntegrationAccount]
+        self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
     ) -> None:
         await self._rowcount(
             insert(_Account).values(
                 [
                     {
-                        "user_integration_id": record_id,
+                        "user_id": user_id,
+                        "integration_id": integration_id,
                         "position": position,
                         **account_values(account),
                     }
@@ -153,7 +158,6 @@ class UserIntegrationsRepository(
         statement = (
             pg_insert(UserIntegrationRow)
             .values(
-                id=new_object_id(),
                 user_id=user_id,
                 integration_id=integration_id,
                 created_at=now,
@@ -298,7 +302,7 @@ class UserIntegrationsRepository(
         Status stamps follow set_status: connected clears the expiry, expired records it.
         """
         async with unit_of_work():
-            record = await self._upsert(
+            await self._upsert(
                 user_id,
                 integration_id,
                 {
@@ -307,9 +311,13 @@ class UserIntegrationsRepository(
                     **_status_stamps(status, expired_reason, datetime.now(UTC)),
                 },
             )
-            await self._rowcount(delete(_Account).where(_Account.user_integration_id == record.id))
+            await self._rowcount(
+                delete(_Account).where(
+                    _Account.user_id == user_id, _Account.integration_id == integration_id
+                )
+            )
             if accounts:
-                await self._insert_accounts(record.id, accounts)
+                await self._insert_accounts(user_id, integration_id, accounts)
             return await self._refresh(user_id, integration_id)
 
     async def set_account_nickname(
@@ -319,10 +327,9 @@ class UserIntegrationsRepository(
         renamed = (
             sql_update(_Account)
             .where(
+                _Account.user_id == user_id,
+                _Account.integration_id == integration_id,
                 _Account.id == account_id,
-                _Account.user_integration_id.in_(
-                    select(UserIntegrationRow.id).where(*_record_of(user_id, integration_id))
-                ),
             )
             .values(nickname=nickname, updated_at=datetime.now(UTC))
             .returning(_Account.id)

@@ -292,7 +292,7 @@ class TestDocuments:
         tally, chunk_ids = await fill._fill_documents("u1", dry_run=False)
 
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
-        assert page_after.await_args_list[1].args == (partial.id,)
+        assert page_after.await_args_list[1].args == (partial.file_id,)
         assert present.await_args.args == (fill.DOCUMENT_TABLE, ["f1", "f2"])
         embed.assert_awaited_once_with(["bravo"])
         (owner, file_id, chunks, vectors) = replace.await_args.args

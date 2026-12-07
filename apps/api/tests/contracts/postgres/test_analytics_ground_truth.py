@@ -64,7 +64,6 @@ async def _seed(
             messages = conversation.get("messages", [])
             await connection.execute(
                 insert(ConversationRow).values(
-                    id=new_object_id(),
                     conversation_id=conversation_id,
                     user_id=USER,
                     source=conversation.get("source", "web"),

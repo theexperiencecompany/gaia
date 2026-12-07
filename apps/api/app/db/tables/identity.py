@@ -312,7 +312,6 @@ class DeviceTokenRow(Base):
 
     __tablename__ = "device_tokens"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     token: Mapped[str] = mapped_column(Text, nullable=False)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
@@ -322,9 +321,8 @@ class DeviceTokenRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
         one_of("platform", members(PlatformType)),
-        UniqueConstraint("token"),
+        PrimaryKeyConstraint("token"),
         Index("ix_device_tokens_user_id_is_active", "user_id", "is_active"),
     )
 
@@ -354,7 +352,6 @@ class InstanceSettingRow(Base):
 
     __tablename__ = "instance_settings"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[str] = mapped_column(Text, nullable=False)
     value: Mapped[dict[str, object]] = mapped_column(
         JSONB,
@@ -364,4 +361,4 @@ class InstanceSettingRow(Base):
     )
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (object_id(), UniqueConstraint("key"))
+    __table_args__ = (PrimaryKeyConstraint("key"),)

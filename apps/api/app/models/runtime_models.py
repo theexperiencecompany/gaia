@@ -15,10 +15,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import StoredDocument
+from app.models.document_models import Document
 
 
-class InstanceSettingsDocument(StoredDocument):
+class InstanceSettingsDocument(Document):
     """One instance-wide setting in ``instance_settings``, keyed by ``key``."""
 
     model_config = ConfigDict(extra="ignore")
@@ -35,7 +35,7 @@ class InstanceSettingsUpdate(BaseModel):
     value: dict[str, object] | None = None
 
 
-class ProviderCredentialDocument(StoredDocument):
+class ProviderCredentialDocument(Document):
     """A stored provider credential in ``provider_credentials``, keyed by
     ``provider``. Only ever holds ciphertext — the decrypted payload lives in
     memory (and the service's 60s cache) exclusively."""

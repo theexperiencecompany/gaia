@@ -44,11 +44,11 @@ def briefing_state_columns(doc: BriefingStateDocument) -> Row:
     }
 
 
-def shuffle_bags(doc: BriefingStateDocument, row: Row) -> TableRows:
+def shuffle_bags(doc: BriefingStateDocument, _row: Row) -> TableRows:
     return {
         "briefing_state_shuffle_bags": [
             {
-                "briefing_state_id": str(row["id"]),
+                "user_id": doc.user_id,
                 "bag": bag.value,
                 "member_order": bag_state.order,
                 "next_index": bag_state.index,

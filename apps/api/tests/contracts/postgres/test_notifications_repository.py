@@ -112,15 +112,14 @@ class TestStorage:
         assert await repo.get_for_user("uuid-1", OTHER) is None
         assert await repo.get_for_user("uuid-1", None) == stored
 
-    async def test_the_row_keeps_its_own_object_id_beside_the_uuid(self, repo, pg_engine):
+    async def test_the_row_is_keyed_by_its_notification_id_alone(self, repo, pg_engine):
         await repo.create(_record("uuid-1"))
 
-        [(row_id, notification_id, details)] = await _rows(
-            pg_engine, "SELECT id, notification_id, request_details FROM notifications"
+        [(notification_id, details)] = await _rows(
+            pg_engine, "SELECT notification_id, request_details FROM notifications"
         )
 
         assert notification_id == "uuid-1"
-        assert isinstance(row_id, str) and len(row_id) == 24 and row_id != "uuid-1"
         assert details is None
 
     async def test_insert_if_absent_stores_a_notification_once(self, repo):

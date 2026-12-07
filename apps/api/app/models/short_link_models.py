@@ -26,7 +26,7 @@ from pydantic import (
 )
 
 from app.constants.briefing import BriefingKind
-from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.document_models import OwnedDocument, StoredDocument
 from app.models.message_models import SafePathId
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.workflow_execution_models import WorkflowExecutionStatus
@@ -215,7 +215,7 @@ class LinkSnapshot(BaseModel):
     published_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class ShortLink(UserScopedDocument):
+class ShortLink(OwnedDocument):
     """A capability URL as stored in the ``short_links`` collection. Doubles as
     the repository's document model (``ShortLinksRepository`` in
     ``app/db/repositories/short_links.py``). Identity is the globally-unique

@@ -18,9 +18,10 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy import exists, select
 
 from app.core.provider_registration import boot_process
-from app.db.deploy_steps import applied_steps, mark_applied, release_lock
+from app.db.deploy_steps import release_lock
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import MemoryRecord
@@ -57,7 +58,7 @@ async def _has_data_to_migrate() -> bool:
 
 async def require_chunk_migration(**_: bool) -> None:
     """Refuse to release over an existing install that never ran the step that moved its chunks off ChromaDB."""
-    if CHUNK_MIGRATION_MARKER in await applied_steps():
+    if CHUNK_MIGRATION_MARKER in await deploy_steps_repository.applied_names():
         return
     if await _has_data_to_migrate():
         raise RuntimeError(CHUNK_MIGRATION_MESSAGE)
@@ -83,7 +84,7 @@ def _waiting() -> None:
 async def run_post_deploy(apply: bool) -> list[str]:
     """Run every step not yet applied, in order; return the names this run applied."""
     if not apply:
-        done = await applied_steps()
+        done = await deploy_steps_repository.applied_names()
         pending = [(name, step) for name, step in POST_DEPLOY_STEPS if name not in done]
         print(f"[DRY RUN] pending steps: {[name for name, _ in pending]}")
         for _, step in pending:
@@ -91,12 +92,12 @@ async def run_post_deploy(apply: bool) -> list[str]:
         return []
     applied: list[str] = []
     async with release_lock(on_wait=_waiting):
-        done = await applied_steps()
+        done = await deploy_steps_repository.applied_names()
         pending = [(name, step) for name, step in POST_DEPLOY_STEPS if name not in done]
         print(f"[APPLY] pending steps: {[name for name, _ in pending]}")
         for name, step in pending:
             await step(apply=True)
-            await mark_applied(name)
+            await deploy_steps_repository.mark_applied(name)
             applied.append(name)
             print(f"  {name}: applied")
     return applied

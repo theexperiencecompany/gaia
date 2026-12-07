@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pymongo import DeleteOne, MongoClient, ReplaceOne
 from pymongo.database import Database
-from sqlalchemy import Table, select
+from sqlalchemy import Table, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import Executable
 
@@ -23,6 +23,7 @@ from app.db.repositories.integrations import integration_repository
 from app.db.tables.rollback_log import RowTombstoneRow
 from gaia_db_migration import load
 from gaia_db_migration.build import mongo_id, plain
+from gaia_db_migration.load import DocumentKey, document_key
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.integrations import STUB
 from gaia_db_migration.normalise import parse_iso
@@ -30,7 +31,12 @@ from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec
 
 TOMBSTONES = RowTombstoneRow.__table__
+ID = "id"
+OWNER = "user_id"
 INTEGRATION_TOOLS = "integration_tools"
+#: Parents export-back leaves alone: integration_tools goes back as the stubs stub_changes writes,
+#: and deploy_steps records releases of the Postgres build, which the previous build never ran.
+NOT_EXPORTED = frozenset({INTEGRATION_TOOLS, "deploy_steps"})
 BATCH = 1000
 
 
@@ -42,7 +48,7 @@ def exporters() -> dict[str, CollectionSpec]:
     """Return the spec that owns each parent table: the one named for its own collection."""
     owners: dict[str, CollectionSpec] = {}
     for spec in SPECS:
-        if spec.label or spec.tables[0] == INTEGRATION_TOOLS:
+        if spec.label or spec.tables[0] in NOT_EXPORTED:
             continue
         if spec.export is None:
             raise UnexportableSpecError(f"{spec.name} cannot be exported back")
@@ -51,11 +57,22 @@ def exporters() -> dict[str, CollectionSpec]:
 
 
 def _direct_key(child: Table, parent: Table) -> tuple[str, str] | None:
+    """Return the child column naming its parent, and the parent column it names; the owner is not it."""
     for key in child.foreign_key_constraints:
-        if key.referred_table is parent and len(key.elements) == 1:
-            (element,) = key.elements
-            return element.parent.name, element.column.name
+        if key.referred_table is not parent:
+            continue
+        named = [element for element in key.elements if element.column.name != OWNER]
+        if len(named) == 1:
+            return named[0].parent.name, named[0].column.name
     return None
+
+
+def document_filter(parent: Table, key: DocumentKey) -> dict[str, object]:
+    """Return the Mongo filter matching the document a parent row's key names."""
+    columns = document_key(parent)
+    if columns == (ID,):
+        return {"_id": mongo_id(key[0])}
+    return dict(zip(columns, key, strict=True))
 
 
 def _child_link(child: Table, parent: Table) -> tuple[str, str]:
@@ -85,12 +102,17 @@ async def _scalars(connection: AsyncConnection, statement: Executable) -> set[st
     return {str(value) for value in (await connection.execute(statement)).scalars()}
 
 
+async def _keys(connection: AsyncConnection, statement: Executable) -> set[DocumentKey]:
+    return {tuple(str(value) for value in row) for row in await connection.execute(statement)}
+
+
 async def changed_and_deleted(
     connection: AsyncConnection, spec: CollectionSpec, since: datetime
-) -> tuple[set[str], set[str]]:
-    """Return the parent row ids to re-export and the document ids to delete."""
+) -> tuple[set[DocumentKey], set[DocumentKey]]:
+    """Return the keys of the parent rows to re-export and of the documents to delete."""
     parent = load.table(spec.tables[0])
-    changed = await _scalars(connection, select(parent.c.id).where(parent.c.updated_at > since))
+    columns = [parent.c[name] for name in document_key(parent)]
+    changed = await _keys(connection, select(*columns).where(parent.c.updated_at > since))
     for child_name in spec.tables[1:]:
         child = load.table(child_name)
         child_column, parent_column = _child_link(child, parent)
@@ -98,19 +120,22 @@ async def changed_and_deleted(
         gone = select(TOMBSTONES.c.id).where(
             TOMBSTONES.c.table_name == child_name, TOMBSTONES.c.deleted_at > since
         )
-        changed |= await _scalars(
+        changed |= await _keys(
             connection,
-            select(parent.c.id).where(parent.c[parent_column].in_(touched.union(gone))),
+            select(*columns).where(parent.c[parent_column].in_(touched.union(gone))),
         )
-    deleted = await _scalars(
+    # A key that includes the owner reads it off the tombstone beside the deleted row's own key.
+    recorded = (TOMBSTONES.c.user_id, TOMBSTONES.c.id) if len(columns) == 2 else (TOMBSTONES.c.id,)
+    deleted = await _keys(
         connection,
-        select(TOMBSTONES.c.id).where(
+        select(*recorded).where(
             TOMBSTONES.c.table_name == parent.name, TOMBSTONES.c.deleted_at > since
         ),
     )
-    return changed, deleted - await _scalars(
-        connection, select(parent.c.id).where(parent.c.id.in_(deleted))
-    )
+    if not deleted:
+        return changed, deleted
+    remaining = await _keys(connection, select(*columns).where(tuple_(*columns).in_(list(deleted))))
+    return changed, deleted - remaining
 
 
 async def stub_changes(connection: AsyncConnection, since: datetime) -> tuple[set[str], set[str]]:
@@ -146,14 +171,16 @@ async def export_back(target: Database[RawDocument], since: datetime) -> Counter
             changed, deleted = await changed_and_deleted(connection, spec, since)
         if spec.export is None:
             raise UnexportableSpecError(f"{spec.name} cannot be exported back")
+        parent = load.table(table)
         operations: list[ReplaceOne[RawDocument] | DeleteOne] = []
         ids = sorted(changed)
         for start in range(0, len(ids), BATCH):
             documents = await spec.export(ids[start : start + BATCH])
             operations += [
-                ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in documents.values()
+                ReplaceOne(document_filter(parent, key), document, upsert=True)
+                for key, document in documents.items()
             ]
-        operations += [DeleteOne({"_id": mongo_id(document_id)}) for document_id in sorted(deleted)]
+        operations += [DeleteOne(document_filter(parent, key)) for key in sorted(deleted)]
         if operations:
             target[spec.collection].bulk_write(operations, ordered=True)
         written[f"{spec.collection} replaced"] += len(changed)

@@ -213,7 +213,6 @@ class WorkflowExecutionRow(Base):
 
     __tablename__ = "workflow_executions"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     execution_id: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
@@ -238,9 +237,8 @@ class WorkflowExecutionRow(Base):
             "conversation_id", "conversations", OnDelete.SET_NULL, parent_key="conversation_id"
         ),
         owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
-        object_id(),
         one_of("status", literal_members(WorkflowExecution, "status")),
-        UniqueConstraint("execution_id"),
+        PrimaryKeyConstraint("execution_id"),
         Index(
             "ix_workflow_executions_workflow_id_user_id_started_at",
             "workflow_id",
@@ -262,7 +260,6 @@ class PlaybookRow(Base):
 
     __tablename__ = "playbooks"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     playbook_id: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
@@ -285,9 +282,8 @@ class PlaybookRow(Base):
 
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
-        object_id(),
         one_of("last_run_status", members(PlaybookRunStatus)),
-        UniqueConstraint("playbook_id"),
+        PrimaryKeyConstraint("playbook_id"),
         UniqueConstraint("workflow_id", "user_id"),
         Index("ix_playbooks_user_id", "user_id"),
     )

@@ -1263,11 +1263,10 @@ async def ensure_postgres_conversation(
     async with engine.begin() as connection:
         await connection.execute(
             text(
-                "INSERT INTO conversations (id, conversation_id, user_id, source)"
-                " VALUES (:id, :conversation_id, :user_id, :source) ON CONFLICT DO NOTHING"
+                "INSERT INTO conversations (conversation_id, user_id, source)"
+                " VALUES (:conversation_id, :user_id, :source) ON CONFLICT DO NOTHING"
             ),
             {
-                "id": new_object_id(),
                 "conversation_id": conversation_id,
                 "user_id": user_id,
                 "source": ConversationSource.WEB.value,

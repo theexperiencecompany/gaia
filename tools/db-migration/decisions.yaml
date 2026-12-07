@@ -14,6 +14,7 @@ collections:
   blog:                      {action: drop, approved: true, docs: 1, reason: "founder: blog API unused (2026-12-05)"}
   bot_sessions:              {action: migrate, approved: true, docs: 75}
   briefing_state:            {action: migrate, approved: true, docs: 15}
+  deploy_steps:              {action: migrate, approved: true, docs: 8, note: "release history: without it the first release re-runs one-time steps"}
   briefings:                 {action: migrate, approved: true, docs: 48}
   browser_profiles:          {action: migrate, approved: true, docs: 801}
   browser_tasks:             {action: migrate, approved: true, docs: 92}
@@ -87,7 +88,6 @@ collections:
   waitlist:                                  {action: archive, approved: true, docs: 34,    last_write: 2025-04-18}
   integration_instructions:                  {action: drop,    approved: true, docs: 18,    last_write: 2026-10-10, note: "superseded by user_instructions"}
   ai_models:                                 {action: drop,    approved: true, docs: 2,     last_write: 2026-08-23}
-  deploy_steps:                              {action: drop,    approved: true, docs: 8}
   system_migration_audit:                    {action: drop,    approved: true, docs: 1,     last_write: 2026-07-03}
   playbooks_backup_handoff_20261106_200447:  {action: drop,    approved: true, docs: 82,    note: "manual backup from 2026-11-06"}
 

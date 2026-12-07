@@ -129,7 +129,6 @@ class TestGlobalRepository:
         updated = await repo.update("wh_identity", ProcessedWebhookUpdate(status="processed"))
 
         assert updated is not None and updated.status == "processed"
-        assert is_object_id(updated.id)
         assert await repo.delete("wh_identity") is True
 
     async def test_upsert_inserts_then_updates_by_identity(self) -> None:
@@ -250,3 +249,13 @@ class TestMisconfiguration:
                 document_model = Loose
                 update_model = PlanUpdate
                 uses_object_id = True
+
+    def test_a_table_keyed_by_a_business_key_that_also_keeps_an_id_is_refused(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError, match="also has an id"):
+
+            class _Repo(PostgresRepository[PlanDocument, PlanUpdate]):
+                table = SubscriptionPlanRow
+                document_model = PlanDocument
+                update_model = PlanUpdate
+                uses_object_id = True
+                identity_field = "dodo_product_id"

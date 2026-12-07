@@ -45,11 +45,12 @@ def _names(heads: list[SweepHead]) -> list[str]:
 
 
 async def _in_id_order(engine: AsyncEngine, *conversation_ids: str) -> list[str]:
-    """Return conversation_ids in the order of their heads' ids, the order the sweep pages in."""
+    """Return conversation_ids in key order, the order the sweep pages in."""
     async with engine.connect() as connection:
         found = await connection.execute(
             text(
-                "SELECT conversation_id FROM conversations WHERE conversation_id = ANY(:c) ORDER BY id"
+                "SELECT conversation_id FROM conversations WHERE conversation_id = ANY(:c)"
+                " ORDER BY conversation_id"
             ),
             {"c": list(conversation_ids)},
         )
@@ -92,11 +93,11 @@ async def test_the_sweep_pages_by_limit_from_the_cursor_after(
     earlier, later = await _in_id_order(pg_engine, due["unsettled"], due["working"])
 
     first = await repository.list_heads_to_sweep(1, None)
-    rest = await repository.list_heads_to_sweep(1, first[-1].cursor)
+    rest = await repository.list_heads_to_sweep(1, first[-1].conversation_id)
 
     assert _names(first) == [earlier]
     assert _names(rest) == [later]
-    assert await repository.list_heads_to_sweep(1, rest[-1].cursor) == []
+    assert await repository.list_heads_to_sweep(1, rest[-1].conversation_id) == []
 
 
 async def test_live_heads_are_the_sources_heads_with_work_or_unanswered_inputs(

@@ -30,6 +30,9 @@ IDENTIFIER_FIELDS = frozenset({"_id", "id"})
 IDENTIFIER_SUFFIXES = ("_id", "_ids")
 #: Stored identifier keys every repository writes without declaring them on the model.
 ALWAYS_KEPT_PATHS = frozenset({"_id"})
+#: Collections whose _id is a name the code defines (a release step), not a generated id: kept
+#: as it is, after the PII guard checks it, so the snapshot names the steps the release reads.
+CODE_NAMED_IDS = frozenset({"deploy_steps"})
 
 
 class StringRule(Enum):
@@ -150,11 +153,14 @@ def _subclasses(cls: type) -> Iterator[type]:
         yield from _subclasses(subclass)
 
 
-def policy_for(models: tuple[type[BaseModel], ...]) -> CollectionPolicy:
+def policy_for(
+    models: tuple[type[BaseModel], ...], *, code_named_id: bool = False
+) -> CollectionPolicy:
     """Return the collection's string rules: from all its models, or identifiers only without one."""
     if not models:
         return IdentifierPolicy()
-    walk = _Walk(rules=dict.fromkeys(ALWAYS_KEPT_PATHS, StringRule.IDENTIFIER))
+    id_rule = StringRule.KEEP if code_named_id else StringRule.IDENTIFIER
+    walk = _Walk(rules=dict.fromkeys(ALWAYS_KEPT_PATHS, id_rule))
     for model in models:
         _collect_model(model, "", walk)
     return ModelPolicy(walk.rules, frozenset(walk.declared))

@@ -11,7 +11,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.briefings import EmailVerdictRow
 from app.models.email_verdict_models import EmailVerdictDocument, EmailVerdictUpdate
-from shared.py.ids import new_object_id
 
 
 class EmailVerdictsRepository(
@@ -32,7 +31,7 @@ class EmailVerdictsRepository(
         )
         kept = {**fields, "created_at": datetime.now(UTC)}
         statement = pg_insert(EmailVerdictRow).values(
-            id=new_object_id(), user_id=verdict.user_id, message_id=verdict.message_id, **kept
+            user_id=verdict.user_id, message_id=verdict.message_id, **kept
         )
         await self._rowcount(
             statement.on_conflict_do_update(

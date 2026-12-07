@@ -104,10 +104,15 @@ def refuse_legacy_connected_account(document: RawDocument) -> RawDocument:
     return document
 
 
-def integration_accounts(doc: UserIntegrationDocument, row: Row) -> TableRows:
+def integration_accounts(doc: UserIntegrationDocument, _row: Row) -> TableRows:
     return {
         "user_integration_accounts": [
-            {"user_integration_id": str(row["id"]), "position": position, **account_values(account)}
+            {
+                "user_id": doc.user_id,
+                "integration_id": doc.integration_id,
+                "position": position,
+                **account_values(account),
+            }
             for position, account in enumerate(doc.accounts)
         ]
     }

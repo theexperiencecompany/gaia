@@ -35,9 +35,8 @@ async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
     todo_id = new_object_id()
     await _execute(
         engine,
-        "INSERT INTO files (id, user_id, file_id, filename, type, size, url, created_at,"
-        " conversation_id) VALUES (:id, :u, :f, 'a.txt', 'text/plain', 1, 'u', :at, :c)",
-        id=new_object_id(),
+        "INSERT INTO files (user_id, file_id, filename, type, size, url, created_at,"
+        " conversation_id) VALUES (:u, :f, 'a.txt', 'text/plain', 1, 'u', :at, :c)",
         u=UID,
         f=f"file-{conversation_id}",
         at=_NOW,

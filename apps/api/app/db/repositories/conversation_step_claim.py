@@ -62,7 +62,7 @@ class StepClaimRepository(ConversationRepository):
                 func.coalesce(func.jsonb_array_length(_Head.state["unsettled_waking"]), 0) == 0,
             )
             .values(runner_held_epoch=None, runner_alive_key=None)
-            .returning(_Head.id)
+            .returning(_Head.conversation_id)
         )
         return bool(released)
 

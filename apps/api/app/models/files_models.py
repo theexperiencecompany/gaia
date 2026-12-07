@@ -3,7 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
 
 
 class DocumentPageModel(BaseModel):
@@ -32,7 +32,7 @@ class DocumentSummaryModel(BaseModel):
 PageWiseSummary = list[dict[str, Any]] | dict[str, Any] | str | None
 
 
-class FileDocument(UserScopedDocument):
+class FileDocument(OwnedDocument):
     """An uploaded file's metadata as stored in the ``files`` table.
 
     User-scoped and addressed by the business ``file_id`` (a UUID); the row's

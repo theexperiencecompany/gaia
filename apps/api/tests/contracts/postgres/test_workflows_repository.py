@@ -381,15 +381,15 @@ class TestOwnedCrud:
         created = await repo.create(_workflow())
         await _sql(
             pg_engine,
-            "INSERT INTO workflow_executions (id, execution_id, workflow_id, user_id, started_at)"
-            " VALUES ('aaaaaaaaaaaaaaaaaaaaaaaa', 'exec_1', :id, :user, now())",
+            "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, started_at)"
+            " VALUES ('exec_1', :id, :user, now())",
             id=created.id,
             user=OWNER,
         )
         await _sql(
             pg_engine,
-            "INSERT INTO playbooks (id, playbook_id, workflow_id, user_id, description, steps,"
-            " result_brief, workflow_hash, created_at) VALUES ('bbbbbbbbbbbbbbbbbbbbbbbb', 'pb_1',"
+            "INSERT INTO playbooks (playbook_id, workflow_id, user_id, description, steps,"
+            " result_brief, workflow_hash, created_at) VALUES ('pb_1',"
             " :id, :user, 'd', '[]', 'b', 'h', now())",
             id=created.id,
             user=OWNER,

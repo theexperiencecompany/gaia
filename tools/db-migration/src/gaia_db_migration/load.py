@@ -75,6 +75,21 @@ def row_key(target: Table) -> Column[object]:
     return column
 
 
+#: The key of the Mongo document a parent row was moved from, one value per document_key column.
+DocumentKey = tuple[str, ...]
+
+
+def document_key(target: Table) -> tuple[str, ...]:
+    """Return the columns a parent row names its Mongo document by: the _id it kept, else its own key.
+
+    A key that includes the owner lists user_id first, as row_tombstones records it.
+    """
+    if "id" in target.c:
+        return ("id",)
+    columns = [c.name for c in target.primary_key.columns]
+    return tuple(sorted(columns, key=lambda name: name != "user_id"))
+
+
 def loaded_columns(name: str) -> list[str]:
     """Return the columns a COPY may write: every column the database does not compute."""
     return [c.name for c in table(name).columns if c.computed is None]

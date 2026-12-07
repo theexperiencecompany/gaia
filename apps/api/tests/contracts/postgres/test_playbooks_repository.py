@@ -114,7 +114,6 @@ class TestReadAndOwnership:
     ) -> None:
         created = await repo.create(make_doc())
         assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == created
-        assert len(created.id) == 24
 
     async def test_a_missing_or_another_users_playbook_is_none(
         self, repo: PlaybooksRepository

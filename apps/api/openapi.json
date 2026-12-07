@@ -11708,11 +11708,6 @@
             "title": "Filename",
             "type": "string"
           },
-          "id": {
-            "default": "",
-            "title": "Id",
-            "type": "string"
-          },
           "page_wise_summary": {
             "anyOf": [
               {
@@ -15229,11 +15224,6 @@
             "title": "Has Older",
             "type": "boolean"
           },
-          "id": {
-            "default": "",
-            "title": "Id",
-            "type": "string"
-          },
           "is_onboarding_demo": {
             "default": false,
             "title": "Is Onboarding Demo",
@@ -15367,7 +15357,6 @@
           "is_unread",
           "source",
           "is_onboarding_demo",
-          "id",
           "user_id",
           "starred",
           "todo_id",
@@ -18545,8 +18534,8 @@
           }
         },
         "required": [
-          "id",
           "user_id",
+          "id",
           "created_at",
           "original_request"
         ],

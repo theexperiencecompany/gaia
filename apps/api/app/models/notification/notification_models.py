@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.notifications import ProactiveMessageClass
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
 
@@ -215,7 +215,7 @@ class ChannelDeliveryStatus(BaseModel):
         return self.status == NotificationStatus.DELIVERED and not self.skipped
 
 
-class NotificationRecord(UserScopedDocument):
+class NotificationRecord(OwnedDocument):
     """Persisted notification with its original request and per-channel statuses.
 
     Identity is the UUID ``id``, stored in the ``notification_id`` column; the notification

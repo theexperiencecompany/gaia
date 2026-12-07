@@ -113,7 +113,10 @@ class CollectionSpec:
     #: Builds one more normaliser from other source collections (applied after normalisers).
     context: Callable[[Database[RawDocument]], Normaliser] | None = None
     #: Rebuild the stored Mongo documents of parent rows, by row id (export-back).
-    export: Callable[[Sequence[str]], Awaitable[Mapping[str, RawDocument]]] | None = None
+    export: (
+        Callable[[Sequence[tuple[str, ...]]], Awaitable[Mapping[tuple[str, ...], RawDocument]]]
+        | None
+    ) = None
 
     @property
     def name(self) -> str:
