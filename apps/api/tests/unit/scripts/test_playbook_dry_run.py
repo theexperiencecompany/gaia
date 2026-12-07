@@ -28,6 +28,7 @@ from shared.py.analytics.context import (
 
 MODULE = "app.scripts.playbook_dry_run"
 REMINDER = "calendar:meeting_reminder"
+OWNER = "owner@example.com"
 
 
 def _patches(workflow: MagicMock | None, events: list[GoogleCalendarEventResource], run: AsyncMock):
@@ -294,7 +295,7 @@ class TestPlaybookDryRun:
             await script._run(argparse.Namespace(user_id="u404", key=None))
 
     async def test_a_user_with_no_name_or_timezone_replays_in_utc(self) -> None:
-        user = MagicMock(email=None, timezone=None)
+        user = MagicMock(email=OWNER, timezone=None)
         user.name = None
         workflow = MagicMock(id="wf_1", prompt="p", steps=[])
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="t"))
@@ -311,7 +312,7 @@ class TestPlaybookDryRun:
         ):
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
-        assert run.await_args.kwargs["user"] == PlaybookUser(email="", name="", timezone="UTC")
+        assert run.await_args.kwargs["user"] == PlaybookUser(email=OWNER, name="", timezone="UTC")
 
     async def test_every_stopped_recipe_is_counted(self) -> None:
         workflow = MagicMock(id="wf_1", prompt="p", steps=[])

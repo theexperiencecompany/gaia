@@ -3,6 +3,7 @@ from typing import Annotated, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.constants.platform_links import Platform
 from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
@@ -138,7 +139,7 @@ class PendingPlatformRegistrationDocument(StoredDocument):
     model_config = ConfigDict(extra="ignore")
 
     user_id: str
-    platform: str
+    platform: Platform
     platform_user_id: str
     created_at: datetime
 

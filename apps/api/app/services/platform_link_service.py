@@ -196,7 +196,7 @@ async def register_pending_imessage_number(user_id: str, phone_number: str) -> N
 
     recorded = await pending_platform_registration_repository.record(
         user_id=user_id,
-        platform=Platform.IMESSAGE.value,
+        platform=Platform.IMESSAGE,
         platform_user_id=phone_number,
         created_at=datetime.now(UTC),
     )
@@ -648,7 +648,7 @@ class PlatformLinkService:
         else:
             await pending_platform_registration_repository.record(
                 user_id=user_id,
-                platform=platform,
+                platform=Platform.IMESSAGE,
                 platform_user_id=unreleased[0],
                 created_at=datetime.now(UTC),
             )

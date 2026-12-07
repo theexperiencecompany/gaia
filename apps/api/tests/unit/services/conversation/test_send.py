@@ -9,6 +9,7 @@ from prometheus_client import REGISTRY
 import pytest
 
 from app.constants.chat import ConversationSource
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotChatRequest, BotDelivery, BotSessionDocument, PartialReply
 from app.models.calendar_models import GoogleCalendarEventDateTime
 from app.models.chat_models import ConversationModel
@@ -394,7 +395,9 @@ async def test_a_bot_message_lands_in_its_session_under_its_platform_message_id(
             source="telegram", has_files=True, stream_id="telegram:77", is_retry=False
         ),
     )
-    world.token.assert_called_once_with(user_id=USER, platform="telegram", platform_user_id="pu1")
+    world.token.assert_called_once_with(
+        user_id=USER, platform=Platform.TELEGRAM, platform_user_id="pu1"
+    )
 
 
 async def test_a_bot_message_into_a_session_still_owing_a_cut_reply_follows_from_its_cursor(
@@ -407,7 +410,7 @@ async def test_a_bot_message_into_a_session_still_owing_a_cut_reply_follows_from
     session = BotSessionDocument(
         session_key=f"telegram:{CONVERSATION}",
         conversation_id=CONVERSATION,
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="pu1",
         delivery=cut,
     )

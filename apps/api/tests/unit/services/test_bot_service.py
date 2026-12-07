@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from fastapi import HTTPException
 import pytest
 
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotSessionDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BOT_RATE_LIMIT, BOT_RATE_WINDOW, BotService
@@ -19,7 +20,7 @@ def _session(
     return BotSessionDocument(
         session_key=session_key,
         conversation_id=conversation_id,
-        platform=session_key.split(":", 1)[0],
+        platform=Platform(session_key.split(":", 1)[0]),
         platform_user_id="user123",
         channel_id=None,
     )
@@ -291,7 +292,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         return BotSessionDocument(
             session_key=session_key,
             conversation_id=conversation_id,
-            platform=session_key.split(":", 1)[0],
+            platform=Platform(session_key.split(":", 1)[0]),
             platform_user_id="user123",
             channel_id=None,
             updated_at=updated_at,

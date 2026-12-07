@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotSessionDocument
 from app.models.user_models import UserDocument
 from app.scripts import retire_unlinked_bot_sessions as script
@@ -20,7 +21,7 @@ from app.scripts.retire_unlinked_bot_sessions import Retirement, Verdict, judge
 MODULE = "app.scripts.retire_unlinked_bot_sessions"
 
 
-def _session(platform_user_id: str, platform: str = "telegram") -> BotSessionDocument:
+def _session(platform_user_id: str, platform: Platform = Platform.TELEGRAM) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=f"{platform}:{platform_user_id}:{platform_user_id}",
         conversation_id=f"c-{platform_user_id}",
@@ -62,7 +63,7 @@ async def test_plan_looks_up_each_sessions_account_and_owners_and_keeps_only_the
     repos: tuple[AsyncMock, AsyncMock, AsyncMock],
 ) -> None:
     sessions, users, conversations = repos
-    healthy, orphan = _session("tg-ok", "slack"), _session("tg-gone", "slack")
+    healthy, orphan = _session("tg-ok", Platform.SLACK), _session("tg-gone", Platform.SLACK)
     sessions.list_sessions.return_value = [healthy, orphan]
     owner = UserDocument.model_validate({"id": "u-1", "email": "o@gaia.local"})
     users.get_by_platform_id.side_effect = lambda platform, pid: owner if pid == "tg-ok" else None

@@ -336,7 +336,7 @@ class BotSessionDocument(StoredDocument):
 
     session_key: str
     conversation_id: str
-    platform: str
+    platform: Platform
     platform_user_id: str
     channel_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

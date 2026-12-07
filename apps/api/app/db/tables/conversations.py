@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
 from app.constants.hil import BackgroundOwner
+from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     CONVERSATION_ID,
@@ -235,6 +236,7 @@ class BotSessionRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        one_of("platform", members(Platform)),
         object_id(),
         CheckConstraint("(delivered_seq IS NULL) = (owed_seq IS NULL)", name="delivery_whole"),
         CheckConstraint(

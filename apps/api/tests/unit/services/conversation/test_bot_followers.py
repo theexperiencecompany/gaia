@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.conversation import ACTIVE_BOT_CONVERSATIONS_LIMIT, OWED_REACTION_MAX_AGE
+from app.constants.platform_links import Platform
 from app.db.repositories.conversation_sweep import SweepHead
 from app.models.bot_models import BotDelivery, BotSessionDocument, OwedReaction, PartialReply
 from app.services.conversation.bot_followers import follow_start, list_active_bot_conversations
@@ -22,7 +23,7 @@ USER = "user-1"
 
 
 def _session(
-    conversation_id: str, platform: str, delivery: BotDelivery | None
+    conversation_id: str, platform: Platform, delivery: BotDelivery | None
 ) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=f"{platform}:{conversation_id}",
@@ -91,7 +92,7 @@ async def _head(runtime: Runtime, conversation_id: str, settled_through: int) ->
 
 
 async def test_an_owed_session_resumes_from_its_recorded_cursor(store: Store) -> None:
-    store.owed = [_session("conv-owed", "telegram", BotDelivery(delivered_seq=5))]
+    store.owed = [_session("conv-owed", Platform.TELEGRAM, BotDelivery(delivered_seq=5))]
 
     (active,) = await list_active_bot_conversations("telegram")
 
@@ -106,7 +107,9 @@ async def test_a_live_session_that_has_a_cursor_resumes_from_it(store: Store) ->
     runtime = Runtime()
     install_runtime_ports(runtime.ports)
     store.heads = [await _head(runtime, "conv-live", settled_through=1)]
-    store.sessions["conv-live"] = _session("conv-live", "telegram", BotDelivery(delivered_seq=4))
+    store.sessions["conv-live"] = _session(
+        "conv-live", Platform.TELEGRAM, BotDelivery(delivered_seq=4)
+    )
 
     (active,) = await list_active_bot_conversations("telegram")
 
@@ -119,7 +122,7 @@ async def test_a_live_session_with_nothing_settled_since_resumes_where_the_log_h
     runtime = Runtime()
     install_runtime_ports(runtime.ports)
     store.heads = [await _head(runtime, "conv-live", settled_through=6)]
-    store.sessions["conv-live"] = _session("conv-live", "telegram", None)
+    store.sessions["conv-live"] = _session("conv-live", Platform.TELEGRAM, None)
 
     (active,) = await list_active_bot_conversations("telegram")
 
@@ -132,7 +135,7 @@ async def test_a_live_session_with_no_cursor_resumes_after_its_newest_settled_re
     runtime = Runtime()
     install_runtime_ports(runtime.ports)
     store.heads = [await _head(runtime, "conv-live", settled_through=1)]
-    store.sessions["conv-live"] = _session("conv-live", "telegram", None)
+    store.sessions["conv-live"] = _session("conv-live", Platform.TELEGRAM, None)
 
     (active,) = await list_active_bot_conversations("telegram")
 
@@ -142,15 +145,15 @@ async def test_a_live_session_with_no_cursor_resumes_after_its_newest_settled_re
 async def test_a_live_head_is_followed_once_and_only_on_its_own_platform(store: Store) -> None:
     runtime = Runtime()
     install_runtime_ports(runtime.ports)
-    store.owed = [_session("conv-owed", "telegram", BotDelivery(delivered_seq=5))]
+    store.owed = [_session("conv-owed", Platform.TELEGRAM, BotDelivery(delivered_seq=5))]
     store.heads = [
         await _head(runtime, "conv-owed", settled_through=1),
         await _head(runtime, "conv-discord", settled_through=1),
         await _head(runtime, "conv-gone", settled_through=1),
         await _head(runtime, "conv-live", settled_through=1),
     ]
-    store.sessions["conv-discord"] = _session("conv-discord", "discord", None)
-    store.sessions["conv-live"] = _session("conv-live", "telegram", None)
+    store.sessions["conv-discord"] = _session("conv-discord", Platform.DISCORD, None)
+    store.sessions["conv-live"] = _session("conv-live", Platform.TELEGRAM, None)
 
     active = await list_active_bot_conversations("telegram")
 
@@ -164,7 +167,7 @@ async def test_a_follow_starts_at_the_cursor_of_a_session_that_still_owes(store:
     cut = BotDelivery(
         delivered_seq=3, owed_seq=5, partial_reply=PartialReply(reply_id="r1", bubbles=1)
     )
-    store.sessions["conv-owed"] = _session("conv-owed", "telegram", cut)
+    store.sessions["conv-owed"] = _session("conv-owed", Platform.TELEGRAM, cut)
 
     assert await follow_start("conv-owed", 9) == cut
 
@@ -177,7 +180,7 @@ async def test_a_follow_starts_at_the_cursor_of_a_session_owing_only_a_reaction(
         owed_seq=5,
         owed_reactions=[OwedReaction(message_id="u4", emoji="👍", owed_at=datetime.now(UTC))],
     )
-    store.sessions["conv-reacted"] = _session("conv-reacted", "telegram", reacted)
+    store.sessions["conv-reacted"] = _session("conv-reacted", Platform.TELEGRAM, reacted)
 
     assert await follow_start("conv-reacted", 9) == reacted
 
@@ -188,7 +191,7 @@ async def test_a_follow_starts_at_the_cursor_of_a_session_owing_only_a_reaction(
 async def test_a_follow_of_a_session_owing_nothing_starts_just_before_the_message(
     store: Store, delivery: BotDelivery | None
 ) -> None:
-    store.sessions["conv-done"] = _session("conv-done", "telegram", delivery)
+    store.sessions["conv-done"] = _session("conv-done", Platform.TELEGRAM, delivery)
 
     assert await follow_start("conv-done", 9) == BotDelivery(delivered_seq=8)
 

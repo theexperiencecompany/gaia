@@ -1,10 +1,10 @@
 """Constants for platform account linking (Discord, Slack, Telegram, WhatsApp, iMessage)."""
 
 from datetime import timedelta
-from enum import Enum
+from enum import StrEnum
 
 
-class Platform(str, Enum):
+class Platform(StrEnum):
     """Supported platforms for account linking.
 
     Lives in the leaf constants module so models can read it without importing

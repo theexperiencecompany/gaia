@@ -305,6 +305,7 @@ class PendingPlatformRegistrationRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        one_of("platform", members(Platform)),
         object_id(),
         UniqueConstraint("platform", "platform_user_id"),
         Index("ix_pending_platform_registrations_user_id_platform", "user_id", "platform"),

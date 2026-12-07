@@ -9,6 +9,7 @@ from datetime import datetime
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.constants.platform_links import Platform
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.identity import PendingPlatformRegistrationRow
 from app.db.unit_of_work import unit_of_work
@@ -29,7 +30,7 @@ class PendingPlatformRegistrationsRepository(
     uses_object_id = True
 
     async def record(
-        self, *, user_id: str, platform: str, platform_user_id: str, created_at: datetime
+        self, *, user_id: str, platform: Platform, platform_user_id: str, created_at: datetime
     ) -> PendingPlatformRegistrationDocument | None:
         """Record the user's pending registration of this handle, restarting its expiry clock.
 

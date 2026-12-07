@@ -65,7 +65,7 @@ def plan_merge(
     legacy: BotSessionDocument, canonical: BotSessionDocument | None, canonical_key: str
 ) -> SessionMerge | None:
     """Decide what to do with one legacy row, or None when it is not actionable."""
-    if not (legacy.session_key and legacy.platform and legacy.platform_user_id):
+    if not (legacy.session_key and legacy.platform_user_id):
         return None
     if not legacy.conversation_id:
         return None

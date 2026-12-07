@@ -18,6 +18,7 @@ from app.constants import platform_links
 from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
@@ -109,7 +110,7 @@ class Seams:
         self.session.return_value = BotSessionDocument(
             session_key="telegram:42:42",
             conversation_id=_CHAT,
-            platform="telegram",
+            platform=Platform.TELEGRAM,
             platform_user_id="42",
         )
 
@@ -149,7 +150,7 @@ class TestGuards:
 
     async def test_the_hello_goes_out_once_ever(self, seams: Seams) -> None:
         seams.state.return_value = BriefingStateDocument(
-            user_id=_USER, day_zero_hello=DayZeroHello(sent_at=_NOW, platform="discord")
+            user_id=_USER, day_zero_hello=DayZeroHello(sent_at=_NOW, platform=Platform.DISCORD)
         )
 
         assert await seams.send() == f"skip {_USER}: day-zero hello already sent"
@@ -205,7 +206,7 @@ class TestDelivery:
         assert post["message"].message_class is ProactiveMessageClass.USER_TRIGGERED
         seams.mark_sent.assert_awaited_once_with(_USER, "telegram")
         seams.capture.assert_called_once_with(
-            UserId(_USER), BriefingDayZeroHelloSent(platform="telegram", has_goal=True)
+            UserId(_USER), BriefingDayZeroHelloSent(platform=Platform.TELEGRAM, has_goal=True)
         )
         assert (seams.event["bubbles"], seams.event["has_goal"]) == (2, True)
         assert seams.event["user"] == {"id": _USER}
@@ -290,7 +291,7 @@ class TestDelivery:
         assert "texting there for the first time" in prompt
         assert "ask ONE specific question" in prompt
         seams.capture.assert_called_once_with(
-            UserId(_USER), BriefingDayZeroHelloSent(platform="telegram", has_goal=False)
+            UserId(_USER), BriefingDayZeroHelloSent(platform=Platform.TELEGRAM, has_goal=False)
         )
 
     async def test_a_skipped_publish_leaves_the_flag_unset(self, seams: Seams) -> None:

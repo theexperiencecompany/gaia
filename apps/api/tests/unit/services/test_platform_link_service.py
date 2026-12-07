@@ -95,7 +95,7 @@ def _pending(
     return PendingPlatformRegistrationDocument(
         id="pending-1",
         user_id=user_id,
-        platform=Platform.IMESSAGE.value,
+        platform=Platform.IMESSAGE,
         platform_user_id=phone,
         created_at=created_at,
     )
@@ -416,7 +416,7 @@ class TestUnlinkAccount:
         await PlatformLinkService.unlink_account(sample_user_id, "telegram")
 
         mock_bot_session_repo.delete_for_platform_user.assert_awaited_once_with(
-            platform="telegram", platform_user_id="tg-42"
+            platform=Platform.TELEGRAM, platform_user_id="tg-42"
         )
 
     async def test_unlink_with_no_link_on_that_platform_deletes_no_sessions(
@@ -1121,7 +1121,7 @@ class TestDisconnectPlatformAccount:
         self, sample_user_id: str, posthog_events: list[dict[str, object]]
     ) -> None:
         link_entry = {"platformUserId": "DISC999"}
-        unlink_result = DisconnectPlatformResponse(status="disconnected", platform="discord")
+        unlink_result = DisconnectPlatformResponse(status="disconnected", platform=Platform.DISCORD)
         with (
             patch(
                 "app.services.platform_link_service.PlatformLinkService.get_linked_platforms",

@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from app.constants.platform_links import Platform
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.bot_models import BotSessionDocument
 from app.scripts.merge_legacy_dm_bot_sessions import _apply_merges, canonical_key_for
@@ -38,15 +39,15 @@ def _session(
     session_key: str,
     conversation_id: str,
     updated_at: str | None = None,
-    created_at: str | None = None,
+    created_at: str = "2026-01-01T00:00:00+00:00",
 ) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=session_key,
         conversation_id=conversation_id,
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id=TELEGRAM_USER,
         updated_at=_stamp(updated_at),
-        created_at=_stamp(created_at),
+        created_at=datetime.fromisoformat(created_at),
     )
 
 
@@ -144,9 +145,7 @@ class TestPlanMerge:
         assert merge is not None
         assert merge.action is MergeAction.DROP
 
-    @pytest.mark.parametrize(
-        "missing", ["session_key", "platform", "platform_user_id", "conversation_id"]
-    )
+    @pytest.mark.parametrize("missing", ["session_key", "platform_user_id", "conversation_id"])
     def test_an_incomplete_row_is_not_actionable(self, missing: str) -> None:
         fields: dict[str, Any] = {
             "session_key": LEGACY_KEY,
@@ -164,7 +163,7 @@ class TestPlanMerge:
         row = BotSessionDocument(
             session_key="telegram:dm:dm",
             conversation_id="conv",
-            platform="telegram",
+            platform=Platform.TELEGRAM,
             platform_user_id="dm",
         )
 
@@ -184,13 +183,6 @@ class TestLastUsed:
             created_at="2026-01-01T00:00:00+00:00",
         )
         assert last_used(session) == datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
-
-    def test_an_unstamped_row_sorts_oldest(self) -> None:
-        unstamped = _session(LEGACY_KEY, "conv")
-        stamped = _session(LEGACY_KEY, "conv", created_at="2026-01-01T00:00:00+00:00")
-
-        assert last_used(unstamped) == datetime.min.replace(tzinfo=UTC)
-        assert last_used(unstamped) < last_used(stamped)
 
 
 def test_canonical_key_for_uses_the_live_key_derivation() -> None:
