@@ -2,7 +2,12 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { Browser } from "@e2e-dev/web";
 import { test as base } from "@e2e-dev/web";
 import { type APIRequest, expect } from "e2e";
-import { type Account, removeAccount, signInFreshAccount } from "../fixtures";
+import {
+  type Account,
+  type AccountStage,
+  removeAccount,
+  signInFreshAccount,
+} from "../fixtures";
 import { mongosh } from "../mongo";
 import { apiUrl } from "./api";
 
@@ -278,18 +283,17 @@ function deletePaymentRows(userId: string): void {
   );
 }
 
-/**
- * A fresh dev user without Pro, signed in, whose payment rows are removed in
- * teardown: a checkout test must not inherit a Pro grant.
- */
-export const test = base.extend<{
-  freshAccount: Account;
-  dodo: DodoWebhooks;
-}>({
-  freshAccount: async ({ app, browser, request }, use) => {
+/** A dev user at stage without Pro, signed in, whose payment rows are removed in teardown. */
+function accountWithoutPro(
+  stage: Exclude<AccountStage, "pro">,
+): (
+  view: { app: { baseUrl: string }; browser: Browser; request: APIRequest },
+  use: (account: Account) => Promise<void>,
+) => Promise<void> {
+  return async ({ app, browser, request }, use) => {
     const account = await signInFreshAccount(
       { app, browser, request },
-      { pro: false },
+      { stage },
     );
     try {
       await use(account);
@@ -297,7 +301,20 @@ export const test = base.extend<{
       deletePaymentRows(account.userId);
       await removeAccount({ browser, request }, account);
     }
-  },
+  };
+}
+
+/**
+ * A checkout test must not inherit a Pro grant: freshAccount has only signed
+ * up (the onboarding wizard is still ahead), onboardedAccount is on the free plan.
+ */
+export const test = base.extend<{
+  freshAccount: Account;
+  onboardedAccount: Account;
+  dodo: DodoWebhooks;
+}>({
+  freshAccount: accountWithoutPro("signed-up"),
+  onboardedAccount: accountWithoutPro("onboarded"),
   dodo: async ({ request }, use) => {
     const delivered: string[] = [];
     try {

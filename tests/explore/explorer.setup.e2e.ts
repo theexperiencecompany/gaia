@@ -15,7 +15,7 @@ test.setup(
     expect([200, 404]).toContain(previous.status);
     await signInFreshAccount(
       { app, browser, request },
-      { pro: true, email: EXPLORER_EMAIL },
+      { stage: "pro", email: EXPLORER_EMAIL },
     );
     await app.open("/c");
     await screen

@@ -12,8 +12,13 @@ export interface Account {
 }
 
 /**
- * Mint a dev user (already onboarded), optionally on Pro, and sign the browser
- * in as it. One account per test keeps every test's starting screen identical
+ * How far a minted account has got: signed up only (the onboarding wizard
+ * still ahead), onboarded on the free plan, or onboarded on Pro.
+ */
+export type AccountStage = "signed-up" | "onboarded" | "pro";
+
+/**
+ * Mint a dev user at stage and sign the browser in as it. One account per test keeps every test's starting screen identical
  * from run to run, which is what lets the replay cache match.
  */
 export async function signInFreshAccount(
@@ -23,9 +28,9 @@ export async function signInFreshAccount(
     request,
   }: { app: { baseUrl: string }; browser: Browser; request: APIRequest },
   {
-    pro,
+    stage,
     email = `e2e-${randomUUID()}@example.test`,
-  }: { pro: boolean; email?: string },
+  }: { stage: AccountStage; email?: string },
 ): Promise<Account> {
   const created = await request.post(apiUrl("/api/v1/dev/users"), {
     json: { email, name: "E2E" },
@@ -36,12 +41,15 @@ export async function signInFreshAccount(
     );
   }
   const { id } = await created.json<{ id: string }>();
-  if (pro) {
+  // The dev seed completes onboarding, and grants Pro when asked.
+  if (stage !== "signed-up") {
     const seeded = await request.post(apiUrl("/api/v1/dev/seed"), {
-      json: { email, pro: true },
+      json: { email, pro: stage === "pro" },
     });
     if (seeded.status !== 200) {
-      throw new Error(`grant Pro: ${seeded.status} ${await seeded.text()}`);
+      throw new Error(
+        `seed a ${stage} account: ${seeded.status} ${await seeded.text()}`,
+      );
     }
   }
   await browser.setCookies([
@@ -96,7 +104,7 @@ export const test = base.extend<{ account: Account; todo: FixtureTodo }>({
     async ({ app, browser, request }, use) => {
       const account = await signInFreshAccount(
         { app, browser, request },
-        { pro: true },
+        { stage: "pro" },
       );
       try {
         await use(account);

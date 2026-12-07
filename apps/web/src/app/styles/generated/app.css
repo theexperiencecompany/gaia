@@ -943,6 +943,7 @@
 @source "../../../features/todo/hooks/useTodoWorkflowGlobalListener.ts";
 @source "../../../features/todo/hooks/useTodoWorkflowWebSocket.ts";
 @source "../../../features/todo/hooks/useUrlTodoSelection.ts";
+@source "../../../features/todo/utils/listMembership.ts";
 @source "../../../features/todo/utils/priorityColors.ts";
 @source "../../../features/use-cases/components/UseCaseSection.tsx";
 @source "../../../features/use-cases/hooks/useScrollContainer.ts";

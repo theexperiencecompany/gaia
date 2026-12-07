@@ -19,7 +19,7 @@ test.describe("subscription", { tags: ["payments"] }, () => {
     app,
     browser,
     dodo,
-    freshAccount,
+    onboardedAccount,
     request,
     screen,
   }) => {
@@ -34,11 +34,11 @@ test.describe("subscription", { tags: ["payments"] }, () => {
     await browser.keyboard.press("Escape");
     await expect(wall).toBeVisible();
 
-    const checkout = await openCheckout(request, freshAccount);
+    const checkout = await openCheckout(request, onboardedAccount);
     await dodo.deliver(
       subscriptionEvent(
         "subscription.active",
-        { account: freshAccount, checkout, plan },
+        { account: onboardedAccount, checkout, plan },
         new Date(),
       ),
     );
@@ -53,15 +53,15 @@ test.describe("subscription", { tags: ["payments"] }, () => {
     app,
     browser,
     dodo,
-    freshAccount,
+    onboardedAccount,
     request,
     screen,
   }) => {
     const view: View = { app, browser, screen };
     const plan = planFor(await readPlans(request), "monthly");
     const subscription = {
-      account: freshAccount,
-      checkout: await openCheckout(request, freshAccount),
+      account: onboardedAccount,
+      checkout: await openCheckout(request, onboardedAccount),
       plan,
     };
     await dodo.deliver(
