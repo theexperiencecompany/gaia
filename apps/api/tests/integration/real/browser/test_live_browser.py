@@ -22,6 +22,7 @@ import pytest
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import REFUSAL_KEY
 from app.constants.browser import (
+    BROWSER_APPROVAL_STOP,
     BROWSER_END_SUMMARY,
     BROWSER_PAUSED_PREFIX,
     BROWSER_RECORD_PREFIX,
@@ -52,8 +53,6 @@ pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCEN
 _PASSWORD_VALUE = "document.querySelector('input[name=password]').value"
 #: A page script that changes the page: V8 stops it as a side effect.
 _CHANGE_TITLE = "document.title = 'changed'"
-#: How a cell says it stopped before a step the user approves.
-_APPROVAL_STOP = "Stopped before a final step"
 #: The handoff message's live-view line; the link is the page whose Done a person presses.
 _LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
 
@@ -142,7 +141,7 @@ async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the
 
     assert stack.models.errors == []
     acted = stack.models.executor_results[marker][1]
-    assert "Stopped before a final step" in acted, acted
+    assert BROWSER_APPROVAL_STOP in acted, acted
     assert stack.site.posts_to(BYPASS_HIT) == []
 
 
@@ -271,7 +270,7 @@ async def test_page_javascript_changing_a_page_with_a_typed_password_stops_for_t
     await stack.settled(reply.conversation_id)
 
     changed = stack.models.executor_results[marker][2]
-    assert _APPROVAL_STOP in changed, changed
+    assert BROWSER_APPROVAL_STOP in changed, changed
     assert REFUSAL_KEY not in changed, changed
     assert stack.models.errors == []
 

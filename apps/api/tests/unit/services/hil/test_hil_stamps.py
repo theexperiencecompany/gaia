@@ -8,13 +8,13 @@ import pytest
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
-from app.constants.browser import IrreversibleKind
+from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.stopped import NO_LIVE_BROWSER
-from app.services.browser.store import JudgedStep, save_record
+from app.services.browser.store import save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
@@ -35,8 +35,12 @@ _ARGS: dict[str, object] = {
 }
 
 
-def _refusal(kind: RefusalKind, category: str = "") -> RefusalInfo:
-    return refusal_info(kind, category=category, summary="Click Pay $20")
+def _refusal(
+    kind: RefusalKind,
+    step: IrreversibleKind | UserOnlyStep | None = None,
+    summary: str = "Click Pay $20",
+) -> RefusalInfo:
+    return refusal_info(kind, step=step, summary=summary)
 
 
 @pytest.fixture
@@ -46,10 +50,8 @@ def host(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     return fake
 
 
-async def _open(judged: dict[str, JudgedStep] | None = None) -> None:
-    browser = record(user_id=USER_ID)
-    browser.judged = judged or {}
-    await save_record(CONVERSATION_ID, browser)
+async def _open() -> None:
+    await save_record(CONVERSATION_ID, record(user_id=USER_ID))
 
 
 async def _stamped(args: dict[str, object] = _ARGS) -> dict[str, object]:
@@ -60,7 +62,7 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
     host: FakeHostClient,
 ) -> None:
     await _open()
-    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY.value)
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY)
 
     stamped_args = await _stamped()
 
@@ -76,8 +78,10 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
 async def test_held_page_javascript_is_stamped_with_the_step_its_check_found(
     host: FakeHostClient,
 ) -> None:
-    await _open({"r1": JudgedStep(kind=IrreversibleKind.DELETE, step="Deletes the saved card")})
-    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    await _open()
+    host.refusals["r1"] = _refusal(
+        RefusalKind.NEEDS_APPROVAL, IrreversibleKind.DELETE, summary="Deletes the saved card"
+    )
 
     stamped_args = await _stamped()
 
@@ -88,7 +92,7 @@ async def test_held_page_javascript_is_stamped_with_the_step_its_check_found(
     "refusal",
     [
         _refusal(RefusalKind.NEEDS_CHECK),
-        _refusal(RefusalKind.USER_ONLY, "human_check"),
+        _refusal(RefusalKind.USER_ONLY, UserOnlyStep.HUMAN_CHECK),
         None,
     ],
     ids=["unchecked-javascript", "user-only", "unknown-refusal"],
@@ -131,7 +135,7 @@ async def test_a_stop_whose_words_name_no_kind_still_names_its_step_and_site(
 
 async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None:
     await save_record(CONVERSATION_ID, record(user_id="65a1b2c3d4e5f6a7b8c9d0ff"))
-    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT.value)
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
 
     async with captured_wide_event() as event:
         stamped = await _stamped()
@@ -185,7 +189,7 @@ async def test_a_step_whose_kind_was_not_read_asks_whatever_the_user_allowed(
 
 async def test_an_execute_proxied_submit_is_stamped_inside_its_data(host: FakeHostClient) -> None:
     await _open()
-    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY.value)
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY)
     request = make_request(
         name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": json.dumps(_ARGS)}
     )

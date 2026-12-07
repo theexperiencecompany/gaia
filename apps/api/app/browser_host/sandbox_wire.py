@@ -74,10 +74,9 @@ class RefusedQuestion(TypedDict):
 
 
 class CheckAnswer(TypedDict):
-    """Whether held page JavaScript may run; summary names the final step it would take, "" when permitted."""
+    """Whether held page JavaScript may run; GAIA records a step it may not on the host."""
 
     permitted: bool
-    summary: str
 
 
 class TypedAnswer(TypedDict):

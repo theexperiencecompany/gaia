@@ -29,7 +29,6 @@ from app.constants.browser import (
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
-    IrreversibleKind,
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
@@ -38,13 +37,6 @@ from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
 from app.services.browser.registry import SessionRegistryEntry, handoff_key, registry_key
 from app.services.browser.session import BrowserHostSession
-
-
-class JudgedStep(BaseModel):
-    """The final step the page check found held page JavaScript takes, as the user reads it."""
-
-    kind: IrreversibleKind
-    step: str
 
 
 class PendingHandoff(BaseModel):
@@ -114,8 +106,6 @@ class BrowserRecord(BaseModel):
     run: BrowserRun = Field(default_factory=BrowserRun)
     #: The executor task whose run drove it last, read off the busy lock; a Stop covering it closes it.
     task_id: str | None = None
-    #: What each page-JavaScript refusal was judged to do, by refusal id: browser_submit asks about it.
-    judged: dict[str, JudgedStep] = Field(default_factory=dict)
     #: Page JavaScript the check found harmless, as harmless_key names it: let through unjudged again.
     harmless: list[str] = Field(default_factory=list)
     #: The names of the secrets the executor gave; their values stay in the process given them.

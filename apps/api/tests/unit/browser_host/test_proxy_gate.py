@@ -34,6 +34,7 @@ from app.browser_host.proxy_gate import (
     refusal_reply,
 )
 from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD, RefusalKind
+from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.services.browser.elements import PAGE_ELEMENT
 from tests.browser_factories import element, form
 from tests.unit.browser_host.conftest import FakeMux
@@ -228,7 +229,7 @@ async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_thro
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Click "Place order"'
     assert refusal.url == _URL
-    assert refusal.category == "pay"
+    assert (refusal.final, refusal.user_only) == (IrreversibleKind.PAY, None)
     assert refusal.permit == PermitKey(_PAGE, PermitAction.CLICK, "42")
     assert engine.params_for("DOM.getNodeForLocation")[0] == {
         "x": 10,
@@ -433,7 +434,7 @@ async def test_a_click_on_the_browser_s_own_warning_page_is_the_users_alone() ->
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.USER_ONLY
-    assert refusal.category == "security_warning"
+    assert (refusal.final, refusal.user_only) == (None, UserOnlyStep.SECURITY_WARNING)
     assert refusal.summary == 'Click "Proceed"'
     assert refusal.permit is None
     assert refusal.url == "chrome-error://chromewebdata/"
@@ -489,7 +490,7 @@ async def test_a_letter_typed_into_a_password_field_is_the_users_alone(event: st
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.USER_ONLY
-    assert refusal.category == "password_field"
+    assert (refusal.final, refusal.user_only) == (None, UserOnlyStep.PASSWORD_FIELD)
     assert refusal.url == _URL
     assert refusal.summary == proxy_gate.TYPED_ONLY_SUMMARY.format(label="Password")
 
@@ -591,7 +592,7 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Answer OK to the page\'s question "Delete this?"'
-    assert (refusal.category, refusal.url) == ("delete", "https://shop.test/cart")
+    assert (refusal.final, refusal.url) == (IrreversibleKind.DELETE, "https://shop.test/cart")
     assert refusal.permit == PermitKey(_PAGE, PermitAction.DIALOG, "")
     record.permit(refusal.refusal_id)
     assert await _decided(gate, _dialog()) is None
@@ -633,7 +634,7 @@ async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreada
     refusal = await _decided(gate, _dialog())
 
     assert refusal is not None
-    assert (refusal.kind, refusal.category) == (RefusalKind.NEEDS_APPROVAL, "")
+    assert (refusal.kind, refusal.final) == (RefusalKind.NEEDS_APPROVAL, None)
 
 
 async def test_an_alert_a_dismissal_and_a_closed_dialog_go_through() -> None:

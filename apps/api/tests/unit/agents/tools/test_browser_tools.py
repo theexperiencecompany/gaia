@@ -24,6 +24,8 @@ from app.constants.browser import (
     BrowserEnd,
     HandoffKind,
     HandoffMode,
+    IrreversibleKind,
+    UserOnlyStep,
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
@@ -439,7 +441,7 @@ class TestBrowserTools:
         self, service: _BrowserService
     ) -> None:
         service.host.refusals["r1"] = refusal_info(
-            RefusalKind.NEEDS_APPROVAL, category="pay", url=_SAFE_URL
+            RefusalKind.NEEDS_APPROVAL, step=IrreversibleKind.PAY, url=_SAFE_URL
         )
 
         answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
@@ -452,7 +454,7 @@ class TestBrowserTools:
     ) -> None:
         service.host.refusals["r1"] = refusal_info(
             RefusalKind.USER_ONLY,
-            category="human_check",
+            step=UserOnlyStep.HUMAN_CHECK,
             summary="Click the CAPTCHA",
             url=_SAFE_URL,
         )

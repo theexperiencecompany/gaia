@@ -312,7 +312,7 @@ class CdpGate:
             RefusalKind.USER_ONLY,
             TYPED_ONLY_SUMMARY.format(label=located.element.label),
             url=located.element.document_url,
-            category=step.value,
+            step=step,
         )
 
     def _decide(
@@ -332,7 +332,7 @@ class CdpGate:
                 RefusalKind.USER_ONLY,
                 summary,
                 url=element.document_url,
-                category=only_users.value,
+                step=only_users,
             )
         kind = final_kind(element, *gestures)
         if kind is None:
@@ -347,7 +347,7 @@ class CdpGate:
             RefusalKind.NEEDS_APPROVAL,
             summary,
             url=element.document_url,
-            category=kind.value,
+            step=kind,
             permit=key,
         )
 
@@ -367,7 +367,7 @@ class CdpGate:
             f'Answer OK to the page\'s question "{opened.message}"',
             url=opened.url,
             # A question whose words name no final step is one the user reads every time.
-            category=kind.value if kind else "",
+            step=kind,
             permit=key,
         )
 

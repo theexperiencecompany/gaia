@@ -8,7 +8,7 @@ the user is asked to approve. A permit opens exactly one stopped action, once.
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 import hashlib
 import secrets
@@ -16,6 +16,7 @@ import time
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
+from app.constants.browser import IrreversibleKind, UserOnlyStep
 
 #: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
 _REFUSALS_KEPT = 32
@@ -71,8 +72,10 @@ class Refusal:
     summary: str
     #: The page it happened on.
     url: str
-    #: The final-step or user-only category (IrreversibleKind / UserOnlyStep value), "" for code.
-    category: str
+    #: What a NEEDS_APPROVAL step commits; None when its words name no final step.
+    final: IrreversibleKind | None
+    #: Which step only the user takes, for a USER_ONLY refusal.
+    user_only: UserOnlyStep | None
     #: The page JavaScript for a NEEDS_CHECK refusal, "" otherwise.
     code: str
     #: The permit that would let it through; None when it can never be permitted.
@@ -85,7 +88,8 @@ class Refusal:
             kind=self.kind,
             summary=self.summary,
             url=self.url,
-            category=self.category,
+            final=self.final,
+            user_only=self.user_only,
             code=self.code,
             permittable=self.permit is not None,
         )
@@ -104,17 +108,18 @@ class GateRecord:
         summary: str,
         *,
         url: str = "",
-        category: str = "",
+        step: IrreversibleKind | UserOnlyStep | None = None,
         code: str = "",
         permit: PermitKey | None = None,
     ) -> Refusal:
-        """Keep a refusal and return it, dropping the oldest past the limit."""
+        """Keep a refusal of the final or user-only step it names and return it, dropping the oldest past the limit."""
         refusal = Refusal(
             refusal_id=secrets.token_urlsafe(9),
             kind=kind,
             summary=summary,
             url=url,
-            category=category,
+            final=step if isinstance(step, IrreversibleKind) else None,
+            user_only=step if isinstance(step, UserOnlyStep) else None,
             code=code,
             permit=permit,
         )
@@ -122,6 +127,18 @@ class GateRecord:
         while len(self.refusals) > _REFUSALS_KEPT:
             self.refusals.popitem(last=False)
         return refusal
+
+    def judge(self, refusal_id: str, final: IrreversibleKind, summary: str) -> Refusal:
+        """Record that held page JavaScript takes a final step: it now waits on the user's approval.
+
+        KeyError when the refusal is unknown or was not held for a check.
+        """
+        held = self.refusals[refusal_id]
+        if held.kind is not RefusalKind.NEEDS_CHECK:
+            raise KeyError(refusal_id)
+        judged = replace(held, kind=RefusalKind.NEEDS_APPROVAL, final=final, summary=summary)
+        self.refusals[refusal_id] = judged
+        return judged
 
     def permit(self, refusal_id: str) -> Refusal:
         """Open the one action a refusal stopped; raise KeyError when it is unknown or never permitted."""

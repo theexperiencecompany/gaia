@@ -13,6 +13,7 @@ import hashlib
 import json
 
 from app.browser_host.sandbox_wire import (
+    SUBMIT_CALL,
     Answer,
     AnswerError,
     CheckAnswer,
@@ -26,6 +27,8 @@ from app.browser_host.sandbox_wire import (
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_HARMLESS_KEPT,
+    BROWSER_STEP_REFUSED,
+    BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
     SECRET_OFF_SITE,
@@ -39,7 +42,6 @@ from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_page_change
 from app.services.browser.sandbox_runner import CellQuestion, CellResult, run_cell
-from app.services.browser.store import JudgedStep
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 from app.utils.sites import host_of
 from shared.py.wide_events import log
@@ -57,12 +59,12 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
     refusal = await host_client.read_refusal(host, refusal_id)
     if refusal.kind is not RefusalKind.NEEDS_CHECK:
         # The judge only weighs held page JavaScript: a final click waits for the user.
-        return {"permitted": False, "summary": browser.secrets.mask(refusal.summary)}
+        return {"permitted": False}
     seen = _harmless_key(refusal)
     if seen in browser.record.harmless:
         log.set_ns("browser", page_check={"final": None, "cached": True})
         await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True, "summary": ""}
+        return {"permitted": True}
     verdict = await check_page_change(browser.owner.user_id, refusal)
     log.set_ns(
         "browser",
@@ -71,10 +73,10 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
     if verdict.final is None:
         browser.record.harmless = [*browser.record.harmless, seen][-BROWSER_HARMLESS_KEPT:]
         await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True, "summary": ""}
+        return {"permitted": True}
     summary = browser.secrets.mask(verdict.summary)
-    browser.record.judged[refusal_id] = JudgedStep(kind=verdict.final, step=summary)
-    return {"permitted": False, "summary": summary}
+    await host_client.judge_refusal(host, refusal_id, verdict.final, summary)
+    return {"permitted": False}
 
 
 async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerError:
@@ -98,13 +100,19 @@ async def _answer(browser: LiveBrowser, question: CellQuestion) -> Answer:
     return await _type_secret(browser, question["name"])
 
 
-async def _user_only_said(browser: LiveBrowser, refusal_id: str) -> str:
-    """Say a user-only stop in the executor's terms, and note the step that holds unattended runs back."""
-    host = browser.host
-    refusal = await host_client.read_refusal(host, refusal_id)
-    step = UserOnlyStep(refusal.category)
-    await browser.met_user_step(step, refusal.url)
-    return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
+async def _stop_said(browser: LiveBrowser, refusal_id: str) -> str:
+    """Say the step the cell stopped at in the executor's terms, from the host's record of it."""
+    refusal = await host_client.read_refusal(browser.host, refusal_id)
+    match refusal.kind, refusal.user_only:
+        case RefusalKind.USER_ONLY, UserOnlyStep() as step:
+            # A user-only step holds unattended runs back: the browser notes it.
+            await browser.met_user_step(step, refusal.url)
+            return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
+        case RefusalKind.NEEDS_APPROVAL, _:
+            submit = SUBMIT_CALL.format(refusal_id=refusal_id)
+            return BROWSER_STOPPED_FOR_APPROVAL.format(summary=refusal.summary, submit=submit)
+        case _:
+            return BROWSER_STEP_REFUSED.format(summary=refusal.summary)
 
 
 def _page_said(page: Page) -> list[str]:
@@ -128,8 +136,8 @@ async def _said(browser: LiveBrowser, result: CellResult) -> str:
     """Return the cell's answer as the executor reads it, every secret masked."""
     lines = [result.output] if result.output else []
     refusal: RefusalNote | None = result.refusal
-    if refusal is not None and refusal["kind"] is RefusalKind.USER_ONLY:
-        lines.append(await _user_only_said(browser, refusal["refusal_id"]))
+    if refusal is not None:
+        lines.append(await _stop_said(browser, refusal["refusal_id"]))
     elif result.error:
         lines.append(f"Error: {result.error}")
     lines += _page_said(result.page)

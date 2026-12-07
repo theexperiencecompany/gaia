@@ -426,6 +426,16 @@ class UserOnlyStep(StrEnum):
 
 
 #: What browser_python says of a step the gate refused as the user's own; {summary} is the gate's own words.
+#: How browser_python names a step stopped for the user's approval; browser_submit's docs quote it.
+BROWSER_APPROVAL_STOP = "Stopped before a final step"
+#: What the executor reads when a cell stops for the user's approval.
+BROWSER_STOPPED_FOR_APPROVAL = (
+    BROWSER_APPROVAL_STOP + ": {summary}. It needs the user's approval: call {submit}, "
+    "then repeat exactly this step."
+)
+#: What the executor reads when the gate refused a step outright.
+BROWSER_STEP_REFUSED = "Refused: {summary}"
+
 USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
     UserOnlyStep.HUMAN_CHECK: (
         "Stopped: {summary} is a human check (a CAPTCHA), and it was not touched. Never solve "

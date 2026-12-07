@@ -8,7 +8,12 @@ from playwright.sync_api import StorageState
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.browser_host.sandbox_wire import RefusalKind
-from app.constants.browser import BROWSER_SESSION_LEASE_MAX_SECONDS, BrowserEngine
+from app.constants.browser import (
+    BROWSER_SESSION_LEASE_MAX_SECONDS,
+    BrowserEngine,
+    IrreversibleKind,
+    UserOnlyStep,
+)
 
 
 class CreateSessionRequest(BaseModel):
@@ -70,12 +75,21 @@ class RefusalInfo(BaseModel):
     #: What it would have done, in the user's words.
     summary: str
     url: str
-    #: The final-step or user-only category, "" for page JavaScript.
-    category: str
+    #: What a needs_approval step commits; None when its words name no final step.
+    final: IrreversibleKind | None
+    #: Which step only the user takes, for a user_only refusal.
+    user_only: UserOnlyStep | None
     #: The page JavaScript a needs_check refusal stopped, "" otherwise.
     code: str
     #: Whether a permit can let it through (never for a user-only step).
     permittable: bool
+
+
+class RefusalVerdict(BaseModel):
+    """The page check's verdict on held page JavaScript: the final step it takes, in the user's words."""
+
+    final: IrreversibleKind
+    summary: str = Field(min_length=1)
 
 
 class TypeSecretRequest(BaseModel):
@@ -96,6 +110,8 @@ class ConflictReason(StrEnum):
 
     NOT_PERMITTABLE = "not_permittable"
     REFUSAL_NOT_FOUND = "refusal_not_found"
+    #: A verdict for a refusal that was not held for a check.
+    NOT_JUDGEABLE = "not_judgeable"
     FIELD_NOT_ON_SITE = "field_not_on_site"
     FIELD_NOT_FOR_SECRET = "field_not_for_secret"  # nosec B105 -- a refusal reason, not a credential
 

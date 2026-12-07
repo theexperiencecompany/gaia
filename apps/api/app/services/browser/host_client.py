@@ -27,6 +27,7 @@ from app.browser_host.wire import (
     LeaseRequest,
     PageLoad,
     RefusalInfo,
+    RefusalVerdict,
     RestoredFields,
     SessionInfo,
     StorageStateResponse,
@@ -34,7 +35,11 @@ from app.browser_host.wire import (
     TypeSecretRequest,
 )
 from app.config.settings import settings
-from app.constants.browser import BROWSER_HOST_DEADLINE_HEADER, BROWSER_HOST_KEY_HEADER
+from app.constants.browser import (
+    BROWSER_HOST_DEADLINE_HEADER,
+    BROWSER_HOST_KEY_HEADER,
+    IrreversibleKind,
+)
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserHostConflict,
@@ -63,7 +68,12 @@ async def _request(
     host_url: str,
     *,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
-    body: CreateSessionRequest | LeaseRequest | FieldValues | TypeSecretRequest | None = None,
+    body: CreateSessionRequest
+    | LeaseRequest
+    | FieldValues
+    | TypeSecretRequest
+    | RefusalVerdict
+    | None = None,
 ) -> httpx.Response:
     """Make one keyed request to the host, carrying the deadline the host must answer inside."""
     headers = {BROWSER_HOST_DEADLINE_HEADER: str(timeout)}
@@ -155,6 +165,18 @@ async def permit_refusal(host: HostAddress, refusal_id: str) -> None:
     """Let the one step a refusal stopped through once; BrowserHostConflict when it never can be."""
     await _request(
         HTTPMethod.POST, f"/sessions/{host.session_id}/refusals/{refusal_id}/permit", host.host_url
+    )
+
+
+async def judge_refusal(
+    host: HostAddress, refusal_id: str, final: IrreversibleKind, summary: str
+) -> None:
+    """Tell the host held page JavaScript takes a final step; BrowserHostConflict when it was not held for a check."""
+    await _request(
+        HTTPMethod.POST,
+        f"/sessions/{host.session_id}/refusals/{refusal_id}/verdict",
+        host.host_url,
+        body=RefusalVerdict(final=final, summary=summary),
     )
 
 

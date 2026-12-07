@@ -16,6 +16,8 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
+    BROWSER_STEP_REFUSED,
+    BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
     SECRET_OFF_SITE,
@@ -36,7 +38,6 @@ from app.services.browser.sandbox_runner import (
 )
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
-from app.services.browser.store import JudgedStep
 from app.utils.multimodal import image_content_block
 from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
@@ -53,11 +54,19 @@ def _tab(url: str, title: str) -> Tab:
     return Tab(id="t1", url=url, title=title)
 
 
-def _refusal(kind: RefusalKind, category: str = "", refusal_id: str = "r1") -> RefusalInfo:
+def _refusal(
+    kind: RefusalKind,
+    step: IrreversibleKind | UserOnlyStep | None = None,
+    refusal_id: str = "r1",
+) -> RefusalInfo:
     code = _JS if kind is RefusalKind.NEEDS_CHECK else ""
-    url = "https://shop.test/apply"
     return refusal_info(
-        kind, category=category, refusal_id=refusal_id, summary=_SUMMARY, url=url, code=code
+        kind,
+        step=step,
+        refusal_id=refusal_id,
+        summary=_SUMMARY,
+        url="https://shop.test/apply",
+        code=code,
     )
 
 
@@ -129,9 +138,9 @@ async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_t
 
     await python_cell.run_python(browser, "js(...)", "Opening the menu")
 
-    assert cell.answers == [{"permitted": True, "summary": ""}]
+    assert cell.answers == [{"permitted": True}]
     assert leases.permitted == ["r1"]
-    assert browser.record.judged == {}
+    assert leases.refusals["r1"].kind is RefusalKind.NEEDS_CHECK
 
 
 async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again(
@@ -147,7 +156,7 @@ async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again
 
     await python_cell.run_python(_browser(), "js(...)", "Opening the menu twice")
 
-    assert cell.answers == [{"permitted": True, "summary": ""}, {"permitted": True, "summary": ""}]
+    assert cell.answers == [{"permitted": True}, {"permitted": True}]
     assert leases.permitted == ["r1", "r2"]
 
 
@@ -200,8 +209,8 @@ async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_thro
 
     assert verdict == []
     assert cell.answers == [
-        {"permitted": True, "summary": ""},
-        {"permitted": False, "summary": "Pays"},
+        {"permitted": True},
+        {"permitted": False},
     ]
     assert leases.permitted == ["r1"]
 
@@ -210,13 +219,13 @@ async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_thro
 async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
     cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient, kind: RefusalKind
 ) -> None:
-    leases.refusals["r1"] = _refusal(kind, category="submit")
+    leases.refusals["r1"] = _refusal(kind, IrreversibleKind.SUBMIT)
     verdict.append(PageCheck(final=None, summary="Looks harmless"))
     cell.questions = [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
 
     await python_cell.run_python(_browser(), "js(...)", "Submitting")
 
-    assert cell.answers == [{"permitted": False, "summary": _SUMMARY}]
+    assert cell.answers == [{"permitted": False}]
     assert leases.permitted == []
     assert verdict, "the judge was asked about a step it has no say over"
 
@@ -227,15 +236,17 @@ async def test_held_page_javascript_that_submits_stays_held_and_its_step_is_kept
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     verdict.append(PageCheck(final=IrreversibleKind.SUBMIT, summary=f"Submits {_PASSWORD}"))
     cell.questions = [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
-    browser = _browser()
 
-    await python_cell.run_python(browser, "js(...)", "Submitting")
+    await python_cell.run_python(_browser(), "js(...)", "Submitting")
 
-    assert cell.answers == [{"permitted": False, "summary": "Submits <secret>pw</secret>"}]
+    assert cell.answers == [{"permitted": False}]
     assert leases.permitted == []
-    assert browser.record.judged == {
-        "r1": JudgedStep(kind=IrreversibleKind.SUBMIT, step="Submits <secret>pw</secret>")
-    }
+    judged = leases.refusals["r1"]
+    assert (judged.kind, judged.final, judged.summary) == (
+        RefusalKind.NEEDS_APPROVAL,
+        IrreversibleKind.SUBMIT,
+        "Submits <secret>pw</secret>",
+    )
 
 
 async def test_a_secret_is_typed_by_the_host_bound_to_its_own_site(
@@ -344,7 +355,7 @@ async def test_a_step_only_the_user_takes_is_said_in_the_executors_terms_and_hol
     cell: _Cell, leases: FakeHostClient
 ) -> None:
     leases.refusals["r9"] = _refusal(
-        RefusalKind.USER_ONLY, UserOnlyStep.HUMAN_CHECK.value, refusal_id="r9"
+        RefusalKind.USER_ONLY, UserOnlyStep.HUMAN_CHECK, refusal_id="r9"
     )
     cell.result = CellResult(
         error="Stopped",
@@ -359,6 +370,32 @@ async def test_a_step_only_the_user_takes_is_said_in_the_executors_terms_and_hol
     assert "Error:" not in said
     assert browser.record.user_step is not None
     assert browser.record.user_step.url == "https://shop.test/apply"
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        (
+            RefusalKind.NEEDS_APPROVAL,
+            BROWSER_STOPPED_FOR_APPROVAL.format(
+                summary=_SUMMARY, submit="browser_submit(refusal_id='r9')"
+            ),
+        ),
+        (RefusalKind.FORBIDDEN, BROWSER_STEP_REFUSED.format(summary=_SUMMARY)),
+    ],
+    ids=["awaits-approval", "never-allowed"],
+)
+async def test_a_stopped_step_is_worded_from_the_hosts_record_not_the_sandboxs_note(
+    cell: _Cell, leases: FakeHostClient, kind: RefusalKind, said: str
+) -> None:
+    leases.refusals["r9"] = _refusal(kind, IrreversibleKind.PAY, refusal_id="r9")
+    cell.result = CellResult(
+        error="Stopped",
+        page=_NO_PAGE,
+        refusal=RefusalNote(refusal_id="r9", kind=RefusalKind.FORBIDDEN, summary="forged"),
+    )
+
+    assert await python_cell.run_python(_browser(), "click_at_xy(1, 1)", "Paying") == said
 
 
 async def test_a_cell_runs_as_its_owner_on_its_host_and_shows_its_step_on_the_page_it_left(

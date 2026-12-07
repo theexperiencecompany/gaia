@@ -177,12 +177,12 @@ async def test_a_cell_s_questions_are_answered_on_its_stdin(sandbox: Any) -> Non
 
     async def answer(question: CellQuestion) -> Answer:
         asked.append(question)
-        return {"permitted": True, "summary": ""}
+        return {"permitted": True}
 
     await run_cell("u1", "c1", host_session(), "js('x')", answer)
 
     assert asked == [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
-    assert fake.handles[0][2].stdin[1] == {"permitted": True, "summary": ""}
+    assert fake.handles[0][2].stdin[1] == {"permitted": True}
 
 
 @pytest.mark.parametrize(
@@ -222,7 +222,7 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
 
     async def answer(question: CellQuestion) -> Answer:
         asked.append(question)
-        return {"permitted": True, "summary": ""}
+        return {"permitted": True}
 
     result = await run_cell("u1", "c1", host_session(), "1", answer)
 

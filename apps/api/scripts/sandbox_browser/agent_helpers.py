@@ -71,17 +71,9 @@ def _refusal(error: BaseException | dict) -> tuple[_wire.RefusalNote, str] | Non
 
 
 def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
-    """Report a stopped step to the runner and return the exception that ends the cell."""
+    """Report a stopped step to the runner and return the exception that ends the cell; GAIA words the stop."""
     _ask(_wire.RefusedQuestion(type=_wire.Question.REFUSED, refusal=note))
-    kind, refusal_id, summary = note["kind"], note["refusal_id"], note["summary"]
-    if kind == _wire.RefusalKind.NEEDS_APPROVAL:
-        message = (
-            f"Stopped before a final step: {summary}. It needs the user's approval: call "
-            f"{_wire.SUBMIT_CALL.format(refusal_id=refusal_id)}, then repeat exactly this step."
-        )
-    else:
-        message = f"Refused: {message}"
-    return GaiaRefusal(kind, refusal_id, summary, message)
+    return GaiaRefusal(note["kind"], note["refusal_id"], note["summary"], message)
 
 
 def _checked(run):
@@ -99,12 +91,7 @@ def _checked(run):
             raise _stop(note, message)
         answer = _ask(_wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"]))
         if not answer["permitted"]:
-            held = _wire.RefusalNote(
-                refusal_id=note["refusal_id"],
-                kind=_wire.RefusalKind.NEEDS_APPROVAL,
-                summary=answer["summary"] or note["summary"],
-            )
-            raise _stop(held, message)
+            raise _stop(note, message)
         checks += 1
 
 

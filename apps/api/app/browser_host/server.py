@@ -52,6 +52,7 @@ from app.browser_host.wire import (
     LeaseRequest,
     PageLoad,
     RefusalInfo,
+    RefusalVerdict,
     RestoredFields,
     SessionInfo,
     StorageStateResponse,
@@ -312,6 +313,18 @@ async def permit_refusal(session: AuthorizedSession, refusal_id: str) -> None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_PERMITTABLE
         ) from exc
+
+
+@app.post("/sessions/{session_id}/refusals/{refusal_id}/verdict", status_code=204)
+async def judge_refusal(
+    session: AuthorizedSession, refusal_id: str, payload: RefusalVerdict
+) -> None:
+    """Record that held page JavaScript takes a final step: it waits on the user's approval from now."""
+    log.set(browser={"session_id": session.session_id, "operation": "judge"})
+    try:
+        session.gate.judge(refusal_id, payload.final, payload.summary)
+    except KeyError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_JUDGEABLE) from exc
 
 
 @app.post("/sessions/{session_id}/type")

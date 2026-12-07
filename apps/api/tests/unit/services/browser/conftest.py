@@ -7,6 +7,7 @@ from typing import Any
 from playwright.sync_api import StorageState
 import pytest
 
+from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import (
     ConflictReason,
     CreatedSession,
@@ -15,7 +16,7 @@ from app.browser_host.wire import (
     RefusalInfo,
     SessionInfo,
 )
-from app.constants.browser import BrowserEngine
+from app.constants.browser import BrowserEngine, IrreversibleKind
 from app.constants.chat import ConversationSource
 from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
 from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
@@ -149,6 +150,17 @@ class FakeHostClient:
         if not refusal.permittable:
             raise BrowserHostConflict(ConflictReason.NOT_PERMITTABLE)
         self.permitted.append(refusal_id)
+
+    async def judge_refusal(
+        self, host: HostAddress, refusal_id: str, final: IrreversibleKind, summary: str
+    ) -> None:
+        """Turn held JavaScript into a step awaiting approval, as the host's gate record does."""
+        refusal = await self.read_refusal(host, refusal_id)
+        if refusal.kind is not RefusalKind.NEEDS_CHECK:
+            raise BrowserHostConflict(ConflictReason.NOT_JUDGEABLE)
+        self.refusals[refusal_id] = refusal.model_copy(
+            update={"kind": RefusalKind.NEEDS_APPROVAL, "final": final, "summary": summary}
+        )
 
     async def type_secret(self, host: HostAddress, text: str, site: str) -> str:
         self._alive(host)

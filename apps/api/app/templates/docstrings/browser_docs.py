@@ -1,5 +1,7 @@
 """Docstrings for the executor's own browser tools."""
 
+from app.constants.browser import BROWSER_APPROVAL_STOP
+
 BROWSER_OPEN = """
 Open a page in this conversation's browser and return where it landed. You drive the
 browser yourself with browser_python: there is no separate browser agent, so you keep
@@ -20,7 +22,7 @@ Args:
         browser_python, type one with type_secret("password"); never the value.
 """
 
-BROWSER_PYTHON = """
+BROWSER_PYTHON = f"""
 Run Python in a persistent REPL attached to this conversation's browser and return its
 output, the page it left (title, URL, other tabs) and any screenshot it took. Variables,
 imports and functions survive calls; the last expression is printed. All helpers are
@@ -28,7 +30,7 @@ synchronous: call them directly, never await them. Every call is a full model tu
 do a whole step per call: read what you need and act on it in the same cell.
 
 Browser helpers (one attached tab at a time):
-- goto_url(url); wait_for_load(); page_info() -> {url, title, w, h, sx, sy, pw, ph}.
+- goto_url(url); wait_for_load(); page_info() -> {{url, title, w, h, sx, sy, pw, ph}}.
 - new_tab(url), list_tabs(), switch_tab(target_id), close_tab(target_id).
 - js(expression) runs in the page and returns JSON; `return` works. Reading is free.
   JavaScript that changes the page is checked first: a harmless change (a field, a
@@ -53,7 +55,7 @@ Browser helpers (one attached tab at a time):
 
 Stops (the cell ends there; nothing after it ran):
 - A final step (a click or Enter that submits, sends, pays, agrees to terms or deletes,
-  or page code that does) stops with "Stopped before a final step" and a refusal_id.
+  or page code that does) stops with "{BROWSER_APPROVAL_STOP}" and a refusal_id.
   Fill and check every field first; then call browser_submit(refusal_id, why), which
   asks the user, and once approved repeat exactly that step in a new cell.
 - A password field takes only type_secret; a one-time-code field only a code the
@@ -75,9 +77,9 @@ Args:
         ("Filling in the contact form").
 """
 
-BROWSER_SUBMIT = """
+BROWSER_SUBMIT = f"""
 Let one final step through once the user approves it. Call it only for a step
-browser_python stopped before ("Stopped before a final step"), with the refusal_id it
+browser_python stopped before ("{BROWSER_APPROVAL_STOP}"), with the refusal_id it
 gave, after every field is filled and checked. What the step commits is read off the
 browser's own record of the stop: a payment, a delete or a step it cannot read asks
 the user every time; a submit, send or agreement follows the user's approval settings

@@ -20,15 +20,16 @@ import pytest
 
 from app.browser_host import server as server_mod
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
-from app.browser_host.gate_records import PermitAction, PermitKey, Refusal
+from app.browser_host.gate_records import GateRecord, PermitAction, PermitKey, Refusal
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
 from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import HealthResponse, RefusalInfo, SessionInfo
+from app.browser_host.wire import ConflictReason, HealthResponse, RefusalInfo, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
     BROWSER_SESSION_LEASE_MAX_SECONDS,
     BrowserEngine,
     HostAdmissionRefusal,
+    IrreversibleKind,
 )
 from shared.py.wide_events import log
 
@@ -271,7 +272,8 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         kind=RefusalKind.NEEDS_APPROVAL,
         summary='Click "Pay"',
         url="https://shop.test/pay",
-        category="pay",
+        final=IrreversibleKind.PAY,
+        user_only=None,
         code="pay()",
         permit=permit,
     )
@@ -286,10 +288,43 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         kind=RefusalKind.NEEDS_APPROVAL,
         summary='Click "Pay"',
         url="https://shop.test/pay",
-        category="pay",
+        final=IrreversibleKind.PAY,
+        user_only=None,
         code="pay()",
         permittable=permit is not None,
     )
+
+
+@pytest.mark.parametrize(
+    ("kind", "status_code"),
+    [(RefusalKind.NEEDS_CHECK, 204), (RefusalKind.NEEDS_APPROVAL, 409)],
+    ids=["held-for-a-check", "already-final"],
+)
+def test_a_verdict_turns_only_held_javascript_into_a_step_awaiting_approval(
+    client: TestClient, host: _HostStub, kind: RefusalKind, status_code: int
+) -> None:
+    gate = GateRecord()
+    held = gate.refuse(kind, "Runs page JavaScript", code="pay()")
+    host.get.side_effect = lambda session_id: (
+        MagicMock(session_id="s1", gate=gate) if session_id == "s1" else None
+    )
+
+    resp = client.post(
+        f"/sessions/s1/refusals/{held.refusal_id}/verdict",
+        json={"final": "pay", "summary": "Pays $20"},
+    )
+
+    assert resp.status_code == status_code
+    judged = gate.refusals[held.refusal_id]
+    if status_code == 204:
+        assert (judged.kind, judged.final, judged.summary) == (
+            RefusalKind.NEEDS_APPROVAL,
+            IrreversibleKind.PAY,
+            "Pays $20",
+        )
+    else:
+        assert resp.json() == {"detail": ConflictReason.NOT_JUDGEABLE}
+        assert judged == held
 
 
 def test_a_refusal_of_a_gone_session_is_the_tables_404(client: TestClient, host: _HostStub) -> None:
