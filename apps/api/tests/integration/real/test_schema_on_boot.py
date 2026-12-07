@@ -10,12 +10,12 @@ import psycopg.errors
 import pytest
 from scripts.post_deploy import migrate_schema
 from sqlalchemy import inspect
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
 from app.config.deployment import DeploymentKind, DeploymentProfile, baseline_profile
 from app.config.settings import Settings, settings
-from app.db.postgresql import _adapt_url_for_asyncpg, bootstrap_schema
+from app.db.postgresql import bootstrap_schema, create_postgres_engine
 from app.db.schema_migrations import SchemaBehindError
 
 pytestmark = [pytest.mark.service]
@@ -24,8 +24,7 @@ LANGGRAPH_TABLES = {"checkpoints", "checkpoint_migrations", "store", "store_migr
 
 
 def _engine(conninfo: str) -> AsyncEngine:
-    url, connect_args = _adapt_url_for_asyncpg(conninfo)
-    return create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    return create_postgres_engine(conninfo, poolclass=NullPool)
 
 
 async def _tables(conninfo: str) -> set[str]:

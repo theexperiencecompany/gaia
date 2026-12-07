@@ -9,7 +9,6 @@ names a missing row fails its COPY, which is the backstop behind the reference r
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import Enum
-import json
 
 import asyncpg
 from sqlalchemy import (
@@ -30,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.elements import Null
 from sqlalchemy.types import DateTime, Text
 
-from app.db.postgresql import Base
+from app.db.postgresql import Base, postgres_json
 from app.db.tables.rollback_log import TOUCH_UPDATED_AT
 from gaia_db_migration.spec import Row
 
@@ -100,7 +99,7 @@ def encode(value: object, is_json: bool) -> object:
     if isinstance(value, Null):
         return None
     if is_json:
-        return None if value is None else json.dumps(value)
+        return None if value is None else postgres_json(value)
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, datetime) and value.tzinfo is None:

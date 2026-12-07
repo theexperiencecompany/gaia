@@ -18,14 +18,13 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy import exists, select
-from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.agents.core.graph_builder.checkpointer_manager import migrate_langgraph_tables
 from app.config.settings import settings
 from app.core.provider_registration import boot_process
 from app.db.deploy_steps import release_lock
-from app.db.postgresql import _adapt_url_for_asyncpg, run_with_postgres
+from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.schema_migrations import upgrade_to_head
@@ -113,8 +112,7 @@ async def run_post_deploy(apply: bool) -> list[str]:
 async def migrate_schema() -> None:
     """Bring Alembic's schema and LangGraph's tables to this release before any step or server reads them."""
     migrator = settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
-    url, connect_args = _adapt_url_for_asyncpg(migrator)
-    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    engine = create_postgres_engine(migrator, poolclass=NullPool)
     try:
         async with engine.begin() as connection:
             await connection.run_sync(upgrade_to_head)

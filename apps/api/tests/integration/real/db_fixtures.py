@@ -17,7 +17,7 @@ import os
 
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
 import app.db.postgresql as postgresql_module
@@ -55,8 +55,7 @@ async def pg_engine(
 
     Rows are not emptied: tests that share the database delete what they seeded.
     """
-    url, connect_args = postgresql_module._adapt_url_for_asyncpg(postgres_url)
-    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    engine = postgresql_module.create_postgres_engine(postgres_url, poolclass=NullPool)
     if postgres_url not in _migrated:
         async with engine.begin() as connection:
             await connection.run_sync(upgrade_to_head)

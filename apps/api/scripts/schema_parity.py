@@ -17,11 +17,11 @@ API_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(API_ROOT))
 
 from sqlalchemy import Connection, make_url, text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 import tests.offline_env  # noqa: F401 -- must run before any app import
 
 from app.config.settings import settings
-from app.db.postgresql import _adapt_url_for_asyncpg
+from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import upgrade_to_head
 from app.db.tables import metadata
 
@@ -66,11 +66,9 @@ Catalog = set[tuple[str, str, str, str]]
 
 
 def _engine(database: str) -> AsyncEngine:
-    url, connect_args = _adapt_url_for_asyncpg(settings.POSTGRES_URL)
-    return create_async_engine(
-        make_url(url).set(database=database),
-        connect_args=connect_args,
-        isolation_level="AUTOCOMMIT",
+    url = make_url(settings.POSTGRES_URL).set(database=database)
+    return create_postgres_engine(
+        url.render_as_string(hide_password=False), isolation_level="AUTOCOMMIT"
     )
 
 

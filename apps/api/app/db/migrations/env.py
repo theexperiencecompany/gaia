@@ -5,12 +5,11 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import Connection, text
-from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.sql.schema import SchemaItem
 
 from app.config.settings import settings
 from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
-from app.db.postgresql import _adapt_url_for_asyncpg
+from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE
 from app.db.tables import metadata
 
@@ -59,8 +58,7 @@ def _bound_waits() -> None:
 
 
 async def _run_from_settings() -> None:
-    url, connect_args = _adapt_url_for_asyncpg(settings.POSTGRES_URL)
-    engine = create_async_engine(url, connect_args=connect_args)
+    engine = create_postgres_engine(settings.POSTGRES_URL)
     async with engine.connect() as connection:
         await connection.run_sync(_run)
         await connection.commit()

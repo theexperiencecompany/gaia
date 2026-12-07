@@ -15,7 +15,7 @@ import uuid
 
 import pytest
 from sqlalchemy import event, text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
 from tests.helpers import (
@@ -41,8 +41,7 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngin
     """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
     url = worker_database_url("pgrepo")
     await ensure_migrated_database(url)
-    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
-    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
     tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
     async with engine.begin() as connection:
         await connection.execute(text(f"TRUNCATE {tables} CASCADE"))

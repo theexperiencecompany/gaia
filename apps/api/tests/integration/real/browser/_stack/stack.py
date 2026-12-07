@@ -38,7 +38,7 @@ from cryptography.fernet import Fernet
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
 from app.agents.core.background.executor_queue import get_lock_holder
@@ -402,9 +402,8 @@ class BrowserStack:
         """
         if self.redis is None:
             raise RuntimeError("the stack's clients are made when it claims its stores")
-        url, connect_args = postgresql_module._adapt_url_for_asyncpg(self.database_url)
-        engine = self.engine = create_async_engine(
-            url, poolclass=NullPool, connect_args=connect_args
+        engine = self.engine = postgresql_module.create_postgres_engine(
+            self.database_url, poolclass=NullPool
         )
 
         async def stack_engine() -> AsyncEngine:

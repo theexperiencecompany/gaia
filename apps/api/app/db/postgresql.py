@@ -6,6 +6,8 @@ This module provides SQLAlchemy setup for PostgreSQL database connection.
 
 from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
+import json
+import re
 import ssl
 from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
@@ -92,6 +94,30 @@ async def bootstrap_schema(conn: AsyncConnection) -> None:
     )
 
 
+#: What a NUL inside a JSONB value is stored as: Postgres refuses U+0000 there.
+NUL_STAND_IN = "\ufffd"
+#: A JSON \u0000 escape, not one a preceding backslash turns into literal text.
+_NUL_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u0000")
+
+
+def postgres_json(value: object) -> str:
+    """Serialize value for JSONB, writing each NUL as NUL_STAND_IN."""
+    return _NUL_ESCAPE.sub(rf"\1\\u{ord(NUL_STAND_IN):04x}", json.dumps(value))
+
+
+def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
+    """Build an engine on a libpq-style URL, with the SSL mapping and JSON codec every writer shares."""
+    adapted, connect_args = _adapt_url_for_asyncpg(url)
+    return create_async_engine(
+        adapted,
+        connect_args=connect_args,
+        json_serializer=postgres_json,
+        # A DBAPIError's text otherwise carries the bound values: user queries, verbatim.
+        hide_parameters=True,
+        **options,
+    )
+
+
 @lazy_provider(
     name="postgresql_engine",
     required_keys=[settings.POSTGRES_URL],
@@ -107,18 +133,8 @@ async def init_postgresql_engine() -> AsyncEngine:
     """
     log.debug(f"{LogTag.STARTUP} Initializing PostgreSQL async engine")
 
-    postgres_url: str = settings.POSTGRES_URL
-    url, connect_args = _adapt_url_for_asyncpg(postgres_url)
-
-    engine = create_async_engine(
-        url=url,
-        future=True,
-        pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
-        connect_args=connect_args,
-        # A DBAPIError's text otherwise carries the bound values: user queries, verbatim.
-        hide_parameters=True,
+    engine = create_postgres_engine(
+        settings.POSTGRES_URL, pool_pre_ping=True, pool_size=5, max_overflow=10
     )
     instrument_postgres(engine)
 

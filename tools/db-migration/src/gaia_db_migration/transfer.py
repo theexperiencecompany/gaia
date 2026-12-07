@@ -22,10 +22,10 @@ from alembic.script import ScriptDirectory
 from asyncpg.exceptions import IntegrityConstraintViolationError
 from pymongo.database import Database
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.config.settings import settings
-from app.db.postgresql import _adapt_url_for_asyncpg
+from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import alembic_config
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
@@ -95,11 +95,6 @@ def alembic_head() -> str:
     if head is None:
         raise RuntimeError("the app ships no Alembic revision")
     return head
-
-
-def target_engine(url: str) -> AsyncEngine:
-    adapted, connect_args = _adapt_url_for_asyncpg(url)
-    return create_async_engine(adapted, connect_args=connect_args, hide_parameters=True)
 
 
 async def target_keys(connection: AsyncConnection, keysets: set[KeySet]) -> KeyIndex:
@@ -369,7 +364,7 @@ def main() -> None:
     if not args.target_url:
         parser.error("no target: pass --target-url or set POSTGRES_URL")
     source = connect_read_only()
-    engine = target_engine(args.target_url)
+    engine = create_postgres_engine(args.target_url)
 
     async def run() -> Run:
         try:

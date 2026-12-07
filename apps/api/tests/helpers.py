@@ -52,7 +52,7 @@ from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
 import respx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -308,8 +308,7 @@ async def ensure_migrated_database(url: str) -> None:
             await admin.execute(f'CREATE DATABASE "{name}"')
     finally:
         await admin.close()
-    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
-    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
     async with engine.begin() as connection:
         await connection.run_sync(upgrade_to_head)
     await engine.dispose()

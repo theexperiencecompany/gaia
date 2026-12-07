@@ -22,7 +22,7 @@ from sqlalchemy import and_, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config.settings import settings
-from app.db.postgresql import Base, get_postgresql_engine, run_with_postgres
+from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_with_postgres
 from gaia_db_migration import load
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
@@ -74,6 +74,8 @@ def differing_paths(expected: object, actual: object, path: str = "") -> Iterato
         for position, (left, right) in enumerate(zip(expected, actual, strict=True)):
             yield from differing_paths(left, right, f"{path}[{position}]")
         return
+    if isinstance(expected, str) and "\x00" in expected:
+        expected = expected.replace("\x00", NUL_STAND_IN)
     if expected != actual and not _same_instant(expected, actual):
         yield path or "<document>"
 

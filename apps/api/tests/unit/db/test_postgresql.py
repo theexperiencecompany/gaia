@@ -9,6 +9,7 @@ Covers:
 
 from collections.abc import Iterator
 from contextlib import suppress
+import json
 from pathlib import Path
 import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,6 +25,7 @@ from app.db.postgresql import (
     get_db_session,
     get_postgresql_engine,
     init_postgresql_engine,
+    postgres_json,
 )
 from app.db.schema_migrations import upgrade_to_head
 
@@ -374,7 +376,7 @@ class TestInitPostgresqlEngine:
             await _get_original_init_fn()()
 
             call_kwargs = mock_create.call_args.kwargs
-            assert call_kwargs["future"] is True
+            assert call_kwargs["json_serializer"] is postgres_json
             assert call_kwargs["pool_pre_ping"] is True
             assert call_kwargs["pool_size"] == 5
             assert call_kwargs["max_overflow"] == 10
@@ -498,3 +500,24 @@ class TestAdaptUrlForAsyncpg:
 
         assert "flag=" in url
         assert url.startswith("postgresql+asyncpg://")
+
+
+class TestPostgresJson:
+    """Postgres refuses a NUL in JSONB; tool output read off binary files carries them."""
+
+    def test_a_nul_anywhere_becomes_the_replacement_character(self) -> None:
+        value = {"out\x00put": ["a\x00b", {"deep": "\x00"}]}
+
+        assert json.loads(postgres_json(value)) == {
+            "out\ufffdput": ["a\ufffdb", {"deep": "\ufffd"}]
+        }
+
+    def test_text_that_spells_the_escape_survives(self) -> None:
+        value = {"code": "\\u0000 and \\\x00"}
+
+        assert json.loads(postgres_json(value)) == {"code": "\\u0000 and \\\ufffd"}
+
+    def test_json_without_a_nul_is_what_json_dumps_writes(self) -> None:
+        value = {"a": [1, "é", None]}
+
+        assert postgres_json(value) == json.dumps(value)
