@@ -103,18 +103,26 @@ WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
 
+_CONNECTED_APP_CONTEXT = AnalyticsContext(
+    attribution=Attribution(
+        actor=Actor.AGENT, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MCP
+    )
+)
+
+
 def request_analytics_context(request: Request) -> AnalyticsContext:
     """Attribute a request: a webhook is the worker's, a sandbox script's callback the agent's, a client's automatic request system work.
 
-    A request in a session staff started by impersonating the user is staff's;
-    anything else is its caller's own action. The surface is the client that
-    sent it: a bot (its API key), the voice worker (the agent token only voice
-    sessions mint) or the web or desktop app.
+    A connected app's /mcp call is its model's, for a user talking to it. A request in a session
+    staff started by impersonating the user is staff's; anything else is its caller's own action.
+    The surface is the client that sent it: a bot (its API key), the voice worker or the app.
     """
     if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
         return worker_context(Trigger.WEBHOOK)
     if request.url.path in SANDBOX_CALLBACK_PATHS:
         return worker_context(Trigger.SYSTEM)
+    if get_connected_app(request) is not None:
+        return _CONNECTED_APP_CONTEXT
     user = get_current_user(request)
     if getattr(request.state, "bot_api_key_valid", False):
         surface = EntrySurface.BOT
