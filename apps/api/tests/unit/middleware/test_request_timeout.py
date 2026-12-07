@@ -99,10 +99,10 @@ async def test_a_request_inside_its_budget_is_untouched() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/v1/conversations/conv-1/events", "/api/v1/ws/connect", "/api/v1/sse/thing"],
+    ["/api/v1/conversations/conv-1/events", "/api/v1/ws/connect", "/api/v1/sse/thing", "/mcp"],
 )
 async def test_a_long_lived_path_is_never_cut_off(path: str) -> None:
-    """A conversation's events, SSE and websocket paths are long-lived; a timeout would close every stream."""
+    """Events, SSE, websocket and /mcp (deep_research outlives the budget) are long-lived; a timeout would close the stream."""
     async with _client(_slow_app, timeout=0.01) as client:
         with anyio.move_on_after(0.2) as scope:
             await client.get(path)

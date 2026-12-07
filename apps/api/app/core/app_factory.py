@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.api.authorization_server import authorization_server_routes
+from app.api.mcp_server import mount_mcp_server
 from app.api.v1.endpoints.dev import router as dev_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.readiness import router as readiness_router
@@ -118,5 +119,6 @@ def create_app() -> FastAPI:
     # OpenAPI and is safe because nothing has matched a route yet.
     if (addresses := authorization_server_addresses()) is not None:
         app.router.routes.extend(authorization_server_routes(addresses))
+        mount_mcp_server(app, addresses)
 
     return app

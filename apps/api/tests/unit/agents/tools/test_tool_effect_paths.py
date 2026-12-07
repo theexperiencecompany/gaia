@@ -32,9 +32,12 @@ from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.models.agent_config import AgentConfigurable
+from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
+from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.sandbox.execute_client import agent_run_grant, mint_execute_env
+from tests.connected_app_mcp import mcp_client_session
 from tests.factories import make_tool_call
 from tests.unit.services.hil.conftest import make_request, run_through_gate
 
@@ -68,6 +71,7 @@ DISPATCH_CALLERS: dict[str, DispatchCaller] = {
     "api/v1/endpoints/sandbox_execute.py": DispatchCaller(
         "sandbox", "the token's signed effect claim"
     ),
+    "api/mcp_server.py": DispatchCaller("mcp", "the grant's scopes: ConnectedAppAccess.effect"),
     "services/hil/ledger_decide.py": DispatchCaller(
         None,
         "READ_WRITE: it redeems a write the user approved, and a READ_ONLY space refuses "
@@ -264,6 +268,34 @@ async def _via_sandbox(probe: Probe, allowed: AllowedEffect) -> Outcome:
     )
 
 
+async def _via_mcp(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    """Call the probe through an outside app's MCP execute, on a grant of the given access."""
+    scopes = {ConnectedAppScope.READ}
+    if allowed is AllowedEffect.READ_WRITE:
+        scopes.add(ConnectedAppScope.WRITE)
+    principal = ConnectedAppPrincipal(
+        grant_id="grant-effect",
+        user_id=USER_ID,
+        client_id="client-effect",
+        scopes=frozenset(scopes),
+    )
+    app_client = MagicMock(client_metadata=MagicMock(client_name="Probe app", redirect_uris=[]))
+    with (
+        _seams(probe),
+        patch("app.api.mcp_server.get_client", AsyncMock(return_value=app_client)),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+    ):
+        async with mcp_client_session(principal) as session:
+            result = await session.call_tool(
+                "execute", {"tool_name": probe.tool.name, "data": {"query": "q"}}
+            )
+    return Outcome(
+        ran=bool(probe.calls),
+        refused_read_only=result.isError
+        and (result.structuredContent or {}).get("error") == DispatchErrorKind.READ_ONLY,
+    )
+
+
 async def _via_gate(probe: Probe, allowed: AllowedEffect) -> Outcome:
     request = make_request(
         name=probe.tool.name,
@@ -309,6 +341,7 @@ async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcom
 PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
     "execute": _via_execute,
     "sandbox": _via_sandbox,
+    "mcp": _via_mcp,
     "gate": _via_gate,
     "gate+execute": _via_gate_then_execute,
 }

@@ -14,6 +14,7 @@ from sqlalchemy.types import TypeDecorator
 
 from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
 from app.db.sql_base import Base
+from app.models.execute_models import AllowedEffect
 from app.models.refresh_credential import RefreshCredentialMixin
 
 _ENUM_LENGTH = 32
@@ -66,6 +67,11 @@ class ConnectedAppAccess(StrEnum):
     @property
     def can_write(self) -> bool:
         return self is ConnectedAppAccess.READ_WRITE
+
+    @property
+    def effect(self) -> AllowedEffect:
+        """What dispatch lets a call on this access run."""
+        return AllowedEffect.READ_WRITE if self.can_write else AllowedEffect.READ_ONLY
 
     def capped_by(self, ceiling: "ConnectedAppAccess") -> "ConnectedAppAccess":
         """The narrower of the two, so a grant narrowed in Settings beats an older token's ceiling."""
