@@ -1,6 +1,8 @@
 """Unit tests for WorkflowService and its collaborators: generation, scheduling, queueing, triggers, and validation."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain_core.exceptions import OutputParserException
@@ -61,10 +63,12 @@ from app.utils import auth_utils
 from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS
 from tests.briefing_helpers import briefs_on
-from tests.helpers import UNKNOWN_USER_ID, users_get
+from tests.helpers import UNKNOWN_USER_ID, drain_at_most_once_sends, users_get
 
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
@@ -1471,6 +1475,66 @@ class TestExecuteWorkflow:
         request = WorkflowExecutionRequest()
         with pytest.raises(ValueError, match="Failed to update"):
             await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
+
+
+class TestExecuteWorkflowCounting:
+    @pytest.fixture
+    def queue(self) -> Iterator[AsyncMock]:
+        wf = _make_workflow(activated=True)
+        with (
+            patch(
+                "app.services.workflow.service.WorkflowService.get_workflow",
+                new=AsyncMock(return_value=wf),
+            ),
+            patch(f"{_REPO}.touch", new=AsyncMock(return_value=_make_workflow_doc(wf))),
+            patch(
+                "app.services.workflow.service.WorkflowQueueService.queue_workflow_execution",
+                new=AsyncMock(return_value=True),
+            ) as queue,
+        ):
+            yield queue
+
+    @staticmethod
+    def _by(actor: Actor) -> AnalyticsContext:
+        return AnalyticsContext(
+            attribution=Attribution(
+                actor=actor, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB
+            )
+        )
+
+    @staticmethod
+    def _named(events: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
+        return [e for e in events if e["event"] == name]
+
+    async def test_a_run_the_user_starts_is_counted_and_marks_them_active(
+        self, queue, posthog_events
+    ):
+        with analytics_context(self._by(Actor.USER)):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+        await drain_at_most_once_sends()
+
+        [counted] = self._named(posthog_events, "workflow:executed")
+        assert (counted["distinct_id"], counted["properties"]["actor"]) == (USER_ID, "user")
+        assert len(self._named(posthog_events, "user:active")) == 1
+
+    async def test_a_run_the_agent_starts_is_counted_without_marking_the_user_active(
+        self, queue, posthog_events
+    ):
+        with analytics_context(self._by(Actor.AGENT)):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+        await drain_at_most_once_sends()
+
+        [counted] = self._named(posthog_events, "workflow:executed")
+        assert counted["properties"]["actor"] == "agent"
+        assert self._named(posthog_events, "user:active") == []
+
+    async def test_a_run_that_could_not_be_queued_is_not_counted(self, queue, posthog_events):
+        queue.return_value = False
+
+        with pytest.raises(ValueError, match="Failed to queue"):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+
+        assert self._named(posthog_events, "workflow:executed") == []
 
 
 # ===========================================================================
