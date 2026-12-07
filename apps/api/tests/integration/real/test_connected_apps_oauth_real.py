@@ -484,6 +484,8 @@ class TestTheMcpResource:
                 listed = await _listed_todo_titles(session)
 
         assert sorted(tool.name for tool in tools.tools) == [
+            "ask_gaia",
+            "ask_gaia_status",
             "execute",
             "get_tool_schema",
             "run_code",
