@@ -14,11 +14,15 @@ aliases that are themselves prefixes of everything live in FREE_EXACT_PATHS
 and are matched whole.
 """
 
+from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 
 # The health router also answers on these two; as prefixes they would free every
-# path in the app, so they are compared for equality.
-FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"})
+# path in the app, so they are compared for equality. The connected-apps OAuth
+# endpoints run before any GAIA session exists; /authorize carries the user's API
+# cookie, so without this a free user would get a 402 JSON page instead of the
+# consent page.
+FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
 # self-authenticating callbacks. Each entry carries the reason it must stay open.
@@ -83,6 +87,12 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     # A heygaia.link opens by its slug for anyone, signed in or not; the owner's
     # state and stop-sharing beside it spend nothing. Minting (POST /api/v1/l) stays paid.
     "/api/v1/l/",
+    # Connected apps: the consent prompt and the decline let a free user see why they
+    # cannot connect and send the app back a clean access_denied; approving
+    # (/api/v1/connected-apps/approve) stays paid.
+    "/api/v1/connected-apps/consent/",
+    # A user whose Pro lapsed must still see and disconnect what can reach their GAIA.
+    "/api/v1/connected-apps/grants",
 )
 
 

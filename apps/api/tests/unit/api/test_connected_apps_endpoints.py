@@ -1,0 +1,198 @@
+"""The connected-apps routes' HTTP contract; the services behind them run in their own suites."""
+
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
+
+from httpx import AsyncClient
+import pytest
+
+from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
+from app.services.connected_apps.consent import (
+    AccessNotOffered,
+    ConsentPrompt,
+    ConsentRequestExpired,
+)
+from app.services.connected_apps.grants import GrantedApp
+from tests.conftest import FAKE_USER
+from tests.unit.services.connected_apps.conftest import client_row
+
+pytestmark = pytest.mark.unit
+
+BASE = "/api/v1/connected-apps"
+_ENDPOINT = "app.api.v1.endpoints.connected_apps"
+CIMD_CLIENT = "https://claude.ai/.well-known/oauth-client"
+NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+
+CLAUDE = client_row(
+    CIMD_CLIENT,
+    client_name="Claude",
+    logo_uri="https://claude.ai/logo.png",
+    redirect_uris=["https://claude.ai/api/mcp/auth_callback"],
+)
+CLAUDE_IDENTITY = {
+    "name": "Claude",
+    "identity_host": "claude.ai",
+    "verified": True,
+    "logo_uri": "https://claude.ai/logo.png",
+    "redirect_host": "claude.ai",
+}
+
+
+def _grant(scopes: list[ConnectedAppScope]) -> GrantedApp:
+    grant = ConnectedAppGrant(
+        id="grant-1",
+        user_id=FAKE_USER.user_id,
+        client_id=CIMD_CLIENT,
+        scopes=scopes,
+        refresh_token_hash="h",
+        created_at=NOW,
+        last_seen_at=NOW,
+    )
+    return GrantedApp(grant=grant, client=CLAUDE)
+
+
+class TestConsentPrompt:
+    async def test_it_describes_the_app_and_the_request(self, client: AsyncClient) -> None:
+        prompt = ConsentPrompt(
+            client=CLAUDE,
+            offered=ConnectedAppAccess.READ_WRITE,
+            current_access=ConnectedAppAccess.READ,
+            requires_upgrade=False,
+        )
+        with patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read:
+            response = await client.get(f"{BASE}/consent/req-1")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "app": CLAUDE_IDENTITY,
+            "offered": "read_write",
+            "current_access": "read",
+            "requires_upgrade": False,
+        }
+        read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+
+    async def test_an_expired_request_is_gone(self, client: AsyncClient) -> None:
+        with patch(
+            f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(side_effect=ConsentRequestExpired)
+        ):
+            response = await client.get(f"{BASE}/consent/req-1")
+
+        assert response.status_code == 410
+        assert response.json()["code"] == "consent_request_expired"
+
+    async def test_a_visitor_with_no_session_is_refused(self, unauthed_client: AsyncClient) -> None:
+        response = await unauthed_client.get(f"{BASE}/consent/req-1")
+
+        assert response.status_code == 401
+
+
+class TestDecisions:
+    async def test_declining_hands_back_the_apps_redirect(self, client: AsyncClient) -> None:
+        with patch(
+            f"{_ENDPOINT}.consent.decline",
+            AsyncMock(return_value="https://claude.ai/cb?error=access_denied"),
+        ) as decline:
+            response = await client.post(f"{BASE}/consent/req-1/decline")
+
+        assert response.status_code == 200
+        assert response.json() == {"redirect_url": "https://claude.ai/cb?error=access_denied"}
+        decline.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+
+    async def test_approving_hands_back_the_apps_redirect(self, client: AsyncClient) -> None:
+        with patch(
+            f"{_ENDPOINT}.consent.approve", AsyncMock(return_value="https://claude.ai/cb?code=c")
+        ) as approve:
+            response = await client.post(
+                f"{BASE}/approve", json={"request_id": "req-1", "access": "read"}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"redirect_url": "https://claude.ai/cb?code=c"}
+        approve.assert_awaited_once_with("req-1", FAKE_USER.user_id, ConnectedAppAccess.READ)
+
+    async def test_approving_more_than_the_app_asked_for_is_refused(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(f"{_ENDPOINT}.consent.approve", AsyncMock(side_effect=AccessNotOffered)):
+            response = await client.post(
+                f"{BASE}/approve", json={"request_id": "req-1", "access": "read_write"}
+            )
+
+        assert response.status_code == 422
+        assert response.json()["code"] == "access_not_offered"
+
+    async def test_an_unknown_access_value_never_reaches_the_service(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(f"{_ENDPOINT}.consent.approve", AsyncMock()) as approve:
+            response = await client.post(
+                f"{BASE}/approve", json={"request_id": "req-1", "access": "admin"}
+            )
+
+        assert response.status_code == 422
+        approve.assert_not_awaited()
+
+
+class TestGrants:
+    async def test_the_list_shows_each_app_with_its_access_and_dates(
+        self, client: AsyncClient
+    ) -> None:
+        listed = [_grant([ConnectedAppScope.READ, ConnectedAppScope.WRITE])]
+        with patch(f"{_ENDPOINT}.grants.list_connected_apps", AsyncMock(return_value=listed)):
+            response = await client.get(f"{BASE}/grants")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "apps": [
+                {
+                    "grant_id": "grant-1",
+                    "app": CLAUDE_IDENTITY,
+                    "access": "read_write",
+                    "connected_at": "2026-12-07T12:00:00Z",
+                    "last_used_at": "2026-12-07T12:00:00Z",
+                }
+            ]
+        }
+
+    async def test_narrowing_returns_the_read_only_app(self, client: AsyncClient) -> None:
+        with patch(
+            f"{_ENDPOINT}.grants.narrow_to_read",
+            AsyncMock(return_value=_grant([ConnectedAppScope.READ])),
+        ) as narrow:
+            response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read"})
+
+        assert response.status_code == 200
+        assert response.json()["access"] == "read"
+        narrow.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
+
+    async def test_widening_is_not_a_request_the_api_accepts(self, client: AsyncClient) -> None:
+        with patch(f"{_ENDPOINT}.grants.narrow_to_read", AsyncMock()) as narrow:
+            response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read_write"})
+
+        assert response.status_code == 422
+        narrow.assert_not_awaited()
+
+    async def test_narrowing_a_grant_that_is_not_the_users_is_not_found(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(f"{_ENDPOINT}.grants.narrow_to_read", AsyncMock(return_value=None)):
+            response = await client.patch(f"{BASE}/grants/theirs", json={"access": "read"})
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "connected_app_not_found"
+
+    async def test_disconnecting_answers_with_nothing(self, client: AsyncClient) -> None:
+        with patch(f"{_ENDPOINT}.grants.revoke_grant", AsyncMock(return_value=True)) as revoke:
+            response = await client.delete(f"{BASE}/grants/grant-1")
+
+        assert response.status_code == 204
+        assert response.content == b""
+        revoke.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
+
+    async def test_disconnecting_a_grant_that_is_not_live_is_not_found(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(f"{_ENDPOINT}.grants.revoke_grant", AsyncMock(return_value=False)):
+            response = await client.delete(f"{BASE}/grants/gone")
+
+        assert response.status_code == 404

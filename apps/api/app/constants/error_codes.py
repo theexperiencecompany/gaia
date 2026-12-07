@@ -50,3 +50,12 @@ TURNSTILE_UNAVAILABLE = "turnstile_unavailable"
 CONTACT_EMAIL_REQUIRED = "contact_email_required"
 # 404 — the conversation does not exist or belongs to another user (never told apart).
 CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
+
+# 410 — a connected app's consent request is unknown, already decided, or past its ten minutes.
+CONSENT_REQUEST_EXPIRED = "consent_request_expired"
+
+# 422 — the user approved a connected app for more access than it asked for.
+ACCESS_NOT_OFFERED = "access_not_offered"
+
+# 404 — the grant is not one of the user's live connected apps.
+CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
