@@ -61,7 +61,11 @@ async def authorize_grant(
     scopes: Iterable[ConnectedAppScope],
     registration: ConnectedAppRegistrationName,
 ) -> IssuedGrant:
-    """Record a user's consent for an app, replacing the scopes and refresh token of a grant it already holds."""
+    """Record a user's consent for an app, replacing the scopes and refresh token of a grant it already holds.
+
+    A grant idle past CONNECTED_APP_GRANT_IDLE_EXPIRY has expired, so consent revokes it as idle
+    and issues a fresh grant.
+    """
     granted = ConnectedAppScope.granted_by(scopes)
     refresh_token = generate_refresh_token()
     new_id = str(uuid.uuid4())
@@ -84,6 +88,13 @@ async def authorize_grant(
         },
     ).returning(ConnectedAppGrant.id)
     async with get_db_session() as session:
+        await _revoke_and_report(
+            session,
+            ConnectedAppRevokeReason.IDLE,
+            ConnectedAppGrant.user_id == user_id,
+            ConnectedAppGrant.client_id == client_id,
+            not_(_live()),
+        )
         grant_id = (await session.execute(upsert)).scalar_one()
         await session.commit()
 

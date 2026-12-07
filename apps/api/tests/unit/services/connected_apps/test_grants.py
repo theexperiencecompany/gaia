@@ -212,6 +212,34 @@ class TestReconsent:
             ConnectedAppAuthorized(registration="dcr", access="read_write", reauthorized=True)
         ]
 
+    async def test_on_an_idle_grant_it_expires_the_old_one_and_authorizes_afresh(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
+    ) -> None:
+        first = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        long_ago = NOON - timedelta(days=400)
+        await _set(
+            sessions, first.grant_id, created_at=long_ago, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT
+        )
+        captured.reset_mock()
+
+        again = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        assert again.grant_id != first.grant_id
+        expired = await _row(sessions, first.grant_id)
+        assert (expired.status, expired.revoke_reason) == (
+            ConnectedAppGrantStatus.REVOKED,
+            ConnectedAppRevokeReason.IDLE,
+        )
+        fresh = await _row(sessions, again.grant_id)
+        assert fresh.created_at > long_ago
+        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [again.grant_id]
+        assert _events(captured) == [
+            ConnectedAppRevoked(reason="idle"),
+            ConnectedAppAuthorized(registration="dcr", access="read_write", reauthorized=False),
+        ]
+        with pytest.raises(CredentialRevoked):
+            await grants.rotate(first.refresh_token.get_secret_value())
+
     async def test_it_can_narrow_a_write_grant_back_to_read(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
     ) -> None:

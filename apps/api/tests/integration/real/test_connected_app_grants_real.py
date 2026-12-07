@@ -127,6 +127,26 @@ class TestOneActiveGrantPerApp:
 
         await _insert_active(str(ObjectId()), CLIENT)
 
+    async def test_a_reconsent_on_an_idle_grant_expires_it_and_adds_a_fresh_one(
+        self, user_id: str
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        async with get_db_session() as session:
+            await session.execute(
+                text(
+                    "UPDATE connected_app_grants SET last_seen_at = now() - interval '91 days' "
+                    "WHERE id = :id"
+                ),
+                {"id": idle.grant_id},
+            )
+            await session.commit()
+
+        again = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        assert again.grant_id != idle.grant_id
+        assert (await _row(idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
+        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [again.grant_id]
+
     async def test_a_reconsent_updates_the_active_grant_instead_of_adding_a_second(
         self, user_id: str
     ) -> None:
