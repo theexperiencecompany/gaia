@@ -51,6 +51,7 @@ PaywallSource = Literal[
     "settings_linked_accounts",
     "settings_usage",
     "settings_briefings",
+    "connected_app_consent",
     # Not a surface: the desktop feed window mirroring a wall whose snapshot lost its source.
     "desktop_popup_mirror",
 ]
