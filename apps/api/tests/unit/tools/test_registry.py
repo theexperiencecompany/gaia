@@ -49,7 +49,6 @@ _DEFAULT_PLACEMENT: dict[str, object] = {
     "internal": False,
 }
 
-#: A category of mock tools that declares nothing, as a provider's does.
 _UNDECLARED = CategoryRisk(read_tools=None)
 
 
