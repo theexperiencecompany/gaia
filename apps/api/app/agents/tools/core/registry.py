@@ -665,7 +665,7 @@ class ToolRegistry:
             # outside app widen its own reach.
             options=CategoryOptions(
                 external_tools=frozenset({"find_integrations", "list_devices"}),
-                consent_label="Your connected apps and devices",
+                consent_label="Which apps and devices you have connected",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"find_integrations", "list_devices"}),
