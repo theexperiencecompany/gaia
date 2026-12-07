@@ -602,6 +602,29 @@ class TestRedeemExecution:
         assert result.action == ActionResult.UNKNOWN
         assert "never auto-retried" in result.detail
 
+    @pytest.mark.regression
+    async def test_an_unreadable_profile_stops_the_redeem_before_the_approval_is_claimed(
+        self,
+    ) -> None:
+        """Regression: the profile read ran after the claim, so a read failure consumed the approval as UNKNOWN with nothing dispatched."""
+        from app.services.hil.ledger_decide import redeem_approved
+
+        repo = self._redeem_repo()
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.memory.user_time.user_repository.get",
+                new=AsyncMock(side_effect=ConnectionError("profile store down")),
+            ),
+            pytest.raises(ConnectionError, match="profile store down"),
+        ):
+            await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        repo.finish_action.assert_not_awaited()
+
     async def test_an_approval_with_a_change_never_runs_its_stored_call(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
