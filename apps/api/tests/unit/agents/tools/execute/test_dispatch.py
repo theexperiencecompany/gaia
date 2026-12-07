@@ -35,6 +35,7 @@ from app.constants.log_tags import LogTag
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
@@ -1495,3 +1496,14 @@ def test_a_stored_effect_keeps_its_account_and_writes_an_opaque_output_as_text()
     assert effect == StoredEffect(
         resolved_name="GMAIL_SEND_EMAIL", output={"sent": "opaque"}, account="Personal"
     )
+
+
+class TestDispatchConfigTimezone:
+    """A call outside any graph run has no run config, so the user's home zone must come from their profile."""
+
+    def test_a_dispatch_outside_any_run_reads_the_users_home_timezone(self) -> None:
+        user = MagicMock(timezone="Asia/Kolkata")
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = dispatch_config_for(USER_ID)
+
+        assert home_timezone_from_config(config).value == "Asia/Kolkata"
