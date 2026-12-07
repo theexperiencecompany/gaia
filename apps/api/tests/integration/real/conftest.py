@@ -19,7 +19,7 @@ real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,10 +51,15 @@ from app.db.mongodb.indexes import (
     TODO_OPEN_EXTERNAL_REF_OPTIONS,
 )
 from app.db.redis import delete_cache, redis_cache
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
 from app.models.payment_models import PlanType
+from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.ports import RuntimePorts
+from app.services.conversation.runtime import install_runtime_ports
+from app.utils.artifact_utils import FILE_LINKS
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import _spawned_tasks
 from tests.helpers import (
@@ -75,6 +80,14 @@ from tests.integration.real.db_fixtures import (
 )
 from tests.integration.real.ledger_fixtures import edges
 from tests.real_services import mark_real_services
+from tests.unit.services.conversation.runtime_doubles import (
+    RecordingAnalytics,
+    RecordingEffects,
+    RecordingFrames,
+    ScriptedApprovals,
+    ScriptedRunner,
+    TickGate,
+)
 
 __all__ = [
     "edges",
@@ -111,6 +124,33 @@ async def arq_pool(redis_url: str, real_redis: Redis) -> AsyncIterator[ArqRedis]
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await pool.aclose()
+
+
+async def _no_tick() -> None:
+    return None
+
+
+@pytest.fixture
+def conversation_runtime(
+    conversations_collection: object, real_redis: Redis
+) -> Iterator[MongoConversationLog]:
+    """Install the conversation runtime on the real Mongo log, its runner and effects recorded."""
+    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    install_runtime_ports(
+        RuntimePorts(
+            log=log,
+            runner=ScriptedRunner(TickGate()),
+            frames=RecordingFrames(),
+            effects=RecordingEffects(),
+            approvals=ScriptedApprovals(),
+            analytics=RecordingAnalytics(),
+            clock=lambda: datetime.now(UTC),
+            tick=_no_tick,
+            links=FILE_LINKS,
+        )
+    )
+    with patch("app.services.conversation_service.capture"):
+        yield log
 
 
 @pytest.fixture

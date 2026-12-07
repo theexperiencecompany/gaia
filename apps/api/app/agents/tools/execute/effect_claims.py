@@ -1,9 +1,11 @@
-"""Exactly-once proxied calls: each call is claimed by (thread, tool call id) before it runs.
+"""Exactly-once proxied calls: each call is claimed by (scope, call id) before it runs.
 
-A superstep replayed after a crash, and a resumed run, re-issue the tool calls
-their checkpoint holds under the same ids; the claim answers them from the
-stored result instead of acting twice. A claim with no result yet was cut off
-mid-call, so its effect is unknown and the caller is told to check it.
+In a graph run the scope is the thread and the id the tool call's: a superstep
+replayed after a crash, and a resumed run, re-issue the tool calls their checkpoint
+holds under the same ids. An outside app's scope is its grant, and the id its own
+idempotency key. Either way the claim answers a repeat from the stored result instead
+of acting twice. A claim with no result yet was cut off mid-call, or is still running,
+so its effect is unknown and the caller is told to check it.
 """
 
 from __future__ import annotations
@@ -43,14 +45,14 @@ class StoredEffect(BaseModel):
 
 @dataclass(frozen=True)
 class EffectClaim:
-    """One proxied call's claim on its (thread, tool call id)."""
+    """One proxied call's claim on its (scope, call id): a run's thread, or an outside app's grant."""
 
-    thread_id: str
+    scope: str
     call_id: str
 
     @property
     def _key(self) -> str:
-        return f"{EFFECT_CLAIM_KEY_PREFIX}{self.thread_id}:{self.call_id}"
+        return f"{EFFECT_CLAIM_KEY_PREFIX}{self.scope}:{self.call_id}"
 
     async def take(self) -> StoredEffect | None:
         """Claim the call; None when this is its first run, else what the earlier run left.

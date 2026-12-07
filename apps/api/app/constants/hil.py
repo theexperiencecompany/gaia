@@ -253,6 +253,15 @@ HILToolMessageStatus = Literal["denied", "error", "pending"]
 # notification, NOT infrastructure — HIL gates irreversible, third-party-visible actions.
 HIL_APPROVAL_TIMEOUT_SECONDS = 6 * 60 * 60
 
+# An outside app's ask (services/hil/connected_app.py): the owner its ledger row names, so
+# a decision on it wakes no GAIA run (the app redeems it on its next call), and the chat it
+# is asked in.
+CONNECTED_APP_OWNER = "connected_app"
+CONNECTED_APPS_CONVERSATION_TITLE = "Connected apps"
+# How long a denied or expired ask keeps answering the app's identical calls after it
+# ended, so a retry loop hears the user's no; a call made after that asks them again.
+CONNECTED_APP_REFUSAL_WINDOW = timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+
 # How long a decision's hand-off to the waiting work may take before the sweeper
 # treats it as failed and carries the logged decision out again.
 DECISION_HANDOFF_LEASE = timedelta(minutes=2)
