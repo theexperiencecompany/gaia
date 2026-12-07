@@ -42,6 +42,8 @@ from app.models.workflow_models import TriggerType
 
 #: The workflows table's key, which steps, runs, playbooks and linked todos reference.
 _WORKFLOWS_ID = "workflows.id"
+#: The predicate of ix_workflow_executions_with_trace; a query reads it verbatim to use the index.
+TRACED_RUN = "jsonb_array_length(trace) > 0"
 
 
 def _system_owned_user_id() -> MappedColumn[str | None]:
@@ -247,6 +249,14 @@ class WorkflowExecutionRow(Base):
         ),
         Index("ix_workflow_executions_workflow_id_status", "workflow_id", "status"),
         Index("ix_workflow_executions_user_id_started_at", "user_id", text("started_at DESC")),
+        # A workflow's runs with a trace: most of a busy workflow's runs have none to skip.
+        Index(
+            "ix_workflow_executions_with_trace",
+            "workflow_id",
+            "user_id",
+            text("started_at DESC"),
+            postgresql_where=text(TRACED_RUN),
+        ),
         Index(
             "ix_workflow_executions_conversation_id",
             "conversation_id",

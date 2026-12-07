@@ -75,7 +75,12 @@ class LLMCallRow(Base):
         object_id(),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
-        Index("ix_llm_calls_user_id_created_at", "user_id", "created_at"),
+        Index(
+            "ix_llm_calls_user_id_created_at",
+            "user_id",
+            "created_at",
+            postgresql_include=["cost_usd"],
+        ),
         Index(
             "ix_llm_calls_workflow_execution_id",
             "workflow_execution_id",

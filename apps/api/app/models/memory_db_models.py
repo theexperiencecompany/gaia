@@ -65,8 +65,9 @@ class MemoryRecord(Base):
     __tablename__ = "memories"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     kind: Mapped[str] = mapped_column(String(20), nullable=False)  # MemoryKind
     # MemoryShelfLife. Decides expiry (see ingestion._forget_after) and which

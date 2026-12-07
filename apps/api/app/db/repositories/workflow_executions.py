@@ -8,10 +8,19 @@ by workflow and user. A workflow's runs are deleted with it (ON DELETE CASCADE).
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, extract, func, select, true, update as sql_update
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    extract,
+    func,
+    literal_column,
+    select,
+    true,
+    update as sql_update,
+)
 
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
-from app.db.tables.automation import WorkflowExecutionRow
+from app.db.tables.automation import TRACED_RUN, WorkflowExecutionRow
 from app.models.workflow_execution_models import (
     RecordedCall,
     RunMoment,
@@ -104,7 +113,7 @@ class WorkflowExecutionsRepository(
         return await self._find(
             *_of_workflow(workflow_id, user_id),
             _Run.status.in_(_FINISHED),
-            func.jsonb_array_length(_Run.trace) > 0,
+            literal_column(TRACED_RUN, Boolean),
             sort=_NEWEST_FIRST,
             limit=limit,
         )
