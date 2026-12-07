@@ -24,19 +24,37 @@ A handful of messages per check is right; dozens is wrong.
 
 ## Setup (in this order, no detours)
 
-1. Stack up with real models: `mise infisical -- dev --agent` (API + web for this worktree).
+Run every command below from the repo root through `mise exec --`: that is what loads this
+worktree's `.env.worktree` (its ports and `MONGO_DB_NAME`) and `DEV_USER` into the shell.
+
+1. Stack up with real models, in its own terminal (it stays in the foreground):
+   `mise infisical -- dev --agent`. Wait until the API answers before going on:
+
+       mise exec -- sh -c 'until curl -sf "http://localhost:${API_PORT:-8000}/health/ready" >/dev/null; do sleep 2; done'
+
 2. Make the dev user Pro: `mise seed`. Without it the bot answers "This platform is part of GAIA Pro".
-3. Link the founder's Telegram account to the dev user in this worktree's DB
-   (`MONGO_DB_NAME` in `.env.worktree`). The founder's Telegram id is `6222050155`:
+3. Link the founder's Telegram account (id `6222050155`) to the dev user in this worktree's DB.
+   The API reads `MONGO_DB_NAME`, and `GAIA` when it is unset:
 
-       mongosh --quiet "mongodb://localhost:27017/$MONGO_DB_NAME" --eval \
-         'db.users.updateOne({email:"delivered+dev@resend.dev"},{$set:{"platform_links.telegram":{id:"6222050155"}}})'
+       mise exec -- sh -c 'mongosh --quiet "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --eval "
+         const other = db.users.findOne({\"platform_links.telegram.id\": \"6222050155\", email: {\$ne: \"$DEV_USER\"}}, {email: 1});
+         if (other) throw new Error(\"Telegram 6222050155 is linked to \" + other.email + \": unlink it there first\");
+         const r = db.users.updateOne({email: \"$DEV_USER\"}, {\$set: {\"platform_links.telegram\": {id: \"6222050155\"}}});
+         if (r.matchedCount !== 1) throw new Error(\"no user $DEV_USER: run mise seed first\");
+         print(\"linked $DEV_USER\");"'
 
-   Without it the bot answers "Your Telegram account isn't linked to GAIA yet".
-4. Start exactly one bot (a second one gets a Telegram 409). Check first with
-   `pgrep -fl "tsx src/index.ts"`, then from the repo root:
+   It stops, naming the user, when another account in this DB already holds the link; unlink that
+   one (`$unset: {"platform_links.telegram": ""}` on its email) and rerun. Without a link the bot
+   answers "Your Telegram account isn't linked to GAIA yet".
+4. Start exactly one bot: a second one gets a Telegram 409 and sits idle while the old one answers.
+   Check first; this lists every bot process, `tsx watch` ones from `mise dev:bots` included, with
+   the directory it runs in, and any under `apps/bots/telegram` must be stopped:
 
-       mise exec -- scripts/dev/infisical-run.sh pnpm --dir apps/bots/telegram exec tsx src/index.ts > /tmp/bot.log 2>&1 &
+       for p in $(pgrep -f "src/index.ts"); do echo "$p $(lsof -a -d cwd -p "$p" -Fn | sed -n 's/^n//p')"; done
+
+   Then run the bot's own Nx target, which gives it this worktree's port:
+
+       mise exec -- scripts/dev/infisical-run.sh pnpm nx run bot-telegram:dev > /tmp/bot.log 2>&1 &
 
 ## Send and read
 
