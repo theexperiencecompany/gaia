@@ -3,6 +3,7 @@
 import pytest
 
 from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
+from shared.py.analytics.catalog.attribution import EntrySurface
 
 
 class TestConversationSourceCoerce:
@@ -52,3 +53,29 @@ class TestSourceCategoryFromSource:
 
     def test_a_raw_string_is_categorised_like_its_member(self) -> None:
         assert SourceCategory.from_source("slack") is SourceCategory.BOT
+
+
+class TestEntrySurface:
+    @pytest.mark.parametrize(
+        ("source", "surface"),
+        [
+            (ConversationSource.WEB, EntrySurface.WEB),
+            (ConversationSource.MOBILE, EntrySurface.WEB),
+            (ConversationSource.DESKTOP, EntrySurface.DESKTOP),
+            (ConversationSource.VOICE, EntrySurface.VOICE),
+            (ConversationSource.WORKFLOW_SYSTEM, EntrySurface.WORKER),
+            (ConversationSource.BACKGROUND, EntrySurface.WORKER),
+        ],
+    )
+    def test_a_source_is_attributed_to_its_surface(
+        self, source: ConversationSource, surface: EntrySurface
+    ) -> None:
+        assert source.entry_surface is surface
+
+    @pytest.mark.parametrize("source", sorted(BOT_CONVERSATION_SOURCES, key=str))
+    def test_every_messaging_platform_is_the_bot_surface(self, source: ConversationSource) -> None:
+        assert source.entry_surface is EntrySurface.BOT
+
+    @pytest.mark.parametrize("source", list(ConversationSource))
+    def test_no_source_is_left_without_a_surface(self, source: ConversationSource) -> None:
+        assert isinstance(source.entry_surface, EntrySurface)

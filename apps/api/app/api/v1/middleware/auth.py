@@ -38,7 +38,6 @@ from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
 from app.db.repositories.users import user_repository
-from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
 from app.services.connected_apps.access import ConnectedAppPrincipal, resolve_access
@@ -122,10 +121,8 @@ def request_analytics_context(request: Request) -> AnalyticsContext:
         surface = EntrySurface.BOT
     elif user is not None and user.impersonated:
         surface = EntrySurface.VOICE
-    elif request_client_source(request) is ConversationSource.DESKTOP:
-        surface = EntrySurface.DESKTOP
     else:
-        surface = EntrySurface.WEB
+        surface = request_client_source(request).entry_surface
     if request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN:
         attribution = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
     else:
