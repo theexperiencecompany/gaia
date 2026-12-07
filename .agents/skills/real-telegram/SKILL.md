@@ -30,21 +30,27 @@ worktree's `.env.worktree` (its ports and `MONGO_DB_NAME`) and `DEV_USER` into t
 1. Stack up with real models, in its own terminal (it stays in the foreground):
    `mise infisical -- dev --agent`. Wait until the API answers before going on:
 
-       mise exec -- sh -c 'until curl -sf "http://localhost:${API_PORT:-8000}/health/ready" >/dev/null; do sleep 2; done'
+       mise exec -- sh -c 'for _ in $(seq 150); do curl -sf "http://localhost:${API_PORT:-8000}/health/ready" >/dev/null && exit 0; sleep 2; done; echo "API not ready after 5 minutes: read the stack terminal" >&2; exit 1'
 
 2. Make the dev user Pro: `mise seed`. Without it the bot answers "This platform is part of GAIA Pro".
 3. Link the founder's Telegram account (id `6222050155`) to the dev user in this worktree's DB.
-   The API reads `MONGO_DB_NAME`, and `GAIA` when it is unset:
+   It needs a host `mongosh` and `redis-cli` (`brew install mongosh redis`). The API reads
+   `MONGO_DB_NAME`, and `GAIA` when it is unset:
 
        mise exec -- sh -c 'mongosh --quiet "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --eval "
          const other = db.users.findOne({\"platform_links.telegram.id\": \"6222050155\", email: {\$ne: \"$DEV_USER\"}}, {email: 1});
          if (other) throw new Error(\"Telegram 6222050155 is linked to \" + other.email + \": unlink it there first\");
-         const r = db.users.updateOne({email: \"$DEV_USER\"}, {\$set: {\"platform_links.telegram\": {id: \"6222050155\"}}});
-         if (r.matchedCount !== 1) throw new Error(\"no user $DEV_USER: run mise seed first\");
-         print(\"linked $DEV_USER\");"'
+         const me = db.users.findOne({email: \"$DEV_USER\"}, {platform_links: 1});
+         if (!me) throw new Error(\"no user $DEV_USER: run mise seed first\");
+         const held = me.platform_links && me.platform_links.telegram && me.platform_links.telegram.id;
+         if (held && held !== \"6222050155\") throw new Error(\"$DEV_USER is linked to Telegram \" + held + \": unlink it first\");
+         db.users.updateOne({email: \"$DEV_USER\"}, {\$set: {\"platform_links.telegram\": {id: \"6222050155\"}}});
+         print(\"linked $DEV_USER\");" && redis-cli -u "$REDIS_URL" DEL bot_user:telegram:6222050155 >/dev/null'
 
-   It stops, naming the user, when another account in this DB already holds the link; unlink that
-   one (`$unset: {"platform_links.telegram": ""}` on its email) and rerun. Without a link the bot
+   It stops, naming the account, when another user in this DB holds the link or the dev user is
+   linked to a different Telegram id; unlink that one (`$unset: {"platform_links.telegram": ""}`
+   on its email) and rerun. The `DEL` drops the bot's cached identity for the id, which would
+   otherwise keep answering as the previous holder for up to ten minutes. Without a link the bot
    answers "Your Telegram account isn't linked to GAIA yet".
 4. Start exactly one bot: a second one gets a Telegram 409 and sits idle while the old one answers.
    Check first; this lists every bot process, `tsx watch` ones from `mise dev:bots` included, with
