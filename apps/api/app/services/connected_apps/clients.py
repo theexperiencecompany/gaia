@@ -107,16 +107,20 @@ async def prune_unused_clients() -> int:
         ConnectedAppGrant.status == ConnectedAppGrantStatus.ACTIVE,
     )
     async with get_db_session() as session:
-        pruned = await session.execute(
-            delete(ConnectedAppClient).where(
-                ConnectedAppClient.refreshed_at < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
-                ~active_grant,
+        pruned = (
+            await session.execute(
+                delete(ConnectedAppClient)
+                .where(
+                    ConnectedAppClient.refreshed_at < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
+                    ~active_grant,
+                )
+                .returning(ConnectedAppClient.client_id)
             )
-        )
+        ).all()
         await session.commit()
-    if pruned.rowcount:
-        log.set(connected_app={"clients_pruned": pruned.rowcount})
-    return pruned.rowcount
+    if pruned:
+        log.set(connected_app={"clients_pruned": len(pruned)})
+    return len(pruned)
 
 
 def client_identity(client: ConnectedAppClient) -> ClientIdentity:
