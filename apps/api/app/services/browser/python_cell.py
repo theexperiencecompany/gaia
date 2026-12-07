@@ -12,7 +12,7 @@ from functools import partial
 import hashlib
 import json
 
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import Question, RefusalKind
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_HARMLESS_KEPT,
@@ -33,8 +33,6 @@ from app.services.browser.store import JudgedStep
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 from app.utils.sites import host_of
 from shared.py.wide_events import log
-
-_CHECK, _TYPE_SECRET = "check", "type_secret"
 
 
 def _harmless_key(refusal: RefusalInfo) -> str:
@@ -88,9 +86,9 @@ async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
 
 
 async def _answer(browser: LiveBrowser, question: CellQuestion) -> dict[str, object]:
-    if question.type == _CHECK and question.refusal_id:
+    if question.type is Question.CHECK and question.refusal_id:
         return await _check(browser, question.refusal_id)
-    if question.type == _TYPE_SECRET and question.name:
+    if question.type is Question.TYPE_SECRET and question.name:
         return await _type_secret(browser, question.name)
     raise ValueError(f"A browser cell asked an unknown question: {question.type}")
 

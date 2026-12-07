@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from e2b import CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
+from pydantic import ValidationError
 import pytest
 
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
@@ -30,7 +31,12 @@ from app.constants.browser_sandbox import (
 )
 from app.services.browser import sandbox_runner
 from app.services.browser.exceptions import BrowserUnavailableError
-from app.services.browser.sandbox_runner import CellQuestion, prepare_sandbox, run_cell
+from app.services.browser.sandbox_runner import (
+    RUNNER_SOURCES,
+    CellQuestion,
+    prepare_sandbox,
+    run_cell,
+)
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from tests.unit.services.browser.conftest import host_session
 
@@ -176,6 +182,13 @@ async def test_a_cell_s_questions_are_answered_on_its_stdin(sandbox: Any) -> Non
     assert fake.handles[0][2].stdin[1] == {"permitted": True}
 
 
+async def test_a_question_the_api_does_not_know_fails_the_cell(sandbox: Any) -> None:
+    sandbox([[_line({"ask": {"type": "read_secret", "name": "pw"}})]])
+
+    with pytest.raises(ValidationError, match="read_secret"):
+        await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+
 async def test_a_line_split_across_chunks_is_read_whole(sandbox: Any) -> None:
     text = _line(_RESULT)
     sandbox([[lambda cell: (cell.say(text[:10]), cell.say(text[10:]))]])
@@ -205,8 +218,7 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
         {"permitted": True},
     ]
     assert fake.written == {
-        str(SANDBOX_BROWSER_RUNNER_DIR / name): (sandbox_runner._RUNNER_SOURCE / name).read_text()
-        for name in SANDBOX_BROWSER_RUNNER_FILES
+        str(SANDBOX_BROWSER_RUNNER_DIR / path.name): path.read_text() for path in RUNNER_SOURCES
     }
     assert fake.foreground_timeouts[SANDBOX_BROWSER_INSTALL_COMMAND] == (
         SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
@@ -318,7 +330,10 @@ async def test_preparing_the_sandbox_installs_the_runner(sandbox: Any) -> None:
 
     await prepare_sandbox("u1")
 
-    assert len(fake.written) == len(SANDBOX_BROWSER_RUNNER_FILES)
+    assert sorted(fake.written) == sorted(
+        str(SANDBOX_BROWSER_RUNNER_DIR / name)
+        for name in (*SANDBOX_BROWSER_RUNNER_FILES, "sandbox_wire.py")
+    )
     assert fake.foreground == [SANDBOX_BROWSER_INSTALL_COMMAND]
 
 

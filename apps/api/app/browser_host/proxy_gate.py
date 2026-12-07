@@ -27,20 +27,20 @@ from app.browser_host.cdp_mux import (
     cdp_detach,
 )
 from app.browser_host.cdp_policy import (
-    CALL_FUNCTION_METHOD,
     NAVIGATE_METHOD,
     CdpRule,
     rule_for,
 )
 from app.browser_host.gate_records import (
     GateRecord,
+    PermitAction,
     PermitKey,
     Refusal,
-    RefusalKind,
     SecretDocument,
     code_hash,
     dialog_permit,
 )
+from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, REFUSAL_KEY, RefusalKind
 from app.constants.browser import UserOnlyStep
 from app.services.browser.elements import (
     ELEMENT_FACTS_FUNCTION,
@@ -80,8 +80,6 @@ _COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
 _DIALOG_OPENING = "Page.javascriptDialogOpening"
 _DIALOG_CLOSED = "Page.javascriptDialogClosed"
 _ATTACHED = "Target.attachedToTarget"
-#: A permit's action for page JavaScript on a page holding a secret: it stands until it lapses.
-_SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
 #: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
 SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
 #: The element a click lands on, climbed to the control that owns it (a span inside a button is the button);
@@ -128,7 +126,7 @@ def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None =
     if refusal is not None:
         error["data"] = json.dumps(
             {
-                "gaia_refusal": refusal.refusal_id,
+                REFUSAL_KEY: refusal.refusal_id,
                 "kind": refusal.kind.value,
                 "summary": refusal.summary,
             }
@@ -399,7 +397,7 @@ class CdpGate:
         except (CdpCommandError, KeyError, CDPTimeoutError) as exc:
             return self._refuse_unreadable(exc)
         code = _code_of(message)
-        key = PermitKey(self._page(session), _SECRET_READ, code_hash(code))
+        key = PermitKey(self._page(session), PermitAction.SECRET_READ, code_hash(code))
         if document not in self._secret_documents or self._record.holds(key):
             return None
         return await self._hold_code(session, SECRET_PAGE_READ, code, key)
@@ -407,7 +405,7 @@ class CdpGate:
     def prepare_evaluation(self, message: CdpFrame) -> tuple[CdpFrame, bool]:
         """Return the evaluation to send and whether it runs side-effect free (no permit for its code)."""
         code = _code_of(message)
-        key = PermitKey(self._page(_session_of(message)), "code", code_hash(code))
+        key = PermitKey(self._page(_session_of(message)), PermitAction.CODE, code_hash(code))
         if self._record.take(key):
             return message, False
         guarded = dict(message)
@@ -418,7 +416,7 @@ class CdpGate:
         """Keep the refusal of an evaluation V8 stopped for a side effect: the classifier decides it."""
         session = _session_of(message)
         code = _code_of(message)
-        key = PermitKey(self._page(session), "code", code_hash(code))
+        key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
         try:
             typed_only = await self._inspect.typed_only_field(session)
         except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
@@ -479,7 +477,7 @@ class CdpGate:
         )
         if located is None:
             return None
-        return self._decide(session, "click", located, (Gesture.CLICK,), verb="Click")
+        return self._decide(session, PermitAction.CLICK, located, (Gesture.CLICK,), verb="Click")
 
     async def _check_key(self, message: CdpFrame) -> Refusal | None:
         params = _params(message)
@@ -493,8 +491,8 @@ class CdpGate:
         if located is None:
             return None
         if gestures:
-            action = "enter" if Gesture.ENTER in gestures else "space"
-            verb = "Press Enter in" if action == "enter" else "Press Space on"
+            action = PermitAction.ENTER if Gesture.ENTER in gestures else PermitAction.SPACE
+            verb = "Press Enter in" if action is PermitAction.ENTER else "Press Space on"
             return self._decide(session, action, located, gestures, verb=verb)
         return self._typing_refusal(located)
 
@@ -517,7 +515,7 @@ class CdpGate:
     def _decide(
         self,
         session: str,
-        action: str,
+        action: PermitAction,
         located: Located,
         gestures: tuple[Gesture, ...],
         *,

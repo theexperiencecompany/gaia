@@ -7,7 +7,7 @@ from enum import StrEnum
 from playwright.sync_api import StorageState
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind
 from app.constants.browser import BROWSER_SESSION_LEASE_MAX_SECONDS, BrowserEngine
 
 
@@ -60,14 +60,19 @@ class HealthResponse(BaseModel):
     cdp_responsive: bool
 
 
-class RefusalInfo(BaseModel):
-    """A command the CDP gate stopped, as the host recorded it (gate_records.Refusal)."""
+class RefusalNote(BaseModel):
+    """A command the CDP gate stopped, as its refused reply names it to the sandbox."""
 
     model_config = ConfigDict(frozen=True)
 
     refusal_id: str
     kind: RefusalKind
     summary: str
+
+
+class RefusalInfo(RefusalNote):
+    """A command the CDP gate stopped, as the host recorded it (gate_records.Refusal)."""
+
     url: str
     #: The final-step or user-only category, "" for page JavaScript.
     category: str

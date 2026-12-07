@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.browser_host.gate_records import RefusalKind
-from app.browser_host.wire import ConflictReason, RefusalInfo
+from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.wire import ConflictReason, RefusalInfo, RefusalNote
 from app.constants.browser import (
     SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
@@ -24,7 +24,6 @@ from app.services.browser.sandbox_runner import (
     CellImage,
     CellPage,
     CellQuestion,
-    CellRefusal,
     CellResult,
     CellTab,
 )
@@ -225,13 +224,6 @@ async def test_a_secret_given_to_another_server_asks_for_it_again_and_an_unknown
     ]
 
 
-async def test_an_unknown_question_from_the_sandbox_is_an_error(cell: _Cell) -> None:
-    cell.questions = [CellQuestion(type="read_secret", name="pw")]
-
-    with pytest.raises(ValueError, match="unknown question"):
-        await python_cell.run_python(_browser(), "x", "Reading")
-
-
 async def test_the_executor_reads_the_output_the_page_and_other_tabs_with_every_secret_masked(
     cell: _Cell,
 ) -> None:
@@ -287,7 +279,7 @@ async def test_a_step_only_the_user_takes_is_said_in_the_executors_terms_and_hol
     )
     cell.result = CellResult(
         error="Stopped",
-        refusal=CellRefusal(refusal_id="r9", kind=RefusalKind.USER_ONLY.value, summary="x"),
+        refusal=RefusalNote(refusal_id="r9", kind=RefusalKind.USER_ONLY, summary="x"),
     )
     browser = _browser()
 
@@ -347,9 +339,9 @@ async def test_an_untitled_page_is_said_as_untitled(cell: _Cell) -> None:
     [
         CellQuestion(type="check"),
         CellQuestion(type="type_secret"),
-        CellQuestion(type="", name="pw"),
+        CellQuestion(type="refused", refusal_id="r1"),
     ],
-    ids=["check-without-refusal", "secret-without-name", "no-type"],
+    ids=["check-without-refusal", "secret-without-name", "refused-is-the-runners-own"],
 )
 async def test_a_question_missing_what_it_asks_about_is_an_error(
     cell: _Cell, question: CellQuestion

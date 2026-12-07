@@ -22,7 +22,9 @@ from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from pydantic import BaseModel, Field
 
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host import sandbox_wire
+from app.browser_host.sandbox_wire import Question, RunnerLine
+from app.browser_host.wire import RefusalNote
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
@@ -44,7 +46,11 @@ from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from shared.py.wide_events import log
 
 _RUNNER_SOURCE = Path(__file__).resolve().parents[3] / "scripts" / "sandbox_browser"
-_READY, _ASK, _RESULT, _DOWN = "ready", "ask", "result", "down"
+#: Every file the runner directory holds: the runner, its REPL helpers and the wire they share.
+RUNNER_SOURCES = (
+    *(_RUNNER_SOURCE / name for name in SANDBOX_BROWSER_RUNNER_FILES),
+    Path(sandbox_wire.__file__),
+)
 _LOG_TAIL_LINES = 20
 _STDERR_TAIL_CHARS = 2000
 
@@ -52,7 +58,7 @@ _STDERR_TAIL_CHARS = 2000
 class CellQuestion(BaseModel):
     """What a running cell asks GAIA: a page-JavaScript check, or a secret to type."""
 
-    type: str
+    type: Question
     refusal_id: str | None = None
     name: str | None = None
 
@@ -76,14 +82,6 @@ class CellPage(BaseModel):
     unread: str | None = None
 
 
-class CellRefusal(BaseModel):
-    """A step the host's gate stopped during the cell."""
-
-    refusal_id: str
-    kind: RefusalKind
-    summary: str
-
-
 class CellImage(BaseModel):
     data: str
     media_type: str
@@ -97,7 +95,7 @@ class CellResult(BaseModel):
     #: Images the cell showed (browser-use's screenshot helpers).
     images: list[CellImage] = Field(default_factory=list)
     page: CellPage = Field(default_factory=CellPage)
-    refusal: CellRefusal | None = None
+    refusal: RefusalNote | None = None
 
 
 class _Lines:
@@ -122,10 +120,8 @@ def _runners_of(conversation_id: str) -> str:
 
 async def _install(sbx: AsyncSandbox) -> None:
     """Write the API's runner files and install the pinned browser-use unless the sandbox has it."""
-    for name in SANDBOX_BROWSER_RUNNER_FILES:
-        await sbx.files.write(
-            str(SANDBOX_BROWSER_RUNNER_DIR / name), (_RUNNER_SOURCE / name).read_text()
-        )
+    for source in RUNNER_SOURCES:
+        await sbx.files.write(str(SANDBOX_BROWSER_RUNNER_DIR / source.name), source.read_text())
     await sbx.commands.run(
         SANDBOX_BROWSER_INSTALL_COMMAND, timeout=SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
     )
@@ -159,7 +155,7 @@ async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHo
     )
     try:
         async with asyncio.timeout(SANDBOX_BROWSER_START_TIMEOUT_SECONDS):
-            while _READY not in await lines.queue.get():
+            while RunnerLine.READY not in await lines.queue.get():
                 pass
     except TimeoutError as exc:
         await handle.kill()
@@ -217,8 +213,8 @@ async def _cell(
     deadline = BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
     try:
         async with asyncio.timeout(deadline):
-            while _ASK in (line := await _next_line(lines, exited)):
-                await _send(handle, await answer(CellQuestion.model_validate(line[_ASK])))
+            while RunnerLine.ASK in (line := await _next_line(lines, exited)):
+                await _send(handle, await answer(CellQuestion.model_validate(line[RunnerLine.ASK])))
     except TimeoutError as exc:
         raise BrowserUnavailableError(
             f"The browser runner did not answer the cell within {deadline:g}s"
@@ -249,14 +245,14 @@ async def run_cell(
     async with acquire_sandbox(user_id) as sbx:
         sandbox = _e2b(sbx)
         line = await _cell(sandbox, host.session_id, code, answer)
-        restarted = _DOWN in line
+        restarted = RunnerLine.DOWN in line
         if restarted:
             await _install(sandbox)
             await _start_runner(sandbox, conversation_id, host)
             line = await _cell(sandbox, host.session_id, code, answer)
-        if _RESULT not in line:
+        if RunnerLine.RESULT not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
-        result = CellResult.model_validate(line[_RESULT])
+        result = CellResult.model_validate(line[RunnerLine.RESULT])
     log.set_ns(
         "browser",
         cell={

@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
 
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_REFUSAL_ARGUMENT,

@@ -1,0 +1,52 @@
+"""The words the user's sandbox, the host's CDP gate and the API share about a browser cell.
+
+The API ships this file into the sandbox beside the runner (sandbox_runner._install), so
+the runner, its REPL helpers and GAIA read one vocabulary. It imports only the standard
+library: the sandbox has neither GAIA nor its dependencies.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class RefusalKind(StrEnum):
+    """Why the gate stopped a command."""
+
+    #: Page JavaScript with a side effect: the classifier decides (auto mode).
+    NEEDS_CHECK = "needs_check"
+    #: A final step (submit, send, pay, agree, delete): the user approves it.
+    NEEDS_APPROVAL = "needs_approval"
+    #: A step only the user may take: never permitted.
+    USER_ONLY = "user_only"
+    #: A command the sandbox may never send.
+    FORBIDDEN = "forbidden"
+
+
+class RunnerLine(StrEnum):
+    """The one key of each JSON line the runner prints for the API."""
+
+    READY = "ready"
+    ASK = "ask"
+    RESULT = "result"
+    #: No runner serves the session: the API starts one and sends the cell again.
+    DOWN = "down"
+
+
+class Question(StrEnum):
+    """What a running cell asks: the API answers the first two, the runner keeps the third."""
+
+    CHECK = "check"
+    TYPE_SECRET = "type_secret"
+    #: A step the gate stopped, kept for the cell's result.
+    REFUSED = "refused"
+
+
+#: The key of a refused command's CDP error data that names its refusal.
+REFUSAL_KEY = "gaia_refusal"
+#: GAIA's own CDP method: input commands run in order on the host, one round trip.
+BATCH_METHOD = "Gaia.batch"
+EVALUATE_METHOD = "Runtime.evaluate"
+CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
+#: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
+PAGE_JS_METHODS = frozenset({EVALUATE_METHOD, CALL_FUNCTION_METHOD})

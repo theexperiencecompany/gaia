@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME

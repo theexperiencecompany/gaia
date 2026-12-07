@@ -9,7 +9,7 @@ import pytest
 
 from app.agents.llm.client import silent_metered_config
 from app.agents.prompts.browser_prompts import PAGE_CHANGE_CHECK
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import (
     BROWSER_PAGE_CHECK_LABEL,

@@ -14,23 +14,26 @@ import hashlib
 import secrets
 import time
 
+from app.browser_host.sandbox_wire import RefusalKind
+
 #: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
 _REFUSALS_KEPT = 32
 #: How long a permit stays usable: the stopped cell is rerun right after the approval.
 PERMIT_TTL_SECONDS = 120.0
 
 
-class RefusalKind(StrEnum):
-    """Why the gate stopped a command."""
+class PermitAction(StrEnum):
+    """What a permit lets through."""
 
-    #: Page JavaScript with a side effect: the classifier decides (auto mode).
-    NEEDS_CHECK = "needs_check"
-    #: A final step (submit, send, pay, agree, delete): the user approves it.
-    NEEDS_APPROVAL = "needs_approval"
-    #: A step only the user may take: never permitted.
-    USER_ONLY = "user_only"
-    #: A command the sandbox may never send.
-    FORBIDDEN = "forbidden"
+    CLICK = "click"
+    ENTER = "enter"
+    SPACE = "space"
+    #: Answering OK to a dialog.
+    DIALOG = "dialog"
+    #: One piece of page JavaScript.
+    CODE = "code"
+    #: Page JavaScript on a page holding a secret: it stands until it lapses.
+    SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
 
 
 def code_hash(code: str) -> str:
@@ -52,8 +55,7 @@ class PermitKey:
 
     #: The page target the action is on, so a permit outlives the connection that was refused.
     page: str
-    #: "click", "enter", "space", "dialog", "code" or "secret_read".
-    action: str
+    action: PermitAction
     #: The element's backendNodeId, or the code's hash; "" for a dialog.
     subject: str
 
@@ -137,4 +139,4 @@ class GateRecord:
 
 def dialog_permit(page: str) -> PermitKey:
     """Return the permit to answer OK to a dialog on page."""
-    return PermitKey(page, "dialog", "")
+    return PermitKey(page, PermitAction.DIALOG, "")

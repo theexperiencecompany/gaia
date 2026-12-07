@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from app.browser_host.sandbox_wire import BATCH_METHOD, CALL_FUNCTION_METHOD, EVALUATE_METHOD
+
 
 class CdpRule(StrEnum):
     """How the proxy treats one command from the sandbox."""
@@ -36,9 +38,6 @@ class CdpRule(StrEnum):
     REFUSE = "refuse"
 
 
-BATCH_METHOD = "Gaia.batch"
-EVALUATE_METHOD = "Runtime.evaluate"
-CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
 MOUSE_METHOD = "Input.dispatchMouseEvent"
 KEY_METHOD = "Input.dispatchKeyEvent"
 INSERT_TEXT_METHOD = "Input.insertText"
@@ -99,6 +98,19 @@ _FORWARDED = frozenset(
         "Target.closeTarget",
         "Target.setAutoAttach",
         "Target.setDiscoverTargets",
+    }
+)
+#: The commands a Gaia.batch may carry: input, focus and page reads, never navigation or another batch.
+BATCHABLE = frozenset(
+    {
+        MOUSE_METHOD,
+        KEY_METHOD,
+        INSERT_TEXT_METHOD,
+        "DOM.focus",
+        "DOM.scrollIntoViewIfNeeded",
+        "DOM.getBoxModel",
+        EVALUATE_METHOD,
+        CALL_FUNCTION_METHOD,
     }
 )
 _NAVIGATIONS = frozenset(

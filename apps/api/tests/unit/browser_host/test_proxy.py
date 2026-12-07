@@ -23,7 +23,6 @@ import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import proxy
-from app.browser_host.cdp_policy import BATCH_METHOD
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.proxy import (
     _filter_downstream,
@@ -37,6 +36,7 @@ from app.browser_host.proxy import (
     without_secrets,
 )
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
+from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
@@ -829,7 +829,7 @@ async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record
 
     assert reply["id"] == 41
     held = json.loads(reply["error"]["data"])
-    refusal = running.session.gate.refusals[held["gaia_refusal"]]
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]]
     assert refusal.kind.value == "needs_check"
     assert refusal.url == "https://shop.test/"
     assert refusal.permit.page == "page-1"
@@ -937,7 +937,7 @@ async def test_ok_to_an_open_confirm_dialog_is_held_for_the_user(running: _Proxy
     reply = await running.client.next_frame()
 
     held = json.loads(reply["error"]["data"])
-    refusal = running.session.gate.refusals[held["gaia_refusal"]]
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]]
     assert reply["id"] == 12
     assert reply["error"]["message"] == f"{refusal.summary}: {refusal.kind.value}"
     assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary

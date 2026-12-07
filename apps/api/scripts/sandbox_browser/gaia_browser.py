@@ -27,6 +27,7 @@ import time
 from browser_use import Browser
 from browser_use.browser.browser import _daemon_cdp, _daemon_request
 from browser_use.repl.session import Repl
+from sandbox_wire import Question, RunnerLine
 
 #: Where serve listens, one socket per host session; the worker reaches it through
 #: BU_GAIA_SOCKET (a BU_ name crosses its env allowlist).
@@ -36,10 +37,6 @@ HELPERS_FILE = Path(__file__).with_name("agent_helpers.py")
 #: Rebinds type_secret in a fresh worker: the worker defines its own after the helpers load.
 _SETUP_CELL = "type_secret = gaia_type_secret\ndel secret_names"
 _STREAM_LIMIT = 64 * 1024 * 1024
-#: The stdout line kinds the API reads.
-_ASK, _RESULT, _DOWN = "ask", "result", "down"
-#: A question that needs no answer from the API: the runner keeps it for the cell's result.
-_REFUSED = "refused"
 _IDLE_CHECK_SECONDS = 15.0
 #: How long the tab read after a cell may take; the API's cell margin covers it.
 _PAGE_READ_SECONDS = 5.0
@@ -71,13 +68,13 @@ class _Runner:
             writer.close()
 
     async def _answer(self, question: dict) -> dict:
-        if question["type"] == _REFUSED:
+        if question["type"] == Question.REFUSED:
             self.refusal = question
             return {}
         if self.client is None:
             return {"error": "no cell is running"}
         reader, writer = self.client
-        writer.write(json.dumps({_ASK: question}).encode() + b"\n")
+        writer.write(json.dumps({RunnerLine.ASK: question}).encode() + b"\n")
         await writer.drain()
         return json.loads(await reader.readline())
 
@@ -98,7 +95,7 @@ class _Runner:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = {"attached": None, "tabs": [], "unread": repr(exc)}
         result["refusal"] = self.refusal
-        writer.write(json.dumps({_RESULT: result}).encode() + b"\n")
+        writer.write(json.dumps({RunnerLine.RESULT: result}).encode() + b"\n")
 
     async def _run(self, code: str, deadline: float) -> dict:
         """Run code in a set-up worker, the worker's start and setup counted against the cell's own deadline."""
@@ -163,6 +160,8 @@ async def serve(session: str, idle_seconds: float) -> None:
     env = await browser.start()
     socket_path = _socket(session)
     env["BU_GAIA_SOCKET"] = str(socket_path)
+    # The helpers the worker loads read the shared wire from here.
+    env["PYTHONPATH"] = str(Path(__file__).parent)
     workspace = WORKSPACE / session
     agent_workspace = workspace / ".browser-use" / "agent-workspace"
     agent_workspace.mkdir(parents=True, exist_ok=True)
@@ -172,7 +171,7 @@ async def serve(session: str, idle_seconds: float) -> None:
     SOCKET_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     socket_path.unlink(missing_ok=True)
     server = await asyncio.start_unix_server(runner.handle, socket_path, limit=_STREAM_LIMIT)
-    print(json.dumps({"ready": True}), flush=True)
+    print(json.dumps({RunnerLine.READY: True}), flush=True)
     try:
         async with server:
             await _exit_when_done(runner, idle_seconds)
@@ -187,14 +186,14 @@ async def cell(session: str) -> None:
     try:
         reader, writer = await asyncio.open_unix_connection(_socket(session), limit=_STREAM_LIMIT)
     except (FileNotFoundError, ConnectionRefusedError):
-        print(json.dumps({_DOWN: True}), flush=True)
+        print(json.dumps({RunnerLine.DOWN: True}), flush=True)
         return
     writer.write(json.dumps({"op": "cell", **request}).encode() + b"\n")
     await writer.drain()
     while line := await reader.readline():
         sys.stdout.write(line.decode())
         sys.stdout.flush()
-        if _RESULT in json.loads(line):
+        if RunnerLine.RESULT in json.loads(line):
             return
         answer = await asyncio.to_thread(sys.stdin.readline)
         writer.write(answer.encode())

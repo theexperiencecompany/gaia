@@ -11,17 +11,15 @@ import pytest
 from app.browser_host import proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.cdp_policy import (
-    CALL_FUNCTION_METHOD,
     DIALOG_METHOD,
-    EVALUATE_METHOD,
     INSERT_TEXT_METHOD,
     KEY_METHOD,
     MOUSE_METHOD,
 )
 from app.browser_host.gate_records import (
     GateRecord,
+    PermitAction,
     PermitKey,
-    RefusalKind,
     SecretDocument,
     code_hash,
 )
@@ -34,6 +32,7 @@ from app.browser_host.proxy_gate import (
     is_side_effect_reply,
     refusal_reply,
 )
+from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD, RefusalKind
 from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
@@ -203,7 +202,7 @@ async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_thro
     assert refusal.summary == 'Click "Place order"'
     assert refusal.url == _URL
     assert refusal.category == "pay"
-    assert refusal.permit == PermitKey(_PAGE, "click", "42")
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.CLICK, "42")
     assert engine.params_for("DOM.getNodeForLocation")[0] == {
         "x": 10,
         "y": 20,
@@ -217,7 +216,7 @@ async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_thro
 
     record.permit(refusal.refusal_id)
     assert await gate.check(_press()) is None
-    assert record.holds(PermitKey(_PAGE, "dialog", ""))
+    assert record.holds(PermitKey(_PAGE, PermitAction.DIALOG, ""))
     assert await gate.check(_press()) is not None
 
 
@@ -308,7 +307,7 @@ async def test_a_press_into_a_cross_origin_frame_is_decided_on_the_button_inside
 
     assert refusal is not None
     assert refusal.summary == 'Click "Pay now"'
-    assert refusal.permit == PermitKey(_PAGE, "click", "9")
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.CLICK, "9")
     inner = engine.attached[0]
     hits = [(p, s) for m, p, s in engine.calls if m == "DOM.getNodeForLocation"]
     assert hits[1] == ({"x": 50, "y": 30, "includeUserAgentShadowDOM": True}, inner)
@@ -436,7 +435,7 @@ async def test_enter_in_a_form_whose_enter_submits_is_its_submit(key: str, text:
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Press Enter in "Message"'
-    assert refusal.permit == PermitKey(_PAGE, "enter", "4")
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.ENTER, "4")
     assert engine.params_for(EVALUATE_METHOD)[0]["throwOnSideEffect"] is True
 
 
@@ -450,7 +449,7 @@ async def test_space_on_a_focused_final_button_is_its_click(key: str, text: str)
 
     assert refusal is not None
     assert refusal.summary == 'Press Space on "Delete account"'
-    assert refusal.permit == PermitKey(_PAGE, "space", "6")
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.SPACE, "6")
 
 
 @pytest.mark.parametrize("event", ["keyDown", "rawKeyDown", "char"])
@@ -568,7 +567,7 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Answer OK to the page\'s question "Delete this?"'
     assert (refusal.category, refusal.url) == ("delete", "https://shop.test/cart")
-    assert refusal.permit == PermitKey(_PAGE, "dialog", "")
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.DIALOG, "")
     record.permit(refusal.refusal_id)
     assert await gate.check(_dialog()) is None
     assert await gate.check(_dialog()) is not None
@@ -692,7 +691,7 @@ async def test_an_evaluation_runs_side_effect_free_until_its_code_is_permitted_o
     assert refusal.summary == "Run page JavaScript that changes the page"
     assert refusal.url == _URL
     assert refusal.code == "document.title = 'x'"
-    assert refusal.permit == PermitKey(_PAGE, "code", code_hash("document.title = 'x'"))
+    assert refusal.permit == PermitKey(_PAGE, PermitAction.CODE, code_hash("document.title = 'x'"))
 
     record.permit(refusal.refusal_id)
     assert gate.prepare_evaluation(message) == (message, False)
@@ -860,7 +859,7 @@ async def test_page_javascript_on_a_document_holding_a_secret_waits_for_a_check(
     assert refusal.summary == SECRET_PAGE_READ
     assert refusal.url == _URL
     assert refusal.code == "document.querySelector('#pw').value.length"
-    key = PermitKey(_PAGE, "secret_read", code_hash(refusal.code))
+    key = PermitKey(_PAGE, PermitAction.SECRET_READ, code_hash(refusal.code))
     assert refusal.permit == key
     assert [s for m, _, s in engine.calls if m == "Page.getFrameTree"] == [_PAGE]
 

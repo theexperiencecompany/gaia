@@ -16,16 +16,13 @@ import socket
 
 from browser_harness import helpers as _harness
 
+# Private: browser-harness copies every public name of this module into the cell.
+import sandbox_wire as _wire
+
 #: The helpers browser-harness loads over its own: it takes every public name of this module.
 __all__ = ["cdp", "click_at_xy", "fill_input", "gaia_type_secret", "press_key", "type_text"]
 #: The runner's socket: questions a cell asks GAIA (a check, a secret to type) go through it.
 _RUNNER_SOCKET = os.environ.get("BU_GAIA_SOCKET", "")
-_BATCH_METHOD = "Gaia.batch"
-_REFUSAL_KEY = "gaia_refusal"
-_NEEDS_CHECK = "needs_check"
-_NEEDS_APPROVAL = "needs_approval"
-#: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
-_JS_METHODS = frozenset({"Runtime.evaluate", "Runtime.callFunctionOn"})
 #: The longest GAIA takes to answer a question: a check runs a model, a secret is typed by the host.
 _ANSWER_TIMEOUT_SECONDS = 60.0
 #: Modifier bits: Alt, Ctrl, Meta turn a key into a shortcut; Shift is 8.
@@ -65,7 +62,7 @@ def _refusal(error: BaseException | dict) -> dict | None:
         except (ValueError, SyntaxError):
             return None
     data = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(data, str) or _REFUSAL_KEY not in data:
+    if not isinstance(data, str) or _wire.REFUSAL_KEY not in data:
         return None
     record = json.loads(data)
     return record | {"message": payload.get("message", "")}
@@ -73,9 +70,11 @@ def _refusal(error: BaseException | dict) -> dict | None:
 
 def _stop(record: dict) -> GaiaRefusal:
     """Report a stopped step to the runner and return the exception that ends the cell."""
-    kind, refusal_id, summary = record["kind"], record[_REFUSAL_KEY], record["summary"]
-    _ask({"type": "refused", "refusal_id": refusal_id, "kind": kind, "summary": summary})
-    if kind == _NEEDS_APPROVAL:
+    kind, refusal_id, summary = record["kind"], record[_wire.REFUSAL_KEY], record["summary"]
+    _ask(
+        {"type": _wire.Question.REFUSED, "refusal_id": refusal_id, "kind": kind, "summary": summary}
+    )
+    if kind == _wire.RefusalKind.NEEDS_APPROVAL:
         message = (
             f"Stopped before a final step: {summary}. It needs the user's approval: call "
             f"browser_submit(refusal_id={refusal_id!r}), then repeat exactly this step."
@@ -93,20 +92,23 @@ def _checked(run):
         record = _refusal(error)
         if record is None:
             raise
-        if record["kind"] != _NEEDS_CHECK:
+        if record["kind"] != _wire.RefusalKind.NEEDS_CHECK:
             raise _stop(record) from None
-    answer = _ask({"type": "check", "refusal_id": record[_REFUSAL_KEY]})
+    answer = _ask({"type": _wire.Question.CHECK, "refusal_id": record[_wire.REFUSAL_KEY]})
     if not answer.get("permitted"):
         raise _stop(
             record
-            | {"kind": _NEEDS_APPROVAL, "summary": answer.get("summary") or record["summary"]}
+            | {
+                "kind": _wire.RefusalKind.NEEDS_APPROVAL,
+                "summary": answer.get("summary") or record["summary"],
+            }
         ) from None
     return run()
 
 
 def _batch(commands: list[dict]) -> list[dict]:
     """Send commands as one Gaia.batch on the attached page; raise at the first one stopped or held by a dialog."""
-    replies = _harness.cdp(_BATCH_METHOD, commands=commands)["replies"]
+    replies = _harness.cdp(_wire.BATCH_METHOD, commands=commands)["replies"]
     for reply in replies:
         if "dialog" in reply:
             dialog = reply["dialog"]
@@ -174,7 +176,7 @@ def cdp(method, session_id=None, **params):
     def send():
         return _stock_cdp(method, session_id=session_id, **params)
 
-    return _checked(send) if method in _JS_METHODS else send()
+    return _checked(send) if method in _wire.PAGE_JS_METHODS else send()
 
 
 def fill_input(selector, text, clear_first=True, timeout=0.0):
@@ -220,7 +222,7 @@ def gaia_type_secret(name, selector=None):
         if object_id is None:
             raise RuntimeError(f"type_secret: element not found: {selector!r}")
         _batch([{"method": "DOM.focus", "params": {"objectId": object_id}}])
-    answer = _ask({"type": "type_secret", "name": name})
+    answer = _ask({"type": _wire.Question.TYPE_SECRET, "name": name})
     if "error" in answer:
         raise RuntimeError(f"type_secret({name!r}): {answer['error']}")
     return f"typed {name} on {answer['typed']}"

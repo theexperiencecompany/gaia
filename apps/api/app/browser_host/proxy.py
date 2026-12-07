@@ -26,7 +26,7 @@ from pydantic import JsonValue
 
 from app.browser_host.cdp_mux import CdpFrame
 from app.browser_host.cdp_policy import (
-    BATCH_METHOD,
+    BATCHABLE,
     NAVIGATE_METHOD,
     REQUEST_WILL_BE_SENT,
     WITHHELD_EVENTS,
@@ -37,6 +37,7 @@ from app.browser_host.cdp_policy import (
 from app.browser_host.gate_records import Refusal
 from app.browser_host.proxy_gate import CdpGate, OpenDialog, is_side_effect_reply, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
+from app.browser_host.sandbox_wire import BATCH_METHOD
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.log_tags import LogTag
 from app.services.browser.secrets import value_masker
@@ -67,19 +68,6 @@ _NAVIGATION_METHODS = frozenset({NAVIGATE_METHOD, _CREATE_TARGET_METHOD})
 _BLANK_URL = "about:blank"
 # The load signal that closes a navigation's timing (see metrics.py).
 _LOAD_EVENT_METHOD = "Page.loadEventFired"
-#: The commands a Gaia.batch may carry: input, focus and page reads, never navigation or another batch.
-_BATCHABLE = frozenset(
-    {
-        "Input.dispatchMouseEvent",
-        "Input.dispatchKeyEvent",
-        "Input.insertText",
-        "DOM.focus",
-        "DOM.scrollIntoViewIfNeeded",
-        "DOM.getBoxModel",
-        "Runtime.evaluate",
-        "Runtime.callFunctionOn",
-    }
-)
 _CONTEXT_PARAM = "browserContextId"
 _TARGET_INFOS = "targetInfos"
 _ACTIVATE_TARGET_METHOD = "Target.activateTarget"
@@ -358,7 +346,7 @@ class _Bridge:
         replies: list[CdpFrame] = []
         for command in commands:
             method = command.get("method") if isinstance(command, dict) else None
-            if method not in _BATCHABLE:
+            if method not in BATCHABLE:
                 replies.append(refusal_reply(None, f"{method} cannot run in a batch"))
                 break
             inner: CdpFrame = {"method": method, "params": command.get("params") or {}}

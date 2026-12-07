@@ -16,6 +16,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import time
 from typing import Any
@@ -33,6 +34,7 @@ from app.constants.browser_sandbox import (
     SANDBOX_BROWSER_QUIET_ENV,
 )
 from app.services.browser.irreversible import Gesture
+from app.services.browser.sandbox_runner import RUNNER_SOURCES
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
@@ -548,8 +550,12 @@ async def _serving_runner(
     gated: _Gated, sandbox_venv: Path, home: Path
 ) -> AsyncIterator[_ServingRunner]:
     """Start the real sandbox runner on a fresh host session and wait for it to serve."""
-    script = Path(__file__).parents[4] / "scripts" / "sandbox_browser" / "gaia_browser.py"
-    command = [str(sandbox_venv / "bin" / "python"), str(script)]
+    # The runner directory as the API ships it: the runner beside the wire it imports.
+    runner_dir = home / "runner"
+    runner_dir.mkdir()
+    for source in RUNNER_SOURCES:
+        shutil.copyfile(source, runner_dir / source.name)
+    command = [str(sandbox_venv / "bin" / "python"), str(runner_dir / "gaia_browser.py")]
     async with httpx.AsyncClient(
         base_url=gated.host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=30
     ) as http:

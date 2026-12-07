@@ -10,7 +10,7 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.tools import browser_tools as tools
-from app.browser_host.gate_records import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import PageLoad, RefusalInfo
 from app.constants.browser import (
     ALREADY_ON_PAGE,
