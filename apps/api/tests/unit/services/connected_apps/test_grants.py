@@ -240,6 +240,19 @@ class TestReconsent:
         with pytest.raises(CredentialRevoked):
             await grants.rotate(first.refresh_token.get_secret_value())
 
+    async def test_consent_expires_only_the_idle_grant_of_that_user_and_app(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        other_app = await grants.authorize_grant(user_id, "other-app", [READ], "dcr")
+        other_user = await grants.authorize_grant(str(ObjectId()), CLIENT, [READ], "dcr")
+        for bystander in (other_app, other_user):
+            await _set(sessions, bystander.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+
+        await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        for bystander in (other_app, other_user):
+            assert (await _row(sessions, bystander.grant_id)).revoke_reason is None
+
     async def test_it_can_narrow_a_write_grant_back_to_read(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
     ) -> None:
