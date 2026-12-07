@@ -20,7 +20,6 @@ from app.browser_host.sandbox_wire import (
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_APPROVAL_CARRIED,
-    BROWSER_APPROVAL_STOP,
     BROWSER_STEP_REFUSED,
     BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
@@ -481,9 +480,14 @@ async def test_a_final_step_inside_a_frame_with_no_url_still_stops_for_approval(
 
     said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
 
-    assert said.startswith(BROWSER_APPROVAL_STOP)
-    assert browser.record.stopped is not None
-    assert browser.record.stopped.step == _PAID.model_copy(update={"site": None})
+    assert said == BROWSER_STOPPED_FOR_APPROVAL.format(
+        summary=_SUMMARY, submit="browser_submit(refusal_id='r1')"
+    )
+    assert browser.record.stopped == StoppedStep(
+        refusal_id="r1",
+        session_id=browser.host.session_id,
+        step=_PAID.model_copy(update={"site": None}),
+    )
 
 
 async def test_a_step_the_user_approved_before_the_pause_goes_through_without_asking_again(
