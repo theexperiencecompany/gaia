@@ -6,6 +6,7 @@ from enum import StrEnum
 from functools import partial
 from typing import ClassVar, override
 
+from mcp.shared.auth import OAuthClientMetadata
 from sqlalchemy import JSON, DateTime, Dialect, Enum as SQLEnum, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -48,6 +49,41 @@ class _ScopeList(TypeDecorator[list[ConnectedAppScope]]):
         return None if value is None else [ConnectedAppScope(scope) for scope in value]
 
 
+class ConnectedAppAccess(StrEnum):
+    """What a request on a grant may do: the product's word for a scope set, also the catalog's."""
+
+    READ = "read"
+    READ_WRITE = "read_write"
+
+    @classmethod
+    def of(cls, scopes: Iterable[ConnectedAppScope]) -> "ConnectedAppAccess":
+        return cls.READ_WRITE if ConnectedAppScope.WRITE in set(scopes) else cls.READ
+
+    @property
+    def scopes(self) -> list[ConnectedAppScope]:
+        return ConnectedAppScope.granted_by([ConnectedAppScope.WRITE] if self.can_write else [])
+
+    @property
+    def can_write(self) -> bool:
+        return self is ConnectedAppAccess.READ_WRITE
+
+    def capped_by(self, ceiling: "ConnectedAppAccess") -> "ConnectedAppAccess":
+        """The narrower of the two, so a grant narrowed in Settings beats an older token's ceiling."""
+        return ConnectedAppAccess.of(set(self.scopes) & set(ceiling.scopes))
+
+
+class ConnectedAppRegistration(StrEnum):
+    """How an app introduced itself; derived from its client_id, never stored."""
+
+    DCR = "dcr"
+    CIMD = "cimd"
+
+    @classmethod
+    def of(cls, client_id: str) -> "ConnectedAppRegistration":
+        # A DCR id is a uuid the library minted; a CIMD id is the https URL of the app's document.
+        return cls.CIMD if client_id.startswith("https://") else cls.DCR
+
+
 class ConnectedAppGrantStatus(StrEnum):
     """Lifecycle of a grant; revoking is final, a new consent makes a new grant."""
 
@@ -60,6 +96,7 @@ class ConnectedAppRevokeReason(StrEnum):
     REFRESH_REUSE = "refresh_reuse"
     IDLE = "idle"
     MEMBER_REMOVED = "member_removed"
+    CLIENT = "client"
 
 
 _string_enum = partial(
@@ -100,8 +137,56 @@ class ConnectedAppGrant(RefreshCredentialMixin, Base):
             postgresql_where=status == ConnectedAppGrantStatus.ACTIVE,
             sqlite_where=status == ConnectedAppGrantStatus.ACTIVE,
         ),
+        # The client prune's NOT EXISTS and the Settings list join read active grants by app.
+        Index(
+            "ix_connected_app_grants_client_active",
+            "client_id",
+            postgresql_where=status == ConnectedAppGrantStatus.ACTIVE,
+            sqlite_where=status == ConnectedAppGrantStatus.ACTIVE,
+        ),
     )
 
     @property
     def is_active(self) -> bool:
         return self.status == ConnectedAppGrantStatus.ACTIVE
+
+
+class _ClientMetadataColumn(TypeDecorator[OAuthClientMetadata]):
+    """RFC 7591 metadata as validated JSON; the secret is a column of its own, never in here."""
+
+    impl = JSON
+    cache_ok = True
+
+    @override
+    def process_bind_param(
+        self, value: OAuthClientMetadata | None, dialect: Dialect
+    ) -> dict[str, object] | None:
+        return None if value is None else value.model_dump(mode="json", exclude_none=True)
+
+    @override
+    def process_result_value(
+        self, value: dict[str, object] | None, dialect: Dialect
+    ) -> OAuthClientMetadata | None:
+        return None if value is None else OAuthClientMetadata.model_validate(value)
+
+
+class ConnectedAppClient(Base):
+    """A registered app: a DCR registration, or the cached copy of a CIMD document. Not per user."""
+
+    __tablename__ = "connected_app_clients"
+
+    client_id: Mapped[str] = mapped_column(String, primary_key=True)
+    client_metadata: Mapped[OAuthClientMetadata] = mapped_column(
+        _ClientMetadataColumn, nullable=False
+    )
+    # DCR confidential clients only; the library's ClientAuthenticator compares it in plaintext.
+    client_secret: Mapped[str | None] = mapped_column(String, nullable=True)
+    client_id_issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # CIMD: when the document was last fetched. DCR: the registration time.
+    refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("ix_connected_app_clients_refreshed_at", "refreshed_at"),)
+
+    @property
+    def registration(self) -> ConnectedAppRegistration:
+        return ConnectedAppRegistration.of(self.client_id)

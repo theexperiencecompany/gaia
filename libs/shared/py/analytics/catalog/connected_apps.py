@@ -15,7 +15,7 @@ __all__ = [
 #: How the app introduced itself: dynamic client registration, or a client metadata document.
 ConnectedAppRegistrationName = Literal["dcr", "cimd"]
 ConnectedAppAccessName = Literal["read", "read_write"]
-ConnectedAppRevokeReasonName = Literal["user", "refresh_reuse", "idle", "member_removed"]
+ConnectedAppRevokeReasonName = Literal["user", "refresh_reuse", "idle", "member_removed", "client"]
 
 
 class ConnectedAppAuthorized(ServerEvent):
