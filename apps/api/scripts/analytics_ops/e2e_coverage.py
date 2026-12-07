@@ -42,6 +42,8 @@ UNCOVERED: dict[str, Gap] = {
     "chat:message_refused": Gap.NOT_WRITTEN,
     "chat:message_unpinned": Gap.NOT_WRITTEN,
     "chat:turn_reacted": Gap.NOT_WRITTEN,
+    "connected_app:authorized": Gap.NOT_WRITTEN,
+    "connected_app:revoked": Gap.NOT_WRITTEN,
     "device:approved": Gap.NOT_WRITTEN,
     "device:revoked": Gap.NOT_WRITTEN,
     "device:self_paired": Gap.NOT_WRITTEN,
@@ -163,8 +165,6 @@ UNCOVERED: dict[str, Gap] = {
     "todos:trigger_expired": Gap.BACKGROUND,
     "briefing:day_zero_hello_sent": Gap.BACKGROUND,
     "briefing:provisioned": Gap.BACKGROUND,
-    "connected_app:authorized": Gap.NOT_DRIVABLE,
-    "connected_app:revoked": Gap.NOT_DRIVABLE,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification
     "reminder:completed": Gap.NOT_DRIVABLE,  # no journey fires a reminder
     "todos:run_result_delivered": Gap.NOT_DRIVABLE,  # no journey fires a tracked todo run
