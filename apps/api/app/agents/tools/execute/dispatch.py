@@ -38,7 +38,7 @@ from app.constants.execute import (
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS, TOOL_TIMEOUT_EXEMPT_TOOLS
 from app.constants.log_tags import LogTag
-from app.memory.user_time import resolve_user_timezone
+from app.memory.user_time import stored_home_timezone
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import (
@@ -100,15 +100,12 @@ async def dispatch_config_for(
     subagent_id: str | None = None,
     idempotency_key: str | None = None,
 ) -> RunnableConfig:
-    """Run config carrying the caller's identity in configurable AND metadata, which wrappers split.
+    """Return a run config carrying the caller's identity in configurable and metadata, which wrappers split.
 
-    Layered onto run_config when the call happens inside a graph run, so the tool
-    keeps that run's stream writer, stream and surface; a ledger redeem without it
-    crashed on get_stream_writer. stream_id and workflow_id name the run a call
-    outside any graph (a sandbox script's callback) belongs to, so a workflow
-    run's call lands in its record. idempotency_key is an outside app's own name for
-    the call, claimed as an in-graph call's id is: a repeat answers from the first run.
-    A run config with no home timezone gets the user's from their profile.
+    Layered onto run_config inside a graph run, so the tool keeps that run's stream writer and surface.
+    stream_id and workflow_id name the run an off-graph call belongs to; idempotency_key is an outside
+    app's name for the call, claimed like an in-graph call id so a repeat answers from the first run.
+    With no zone on the run, the home timezone comes from the profile, left out when it does not parse.
     """
     config: RunnableConfig = run_config.copy() if run_config is not None else {}
     run = {
@@ -121,16 +118,11 @@ async def dispatch_config_for(
         )
         if value
     }
-    home_timezone = (
-        read_agent_configurable(config).user_timezone
-        or (await resolve_user_timezone(user_id)).value
-    )
-    config["configurable"] = {
-        **config.get("configurable", {}),
-        "user_id": user_id,
-        "user_timezone": home_timezone,
-        **run,
-    }
+    if not read_agent_configurable(config).user_timezone:
+        stored = await stored_home_timezone(user_id)
+        if stored is not None:
+            run["user_timezone"] = stored.value
+    config["configurable"] = {**config.get("configurable", {}), "user_id": user_id, **run}
     config["metadata"] = {**config.get("metadata", {}), "user_id": user_id}
     return config
 
