@@ -798,6 +798,22 @@ def free_plan() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
+def real_tool_registry():
+    """Register the real global ToolRegistry provider (in-process only, no pgvector/network).
+
+    format_tool_call_entry needs get_tool_registry() registered to resolve a
+    streamed tool call's category. The provider registry is a process-wide
+    singleton with no reset between tests, so registration happens once and is
+    reused exactly as in a running app.
+    """
+    from app.agents.tools.core.registry import init_tool_registry
+
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    return providers
+
+
+@pytest.fixture
 def core_tool_registry() -> Iterator[None]:
     """Serve MCP connects GAIA's real core tool registry, whose names they rename around."""
     from app.agents.tools.core.registry import ToolRegistry
