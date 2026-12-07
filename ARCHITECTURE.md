@@ -489,7 +489,7 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 - `apps/api/app/services/gaia_tasks_fs.py` — VFS projection of GAIA tasks.
 - `apps/api/app/models/todo_models.py` — `TodoModel`, `TodoUpdateRequest`, `TodoResponse`, `Priority`, `ProjectCreate`, `SubTask`.
 - `apps/api/app/constants/todos.py` — `GAIA_TRACKED_LABEL`.
-- `apps/api/app/db/vector/canvas_vectors.py` — pgvector-backed `search_canvas_context` for cross-todo semantic search; `todo_vector_utils.py` does the same for todos. `scripts/reindex_vectors.py` (release step `fill_user_vectors`) re-derives todo, canvas, document and public-integration vectors from Mongo.
+- `apps/api/app/db/vector/canvas_vectors.py` — pgvector-backed `search_canvas_context` for cross-todo semantic search; `todo_vector_utils.py` does the same for todos. `scripts/reindex_vectors.py` (release step `fill_user_vectors`) re-derives todo, canvas, document and public-integration vectors from their Postgres rows.
 
 ### C) Classic user-facing todos (CRUD UI)
 

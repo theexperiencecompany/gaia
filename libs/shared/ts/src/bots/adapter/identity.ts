@@ -35,7 +35,7 @@ export class UserIdentities {
   /**
    * Resolved PostHog distinct_id per platform user, for the life of the process.
    *
-   * A cache, not a source of truth: the link state lives in MongoDB behind
+   * A cache, not a source of truth: the link state lives in Postgres behind
    * `checkAuthStatus`. It exists because the id is needed on every event and an
    * HTTP round trip per capture would put the analytics path in the latency
    * budget of every message.
@@ -124,7 +124,7 @@ export class UserIdentities {
   /**
    * Welcome gate shared by adapters that greet a user on first contact (Discord DM embed,
    * WhatsApp and iMessage text). Greets ONLY while the GAIA account is unlinked — driven by the
-   * persistent auth status (MongoDB), not process memory, which fixes a bug where a restart
+   * persistent auth status (Postgres), not process memory, which fixes a bug where a restart
    * re-greeted already-linked users. For an unlinked user it still fires at most once per
    * process; a failed check greets no one.
    */

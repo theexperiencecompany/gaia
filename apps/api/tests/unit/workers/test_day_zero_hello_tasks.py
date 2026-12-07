@@ -386,7 +386,7 @@ class TestFirstTaskInFlight:
 
     async def test_a_failed_state_read_is_not_taken_for_a_quiet_chat(self, seams: Seams) -> None:
         seams.chat_exists()
-        seams.chat_state.side_effect = ConnectionError("mongo down")
+        seams.chat_state.side_effect = ConnectionError("postgres down")
 
         with pytest.raises(ConnectionError):
             await seams.send()

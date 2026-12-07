@@ -422,7 +422,7 @@ class TestWorkflowExecution:
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
-            # The run ends asking, which needs no work: its two writes stay off Mongo.
+            # The run ends asking, which needs no work: its two writes stay off Postgres.
             patch(
                 "app.agents.tools.ask_user_tool.ask_question",
                 new_callable=AsyncMock,

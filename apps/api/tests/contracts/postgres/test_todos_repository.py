@@ -1352,7 +1352,7 @@ RACERS = 12
 
 
 class TestConcurrentWrites:
-    """Writes Mongo made atomic ($push, $addToSet, field-level $set) lose nothing when they race."""
+    """Concurrent subtask, label and field writes lose nothing when they race."""
 
     async def test_racing_subtask_adds_all_land_in_distinct_positions(
         self, repo, make_doc, pg_engine

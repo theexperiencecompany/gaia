@@ -339,7 +339,7 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
     _boot_patches(mocker)
     mocker.patch(
         "app.core.lifespan.unified_startup",
-        new=mocker.AsyncMock(side_effect=RuntimeError("mongo unreachable")),
+        new=mocker.AsyncMock(side_effect=RuntimeError("postgres unreachable")),
     )
     workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
     tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())

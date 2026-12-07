@@ -62,7 +62,7 @@ def _todo(
 def _file(file_id: str, description: str, *, owner: str = "u1") -> FileDocument:
     return FileDocument.model_validate(
         {
-            "id": f"mongo-{file_id}",
+            "id": f"vec-{file_id}",
             "user_id": owner,
             "file_id": file_id,
             "filename": f"{file_id}.txt",

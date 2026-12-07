@@ -41,7 +41,7 @@ WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
         WaitCondition.QUESTION_ANSWERED: QUESTION_TTL,
     }
 )
-#: The TTL index's horizon: past the longest live ask, Mongo drops the document.
+#: The retention horizon: past the longest live ask, the sweep drops the row.
 WAIT_TTL_SECONDS: Final = int(max(WAIT_TTL.values()).total_seconds())
 #: The worker job that picks one waiter back up.
 RESUME_WAITER_TASK: Final = "resume_waiter"

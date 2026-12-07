@@ -5,8 +5,8 @@ app it was sent to, numbered when several are open, or connecting the integratio
 continues the run that asked, on its own executor thread.
 
 Real: the worker's run step and tasks, the todo's chat, the executor lock and stream on Redis,
-both compiled graphs on the Postgres checkpointer, the waits collection and the notifications
-on real Mongo, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
+both compiled graphs on the Postgres checkpointer, the waits table and the notifications
+on real Postgres, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
 (scripted), the tool store, the memory engine and the WebSocket fan-out (recorded).
 
 Not exercised: a real LLM or reply classifier (its one call is scripted), a real Composio

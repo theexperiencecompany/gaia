@@ -124,7 +124,7 @@ describe("areServicesRunning / describeUnhealthyServices", () => {
       { service: "postgres", state: "running" },
       { service: "gaia-web", state: "running" },
       { service: "redis", state: "running" },
-      { service: "mongo", state: "exited" },
+      { service: "worker", state: "exited" },
     ];
     expect(areServicesRunning(containers, expected)).toBe(true);
   });
