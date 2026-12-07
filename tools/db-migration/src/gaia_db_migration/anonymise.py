@@ -20,6 +20,7 @@ from typing import Any
 
 from faker.providers.lorem.en_US import Provider as LoremProvider
 
+from app.config.oauth_config import OAUTH_INTEGRATIONS
 from gaia_db_migration.model_policy import CollectionPolicy, Rule, StringRule
 from gaia_db_migration.paths import ARRAY_MARKER
 from gaia_db_migration.pii import PiiGuard, is_opaque_id
@@ -46,6 +47,11 @@ def schema_keys(inventory: Mapping[str, Any]) -> frozenset[tuple[str, str, str]]
             ):
                 found.add((collection, parent, key))
     return frozenset(found)
+
+
+#: Ids the code itself defines (a platform integration such as "gmail"): they name code, never
+#: a person, and a snapshot that fakes them holds no user of any real integration.
+CODE_DEFINED_IDS = frozenset(integration.id for integration in OAUTH_INTEGRATIONS)
 
 
 @dataclass
@@ -95,7 +101,7 @@ class Anonymiser:
             if value in rule:
                 return value
             rule = None
-        if rule is StringRule.IDENTIFIER and is_opaque_id(value):
+        if rule is StringRule.IDENTIFIER and (is_opaque_id(value) or value in CODE_DEFINED_IDS):
             return value
         if rule is StringRule.KEEP:
             if not self.guard.is_personal(value):
