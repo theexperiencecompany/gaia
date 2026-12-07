@@ -511,7 +511,7 @@ async def _dispatch_and_finish(
             account=row.account,
             # The row's identity on the redeeming run: wrappers resolve per-user
             # auth from it, and the tool's cards stream on that run.
-            config=dispatch_config_for(row.user_id, run_config),
+            config=await dispatch_config_for(row.user_id, run_config),
             # A redeem runs a write the user approved; a read-only caller was refused the ticket.
             space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
