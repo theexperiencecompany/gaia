@@ -43,8 +43,6 @@ class ResolvedTool(NamedTuple):
     # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
     # server's shapes stay visible only to users who can resolve that integration.
     shape_scope: str = GLOBAL_SHAPE_SCOPE
-    # The registry's declared effect for an in-repo tool; None for MCP and Composio
-    # tools, whose own metadata declares it (execute/effect.py reads both).
     declared_effect: ToolEffect | None = None
 
 
