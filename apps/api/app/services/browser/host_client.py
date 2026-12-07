@@ -48,6 +48,8 @@ from app.services.browser.exceptions import (
 )
 
 # Context creation opens a page and may seed a saved login; give it real headroom.
+#: One pool of keep-alive connections for every host: a cell makes several calls, each a new TLS handshake otherwise.
+_http = httpx.AsyncClient()
 _CREATE_TIMEOUT_SECONDS = 30.0
 _DEFAULT_TIMEOUT_SECONDS = 15.0
 
@@ -80,10 +82,13 @@ async def _request(
     if settings.BROWSER_HOST_KEY:
         headers[BROWSER_HOST_KEY_HEADER] = settings.BROWSER_HOST_KEY
     try:
-        async with httpx.AsyncClient(base_url=host_url, timeout=timeout, headers=headers) as client:
-            response = await client.request(
-                method.value, path, json=body.model_dump() if body else None
-            )
+        response = await _http.request(
+            method.value,
+            f"{host_url.removesuffix('/')}{path}",
+            json=body.model_dump() if body else None,
+            headers=headers,
+            timeout=timeout,
+        )
     except httpx.HTTPError as exc:
         raise BrowserUnavailableError(
             f"Could not reach the browser host at {host_url}: {exc}"

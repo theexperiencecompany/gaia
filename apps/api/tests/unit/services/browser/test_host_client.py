@@ -53,21 +53,16 @@ class _Host:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        self.timeouts.append(request.extensions["timeout"]["read"])
         return self.routes[f"{request.method} {request.url.path}"]
 
 
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, httpx.Response]], _Host]:
-    real = httpx.AsyncClient
-
     def _install(routes: dict[str, httpx.Response]) -> _Host:
         fake = _Host(routes)
-
-        def _client(**kw: Any) -> httpx.AsyncClient:
-            fake.timeouts.append(kw.get("timeout"))
-            return real(transport=httpx.MockTransport(fake.handle), **kw)
-
-        monkeypatch.setattr(httpx, "AsyncClient", _client)
+        client = httpx.AsyncClient(transport=httpx.MockTransport(fake.handle))
+        monkeypatch.setattr(host_client, "_http", client)
         return fake
 
     monkeypatch.setattr(settings, "BROWSER_HOST_KEY", "the-key")
@@ -208,3 +203,20 @@ async def test_an_unreachable_host_is_unavailable_naming_the_host(
         BrowserUnavailableError, match=f"Could not reach the browser host at {_HOST}"
     ):
         await host_client.create_session(None, _HOST)
+
+
+async def test_a_host_address_with_a_trailing_slash_reaches_the_same_route(host: Any) -> None:
+    fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
+
+    await host_client.renew_session_lease(_Address("s1", f"{_HOST}/"), 60)
+
+    assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/lease"]
+
+
+async def test_reading_the_storage_state_leaves_the_session_open(host: Any) -> None:
+    fake = host(
+        {"GET /sessions/s1/storage-state": httpx.Response(200, json={"storage_state": _STATE})}
+    )
+
+    assert await host_client.read_storage_state(_SESSION) == _STATE
+    assert [r.method for r in fake.requests] == ["GET"]
