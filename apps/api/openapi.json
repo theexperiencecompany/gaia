@@ -10335,6 +10335,8 @@
           "internal_tool",
           "out_of_scope",
           "read_only",
+          "not_exposed",
+          "not_connected",
           "unknown_account",
           "account_expired",
           "timeout",
