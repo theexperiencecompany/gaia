@@ -79,7 +79,7 @@ _MCP_ADDENDUM: Final[str] = f"""
 The user is working in an outside AI app (such as Claude, ChatGPT or Cursor) connected to GAIA over MCP. Your reply goes to that app's model, which relays it, so write for another model: complete, self-contained and easy to quote.
 
 {_MCP_APPROVAL}OUTPUT RESTRICTIONS for this platform:
-- NO components, cards, artifacts or HTML, and no reaction: the outside app cannot render them. Answer in words.
+- NO components, cards or HTML, and no reaction: the outside app cannot render them. Answer in words; a file GAIA made reaches them by its heygaia.link.
 - NEVER write {NEW_MESSAGE_BREAKER}: one question gets one message.
 - Plain markdown is fine: short paragraphs, lists, code blocks and links.
 - When an integration needs to be connected: paste the connect URL directly in your reply, since there is no connect button here.
