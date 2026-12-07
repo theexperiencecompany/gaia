@@ -384,6 +384,14 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
 
 
 @pytest.fixture
+def no_stored_home_timezone() -> Iterator[AsyncMock]:
+    with patch(
+        "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
+    ) as lookup:
+        yield lookup
+
+
+@pytest.fixture
 async def fake_redis(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
@@ -787,6 +795,22 @@ def free_plan() -> Iterator[MagicMock]:
         return_value=PlanType.FREE,
     ) as mocked:
         yield mocked
+
+
+@pytest.fixture
+def real_tool_registry():
+    """Register the real global ToolRegistry provider (in-process only, no pgvector/network).
+
+    format_tool_call_entry needs get_tool_registry() registered to resolve a
+    streamed tool call's category. The provider registry is a process-wide
+    singleton with no reset between tests, so registration happens once and is
+    reused exactly as in a running app.
+    """
+    from app.agents.tools.core.registry import init_tool_registry
+
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    return providers
 
 
 @pytest.fixture

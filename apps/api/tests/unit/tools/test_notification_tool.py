@@ -20,6 +20,7 @@ from app.agents.tools.notification_tool import (
     get_notification_preferences,
     get_notifications,
     mark_notifications_read,
+    reply_channel_of_run,
     result_is_delivered_automatically,
     search_notifications,
     send_notification,
@@ -1159,6 +1160,19 @@ def _required_args(tool: Any) -> dict[str, None]:
 async def test_a_run_with_no_user_raises_instead_of_returning_a_tool_error(tool: Any) -> None:
     with pytest.raises(RunUserMissingError):
         await tool_coroutine(tool, object)(config={"configurable": {}}, **_required_args(tool))
+
+
+class TestReplyChannelOfRun:
+    @pytest.mark.parametrize("source", ["telegram", "slack"])
+    def test_a_bot_chat_is_answered_in_that_chat(self, source: str) -> None:
+        configurable = read_agent_configurable(_chat_run_config(source))
+
+        assert reply_channel_of_run(configurable) is ConversationSource(source)
+
+    def test_an_outside_app_over_mcp_reaches_no_chat(self) -> None:
+        configurable = read_agent_configurable(_chat_run_config("mcp"))
+
+        assert reply_channel_of_run(configurable) is None
 
 
 class TestResultIsDeliveredAutomatically:

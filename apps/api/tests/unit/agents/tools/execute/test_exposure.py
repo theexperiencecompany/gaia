@@ -1,0 +1,467 @@
+"""What an outside app (Connected apps) can reach through dispatch, and what GAIA's own callers keep."""
+
+from collections.abc import Iterator
+from typing import Annotated
+from unittest.mock import AsyncMock, patch
+
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
+import pytest
+
+from app.agents.tools.core.registry import (
+    CategoryOptions,
+    CategoryRisk,
+    ToolRegistry,
+    WholeCategory,
+)
+from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
+from app.agents.tools.execute.exposure import (
+    access_level_categories,
+    exposed_tool_contract,
+    needs_graph_state,
+)
+from app.agents.tools.execute.resolver import ResolvedTool
+from app.agents.tools.execute.tool_info import ToolContract
+from app.constants.execute import TICKET_APPROVE_NAME
+from app.models.connected_app import ConnectedAppAccess
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
+
+USER_ID = "6812f0b3c9a14e2b7d5a91cc"
+CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
+EXTERNAL = ToolSpace(
+    effect=AllowedEffect.READ_WRITE,
+    exposure=Exposure.EXTERNAL,
+    app=ConnectedApp(grant_id="grant-1", name="Claude"),
+)
+INTERNAL = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL)
+
+#: Decision D: never open to an outside app, at any scope.
+NEVER_EXPOSED = [
+    # GAIA's own plumbing
+    "finish_task",
+    "execute",
+    "get_tool_schema",
+    "bash",
+    "write",
+    "read_playbook",
+    "write_playbook",
+    "decline_playbook",
+    "disable_playbook",
+    "record_inbox_desk_progress",
+    # self-escalation
+    "set_approval_rule",
+    "grant_standing_permission",
+    "revoke_standing_permission",
+    "get_user_instructions",
+    "update_user_instructions",
+    "update_integration_instructions",
+    "connect_integration",
+    "disconnect_integration",
+    "publish_integration",
+    "unpublish_integration",
+    "manage_linked_account",
+    "install_skill_from_github",
+    "create_skill",
+    "update_skill",
+    # device control
+    "add_device",
+    "approve_device_pairing",
+    "run_on_device",
+    # billing
+    "create_upgrade_link",
+    # bound to a conversation or the user's screen
+    "create_artifact",
+    "search_uploaded_files",
+    "download",
+    "take_screenshot",
+    "write_clipboard",
+    "open_app",
+]
+
+
+@pytest.fixture(scope="module")
+def registry() -> ToolRegistry:
+    built = ToolRegistry()
+    built.setup()
+    return built
+
+
+@pytest.fixture(autouse=True)
+def real_registry(registry: ToolRegistry) -> Iterator[None]:
+    with patch(
+        "app.agents.tools.execute.resolver.get_tool_registry", AsyncMock(return_value=registry)
+    ):
+        yield
+
+
+@pytest.fixture
+def connected() -> Iterator[dict[str, bool]]:
+    """Stand in for the user's integration status map; empty means nothing is connected."""
+    statuses: dict[str, bool] = {}
+    with patch(
+        "app.agents.tools.execute.exposure.get_all_integrations_status",
+        AsyncMock(return_value=statuses),
+    ):
+        yield statuses
+
+
+@pytest.fixture
+def no_approval_asked() -> Iterator[None]:
+    """Let the user's policy run every call, so nothing waits on approval."""
+    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")):
+        yield
+
+
+async def _dispatch(name: str, space: ToolSpace, data: dict[str, object] | None = None) -> object:
+    with patch("app.agents.tools.execute.dispatch.capture"):
+        return await dispatch_tool(
+            user_id=USER_ID, tool_name=name, data=data or {}, config=CONFIG, space=space
+        )
+
+
+@pytest.mark.parametrize("name", NEVER_EXPOSED)
+async def test_an_outside_app_is_refused_every_never_exposed_tool(
+    name: str, registry: ToolRegistry, connected: dict[str, bool]
+) -> None:
+    assert registry.get_tool_meta(name) is not None, f"{name} left the registry; update the list"
+    run = AsyncMock()
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch(name, EXTERNAL)
+
+    assert result.ok is False
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
+    assert "search_tools" in result.error.hint or "GAIA" in result.error.hint
+    run.assert_not_awaited()
+
+
+async def test_the_refusal_tells_the_model_what_to_do_instead(connected: dict[str, bool]) -> None:
+    result = await _dispatch("set_approval_rule", EXTERNAL)
+
+    assert result.error == DispatchError(
+        kind=DispatchErrorKind.NOT_EXPOSED,
+        detail="'set_approval_rule' is part of GAIA's own assistant and is not open to connected apps.",
+        hint=(
+            "Nothing was run. Do not retry it. Find a tool that is open to you with "
+            "search_tools, or ask the user to do this in GAIA."
+        ),
+    )
+
+
+async def test_gaias_own_callers_keep_their_reach_to_unexposed_tools() -> None:
+    run = AsyncMock(return_value="no instructions yet")
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch("get_user_instructions", INTERNAL, {"scope": "global"})
+
+    assert result.ok is True
+    run.assert_awaited_once()
+
+
+@pytest.mark.usefixtures("no_approval_asked")
+async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -> None:
+    run = AsyncMock(return_value=[{"title": "Buy milk"}])
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch("list_todos", EXTERNAL)
+
+    assert result.ok is True
+    assert result.output == [{"title": "Buy milk"}]
+
+
+async def test_an_injected_state_tool_in_an_exposed_category_is_refused_by_its_signature(
+    registry: ToolRegistry, connected: dict[str, bool]
+) -> None:
+    category = registry.get_category(registry.get_category_of_tool("send_notification"))
+    assert category is not None and category.exposes("send_notification")
+    run = AsyncMock()
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch("send_notification", EXTERNAL)
+
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
+    assert result.error.detail == "'send_notification' only runs inside a GAIA conversation."
+    run.assert_not_awaited()
+
+
+async def test_an_outside_app_cannot_approve_a_ticket(connected: dict[str, bool]) -> None:
+    redeem = AsyncMock()
+
+    with patch("app.services.hil.ledger_decide.redeem_approved", redeem):
+        result = await _dispatch(TICKET_APPROVE_NAME, EXTERNAL, {"id": "appr_1"})
+
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
+    redeem.assert_not_awaited()
+
+
+def _gmail_tool() -> BaseTool:
+    @tool("GMAIL_FETCH_EMAILS")
+    def fetch(query: str) -> str:
+        """Fetch emails."""
+        return query
+
+    return fetch
+
+
+async def test_an_unconnected_integration_tool_names_where_to_connect_it(
+    connected: dict[str, bool],
+) -> None:
+    gmail = _gmail_tool()
+    resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+    with patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)):
+        result = await _dispatch(gmail.name, EXTERNAL, {"query": "x"})
+
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.NOT_CONNECTED
+    assert result.error.detail == "Gmail is not connected to the user's GAIA."
+    assert result.error.hint.endswith("/integrations, then call again.")
+
+
+@pytest.mark.usefixtures("no_approval_asked")
+async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> None:
+    connected["gmail"] = True
+    gmail = _gmail_tool()
+    resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+    with (
+        patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),
+        patch("app.agents.tools.execute.dispatch.invoke_tool", AsyncMock(return_value="mail")),
+        patch(
+            "app.agents.tools.execute.account_choice.get_account_record",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        result = await _dispatch(gmail.name, EXTERNAL, {"query": "x"})
+
+    assert result.ok is True
+
+
+class TestSchemaRead:
+    async def test_returns_the_contract_of_an_exposed_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        with patch(
+            "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+            AsyncMock(return_value=None),
+        ):
+            contract = await exposed_tool_contract(USER_ID, "list_todos")
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == "list_todos"
+
+    async def test_refuses_an_unexposed_tool(self, connected: dict[str, bool]) -> None:
+        contract = await exposed_tool_contract(USER_ID, "finish_task")
+
+        assert isinstance(contract, DispatchError)
+        assert contract.kind is DispatchErrorKind.NOT_EXPOSED
+
+    async def test_refuses_an_unconnected_integration_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        gmail = _gmail_tool()
+        resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+        with patch(
+            "app.agents.tools.execute.exposure.resolve_tool", AsyncMock(return_value=resolved)
+        ):
+            contract = await exposed_tool_contract(USER_ID, gmail.name)
+
+        assert isinstance(contract, DispatchError)
+        assert contract.kind is DispatchErrorKind.NOT_CONNECTED
+
+    async def test_names_an_unknown_tool(self) -> None:
+        contract = await exposed_tool_contract(USER_ID, "no_such_tool_anywhere")
+
+        assert isinstance(contract, DispatchError)
+        assert contract.kind is DispatchErrorKind.UNKNOWN_TOOL
+
+
+class TestNeedsGraphState:
+    def test_an_injected_tool_call_id_needs_the_graph(self) -> None:
+        @tool
+        def notify(message: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
+            """Notify."""
+            return message
+
+        assert needs_graph_state(notify) is True
+
+    def test_a_config_argument_does_not(self) -> None:
+        @tool
+        def lookup(query: str, config: RunnableConfig) -> str:
+            """Look up."""
+            return query
+
+        assert needs_graph_state(lookup) is False
+
+
+class TestDeclaration:
+    def test_an_internal_category_cannot_expose_a_tool(self) -> None:
+        with pytest.raises(ValueError, match="internal category"):
+            CategoryOptions(internal=True, external_tools=WholeCategory.EXPOSED)
+
+    def test_a_named_exposed_tool_must_belong_to_the_category(self) -> None:
+        @tool
+        def ping() -> str:
+            """Ping."""
+            return "pong"
+
+        with pytest.raises(ValueError, match="external_tools names no tool"):
+            ToolRegistry()._add_category(
+                "probe",
+                tools=[ping],
+                options=CategoryOptions(external_tools=frozenset({"pong"}), consent_label="Probe"),
+                risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+            )
+
+    def test_a_category_open_to_outside_apps_must_name_itself_for_consent(self) -> None:
+        with pytest.raises(ValueError, match="consent_label"):
+            CategoryOptions(external_tools=WholeCategory.EXPOSED)
+
+    def test_a_new_category_exposes_nothing_by_default(self) -> None:
+        @tool
+        def ping() -> str:
+            """Ping."""
+            return "pong"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "probe",
+            tools=[ping],
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
+
+        category = registry.get_category("probe")
+        assert category is not None
+        assert category.exposes("ping") is False
+
+
+class TestAccessLevelCategories:
+    @staticmethod
+    async def _levels(registry: ToolRegistry) -> dict[ConnectedAppAccess, list[str]]:
+        with patch(
+            "app.agents.tools.execute.exposure.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ):
+            return await access_level_categories()
+
+    async def test_read_names_what_the_app_can_see_and_read_write_what_it_can_change(
+        self,
+    ) -> None:
+        @tool
+        def peek() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
+        def poke() -> str:
+            """Change."""
+            return "done"
+
+        @tool
+        def stamp() -> str:
+            """Change."""
+            return "done"
+
+        @tool
+        def glance() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
+        def hidden_peek() -> str:
+            """Look."""
+            return "seen"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "notes_box",
+            tools=[peek, poke],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Notes"),
+            risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
+        )
+        registry._add_category(
+            "stamps",
+            tools=[stamp],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Stamps"),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
+        registry._add_category(
+            "almanac",
+            tools=[glance],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Almanac"),
+            risk=CategoryRisk(read_tools=frozenset({"glance"}), destructive_tools=set()),
+        )
+        registry._add_category(
+            "private_box",
+            tools=[hidden_peek],
+            risk=CategoryRisk(read_tools=frozenset({"hidden_peek"}), destructive_tools=set()),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: ["Notes", "Almanac"],
+            ConnectedAppAccess.READ_WRITE: ["Notes", "Stamps"],
+        }
+
+    async def test_an_unexposed_read_tool_does_not_list_its_category_under_read(self) -> None:
+        @tool
+        def peek() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
+        def poke() -> str:
+            """Change."""
+            return "done"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "notes_box",
+            tools=[peek, poke],
+            options=CategoryOptions(external_tools=frozenset({"poke"}), consent_label="Notes"),
+            risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: [],
+            ConnectedAppAccess.READ_WRITE: ["Notes"],
+        }
+
+    async def test_an_integration_toolkit_is_left_out(self) -> None:
+        @tool("GMAIL_FETCH_EMAILS")
+        def fetch() -> str:
+            """Fetch mail."""
+            return "mail"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "gmail",
+            tools=[fetch],
+            options=CategoryOptions(require_integration=True, external_tools=WholeCategory.EXPOSED),
+            risk=CategoryRisk(read_tools=None),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: [],
+            ConnectedAppAccess.READ_WRITE: [],
+        }
+
+    async def test_the_real_registry_shows_the_plan_but_never_offers_to_change_it(
+        self, registry: ToolRegistry
+    ) -> None:
+        levels = await self._levels(registry)
+
+        assert "Your todos" in levels[ConnectedAppAccess.READ]
+        assert "Your todos" in levels[ConnectedAppAccess.READ_WRITE]
+        assert "Your GAIA plan" in levels[ConnectedAppAccess.READ]
+        assert "Your GAIA plan" not in levels[ConnectedAppAccess.READ_WRITE]
+        assert "Your GAIA settings" not in levels[ConnectedAppAccess.READ]

@@ -15,6 +15,7 @@ import time_machine
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
 from app.agents.core.outcome_review import finish_gate
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
@@ -24,7 +25,7 @@ from app.constants.cache import (
 from app.constants.hil import DECISION_HANDOFF_LEASE, STAMPS_CHANGED, ApprovalDecision
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -67,6 +68,8 @@ from shared.py.analytics.catalog.hil import (
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 from tests.helpers import ledger_facts
 from tests.unit.services.conversation.log_helpers import described
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 MODULE = "app.services.hil.ledger_decide"
 RUNNER = "app.agents.core.background.executor_runner"
@@ -599,6 +602,29 @@ class TestRedeemExecution:
         assert result.action == ActionResult.UNKNOWN
         assert "never auto-retried" in result.detail
 
+    @pytest.mark.regression
+    async def test_an_unreadable_profile_stops_the_redeem_before_the_approval_is_claimed(
+        self,
+    ) -> None:
+        """Regression: the profile read ran after the claim, so a read failure consumed the approval as UNKNOWN with nothing dispatched."""
+        from app.services.hil.ledger_decide import redeem_approved
+
+        repo = self._redeem_repo()
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.memory.user_time.user_repository.get",
+                new=AsyncMock(side_effect=ConnectionError("profile store down")),
+            ),
+            pytest.raises(ConnectionError, match="profile store down"),
+        ):
+            await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        repo.finish_action.assert_not_awaited()
+
     async def test_an_approval_with_a_change_never_runs_its_stored_call(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
@@ -821,6 +847,7 @@ class TestRedeemIdentity:
                 "conversation_id": "conv-1",
                 "stream_id": "stream-1",
                 "source_category": "ui",
+                "user_timezone": "Asia/Kolkata",
             },
             "metadata": {"source": "chat"},
             "tags": ["executor"],
@@ -1578,7 +1605,10 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            new=AsyncMock(side_effect=lambda uid, _run_config: {"user": uid}),
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
@@ -1940,7 +1970,8 @@ class TestRedeemOutcomes:
 
     async def test_the_proposing_worker_may_redeem_its_own_ticket(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
-        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None)
+        ran = ToolExecutionResult(ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent")
+        seams.dispatch.return_value = ran
 
         result = await self._redeem(caller="gmail_conv-1")
 
@@ -1949,6 +1980,7 @@ class TestRedeemOutcomes:
             approval_id="ap_1",
             action=ActionResult.EXECUTED,
             detail="sent",
+            result=ran,
         )
         seams.repo.claim_executing.assert_awaited_once_with("ap_1")
         seams.dispatch.assert_awaited_once_with(
@@ -1957,6 +1989,7 @@ class TestRedeemOutcomes:
             data={"to": "b@x"},
             account=None,
             config={"user": USER_ID},
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED

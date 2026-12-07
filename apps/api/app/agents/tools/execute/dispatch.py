@@ -14,7 +14,7 @@ model's mistake to correct.
 
 import asyncio
 from collections.abc import Container
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -24,7 +24,9 @@ from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
+from app.agents.tools.execute.effect import effect_refusal
 from app.agents.tools.execute.effect_claims import EffectClaim, EffectInterrupted, StoredEffect
+from app.agents.tools.execute.exposure import exposure_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -36,9 +38,18 @@ from app.constants.execute import (
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS, TOOL_TIMEOUT_EXEMPT_TOOLS
 from app.constants.log_tags import LogTag
+from app.memory.user_time import stored_home_timezone
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
+from app.models.execute_models import (
+    AccountChoice,
+    AllowedEffect,
+    ApprovalLink,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
@@ -70,6 +81,8 @@ class ToolExecutionResult(BaseModel):
     error: DispatchError | None = None
     # The account the call ran as, named only when the user has several on that integration.
     account: str | None = None
+    # An outside app's call waiting on the user's approval in GAIA (error kind approval_pending).
+    approval: ApprovalLink | None = None
 
 
 class _TicketData(TypedDict, total=False):
@@ -78,21 +91,21 @@ class _TicketData(TypedDict, total=False):
     id: object
 
 
-def dispatch_config_for(
+async def dispatch_config_for(
     user_id: str,
     run_config: RunnableConfig | None = None,
     *,
     stream_id: str | None = None,
     workflow_id: str | None = None,
     subagent_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> RunnableConfig:
-    """Run config carrying the caller's identity in configurable AND metadata, which wrappers split.
+    """Return a run config carrying the caller's identity in configurable and metadata.
 
-    Layered onto run_config when the call happens inside a graph run, so the tool
-    keeps that run's stream writer, stream and surface; a ledger redeem without it
-    crashed on get_stream_writer. stream_id and workflow_id name the run a call
-    outside any graph (a sandbox script's callback) belongs to, so a workflow
-    run's call lands in its record.
+    Layered onto run_config inside a graph run, so the tool keeps that run's stream writer and surface.
+    stream_id and workflow_id name the run an off-graph call belongs to; idempotency_key is an outside
+    app's name for the call, claimed like an in-graph call id so a repeat answers from the first run.
+    With no zone on the run, the home timezone comes from the profile, left out when it does not parse.
     """
     config: RunnableConfig = run_config.copy() if run_config is not None else {}
     run = {
@@ -101,9 +114,14 @@ def dispatch_config_for(
             ("stream_id", stream_id),
             ("workflow_id", workflow_id),
             ("subagent_id", subagent_id),
+            ("execute_call_id", idempotency_key),
         )
         if value
     }
+    if not read_agent_configurable(config).user_timezone:
+        stored = await stored_home_timezone(user_id)
+        if stored is not None:
+            run["user_timezone"] = stored.value
     config["configurable"] = {**config.get("configurable", {}), "user_id": user_id, **run}
     config["metadata"] = {**config.get("metadata", {}), "user_id": user_id}
     return config
@@ -111,21 +129,59 @@ def dispatch_config_for(
 
 @dataclass(frozen=True)
 class ToolSpace:
-    """What one caller may reach through the proxy.
+    """What one caller may reach through the proxy, and what it may do there.
 
-    integration_only is the sandbox route's scope: internal tools need graph
-    runtime the route doesn't have, and excluding them narrows what a leaked
-    token can reach. tool_names is a subagent's complete legitimate space (its
-    toolkit, its MCP tools, the internals); any resolved tool outside it is
-    refused, so a scoped subagent cannot reach another integration on demand.
-    None is the executor's space: the whole registry.
+    effect is the caller's grant (the run, the sandbox token, an OAuth grant).
+    integration_only is the sandbox route's scope: internal tools need graph runtime
+    the route doesn't have, and excluding them narrows what a leaked token can reach.
+    tool_names is a subagent's complete legitimate space (its toolkit, its MCP tools,
+    the internals); any resolved tool outside it is refused, so a scoped subagent
+    cannot reach another integration on demand. None is the executor's space: the
+    whole registry. exposure is EXTERNAL for an outside app, which reaches only the
+    tools exposed to it (see exposure.py); app names that app, and only its space has one.
     """
 
+    effect: AllowedEffect
+    exposure: Exposure
     integration_only: bool = False
     tool_names: Container[str] | None = None
+    app: ConnectedApp | None = None
+
+    def __post_init__(self) -> None:
+        if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
+            raise ValueError("An outside app's tool space names its app, and no other space does.")
 
 
-def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
+#: How each kind of caller finds a tool's exact name, and reads the schema its data must match.
+_FIND_TOOL_HINT: dict[Exposure, str] = {
+    Exposure.INTERNAL: (
+        "The name must be an exact tool name. Discover tools with "
+        "retrieve_tools(query=...) and use the name it returns verbatim."
+    ),
+    Exposure.EXTERNAL: (
+        "The name must be an exact tool name. Find tools with search_tools(query=...) "
+        "and use the name it returns verbatim."
+    ),
+}
+_SCHEMA_SOURCE: dict[Exposure, str] = {
+    Exposure.INTERNAL: "retrieve_tools",
+    Exposure.EXTERNAL: "get_tool_schema",
+}
+
+
+async def _refusal(
+    user_id: str | None, resolved: ResolvedTool, space: ToolSpace
+) -> DispatchError | None:
+    """Refuse a tool outside the caller's reach, then one outside its allowed effect."""
+    if space.exposure is Exposure.EXTERNAL and (
+        refusal := await exposure_refusal(user_id, resolved)
+    ):
+        log.warning(
+            f"{LogTag.TOOL} execute: tool refused to an outside app",
+            tool_name=resolved.name,
+            reason=str(refusal.kind),
+        )
+        return refusal
     if space.integration_only and not resolved.is_integration:
         log.warning(
             f"{LogTag.TOOL} execute: internal tool refused on integration-only surface",
@@ -152,7 +208,37 @@ def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
                 "finish your task here and let the executor handle it."
             ),
         )
-    return None
+    return await effect_refusal(space.effect, resolved.name, resolved)
+
+
+async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
+    """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
+    if space.exposure is Exposure.EXTERNAL:
+        # Approving a ticket redeems a write the user has not approved to this app.
+        log.warning(
+            f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
+            tool_name=tool_name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{tool_name}' is a GAIA conversation ticket, not a tool.",
+            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
+        )
+    if space.integration_only:
+        # Tickets need a conversation (owner/caller checks) the sandbox
+        # route deliberately withholds: without it every ticket call
+        # misses, so refuse loudly instead of failing silently downstream.
+        log.warning(
+            f"{LogTag.TOOL} execute: ticket operation refused on integration-only surface",
+            tool_name=tool_name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.INTERNAL_TOOL,
+            detail=f"'{tool_name}' is a conversation ticket, not an integration tool.",
+            hint="Approve, revoke, and redeem only from the conversation, never from a sandbox script.",
+        )
+    # approve redeems a stored write, so a read-only caller is refused the ticket itself.
+    return await effect_refusal(space.effect, tool_name, None)
 
 
 @dataclass(frozen=True)
@@ -165,6 +251,7 @@ class _Call:
     account: str | None
     space: ToolSpace
     claim: EffectClaim | None
+    config: RunnableConfig
 
 
 async def _admit(
@@ -176,14 +263,16 @@ async def _admit(
     expired since, and the call it answers already ran.
     """
     name = call.resolved.name
-    refusal = _refusal(call.resolved, call.space)
+    refusal = await _refusal(call.user_id, call.resolved, call.space)
     if refusal is not None:
         return _failure(call.user_id, name, refusal)
-    validated = _validate_args(call.resolved.tool, call.data)
+    validated = _validate_args(call.resolved.tool, call.data, call.space.exposure)
     if isinstance(validated, DispatchError):
         log.warning(f"{LogTag.TOOL} execute: args failed schema validation", tool_name=name)
         return _failure(call.user_id, name, validated)
-    if call.claim is not None and (earlier := await _earlier_run(call.claim, call.user_id, name)):
+    if call.claim is not None and (
+        earlier := await _earlier_run(call.claim, call.user_id, name, call.space.exposure)
+    ):
         return earlier
     choice = await choose_account(call.user_id, name, call.account)
     if isinstance(choice, DispatchError):
@@ -191,6 +280,10 @@ async def _admit(
         if call.claim is not None:
             await call.claim.release()
         return _failure(call.user_id, name, choice)
+    if call.space.app is not None and (
+        answered := await _app_approval(replace(call, data=validated))
+    ):
+        return answered
     return validated, choice
 
 
@@ -201,31 +294,16 @@ async def dispatch_tool(
     data: dict[str, object],
     config: RunnableConfig,
     account: str | None = None,
-    space: ToolSpace | None = None,
+    space: ToolSpace,
 ) -> ToolExecutionResult:
     """Run one proxied tool, as the named connected account (the primary when None).
 
-    space is the caller's reach (see ToolSpace); None is the executor's whole registry.
+    space is the caller's reach and allowed effect (see ToolSpace).
     """
-    space = space or ToolSpace()
     if tool_name in TICKET_NAMES:
-        if space.integration_only:
-            # Tickets need a conversation (owner/caller checks) the sandbox
-            # route deliberately withholds: without it every ticket call
-            # misses, so refuse loudly instead of failing silently downstream.
-            log.warning(
-                f"{LogTag.TOOL} execute: ticket operation refused on integration-only surface",
-                tool_name=tool_name,
-            )
-            return _failure(
-                user_id,
-                tool_name,
-                DispatchError(
-                    kind=DispatchErrorKind.INTERNAL_TOOL,
-                    detail=f"'{tool_name}' is a conversation ticket, not an integration tool.",
-                    hint="Approve, revoke, and redeem only from the conversation, never from a sandbox script.",
-                ),
-            )
+        refusal = await _ticket_refusal(tool_name, space)
+        if refusal is not None:
+            return _failure(user_id, tool_name, refusal)
         return await _dispatch_ticket(
             user_id=user_id,
             tool_name=tool_name,
@@ -241,15 +319,12 @@ async def dispatch_tool(
             DispatchError(
                 kind=DispatchErrorKind.UNKNOWN_TOOL,
                 detail=f"Unknown tool '{tool_name}'.",
-                hint=(
-                    "The name must be an exact tool name. Discover tools with "
-                    "retrieve_tools(query=...) and use the name it returns verbatim."
-                ),
+                hint=_FIND_TOOL_HINT[space.exposure],
             ),
         )
     resolved_name = resolved.name
-    claim = _effect_claim(config)
-    admitted = await _admit(_Call(user_id, resolved, data, account, space, claim))
+    claim = _effect_claim(config, user_id, space)
+    admitted = await _admit(_Call(user_id, resolved, data, account, space, claim, config))
     if isinstance(admitted, ToolExecutionResult):
         return admitted
     validated, choice = admitted
@@ -336,13 +411,13 @@ async def _invoke_bounded(
 
 
 async def _earlier_run(
-    claim: EffectClaim, user_id: str | None, resolved_name: str
+    claim: EffectClaim, user_id: str | None, resolved_name: str, exposure: Exposure
 ) -> ToolExecutionResult | None:
     """Claim the call; return what an earlier run of it left, or None when this run is its first."""
     try:
         earlier = await claim.take()
     except EffectInterrupted:
-        return _failure(user_id, resolved_name, _interrupted(resolved_name))
+        return _failure(user_id, resolved_name, _interrupted(resolved_name, exposure))
     if earlier is None:
         return None
     log.set_ns("execute", tool=resolved_name, outcome="replayed")
@@ -354,23 +429,87 @@ async def _earlier_run(
     )
 
 
-def _effect_claim(config: RunnableConfig) -> EffectClaim | None:
-    """Return the claim an in-graph call makes on its tool call id; None off the graph (the sandbox route)."""
+def _effect_claim(
+    config: RunnableConfig, user_id: str | None, space: ToolSpace
+) -> EffectClaim | None:
+    """Return the call's claim on its id, within its outside app's grant and user or its run's thread.
+
+    The id is an in-graph call's tool call id, or an outside app's idempotency key. None for a
+    call with no id, and off the graph for GAIA's own callers (the sandbox route).
+    """
     configurable = read_agent_configurable(config)
-    if configurable.thread_id is None or configurable.execute_call_id is None:
+    call_id = configurable.execute_call_id
+    if call_id is None:
         return None
-    return EffectClaim(thread_id=configurable.thread_id, call_id=configurable.execute_call_id)
+    if space.app is not None:
+        return EffectClaim(scope=f"app:{space.app.grant_id}:{user_id}", call_id=call_id)
+    if configurable.thread_id is None:
+        return None
+    return EffectClaim(scope=configurable.thread_id, call_id=call_id)
 
 
-def _interrupted(resolved_name: str) -> DispatchError:
+#: What each kind of caller is told when a claimed call has no result to replay.
+_INTERRUPTED_DETAIL: dict[Exposure, str] = {
+    Exposure.INTERNAL: "'{name}' was sent before this run restarted, and its result was lost.",
+    Exposure.EXTERNAL: (
+        "A call to '{name}' under this idempotency key is still running, or stopped "
+        "before it returned."
+    ),
+}
+
+
+def _interrupted(resolved_name: str, exposure: Exposure) -> DispatchError:
     return DispatchError(
         kind=DispatchErrorKind.INTERRUPTED,
-        detail=f"'{resolved_name}' was sent before this run restarted, and its result was lost.",
+        detail=_INTERRUPTED_DETAIL[exposure].format(name=resolved_name),
         hint=(
             "It may or may not have taken effect. Check its effect with a read before "
             "running it again: an identical retry can duplicate it."
         ),
     )
+
+
+async def _app_approval(call: _Call) -> ToolExecutionResult | None:
+    """Answer an outside app's call that needs the user's approval in GAIA; None when it may run now.
+
+    Pending or refused gives the claim back, so a repeat under the same key asks afresh;
+    an approved call that ran keeps its result under the claim.
+    """
+    from app.services.hil.connected_app import (  # noqa: PLC0415 -- the HIL gate reaches dispatch; a top-level import closes that cycle
+        AppCall,
+        AppPending,
+        app_call_verdict,
+    )
+
+    if call.space.app is None or call.user_id is None:
+        raise ValueError("Only an outside app's call, made for a user, is asked in GAIA.")
+    verdict = await app_call_verdict(
+        AppCall(
+            user_id=call.user_id,
+            app=call.space.app,
+            resolved=call.resolved,
+            args=call.data,
+            account=call.account,
+            config=call.config,
+        )
+    )
+    if verdict is None:
+        return None
+    answer: ToolExecutionResult
+    if isinstance(verdict, AppPending):
+        answer = _failure(call.user_id, call.resolved.name, verdict.error, approval=verdict.link)
+    elif isinstance(verdict, DispatchError):
+        answer = _failure(call.user_id, call.resolved.name, verdict)
+    else:
+        answer = verdict
+    if call.claim is not None:
+        if answer.ok:
+            await call.claim.keep(
+                StoredEffect.of(answer.resolved_name, answer.output, answer.account)
+            )
+        else:
+            await call.claim.release()
+    return answer
 
 
 async def _dispatch_ticket(
@@ -435,7 +574,13 @@ async def _dispatch_ticket(
     return ToolExecutionResult(ok=True, resolved_name=tool_name, output=text)
 
 
-def _failure(user_id: str | None, tool_name: str, error: DispatchError) -> ToolExecutionResult:
+def _failure(
+    user_id: str | None,
+    tool_name: str,
+    error: DispatchError,
+    *,
+    approval: ApprovalLink | None = None,
+) -> ToolExecutionResult:
     """A predictable dispatch failure — counted, captured, then returned.
 
     Failure is its own event, never a missing one: retries-per-success is only
@@ -445,10 +590,12 @@ def _failure(user_id: str | None, tool_name: str, error: DispatchError) -> ToolE
     log.set_ns("execute", tool=tool_name, outcome=str(error.kind))
     if user_id:
         capture(UserId(user_id), ToolExecuteFailed(tool_name=tool_name, reason=str(error.kind)))
-    return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error)
+    return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error, approval=approval)
 
 
-def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object] | DispatchError:
+def _validate_args(
+    tool: BaseTool, data: dict[str, object], exposure: Exposure
+) -> dict[str, object] | DispatchError:
     """``data`` coerced through the tool's model-facing schema, or the correction to return.
 
     Provider-side constrained decoding is gone under the proxy — this check is
@@ -466,7 +613,10 @@ def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object]
         return DispatchError(
             kind=DispatchErrorKind.INVALID_ARGS,
             detail=invalid_argument_lines(e.errors()),
-            hint=f"Fix `data` to match the {tool.name} schema shown by retrieve_tools, then retry.",
+            hint=(
+                f"Fix `data` to match the {tool.name} schema shown by "
+                f"{_SCHEMA_SOURCE[exposure]}, then retry."
+            ),
         )
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the
     # bind path, which forwards only the args the model actually supplied.

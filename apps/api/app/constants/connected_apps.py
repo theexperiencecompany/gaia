@@ -42,3 +42,9 @@ AUTHORIZATION_SERVER_PATHS: Final[frozenset[str]] = frozenset(
 )
 # AuthenticatedUser.auth_provider for a request a connected app makes on /mcp.
 CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
+
+# How long ask_gaia waits for GAIA's reply before it answers pending. Unmeasured guess: no
+# outside client's tool-call timeout was measured.
+ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
+# How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
+ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0

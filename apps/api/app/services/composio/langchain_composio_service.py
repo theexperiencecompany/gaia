@@ -23,6 +23,7 @@ from langchain_core.tools import StructuredTool as BaseStructuredTool
 import pydantic
 
 from app.config.oauth_config import get_integration_by_toolkit
+from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.models.agent_config import RunMetadata
@@ -457,6 +458,7 @@ class LangchainProvider(
             schema=t.cast(_JsonSchema, tool.input_parameters)
         )
 
+        metadata: dict[str, object] = {COMPOSIO_TAGS_METADATA_KEY: list(tool.tags)}
         # The provider's output schema feeds the Returns section of the execute
         # schema docs (schema_docs.py). A shapeless schema (no properties)
         # documents nothing, so it must not render a Returns section at all.
@@ -465,11 +467,8 @@ class LangchainProvider(
             if isinstance(tool.output_parameters, dict)
             else None
         )
-        metadata = (
-            {"output_parameters": output_parameters}
-            if output_parameters and output_parameters.get("properties")
-            else None
-        )
+        if output_parameters and output_parameters.get("properties"):
+            metadata["output_parameters"] = output_parameters
 
         return t.cast(
             StructuredTool,

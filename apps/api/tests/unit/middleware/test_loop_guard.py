@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
@@ -40,6 +40,7 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import runtime_configurable
+from app.models.execute_models import ToolEffect
 from shared.py.wide_events import log
 
 
@@ -897,9 +898,15 @@ def _read_request(state: dict[str, Any], *, name: str = "GMAIL_FETCH_THREAD") ->
 
 @pytest.fixture
 def reads_only() -> Iterator[AsyncMock]:
-    with patch(
-        "app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=True)
-    ) as judged:
+    """Every name resolves to a tool of that name, and every tool reads."""
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.find_tool", AsyncMock(side_effect=_resolve_by_name)
+        ),
+        patch(
+            "app.agents.middleware.loop_guard.tool_effect", AsyncMock(return_value=ToolEffect.READ)
+        ) as judged,
+    ):
         yield judged
 
 
@@ -953,7 +960,9 @@ async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
         ToolMessage(content="sent", tool_call_id="c0", name="search"),
     ]
     state = {"messages": [request, *earlier]}
-    with patch("app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=False)):
+    with patch(
+        "app.agents.middleware.loop_guard.tool_effect", AsyncMock(return_value=ToolEffect.WRITE)
+    ):
         results = [
             await _wrap(mw, _request().override(state=state), _succeeding("sent"))
             for _ in range(LOOP_GUARD_STOP_REPEAT)
@@ -1051,14 +1060,20 @@ async def test_a_reused_read_is_named_and_stamped_as_the_call_it_answers(
     assert result.additional_kwargs == {LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value}
 
 
-async def test_a_direct_tool_is_judged_as_itself(reads_only: AsyncMock) -> None:
+async def test_a_direct_tool_is_judged_as_the_tool_its_name_resolves_to(
+    reads_only: AsyncMock,
+) -> None:
+    """The bound object may be a scout's sampled copy; the canonical tool carries the declaration."""
     fetch = _tool_named("GMAIL_FETCH_THREAD")
+    resolved = ResolvedTool("GMAIL_FETCH_THREAD", fetch, True)
     request = _read_request(_folded_read_state()).override(tool=fetch)
-    with patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock()) as resolve:
+    with patch(
+        "app.agents.middleware.loop_guard.find_tool", AsyncMock(return_value=resolved)
+    ) as resolve:
         await _wrap(LoopGuardMiddleware(), request, _succeeding("unused"))
 
-    resolve.assert_not_awaited()
-    reads_only.assert_awaited_once_with(fetch)
+    resolve.assert_awaited_once_with(None, "GMAIL_FETCH_THREAD")
+    reads_only.assert_awaited_once_with(resolved)
 
 
 def _proxied_read(state: dict[str, Any]) -> ToolCallRequest:
@@ -1082,9 +1097,9 @@ def _proxied_read(state: dict[str, Any]) -> ToolCallRequest:
 async def test_a_proxied_read_is_judged_as_the_tool_it_really_runs(
     reads_only: AsyncMock,
 ) -> None:
-    fetch = _tool_named("GMAIL_FETCH_THREAD")
-    resolved = AsyncMock(return_value=ResolvedTool("GMAIL_FETCH_THREAD", fetch, True))
-    with patch("app.agents.middleware.loop_guard.resolve_tool", resolved):
+    fetch = ResolvedTool("GMAIL_FETCH_THREAD", _tool_named("GMAIL_FETCH_THREAD"), True)
+    resolved = AsyncMock(return_value=fetch)
+    with patch("app.agents.middleware.loop_guard.find_tool", resolved):
         result = await _wrap(
             LoopGuardMiddleware(), _proxied_read(_folded_read_state()), _succeeding("unused")
         )
@@ -1096,28 +1111,16 @@ async def test_a_proxied_read_is_judged_as_the_tool_it_really_runs(
 
 
 async def test_a_proxied_tool_that_no_longer_resolves_is_judged_as_nothing() -> None:
-    judged = AsyncMock(return_value=False)
+    judged = AsyncMock(return_value=ToolEffect.WRITE)
     handler = AsyncMock(side_effect=_succeeding("fetched again", name="execute"))
     with (
-        patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock(return_value=None)),
-        patch("app.agents.middleware.loop_guard.is_read_only", judged),
+        patch("app.agents.middleware.loop_guard.find_tool", AsyncMock(return_value=None)),
+        patch("app.agents.middleware.loop_guard.tool_effect", judged),
     ):
         await _wrap(LoopGuardMiddleware(), _proxied_read(_folded_read_state()), handler)
 
     judged.assert_not_awaited()
     handler.assert_awaited_once()
-
-
-async def test_a_read_the_classifier_cannot_judge_runs_as_any_call() -> None:
-    handler = AsyncMock(side_effect=_succeeding("fetched again"))
-    with patch(
-        "app.agents.middleware.loop_guard.is_read_only",
-        AsyncMock(side_effect=RuntimeError("classifier down")),
-    ):
-        result = await _wrap(LoopGuardMiddleware(), _read_request(_folded_read_state()), handler)
-
-    handler.assert_awaited_once()
-    assert result.content == "fetched again"
 
 
 def _read_then(later_tool: str) -> dict[str, Any]:
@@ -1136,8 +1139,8 @@ def _read_then(later_tool: str) -> dict[str, Any]:
     return {**state, "work_log": [*state["work_log"], later]}
 
 
-async def _judge_by_name(tool: MagicMock | None) -> bool:
-    return tool is not None and tool.name != "GMAIL_TRASH_THREAD"
+async def _judge_by_name(resolved: ResolvedTool) -> ToolEffect:
+    return ToolEffect.WRITE if resolved.name == "GMAIL_TRASH_THREAD" else ToolEffect.READ
 
 
 async def _resolve_by_name(_user_id: str | None, name: str) -> ResolvedTool:
@@ -1153,19 +1156,32 @@ async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
 ) -> None:
     """A thread trashed after it was read reads differently now, so it is fetched again."""
     handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
-    request = _read_request(_read_then(later_tool)).override(tool=_tool_named("GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then(later_tool)).override(
+        tool=_tool_named("GMAIL_FETCH_THREAD"),
+        runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
+    )
     with (
         patch(
-            "app.agents.middleware.loop_guard.resolve_tool", AsyncMock(side_effect=_resolve_by_name)
-        ),
+            "app.agents.middleware.loop_guard.find_tool", AsyncMock(side_effect=_resolve_by_name)
+        ) as resolve,
         patch(
-            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+            "app.agents.middleware.loop_guard.tool_effect", AsyncMock(side_effect=_judge_by_name)
         ),
     ):
         result = await _wrap(LoopGuardMiddleware(), request, handler)
 
     assert (handler.await_count == 0) is reused
     assert (result.content == "fetched again") is not reused
+    assert resolve.await_args_list == [
+        call("user-9", "GMAIL_FETCH_THREAD"),
+        call("user-9", later_tool),
+    ]
+
+
+async def _registry_down_for_labels(user_id: str | None, name: str) -> ResolvedTool:
+    if name == "GMAIL_LIST_LABELS":
+        raise RuntimeError("registry down")
+    return await _resolve_by_name(user_id, name)
 
 
 async def test_a_later_tool_that_cannot_be_resolved_means_the_read_runs_again() -> None:
@@ -1175,11 +1191,12 @@ async def test_a_later_tool_that_cannot_be_resolved_means_the_read_runs_again() 
     )
     with (
         patch(
-            "app.agents.middleware.loop_guard.resolve_tool",
-            AsyncMock(side_effect=RuntimeError("registry down")),
+            "app.agents.tools.execute.resolver.resolve_tool",
+            AsyncMock(side_effect=_registry_down_for_labels),
         ),
+        patch("app.agents.tools.execute.resolver.log"),
         patch(
-            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+            "app.agents.middleware.loop_guard.tool_effect", AsyncMock(side_effect=_judge_by_name)
         ),
     ):
         result = await _wrap(LoopGuardMiddleware(), request, handler)
@@ -1223,7 +1240,7 @@ async def test_a_workspace_read_under_an_alias_still_runs_again(reads_only: Asyn
     )
     handler = AsyncMock(side_effect=_succeeding("current contents", name="execute"))
     resolved = ResolvedTool("query_json", _tool_named("query_json"), False)
-    with patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock(return_value=resolved)):
+    with patch("app.agents.middleware.loop_guard.find_tool", AsyncMock(return_value=resolved)):
         result = await _wrap(LoopGuardMiddleware(), request, handler)
 
     handler.assert_awaited_once()

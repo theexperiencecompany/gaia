@@ -4,12 +4,15 @@ A forgeable/eternal token would let arbitrary sandbox code run any tool as any
 user, so tamper, expiry and unconfigured-secret all fail loud.
 """
 
+import base64
+import json
 from unittest.mock import patch
 
 import pytest
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import (
     ExecuteGrant,
@@ -32,11 +35,13 @@ class TestExecuteToken:
     def test_round_trip_preserves_claims(self) -> None:
         token = mint_execute_token(
             ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
                 user_id="u1",
                 run_id="run-9",
                 stream_id="s7",
                 workflow_id="wf7",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -48,7 +53,14 @@ class TestExecuteToken:
 
     def test_tampered_signature_is_rejected(self) -> None:
         token = mint_execute_token(
-            ExecuteGrant(user_id="u1", run_id="run-9", scoped_tool_names=None), ttl_seconds=60
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                app=None,
+            ),
+            ttl_seconds=60,
         )
         payload, _, signature = token.partition(".")
         flipped = ("0" if signature[0] != "0" else "1") + signature[1:]
@@ -64,10 +76,24 @@ class TestExecuteToken:
 
     def test_tampered_payload_is_rejected(self) -> None:
         token = mint_execute_token(
-            ExecuteGrant(user_id="u1", run_id="run-9", scoped_tool_names=None), ttl_seconds=60
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                app=None,
+            ),
+            ttl_seconds=60,
         )
         other = mint_execute_token(
-            ExecuteGrant(user_id="attacker", run_id="run-9", scoped_tool_names=None), ttl_seconds=60
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id="attacker",
+                run_id="run-9",
+                scoped_tool_names=None,
+                app=None,
+            ),
+            ttl_seconds=60,
         )
         spliced = other.partition(".")[0] + "." + token.partition(".")[2]
         with pytest.raises(AppError):
@@ -75,7 +101,14 @@ class TestExecuteToken:
 
     def test_expired_token_is_rejected(self) -> None:
         token = mint_execute_token(
-            ExecuteGrant(user_id="u1", run_id="run-9", scoped_tool_names=None), ttl_seconds=-1
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                app=None,
+            ),
+            ttl_seconds=-1,
         )
         with pytest.raises(AppError) as err:
             verify_execute_token(token)
@@ -84,7 +117,14 @@ class TestExecuteToken:
     def test_a_token_is_valid_through_its_expiry_second_and_not_after(self) -> None:
         with patch.object(execute_token, "_epoch_now", return_value=1_000):
             token = mint_execute_token(
-                ExecuteGrant(user_id="u1", run_id="run-9", scoped_tool_names=None), ttl_seconds=60
+                ExecuteGrant(
+                    effect=AllowedEffect.READ_WRITE,
+                    user_id="u1",
+                    run_id="run-9",
+                    scoped_tool_names=None,
+                    app=None,
+                ),
+                ttl_seconds=60,
             )
         with patch.object(execute_token, "_epoch_now", return_value=1_060):
             assert verify_execute_token(token).exp == 1_060
@@ -105,7 +145,14 @@ class TestExecuteToken:
             pytest.raises(AppError) as err,
         ):
             mint_execute_token(
-                ExecuteGrant(user_id="u1", run_id="run-9", scoped_tool_names=None), ttl_seconds=60
+                ExecuteGrant(
+                    effect=AllowedEffect.READ_WRITE,
+                    user_id="u1",
+                    run_id="run-9",
+                    scoped_tool_names=None,
+                    app=None,
+                ),
+                ttl_seconds=60,
             )
         assert err.value.status_code == 503
         assert (err.value.message, err.value.why, err.value.fix) == (
@@ -114,3 +161,91 @@ class TestExecuteToken:
             f"Set SANDBOX_EXECUTE_TOKEN_SECRET (min {SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS} chars)"
             " to enable code mode",
         )
+
+
+def _signed(claims: dict[str, object]) -> str:
+    """Sign a hand-built payload the way a forged or pre-claim token would carry it."""
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
+    return f"{payload}.{execute_token._sign(payload.encode())}"
+
+
+_FAR_FUTURE = 4_102_444_800
+
+
+@pytest.mark.unit
+class TestEffectClaim:
+    def test_the_round_trip_preserves_the_effect(self) -> None:
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_ONLY,
+                app=None,
+            ),
+            ttl_seconds=60,
+        )
+        assert verify_execute_token(token).effect is AllowedEffect.READ_ONLY
+
+    def test_a_signed_payload_without_an_effect_is_rejected(self) -> None:
+        """A token minted before the claim existed must never read as read-write."""
+        token = _signed(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "app": None,
+                "exp": _FAR_FUTURE,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_execute_token(token)
+        assert err.value.status_code == 401
+
+    def test_a_signed_payload_with_an_unknown_claim_is_rejected(self) -> None:
+        token = _signed(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_only",
+                "app": None,
+                "exp": _FAR_FUTURE,
+                "admin": True,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_execute_token(token)
+        assert err.value.status_code == 401
+
+
+@pytest.mark.unit
+class TestAppClaim:
+    def test_the_round_trip_preserves_the_app_a_run_code_token_was_minted_for(self) -> None:
+        app = ConnectedApp(grant_id="grant-claude", name="Claude")
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_WRITE,
+                app=app,
+            ),
+            ttl_seconds=60,
+        )
+        assert verify_execute_token(token).app == app
+
+    def test_a_signed_payload_without_an_app_claim_is_rejected(self) -> None:
+        """An app's token must never read as GAIA's own."""
+        token = _signed(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_write",
+                "exp": _FAR_FUTURE,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_execute_token(token)
+        assert err.value.status_code == 401

@@ -5,12 +5,15 @@ the path is excluded from WorkOS auth. Credentials never leave the host: the
 route resolves the user's tools and runs them server-side via the same
 dispatch core the LLM-facing execute tool uses.
 
-Bash-driven scripting has no approval gate, so the blast radius is bounded
+An agent run's scripting has no approval gate, so the blast radius is bounded
 HERE: a hard per-token call budget, a per-minute rate limit, and an audit
 entry per call. A runaway or injected script hits a wall, and every call is
-attributable to the exact bash run (and sandbox) whose token made it.
+attributable to the exact bash run (and sandbox) whose token made it. A
+connected app's run_code token names the app, so its script calls in the app's
+space: exposure, approval in GAIA and idempotency keys apply as on /mcp execute.
 """
 
+from contextlib import nullcontext
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header
@@ -21,17 +24,20 @@ from app.agents.tools.execute.dispatch import (
     dispatch_config_for,
     dispatch_tool,
 )
+from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.agents.tools.execute.tool_info import ToolContract, full_tool_info
+from app.api.v1.middleware.auth import CONNECTED_APP_CONTEXT
 from app.constants.execute import (
     SANDBOX_EXECUTE_BUDGET_WINDOW_SECONDS,
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
-from app.models.execute_models import DispatchError
+from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
 from app.services.sandbox.execute_token import SandboxExecuteClaims, claims_from_authorization
 from app.services.sandbox.token_budget import TokenBudget, enforce_token_budget
 from app.utils.errors import AppError
 from shared.py.analytics.catalog.properties import Identifier
+from shared.py.analytics.context import analytics_context
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/sandbox", tags=["Sandbox"])
@@ -40,6 +46,8 @@ router = APIRouter(prefix="/sandbox", tags=["Sandbox"])
 class SandboxExecuteRequest(BaseModel):
     tool_name: Identifier
     data: dict[str, Any] = Field(default_factory=dict)
+    #: A connected app's name for the call: a retry under it returns the first run's result.
+    idempotency_key: Identifier | None = None
 
 
 class SandboxExecuteResponse(BaseModel):
@@ -74,6 +82,27 @@ def _audit(claims: SandboxExecuteClaims, tool_name: str, ok: bool) -> None:
     )
 
 
+def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace:
+    """Return the space a script calls in: its app's, or the minting agent's integration tools."""
+    tool_names = None if claims.scoped_tool_names is None else set(claims.scoped_tool_names)
+    if claims.app is not None:
+        # Exposure decides an app's reach, internal tools included, as on its own execute.
+        return ToolSpace(
+            effect=claims.effect,
+            exposure=Exposure.EXTERNAL,
+            app=claims.app,
+            tool_names=tool_names,
+        )
+    # Integration tools only (internal ones need graph runtime), within the minting
+    # agent's tool space so a script cannot escape a subagent's scope.
+    return ToolSpace(
+        effect=claims.effect,
+        exposure=Exposure.INTERNAL,
+        integration_only=True,
+        tool_names=tool_names,
+    )
+
+
 @router.post("/execute")
 async def sandbox_execute(
     payload: SandboxExecuteRequest,
@@ -82,27 +111,33 @@ async def sandbox_execute(
     log.set(sandbox_execute={"tool_name": payload.tool_name})
     claims = claims_from_authorization(authorization)
     log.set(user={"id": claims.user_id}, sandbox_execute={"run_id": claims.run_id})
+    if payload.idempotency_key is not None and claims.app is None:
+        raise AppError(
+            message="Idempotency keys are for a connected app's scripts",
+            why="an agent run's script call has no app whose keys could scope it",
+            fix="Call execute without idempotency_key",
+            status_code=422,
+        )
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 
-    result = await dispatch_tool(
-        user_id=claims.user_id,
-        tool_name=payload.tool_name,
-        data=payload.data,
-        # Synthesized run config: the wrappers resolve per-user auth server-side
-        # from this identity (Composio connected account, MCP token store).
-        config=dispatch_config_for(
-            claims.user_id,
-            stream_id=claims.stream_id,
-            workflow_id=claims.workflow_id,
-            subagent_id=claims.subagent_id,
-        ),
-        # Integration tools only (internal ones need graph runtime), within the
-        # minting agent's tool space so a script cannot escape a subagent's scope.
-        space=ToolSpace(
-            integration_only=True,
-            tool_names=None if claims.scoped_tool_names is None else set(claims.scoped_tool_names),
-        ),
-    )
+    # An app's script is its model acting over MCP, not GAIA's worker; the middleware
+    # attributed the callback before the token said whose it is.
+    with analytics_context(CONNECTED_APP_CONTEXT) if claims.app is not None else nullcontext():
+        result = await dispatch_tool(
+            user_id=claims.user_id,
+            tool_name=payload.tool_name,
+            data=payload.data,
+            # Synthesized run config: the wrappers resolve per-user auth server-side
+            # from this identity (Composio connected account, MCP token store).
+            config=await dispatch_config_for(
+                claims.user_id,
+                stream_id=claims.stream_id,
+                workflow_id=claims.workflow_id,
+                subagent_id=claims.subagent_id,
+                idempotency_key=payload.idempotency_key,
+            ),
+            space=_tool_space(claims),
+        )
     _audit(claims, result.resolved_name, result.ok)
     log.set_ns("sandbox_execute", resolved_name=result.resolved_name, ok=result.ok)
     return SandboxExecuteResponse(
@@ -115,6 +150,18 @@ async def sandbox_execute(
 
 class SandboxToolSchemaRequest(BaseModel):
     tool_name: str = Field(min_length=1)
+
+
+async def _app_tool_contract(user_id: str, tool_name: str) -> ToolContract | None:
+    """Return the contract of a tool exposed to an outside app; None when no tool has the name."""
+    contract = await exposed_tool_contract(user_id, tool_name)
+    if not isinstance(contract, DispatchError):
+        return contract
+    if contract.kind is DispatchErrorKind.UNKNOWN_TOOL:
+        return None
+    raise AppError(
+        message=contract.detail, why=str(contract.kind), fix=contract.hint, status_code=403
+    )
 
 
 @router.post("/tool-schema")
@@ -132,7 +179,11 @@ async def sandbox_tool_schema(
     log.set(user={"id": claims.user_id}, sandbox_tool_schema={"run_id": claims.run_id})
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 
-    info = await full_tool_info(claims.user_id, payload.tool_name)
+    info = (
+        await _app_tool_contract(claims.user_id, payload.tool_name)
+        if claims.app is not None
+        else await full_tool_info(claims.user_id, payload.tool_name)
+    )
     if info is None:
         raise AppError(
             message=f"Unknown tool '{payload.tool_name}'",

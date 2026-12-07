@@ -1,7 +1,7 @@
 """Code mode's sandbox side: the stdlib gaia client and per-invocation env.
 
-Bash-driven scripting has no approval gate by design, so the token's security
-is layered instead of gated:
+An agent run's scripting has no approval gate by design (an app's run_code token
+is gated in dispatch), so the token's security is layered instead of gated:
 
 - Per-invocation mint, per-process delivery: each command gets its own token via
   commands.run(envs=...), set on that process only; nothing hits disk.
@@ -11,12 +11,13 @@ is layered instead of gated:
   audit entry per call, enforced on the callback route.
 - Kill switch: unsetting SANDBOX_EXECUTE_TOKEN_SECRET invalidates every token.
 
-Residual accepted risk: for the token's lifetime, code in the user's sandbox can
-call the user's tools without a per-action approval.
+Residual accepted risk: for an agent run token's lifetime, code in the user's
+sandbox can call the user's tools without a per-action approval.
 """
 
 from langchain_core.runnables import RunnableConfig
 
+from app.agents.tools.execute.effect import run_effect
 from app.config.settings import settings
 from app.constants.execute import (
     SANDBOX_CLIENT_DIR,
@@ -65,9 +66,16 @@ def _post(url_env: str, payload: dict) -> dict:
         return json.loads(response.read().decode())
 
 
-def execute(tool_name: str, data: dict | None = None):
-    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError."""
-    body = _post("GAIA_EXECUTE_URL", {"tool_name": tool_name, "data": data or {}})
+def execute(tool_name: str, data: dict | None = None, idempotency_key: str | None = None):
+    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError.
+
+    A connected app's script sends the same idempotency_key when retrying a call that
+    changes data: a repeat returns the first run's result instead of acting twice.
+    """
+    payload = {"tool_name": tool_name, "data": data or {}}
+    if idempotency_key is not None:
+        payload["idempotency_key"] = idempotency_key
+    body = _post("GAIA_EXECUTE_URL", payload)
     if not body.get("ok"):
         raise GaiaToolError(json.dumps(body.get("error"), indent=2))
     return body["output"]
@@ -126,34 +134,39 @@ async def seed_execute_client(sbx: CodingSandbox) -> None:
     await sbx.files.write(f"{SANDBOX_CLIENT_DIR}/gaia.py", GAIA_SANDBOX_CLIENT_SOURCE)
 
 
-def mint_execute_env(
+def agent_run_grant(
+    config: RunnableConfig,
     *,
     user_id: str,
     run_id: str,
-    config: RunnableConfig,
-    sandbox_id: str | None,
-    command_timeout_seconds: int,
     scoped_tool_names: list[str] | None,
-) -> dict[str, str]:
-    """Build the env one bash command runs with so its scripts can call GAIA tools.
+) -> ExecuteGrant:
+    """Build the grant for a command an agent run starts: its stream, workflow, scope and effect.
 
-    run_id is the bash run's own id, correlating the route's budget and audit
-    trail to the exact command. scoped_tool_names is the calling agent's tool
-    space (None for the executor); it rides in the token so a subagent's
-    confinement holds on the route, the only other place a proxied tool runs.
+    run_id correlates the route's budget and audit trail to the exact command.
+    scoped_tool_names is the agent's tool space (None for the executor).
     """
     configurable: AgentConfigurable = agent_configurable(config)
+    return ExecuteGrant(
+        user_id=user_id,
+        run_id=run_id,
+        stream_id=configurable.get("stream_id"),
+        workflow_id=configurable.get("workflow_id"),
+        subagent_id=configurable.get("subagent_id"),
+        scoped_tool_names=scoped_tool_names,
+        effect=run_effect(configurable),
+        app=None,
+    )
+
+
+def mint_execute_env(grant: ExecuteGrant, *, command_timeout_seconds: int) -> dict[str, str]:
+    """Build the env one command runs with so its scripts can call GAIA tools.
+
+    The grant rides in the token, so the caller's scope and effect hold on the
+    route, the only other place a proxied tool runs.
+    """
     token = mint_execute_token(
-        ExecuteGrant(
-            user_id=user_id,
-            run_id=run_id,
-            stream_id=configurable.get("stream_id"),
-            workflow_id=configurable.get("workflow_id"),
-            subagent_id=configurable.get("subagent_id"),
-            sandbox_id=sandbox_id,
-            scoped_tool_names=scoped_tool_names,
-        ),
-        ttl_seconds=command_timeout_seconds + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
+        grant, ttl_seconds=command_timeout_seconds + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS
     )
     execute_url = str(settings.SANDBOX_EXECUTE_CALLBACK_URL)
     # PYTHONPATH makes `from gaia import execute` work from any cwd. Fresh env

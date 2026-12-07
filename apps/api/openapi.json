@@ -7261,6 +7261,28 @@
         "title": "ConnectedAppAccess",
         "type": "string"
       },
+      "ConnectedAppAccessLevel": {
+        "description": "What one access level adds to the levels below it.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "allows": {
+            "description": "For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "access",
+          "allows"
+        ],
+        "title": "ConnectedAppAccessLevel",
+        "type": "object"
+      },
       "ConnectedAppIdentity": {
         "description": "How an app is shown: a metadata-document app is verified by the host that serves it.",
         "properties": {
@@ -7369,6 +7391,14 @@
       "ConsentPromptResponse": {
         "description": "What the consent page shows for a pending request.",
         "properties": {
+          "access_levels": {
+            "description": "What each access level adds, read first; read_write also holds read's",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAppAccessLevel"
+            },
+            "title": "Access Levels",
+            "type": "array"
+          },
           "app": {
             "$ref": "#/components/schemas/ConnectedAppIdentity"
           },
@@ -7397,7 +7427,8 @@
           "app",
           "offered",
           "current_access",
-          "requires_upgrade"
+          "requires_upgrade",
+          "access_levels"
         ],
         "title": "ConsentPromptResponse",
         "type": "object"
@@ -7869,6 +7900,7 @@
           "whatsapp",
           "imessage",
           "voice",
+          "mcp",
           "workflow_system",
           "background"
         ],
@@ -10334,10 +10366,17 @@
           "invalid_args",
           "internal_tool",
           "out_of_scope",
+          "read_only",
+          "not_exposed",
+          "not_connected",
           "unknown_account",
           "account_expired",
           "timeout",
-          "interrupted"
+          "interrupted",
+          "approval_pending",
+          "approval_denied",
+          "approval_expired",
+          "approval_not_run"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -24797,6 +24836,18 @@
             "title": "Data",
             "type": "object"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "tool_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
@@ -28598,6 +28649,7 @@
           "workflow_execution",
           "getting_started",
           "briefing",
+          "connected_apps",
           "other"
         ],
         "title": "SystemPurpose",

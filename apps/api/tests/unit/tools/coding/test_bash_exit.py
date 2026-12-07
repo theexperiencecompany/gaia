@@ -14,13 +14,9 @@ from unittest.mock import AsyncMock, MagicMock
 from e2b import CommandExitException, TimeoutException
 import pytest
 
-from app.agents.tools.coding import bash_tool
-from app.agents.tools.coding.bash_tool import (
-    CommandTimeoutError,
-    _BashInvocation,
-    _record_bash_exit_code,
-    _run_foreground,
-)
+from app.agents.tools.coding.bash_tool import _BashInvocation, _run_foreground
+from app.services.sandbox import script_run
+from app.services.sandbox.script_run import ScriptTimeoutError, _record_exit_code
 
 
 def _invocation(command: str, timeout: int = 60) -> _BashInvocation:
@@ -81,12 +77,12 @@ async def test_command_timeout_propagates_as_a_command_timeout(
     # swallowed as a normal result, and must carry the deadline the command missed.
     recorded: list[tuple[int | None, bool]] = []
     monkeypatch.setattr(
-        bash_tool,
-        "_record_bash_exit_code",
+        script_run,
+        "_record_exit_code",
         lambda code, *, timed_out: recorded.append((code, timed_out)),
     )
     run = AsyncMock(side_effect=TimeoutException("exceeding 'timeout'"))
-    with pytest.raises(CommandTimeoutError) as timed_out:
+    with pytest.raises(ScriptTimeoutError) as timed_out:
         await _run_foreground(_sbx_with_run(run), _invocation("sleep 999", 7))
     assert "within 7s" in str(timed_out.value)
     # The dashboard's timeout bucket must see it, or a slow command looks clean.
@@ -101,11 +97,11 @@ def test_metrics_failure_does_not_break_exit_code_recording(
     # as a failure of the command that just finished executing.
     broken_counter = MagicMock()
     broken_counter.labels.side_effect = ValueError("boom: bad label")
-    monkeypatch.setattr(bash_tool, "_BASH_EXIT_CODE_TOTAL", broken_counter)
+    monkeypatch.setattr(script_run, "_BASH_EXIT_CODE_TOTAL", broken_counter)
     warning_mock = MagicMock()
-    monkeypatch.setattr(bash_tool.log, "warning", warning_mock)
+    monkeypatch.setattr(script_run.log, "warning", warning_mock)
 
-    _record_bash_exit_code(0, timed_out=False)  # must not raise
+    _record_exit_code(0, timed_out=False)  # must not raise
 
     warning_mock.assert_called_once()
     assert warning_mock.call_args.kwargs["error_type"] == "ValueError"

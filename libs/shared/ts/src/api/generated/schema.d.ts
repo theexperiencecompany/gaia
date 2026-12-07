@@ -9517,6 +9517,18 @@ export interface components {
          */
         ConnectedAppAccess: "read" | "read_write";
         /**
+         * ConnectedAppAccessLevel
+         * @description What one access level adds to the levels below it.
+         */
+        ConnectedAppAccessLevel: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            /**
+             * Allows
+             * @description For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding
+             */
+            allows: string[];
+        };
+        /**
          * ConnectedAppIdentity
          * @description How an app is shown: a metadata-document app is verified by the host that serves it.
          */
@@ -9697,6 +9709,11 @@ export interface components {
          * @description What the consent page shows for a pending request.
          */
         ConsentPromptResponse: {
+            /**
+             * Access Levels
+             * @description What each access level adds, read first; read_write also holds read's
+             */
+            access_levels: components["schemas"]["ConnectedAppAccessLevel"][];
             app: components["schemas"]["ConnectedAppIdentity"];
             /** @description The live access this app already holds, which approving replaces */
             current_access: components["schemas"]["ConnectedAppAccess"] | null;
@@ -9880,7 +9897,7 @@ export interface components {
          * @description Client or channel a conversation originated from.
          * @enum {string}
          */
-        ConversationSource: "web" | "mobile" | "desktop" | "telegram" | "discord" | "slack" | "whatsapp" | "imessage" | "voice" | "workflow_system" | "background";
+        ConversationSource: "web" | "mobile" | "desktop" | "telegram" | "discord" | "slack" | "whatsapp" | "imessage" | "voice" | "mcp" | "workflow_system" | "background";
         /**
          * ConversationStopResponse
          * @description A conversation-level Stop: the work it stopped.
@@ -11040,7 +11057,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "timeout" | "interrupted" | "approval_pending" | "approval_denied" | "approval_expired" | "approval_not_run";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -17672,6 +17689,8 @@ export interface components {
             data?: {
                 [key: string]: unknown;
             };
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /** Tool Name */
             tool_name: string;
         };
@@ -19468,7 +19487,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.
@@ -22683,6 +22702,7 @@ export type ConditionMatch = components['schemas']['ConditionMatch'];
 export type ConditionOperator = components['schemas']['ConditionOperator'];
 export type ConfirmedSocialProfile = components['schemas']['ConfirmedSocialProfile'];
 export type ConnectedAppAccess = components['schemas']['ConnectedAppAccess'];
+export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessLevel'];
 export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
 export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
 export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];

@@ -9,13 +9,15 @@ from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from pydantic import BeforeValidator
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
+from app.agents.tools.execute.effect import run_effect
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.models.agent_models import AgentConfigurable, agent_configurable
+from app.models.execute_models import Exposure
 from app.utils.json_args import decode_json_container
 from shared.py.analytics.catalog.properties import Identifier
 
 
-def _for_model(output: object, account: str | None) -> str:
+def output_for_model(output: object, account: str | None) -> str:
     """Serialise a tool result for the model, naming the account it ran as when there are several.
 
     A dict keeps its top-level keys, so the account joins them.
@@ -93,7 +95,11 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
                 "configurable": {**config["configurable"], "execute_call_id": tool_call_id},
             },
             account=account,
-            space=ToolSpace(tool_names=None if scoped_tools is None else set(scoped_tools)),
+            space=ToolSpace(
+                effect=run_effect(configurable),
+                exposure=Exposure.INTERNAL,
+                tool_names=None if scoped_tools is None else set(scoped_tools),
+            ),
         )
         if result.error is not None:
             return json.dumps(
@@ -104,7 +110,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
                     "next": result.error.hint,
                 }
             )
-        return _for_model(result.output, result.account)
+        return output_for_model(result.output, result.account)
 
     return execute
 

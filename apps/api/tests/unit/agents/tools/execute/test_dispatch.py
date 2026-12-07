@@ -8,7 +8,7 @@ from collections.abc import Container, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
@@ -30,11 +30,15 @@ from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
+from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -114,6 +118,7 @@ async def _dispatch_send(account: str | None, tool: MagicMock) -> ToolExecutionR
             data={"recipient": "a@b.c", "subject": "hi"},
             config=CONFIG,
             account=account,
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
 
 
@@ -247,6 +252,7 @@ class TestAccountChoice:
                     data={"recipient": "a@b.c", "subject": "hi"},
                     config=CONFIG,
                     account="work",
+                    space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
                 )
 
         assert result.ok is True
@@ -277,6 +283,7 @@ class TestAccountChoice:
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
                 account="Personal",
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         assert result.error is not None
@@ -317,8 +324,9 @@ class TestAccountChoice:
                 user_id=USER_ID,
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
-                config=dispatch_config_for(USER_ID),
+                config=await dispatch_config_for(USER_ID),
                 account="Personal",
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         assert tool.ainvoke.await_args.kwargs["config"]["metadata"] == {
@@ -344,6 +352,7 @@ class TestAccountChoice:
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
                 account="Personal",
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         capture.assert_called_once_with(
@@ -365,7 +374,11 @@ class TestDispatchTool:
             patch(f"{MODULE}.capture") as capture,
         ):
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="NOPE_TOOL", data={}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="NOPE_TOOL",
+                data={},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is False
         assert result.error is not None
@@ -390,6 +403,7 @@ class TestDispatchTool:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c"},  # subject missing
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is False
         assert result.error is not None
@@ -416,6 +430,7 @@ class TestDispatchTool:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": huge},  # subject missing
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.error is not None
         assert huge[:1000] not in result.error.detail
@@ -436,6 +451,7 @@ class TestDispatchTool:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
         assert result.output == {"status": "sent"}
@@ -468,7 +484,11 @@ class TestDispatchTool:
             patch(f"{MODULE}.capture"),
         ):
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="GMAIL_SEND_EMAIL", data={"to": "a@b.c"}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"to": "a@b.c"},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
         gated.ainvoke.assert_awaited_once_with({"to": "a@b.c"}, config=CONFIG)
@@ -483,7 +503,11 @@ class TestDispatchTool:
             patch(f"{MODULE}.capture"),
         ):
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="MCP_DICT_TOOL", data={"q": 1}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="MCP_DICT_TOOL",
+                data={"q": 1},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
         tool.ainvoke.assert_awaited_once_with({"q": 1}, config=CONFIG)
@@ -502,6 +526,7 @@ class TestDispatchTool:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
         capture.assert_not_called()
@@ -525,6 +550,7 @@ class TestObservedShapeRecording:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, scope="global")
         spawn.assert_called_once()
@@ -544,9 +570,14 @@ class TestObservedShapeRecording:
                 tool_name="create_todo",
                 data={"recipient": "x", "subject": "y"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
             await dispatch_tool(  # invalid args: never invoked, never recorded
-                user_id=USER_ID, tool_name="create_todo", data={}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="create_todo",
+                data={},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         spawn.assert_not_called()
 
@@ -567,7 +598,11 @@ class TestIntegrationOnlySurface:
                 tool_name="create_todo",
                 data={"recipient": "x", "subject": "y"},
                 config=CONFIG,
-                space=ToolSpace(integration_only=True),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    integration_only=True,
+                ),
             )
         assert result.ok is False
         assert result.error is not None
@@ -588,6 +623,7 @@ class TestIntegrationOnlySurface:
                 tool_name="create_todo",
                 data={"recipient": "x", "subject": "y"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
 
@@ -617,7 +653,11 @@ class TestSubagentToolSpace:
                 tool_name="SLACK_SEND_MESSAGE",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
-                space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL", "read"}),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    tool_names={"GMAIL_SEND_EMAIL", "read"},
+                ),
             )
         assert result.ok is False
         assert result.error is not None
@@ -643,7 +683,11 @@ class TestSubagentToolSpace:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
-                space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL"}),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    tool_names={"GMAIL_SEND_EMAIL"},
+                ),
             )
         assert result.ok is True
 
@@ -662,7 +706,11 @@ class TestSubagentToolSpace:
                 tool_name="notion_mcp_search",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
-                space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL"}),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    tool_names={"GMAIL_SEND_EMAIL"},
+                ),
             )
         assert result.ok is False
         assert result.error is not None
@@ -689,7 +737,11 @@ class TestSubagentToolSpace:
                 tool_name="notion_mcp_search",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
-                space=ToolSpace(tool_names={"notion_mcp_search"}),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    tool_names={"notion_mcp_search"},
+                ),
             )
         assert result.ok is True
 
@@ -708,6 +760,7 @@ class TestSubagentToolSpace:
                 tool_name="SLACK_SEND_MESSAGE",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
 
@@ -734,6 +787,7 @@ class TestDispatchOutcomeReporting:
                     tool_name="GMAIL_SEND_EMAIL",
                     data={"recipient": "a@b.c", "subject": "hi"},
                     config=CONFIG,
+                    space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
                 )
         # The tool is named (an infra failure must say which one), the outcome is not.
         assert stamped == {"tool": "GMAIL_SEND_EMAIL"}
@@ -762,6 +816,7 @@ class TestDispatchOutcomeReporting:
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is False
         assert result.error is not None
@@ -787,7 +842,11 @@ class TestDispatchOutcomeReporting:
             patch(f"{MODULE}.TOOL_EXECUTION_TIMEOUT_SECONDS", 0.01),
         ):
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="deep_research", data={}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="deep_research",
+                data={},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.ok is True
 
@@ -804,16 +863,60 @@ class _Refusal:
     warning: str
     integration_only: bool = False
     scoped_tool_names: Container[str] | None = None
+    effect: AllowedEffect = AllowedEffect.READ_WRITE
     data: dict[str, object] = field(default_factory=dict)
     account: str | None = None
     accounts: UserIntegrationDocument | None = None
 
 
+def _write_tool(name: str = "GMAIL_SEND_EMAIL") -> MagicMock:
+    """Return a tool whose name voices a write, so tool_effect answers WRITE without a judge."""
+    tool = _tool(name=name)
+    tool.description = "Send an email."
+    tool.metadata = None
+    return tool
+
+
+def _read_tool(name: str = "GMAIL_FETCH_EMAILS") -> MagicMock:
+    tool = _tool(name=name, schema=None)
+    tool.description = "Fetch emails."
+    tool.metadata = {MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}}
+    return tool
+
+
 _INTERNAL = _tool(name="create_todo")
 _SLACK = _tool(name="SLACK_SEND_MESSAGE")
 _GMAIL = _tool()
+READ_ONLY_HINT = (
+    "Nothing was run. Do not retry it. Use a tool that only reads, "
+    "or tell the user this needs write access."
+)
 
 REFUSALS = {
+    "read_only": _Refusal(
+        tool_name="GMAIL_SEND_EMAIL",
+        resolved=ResolvedTool("GMAIL_SEND_EMAIL", _write_tool(), is_integration=True),
+        error=DispatchError(
+            kind=DispatchErrorKind.READ_ONLY,
+            detail="'GMAIL_SEND_EMAIL' can change data, and this run or connection may only read.",
+            hint=READ_ONLY_HINT,
+        ),
+        warning="write refused on a read-only space",
+        effect=AllowedEffect.READ_ONLY,
+        data={"recipient": "a@b.c", "subject": "hi"},
+    ),
+    "ticket_on_read_only": _Refusal(
+        tool_name="approve",
+        resolved=None,
+        error=DispatchError(
+            kind=DispatchErrorKind.READ_ONLY,
+            detail="'approve' can change data, and this run or connection may only read.",
+            hint=READ_ONLY_HINT,
+        ),
+        warning="write refused on a read-only space",
+        effect=AllowedEffect.READ_ONLY,
+        data={"id": "ap_1"},
+    ),
     "unknown_tool": _Refusal(
         tool_name="NOPE_TOOL",
         resolved=None,
@@ -916,6 +1019,90 @@ REFUSALS = {
 }
 
 
+async def _dispatch_on(
+    space: ToolSpace, tool: MagicMock, data: dict[str, object]
+) -> ToolExecutionResult:
+    is_integration = tool.name != "create_todo"
+    with (
+        patch(
+            f"{MODULE}.resolve_tool",
+            new=AsyncMock(
+                return_value=ResolvedTool(tool.name, tool, is_integration=is_integration)
+            ),
+        ),
+        patch(f"{MODULE}.capture"),
+        patch(f"{MODULE}.spawn_logged_task"),
+    ):
+        return await dispatch_tool(
+            user_id=USER_ID, tool_name=tool.name, data=data, config=CONFIG, space=space
+        )
+
+
+@pytest.mark.unit
+class TestReadOnlySpace:
+    """A space's effect is the caller's grant: it refuses only the tools whose effect exceeds it."""
+
+    async def test_a_read_tool_runs_on_a_read_only_space(self) -> None:
+        tool = _read_tool()
+
+        result = await _dispatch_on(
+            ToolSpace(effect=AllowedEffect.READ_ONLY, exposure=Exposure.INTERNAL), tool, {}
+        )
+
+        assert result.ok is True
+        tool.ainvoke.assert_awaited_once()
+
+    async def test_a_write_tool_runs_on_a_read_write_space(self) -> None:
+        tool = _write_tool()
+
+        result = await _dispatch_on(
+            ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            tool,
+            {"recipient": "a@b.c", "subject": "hi"},
+        )
+
+        assert result.ok is True
+        tool.ainvoke.assert_awaited_once()
+
+    async def test_reach_is_refused_before_effect(self) -> None:
+        """An internal or out-of-scope write tool answers with its reach error, not read_only."""
+        internal = _write_tool(name="create_todo")
+        slack = _write_tool(name="SLACK_SEND_MESSAGE")
+
+        refused_reach = await _dispatch_on(
+            ToolSpace(
+                effect=AllowedEffect.READ_ONLY, exposure=Exposure.INTERNAL, integration_only=True
+            ),
+            internal,
+            {},
+        )
+        refused_scope = await _dispatch_on(
+            ToolSpace(
+                effect=AllowedEffect.READ_ONLY,
+                exposure=Exposure.INTERNAL,
+                tool_names={"GMAIL_SEND_EMAIL"},
+            ),
+            slack,
+            {},
+        )
+
+        assert refused_reach.error is not None
+        assert refused_reach.error.kind is DispatchErrorKind.INTERNAL_TOOL
+        assert refused_scope.error is not None
+        assert refused_scope.error.kind is DispatchErrorKind.OUT_OF_SCOPE
+
+    async def test_effect_is_refused_before_the_arguments_are_judged(self) -> None:
+        tool = _write_tool()
+
+        result = await _dispatch_on(
+            ToolSpace(effect=AllowedEffect.READ_ONLY, exposure=Exposure.INTERNAL), tool, {}
+        )
+
+        assert result.error is not None
+        assert result.error.kind is DispatchErrorKind.READ_ONLY
+        tool.ainvoke.assert_not_awaited()
+
+
 @pytest.mark.unit
 class TestPredictableFailuresAreFullyReported:
     """Each refusal: the exact correction the model reads, one warning, metric tick, outcome and analytics event."""
@@ -939,6 +1126,8 @@ class TestPredictableFailuresAreFullyReported:
                     config=CONFIG,
                     account=case.account,
                     space=ToolSpace(
+                        effect=case.effect,
+                        exposure=Exposure.INTERNAL,
                         integration_only=case.integration_only,
                         tool_names=case.scoped_tool_names,
                     ),
@@ -946,6 +1135,8 @@ class TestPredictableFailuresAreFullyReported:
         assert result == ToolExecutionResult(
             ok=False, resolved_name=case.tool_name, error=case.error
         )
+        if case.resolved is not None:
+            cast(AsyncMock, case.resolved.tool.ainvoke).assert_not_awaited()
         (warning,) = event["warnings"]
         assert warning["msg"].endswith(case.warning)
         assert warning["tool_name"] == case.tool_name
@@ -959,7 +1150,13 @@ class TestPredictableFailuresAreFullyReported:
     async def test_the_tool_is_resolved_for_the_calling_user(self) -> None:
         resolver = AsyncMock(return_value=None)
         with patch(f"{MODULE}.resolve_tool", new=resolver), patch(f"{MODULE}.capture"):
-            await dispatch_tool(user_id=USER_ID, tool_name="NOPE_TOOL", data={}, config=CONFIG)
+            await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="NOPE_TOOL",
+                data={},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
         resolver.assert_awaited_once_with(USER_ID, "NOPE_TOOL")
 
     async def test_a_timeout_is_counted_and_stamped_as_its_own_outcome(self) -> None:
@@ -979,6 +1176,7 @@ class TestPredictableFailuresAreFullyReported:
                     tool_name="GMAIL_SEND_EMAIL",
                     data={"recipient": "a@b.c", "subject": "hi"},
                     config=CONFIG,
+                    space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
                 )
         assert result.error is not None
         assert result.error.hint == (
@@ -1008,6 +1206,7 @@ class TestSuccessReporting:
                     tool_name="GMAIL_SEND_EMAIL",
                     data={"recipient": "a@b.c", "subject": "hi"},
                     config=CONFIG,
+                    space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
                 )
         assert event["execute"] == {"tool": "GMAIL_SEND_EMAIL", "outcome": "ok"}
         assert _dispatched("ok") == before + 1
@@ -1023,7 +1222,11 @@ class TestSuccessReporting:
             new=AsyncMock(return_value="Revoked 'ap_1'."),
         ):
             await dispatch_tool(
-                user_id=USER_ID, tool_name="revoke", data={"id": "ap_1"}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="revoke",
+                data={"id": "ap_1"},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert _dispatched("ok") == before + 1
 
@@ -1056,6 +1259,7 @@ class TestArgsValidation:
                 tool_name="CAL_CREATE",
                 data={"when": "2026-01-02T03:04:05", "title": "sync"},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         tool.ainvoke.assert_awaited_once_with(
             {"when": "2026-01-02T03:04:05", "title": "sync"}, config=CONFIG
@@ -1075,6 +1279,7 @@ class TestArgsValidation:
                 tool_name="CAL_CREATE",
                 data={"when": "2026-01-02T03:04:05", "title": " "},
                 config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         assert result.error is not None
         assert result.error.detail == "title: Value error, title is blank"
@@ -1108,6 +1313,7 @@ async def _send_in_graph(
             data={"recipient": "a@b.c", "subject": "hi"},
             config=config,
             account=account,
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
 
 
@@ -1266,3 +1472,41 @@ def test_a_stored_effect_keeps_its_account_and_writes_an_opaque_output_as_text()
     assert effect == StoredEffect(
         resolved_name="GMAIL_SEND_EMAIL", output={"sent": "opaque"}, account="Personal"
     )
+
+
+class TestDispatchConfigTimezone:
+    """A call outside any graph run has no run config, so its home zone comes from the profile."""
+
+    async def test_a_dispatch_outside_any_run_reads_the_users_home_timezone(self) -> None:
+        user = MagicMock(timezone="Asia/Kolkata")
+        with patch(
+            "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)
+        ) as profile:
+            config = await dispatch_config_for(USER_ID)
+
+        assert home_timezone_from_config(config).value == "Asia/Kolkata"
+        profile.assert_awaited_once_with(USER_ID)
+
+    async def test_a_run_that_carries_its_timezone_keeps_it_and_reads_no_profile(self) -> None:
+        run: RunnableConfig = {"configurable": {"user_timezone": "America/New_York"}}
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock()) as profile:
+            config = await dispatch_config_for(USER_ID, run)
+
+        assert home_timezone_from_config(config).value == "America/New_York"
+        profile.assert_not_awaited()
+
+    @pytest.mark.parametrize("stored", ["Mars/Olympus", None])
+    async def test_a_profile_zone_that_does_not_parse_is_left_out_not_stamped_utc(
+        self, stored: str | None
+    ) -> None:
+        user = MagicMock(timezone=stored)
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = await dispatch_config_for(USER_ID)
+
+        assert "user_timezone" not in config["configurable"]
+
+    async def test_a_failed_profile_read_fails_the_dispatch(self) -> None:
+        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
+        with patch("app.memory.user_time.user_repository.get", new=lookup):
+            with pytest.raises(ConnectionError, match="mongo down"):
+                await dispatch_config_for(USER_ID)

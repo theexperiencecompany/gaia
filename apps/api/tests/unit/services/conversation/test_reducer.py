@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     ApprovalDecided,
@@ -114,6 +115,12 @@ def test_user_message_wakes_and_acks_unless_voice(voice: bool, effects: tuple[ob
     result = _accept(state, 2, user("m", voice=voice))
     assert result.state.unsettled_waking == (1, 2)
     assert result.effects == effects
+
+
+def test_an_outside_apps_message_wakes_without_an_instant_reaction() -> None:
+    state, _ = fold([user("u1")])
+    result = _accept(state, 2, user("m").model_copy(update={"surface": ConversationSource.MCP}))
+    assert result.effects == (KickStep(),)
 
 
 def test_a_reaction_or_revision_on_a_user_message_never_changes_state() -> None:

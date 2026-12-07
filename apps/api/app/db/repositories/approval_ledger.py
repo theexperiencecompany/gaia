@@ -252,6 +252,16 @@ class ApprovalLedgerRepository(MongoRepository[ApprovalLedgerDocument, ApprovalL
         )
         return ApprovalLedgerDocument.model_validate(raw) if raw else None
 
+    async def find_latest(
+        self, fingerprint: str, conversation_id: str
+    ) -> ApprovalLedgerDocument | None:
+        """Return the newest row for a fingerprint in a conversation, whatever its state, or None."""
+        raw = await self._raw_collection().find_one(
+            {"fingerprint": fingerprint, "conversation_id": conversation_id},
+            sort=[("created_at", -1)],
+        )
+        return ApprovalLedgerDocument.model_validate(raw) if raw else None
+
     async def find_amended(
         self, approval_id: str, conversation_id: str
     ) -> ApprovalLedgerDocument | None:

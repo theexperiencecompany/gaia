@@ -13,9 +13,11 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS
+from app.models.execute_models import AllowedEffect
 from app.services.sandbox import execute_client, execute_token
 from app.services.sandbox.execute_client import (
     GAIA_SANDBOX_CLIENT_SOURCE,
+    agent_run_grant,
     mint_execute_env,
     sandbox_execute_enabled,
     seed_execute_client,
@@ -57,14 +59,10 @@ class TestExecuteClient:
         assert "__TOOL_DOCS_DIR__" not in source  # placeholders resolved
 
     def test_env_carries_url_token_and_pythonpath(self) -> None:
-        env = mint_execute_env(
-            user_id="u1",
-            run_id="run-abc",
-            config=CONFIG,
-            sandbox_id="sbx-9",
-            command_timeout_seconds=120,
-            scoped_tool_names=["GMAIL_SEND_EMAIL"],
-        )
+        grant = agent_run_grant(
+            CONFIG, user_id="u1", run_id="run-abc", scoped_tool_names=["GMAIL_SEND_EMAIL"]
+        ).model_copy(update={"sandbox_id": "sbx-9"})
+        env = mint_execute_env(grant, command_timeout_seconds=120)
         assert env["GAIA_EXECUTE_URL"] == URL
         assert env["GAIA_SCHEMA_URL"] == "https://api.test/api/v1/sandbox/tool-schema"
         assert env["PYTHONPATH"] == SANDBOX_CLIENT_DIR
@@ -77,17 +75,22 @@ class TestExecuteClient:
         # way to confine a sandbox call the way the in-graph proxy confines one.
         assert claims.scoped_tool_names == ["GMAIL_SEND_EMAIL"]
 
+    @pytest.mark.parametrize(
+        ("read_only", "effect"),
+        [(True, AllowedEffect.READ_ONLY), (False, AllowedEffect.READ_WRITE)],
+    )
+    def test_an_agent_runs_grant_may_do_what_the_run_may_do(
+        self, read_only: bool, effect: AllowedEffect
+    ) -> None:
+        config = {"configurable": {"user_id": "u1", "read_only": read_only}}
+        grant = agent_run_grant(config, user_id="u1", run_id="r", scoped_tool_names=None)
+        assert grant.effect is effect
+
     def test_token_ttl_is_bounded_to_the_command_timeout(self) -> None:
         import time
 
-        env = mint_execute_env(
-            user_id="u1",
-            run_id="run-abc",
-            config=CONFIG,
-            sandbox_id=None,
-            command_timeout_seconds=30,
-            scoped_tool_names=None,
-        )
+        grant = agent_run_grant(CONFIG, user_id="u1", run_id="run-abc", scoped_tool_names=None)
+        env = mint_execute_env(grant, command_timeout_seconds=30)
         claims = verify_execute_token(env["GAIA_EXECUTE_TOKEN"])
         remaining = claims.exp - int(time.time())
         assert remaining <= 30 + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS
@@ -138,6 +141,36 @@ class TestSandboxSchemaLookup:
         gaia.schema("T")
         gaia.schema("T")
         assert len(calls) == 2
+
+
+@pytest.mark.unit
+class TestSandboxExecuteCall:
+    def _posted(self, tmp_path, *args: object, **kwargs: object) -> dict:
+        gaia = _load_client(tmp_path)
+        sent: list[dict] = []
+
+        def fake_post(url_env: str, payload: dict) -> dict:
+            sent.append(payload)
+            return {"ok": True, "output": {"id": "todo-1"}}
+
+        gaia._post = fake_post
+        gaia.execute(*args, **kwargs)
+        [payload] = sent
+        return payload
+
+    def test_a_retry_sends_the_idempotency_key_it_was_given(self, tmp_path) -> None:
+        payload = self._posted(tmp_path, "create_todo", {"title": "a"}, idempotency_key="k-1")
+
+        assert payload == {
+            "tool_name": "create_todo",
+            "data": {"title": "a"},
+            "idempotency_key": "k-1",
+        }
+
+    def test_a_call_without_a_key_sends_none(self, tmp_path) -> None:
+        payload = self._posted(tmp_path, "create_todo", {"title": "a"})
+
+        assert payload == {"tool_name": "create_todo", "data": {"title": "a"}}
 
 
 @pytest.mark.unit

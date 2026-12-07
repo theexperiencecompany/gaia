@@ -19,13 +19,9 @@ from app.services.hil.classification import _ClassifyResult
 from app.services.hil.policy import resolve_policy
 from app.services.hil.utils import unpack_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import (
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.policy"
 CLASSIFICATION = "app.services.hil.classification"
@@ -122,7 +118,7 @@ class TestPolicyUnwrapsExecute:
         request = execute_request("GMAIL_DELETE_EMAIL", {"message_id": "m1"})
         real = make_tool(name="GMAIL_DELETE_EMAIL", description="Deletes an email permanently.")
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -146,7 +142,7 @@ class TestPolicyUnwrapsExecute:
             metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -166,7 +162,7 @@ class TestPolicyUnwrapsExecute:
             metadata={"integration_id": "custom_srv", "mcp_server_name": "delete_item"},
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -198,7 +194,7 @@ class TestPolicyUnwrapsExecute:
             },
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -212,7 +208,7 @@ class TestPolicyUnwrapsExecute:
         request = execute_request("GMAIL_FETCH_EMAILS", {"max_results": 5})
         real = make_tool(name="GMAIL_FETCH_EMAILS", description="Fetch emails.")
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
