@@ -5,13 +5,15 @@ PATHS entry that proves it, or why it can never hold a READ_ONLY space; the tabl
 path list are tied by set equality, so a new caller fails here until it adds one row and
 one path. The runtime half drives each real path with a probe tool that
 declares its effect in real MCP metadata, resolved through the one seam every path shares.
+MCP run_code reaches tools only through the sandbox route, so its own test drives a script
+that calls that route with the token run_code minted.
 """
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -381,3 +383,68 @@ async def test_a_read_only_caller_cannot_redeem_an_approval() -> None:
 
     assert _execute_refused(reply)
     redeem.assert_not_awaited()
+
+
+def _sandbox_running_the_probe(probe: Probe) -> SimpleNamespace:
+    """Build a sandbox whose script calls the probe through the real route, as the gaia client does."""
+
+    async def run(script: str, *, envs: dict[str, str], **_: object) -> SimpleNamespace:
+        del script
+        response = await sandbox_execute(
+            SandboxExecuteRequest(tool_name=probe.tool.name, data={"query": "q"}),
+            authorization=f"Bearer {envs['GAIA_EXECUTE_TOKEN']}",
+        )
+        return SimpleNamespace(exit_code=0, stdout=response.model_dump_json(), stderr="")
+
+    return SimpleNamespace(
+        sandbox_id="sbx-effect", commands=SimpleNamespace(run=run), files=AsyncMock()
+    )
+
+
+async def _via_run_code(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    """Run a script through an outside app's MCP run_code that calls the probe from the sandbox."""
+    scopes = {ConnectedAppScope.READ}
+    if allowed is AllowedEffect.READ_WRITE:
+        scopes.add(ConnectedAppScope.WRITE)
+    principal = ConnectedAppPrincipal(
+        grant_id="grant-effect",
+        user_id=USER_ID,
+        client_id="client-effect",
+        scopes=frozenset(scopes),
+    )
+    sbx = _sandbox_running_the_probe(probe)
+
+    @asynccontextmanager
+    async def acquire(user_id: str) -> AsyncIterator[SimpleNamespace]:
+        del user_id
+        yield sbx
+
+    script_run = "app.services.sandbox.script_run"
+    with (
+        _seams(probe),
+        patch(f"{script_run}.acquire_sandbox", acquire),
+        patch(f"{script_run}.is_code_mode_enabled", AsyncMock(return_value=True)),
+    ):
+        async with mcp_client_session(principal) as session:
+            result = await session.call_tool("run_code", {"script": "python probe.py"})
+    return Outcome(
+        ran=bool(probe.calls),
+        refused_read_only=result.isError
+        and (result.structuredContent or {}).get("error") == DispatchErrorKind.READ_ONLY,
+    )
+
+
+@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.parametrize(
+    ("effect", "allowed", "expected"),
+    [
+        (ToolEffect.WRITE, AllowedEffect.READ_ONLY, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.READ, AllowedEffect.READ_ONLY, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.WRITE, AllowedEffect.READ_WRITE, Outcome(ran=True, refused_read_only=False)),
+    ],
+    ids=["write-on-read-only", "read-on-read-only", "write-on-read-write"],
+)
+async def test_run_code_needs_a_write_grant_and_its_script_then_reaches_write_tools(
+    effect: ToolEffect, allowed: AllowedEffect, expected: Outcome
+) -> None:
+    assert await _via_run_code(probe(effect), allowed) == expected
