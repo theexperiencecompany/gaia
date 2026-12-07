@@ -34,15 +34,6 @@ PAIRING_POLL_INTERVAL_SECONDS: Final[int] = 5  # RFC 8628 poll cadence hint
 # both browser-approval and desktop self-pair reject creation past it.
 MAX_ACTIVE_DEVICES_PER_USER: Final[int] = 20
 
-# --- Device refresh credential (long-lived, rotates on every token exchange) ---
-REFRESH_TOKEN_BYTES: Final[int] = 32  # 256-bit opaque refresh token
-# Lost-response grace: after rotation, the just-consumed credential can be
-# re-exchanged within this window for the SAME replacement (idempotent retry)
-# instead of tripping reuse detection. A replay after this window still revokes.
-REFRESH_TOKEN_RETRY_GRACE_SECONDS: Final[int] = 60
-# Redis key holding a just-issued token so an in-grace retry can be replayed it.
-DEVICE_REFRESH_RETRY_PREFIX: Final[str] = "device:refreshretry:"
-
 # --- Redis keys / channels ---
 # Pending pairing request, keyed by the opaque device_code.
 DEVICE_PAIRING_PREFIX: Final[str] = "device:pairing:"

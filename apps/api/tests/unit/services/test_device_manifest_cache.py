@@ -14,10 +14,12 @@ import pytest
 
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
-from app.models.device import DeviceStatus
+from app.models.device import Device, DeviceStatus
 from app.schemas.device.manifest import DeviceManifestEntry
+from app.services import refresh_credential
 from app.services.device import device_service
 from app.utils.errors import AppError
+from tests.refresh_credential_fakes import RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
@@ -81,7 +83,7 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     key or policy pass.
     """
     values: dict[str, object] = {}
-    generations: dict[str, object] = {}
+    generations: dict[str, int] = {}
     gets: list[tuple[str, object]] = []
     sets: list[tuple[str, int, object]] = []
     reads: list[tuple[object, str]] = []
@@ -95,7 +97,7 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         sets.append((key, ttl, model))
         values[key] = value
 
-    async def _read_generation(policy: object, scope: str) -> object:
+    async def _read_generation(policy: object, scope: str) -> int:
         reads.append((policy, scope))
         return generations.get(scope, 0)
 
@@ -282,7 +284,7 @@ class TestWritersInvalidateTheManifest:
     async def test_revoke_device(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
-        session = _Session(SimpleNamespace(status=DeviceStatus.ACTIVE))
+        session = _Session(Device(id="d1", user_id="u1", status=DeviceStatus.ACTIVE))
         monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
         monkeypatch.setattr(
             device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
@@ -297,7 +299,7 @@ class TestWritersInvalidateTheManifest:
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
         """Invalidation runs before the fallible cleanup; the write is already committed."""
-        session = _Session(SimpleNamespace(status=DeviceStatus.ACTIVE))
+        session = _Session(Device(id="d1", user_id="u1", status=DeviceStatus.ACTIVE))
         monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
         monkeypatch.setattr(
             device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
@@ -314,10 +316,10 @@ class TestWritersInvalidateTheManifest:
     async def test_refresh_token_reuse_revocation(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
-        replayed = SimpleNamespace(id="d1", user_id="u1", status=DeviceStatus.ACTIVE)
+        replayed = Device(id="d1", user_id="u1", status=DeviceStatus.ACTIVE)
         session = _Session(None, replayed)
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
-        monkeypatch.setattr(device_service, "get_cache", AsyncMock(return_value=None))
+        monkeypatch.setattr(refresh_credential, "get_db_session", _session_cm(session))
+        monkeypatch.setattr(refresh_credential, "redis_cache", RotationRetryCache())
         monkeypatch.setattr(
             device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
         )
@@ -326,6 +328,7 @@ class TestWritersInvalidateTheManifest:
         with pytest.raises(device_service.PairingError):
             await device_service.rotate_refresh_token("replayed-token")
 
+        assert replayed.status == DeviceStatus.REVOKED
         invalidate.assert_awaited_once_with("u1")
 
     async def test_register_new_server(

@@ -23,14 +23,15 @@ import fakeredis.aioredis
 import pytest
 
 from app.core.websocket_manager import WebSocketManager, websocket_manager
+from app.models.device import Device
 from app.models.voice_models import ElevenLabsAccountVoice, ElevenLabsSharedVoice
 from app.services.account_settings import select_voice
 from app.services.device import device_service
 from app.services.device.device_auth import (
     create_device_token,
-    hash_refresh_token,
     verify_device_token,
 )
+from app.services.refresh_credential import hash_refresh_token
 from app.services.voice_service import list_voices, set_user_voice
 from app.utils.errors import AppError
 
@@ -49,7 +50,7 @@ def _account_voice(**overrides: object) -> ElevenLabsAccountVoice:
         "language_codes": ["en"],
     }
     data.update(overrides)
-    return ElevenLabsAccountVoice(**data)
+    return ElevenLabsAccountVoice.model_validate(data)
 
 
 def _shared_voice(**overrides: object) -> ElevenLabsSharedVoice:
@@ -66,7 +67,7 @@ def _shared_voice(**overrides: object) -> ElevenLabsSharedVoice:
         "language_codes": ["en"],
     }
     data.update(overrides)
-    return ElevenLabsSharedVoice(**data)
+    return ElevenLabsSharedVoice.model_validate(data)
 
 
 def _voice_seams(
@@ -139,12 +140,12 @@ class _FakeResult:
 class _FakeSession:
     def __init__(self, active_count: int = 0) -> None:
         self._active_count = active_count
-        self.added: list[object] = []
+        self.added: list[Device] = []
 
     async def execute(self, _stmt: object) -> _FakeResult:
         return _FakeResult(self._active_count)
 
-    def add(self, obj: object) -> None:
+    def add(self, obj: Device) -> None:
         self.added.append(obj)
 
     async def commit(self) -> None:

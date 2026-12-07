@@ -39,6 +39,7 @@ import websockets
 from app.api.v1.middleware.agent_auth import create_agent_token
 from app.config.settings import settings
 from app.constants import device_bridge
+from app.constants.refresh_credential import REFRESH_RETRY_PREFIX
 from app.services.integrations import custom_crud
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.device_exec import DeviceExecError, run_device_command
@@ -878,7 +879,7 @@ class TestRefreshTokenReuseDetection:
             rotated_token = first_exchange.json()["refresh_token"]
 
             token_hash = hashlib.sha256(original_token.encode()).hexdigest()
-            await real_redis.delete(f"device:refreshretry:{token_hash}")
+            await real_redis.delete(f"{REFRESH_RETRY_PREFIX}{token_hash}")
 
             replay = await anon.post("/api/v1/device/token", json={"refresh_token": original_token})
             assert replay.status_code == 401, replay.text
