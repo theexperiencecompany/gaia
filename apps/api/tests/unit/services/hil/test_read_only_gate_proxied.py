@@ -13,8 +13,9 @@ from app.constants.hil import HIL_STATUS_KWARG
 from app.models.hil_models import HILPreferences
 from app.services.hil.gate import decide_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, make_tool
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request
 
 READ_ONLY_RUN: dict[str, Any] = {
     "stream_id": STREAM_ID,

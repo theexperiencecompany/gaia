@@ -8,7 +8,7 @@ from collections.abc import Container, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
@@ -1100,7 +1100,7 @@ class TestPredictableFailuresAreFullyReported:
             ok=False, resolved_name=case.tool_name, error=case.error
         )
         if case.resolved is not None:
-            case.resolved.tool.ainvoke.assert_not_awaited()
+            cast(AsyncMock, case.resolved.tool.ainvoke).assert_not_awaited()
         (warning,) = event["warnings"]
         assert warning["msg"].endswith(case.warning)
         assert warning["tool_name"] == case.tool_name
