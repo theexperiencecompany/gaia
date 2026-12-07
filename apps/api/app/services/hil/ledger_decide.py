@@ -480,6 +480,8 @@ async def redeem_approved(
     )
     if refused is not None:
         return refused
+    # Before the claim: a failed profile read must leave the approval unconsumed, not UNKNOWN.
+    config = await dispatch_config_for(row.user_id, run_config)
     claimed = await approval_ledger_repository.claim_executing(approval_id)
     if not claimed:
         current = await approval_ledger_repository.get_by_approval_id(approval_id)
@@ -494,13 +496,13 @@ async def redeem_approved(
         mismatch = await _verify_approved_draft(approval_id, row)
         if mismatch is not None:
             return mismatch
-    return await _dispatch_and_finish(approval_id, row, run_config)
+    return await _dispatch_and_finish(approval_id, row, config)
 
 
 async def _dispatch_and_finish(
     approval_id: str,
     row: ApprovalLedgerDocument,
-    run_config: RunnableConfig,
+    config: RunnableConfig,
 ) -> RedeemResult:
     """Execute the stored envelope and record its terminal ledger transition."""
     try:
@@ -509,9 +511,7 @@ async def _dispatch_and_finish(
             tool_name=row.tool_name,
             data=dict(row.args),
             account=row.account,
-            # The row's identity on the redeeming run: wrappers resolve per-user
-            # auth from it, and the tool's cards stream on that run.
-            config=await dispatch_config_for(row.user_id, run_config),
+            config=config,
             # A redeem runs a write the user approved; a read-only caller was refused the ticket.
             space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
