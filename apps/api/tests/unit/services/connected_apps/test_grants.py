@@ -492,6 +492,25 @@ class TestIdleExpiry:
             await grants.rotate(idle.refresh_token.get_secret_value())
         assert (await _row(sessions, idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
 
+    async def test_a_replay_on_an_idle_grant_revokes_it_as_idle_not_as_refresh_reuse(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        user_id: str,
+        captured: MagicMock,
+        cache: RotationRetryCache,
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.rotate(idle.refresh_token.get_secret_value())
+        cache.store.clear()
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+        captured.reset_mock()
+
+        with pytest.raises(CredentialRevoked):
+            await grants.rotate(idle.refresh_token.get_secret_value())
+
+        assert (await _row(sessions, idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
+        assert _events(captured) == [ConnectedAppRevoked(reason="idle")]
+
     async def test_removing_a_member_leaves_their_idle_grant_to_expire_as_idle(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
     ) -> None:

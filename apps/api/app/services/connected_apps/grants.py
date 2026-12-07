@@ -6,7 +6,7 @@ from typing import Final
 import uuid
 
 from pydantic import BaseModel, ConfigDict, SecretStr
-from sqlalchemy import ColumnElement, and_, literal, not_, select, update
+from sqlalchemy import ColumnElement, and_, literal, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,15 +34,14 @@ from shared.py.analytics.catalog.connected_apps import (
 )
 from shared.py.wide_events import log
 
-# Rendered as a constant: Postgres matches a bound parameter to the partial unique index only
-# in a custom plan, so the upsert fails once a pooled connection caches its generic plan.
+# A literal, not $1: under a cached generic plan Postgres cannot prove status = $1 implies
+# the partial index's predicate, so the upsert finds no ON CONFLICT arbiter.
 _IS_ACTIVE: Final = ConnectedAppGrant.status == literal(
     ConnectedAppGrantStatus.ACTIVE.value, literal_execute=True
 )
 
 
 def _live() -> ColumnElement[bool]:
-    """Match a grant that may still act: active, and used within CONNECTED_APP_GRANT_IDLE_EXPIRY."""
     idle_since = datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
     return and_(_IS_ACTIVE, ConnectedAppGrant.last_seen_at >= idle_since)
 
@@ -112,12 +111,15 @@ async def rotate(refresh_token: str) -> RotatedCredential:
 
 
 async def _expire_if_idle(refresh_token: str) -> None:
+    token_hash = hash_refresh_token(refresh_token)
     async with get_db_session() as session:
         expired = await _revoke_and_report(
             session,
             ConnectedAppRevokeReason.IDLE,
-            ConnectedAppGrant.refresh_token_hash == hash_refresh_token(refresh_token),
-            _IS_ACTIVE,
+            or_(
+                ConnectedAppGrant.refresh_token_hash == token_hash,
+                ConnectedAppGrant.previous_refresh_token_hash == token_hash,
+            ),
             not_(_live()),
         )
     if expired:
@@ -129,7 +131,7 @@ async def _revoke_replayed(session: AsyncSession, grant: ConnectedAppGrant) -> N
         "[connected_apps] refresh token reuse detected, revoking the grant", grant_id=grant.id
     )
     await _revoke_and_report(
-        session, ConnectedAppRevokeReason.REFRESH_REUSE, _live(), ConnectedAppGrant.id == grant.id
+        session, ConnectedAppRevokeReason.REFRESH_REUSE, ConnectedAppGrant.id == grant.id
     )
 
 
@@ -139,15 +141,13 @@ async def _revoke_and_report(
     revoked = (
         await session.execute(
             update(ConnectedAppGrant)
-            .where(*matching)
+            .where(_IS_ACTIVE, *matching)
             .values(
                 status=ConnectedAppGrantStatus.REVOKED,
                 revoked_at=datetime.now(UTC),
                 revoke_reason=reason,
             )
             .returning(ConnectedAppGrant.id, ConnectedAppGrant.user_id)
-            # The database alone judges the idle cutoff; the ORM must not re-evaluate it in Python.
-            .execution_options(synchronize_session="fetch")
         )
     ).all()
     await session.commit()
