@@ -3447,231 +3447,144 @@ class TestAConvertedToolRenamedOnGaiasSide:
 # ===========================================================================
 
 
+def _mcp_tool(name: str, meta: dict[str, object] | None = None) -> Tool:
+    return Tool(name=name, inputSchema={"type": "object"}, _meta=meta)
+
+
+def _client_listing(*tools: Tool) -> tuple[MagicMock, MagicMock]:
+    """Build an MCP client whose one session lists tools; return (client, connector)."""
+    connector = AsyncMock()
+    connector.list_tools = AsyncMock(return_value=list(tools))
+    session = MagicMock()
+    session.connector = connector
+    client = MagicMock()
+    client.get_all_active_sessions.return_value = {"int1": session}
+    return client, connector
+
+
+async def _create_tools(client: MagicMock, convert: MagicMock) -> list[BaseTool]:
+    with (
+        patch("app.services.mcp.resilient_adapter.patch_tool_schema", side_effect=lambda t: t),
+        patch.object(ResilientLangChainAdapter, "_convert_tool", convert),
+    ):
+        return await ResilientLangChainAdapter().create_tools(client)
+
+
+def _converting(*failing: str) -> MagicMock:
+    """Stand in for _convert_tool: a fresh tool per name, raising for the failing names."""
+
+    def convert(tool: Tool, _connector: object) -> BaseTool:
+        if tool.name in failing:
+            raise ValueError(f"bad schema in {tool.name}")
+        converted = _mock_tool(tool.name)
+        converted.metadata = None
+        return converted
+
+    return MagicMock(side_effect=convert)
+
+
 class TestResilientLangChainAdapter:
-    async def test_create_tools_no_sessions(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_client.get_all_active_sessions.return_value = {}
-        result = await adapter.create_tools(mock_client)
-        assert result == []
+    async def test_no_sessions_gives_no_tools(self) -> None:
+        client = MagicMock()
+        client.get_all_active_sessions.return_value = {}
 
-    async def test_create_tools_no_mcp_tools(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-        mock_connector.list_tools = AsyncMock(return_value=[])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-        result = await adapter.create_tools(mock_client)
-        assert result == []
+        assert await ResilientLangChainAdapter().create_tools(client) == []
 
-    async def test_create_tools_skips_bad_schemas(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
+    async def test_a_server_with_no_tools_gives_no_tools(self) -> None:
+        client, _ = _client_listing()
 
-        good_tool = MagicMock()
-        good_tool.name = "good_tool"
-        good_tool.meta = None
-        good_tool._meta = None
+        assert await _create_tools(client, _converting()) == []
 
-        bad_tool = MagicMock()
-        bad_tool.name = "bad_tool"
-        bad_tool.meta = None
-        bad_tool._meta = None
+    async def test_a_listing_failure_propagates(self) -> None:
+        client, connector = _client_listing()
+        connector.list_tools.side_effect = RuntimeError("Server error")
 
-        mock_connector.list_tools = AsyncMock(return_value=[good_tool, bad_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
+        with pytest.raises(RuntimeError, match="Server error"):
+            await ResilientLangChainAdapter().create_tools(client)
 
-        good_lc_tool = _mock_tool("good_tool")
-        good_lc_tool.metadata = None
+    async def test_a_tool_that_fails_to_convert_is_skipped_and_the_rest_still_convert(
+        self,
+    ) -> None:
+        client, connector = _client_listing(_mcp_tool("bad"), _mcp_tool("good"))
+        convert = _converting("bad")
 
-        call_count = 0
+        result = await _create_tools(client, convert)
 
-        def mock_convert(tool, connector):
-            nonlocal call_count
-            call_count += 1
-            if tool.name == "bad_tool":
-                raise Exception("Invalid schema")
-            return good_lc_tool
+        assert [tool.name for tool in result] == ["good"]
+        assert all(call.args[1] is connector for call in convert.call_args_list)
 
-        adapter._convert_tool = mock_convert
+    async def test_when_every_tool_fails_the_error_names_the_first_five(self) -> None:
+        names = [f"t{n}" for n in range(6)]
+        client, _ = _client_listing(*(_mcp_tool(name) for name in names))
+        convert = _converting(*names)
 
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
+        with pytest.raises(ValueError, match="Failed to convert any tools") as raised:
+            await _create_tools(client, convert)
+
+        message = str(raised.value)
+        assert "All 6 tools" in message
+        assert "\n  - t0: bad schema in t0\n  - t1: bad schema in t1" in message
+        assert "t4: bad schema in t4" in message
+        assert "t5" not in message
+
+    async def test_a_schema_that_fails_to_normalize_converts_as_sent(self) -> None:
+        tool = _mcp_tool("problematic")
+        client, _ = _client_listing(tool)
+        convert = _converting()
+
+        with (
+            patch(
+                "app.services.mcp.resilient_adapter.patch_tool_schema",
+                side_effect=ValueError("Normalize error"),
+            ),
+            patch.object(ResilientLangChainAdapter, "_convert_tool", convert),
         ):
-            result = await adapter.create_tools(mock_client)
+            result = await ResilientLangChainAdapter().create_tools(client)
 
-        assert len(result) == 1
-        assert result[0].name == "good_tool"
+        assert [t.name for t in result] == ["problematic"]
+        assert convert.call_args.args[0] is tool
 
-    async def test_create_tools_raises_when_all_fail(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-
-        tool1 = MagicMock()
-        tool1.name = "t1"
-        tool2 = MagicMock()
-        tool2.name = "t2"
-
-        mock_connector.list_tools = AsyncMock(return_value=[tool1, tool2])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        def always_fail(tool, connector):
-            raise Exception("Schema error")
-
-        adapter._convert_tool = always_fail
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
-        ):
-            with pytest.raises(ValueError, match="Failed to convert any tools"):
-                await adapter.create_tools(mock_client)
-
-    async def test_create_tools_attaches_mcp_ui_metadata(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-
-        mcp_tool = MagicMock()
-        mcp_tool.name = "ui_tool"
-        mcp_tool.meta = {"ui": {"resourceUri": "ui://tool/app.html", "csp": "strict"}}
-        mcp_tool._meta = None
-
-        mock_connector.list_tools = AsyncMock(return_value=[mcp_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        lc_tool = MagicMock(spec=BaseTool)
-        lc_tool.name = "ui_tool"
-        lc_tool.metadata = None
-
-        def mock_convert(tool, connector):
-            return lc_tool
-
-        adapter._convert_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
-        ):
-            result = await adapter.create_tools(mock_client)
-
-        assert len(result) == 1
-        assert result[0].metadata is not None
-        assert "mcp_ui" in result[0].metadata
-        assert result[0].metadata["mcp_ui"]["resource_uri"] == "ui://tool/app.html"
-        assert result[0].metadata["mcp_ui"]["csp"] == "strict"
-
-    async def test_create_tools_handles_normalize_error(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-
-        tool = MagicMock()
-        tool.name = "problematic"
-        tool.meta = None
-        tool._meta = None
-
-        mock_connector.list_tools = AsyncMock(return_value=[tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        lc_tool = _mock_tool("problematic")
-        lc_tool.metadata = None
-
-        def mock_convert(t, c):
-            return lc_tool
-
-        adapter._convert_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=Exception("Normalize error"),
-        ):
-            # Should still use the original tool
-            result = await adapter.create_tools(mock_client)
-            assert len(result) == 1
-
-    async def test_create_tools_legacy_flat_meta(self):
-        """Test extraction of UI metadata from legacy flat _meta key."""
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-
-        mcp_tool = MagicMock()
-        mcp_tool.name = "legacy_tool"
-        mcp_tool.meta = None
-        mcp_tool._meta = {"ui/resourceUri": "ui://legacy/app.html", "ui": {}}
-
-        mock_connector.list_tools = AsyncMock(return_value=[mcp_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        lc_tool = MagicMock(spec=BaseTool)
-        lc_tool.name = "legacy_tool"
-        lc_tool.metadata = None
-
-        def mock_convert(t, c):
-            return lc_tool
-
-        adapter._convert_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
-        ):
-            result = await adapter.create_tools(mock_client)
-
-        assert len(result) == 1
-        assert result[0].metadata is not None
-        assert result[0].metadata["mcp_ui"]["resource_uri"] == "ui://legacy/app.html"
-
-    async def test_a_tool_the_adapter_disallows_is_left_out_not_returned_as_none(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        kept, disallowed = MagicMock(), MagicMock()
-        kept.name, disallowed.name = "kept", "disallowed"
-        kept.meta = disallowed.meta = kept._meta = disallowed._meta = None
-        mock_session.connector = AsyncMock()
-        mock_session.connector.list_tools = AsyncMock(return_value=[kept, disallowed])
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-        kept_lc_tool = _mock_tool("kept")
-        adapter._convert_tool = lambda tool, connector: (
-            kept_lc_tool if tool.name == "kept" else None
+    async def test_a_tool_the_adapter_disallows_is_left_out_not_returned_as_none(self) -> None:
+        ui: dict[str, object] = {"ui": {"resourceUri": "ui://x/app.html"}}
+        client, _ = _client_listing(_mcp_tool("kept"), _mcp_tool("disallowed", ui))
+        kept = _mock_tool("kept")
+        convert = MagicMock(
+            side_effect=lambda tool, _connector: kept if tool.name == "kept" else None
         )
 
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
-        ):
-            result = await adapter.create_tools(mock_client)
+        assert await _create_tools(client, convert) == [kept]
 
-        assert result == [kept_lc_tool]
+    @pytest.mark.parametrize(
+        ("meta", "mcp_ui"),
+        [
+            (
+                {
+                    "ui": {
+                        "resourceUri": "ui://tool/app.html",
+                        "csp": "strict",
+                        "permissions": ["camera"],
+                    }
+                },
+                {"resource_uri": "ui://tool/app.html", "csp": "strict", "permissions": ["camera"]},
+            ),
+            (
+                {"ui/resourceUri": "ui://legacy/app.html", "ui": {}},
+                {"resource_uri": "ui://legacy/app.html", "csp": None, "permissions": []},
+            ),
+            ({"ui": {"resourceUri": 7}}, None),
+            ({"ui": "not-an-object", "ui/resourceUri": ""}, None),
+            (None, None),
+        ],
+    )
+    async def test_the_tools_ui_resource_is_stamped_as_mcp_ui(
+        self, meta: dict[str, object] | None, mcp_ui: dict[str, object] | None
+    ) -> None:
+        client, _ = _client_listing(_mcp_tool("ui_tool", meta))
+        convert = _converting()
 
-    async def test_create_tools_list_tools_failure(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-        mock_connector.list_tools = AsyncMock(side_effect=Exception("Server error"))
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
+        [tool] = await _create_tools(client, convert)
 
-        with pytest.raises(Exception, match="Server error"):
-            await adapter.create_tools(mock_client)
+        assert (tool.metadata or {}).get("mcp_ui") == mcp_ui
 
 
 # ===========================================================================

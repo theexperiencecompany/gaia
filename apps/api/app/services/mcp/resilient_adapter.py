@@ -13,14 +13,14 @@ subsequent cold connect (post worker restart, post LRU eviction) skips it.
 
 from functools import lru_cache
 import json
-from typing import cast
+from typing import Annotated, cast
 
 from langchain_core.tools import BaseTool
 from mcp.types import Tool
 import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
 from mcp_use.client.client import MCPClient
 from mcp_use.client.connectors.base import BaseConnector
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from app.constants.log_tags import LogTag
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
@@ -54,12 +54,20 @@ def _memoized_jsonschema_to_pydantic(schema: dict[str, object]) -> type[BaseMode
 _mcp_use_lc_adapter.jsonschema_to_pydantic = _memoized_jsonschema_to_pydantic
 
 
+def _a_string_or_none(value: object) -> object:
+    return value if isinstance(value, str) else None
+
+
+# A resource URI that is not a string names no resource.
+_ResourceUri = Annotated[str | None, BeforeValidator(_a_string_or_none)]
+
+
 class _McpUi(BaseModel):
-    """The ui block of an MCP tool's _meta; every value is forwarded to the client as sent."""
+    """The ui block of an MCP tool's _meta; csp and permissions are forwarded to the client as sent."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
-    resource_uri: object = Field(default=None, alias="resourceUri")
+    resource_uri: _ResourceUri = Field(default=None, alias="resourceUri")
     csp: object = None
     permissions: object = Field(default_factory=list)
 
@@ -70,7 +78,7 @@ class _McpToolMeta(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     ui: _McpUi = Field(default_factory=_McpUi)
-    flat_resource_uri: object = Field(default=None, alias="ui/resourceUri")
+    flat_resource_uri: _ResourceUri = Field(default=None, alias="ui/resourceUri")
 
     @field_validator("ui", mode="before")
     @classmethod
@@ -80,7 +88,7 @@ class _McpToolMeta(BaseModel):
     def mcp_ui(self) -> dict[str, object] | None:
         """Return the mcp_ui metadata a tool card renders, or None when no resource is named."""
         resource_uri = self.ui.resource_uri or self.flat_resource_uri
-        if not isinstance(resource_uri, str) or not resource_uri:
+        if not resource_uri:
             return None
         return {
             "resource_uri": resource_uri,
@@ -90,21 +98,17 @@ class _McpToolMeta(BaseModel):
 
 
 def _mcp_ui(tool: Tool) -> dict[str, object] | None:
-    raw_meta = getattr(tool, "meta", None)
-    if not isinstance(raw_meta, dict):
-        raw_meta = getattr(tool, "_meta", None)
-    if not isinstance(raw_meta, dict):
+    if tool.meta is None:
         return None
-    return _McpToolMeta.model_validate(raw_meta).mcp_ui()
+    return _McpToolMeta.model_validate(tool.meta).mcp_ui()
 
 
-def _normalized(tool: Tool, integration_id: str) -> Tool:
+def _normalized(tool: Tool) -> Tool:
     try:
         return patch_tool_schema(tool)
     except Exception as e:
         log.warning(
             f"{LogTag.MCP} Could not normalize schema for",
-            integration_id=integration_id,
             name=tool.name,
             error=str(e),
             error_type=type(e).__name__,
@@ -112,22 +116,17 @@ def _normalized(tool: Tool, integration_id: str) -> Tool:
         return tool
 
 
-async def _list_tools(connector: BaseConnector, integration_id: str) -> list[Tool]:
+async def _list_tools(connector: BaseConnector) -> list[Tool]:
     try:
         mcp_tools: list[Tool] = await connector.list_tools()
     except Exception as e:
         log.error(
             f"{LogTag.MCP} Failed to list tools",
-            integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,
         )
         raise
-    log.info(
-        f"{LogTag.MCP} MCP server returned tools",
-        integration_id=integration_id,
-        mcp_tools_count=len(mcp_tools),
-    )
+    log.info(f"{LogTag.MCP} MCP server returned tools", mcp_tools_count=len(mcp_tools))
     return mcp_tools
 
 
@@ -142,7 +141,8 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
             return []
         # One session per integration client.
         integration_id, session = next(iter(sessions.items()))
-        mcp_tools = await _list_tools(session.connector, integration_id)
+        log.set_ns("mcp", integration_id=integration_id)
+        mcp_tools = await _list_tools(session.connector)
         if not mcp_tools:
             log.warning(
                 f"{LogTag.MCP} No tools returned from MCP server", integration_id=integration_id
@@ -153,9 +153,7 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
         failed: list[tuple[str, str]] = []
         for tool in mcp_tools:
             try:
-                langchain_tool = self._converted(
-                    _normalized(tool, integration_id), session.connector
-                )
+                langchain_tool = self._converted(_normalized(tool), session.connector)
             except Exception as e:
                 failed.append((tool.name, str(e)))
                 log.warning(
@@ -190,8 +188,10 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
     def _converted(self, tool: Tool, connector: BaseConnector) -> BaseTool | None:
         """Convert tool, stamping its mcp_ui metadata; None for a tool the adapter disallows."""
         langchain_tool = self._convert_tool(tool, connector)
+        if langchain_tool is None:
+            return None
         mcp_ui = _mcp_ui(tool)
-        if langchain_tool is not None and mcp_ui is not None:
+        if mcp_ui is not None:
             if langchain_tool.metadata is None:
                 langchain_tool.metadata = {}
             langchain_tool.metadata["mcp_ui"] = mcp_ui
