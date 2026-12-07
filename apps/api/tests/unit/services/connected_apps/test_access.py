@@ -1,0 +1,158 @@
+"""Opaque access tokens on fakeredis, resolved against grants on SQLite and a stubbed user read."""
+
+from collections.abc import Iterator
+import hashlib
+from unittest.mock import AsyncMock, patch
+
+import fakeredis.aioredis
+import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.constants.connected_apps import (
+    CONNECTED_APP_ACCESS_PREFIX,
+    CONNECTED_APP_ACCESS_TOKEN_TTL,
+    CONNECTED_APP_GRANT_IDLE_EXPIRY,
+)
+from app.db.redis import redis_cache
+from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
+from app.services.connected_apps import access, grants
+from app.services.connected_apps.access import AccessTokenRecord, ConnectedAppPrincipal
+from tests.helpers import UNKNOWN_USER_ID, users_get
+from tests.refresh_credential_fakes import NOON_UTC
+from tests.unit.services.connected_apps.conftest import client_row
+
+pytestmark = pytest.mark.unit
+
+CLIENT = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"
+READ = ConnectedAppScope.READ
+WRITE = ConnectedAppScope.WRITE
+RW = ConnectedAppAccess.READ_WRITE
+
+
+@pytest.fixture(autouse=True)
+async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions() as session:
+        session.add(client_row(CLIENT))
+        await session.commit()
+
+
+@pytest.fixture(autouse=True)
+def users() -> Iterator[None]:
+    with patch.object(access.user_repository, "get", AsyncMock(side_effect=users_get)):
+        yield
+
+
+async def _grant(user_id: str, *scopes: ConnectedAppScope) -> str:
+    return (await grants.authorize_grant(user_id, CLIENT, scopes, "dcr")).grant_id
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestTokens:
+    async def test_a_minted_token_is_stored_under_its_digest_for_an_hour(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        minted = await access.mint_access_token("grant-1", CLIENT, RW)
+
+        token = minted.token.get_secret_value()
+        key = f"{CONNECTED_APP_ACCESS_PREFIX}{hashlib.sha256(token.encode()).hexdigest()}"
+        assert len(token) >= 43
+        assert minted.expires_in == int(CONNECTED_APP_ACCESS_TOKEN_TTL.total_seconds())
+        assert await fake_redis.ttl(key) == pytest.approx(minted.expires_in, abs=1)
+        assert token not in repr(minted)
+        assert await access.load_access_token(token) == AccessTokenRecord(
+            grant_id="grant-1",
+            client_id=CLIENT,
+            ceiling=RW,
+            expires_at=int((NOON_UTC + CONNECTED_APP_ACCESS_TOKEN_TTL).timestamp()),
+        )
+
+    async def test_a_forgotten_or_unknown_token_loads_nothing(self) -> None:
+        minted = await access.mint_access_token("grant-1", CLIENT, RW)
+
+        await access.forget_access_token(minted.token.get_secret_value())
+
+        assert await access.load_access_token(minted.token.get_secret_value()) is None
+        assert await access.load_access_token("made-up") is None
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestResolveAccess:
+    async def test_a_live_token_names_the_grant_the_user_and_the_effective_scopes(
+        self, user_id: str
+    ) -> None:
+        grant_id = await _grant(user_id, WRITE)
+        minted = await access.mint_access_token(grant_id, CLIENT, RW)
+
+        caller = await access.resolve_access(minted.token.get_secret_value())
+
+        assert caller is not None
+        assert caller.principal == ConnectedAppPrincipal(
+            grant_id=grant_id,
+            user_id=user_id,
+            client_id=CLIENT,
+            scopes=frozenset({READ, WRITE}),
+        )
+        assert caller.user.id == user_id
+
+    async def test_the_tokens_ceiling_caps_a_wider_grant(self, user_id: str) -> None:
+        grant_id = await _grant(user_id, WRITE)
+        minted = await access.mint_access_token(grant_id, CLIENT, ConnectedAppAccess.READ)
+
+        caller = await access.resolve_access(minted.token.get_secret_value())
+
+        assert caller is not None and caller.principal.scopes == frozenset({READ})
+
+    async def test_a_grant_narrowed_after_the_token_was_minted_lands_on_the_next_request(
+        self, user_id: str
+    ) -> None:
+        grant_id = await _grant(user_id, WRITE)
+        minted = await access.mint_access_token(grant_id, CLIENT, RW)
+        await grants.narrow_to_read(user_id, grant_id)
+
+        caller = await access.resolve_access(minted.token.get_secret_value())
+
+        assert caller is not None and caller.principal.scopes == frozenset({READ})
+
+    async def test_a_revoked_grant_ends_its_tokens_at_once(self, user_id: str) -> None:
+        grant_id = await _grant(user_id, READ)
+        minted = await access.mint_access_token(grant_id, CLIENT, ConnectedAppAccess.READ)
+        await grants.revoke_grant(user_id, grant_id)
+
+        assert await access.resolve_access(minted.token.get_secret_value()) is None
+
+    async def test_an_idle_grant_no_longer_answers(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        grant_id = await _grant(user_id, READ)
+        minted = await access.mint_access_token(grant_id, CLIENT, ConnectedAppAccess.READ)
+        async with sessions() as session:
+            await session.execute(
+                update(ConnectedAppGrant)
+                .where(ConnectedAppGrant.id == grant_id)
+                .values(
+                    last_seen_at=NOON_UTC.replace(tzinfo=None) - CONNECTED_APP_GRANT_IDLE_EXPIRY * 2
+                )
+            )
+            await session.commit()
+
+        assert await access.resolve_access(minted.token.get_secret_value()) is None
+
+    async def test_a_user_who_is_gone_is_nobody(self) -> None:
+        grant_id = await _grant(UNKNOWN_USER_ID, READ)
+        minted = await access.mint_access_token(grant_id, CLIENT, ConnectedAppAccess.READ)
+
+        assert await access.resolve_access(minted.token.get_secret_value()) is None
+
+    async def test_an_unknown_token_is_nobody(self) -> None:
+        assert await access.resolve_access("made-up") is None
+
+    async def test_a_redis_outage_raises_instead_of_answering_nobody(self) -> None:
+        failing = AsyncMock()
+        failing.get.side_effect = RedisConnectionError("redis is down")
+        with (
+            patch.object(redis_cache, "redis", failing),
+            pytest.raises(RedisConnectionError),
+        ):
+            await access.resolve_access("any")
