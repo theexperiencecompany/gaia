@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends
 
+from app.agents.tools.execute.exposure import access_level_categories
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.constants.error_codes import (
     ACCESS_NOT_OFFERED,
@@ -11,6 +12,7 @@ from app.constants.error_codes import (
 from app.models.connected_app import ConnectedAppAccess, ConnectedAppClient
 from app.schemas.connected_apps.requests import ApproveConsentRequest, NarrowConnectedAppRequest
 from app.schemas.connected_apps.responses import (
+    ConnectedAppAccessLevel,
     ConnectedAppIdentity,
     ConnectedAppListResponse,
     ConnectedAppResponse,
@@ -42,6 +44,10 @@ async def get_consent_prompt(
         offered=prompt.offered,
         current_access=prompt.current_access,
         requires_upgrade=prompt.requires_upgrade,
+        access_levels=[
+            ConnectedAppAccessLevel(access=access, allows=categories)
+            for access, categories in (await access_level_categories()).items()
+        ],
     )
 
 

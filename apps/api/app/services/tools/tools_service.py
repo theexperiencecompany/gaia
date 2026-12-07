@@ -34,6 +34,11 @@ def get_integration_name(integration_id: str) -> str | None:
     return integration.name if integration is not None else None
 
 
+def category_display_name(category: str) -> str:
+    """Name a tool category for people: its integration's name, else the id title-cased."""
+    return get_integration_name(category) or category.replace("_", " ").title()
+
+
 async def get_available_tools(user_id: str | None = None) -> ToolsListResponse:
     """Return core tools plus the user's workspace integration tools, each tagged with locked.
 
@@ -141,8 +146,7 @@ async def _registry_tool_infos(
                 ToolInfo(
                     name=tool.name,
                     category=category,
-                    display_name=get_integration_name(category)
-                    or category.replace("_", " ").title(),
+                    display_name=category_display_name(category),
                     icon_url=None,
                     requires_integration=requires_integration,
                     locked=locked,
@@ -174,11 +178,7 @@ async def _mcp_tool_infos(
         iid = integration_id.lower()
         if iid not in added:
             continue
-        display_name = (
-            data.name
-            or get_integration_name(integration_id)
-            or integration_id.replace("_", " ").title()
-        )
+        display_name = data.name or category_display_name(integration_id)
         icon_url = data.icon_url
         locked = iid not in connected
         for stored_tool in data.tools:
@@ -223,7 +223,7 @@ async def get_tools_by_category(category: str) -> ToolsCategoryResponse:
         tool_info = ToolInfo(
             name=tool.name,
             category=category,
-            display_name=get_integration_name(category) or category.replace("_", " ").title(),
+            display_name=category_display_name(category),
         )
         tool_infos.append(tool_info)
 

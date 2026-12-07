@@ -15,10 +15,15 @@ from app.agents.tools.core.registry import (
     WholeCategory,
 )
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
-from app.agents.tools.execute.exposure import exposed_tool_contract, needs_graph_state
+from app.agents.tools.execute.exposure import (
+    access_level_categories,
+    exposed_tool_contract,
+    needs_graph_state,
+)
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
 from app.constants.execute import TICKET_APPROVE_NAME
+from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
     AllowedEffect,
     ConnectedApp,
@@ -334,3 +339,110 @@ class TestDeclaration:
         category = registry.get_category("probe")
         assert category is not None
         assert category.exposes("ping") is False
+
+
+class TestAccessLevelCategories:
+    @staticmethod
+    async def _levels(registry: ToolRegistry) -> dict[ConnectedAppAccess, list[str]]:
+        with patch(
+            "app.agents.tools.execute.exposure.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ):
+            return await access_level_categories()
+
+    async def test_each_level_names_the_categories_its_exposed_tools_reach(self) -> None:
+        @tool
+        def peek() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
+        def poke() -> str:
+            """Change."""
+            return "done"
+
+        @tool
+        def stamp() -> str:
+            """Change."""
+            return "done"
+
+        @tool
+        def hidden_peek() -> str:
+            """Look."""
+            return "seen"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "notes_box",
+            tools=[peek, poke],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
+        )
+        registry._add_category(
+            "stamps",
+            tools=[stamp],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
+        registry._add_category(
+            "private_box",
+            tools=[hidden_peek],
+            risk=CategoryRisk(read_tools=frozenset({"hidden_peek"}), destructive_tools=set()),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: ["Notes Box"],
+            ConnectedAppAccess.READ_WRITE: ["Notes Box", "Stamps"],
+        }
+
+    async def test_a_read_tool_left_unexposed_does_not_list_its_category_under_read(self) -> None:
+        @tool
+        def peek() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
+        def poke() -> str:
+            """Change."""
+            return "done"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "notes_box",
+            tools=[peek, poke],
+            options=CategoryOptions(external_tools=frozenset({"poke"})),
+            risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: [],
+            ConnectedAppAccess.READ_WRITE: ["Notes Box"],
+        }
+
+    async def test_an_integration_toolkit_is_left_out(self) -> None:
+        @tool("GMAIL_FETCH_EMAILS")
+        def fetch() -> str:
+            """Fetch mail."""
+            return "mail"
+
+        registry = ToolRegistry()
+        registry._add_category(
+            "gmail",
+            tools=[fetch],
+            options=CategoryOptions(require_integration=True, external_tools=WholeCategory.EXPOSED),
+            risk=CategoryRisk(read_tools=None),
+        )
+
+        assert await self._levels(registry) == {
+            ConnectedAppAccess.READ: [],
+            ConnectedAppAccess.READ_WRITE: [],
+        }
+
+    async def test_the_real_registry_offers_todos_to_read_and_never_gaias_plumbing(
+        self, registry: ToolRegistry
+    ) -> None:
+        levels = await self._levels(registry)
+
+        assert "Todos" in levels[ConnectedAppAccess.READ]
+        assert set(levels[ConnectedAppAccess.READ]) <= set(levels[ConnectedAppAccess.READ_WRITE])
+        assert "Control" not in levels[ConnectedAppAccess.READ_WRITE]

@@ -59,7 +59,14 @@ class TestConsentPrompt:
             current_access=ConnectedAppAccess.READ,
             requires_upgrade=False,
         )
-        with patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read:
+        levels = {
+            ConnectedAppAccess.READ: ["Todos"],
+            ConnectedAppAccess.READ_WRITE: ["Todos", "Reminders"],
+        }
+        with (
+            patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read,
+            patch(f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)),
+        ):
             response = await client.get(f"{BASE}/consent/req-1")
 
         assert response.status_code == 200
@@ -68,6 +75,10 @@ class TestConsentPrompt:
             "offered": "read_write",
             "current_access": "read",
             "requires_upgrade": False,
+            "access_levels": [
+                {"access": "read", "allows": ["Todos"]},
+                {"access": "read_write", "allows": ["Todos", "Reminders"]},
+            ],
         }
         read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
 
