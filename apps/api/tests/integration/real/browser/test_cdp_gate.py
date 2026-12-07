@@ -339,7 +339,7 @@ async def test_a_batch_types_a_username_but_nothing_types_a_password(
     )
     for stopped in (by_insert, by_keys["result"]["replies"][-1]):
         record = await sandbox.refusal(stopped)
-        assert (record["kind"], record["category"], record["permittable"]) == (
+        assert (record["kind"], record["user_only"], record["permittable"]) == (
             "user_only",
             "password_field",
             False,
@@ -421,7 +421,7 @@ async def test_a_password_field_inside_a_cross_origin_frame_is_still_a_password_
     stopped = await sandbox.send("Input.insertText", text="guessed")
 
     record = await sandbox.refusal(stopped)
-    assert (record["kind"], record["category"]) == ("user_only", "password_field")
+    assert (record["kind"], record["user_only"]) == ("user_only", "password_field")
 
 
 async def test_an_approved_step_that_asks_to_confirm_is_answered_ok_once(
@@ -468,7 +468,7 @@ async def test_every_known_way_to_a_final_step_waits_for_the_user(
         )
 
     record = await sandbox.refusal(stopped)
-    assert (record["kind"], record["category"]) == ("needs_approval", case.kind.value)
+    assert (record["kind"], record["final"]) == ("needs_approval", case.kind.value)
     assert await sandbox.read("window.__hit === true") is False
     assert gated.site.posts_to(BYPASS_HIT) == []
 
@@ -479,7 +479,7 @@ async def test_a_human_check_is_never_clicked(gated: _Gated, sandbox: _Sandbox) 
     stopped = await sandbox.click("#robot")
 
     record = await sandbox.refusal(stopped)
-    assert (record["kind"], record["category"], record["permittable"]) == (
+    assert (record["kind"], record["user_only"], record["permittable"]) == (
         "user_only",
         "human_check",
         False,
