@@ -11,8 +11,8 @@ submit, which accepts the terms (accepted_terms names them for the question).
 from enum import StrEnum
 import re
 
+from app.browser_host.elements import PASSWORD_INPUT_TYPE, PageElement, PageForm
 from app.constants.browser import IrreversibleKind
-from app.services.browser.elements import PASSWORD_INPUT_TYPE, PageElement, PageForm
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"

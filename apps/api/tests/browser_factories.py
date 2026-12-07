@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from app.browser_host.elements import FormField, PageElement, PageForm
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
-from app.services.browser.elements import FormField, PageElement, PageForm
 
 
 def form(*, substantial: bool, button: PageElement | None = None) -> PageForm:

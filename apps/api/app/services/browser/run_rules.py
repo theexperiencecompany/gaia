@@ -9,10 +9,10 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from app.browser_host.user_only import BROWSER_ERROR_SCHEMES
 from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.services.browser.user_only import BROWSER_ERROR_SCHEMES
 
 #: A web address as a user writes one in a message, up to the space or bracket after it.
 _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'()\[\]]+", re.IGNORECASE)

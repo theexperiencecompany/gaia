@@ -22,7 +22,7 @@ from app.browser_host.cdp_policy import (
     rule_for,
 )
 from app.config.browser_host_settings import browser_host_settings
-from app.services.browser.secrets import value_masker
+from app.utils.secret_masking import value_masker
 from app.utils.url_safety import assert_public_http_url, http_origin
 
 # Downstream events that leak other contexts unless filtered by browserContextId.

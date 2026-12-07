@@ -11,6 +11,7 @@ import pytest
 from app.browser_host import page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.cdp_shapes import OpenDialog
+from app.browser_host.elements import PAGE_ELEMENT
 from app.browser_host.gate_records import (
     GateRecord,
     PermitAction,
@@ -37,7 +38,6 @@ from app.browser_host.sandbox_wire import (
     RefusalKind,
 )
 from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
-from app.services.browser.elements import PAGE_ELEMENT
 from tests.browser_factories import element, form
 from tests.unit.browser_host.conftest import FakeMux
 

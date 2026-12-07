@@ -25,8 +25,8 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from app.browser_host.irreversible import Gesture
 from app.constants.browser import IrreversibleKind
-from app.services.browser.irreversible import Gesture
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
 from tests.integration.real.browser._stack.scenario_site import ScenarioPages

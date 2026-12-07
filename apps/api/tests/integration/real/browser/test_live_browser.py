@@ -19,6 +19,7 @@ import uuid
 
 import pytest
 
+from app.browser_host.irreversible import Gesture
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import REFUSAL_KEY
 from app.constants.browser import (
@@ -30,7 +31,6 @@ from app.constants.browser import (
     SECRET_MASK,
     BrowserEnd,
 )
-from app.services.browser.irreversible import Gesture
 from app.services.browser.paused import PausedBrowser
 from app.services.browser.registry import get_session_entry
 from app.services.browser.store import load_record

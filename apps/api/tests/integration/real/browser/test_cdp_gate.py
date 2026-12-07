@@ -26,6 +26,7 @@ import pytest
 import pytest_asyncio
 import websockets
 
+from app.browser_host.irreversible import Gesture
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, SECRET_MASK, BrowserEngine
@@ -33,7 +34,6 @@ from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     SANDBOX_BROWSER_QUIET_ENV,
 )
-from app.services.browser.irreversible import Gesture
 from app.services.browser.sandbox_runner import RUNNER_SOURCES
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,

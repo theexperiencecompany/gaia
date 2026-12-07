@@ -14,7 +14,7 @@ from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.focused_page import focused_page
 from app.browser_host.host import BrowserHost, HostSession
 from app.browser_host.page_inspector import PageInspector
-from app.services.browser.user_only import typed_by_gaia_only
+from app.browser_host.user_only import typed_by_gaia_only
 from app.utils.sites import on_site
 
 _TYPING_TIMEOUT_SECONDS = 10.0

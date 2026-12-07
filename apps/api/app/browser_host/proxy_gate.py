@@ -45,6 +45,12 @@ from app.browser_host.gate_records import (
     code_hash,
     dialog_permit,
 )
+from app.browser_host.irreversible import (
+    Gesture,
+    accepted_terms,
+    final_kind,
+    label_kind,
+)
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
@@ -52,13 +58,7 @@ from app.browser_host.sandbox_wire import (
     RefusalKind,
     RefusalNote,
 )
-from app.services.browser.irreversible import (
-    Gesture,
-    accepted_terms,
-    final_kind,
-    label_kind,
-)
-from app.services.browser.user_only import typed_by_gaia_only, user_only_step
+from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
 JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"

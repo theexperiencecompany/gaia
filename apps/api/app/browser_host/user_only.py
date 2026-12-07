@@ -14,9 +14,9 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from app.browser_host.elements import PageElement
+from app.browser_host.irreversible import FIELD_TAGS
 from app.constants.browser import UserOnlyStep
-from app.services.browser.elements import PageElement
-from app.services.browser.irreversible import FIELD_TAGS
 
 #: The scheme of the browser's own error and warning pages (Chrome's interstitials).
 BROWSER_ERROR_SCHEMES = frozenset({"chrome-error"})

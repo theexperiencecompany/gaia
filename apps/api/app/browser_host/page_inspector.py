@@ -28,18 +28,18 @@ from app.browser_host.cdp_shapes import (
     NodeAtLocation,
     ResolvedNode,
 )
-from app.browser_host.gate_records import SecretDocument
-from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD
-from app.constants.browser import UserOnlyStep
-from app.services.browser.elements import (
+from app.browser_host.elements import (
     ELEMENT_FACTS_FUNCTION,
     FIELD_FACTS_SCRIPT,
     PAGE_ELEMENT,
     PAGE_FIELDS,
     PageElement,
 )
-from app.services.browser.irreversible import FRAME_TAGS
-from app.services.browser.user_only import typed_by_gaia_only
+from app.browser_host.gate_records import SecretDocument
+from app.browser_host.irreversible import FRAME_TAGS
+from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD
+from app.browser_host.user_only import typed_by_gaia_only
+from app.constants.browser import UserOnlyStep
 
 #: The address of the document a session drives.
 URL_SCRIPT = "location.href"

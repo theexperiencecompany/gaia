@@ -10,9 +10,9 @@ import pytest
 
 from app.browser_host import typing as typing_mod, typing as typing_module
 from app.browser_host.cdp_mux import CDPTimeoutError
+from app.browser_host.elements import PAGE_ELEMENT
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.typing import NOT_A_SECRET_FIELD, FieldNotOnSiteError, type_into_focus
-from app.services.browser.elements import PAGE_ELEMENT
 from tests.browser_factories import element
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
 

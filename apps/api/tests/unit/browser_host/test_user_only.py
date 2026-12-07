@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.browser_host.elements import FormField, PageElement, PageForm
+from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 from app.constants.browser import UserOnlyStep
-from app.services.browser.elements import FormField, PageElement, PageForm
-from app.services.browser.user_only import typed_by_gaia_only, user_only_step
 from tests.browser_factories import element
 
 _SIGN_IN = PageForm(

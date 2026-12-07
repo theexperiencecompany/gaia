@@ -280,7 +280,7 @@ class BrowserTool(StrEnum):
 
 
 class IrreversibleKind(StrEnum):
-    """What a final browser step commits (services/browser/irreversible.py decides it)."""
+    """What a final browser step commits (browser_host/irreversible.py decides it)."""
 
     SUBMIT = "submit"
     SEND = "send"
@@ -413,7 +413,7 @@ class HandoffKind(StrEnum):
 
 
 class UserOnlyStep(StrEnum):
-    """A step only the user may take (services/browser/user_only.py decides it)."""
+    """A step only the user may take (browser_host/user_only.py decides it)."""
 
     #: A CAPTCHA or "I'm not a robot" check: proving they are human is theirs to do.
     HUMAN_CHECK = "human_check"

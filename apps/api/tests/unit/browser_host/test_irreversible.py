@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.constants.browser import IrreversibleKind
-from app.services.browser.elements import FormField, PageElement, PageForm
-from app.services.browser.irreversible import (
+from app.browser_host.elements import FormField, PageElement, PageForm
+from app.browser_host.irreversible import (
     Gesture,
     final_kind,
     signs_in,
 )
+from app.constants.browser import IrreversibleKind
 from tests.browser_factories import element, form
 
 
