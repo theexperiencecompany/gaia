@@ -224,6 +224,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             else (None if settings.deployment.local_auth else get_async_workos_client())
         )
         self.exclude_paths = exclude_paths or [
+            # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
             *sorted(AUTHORIZATION_SERVER_PATHS),
             "/docs",
             "/redoc",
@@ -281,9 +282,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             ]
         # Exact-match exclusions — ``startswith`` on these would make
         # ``/api/v1/setup/status/evil`` bypass auth. Only the literal path is
-        # public; any suffix must be authenticated. The connected-apps OAuth
-        # endpoints authenticate the app themselves (client credentials, PKCE),
-        # and a prefix on /token would exempt /tokens/... too.
+        # public; any suffix must be authenticated.
         _exact_candidates: set[str] = {
             "/api/v1/auth/signup",
             "/api/v1/auth/login",
