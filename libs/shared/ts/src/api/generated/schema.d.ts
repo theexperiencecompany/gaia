@@ -9518,13 +9518,13 @@ export interface components {
         ConnectedAppAccess: "read" | "read_write";
         /**
          * ConnectedAppAccessLevel
-         * @description What one access level lets an app use.
+         * @description What one access level adds to the levels below it.
          */
         ConnectedAppAccessLevel: {
             access: components["schemas"]["ConnectedAppAccess"];
             /**
              * Allows
-             * @description Display names of the GAIA tool categories it reaches
+             * @description For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding
              */
             allows: string[];
         };
@@ -9711,7 +9711,7 @@ export interface components {
         ConsentPromptResponse: {
             /**
              * Access Levels
-             * @description What each access level lets the app use, read first
+             * @description What each access level adds, read first; read_write also holds read's
              */
             access_levels: components["schemas"]["ConnectedAppAccessLevel"][];
             app: components["schemas"]["ConnectedAppIdentity"];
