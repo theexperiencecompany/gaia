@@ -18,6 +18,13 @@ from uuid import uuid4
 from langchain_core.messages import AnyMessage
 from langchain_core.runnables.config import var_child_runnable_config
 
+from app.agents.core.agent_utils import (
+    IntegrationMetadata,
+    StreamWriterCallable,
+    SubagentStartDetails,
+    format_subagent_end_event,
+    format_subagent_start_event,
+)
 from app.agents.core.background.bg_results import release_bg_dispatch, try_claim_bg_dispatch
 from app.agents.core.background.executor_runner import deliver_to_executor
 from app.agents.core.background.folded_stream import close_folded_stream, open_folded_stream
@@ -50,13 +57,6 @@ from app.models.agent_models import (
 )
 from app.models.stream_events import SubagentAgentType
 from app.services.conversation.work_deltas import WorkDeltas
-from app.utils.agent_utils import (
-    IntegrationMetadata,
-    StreamWriterCallable,
-    SubagentStartDetails,
-    format_subagent_end_event,
-    format_subagent_start_event,
-)
 from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import get_trace_id, log, wide_task
 

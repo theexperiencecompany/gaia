@@ -452,7 +452,7 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 
 - `apps/api/app/agents/tools/notification_tool.py` — `get_notifications`, `search_notifications`, `mark_notifications_read`, `send_notification`, `get_notification_count`, `get_notification_preferences`. Uses `get_stream_writer` to push real-time updates.
 - `apps/api/app/services/notification_service.py` — `NotificationService` facade around `NotificationOrchestrator`.
-- `apps/api/app/utils/notification/`
+- `apps/api/app/services/notification/`
   - `orchestrator.py` — multi-channel routing.
   - `channels.py` — `ChannelAdapter`.
   - `actions.py` — `ActionHandler`.
@@ -614,4 +614,4 @@ The executor drives a real browser itself, one tool call at a time, inside its o
 | Change workflow triggers | `apps/api/app/services/workflow/trigger_service.py` + `apps/api/app/models/trigger_config.py` |
 | Change tracked-todo notes (canvas.md / activity.md) | `apps/api/app/services/gaia_task_files.py` + `apps/api/app/services/todo_canvas_storage.py` |
 | Change sandbox behavior | `apps/api/app/services/sandbox/{pool,lifecycle,shard_router}.py` |
-| Change notification routing | `apps/api/app/utils/notification/orchestrator.py` + `apps/api/app/services/outbound_delivery.py` |
+| Change notification routing | `apps/api/app/services/notification/orchestrator.py` + `apps/api/app/services/outbound_delivery.py` |

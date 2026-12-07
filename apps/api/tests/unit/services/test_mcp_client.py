@@ -3491,14 +3491,14 @@ class TestResilientLangChainAdapter:
 
         call_count = 0
 
-        async def mock_convert(tool, connector):
+        def mock_convert(tool, connector):
             nonlocal call_count
             call_count += 1
             if tool.name == "bad_tool":
                 raise Exception("Invalid schema")
             return good_lc_tool
 
-        adapter._convert_single_tool = mock_convert
+        adapter._convert_tool = mock_convert
 
         with patch(
             "app.services.mcp.resilient_adapter.patch_tool_schema",
@@ -3524,10 +3524,10 @@ class TestResilientLangChainAdapter:
         mock_session.connector = mock_connector
         mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
 
-        async def always_fail(tool, connector):
+        def always_fail(tool, connector):
             raise Exception("Schema error")
 
-        adapter._convert_single_tool = always_fail
+        adapter._convert_tool = always_fail
 
         with patch(
             "app.services.mcp.resilient_adapter.patch_tool_schema",
@@ -3555,10 +3555,10 @@ class TestResilientLangChainAdapter:
         lc_tool.name = "ui_tool"
         lc_tool.metadata = None
 
-        async def mock_convert(tool, connector):
+        def mock_convert(tool, connector):
             return lc_tool
 
-        adapter._convert_single_tool = mock_convert
+        adapter._convert_tool = mock_convert
 
         with patch(
             "app.services.mcp.resilient_adapter.patch_tool_schema",
@@ -3590,10 +3590,10 @@ class TestResilientLangChainAdapter:
         lc_tool = _mock_tool("problematic")
         lc_tool.metadata = None
 
-        async def mock_convert(t, c):
+        def mock_convert(t, c):
             return lc_tool
 
-        adapter._convert_single_tool = mock_convert
+        adapter._convert_tool = mock_convert
 
         with patch(
             "app.services.mcp.resilient_adapter.patch_tool_schema",
@@ -3623,10 +3623,10 @@ class TestResilientLangChainAdapter:
         lc_tool.name = "legacy_tool"
         lc_tool.metadata = None
 
-        async def mock_convert(t, c):
+        def mock_convert(t, c):
             return lc_tool
 
-        adapter._convert_single_tool = mock_convert
+        adapter._convert_tool = mock_convert
 
         with patch(
             "app.services.mcp.resilient_adapter.patch_tool_schema",
@@ -3638,16 +3638,28 @@ class TestResilientLangChainAdapter:
         assert result[0].metadata is not None
         assert result[0].metadata["mcp_ui"]["resource_uri"] == "ui://legacy/app.html"
 
-    async def test_convert_single_tool_calls_parent(self):
+    async def test_a_tool_the_adapter_disallows_is_left_out_not_returned_as_none(self):
         adapter = ResilientLangChainAdapter()
-        mcp_tool = MagicMock()
-        connector = MagicMock()
-        expected = _mock_tool("converted")
+        mock_client = MagicMock()
+        mock_session = MagicMock()
+        kept, disallowed = MagicMock(), MagicMock()
+        kept.name, disallowed.name = "kept", "disallowed"
+        kept.meta = disallowed.meta = kept._meta = disallowed._meta = None
+        mock_session.connector = AsyncMock()
+        mock_session.connector.list_tools = AsyncMock(return_value=[kept, disallowed])
+        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
+        kept_lc_tool = _mock_tool("kept")
+        adapter._convert_tool = lambda tool, connector: (
+            kept_lc_tool if tool.name == "kept" else None
+        )
 
-        adapter._convert_tool = MagicMock(return_value=expected)
-        result = await adapter._convert_single_tool(mcp_tool, connector)
-        assert result is expected
-        adapter._convert_tool.assert_called_once_with(mcp_tool, connector)
+        with patch(
+            "app.services.mcp.resilient_adapter.patch_tool_schema",
+            side_effect=lambda t: t,
+        ):
+            result = await adapter.create_tools(mock_client)
+
+        assert result == [kept_lc_tool]
 
     async def test_create_tools_list_tools_failure(self):
         adapter = ResilientLangChainAdapter()

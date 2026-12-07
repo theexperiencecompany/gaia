@@ -3,9 +3,9 @@
 from app.agents.core.subagents.integration_target import CustomMcpSubagent, get_integration_target
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.models.subagent_models import Subagent
+from app.services.integrations.integration_checker import request_integration_connection
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.oauth.oauth_service import check_integration_status
-from app.utils.integration_checker import request_integration_connection
 
 
 def _requires_auth(target: Subagent | CustomMcpSubagent) -> bool:

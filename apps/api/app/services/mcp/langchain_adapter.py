@@ -18,6 +18,15 @@ import copy
 from typing import NoReturn, TypedDict, cast
 
 from langchain_core.tools import BaseTool
+from mcp.types import (
+    CallToolResult,
+    ContentBlock as McpContentBlock,
+    EmbeddedResource,
+    ImageContent,
+    TextContent,
+    TextResourceContents,
+    Tool as MCPTool,
+)
 
 # Module import (not a direct symbol import) so this adapter picks up the
 # memoized jsonschema_to_pydantic that resilient_adapter patches onto the module.
@@ -41,15 +50,6 @@ from app.utils.multimodal import (
     extract_text_content,
     has_media_blocks,
     text_content_block,
-)
-from mcp.types import (
-    CallToolResult,
-    ContentBlock as McpContentBlock,
-    EmbeddedResource,
-    ImageContent,
-    TextContent,
-    TextResourceContents,
-    Tool as MCPTool,
 )
 
 

@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
 import pytest
 
+from app.agents.core.agent_utils import format_tool_call_entry
 from app.agents.core.subagents.call_record import successful_call_lines
 from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.browser import BrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.utils.agent_utils import format_tool_call_entry
 
 PASSWORD = "hunter2-Correct-Horse"
 TYPED_PASSWORD = "s3cret-typed-into-a-password-field"
@@ -52,7 +52,9 @@ def _registry() -> MagicMock:
 @pytest.mark.parametrize("call", [_open_call(), _act_call()], ids=["open", "act"])
 async def test_a_browser_calls_card_carries_no_credential(call: dict[str, object]) -> None:
     with patch(
-        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+        "app.agents.core.agent_utils.get_tool_registry",
+        new_callable=AsyncMock,
+        return_value=_registry(),
     ):
         entry = await format_tool_call_entry(cast(ToolCall, call))
 
@@ -65,7 +67,9 @@ async def test_a_browser_calls_card_carries_no_credential(call: dict[str, object
 @pytest.mark.unit
 async def test_the_card_keeps_what_is_not_a_credential() -> None:
     with patch(
-        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+        "app.agents.core.agent_utils.get_tool_registry",
+        new_callable=AsyncMock,
+        return_value=_registry(),
     ):
         opened = await format_tool_call_entry(cast(ToolCall, _open_call()))
         acted = await format_tool_call_entry(cast(ToolCall, _act_call()))

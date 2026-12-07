@@ -234,6 +234,11 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
+from app.services.notification.channels.conversation import (
+    ConversationChannelAdapter,
+    ConversationPayload,
+)
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.workflow import thread_reset
@@ -252,11 +257,6 @@ from app.services.workflow.playbook.scripted_model import ScriptedCall
 from app.services.workflow.service import WorkflowService
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.errors import ConversationIdTakenError
-from app.utils.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.wait_tasks import resume_waiter
 from app.workers.tasks.workflow_tasks import (

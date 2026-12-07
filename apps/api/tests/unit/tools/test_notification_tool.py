@@ -42,7 +42,7 @@ from app.models.notification.notification_models import (
     NotificationView,
 )
 from app.services.delivery.chat_channel import ChatChannel, InApp
-from app.utils.notification.orchestrator import Notified
+from app.services.notification.orchestrator import Notified
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
 from tests.helpers import captured_wide_event
