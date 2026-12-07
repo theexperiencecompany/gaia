@@ -127,35 +127,38 @@ async def seed_execute_client(sbx: CodingSandbox) -> None:
     await sbx.files.write(f"{SANDBOX_CLIENT_DIR}/gaia.py", GAIA_SANDBOX_CLIENT_SOURCE)
 
 
-def mint_execute_env(
+def agent_run_grant(
+    config: RunnableConfig,
     *,
     user_id: str,
     run_id: str,
-    config: RunnableConfig,
-    sandbox_id: str | None,
-    command_timeout_seconds: int,
     scoped_tool_names: list[str] | None,
-) -> dict[str, str]:
-    """Build the env one bash command runs with so its scripts can call GAIA tools.
+) -> ExecuteGrant:
+    """Build the grant for a command an agent run starts: its stream, workflow, scope and effect.
 
-    run_id is the bash run's own id, correlating the route's budget and audit
-    trail to the exact command. scoped_tool_names is the calling agent's tool
-    space (None for the executor); it rides in the token so a subagent's
-    confinement holds on the route, the only other place a proxied tool runs.
+    run_id correlates the route's budget and audit trail to the exact command.
+    scoped_tool_names is the agent's tool space (None for the executor).
     """
     configurable: AgentConfigurable = agent_configurable(config)
+    return ExecuteGrant(
+        user_id=user_id,
+        run_id=run_id,
+        stream_id=configurable.get("stream_id"),
+        workflow_id=configurable.get("workflow_id"),
+        subagent_id=configurable.get("subagent_id"),
+        scoped_tool_names=scoped_tool_names,
+        effect=run_effect(configurable),
+    )
+
+
+def mint_execute_env(grant: ExecuteGrant, *, command_timeout_seconds: int) -> dict[str, str]:
+    """Build the env one command runs with so its scripts can call GAIA tools.
+
+    The grant rides in the token, so the caller's scope and effect hold on the
+    route, the only other place a proxied tool runs.
+    """
     token = mint_execute_token(
-        ExecuteGrant(
-            user_id=user_id,
-            run_id=run_id,
-            stream_id=configurable.get("stream_id"),
-            workflow_id=configurable.get("workflow_id"),
-            subagent_id=configurable.get("subagent_id"),
-            sandbox_id=sandbox_id,
-            scoped_tool_names=scoped_tool_names,
-            effect=run_effect(configurable),
-        ),
-        ttl_seconds=command_timeout_seconds + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
+        grant, ttl_seconds=command_timeout_seconds + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS
     )
     execute_url = str(settings.SANDBOX_EXECUTE_CALLBACK_URL)
     # PYTHONPATH makes `from gaia import execute` work from any cwd. Fresh env
