@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from e2b import CommandExitException, TimeoutException
 from prometheus_client import REGISTRY
@@ -23,16 +23,20 @@ from app.services.sandbox.execute_token import (
 )
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
+    InvalidScriptError,
     ScriptCommand,
     ScriptExited,
+    ScriptResult,
+    ScriptTimedOut,
     ScriptTimeoutError,
     arm_code_mode,
     code_mode_refusal,
     run_foreground,
+    run_script,
     script_refusal,
 )
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
-from tests.helpers import FAKE_SANDBOX_ID, fake_sandbox
+from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
@@ -137,6 +141,103 @@ class TestScriptRefusal:
         self, script: str, reason: str | None
     ) -> None:
         assert script_refusal(script) == reason
+
+
+async def _run_script(
+    run: AsyncMock,
+    *,
+    script: str = "python job.py",
+    effect: AllowedEffect = AllowedEffect.READ_WRITE,
+) -> tuple[ScriptResult, AsyncMock, MagicMock]:
+    sbx = fake_sandbox(run)
+    acquire = acquire_yielding(sbx)
+    with patch(f"{MODULE}.acquire_sandbox", new=acquire):
+        result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
+    return result, sbx, acquire
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("code_mode_on")
+class TestRunScript:
+    @pytest.mark.parametrize("effect", list(AllowedEffect))
+    async def test_the_scripts_token_carries_the_effect_it_was_given(
+        self, effect: AllowedEffect
+    ) -> None:
+        run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+        await _run_script(run, effect=effect)
+        claims = verify_sandbox_token(
+            run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
+        )
+        assert claims.effect is effect
+        assert claims.user_id == USER_ID
+        assert claims.run_id == "run-1"
+        assert claims.stream_id is None
+        assert claims.sandbox_id == FAKE_SANDBOX_ID
+        assert claims.scoped_tool_names is None
+
+    async def test_the_client_is_seeded_and_the_script_runs_at_the_workspace_root(self) -> None:
+        run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+        result, sbx, acquire = await _run_script(run)
+        acquire.assert_called_once_with(USER_ID)
+        assert sbx.files.write.await_args_list[0].args[0] == f"{SANDBOX_CLIENT_DIR}/gaia.py"
+        assert run.await_args.args == ("python job.py",)
+        assert run.await_args.kwargs["cwd"] == WORKSPACE_ROOT
+        assert run.await_args.kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
+        assert result == ScriptExited(
+            exit_code=0,
+            stdout="ok",
+            stderr="",
+            truncated=False,
+            log_path=f"{runs_log_dir()}/run-1.log",
+        )
+
+    @pytest.mark.parametrize("error", [TimeoutException("deadline"), TimeoutError()])
+    async def test_a_script_past_its_deadline_times_out_and_the_sandbox_sees_it(
+        self, error: Exception
+    ) -> None:
+        result, _, acquire = await _run_script(AsyncMock(side_effect=error))
+        assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
+        # The failure crosses acquire_sandbox, so its liveness probe can evict a dead sandbox.
+        assert acquire.return_value.__aexit__.await_args.args[0] is not None
+
+    @pytest.mark.parametrize(
+        ("script", "reason"),
+        [
+            ("", "command cannot be empty"),
+            ("   ", "command cannot be empty"),
+            (
+                "x" * (BASH_MAX_COMMAND_LENGTH + 1),
+                f"command exceeds {BASH_MAX_COMMAND_LENGTH} characters",
+            ),
+        ],
+        ids=["empty", "blank", "long"],
+    )
+    async def test_a_script_past_the_limits_runs_nothing(self, script: str, reason: str) -> None:
+        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
+        with (
+            patch(f"{MODULE}.acquire_sandbox", new=acquire),
+            pytest.raises(InvalidScriptError) as refused,
+        ):
+            await run_script(
+                user_id=USER_ID, script=script, effect=AllowedEffect.READ_WRITE, run_id="run-1"
+            )
+        acquire.assert_not_called()
+        assert refused.value.status_code == 422
+        assert refused.value.why == reason
+        assert reason in refused.value.message
+        assert str(BASH_MAX_COMMAND_LENGTH) in refused.value.fix
+
+    async def test_code_mode_off_runs_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(f"{MODULE}.is_code_mode_enabled", AsyncMock(return_value=False))
+        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
+        with (
+            patch(f"{MODULE}.acquire_sandbox", new=acquire),
+            pytest.raises(CodeModeDisabledError),
+        ):
+            await run_script(
+                user_id=USER_ID, script="python job.py", effect=AllowedEffect.READ_WRITE, run_id="r"
+            )
+        acquire.assert_not_called()
 
 
 @pytest.mark.unit
