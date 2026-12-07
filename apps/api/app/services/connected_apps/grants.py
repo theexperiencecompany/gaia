@@ -6,7 +6,7 @@ from typing import Final
 import uuid
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, literal, select, update
+from sqlalchemy import ColumnElement, and_, literal, not_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,12 @@ from shared.py.wide_events import log
 _IS_ACTIVE: Final = ConnectedAppGrant.status == literal(
     ConnectedAppGrantStatus.ACTIVE.value, literal_execute=True
 )
+
+
+def _live() -> ColumnElement[bool]:
+    """Match a grant that may still act: active, and used within CONNECTED_APP_GRANT_IDLE_EXPIRY."""
+    idle_since = datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
+    return and_(_IS_ACTIVE, ConnectedAppGrant.last_seen_at >= idle_since)
 
 
 class IssuedGrant(BaseModel):
@@ -106,13 +112,13 @@ async def rotate(refresh_token: str) -> RotatedCredential:
 
 
 async def _expire_if_idle(refresh_token: str) -> None:
-    idle_since = datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
     async with get_db_session() as session:
         expired = await _revoke_and_report(
             session,
             ConnectedAppRevokeReason.IDLE,
             ConnectedAppGrant.refresh_token_hash == hash_refresh_token(refresh_token),
-            ConnectedAppGrant.last_seen_at < idle_since,
+            _IS_ACTIVE,
+            not_(_live()),
         )
     if expired:
         raise CredentialRevoked
@@ -123,7 +129,7 @@ async def _revoke_replayed(session: AsyncSession, grant: ConnectedAppGrant) -> N
         "[connected_apps] refresh token reuse detected, revoking the grant", grant_id=grant.id
     )
     await _revoke_and_report(
-        session, ConnectedAppRevokeReason.REFRESH_REUSE, ConnectedAppGrant.id == grant.id
+        session, ConnectedAppRevokeReason.REFRESH_REUSE, _live(), ConnectedAppGrant.id == grant.id
     )
 
 
@@ -133,13 +139,15 @@ async def _revoke_and_report(
     revoked = (
         await session.execute(
             update(ConnectedAppGrant)
-            .where(_IS_ACTIVE, *matching)
+            .where(*matching)
             .values(
                 status=ConnectedAppGrantStatus.REVOKED,
                 revoked_at=datetime.now(UTC),
                 revoke_reason=reason,
             )
             .returning(ConnectedAppGrant.id, ConnectedAppGrant.user_id)
+            # The database alone judges the idle cutoff; the ORM must not re-evaluate it in Python.
+            .execution_options(synchronize_session="fetch")
         )
     ).all()
     await session.commit()
@@ -150,11 +158,12 @@ async def _revoke_and_report(
 
 
 async def revoke_grant(user_id: str, grant_id: str) -> bool:
-    """Disconnect one of a user's apps; False when they hold no such active grant."""
+    """Disconnect one of a user's apps; False when they hold no such live grant."""
     async with get_db_session() as session:
         revoked = await _revoke_and_report(
             session,
             ConnectedAppRevokeReason.USER,
+            _live(),
             ConnectedAppGrant.id == grant_id,
             ConnectedAppGrant.user_id == user_id,
         )
@@ -165,28 +174,31 @@ async def revoke_all_for_removed_member(user_id: str) -> int:
     """Disconnect every app of a member removed from a self-host instance; returns how many."""
     async with get_db_session() as session:
         return await _revoke_and_report(
-            session, ConnectedAppRevokeReason.MEMBER_REMOVED, ConnectedAppGrant.user_id == user_id
+            session,
+            ConnectedAppRevokeReason.MEMBER_REMOVED,
+            _live(),
+            ConnectedAppGrant.user_id == user_id,
         )
 
 
 async def get_active_grant(grant_id: str) -> ConnectedAppGrant | None:
-    """Read a grant fresh from its row on every call; None once it is revoked or unknown."""
+    """Read a grant fresh from its row on every call; None once it is not live or unknown."""
     async with get_db_session() as session:
         return (
             await session.execute(
-                select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id, _IS_ACTIVE)
+                select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id, _live())
             )
         ).scalar_one_or_none()
 
 
 async def list_active_grants(user_id: str) -> list[ConnectedAppGrant]:
-    """List a user's active grants, newest first."""
+    """List a user's live grants, newest first."""
     async with get_db_session() as session:
         return list(
             (
                 await session.execute(
                     select(ConnectedAppGrant)
-                    .where(ConnectedAppGrant.user_id == user_id, _IS_ACTIVE)
+                    .where(ConnectedAppGrant.user_id == user_id, _live())
                     .order_by(ConnectedAppGrant.created_at.desc())
                 )
             ).scalars()

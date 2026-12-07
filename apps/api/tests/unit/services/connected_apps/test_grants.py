@@ -93,6 +93,7 @@ def user_id() -> str:
 
 
 NOON = NOON_UTC.replace(tzinfo=None)  # SQLite stores instants without their zone
+_JUST_PAST_THE_IDLE_LIMIT = NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY - timedelta(seconds=1)
 
 
 def _events(captured: MagicMock) -> list[object]:
@@ -456,6 +457,44 @@ class TestIdleExpiry:
     async def test_an_unknown_token_is_not_taken_for_an_idle_grant(self, user_id: str) -> None:
         with pytest.raises(InvalidRefreshToken):
             await grants.rotate(generate_refresh_token())
+
+    async def test_a_grant_idle_past_the_limit_is_neither_listed_nor_read(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, "idle-app", [READ], "dcr")
+        edge = await grants.authorize_grant(user_id, "edge-app", [READ], "dcr")
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+        await _set(sessions, edge.grant_id, last_seen_at=NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY)
+
+        assert [grant.id for grant in await grants.list_active_grants(user_id)] == [edge.grant_id]
+        assert await grants.get_active_grant(idle.grant_id) is None
+        assert await grants.get_active_grant(edge.grant_id) is not None
+
+    async def test_disconnecting_an_idle_grant_does_not_record_it_as_the_users_revoke(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+        captured.reset_mock()
+
+        assert await grants.revoke_grant(user_id, idle.grant_id) is False
+
+        assert (await _row(sessions, idle.grant_id)).revoke_reason is None
+        captured.assert_not_called()
+        with pytest.raises(CredentialRevoked):
+            await grants.rotate(idle.refresh_token)
+        assert (await _row(sessions, idle.grant_id)).revoke_reason == ConnectedAppRevokeReason.IDLE
+
+    async def test_removing_a_member_leaves_their_idle_grant_to_expire_as_idle(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, "idle-app", [READ], "dcr")
+        await grants.authorize_grant(user_id, "live-app", [READ], "dcr")
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+
+        assert await grants.revoke_all_for_removed_member(user_id) == 1
+
+        assert (await _row(sessions, idle.grant_id)).revoke_reason is None
 
 
 class TestMemberRemoval:
