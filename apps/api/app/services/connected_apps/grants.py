@@ -6,7 +6,7 @@ from typing import Final
 import uuid
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +34,11 @@ from shared.py.analytics.catalog.connected_apps import (
 )
 from shared.py.wide_events import log
 
-_IS_ACTIVE: Final = ConnectedAppGrant.status == ConnectedAppGrantStatus.ACTIVE
+# Rendered as a constant: Postgres matches a bound parameter to the partial unique index only
+# in a custom plan, so the upsert fails once a pooled connection caches its generic plan.
+_IS_ACTIVE: Final = ConnectedAppGrant.status == literal(
+    ConnectedAppGrantStatus.ACTIVE.value, literal_execute=True
+)
 
 
 class IssuedGrant(BaseModel):
