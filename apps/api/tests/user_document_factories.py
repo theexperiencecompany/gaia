@@ -22,6 +22,7 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
     ("dict[str, datetime.datetime]", {"telegram": _USER_SAMPLE_STAMP}),
     ("dict[str, bool]", {"telegram": True}),
     ("InstanceRole", InstanceRole.ADMIN),
+    ("Literal['bronze'", "gold"),
     ("datetime", _USER_SAMPLE_STAMP),
     ("bool", True),
     ("int", 3),

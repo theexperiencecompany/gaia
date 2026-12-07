@@ -26,6 +26,7 @@ from app.db.tables.columns import (
     canonical_email,
     created_at_column,
     each_one_of,
+    literal_members,
     members,
     object_id,
     one_of,
@@ -35,7 +36,7 @@ from app.db.tables.columns import (
 )
 from app.models.device_token_models import PlatformType
 from app.models.user_instructions_models import InstructionsEditor
-from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase
+from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase, UserDocument
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 
 #: The hours of a local day a quiet-hours window may start or end on.
@@ -93,6 +94,7 @@ class UserRow(Base):
     __table_args__ = (
         object_id(),
         one_of("role", members(InstanceRole)),
+        one_of("highest_activity_tier", literal_members(UserDocument, "highest_activity_tier")),
         CheckConstraint(
             "(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL)"
             " AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)",

@@ -38,6 +38,7 @@ from app.db.tables.columns import (
     user_id_column,
 )
 from app.models.chat_models import SystemPurpose
+from app.models.conversation_log_models import EntryKind
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 
@@ -185,6 +186,7 @@ class ConversationEntryRow(Base):
             ["conversations.conversation_id", "conversations.user_id"],
             ondelete="CASCADE",
         ),
+        one_of("kind", members(EntryKind)),
         UniqueConstraint("conversation_id", "user_id", "seq"),
         UniqueConstraint("conversation_id", "entry_id"),
         Index("ix_conversation_entries_user_id_entry_id", "user_id", "entry_id"),

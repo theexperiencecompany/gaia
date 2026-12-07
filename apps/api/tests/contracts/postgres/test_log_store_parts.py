@@ -6,7 +6,7 @@ from collections.abc import Sequence
 import time
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import CheckConstraint, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.unit.services.conversation.log_helpers import (
     EMPTY,
@@ -36,6 +36,7 @@ from app.db.redis import AsyncRedisCommands
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversation_log_append import LogHead
 from app.db.repositories.conversation_step_claim import TakenFrom
+from app.db.tables import metadata
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     ConversationState,
@@ -64,6 +65,12 @@ from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 
 _THUMBS = Reaction(emoji="👍", by=ReactionBy.JEV)
+_KIND_CHECK = next(
+    f"CONSTRAINT conversation_entries_kind_check CHECK ({constraint.sqltext})"
+    for constraint in metadata.tables["conversation_entries"].constraints
+    if isinstance(constraint, CheckConstraint)
+    and constraint.name == "conversation_entries_kind_check"
+)
 _COMPLETE: dict[str, str] = {HintField.HEAD: "7", HintField.STOP: "3", HintField.EPOCH: "2"}
 
 
@@ -303,15 +310,21 @@ async def test_a_duplicate_reads_its_one_stored_entry_not_the_log(
 async def test_a_duplicate_whose_stored_row_this_build_cannot_read_fails_loud(
     store: ConversationLogStore, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    # A row from an older build: an id and a seq, but no kind this build reads.
-    await _execute(
-        pg_engine,
-        "INSERT INTO conversation_entries (id, conversation_id, user_id, seq, entry_id, at, kind)"
-        " VALUES (:id, :c, :u, 1, 'legacy', now(), 'legacy_message')",
-        id=new_object_id(),
-        c=conversation,
-        u=UID,
-    )
+    # A newer build's row after a rollback: its migration admitted a kind this build has no model for.
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("ALTER TABLE conversation_entries DROP CONSTRAINT conversation_entries_kind_check")
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO conversation_entries (id, conversation_id, user_id, seq, entry_id, at, kind)"
+                " VALUES (:id, :c, :u, 1, 'legacy', now(), 'legacy_message')"
+            ),
+            {"id": new_object_id(), "c": conversation, "u": UID},
+        )
+        await connection.execute(
+            text(f"ALTER TABLE conversation_entries ADD {_KIND_CHECK} NOT VALID")
+        )
     await _execute(
         pg_engine,
         "UPDATE conversations SET log_head = 1 WHERE conversation_id = :c",

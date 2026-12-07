@@ -22,6 +22,7 @@ from app.models.document_models import StoredDocument
 from app.models.first_steps_models import FirstStepsState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
+from app.schemas.usage import BadgeTier
 from app.utils.email_utils import canonical_email
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics.catalog.onboarding import (
@@ -466,7 +467,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
     # promotion emails — see usage_activity.sync_activity_tiers).
-    highest_activity_tier: str | None = None
+    highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     # Nurture email sequence state (workers): completed_steps + send history.
     nurture: dict[str, Any] | None = None
@@ -563,7 +564,7 @@ class AuthenticatedUser(BaseModel):
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
     last_limit_email_sent: datetime | None = None
-    highest_activity_tier: str | None = None
+    highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     nurture: dict[str, Any] | None = None
     first_steps: FirstStepsState | None = None
