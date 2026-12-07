@@ -152,11 +152,7 @@ def _calendar_card(cal: CalendarSummary) -> CalendarListCard:
 
 
 def _get_user_timezone() -> tzinfo | None:
-    """User's home timezone from the LangGraph RunnableConfig, or None if absent.
-
-    None (not UTC) is deliberate: the caller leaves an event time naive when the
-    config carries no zone, so Google interprets it in the calendar's own zone.
-    """
+    """Return the run config's home timezone, or None when the config names none."""
     try:
         config = get_config()
         if read_agent_configurable(config).user_timezone:
@@ -164,41 +160,6 @@ def _get_user_timezone() -> tzinfo | None:
     except Exception:
         log.error(f"{LogTag.TOOL} Error getting user timezone")
     return None
-
-
-async def get_effective_timezone(user_id: str) -> tzinfo | None:
-    """Home zone for naive datetimes: run config first, stored profile second.
-
-    Backend dispatch (ticket redeem, sandbox) synthesizes a config carrying
-    only the user id, so the config lookup alone wrongly reports "unknown"
-    for users with a stored zone — and naive datetimes then fail after
-    approval instead of stamping like they do in-graph.
-    """
-    tz = _get_user_timezone()
-    if tz is not None:
-        return tz
-    try:
-        user = await user_repository.get(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.TOOL} Could not load user for effective timezone",
-            user_id=user_id,
-            error_type=type(e).__name__,
-        )
-        return None
-    raw = user.timezone if user else None
-    if not raw:
-        return None
-    # try_parse, not parse: parse falls back to UTC, which would silently book
-    # a naive time at UTC instead of rejecting it.
-    parsed = Timezone.try_parse(raw)
-    if parsed is None:
-        log.warning(
-            f"{LogTag.TOOL} Could not parse stored home timezone",
-            error_type="unrecognized_timezone",
-        )
-        return None
-    return parsed.tzinfo
 
 
 def _parse_event_datetimes(event: SingleEventInput) -> tuple[datetime, datetime | None]:
@@ -228,13 +189,11 @@ def _all_day_bounds(
     )
 
 
-def _stamp_user_timezone(
-    start_dt: datetime, end_dt: datetime, user_id: str
-) -> tuple[datetime, datetime]:
+def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
     """Stamp naive datetimes with the user's home zone; raises ValueError when no zone is known."""
     if start_dt.tzinfo is not None and end_dt.tzinfo is not None:
         return start_dt, end_dt
-    user_tz = _run_sync(get_effective_timezone(user_id))
+    user_tz = _get_user_timezone()
     if user_tz is None:
         # Google 400s a naked wall time, and that failure used to land after
         # the user approved. Fail fast so the model adds an explicit offset.
@@ -250,7 +209,7 @@ def _stamp_user_timezone(
 
 
 def _resolve_event_bounds(
-    event: SingleEventInput, user_id: str
+    event: SingleEventInput,
 ) -> tuple[GoogleCalendarEventDateTime, GoogleCalendarEventDateTime]:
     """Google start/end for one event; raises ValueError with a user-facing message on bad input."""
     start_dt, end_dt = _parse_event_datetimes(event)
@@ -262,7 +221,7 @@ def _resolve_event_bounds(
 
     if end_dt is None:
         end_dt = start_dt + DEFAULT_EVENT_DURATION
-    start_dt, end_dt = _stamp_user_timezone(start_dt, end_dt, user_id)
+    start_dt, end_dt = _stamp_user_timezone(start_dt, end_dt)
 
     if end_dt <= start_dt:
         raise ValueError("end_datetime must be after start_datetime.")
@@ -735,7 +694,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
 
         for index, event in enumerate(request.events):
             try:
-                start, end = _resolve_event_bounds(event, user_id)
+                start, end = _resolve_event_bounds(event)
             except ValueError as e:
                 errors.append(EventDraftFailure(index=index, summary=event.summary, error=str(e)))
                 continue

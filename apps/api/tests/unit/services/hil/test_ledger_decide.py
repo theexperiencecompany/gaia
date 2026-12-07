@@ -81,6 +81,8 @@ from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, 
 from tests.helpers import ledger_facts
 from tests.unit.services.conversation.log_helpers import described
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 MODULE = "app.services.hil.ledger_decide"
 RUNNER = "app.agents.core.background.executor_runner"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
