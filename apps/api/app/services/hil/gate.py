@@ -25,6 +25,8 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
+from app.agents.tools.execute.effect import tool_effect
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
@@ -44,7 +46,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import DispatchError
+from app.models.execute_models import DispatchError, ToolEffect
 from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
@@ -94,7 +96,6 @@ from app.services.hil.prompts import (
     READ_ONLY_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
 )
-from app.services.hil.read_only import is_read_only
 from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
@@ -171,7 +172,12 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     call = unpack_tool_call(request)
     # Before every exemption: a read-only run reads, whatever the tool or the run's identity.
     configurable: AgentConfigurable = configurable_of(request)
-    if configurable.get("read_only") and not await is_read_only(tool_of(request)):
+    tool = tool_of(request)
+    if configurable.get("read_only") and (
+        tool is None
+        or await tool_effect(ResolvedTool(tool.name, tool, is_integration=False))
+        is not ToolEffect.READ
+    ):
         log.error(
             f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
             tool_name=call.name,
