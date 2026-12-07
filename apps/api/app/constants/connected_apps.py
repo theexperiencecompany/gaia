@@ -49,6 +49,12 @@ CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
 # The consent page's entry naming the user's connected integrations, whose tools an app reaches too.
 CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 
+# How long ask_gaia waits for GAIA's reply before it answers pending. Unmeasured guess: no
+# outside client's tool-call timeout was measured.
+ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
+# How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
+ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0
+
 
 def is_mcp_path(path: str) -> bool:
     """Whether path is the MCP resource; /api/v1/mcp is a different surface and never matches."""
