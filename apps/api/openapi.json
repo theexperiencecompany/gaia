@@ -7261,6 +7261,28 @@
         "title": "ConnectedAppAccess",
         "type": "string"
       },
+      "ConnectedAppAccessLevel": {
+        "description": "What one access level lets an app use.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "allows": {
+            "description": "Display names of the GAIA tool categories it reaches",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "access",
+          "allows"
+        ],
+        "title": "ConnectedAppAccessLevel",
+        "type": "object"
+      },
       "ConnectedAppIdentity": {
         "description": "How an app is shown: a metadata-document app is verified by the host that serves it.",
         "properties": {
@@ -7369,6 +7391,14 @@
       "ConsentPromptResponse": {
         "description": "What the consent page shows for a pending request.",
         "properties": {
+          "access_levels": {
+            "description": "What each access level lets the app use, read first",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAppAccessLevel"
+            },
+            "title": "Access Levels",
+            "type": "array"
+          },
           "app": {
             "$ref": "#/components/schemas/ConnectedAppIdentity"
           },
@@ -7397,7 +7427,8 @@
           "app",
           "offered",
           "current_access",
-          "requires_upgrade"
+          "requires_upgrade",
+          "access_levels"
         ],
         "title": "ConsentPromptResponse",
         "type": "object"

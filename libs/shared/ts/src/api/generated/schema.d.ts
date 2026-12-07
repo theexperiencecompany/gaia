@@ -9517,6 +9517,18 @@ export interface components {
          */
         ConnectedAppAccess: "read" | "read_write";
         /**
+         * ConnectedAppAccessLevel
+         * @description What one access level lets an app use.
+         */
+        ConnectedAppAccessLevel: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            /**
+             * Allows
+             * @description Display names of the GAIA tool categories it reaches
+             */
+            allows: string[];
+        };
+        /**
          * ConnectedAppIdentity
          * @description How an app is shown: a metadata-document app is verified by the host that serves it.
          */
@@ -9697,6 +9709,11 @@ export interface components {
          * @description What the consent page shows for a pending request.
          */
         ConsentPromptResponse: {
+            /**
+             * Access Levels
+             * @description What each access level lets the app use, read first
+             */
+            access_levels: components["schemas"]["ConnectedAppAccessLevel"][];
             app: components["schemas"]["ConnectedAppIdentity"];
             /** @description The live access this app already holds, which approving replaces */
             current_access: components["schemas"]["ConnectedAppAccess"] | null;
@@ -22683,6 +22700,7 @@ export type ConditionMatch = components['schemas']['ConditionMatch'];
 export type ConditionOperator = components['schemas']['ConditionOperator'];
 export type ConfirmedSocialProfile = components['schemas']['ConfirmedSocialProfile'];
 export type ConnectedAppAccess = components['schemas']['ConnectedAppAccess'];
+export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessLevel'];
 export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
 export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
 export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];
