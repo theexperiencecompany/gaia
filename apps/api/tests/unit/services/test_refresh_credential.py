@@ -293,3 +293,34 @@ class TestRotation:
         row = await _row(sessions, "c1")
         assert row.refresh_token_hash == hash_refresh_token("old")
         assert cache.store == {}
+
+    async def test_a_rotation_whose_retry_record_cannot_be_written_leaves_the_token_working(
+        self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
+    ) -> None:
+        await _seed(sessions, "c1", "old")
+
+        with (
+            patch.object(cache, "set", side_effect=ConnectionError("redis down")),
+            pytest.raises(ConnectionError),
+        ):
+            await rotate_refresh_credential(_Credential, "old", _Revoker())
+
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token("old")
+        rotated = await rotate_refresh_credential(_Credential, "old", _Revoker())
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token(
+            rotated.refresh_token
+        )
+
+    async def test_a_retry_record_of_a_rotation_that_never_committed_does_not_shadow_the_token(
+        self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
+    ) -> None:
+        await _seed(sessions, "c1", "old")
+        ghost = RotatedCredential(credential_id="c1", user_id="user-of-c1", refresh_token="ghost")
+        await cache.set(f"{_RETRY_PREFIX}{hash_refresh_token('old')}", ghost, ttl=60)
+
+        rotated = await rotate_refresh_credential(_Credential, "old", _Revoker())
+
+        assert rotated.refresh_token != "ghost"
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token(
+            rotated.refresh_token
+        )

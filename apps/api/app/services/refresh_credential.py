@@ -53,13 +53,16 @@ def _refresh_retry_key(model: type[RefreshCredentialMixin], token_hash: str) -> 
     return f"{model.refresh_retry_prefix}{token_hash}"
 
 
-async def _require_active(model: type[CredentialT], credential_id: str) -> None:
-    async with get_db_session() as session:
-        credential = (
-            await session.execute(select(model).where(model.id == credential_id))
-        ).scalar_one_or_none()
-    if credential is None or not credential.is_active:
+async def _replacement_already_issued(
+    session: AsyncSession, model: type[CredentialT], retry_key: str
+) -> RotatedCredential | None:
+    retry = await redis_cache.get(retry_key, RotatedCredential)
+    if retry is None:
+        return None
+    holder = await session.get(model, retry.credential_id)
+    if holder is None or not holder.is_active:
         raise CredentialRevoked
+    return retry
 
 
 async def rotate_refresh_credential(
@@ -69,22 +72,24 @@ async def rotate_refresh_credential(
 ) -> RotatedCredential:
     """Exchange a refresh token for its replacement.
 
-    A replayed, already-rotated token has on_replay revoke the credential and is rejected.
-    A retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS of the rotation gets the same replacement.
+    A rotation holds the row lock until its replacement is recorded, so a concurrent or
+    lost-response retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS gets that same replacement.
+    A replayed, already-rotated token past the grace has on_replay revoke the credential.
     """
     token_hash = hash_refresh_token(refresh_token)
-
-    retry = await redis_cache.get(_refresh_retry_key(model, token_hash), RotatedCredential)
-    if retry is not None:
-        await _require_active(model, retry.credential_id)
-        return retry
+    retry_key = _refresh_retry_key(model, token_hash)
 
     async with get_db_session() as session:
         current = (
-            await session.execute(select(model).where(model.refresh_token_hash == token_hash))
+            await session.execute(
+                select(model).where(model.refresh_token_hash == token_hash).with_for_update()
+            )
         ).scalar_one_or_none()
 
         if current is None:
+            retry = await _replacement_already_issued(session, model, retry_key)
+            if retry is not None:
+                return retry
             replayed = (
                 await session.execute(
                     select(model).where(model.previous_refresh_token_hash == token_hash)
@@ -101,14 +106,10 @@ async def rotate_refresh_credential(
         current.previous_refresh_token_hash = current.refresh_token_hash
         current.refresh_token_hash = hash_refresh_token(new_token)
         current.last_seen_at = datetime.now(UTC)
-        # commit expires the instance, so read the identifiers while it is loaded.
-        credential_id, user_id = current.id, current.user_id
+        rotated = RotatedCredential(
+            credential_id=current.id, user_id=current.user_id, refresh_token=new_token
+        )
+        await redis_cache.set(retry_key, rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS)
         await session.commit()
 
-    rotated = RotatedCredential(
-        credential_id=credential_id, user_id=user_id, refresh_token=new_token
-    )
-    await redis_cache.set(
-        _refresh_retry_key(model, token_hash), rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS
-    )
     return rotated
