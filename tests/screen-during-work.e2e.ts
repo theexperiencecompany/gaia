@@ -1,6 +1,6 @@
-import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { APPROVAL_COPY } from "../apps/web/src/features/chat/constants/approvalCopy";
+import { test } from "./support/fixtures";
 import {
   loadingRow,
   MODEL_ERROR_LINE,
@@ -39,15 +39,16 @@ test.describe("screen during work", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, []));
 
   // Bugs 1 and 15: a side question during comms' own lookup threw the lookup away.
   test("a side question while GAIA is looking something up is answered, and so is the lookup", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     // The lookup is comms' own tool, then the model holds its write-up: the side question lands mid-run.
     await sendAndOpen(
@@ -74,11 +75,12 @@ test.describe("screen during work", {
   });
 
   test("an addition during running work joins that work, and one result covers it", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, heldWork("ad", "Pantry stocked."));
     await untilBotLine(view, "ad-1");
@@ -100,11 +102,12 @@ test.describe("screen during work", {
   // A stop must leave the work's thread one the model accepts: the stub, like a real
   // provider, refuses a thread holding a call with no result, which failed every later run.
   test("a stop while a subagent is working leaves the chat able to run new work", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     // Under the API's 45 s first-chunk deadline: a silent hold that long is a
     // stalled stream, and the sim's fallback is the same stub holding again.
     const subagentTask = `look into it [[wait:${2 * HOLD_MS}]] [[say:Sub done.]]`;
@@ -145,16 +148,16 @@ test.describe("screen during work — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore(["create_todo"]));
-  test.afterEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_todo"]));
 
   // Review #5: a note typed on the card was dropped and Approve ran the call as it stood.
   test("approving with a note asks again with the change, and the unchanged call never runs", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, `${todo("note-plain")} [[say:Added it.]]`);
     const card = screen

@@ -1,14 +1,9 @@
-import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { test } from "../support/fixtures";
 import { apiUrl } from "../support/flows/api";
-import {
-  devUser,
-  SIM_ENABLED,
-  sendMessage,
-  type View,
-} from "../support/harness";
+import { SIM_ENABLED, sendMessage, type View } from "../support/harness";
 import { mongosh } from "../support/mongo";
-import { askBefore, conversationIdOf } from "../support/screen-fixtures";
+import { askBefore } from "../support/screen-fixtures";
 
 /**
  * A todo made in chat is the same record the todos page opens, and the workflow
@@ -36,21 +31,17 @@ const todoSearch = (title: string): string =>
  * `GET /workflows` excludes todo workflows, so its collection is the only way to
  * find it. Delete only this run's title.
  */
-function orphanTodoWorkflowCount(title: string): number {
+function orphanTodoWorkflowCount(userId: string, title: string): number {
   const workflowTitle = `Todo: ${title}`;
   const script = `
-    const user = db.users.findOne({ email: ${JSON.stringify(devUser())} });
-    if (!user) throw new Error("no dev user");
-    print(db.workflows.countDocuments({ user_id: String(user._id), title: ${JSON.stringify(workflowTitle)} }));`;
+    print(db.workflows.countDocuments({ user_id: ${JSON.stringify(userId)}, title: ${JSON.stringify(workflowTitle)} }));`;
   return Number(mongosh(script));
 }
 
-function deleteOrphanTodoWorkflow(title: string): void {
+function deleteOrphanTodoWorkflow(userId: string, title: string): void {
   const workflowTitle = `Todo: ${title}`;
   const script = `
-    const user = db.users.findOne({ email: ${JSON.stringify(devUser())} });
-    if (!user) throw new Error("no dev user");
-    db.workflows.deleteMany({ user_id: String(user._id), title: ${JSON.stringify(workflowTitle)} });
+    db.workflows.deleteMany({ user_id: ${JSON.stringify(userId)}, title: ${JSON.stringify(workflowTitle)} });
     print("ok");`;
   mongosh(script);
 }
@@ -61,9 +52,10 @@ test.describe("cross-surface", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 4 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, []));
 
   test("a todo created in chat is listed and reports its workflow generation outcome", async ({
+    account,
     app,
     browser,
     request,
@@ -71,7 +63,6 @@ test.describe("cross-surface", {
   }) => {
     const view: View = { app, browser, screen };
     const title = `cross-surface ${Date.now().toString(36)}`;
-    let conversationId: string | undefined;
 
     try {
       await app.open("/c");
@@ -82,7 +73,6 @@ test.describe("cross-surface", {
       await expect(browser).toHaveURL(CONVERSATION_URL, {
         timeout: TURN_MS,
       });
-      conversationId = conversationIdOf(await browser.url());
       await screen
         .getByText("Todo made.", { exact: false })
         .waitFor({ timeout: TURN_MS });
@@ -91,7 +81,9 @@ test.describe("cross-surface", {
       await expect
         .poll(
           async () => {
-            const response = await request.get(todoSearch(title));
+            const response = await request.get(todoSearch(title), {
+              headers: account.headers,
+            });
             if (response.status !== 200) return null;
             const { data } = await response.json<TodoList>();
             return data.find((todo) => todo.title === title)?.id ?? null;
@@ -143,32 +135,24 @@ test.describe("cross-surface", {
         screen.getByText("Generating...", { exact: false }),
       ).toHaveCount(0);
       expect(
-        orphanTodoWorkflowCount(title),
+        orphanTodoWorkflowCount(account.userId, title),
         "a failed generation leaves no workflow row",
       ).toBe(0);
     } finally {
-      const listed = await request.get(apiUrl("/api/v1/workflows"));
+      const listed = await request.get(apiUrl("/api/v1/workflows"), {
+        headers: account.headers,
+      });
       if (listed.status >= 200 && listed.status < 300) {
         const { workflows } = await listed.json<WorkflowList>();
         for (const workflow of workflows) {
           if (workflow.title === `Todo: ${title}`) {
-            await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`));
+            await request.delete(apiUrl(`/api/v1/workflows/${workflow.id}`), {
+              headers: account.headers,
+            });
           }
         }
       }
-      deleteOrphanTodoWorkflow(title);
-      const todos = await request.get(todoSearch(title));
-      if (todos.status >= 200 && todos.status < 300) {
-        const { data } = await todos.json<TodoList>();
-        for (const todo of data) {
-          if (todo.title === title) {
-            await request.delete(apiUrl(`/api/v1/todos/${todo.id}`));
-          }
-        }
-      }
-      if (conversationId) {
-        await request.delete(apiUrl(`/api/v1/conversations/${conversationId}`));
-      }
+      deleteOrphanTodoWorkflow(account.userId, title);
     }
   });
 });

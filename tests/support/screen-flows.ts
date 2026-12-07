@@ -5,6 +5,7 @@
  */
 
 import { expect } from "e2e";
+import type { Account } from "./fixtures";
 import { sendMessage, type View } from "./harness";
 import { conversationIdOf, serverScreen } from "./screen-fixtures";
 import {
@@ -16,6 +17,9 @@ import {
   recordScreen,
   settledScreen,
 } from "./screen-timeline";
+
+/** A screen flow's view, signed in as the test's own account so the API reads see what the page sees. */
+export type ScreenView = View & { readonly account: Account };
 
 export const TURN_MS = 90_000;
 /** The worker's conversation sweep runs every minute; an expiry lands within two. */
@@ -57,7 +61,7 @@ export async function untilBotLine(
 
 /** Settle on `lastLine`, assert the live timeline only grew, reload, and assert the same screen comes back. */
 export async function finish(
-  view: View,
+  view: ScreenView,
   lastLine: string,
 ): Promise<RenderedItem[]> {
   const live = await settledScreen(view, lastLine, TURN_MS);
@@ -69,10 +73,13 @@ export async function finish(
 
 /** The rendered items are the server's screen items, in the server's seq order. */
 async function expectServerOrder(
-  view: View,
+  view: ScreenView,
   live: RenderedItem[],
 ): Promise<void> {
-  const server = await serverScreen(conversationIdOf(await view.browser.url()));
+  const server = await serverScreen(
+    view.account,
+    conversationIdOf(await view.browser.url()),
+  );
   const shown = new Set(live.map((i) => i.id));
   expect(
     live.map((i) => `${i.kind}:${i.id}`),

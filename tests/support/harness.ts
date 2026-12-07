@@ -32,23 +32,6 @@ export interface View {
 
 const WEB_PORT = process.env.WEB_PORT ?? "3000";
 
-/**
- * The seeded dev user — `DEV_USER`, defined once in `mise.toml` [env] and shared
- * with `mise seed` / `mise dev --sim`. Ports are per-worktree but Mongo is
- * shared, so two worktrees running e2e against the same `DEV_USER` clobber each
- * other's data — run one worktree at a time, or export a distinct `DEV_USER` for
- * both this suite and that worktree's API.
- */
-export function devUser(): string {
-  const email = process.env.DEV_USER;
-  if (!email) {
-    throw new Error(
-      "DEV_USER is unset — it is defined in mise.toml [env]; run the suite through mise (`mise e2e:agentic`)",
-    );
-  }
-  return email;
-}
-
 export const WEB_BASE_URL = `http://localhost:${WEB_PORT}`;
 export const API_BASE_URL = `${apiBaseUrl()}/api/v1`;
 

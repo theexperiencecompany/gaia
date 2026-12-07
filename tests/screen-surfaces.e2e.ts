@@ -1,9 +1,8 @@
 import type { BrowserTab } from "@e2e-dev/web";
-import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { test } from "./support/fixtures";
 import {
   API_BASE_URL,
-  devUser,
   SIM_ENABLED,
   sendMessage,
   type View,
@@ -77,14 +76,15 @@ test.describe("screen surfaces", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 4 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, []));
 
   test("a pinned reply on the pins page reads exactly as the chat item", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const word = marker("pinme");
     const live = await chatTurn(
       view,
@@ -97,7 +97,7 @@ test.describe("screen surfaces", {
       `${API_BASE_URL}/conversations/${conversationId}/messages/${reply.id}/pin`,
       {
         method: "PUT",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...account.headers },
         body: JSON.stringify({ pinned: true }),
       },
     );
@@ -125,11 +125,12 @@ test.describe("screen surfaces", {
   });
 
   test("a search hit is the chat item it names", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const word = marker("findme");
     const live = await chatTurn(
       view,
@@ -140,7 +141,9 @@ test.describe("screen surfaces", {
     if (!asked) throw new Error("no user item");
     const conversationId = conversationIdOf(await browser.url());
 
-    const response = await fetch(`${API_BASE_URL}/search?query=${word}`);
+    const response = await fetch(`${API_BASE_URL}/search?query=${word}`, {
+      headers: account.headers,
+    });
     expect(response.ok).toBe(true);
     const { messages } = (await response.json()) as {
       messages: { conversation_id: string; item: { id: string } }[];
@@ -175,11 +178,12 @@ test.describe("screen surfaces", {
   });
 
   test("the conversation list shows a new message without polling", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const listReads: string[] = [];
     await browser.route(
       { method: "GET", url: /\/api\/v1\/conversations(\?|$)/ },
@@ -217,13 +221,14 @@ test.describe("screen surfaces", {
 
   // Every load used to log "Maximum update depth exceeded" once ~26 cached conversations synced at once.
   test("a page load that syncs many changed conversations lists them without a render loop", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const ids = Array.from({ length: 30 }, () => crypto.randomUUID());
-    await answerInEach(ids, marker("cached"));
+    await answerInEach(account, ids, marker("cached"));
     const syncs: number[] = [];
     await browser.route(/\/conversations\/batch-sync$/, async (route) => {
       const response = await route.fetch();
@@ -243,7 +248,7 @@ test.describe("screen surfaces", {
     });
     // Each conversation changes while the page is away; the next load syncs all of them.
     await app.open(new URL(API_BASE_URL).origin);
-    await answerInEach(ids, marker("changed"));
+    await answerInEach(account, ids, marker("changed"));
     await captureErrors(view);
     const syncsBefore = syncs.length;
     await app.open("/c");
@@ -265,12 +270,13 @@ test.describe("screen surfaces", {
   });
 
   test("reading a notification in one tab clears it in the other", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
-    seedInAppNotification(devUser(), marker("notify"));
+    const view = { account, app, screen, browser };
+    seedInAppNotification(account.email, marker("notify"));
     await app.open("/c");
     const firstTab = browser.tabs()[0];
     const secondTab = await browser.newTab();
@@ -301,11 +307,12 @@ test.describe("screen surfaces", {
   });
 
   test("a todo created in chat shows its workflow generation outcome live", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const title = marker("wf");
     await chatTurn(
       view,

@@ -1,6 +1,6 @@
-import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { APPROVAL_COPY } from "../apps/web/src/features/chat/constants/approvalCopy";
+import { test } from "./support/fixtures";
 import {
   firstShownAt,
   loadingGaps,
@@ -58,14 +58,15 @@ test.describe("screen over time — chat", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, []));
 
   test("a single reply lands under its question", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "hi [[say:Hello there.]]");
     const live = await finish(view, "Hello there.");
@@ -74,11 +75,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a second turn's reply lands under the second question, not above it", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "one [[say:Answer one.]]");
     await settledScreen(view, "Answer one.", TURN_MS);
@@ -97,11 +99,12 @@ test.describe("screen over time — chat", {
   // Once a reply shows text it is committed: a message arriving while it still streams is never
   // folded into it, and gets its own reply under it.
   test("a message sent while a reply is still streaming gets its own reply under it", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     const first = "Alpha beta gamma delta epsilon zeta eta theta iota kappa.";
     await sendAndOpen(view, `one [[pace:300]] [[say:${first}]]`);
@@ -132,11 +135,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a hand-off preamble stays on screen and the reply follows below it", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(
       view,
@@ -160,11 +164,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a multi-bubble reply streams its parts in order under its question", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(
       view,
@@ -181,11 +186,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a reply with tools shows one section with one card per call, each with its output", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(
       view,
@@ -216,11 +222,12 @@ test.describe("screen over time — chat", {
   // Bugs 26 and 27: a reply naming a file showed its sandbox path, linked the wrong
   // host, and its streamed text was cut back to "Saved" when the path resolved.
   test("a reply naming a saved file shows the file linked to the chat, never its sandbox path", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(
       view,
@@ -249,11 +256,12 @@ test.describe("screen over time — chat", {
   // holds, so the third arrives before anything commits: one reply answers all three, under
   // the last. A message the step drops leaves no reply.
   test("three messages sent in a burst are answered by one reply under the last", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     const words = ["first", "second", "third"];
     await sendAndOpen(view, `${words[0]} [[wait:3000]] [[say:Reply one.]]`);
@@ -271,11 +279,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a side question during running work is answered while the work keeps its one section", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, heldWork("sq", "Work done."));
     await untilBotLine(view, "sq-1");
@@ -306,11 +315,12 @@ test.describe("screen over time — chat", {
   });
 
   test("stopping mid-work shows Stopped and nothing on screen vanishes", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, heldWork("st", "Never said."));
     await untilBotLine(view, "st-1");
@@ -342,11 +352,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a reload mid-reply resumes the same items in the same order", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     const words = Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ");
     await sendAndOpen(view, `stream it [[pace:150]] [[say:${words} end.]]`);
@@ -368,11 +379,12 @@ test.describe("screen over time — chat", {
   });
 
   test("two tabs on one chat show the same items in the same order, live", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "hello [[say:First turn.]]");
     await settledScreen(view, "First turn.", TURN_MS);
@@ -395,11 +407,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a failed reply keeps its streamed text and cards in place", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(
       view,
@@ -415,11 +428,12 @@ test.describe("screen over time — chat", {
   });
 
   test("Retry on a failed reply resends that reply's message, not an earlier one", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "one [[say:First fine.]]");
     await settledScreen(view, "First fine.", TURN_MS);
@@ -457,11 +471,12 @@ test.describe("screen over time — chat", {
   });
 
   test("the loading line stays up for the whole time work streams", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     const watch = await watchConversation(view, ["ld-1", "ld-2"]);
     await sendAndOpen(view, heldWork("ld", "Loaded."));
@@ -484,11 +499,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a pending send becomes the server's user item in place, without moving", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "first [[say:Got the first.]]");
     await settledScreen(view, "Got the first.", TURN_MS);
@@ -518,11 +534,12 @@ test.describe("screen over time — chat", {
   });
 
   test("a reply, then work, then a reply render in the server's order", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await openNewChat(view);
     await sendAndOpen(view, "say hi [[say:Hi first.]]");
     await settledScreen(view, "Hi first.", TURN_MS);
@@ -545,8 +562,7 @@ test.describe("screen over time — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async () => askBefore(["create_todo"]));
-  test.afterEach(async () => askBefore([]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_todo"]));
 
   /** Ask to approve a todo; `before` scripts what the work does after the ask and before `reply`. */
   async function askForApproval(
@@ -565,11 +581,12 @@ test.describe("screen over time — approvals", {
   }
 
   test("approving runs the call in the same work section", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await askForApproval(view, "ap-1", "Approved and added.");
     await screen.getByRole("button", { name: APPROVAL_COPY.approve }).click();
     const live = await finish(view, "Approved and added.");
@@ -586,11 +603,12 @@ test.describe("screen over time — approvals", {
 
   // Conversation 741603c7: Approve tapped while the run still wound down read "please approve" after.
   test("approving before the work's run ends is never followed by a stale ask", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     const ask = "Approve fa-1 in the card.";
     const done = "Added fa-1.";
     const finishAsking = `[[tool:finish_task {"result":"${ask}","outcome":"ask"}]]`;
@@ -611,11 +629,12 @@ test.describe("screen over time — approvals", {
 
   // A plain no is final: the card resolves and no run starts to report the skip (7f9de0cdcb).
   test("denying leaves the call unrun, the card resolved and nothing said after", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await askForApproval(view, "dn-1", "Not added.");
     await screen.getByRole("button", { name: APPROVAL_COPY.deny }).click();
     await expect(
@@ -638,11 +657,12 @@ test.describe("screen over time — approvals", {
   });
 
   test("an approval nobody answers expires on screen without a reload", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     test.setTimeout(SWEEP_MS + 3 * TURN_MS);
     await askForApproval(view, "ex-1", "Expired.");
     backdateApproval(conversationIdOf(await browser.url()));
@@ -664,11 +684,12 @@ test.describe("screen over time — approvals", {
   });
 
   test("a decision in one tab resolves the card in the other", async ({
+    account,
     app,
     screen,
     browser,
   }) => {
-    const view = { app, screen, browser };
+    const view = { account, app, screen, browser };
     await askForApproval(view, "tw-1", "Decided elsewhere.");
     const firstTab = browser.tabs()[0];
     const secondTab = await browser.newTab();

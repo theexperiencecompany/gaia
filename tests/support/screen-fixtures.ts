@@ -1,17 +1,26 @@
 /**
  * Server-side setup the screen flows need and the UI cannot reach: the dev
- * user's approval preferences, an approval's expiry, and reads of what the API
- * holds. Every call rides the dev auth bypass, so it acts as the dev user.
+ * account's approval preferences, an approval's expiry, and reads of what the
+ * API holds. Every call rides the dev auth bypass as the test's own account.
  */
 
 import type { ScreenItem } from "../../libs/shared/ts/src/conversation/types";
+import type { Account } from "./fixtures";
 import { API_BASE_URL } from "./harness";
 import { mongosh } from "./mongo";
 
-async function api(path: string, init: RequestInit = {}): Promise<void> {
+async function api(
+  account: Account,
+  path: string,
+  init: RequestInit = {},
+): Promise<void> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...init.headers },
+    headers: {
+      "content-type": "application/json",
+      ...account.headers,
+      ...init.headers,
+    },
   });
   if (!response.ok) {
     throw new Error(
@@ -24,8 +33,11 @@ async function api(path: string, init: RequestInit = {}): Promise<void> {
  * Ask before every call of `askFor` and before no other: per-tool asks on top of
  * "allow always", the way a user sets them in settings.
  */
-export async function askBefore(askFor: string[]): Promise<void> {
-  await api("/approvals/preferences", {
+export async function askBefore(
+  account: Account,
+  askFor: string[],
+): Promise<void> {
+  await api(account, "/approvals/preferences", {
     method: "PUT",
     body: JSON.stringify({
       mode: "always_allow",
@@ -49,10 +61,12 @@ export type ServerItem = Pick<ScreenItem, "id" | "kind" | "seq">;
 
 /** The screen the server computes for the conversation (its newest page), in seq order. */
 export async function serverScreen(
+  account: Account,
   conversationId: string,
 ): Promise<ServerItem[]> {
   const response = await fetch(
     `${API_BASE_URL}/conversations/${conversationId}`,
+    { headers: account.headers },
   );
   if (!response.ok) {
     throw new Error(
@@ -68,15 +82,20 @@ export async function serverScreen(
  * would, and resolve once every one has answered it. A new id starts a conversation.
  */
 export async function answerInEach(
+  account: Account,
   ids: string[],
   label: string,
 ): Promise<void> {
   const replies = async (id: string) =>
-    (await serverScreen(id)).filter((item) => item.kind === "reply").length;
+    (await serverScreen(account, id)).filter((item) => item.kind === "reply")
+      .length;
   const before = new Map<string, number>();
   for (const [n, id] of ids.entries()) {
-    before.set(id, (await conversationExists(id)) ? await replies(id) : 0);
-    await api(`/conversations/${id}/messages`, {
+    before.set(
+      id,
+      (await conversationExists(account, id)) ? await replies(id) : 0,
+    );
+    await api(account, `/conversations/${id}/messages`, {
       method: "POST",
       body: JSON.stringify({
         message_id: crypto.randomUUID(),
@@ -94,8 +113,13 @@ export async function answerInEach(
   }
 }
 
-async function conversationExists(id: string): Promise<boolean> {
-  const response = await fetch(`${API_BASE_URL}/conversations/${id}`);
+async function conversationExists(
+  account: Account,
+  id: string,
+): Promise<boolean> {
+  const response = await fetch(`${API_BASE_URL}/conversations/${id}`, {
+    headers: account.headers,
+  });
   return response.ok;
 }
 
