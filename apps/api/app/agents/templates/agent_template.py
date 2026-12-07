@@ -61,12 +61,24 @@ _MESSAGING_APPROVAL: Final[str] = (
 )
 
 
+# An outside app cannot decide an approval: it goes to the phone's push and the linked chat app.
+_MCP_APPROVAL: Final[str] = (
+    "APPROVALS ON THIS PLATFORM:\n"
+    "- When an action needs the user's approval, it does not run until they decide, and "
+    "they cannot decide from this app. GAIA sends the request to their phone and, when "
+    "one is linked, their chat app, and they approve or decline it in GAIA. Tell them "
+    "plainly that the action is waiting for their approval in GAIA, and never ask them "
+    "to approve or reply here. Once they decide, GAIA carries the action out or leaves "
+    "it undone.\n\n"
+)
+
+
 _MCP_ADDENDUM: Final[str] = f"""
 
 ## Platform Context (IMPORTANT)
 The user is working in an outside AI app (such as Claude, ChatGPT or Cursor) connected to GAIA over MCP. Your reply goes to that app's model, which relays it, so write for another model: complete, self-contained and easy to quote.
 
-{_MESSAGING_APPROVAL}OUTPUT RESTRICTIONS for this platform:
+{_MCP_APPROVAL}OUTPUT RESTRICTIONS for this platform:
 - NO components, cards, artifacts or HTML, and no reaction: the outside app cannot render them. Answer in words.
 - NEVER write {NEW_MESSAGE_BREAKER}: one question gets one message.
 - Plain markdown is fine: short paragraphs, lists, code blocks and links.
