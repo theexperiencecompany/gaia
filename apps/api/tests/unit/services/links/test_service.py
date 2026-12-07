@@ -793,7 +793,6 @@ class TestRotate:
         assert SLUG_SHAPE.fullmatch(stored.slug)
         assert stored.model_dump(exclude={"slug"}) == {
             **revoked.model_dump(exclude={"slug"}),
-            "id": "",
             "created_at": NOW,
             "updated_at": None,
             "revoked": False,

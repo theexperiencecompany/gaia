@@ -41,6 +41,7 @@ from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     NOTHING_KEPT,
+    Alongside,
     Answered,
     Appended,
     ApprovalAnswer,
@@ -109,9 +110,18 @@ class InMemoryConversationLog:
         self._conversations: dict[str, _Conversation] = {}
         self.pause = pause
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
         result = self._append(self._own(conversation_id, user_id), entry)
+        if alongside is not None and not result.duplicate:
+            await alongside()
         await self.pause("append:done")
         return result
 
@@ -327,9 +337,16 @@ class PausingLog:
         self._inner = inner
         self.pause: Callable[[str], Awaitable[None]] = _io_yield
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
-        return await self._inner.append(conversation_id, user_id, entry)
+        return await self._inner.append(conversation_id, user_id, entry, alongside=alongside)
 
     async def append_fenced(self, claim: StepClaim, entry: Entry) -> Appended:
         await self.pause("append_fenced")

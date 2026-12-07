@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from langgraph.store.base import GetOp, ListNamespacesOp, Op, PutOp, SearchOp
 import pytest
+from sqlalchemy import CursorResult
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
@@ -425,7 +426,7 @@ class TestSyncReadsTheNamespaces:
 
 class TestDeleteNamespace:
     async def test_every_row_of_the_namespace_goes_under_every_model(self) -> None:
-        result = MagicMock()
+        result = MagicMock(spec=CursorResult)
         result.rowcount = 4
         session = new_session(result)
 

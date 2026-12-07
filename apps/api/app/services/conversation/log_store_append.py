@@ -19,7 +19,7 @@ from app.models.conversation_log_models import (
 )
 from app.services.conversation.log_store_base import LogStoreBase
 from app.services.conversation.log_store_hint import publish_hint
-from app.services.conversation.ports import Appended, ClaimLost, EntryRejected
+from app.services.conversation.ports import Alongside, Appended, ClaimLost, EntryRejected
 from app.services.conversation.reducer import reduce, stamped
 from app.utils.errors import ConversationStoreError
 from shared.py.conversation_wire import ReplyOutcome
@@ -30,16 +30,29 @@ _JITTER = random.SystemRandom()
 class LogAppends(LogStoreBase):
     """Store each entry at the next seq, once per id, stamped with the clock."""
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         """Store entry at the next seq; the same id again returns the stored entry as a duplicate, with the current state and no effects."""
-        return await self._append(conversation_id, user_id, entry, epoch=None)
+        return await self._append(conversation_id, user_id, entry, epoch=None, alongside=alongside)
 
     async def append_fenced(self, claim: StepClaim, entry: Entry) -> Appended:
         """Append only while claim holds the current epoch; raise ClaimLost otherwise."""
         return await self._append(claim.conversation_id, claim.user_id, entry, epoch=claim.epoch)
 
     async def _append(
-        self, conversation_id: str, user_id: str, entry: Entry, *, epoch: int | None
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        epoch: int | None,
+        alongside: Alongside | None = None,
     ) -> Appended:
         unread = await self._marks_unread(conversation_id, user_id, entry)
         for _ in range(CONVERSATION_APPEND_MAX_ATTEMPTS):
@@ -59,6 +72,8 @@ class LogAppends(LogStoreBase):
                 committed = await self._repository.commit_log_entry(
                     head, logged, result.state, epoch=epoch, unread=unread
                 )
+                if committed and alongside is not None:
+                    await alongside()
                 if committed:
                     # A caller's unit may still roll the entry back: raise the hint once it lands.
                     uow.after_commit(

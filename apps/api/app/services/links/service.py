@@ -307,7 +307,6 @@ async def rotate(user_id: str, slug: str) -> ShortLink:
     minted = await _insert(
         revoked.model_copy(
             update={
-                "id": "",
                 "created_at": _now(),
                 "updated_at": None,
                 "revoked": False,

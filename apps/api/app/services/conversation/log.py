@@ -1,9 +1,7 @@
 """The one way anything outside the step enters a conversation's log: append, publish, run effects."""
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from app.db.unit_of_work import unit_of_work
 from app.models.conversation_frame_models import EntryFrame, state_frame
 from app.models.conversation_log_models import (
     CancelWork,
@@ -15,7 +13,7 @@ from app.models.conversation_log_models import (
     WithdrawApprovals,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.ports import Appended, Effects, Frames, RuntimePorts
+from app.services.conversation.ports import Alongside, Appended, Effects, Frames, RuntimePorts
 from shared.py.wide_events import log
 
 
@@ -39,17 +37,10 @@ async def accept(
     user_id: str,
     entry: Entry,
     *,
-    alongside: Callable[[], Awaitable[None]] | None = None,
+    alongside: Alongside | None = None,
 ) -> Accepted:
-    """Append entry, publish it, and run its effects; a duplicate does neither.
-
-    alongside writes what the new entry names, in the append's transaction: it runs only once
-    the conversation is known to exist, and commits or rolls back with the entry.
-    """
-    async with unit_of_work():
-        appended = await ports.log.append(conversation_id, user_id, entry)
-        if alongside is not None and not appended.duplicate:
-            await alongside()
+    """Append entry, publish it, and run its effects; a duplicate does neither."""
+    appended = await ports.log.append(conversation_id, user_id, entry, alongside=alongside)
     if appended.duplicate:
         return Accepted(appended=appended, failed_effects=())
     await publish_appended(ports.frames, conversation_id, appended)

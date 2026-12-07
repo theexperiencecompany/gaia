@@ -22,7 +22,7 @@ from app.models.conversation_send_models import (
 )
 from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser
-from app.services.conversation.ports import Appended
+from app.services.conversation.ports import Alongside, Appended
 from app.services.conversation.send import (
     submit_barge_in,
     submit_bot_message,
@@ -69,11 +69,18 @@ class OpenedOnlyLog(InMemoryConversationLog):
         # Whose name each accepted append was written under; the real log scopes every write by it.
         self.writers: list[str] = []
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         if conversation_id not in self.opened:
             raise ConversationNotFoundError(message=f"conversation {conversation_id} is missing")
         self.writers.append(user_id)
-        return await super().append(conversation_id, user_id, entry)
+        return await super().append(conversation_id, user_id, entry, alongside=alongside)
 
 
 async def _no_lapse() -> None:
