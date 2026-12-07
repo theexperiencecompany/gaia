@@ -523,6 +523,7 @@ class TestTheMcpResource:
         assert sorted(tool.name for tool in tools.tools) == [
             "execute",
             "get_tool_schema",
+            "run_code",
             "search_tools",
         ]
         assert not found.isError, found.content
