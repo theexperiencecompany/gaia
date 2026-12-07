@@ -77,6 +77,7 @@ behavior belongs in `test:real`, not in the default run.
   - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_mongo_db_name` / `worker_rabbitmq_url`
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
+  - `tests/browser_factories.py` — `element`, `form`, `refusal_info` (kept apart likewise, so a base revision without this browser stack can still collect the unit tree)
   - `tests/unit/conftest.py` — `mock_mongodb`, `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
   - `tests/integration/real/db_fixtures.py` — `mongodb_url`, `redis_url`, `postgres_url`, `mongo_db`, `real_redis` (shared by e2e and real-infra suites)

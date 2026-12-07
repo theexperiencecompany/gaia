@@ -13,7 +13,7 @@ from app.browser_host.cdp_mux import CDPTimeoutError
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.typing import NOT_A_SECRET_FIELD, FieldNotOnSiteError, type_into_focus
 from app.services.browser.elements import PAGE_ELEMENT
-from tests.factories import element
+from tests.browser_factories import element
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
 
 pytestmark = pytest.mark.unit
@@ -75,7 +75,6 @@ async def test_a_field_off_the_secret_s_site_is_never_typed_into(document_url: s
     assert session.secret_documents == set()
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize(
     "field",
     [{"input_type": "text", "label": "Search"}, {"tag": "textarea", "input_type": ""}],

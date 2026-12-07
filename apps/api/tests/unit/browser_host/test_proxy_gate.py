@@ -35,7 +35,7 @@ from app.browser_host.proxy_gate import (
 )
 from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD, RefusalKind
 from app.services.browser.elements import PAGE_ELEMENT
-from tests.factories import element, form
+from tests.browser_factories import element, form
 from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
@@ -586,7 +586,6 @@ async def test_an_approved_click_lets_the_confirm_it_opens_through_and_no_later_
     assert await gate.check(_dialog()) is None
 
 
-@pytest.mark.regression
 async def test_an_approved_click_that_opened_no_confirm_leaves_no_permit_for_a_later_one() -> None:
     engine = _Engine()
     _at_point(engine, (42, _submit()), (42, _submit()))
@@ -783,7 +782,6 @@ async def test_a_refusal_whose_page_url_cannot_be_read_names_none() -> None:
     assert refusal.code == ""
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize(
     ("field", "named"),
     [
@@ -954,7 +952,6 @@ async def test_a_wedged_engine_refuses_a_gated_step() -> None:
     assert "CDPTimeoutError" in refusal.summary
 
 
-@pytest.mark.regression
 async def test_held_page_javascript_on_a_page_whose_address_cannot_be_read_is_refused_not_held_siteless() -> (
     None
 ):

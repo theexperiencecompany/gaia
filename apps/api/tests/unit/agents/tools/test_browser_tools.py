@@ -37,7 +37,7 @@ from app.services.browser.store import load_record
 from app.utils.multimodal import ContentBlock, text_content_block
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
-from tests.factories import refusal_info
+from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 pytestmark = pytest.mark.unit

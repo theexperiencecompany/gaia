@@ -5,6 +5,8 @@ key, it made every request fail authentication while the websocket URLs left
 it out, so the host refused itself.
 """
 
+import re
+
 from pydantic import ValidationError
 import pytest
 
@@ -93,12 +95,12 @@ def test_a_blank_sandbox_url_reads_as_unset_and_an_https_one_as_itself(
     assert read == BrowserHostSettings().BROWSER_HOST_SANDBOX_URL
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize("given", ["http://cdp.heygaia.io", "cdp.heygaia.io"])
 def test_a_sandbox_url_that_would_send_a_session_token_in_the_clear_refuses_to_boot(
     monkeypatch: pytest.MonkeyPatch, given: str
 ) -> None:
     monkeypatch.setenv("BROWSER_HOST_SANDBOX_URL", given)
 
-    with pytest.raises(ValidationError, match="https"):
+    refusal = f"BROWSER_HOST_SANDBOX_URL must be an https URL, got {given!r}"
+    with pytest.raises(ValidationError, match=re.escape(refusal)):
         BrowserHostSettings()

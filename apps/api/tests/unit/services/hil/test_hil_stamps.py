@@ -17,7 +17,7 @@ from app.services.browser.store import JudgedStep, save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import NO_LIVE_BROWSER, stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
-from tests.factories import refusal_info
+from tests.browser_factories import refusal_info
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import FakeHostClient, record
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request, make_tool

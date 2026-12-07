@@ -9,7 +9,7 @@ from app.services.browser.irreversible import (
     final_kind,
     signs_in,
 )
-from tests.factories import element, form
+from tests.browser_factories import element, form
 
 
 def _link(label: str, method: str = "") -> PageElement:

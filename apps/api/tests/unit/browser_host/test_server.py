@@ -243,7 +243,6 @@ def test_a_lease_for_a_gone_session_is_a_404(client: TestClient, host: _HostStub
     assert client.post("/sessions/gone/lease", json={"seconds": 90}).status_code == 404
 
 
-@pytest.mark.regression
 def test_an_unknown_refusal_of_a_live_session_is_a_conflict_not_a_gone_session(
     client: TestClient, host: _HostStub
 ) -> None:

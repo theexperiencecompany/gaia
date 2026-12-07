@@ -728,7 +728,6 @@ _WRITE = {
 }
 
 
-@pytest.mark.regression
 async def test_a_reload_is_a_fresh_load_of_the_pages_address_never_a_form_re_post(
     running: _Proxy,
 ) -> None:

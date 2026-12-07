@@ -31,7 +31,7 @@ from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import JudgedStep
 from app.utils.multimodal import image_content_block
-from tests.factories import refusal_info
+from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 
 pytestmark = pytest.mark.unit
