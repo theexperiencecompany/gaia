@@ -64,8 +64,8 @@ class TestConsentPrompt:
             requires_upgrade=False,
         )
         levels = {
-            ConnectedAppAccess.READ: ["Todos"],
-            ConnectedAppAccess.READ_WRITE: ["Todos", "Reminders"],
+            ConnectedAppAccess.READ: ["Your todos", "Your GAIA plan"],
+            ConnectedAppAccess.READ_WRITE: ["Your todos", "Your GAIA settings"],
         }
         with (
             patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read,
@@ -82,8 +82,8 @@ class TestConsentPrompt:
             "current_access": "read",
             "requires_upgrade": False,
             "access_levels": [
-                {"access": "read", "allows": ["Todos"]},
-                {"access": "read_write", "allows": ["Todos", "Reminders"]},
+                {"access": "read", "allows": ["Your todos", "Your GAIA plan"]},
+                {"access": "read_write", "allows": ["Your todos", "Your GAIA settings"]},
             ],
         }
         read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
