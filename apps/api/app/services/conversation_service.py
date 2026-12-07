@@ -410,6 +410,17 @@ async def create_system_conversation(
     )
 
 
+async def get_or_create_system_conversation(
+    user_id: str, description: str, system_purpose: SystemPurpose
+) -> str:
+    """Return the id of the user's one system conversation for a purpose, creating it on first use."""
+    existing = await conversation_repository.find_system_conversation(user_id, system_purpose)
+    if existing is not None:
+        return existing.conversation_id
+    created = await create_system_conversation(user_id, description, system_purpose)
+    return created.conversation_id
+
+
 async def update_conversation_description(
     conversation_id: str, description: str, user: AuthenticatedUser
 ) -> UpdateDescriptionResponse:

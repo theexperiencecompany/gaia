@@ -10340,7 +10340,11 @@
           "unknown_account",
           "account_expired",
           "timeout",
-          "interrupted"
+          "interrupted",
+          "approval_pending",
+          "approval_denied",
+          "approval_expired",
+          "approval_not_run"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -28601,6 +28605,7 @@
           "workflow_execution",
           "getting_started",
           "briefing",
+          "connected_apps",
           "other"
         ],
         "title": "SystemPurpose",
