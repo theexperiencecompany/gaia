@@ -15,7 +15,7 @@ from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox.execute_token import (
     ExecuteGrant,
     SandboxExecuteClaims,
@@ -41,6 +41,7 @@ from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
 EXIT_CODE_METRIC = "tool_bash_exit_code_total"
+APP = ConnectedApp(grant_id="grant-claude", name="Claude")
 COMMAND = ScriptCommand(
     run_id="run-1",
     script="python job.py",
@@ -152,7 +153,9 @@ async def _run_script(
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
-        result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
+        result = await run_script(
+            user_id=USER_ID, script=script, effect=effect, run_id="run-1", app=APP
+        )
     return result, sbx, acquire
 
 
@@ -169,6 +172,7 @@ class TestRunScript:
             run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is effect
+        assert claims.app == APP
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
@@ -219,7 +223,11 @@ class TestRunScript:
             pytest.raises(InvalidScriptError) as refused,
         ):
             await run_script(
-                user_id=USER_ID, script=script, effect=AllowedEffect.READ_WRITE, run_id="run-1"
+                user_id=USER_ID,
+                script=script,
+                effect=AllowedEffect.READ_WRITE,
+                run_id="run-1",
+                app=APP,
             )
         acquire.assert_not_called()
         assert refused.value.status_code == 422
@@ -235,7 +243,11 @@ class TestRunScript:
             pytest.raises(CodeModeDisabledError),
         ):
             await run_script(
-                user_id=USER_ID, script="python job.py", effect=AllowedEffect.READ_WRITE, run_id="r"
+                user_id=USER_ID,
+                script="python job.py",
+                effect=AllowedEffect.READ_WRITE,
+                run_id="r",
+                app=APP,
             )
         acquire.assert_not_called()
 
@@ -248,7 +260,9 @@ class TestArmCodeMode:
         self, effect: AllowedEffect
     ) -> None:
         sbx = fake_sandbox()
-        grant = ExecuteGrant(user_id=USER_ID, run_id="run-1", scoped_tool_names=None, effect=effect)
+        grant = ExecuteGrant(
+            user_id=USER_ID, run_id="run-1", scoped_tool_names=None, effect=effect, app=None
+        )
 
         envs = await arm_code_mode(sbx, grant, command_timeout_seconds=60)
 

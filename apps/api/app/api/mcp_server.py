@@ -191,7 +191,7 @@ async def execute(
         space=ToolSpace(
             effect=ConnectedAppAccess.of(principal.scopes).effect,
             exposure=Exposure.EXTERNAL,
-            app=ConnectedApp(grant_id=principal.grant_id, name=await _app_name(principal)),
+            app=await _connected_app(principal),
         ),
     )
     if result.error is not None:
@@ -209,8 +209,9 @@ def _capped(result: ToolExecutionResult) -> str:
 async def run_code(script: str, ctx: Context) -> CallToolResult:
     """Run a bash script in the user's GAIA sandbox, for work that takes many tool calls.
 
-    Python in it calls the user's connected integrations with from gaia import execute, schema.
-    Files under /workspace persist between runs. Needs write access to GAIA.
+    Python in it calls the tools search_tools finds with from gaia import execute, schema; a call
+    that needs the user's approval raises with the GAIA link. Pass execute an idempotency_key
+    when retrying a call that changes data. Files under /workspace persist. Needs write access.
     """
     principal = _principal(ctx)
     access = ConnectedAppAccess.of(principal.scopes)
@@ -220,7 +221,11 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
     log.set(mcp_run_code={"run_id": run_id, "grant_id": principal.grant_id})
     try:
         result = await run_script(
-            user_id=principal.user_id, script=script, effect=access.effect, run_id=run_id
+            user_id=principal.user_id,
+            script=script,
+            effect=access.effect,
+            run_id=run_id,
+            app=await _connected_app(principal),
         )
     except InvalidScriptError as e:
         return _error(
@@ -271,14 +276,14 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
     return principal
 
 
-async def _app_name(principal: ConnectedAppPrincipal) -> str:
-    """Return the name the user knows the app by, as the consent page and Settings show it."""
+async def _connected_app(principal: ConnectedAppPrincipal) -> ConnectedApp:
+    """Return the app by its grant and the name the user knows it by, as consent and Settings show it."""
     client = await get_client(principal.client_id)
     if client is None:
         raise RuntimeError(  # pragma: no mutate
             f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
         )
-    return client_identity(client).name
+    return ConnectedApp(grant_id=principal.grant_id, name=client_identity(client).name)
 
 
 def _ok(payload: BaseModel) -> CallToolResult:

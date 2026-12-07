@@ -1,7 +1,7 @@
 """Code mode's sandbox side: the stdlib gaia client and per-invocation env.
 
-Bash-driven scripting has no approval gate by design, so the token's security
-is layered instead of gated:
+An agent run's scripting has no approval gate by design (an app's run_code token
+is gated in dispatch), so the token's security is layered instead of gated:
 
 - Per-invocation mint, per-process delivery: each command gets its own token via
   commands.run(envs=...), set on that process only; nothing hits disk.
@@ -11,8 +11,8 @@ is layered instead of gated:
   audit entry per call, enforced on the callback route.
 - Kill switch: unsetting SANDBOX_EXECUTE_TOKEN_SECRET invalidates every token.
 
-Residual accepted risk: for the token's lifetime, code in the user's sandbox can
-call the user's tools without a per-action approval.
+Residual accepted risk: for an agent run token's lifetime, code in the user's
+sandbox can call the user's tools without a per-action approval.
 """
 
 from langchain_core.runnables import RunnableConfig
@@ -66,9 +66,16 @@ def _post(url_env: str, payload: dict) -> dict:
         return json.loads(response.read().decode())
 
 
-def execute(tool_name: str, data: dict | None = None):
-    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError."""
-    body = _post("GAIA_EXECUTE_URL", {"tool_name": tool_name, "data": data or {}})
+def execute(tool_name: str, data: dict | None = None, idempotency_key: str | None = None):
+    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError.
+
+    A connected app's script sends the same idempotency_key when retrying a call that
+    changes data: a repeat returns the first run's result instead of acting twice.
+    """
+    payload = {"tool_name": tool_name, "data": data or {}}
+    if idempotency_key is not None:
+        payload["idempotency_key"] = idempotency_key
+    body = _post("GAIA_EXECUTE_URL", payload)
     if not body.get("ok"):
         raise GaiaToolError(json.dumps(body.get("error"), indent=2))
     return body["output"]
@@ -148,6 +155,7 @@ def agent_run_grant(
         subagent_id=configurable.get("subagent_id"),
         scoped_tool_names=scoped_tool_names,
         effect=run_effect(configurable),
+        app=None,
     )
 
 
