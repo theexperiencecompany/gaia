@@ -28,7 +28,7 @@ LEGACY_STEP_KEYS = frozenset(
     {"tool_name", "tool_category", "tool_inputs", "order", "executed_at", "result"}
 )
 #: The retired trigger types and the integration trigger each became (retire_legacy_triggers).
-RETIRED_TRIGGER_SUCCESSORS = {
+RETIRED_TRIGGER_SUCCESSORS: dict[str, GmailNewMessageConfig | CalendarEventCreatedConfig] = {
     "email": GmailNewMessageConfig(),
     "calendar": CalendarEventCreatedConfig(),
 }

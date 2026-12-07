@@ -30,6 +30,8 @@ down_revision: str | Sequence[str] | None = '0001_baseline'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+#: Extended statistics telling the planner a conversation has one owner.
+ENTRY_OWNER_STATISTICS = "conversation_entries_owner_stats"
 #: The tables created before Alembic whose user_id references users.
 USER_OWNED_TABLES = (
     "memories",
@@ -1579,6 +1581,13 @@ def upgrade() -> None:
         op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (source_todo_id)'
     )
     # ### end Alembic commands ###
+    # A conversation has one owner, so its rows' user_id follows from conversation_id; without
+    # this the planner multiplies the two filters' selectivities and picks a bitmap scan for a
+    # big conversation over the backward index scan (measured: 94 ms vs under 1 ms).
+    op.execute(
+        f"CREATE STATISTICS {ENTRY_OWNER_STATISTICS} (mcv, dependencies) "
+        "ON conversation_id, user_id FROM conversation_entries"
+    )
     for statement in CREATE_FUNCTIONS:
         op.execute(statement)
     for table, document_id_column in MONGO_DOCUMENT_ID.items():
@@ -1626,6 +1635,7 @@ def downgrade() -> None:
     for table in MONGO_DOCUMENT_ID:
         for statement in detach_triggers(table):
             op.execute(statement)
+    op.execute(f"DROP STATISTICS {ENTRY_OWNER_STATISTICS}")
     for statement in DROP_FUNCTIONS:
         op.execute(statement)
     op.drop_constraint(op.f('conversations_todo_id_user_id_fkey'), 'conversations', type_='foreignkey')

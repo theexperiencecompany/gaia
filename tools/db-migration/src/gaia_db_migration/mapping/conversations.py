@@ -263,7 +263,7 @@ def _move_entry(document: RawDocument) -> Moved:
     if row.get("revision") is None:
         row["revision"] = envelope.revision
     row.setdefault("tool_data", None)
-    return Moved(key=row["id"], rows={"conversation_entries": [row]})
+    return Moved(key=str(document["_id"]), rows={"conversation_entries": [row]})
 
 
 def _entry_compared(logged: LoggedEntry, migration_fields: object, outputs_dropped: bool) -> object:
