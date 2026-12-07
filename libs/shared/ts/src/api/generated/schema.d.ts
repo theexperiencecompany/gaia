@@ -17689,6 +17689,8 @@ export interface components {
             data?: {
                 [key: string]: unknown;
             };
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /** Tool Name */
             tool_name: string;
         };

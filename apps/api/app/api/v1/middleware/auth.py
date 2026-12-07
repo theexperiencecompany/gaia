@@ -103,7 +103,8 @@ WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
 
-_CONNECTED_APP_CONTEXT = AnalyticsContext(
+#: A connected app's model acting for a user: its /mcp calls and its run_code script's callbacks.
+CONNECTED_APP_CONTEXT = AnalyticsContext(
     attribution=Attribution(
         actor=Actor.AGENT, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MCP
     )
@@ -122,7 +123,7 @@ def request_analytics_context(request: Request) -> AnalyticsContext:
     if request.url.path in SANDBOX_CALLBACK_PATHS:
         return worker_context(Trigger.SYSTEM)
     if get_connected_app(request) is not None:
-        return _CONNECTED_APP_CONTEXT
+        return CONNECTED_APP_CONTEXT
     user = get_current_user(request)
     if getattr(request.state, "bot_api_key_valid", False):
         surface = EntrySurface.BOT

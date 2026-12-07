@@ -12,7 +12,7 @@ from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox.execute_token import verify_execute_token
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
@@ -25,6 +25,7 @@ from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
+APP = ConnectedApp(grant_id="grant-claude", name="Claude")
 
 
 def _sbx(run: AsyncMock) -> SimpleNamespace:
@@ -56,7 +57,9 @@ async def _run(
     sbx = _sbx(run)
     acquire = _acquire(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
-        result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
+        result = await run_script(
+            user_id=USER_ID, script=script, effect=effect, run_id="run-1", app=APP
+        )
     return result, sbx, acquire
 
 
@@ -71,6 +74,7 @@ class TestRunScript:
         await _run(run, effect=effect)
         claims = verify_execute_token(run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"])
         assert claims.effect is effect
+        assert claims.app == APP
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
@@ -133,6 +137,7 @@ class TestRunScript:
                 script=script,
                 effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                app=APP,
             )
         acquire.assert_not_called()
 
@@ -150,6 +155,7 @@ class TestCodeModeOff:
                 script="python job.py",
                 effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                app=APP,
             )
         acquire.assert_not_called()
         return refused.value

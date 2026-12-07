@@ -3,8 +3,10 @@
 Minted per bash invocation and delivered only into that command's process
 env. The sandbox never holds user credentials; a token only names whose tools
 the host may run, for a window bounded by the command's own timeout. Layered
-limits on the route (budget, rate, audit) stand in for an approval gate — see
-execute_client.py for the threat model.
+limits on the route (budget, rate, audit) stand in for an approval gate on an
+agent run's token; a connected app's token carries the app, so dispatch holds
+its script to the app's exposure and approvals. See execute_client.py for the
+threat model.
 """
 
 import base64
@@ -16,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.utils.errors import AppError
 
 
@@ -39,6 +41,9 @@ class ExecuteGrant(BaseModel):
     scoped_tool_names: list[str] | None
     # No default: a token minted before this claim existed must not read as READ_WRITE.
     effect: AllowedEffect
+    # The outside app whose run_code minted the token; None is an agent run of GAIA's own.
+    # No default: an app's token must never read as GAIA's own.
+    app: ConnectedApp | None
 
 
 class SandboxExecuteClaims(ExecuteGrant):
