@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import json
+import textwrap
 from typing import (
     Annotated,
     NamedTuple,
@@ -41,6 +42,8 @@ from app.agents.tools.core.registry import (
     ToolRegistry,
     get_tool_registry,
 )
+from app.agents.tools.execute.effect import tool_effect
+from app.agents.tools.execute.exposure import exposure_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, is_catalog_slug, resolve_tool
 from app.agents.tools.execute.schema_docs import render_tool_doc
 from app.agents.tools.execute.tool_info import contract_from, tool_contract
@@ -49,12 +52,18 @@ from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.config.oauth_config import all_integrations, get_integration_by_tool_slug
 from app.config.settings import settings
 from app.constants.catalog import SUBAGENTS_NAMESPACE
-from app.constants.execute import RETURNS_INLINE_MAX_CHARS
+from app.constants.execute import (
+    EXPOSED_TOOL_DESCRIPTION_MAX_CHARS,
+    EXPOSED_TOOL_SEARCH_LIMIT,
+    RETURNS_INLINE_MAX_CHARS,
+)
 from app.constants.log_tags import LogTag
+from app.db.vector.catalog_store import get_catalog_store
 from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.agent_models import AgentConfigurable, agent_configurable, get_user_id
 from app.models.chat_models import ConversationSource
+from app.models.execute_models import ExposedTool
 from app.models.integration_models import PublicIntegrationSearchHit
 from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
@@ -1518,3 +1527,50 @@ def get_retrieve_tools_function(
     retrieve_tools.__doc__ = _RETRIEVE_TOOLS_BASE_DOC
 
     return retrieve_tools
+
+
+async def search_exposed_tools(
+    user_id: str, query: str, limit: int = EXPOSED_TOOL_SEARCH_LIMIT
+) -> list[ExposedTool]:
+    """Rank the tools an outside app may call for a query, from every space the user can use.
+
+    Unlike retrieve_tools, delegated spaces (todos, connected toolkits) are searched
+    directly: an outside app has no conversation to activate them in. A hit is kept
+    only when exposure_refusal admits it, the rule dispatch applies to the same app.
+    """
+    tool_registry = await get_tool_registry()
+    user_namespaces, _ = await _get_user_context(user_id, "general", include_subagents=False)
+    exposed_spaces = {
+        category.space
+        for category in tool_registry.get_all_category_objects().values()
+        if category.external_tools
+    }
+    namespaces = sorted((user_namespaces | exposed_spaces) - {SUBAGENTS_NAMESPACE})
+    scope = _RetrievalScope(user_id=user_id, tool_space="general", include_subagents=False)
+    results = await _run_searches(
+        await get_catalog_store(),
+        [_search_op(namespace, query, limit) for namespace in namespaces],
+        query,
+        scope,
+    )
+    _raise_if_every_search_failed(results)
+    hits = [
+        ScoredToolHit(id=str(item.key), score=item.score)
+        for items in _catalog_hit_lists(results)
+        for item in items
+    ]
+    ranked = _deduplicate_and_sort(hits, len(hits))
+    listed = await asyncio.gather(*(_exposed_tool(user_id, name) for name in ranked))
+    return [tool for tool in listed if tool is not None][:limit]
+
+
+async def _exposed_tool(user_id: str, name: str) -> ExposedTool | None:
+    resolved = await _resolve_for_retrieval(user_id, name)
+    if resolved is None or await exposure_refusal(user_id, resolved) is not None:
+        return None
+    first_line = resolved.tool.description.strip().split("\n", 1)[0]
+    return ExposedTool(
+        name=resolved.name,
+        description=textwrap.shorten(first_line, EXPOSED_TOOL_DESCRIPTION_MAX_CHARS),
+        effect=await tool_effect(resolved),
+    )
