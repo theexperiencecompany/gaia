@@ -59,7 +59,7 @@ def _event(**overrides: Any) -> ComposioWebhookEvent:
         "user_id": USER_ID,
     }
     data.update(overrides)
-    return ComposioWebhookEvent(**data)
+    return ComposioWebhookEvent.model_validate(data)
 
 
 class TestEveryShippedHandlerIsReachable:
@@ -155,8 +155,17 @@ class TestExpireConnection:
             was_primary=True,
             integration_expired=True,
         )
-        expire = AsyncMock(side_effect=lambda *a, **k: (order.append("expire"), expired)[1])
-        pause = AsyncMock(side_effect=lambda *a: (order.append("pause"), ["Standup"])[1])
+
+        def expire_records(*_: object, **__: object) -> AccountExpired:
+            order.append("expire")
+            return expired
+
+        def pause_records(*_: object) -> list[str]:
+            order.append("pause")
+            return ["Standup"]
+
+        expire = AsyncMock(side_effect=expire_records)
+        pause = AsyncMock(side_effect=pause_records)
         pause_watches = AsyncMock(side_effect=lambda *a, **k: order.append("pause_watches"))
         with (
             patch(f"{MODULE}.expire_account", expire),

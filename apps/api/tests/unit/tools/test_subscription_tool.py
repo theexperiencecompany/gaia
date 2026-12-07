@@ -12,9 +12,18 @@ surviving string mutant as a fact the suite never checked.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.subscription_tool import create_upgrade_link, get_subscription_details
+
+assert (
+    isinstance(get_subscription_details, StructuredTool)
+    and get_subscription_details.coroutine is not None
+)
+_get_subscription_details = get_subscription_details.coroutine
+assert isinstance(create_upgrade_link, StructuredTool) and create_upgrade_link.coroutine is not None
+_create_upgrade_link = create_upgrade_link.coroutine
 from app.models.payment_models import (
     CreateSubscriptionResponse,
     PaymentHistoryEntry,
@@ -81,7 +90,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == "Plan: Free\nSubscribed: no, this user is on the free tier."
 
@@ -105,7 +114,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result.endswith("  - 2026-03-14 1000 JPY (succeeded)")
 
@@ -133,7 +142,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ) as service:
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == (
             "Plan: Pro\n"
@@ -174,7 +183,7 @@ class TestGetSubscriptionDetails:
 
         service = AsyncMock(return_value=details)
         with patch(f"{MODULE}.payment_service.get_subscription_details", service):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == (
             "Plan: Pro\n"
@@ -200,7 +209,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == (
             "Plan: Pro\nSubscribed: yes (status: active)\nRecent charges: none recorded yet."
@@ -220,7 +229,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == (
             "Plan: Pro\n"
@@ -245,7 +254,7 @@ class TestGetSubscriptionDetails:
         with patch(
             f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
         ):
-            result = await get_subscription_details.coroutine(config=_cfg())
+            result = await _get_subscription_details(config=_cfg())
 
         assert result == (
             "Plan: Pro\n"
@@ -260,7 +269,7 @@ class TestGetSubscriptionDetails:
     async def test_missing_user_never_reaches_the_billing_system(self) -> None:
         service = AsyncMock()
         with patch(f"{MODULE}.payment_service.get_subscription_details", service):
-            result = await get_subscription_details.coroutine(config=_cfg(user_id=None))
+            result = await _get_subscription_details(config=_cfg(user_id=None))
 
         assert result == NO_USER_TEXT
         assert service.await_count == 0
@@ -278,7 +287,7 @@ class TestCreateUpgradeLink:
                 AsyncMock(return_value=_pro_checkout()),
             ),
         ):
-            result = await create_upgrade_link.coroutine(config=_cfg())
+            result = await _create_upgrade_link(config=_cfg())
 
         assert result == (
             "GAIA Pro: 30.00 USD per month.\n"
@@ -313,9 +322,7 @@ class TestCreateUpgradeLink:
             ),
             patch(f"{MODULE}.payment_service.create_pro_checkout", checkout),
         ):
-            result = await create_upgrade_link.coroutine(
-                config=_cfg(), billing_cycle=PlanDuration.YEARLY
-            )
+            result = await _create_upgrade_link(config=_cfg(), billing_cycle=PlanDuration.YEARLY)
 
         checkout.assert_awaited_once_with(FAKE_USER_ID, PlanDuration.YEARLY)
         assert result.startswith("GAIA Pro: 300.00 USD per year.")
@@ -335,7 +342,7 @@ class TestCreateUpgradeLink:
             patch(f"{MODULE}.payment_service.get_user_subscription_status", status),
             patch(f"{MODULE}.payment_service.create_pro_checkout", checkout),
         ):
-            result = await create_upgrade_link.coroutine(config=_cfg())
+            result = await _create_upgrade_link(config=_cfg())
 
         assert result == (
             "This user is already on GAIA Pro, no checkout needed. "
@@ -362,7 +369,7 @@ class TestCreateUpgradeLink:
                 RuntimeError, match=r"^Dodo returned a checkout session without a payment link$"
             ),
         ):
-            await create_upgrade_link.coroutine(config=_cfg())
+            await _create_upgrade_link(config=_cfg())
 
         assert "payment" not in log.get()
         assert "audit" not in log.get()
@@ -370,7 +377,7 @@ class TestCreateUpgradeLink:
     async def test_missing_user_never_reaches_the_billing_system(self) -> None:
         status = AsyncMock()
         with patch(f"{MODULE}.payment_service.get_user_subscription_status", status):
-            result = await create_upgrade_link.coroutine(config=_cfg(user_id=None))
+            result = await _create_upgrade_link(config=_cfg(user_id=None))
 
         assert result == NO_USER_TEXT
         assert status.await_count == 0

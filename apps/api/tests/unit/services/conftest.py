@@ -24,7 +24,7 @@ FAKE_EMAIL = "alice@example.com"
 NOW = datetime.now(UTC)
 
 SAMPLE_SUBSCRIPTION_DOC: dict[str, Any] = {
-    "_id": new_object_id(),
+    "id": new_object_id(),
     "dodo_subscription_id": "sub_xyz789",
     "user_id": FAKE_USER_ID,
     "product_id": "prod_abc123",
@@ -36,17 +36,10 @@ SAMPLE_SUBSCRIPTION_DOC: dict[str, Any] = {
     "updated_at": NOW,
 }
 
-SAMPLE_SUBSCRIPTION = SubscriptionDocument.model_validate(
-    {
-        # _id holds a raw ObjectId that extra="allow" would keep and later
-        # serialization could not dump — the id rides on the typed field.
-        **{k: v for k, v in SAMPLE_SUBSCRIPTION_DOC.items() if k != "_id"},
-        "id": str(SAMPLE_SUBSCRIPTION_DOC["_id"]),
-    }
-)
+SAMPLE_SUBSCRIPTION = SubscriptionDocument.model_validate(SAMPLE_SUBSCRIPTION_DOC)
 
 SAMPLE_USER_DOC: dict[str, Any] = {
-    "_id": FAKE_USER_ID,
+    "id": FAKE_USER_ID,
     "email": FAKE_EMAIL,
     "name": "Alice Smith",
 }
@@ -56,11 +49,7 @@ def _user(doc: dict[str, Any] | None) -> UserDocument | None:
     """Build the UserDocument the repository would return from a raw user dict."""
     if doc is None:
         return None
-    data = dict(doc)
-    _id = data.pop("_id", None)
-    if _id is not None:
-        data["id"] = str(_id)
-    return UserDocument.model_validate(data)
+    return UserDocument.model_validate(doc)
 
 
 def _set_user(mock_repo, doc: dict[str, Any] | None) -> None:

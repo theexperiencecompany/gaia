@@ -94,7 +94,7 @@ def service():
 @pytest.fixture
 def sample_task():
     return BaseScheduledTask(
-        _id="task123",
+        id="task123",
         user_id="user1",
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
         status=ScheduledTaskStatus.SCHEDULED,
@@ -105,7 +105,7 @@ def sample_task():
 @pytest.fixture
 def recurring_task():
     return BaseScheduledTask(
-        _id="task_recurring",
+        id="task_recurring",
         user_id="user1",
         repeat="0 9 * * *",
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -117,7 +117,7 @@ def recurring_task():
 @pytest.fixture
 def recurring_task_max_occurrences():
     return BaseScheduledTask(
-        _id="task_max",
+        id="task_max",
         user_id="user1",
         repeat="0 9 * * *",
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -130,7 +130,7 @@ def recurring_task_max_occurrences():
 @pytest.fixture
 def recurring_task_stop_after():
     return BaseScheduledTask(
-        _id="task_stop",
+        id="task_stop",
         user_id="user1",
         repeat="0 9 * * *",
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -464,12 +464,12 @@ class TestScanAndSchedulePendingTasks:
     async def test_schedules_pending_tasks(self, service):
         tasks = [
             BaseScheduledTask(
-                _id="t1",
+                id="t1",
                 user_id="u1",
                 scheduled_at=datetime.now(UTC) + timedelta(hours=1),
             ),
             BaseScheduledTask(
-                _id="t2",
+                id="t2",
                 user_id="u1",
                 scheduled_at=datetime.now(UTC) + timedelta(hours=2),
             ),
@@ -564,7 +564,7 @@ class TestHandleRecurringTask:
         trigger_config = MagicMock()
         trigger_config.timezone = "America/New_York"
         task = TaskWithTriggerConfig(
-            _id="task_tz",
+            id="task_tz",
             user_id="user1",
             repeat="0 9 * * *",
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -598,7 +598,7 @@ class TestTheReArmWrite:
 
     async def _rearm(self, service, trigger_config: object) -> None:
         task = _TaskWithTriggerConfig(
-            _id="t-rearm",
+            id="t-rearm",
             user_id="user1",
             repeat="0 9 * * *",
             status=ScheduledTaskStatus.EXECUTING,
@@ -953,7 +953,7 @@ class TestSchedulerMetrics:
 
     async def test_the_claim_observes_how_late_the_task_was(self, service):
         late = BaseScheduledTask(
-            _id="late",
+            id="late",
             user_id="user1",
             scheduled_at=datetime.now(UTC) - timedelta(seconds=90),
         )
@@ -970,7 +970,7 @@ class TestSchedulerMetrics:
 
     async def test_a_task_claimed_before_its_time_observes_no_lateness(self, service):
         early = BaseScheduledTask(
-            _id="early",
+            id="early",
             user_id="user1",
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
         )

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.usage_snapshots import UsageSnapshotsRepository
+from app.models.payment_models import PlanType
 from app.models.usage_models import FeatureUsage, UsagePeriod, UserUsageSnapshot
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -39,7 +40,9 @@ def _feature(used: int) -> FeatureUsage:
     )
 
 
-def _snap(user_id: str = USER, plan_type: str = "free", used: int = 1) -> UserUsageSnapshot:
+def _snap(
+    user_id: str = USER, plan_type: PlanType = PlanType.FREE, used: int = 1
+) -> UserUsageSnapshot:
     return UserUsageSnapshot(user_id=user_id, plan_type=plan_type, features=[_feature(used)])
 
 
@@ -52,9 +55,9 @@ async def _count(engine: AsyncEngine) -> int:
 
 class TestUpsertHourly:
     async def test_a_second_write_in_the_hour_merges_into_the_same_row(self, repo, pg_engine):
-        first = await repo.upsert_hourly(_snap(plan_type="free", used=1))
+        first = await repo.upsert_hourly(_snap(plan_type=PlanType.FREE, used=1))
 
-        second = await repo.upsert_hourly(_snap(plan_type="pro", used=5))
+        second = await repo.upsert_hourly(_snap(plan_type=PlanType.PRO, used=5))
 
         assert second == first
         assert await _count(pg_engine) == 1
@@ -98,10 +101,14 @@ class TestHistoryForUser:
 
     async def test_history_is_newest_first(self, repo):
         old = await repo.create(
-            UserUsageSnapshot(user_id=USER, plan_type="free", created_at=NOW - timedelta(days=2))
+            UserUsageSnapshot(
+                user_id=USER, plan_type=PlanType.FREE, created_at=NOW - timedelta(days=2)
+            )
         )
         new = await repo.create(
-            UserUsageSnapshot(user_id=USER, plan_type="free", created_at=NOW - timedelta(days=1))
+            UserUsageSnapshot(
+                user_id=USER, plan_type=PlanType.FREE, created_at=NOW - timedelta(days=1)
+            )
         )
 
         history = await repo.history_for_user(USER, since=NOW - timedelta(days=3))

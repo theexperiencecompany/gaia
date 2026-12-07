@@ -25,6 +25,7 @@ from app.models.payment_models import (
     PlanResponse,
     ProCheckout,
     SubscriptionDocument,
+    SubscriptionStatus,
 )
 from app.services.payments.webhook_metrics import (
     PAYMENT_WEBHOOK_TOTAL,
@@ -518,7 +519,7 @@ class TestCancelSubscription:
                 "subscription": SubscriptionDocument(
                     dodo_subscription_id="sub_xyz789",
                     user_id="507f1f77bcf86cd799439011",
-                    status="active",
+                    status=SubscriptionStatus.ACTIVE,
                     cancel_at_next_billing_date=True,
                 ),
             }

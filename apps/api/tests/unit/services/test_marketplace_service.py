@@ -358,7 +358,7 @@ class TestAssembleIntegrationResponse:
     def test_an_invalid_custom_document_is_logged_and_dropped(self) -> None:
         from app.services.integrations.marketplace import assemble_integration_response
 
-        stub = {"integration_id": "browserbase", "tools": [{"name": "navigate"}]}
+        stub: dict[str, object] = {"integration_id": "browserbase", "tools": [{"name": "navigate"}]}
 
         with patch(f"{MODULE}.log") as log:
             result = assemble_integration_response(None, stub, None, None)

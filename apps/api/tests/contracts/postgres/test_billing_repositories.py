@@ -24,8 +24,10 @@ from app.models.payment_models import (
     PlanTier,
     ProcessedWebhookUpdate,
     SubscriptionDocument,
+    SubscriptionStatus,
     SubscriptionUpdate,
 )
+from app.models.webhook_models import WebhookProcessingStatus
 from shared.py.ids import new_object_id
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -121,7 +123,7 @@ class TestSubscriptions:
         )
 
         applied = await subscriptions.apply_update_by_dodo_id(
-            "s", SubscriptionUpdate(status="cancelled"), if_not_newer_than=EVENT_AT
+            "s", SubscriptionUpdate(status=SubscriptionStatus.CANCELLED), if_not_newer_than=EVENT_AT
         )
 
         stored = await subscriptions.get_by_dodo_id("s")
@@ -142,7 +144,9 @@ class TestSubscriptions:
 
         assert (
             await subscriptions.apply_update_by_dodo_id(
-                "missing", SubscriptionUpdate(status="expired"), if_not_newer_than=EVENT_AT
+                "missing",
+                SubscriptionUpdate(status=SubscriptionStatus.EXPIRED),
+                if_not_newer_than=EVENT_AT,
             )
             is False
         )
@@ -163,7 +167,7 @@ class TestSubscriptions:
 
         refused = await subscriptions.apply_update_by_dodo_id(
             "s",
-            SubscriptionUpdate(status="active", last_event_at=older),
+            SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, last_event_at=older),
             if_not_newer_than=older,
         )
 
@@ -238,7 +242,10 @@ class TestProcessedWebhooks:
         await webhooks.record_outcome(
             "wh2",
             ProcessedWebhookUpdate(
-                status="processed", message="ok", payment_id="pay1", subscription_id="sub1"
+                status=WebhookProcessingStatus.PROCESSED,
+                message="ok",
+                payment_id="pay1",
+                subscription_id="sub1",
             ),
         )
 

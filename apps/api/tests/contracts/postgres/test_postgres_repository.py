@@ -33,6 +33,7 @@ from app.models.payment_models import (
     ProcessedWebhookDocument,
     ProcessedWebhookUpdate,
 )
+from app.models.webhook_models import WebhookProcessingStatus
 from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
 from shared.py.ids import is_object_id, new_object_id
 
@@ -128,7 +129,9 @@ class TestGlobalRepository:
         repo = ProcessedWebhooksRepository()
         await repo.create(ProcessedWebhookDocument(webhook_id="wh_identity", event_type="e"))
 
-        updated = await repo.update("wh_identity", ProcessedWebhookUpdate(status="processed"))
+        updated = await repo.update(
+            "wh_identity", ProcessedWebhookUpdate(status=WebhookProcessingStatus.PROCESSED)
+        )
 
         assert updated is not None and updated.status == "processed"
         assert await repo.delete("wh_identity") is True
@@ -136,7 +139,9 @@ class TestGlobalRepository:
     async def test_upsert_inserts_then_updates_by_identity(self) -> None:
         repo = ProcessedWebhooksRepository()
 
-        await repo.upsert("wh_upsert", ProcessedWebhookUpdate(status="processed"))
+        await repo.upsert(
+            "wh_upsert", ProcessedWebhookUpdate(status=WebhookProcessingStatus.PROCESSED)
+        )
         await repo.upsert("wh_upsert", ProcessedWebhookUpdate(message="second"))
 
         stored = await repo.get("wh_upsert")

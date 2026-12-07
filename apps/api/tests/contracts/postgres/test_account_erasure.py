@@ -21,7 +21,7 @@ from app.db.repositories.device_tokens import DeviceTokensRepository
 from app.db.repositories.subscriptions import SubscriptionsRepository
 from app.db.repositories.users import UserRepository
 from app.models.device_token_models import PlatformType
-from app.models.payment_models import SubscriptionDocument
+from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import (
     BioStatus,
     OnboardingPhase,
@@ -72,7 +72,7 @@ async def _owner_of_everything(engine: AsyncEngine) -> UserDocument:
             dodo_subscription_id=f"sub_{user.id}",
             user_id=user.id,
             product_id="pdt_pro",
-            status="active",
+            status=SubscriptionStatus.ACTIVE,
             created_at=AT,
         )
     )

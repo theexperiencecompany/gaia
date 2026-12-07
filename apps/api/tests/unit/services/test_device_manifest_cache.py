@@ -81,7 +81,7 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     key or policy pass.
     """
     values: dict[str, object] = {}
-    generations: dict[str, object] = {}
+    generations: dict[str, int] = {}
     gets: list[tuple[str, object]] = []
     sets: list[tuple[str, int, object]] = []
     reads: list[tuple[object, str]] = []

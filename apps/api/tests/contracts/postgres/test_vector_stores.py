@@ -78,7 +78,6 @@ async def _file(user_id: str) -> str:
     file_id = str(uuid.uuid4())
     await file_repository.create(
         FileDocument(
-            id=new_object_id(),
             user_id=user_id,
             file_id=file_id,
             filename="notes.pdf",

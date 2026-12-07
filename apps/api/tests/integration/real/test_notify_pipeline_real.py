@@ -207,7 +207,7 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
 
 def _reminder(user_id: str) -> ReminderModel:
     return ReminderModel(
-        _id=new_object_id(),
+        id=new_object_id(),
         user_id=user_id,
         agent=AgentType.STATIC,
         payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),

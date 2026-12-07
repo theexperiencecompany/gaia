@@ -12,7 +12,7 @@ REFUSED_PROFESSIONS = ("12345", "---", "3.14", "Founder\nCEO", "Data\tScientist"
 
 def _user_row(profession: object) -> dict[str, object]:
     return {
-        "_id": "507f1f77bcf86cd799439011",
+        "id": "507f1f77bcf86cd799439011",
         "email": "someone@example.com",
         "onboarding": {"preferences": {"profession": profession, "response_style": "warm"}},
     }

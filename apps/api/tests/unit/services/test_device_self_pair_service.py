@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
+from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
 from app.services.device import device_service
 from app.services.device.device_auth import hash_refresh_token
@@ -66,6 +67,7 @@ class TestSelfPairDevice:
 
         assert len(session.added) == 1
         device = session.added[0]
+        assert isinstance(device, Device)
         # The row is stamped from the exact call arguments, and its id is the
         # value returned to the caller — a real uuid, not str(None).
         assert device.id == device_id
@@ -137,6 +139,7 @@ class TestApprovePairingSharedCap:
         assert name == "CLI box"
         assert len(session.added) == 1
         device = session.added[0]
+        assert isinstance(device, Device)
         # The device carries the pending record's fields (pending.get key mutants)
         # and belongs to the approving user, not client-stamped (CLI keeps NULL).
         assert device.user_id == _USER

@@ -14,14 +14,11 @@
 # fresh reason. --update keeps the field.
 apps/api/tests/e2e/test_voice_device_realtime_e2e.py	arg-type
 apps/api/tests/e2e/test_voice_device_realtime_e2e.py	attr-defined
-apps/api/tests/e2e/test_webhook_fanout_e2e.py	arg-type
-apps/api/tests/e2e/test_webhook_fanout_e2e.py	func-returns-value
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
 apps/api/tests/integration/api/test_share_download_flow.py	unused-ignore
 apps/api/tests/integration/api/test_tools_endpoints.py	arg-type
-apps/api/tests/integration/real/test_postgres_checkpointer.py	arg-type
 apps/api/tests/integration/real/test_sandbox_lock_real.py	attr-defined
 apps/api/tests/integration/real/test_websocket_broadcast_real.py	unused-ignore
 apps/api/tests/integration/test_websocket_lifecycle.py	assignment
@@ -45,7 +42,6 @@ apps/api/tests/unit/agents/tools/test_mutations_factory.py	arg-type
 apps/api/tests/unit/agents/tools/test_mutations_factory.py	assignment
 apps/api/tests/unit/agents/tools/test_mutations_factory.py	index
 apps/api/tests/unit/agents/tools/test_mutations_factory.py	var-annotated
-apps/api/tests/unit/api/test_device_self_pair.py	attr-defined
 apps/api/tests/unit/api/test_payments_smoke.py	arg-type
 apps/api/tests/unit/api/test_payments_smoke.py	call-arg
 apps/api/tests/unit/api/test_platform_auth_endpoint.py	override
@@ -107,19 +103,9 @@ apps/api/tests/unit/services/photon/test_photon_client.py	attr-defined
 apps/api/tests/unit/services/photon/test_photon_client.py	index
 apps/api/tests/unit/services/sandbox/test_execute_client.py	arg-type
 apps/api/tests/unit/services/sandbox/test_execute_client.py	attr-defined
-apps/api/tests/unit/services/test_billing_visible_output.py	arg-type
-apps/api/tests/unit/services/test_billing_visible_output.py	attr-defined
 apps/api/tests/unit/services/test_desktop_releases.py	attr-defined
-apps/api/tests/unit/services/test_device_manifest_cache.py	operator
-apps/api/tests/unit/services/test_device_self_pair_service.py	attr-defined
-apps/api/tests/unit/services/test_device_server_lifecycle.py	attr-defined
-apps/api/tests/unit/services/test_device_server_lifecycle.py	misc
-apps/api/tests/unit/services/test_device_server_lifecycle.py	valid-type
 apps/api/tests/unit/services/test_lab_hooks.py	attr-defined
 apps/api/tests/unit/services/test_lab_hooks.py	list-item
-apps/api/tests/unit/services/test_marketplace_service.py	arg-type
-apps/api/tests/unit/services/test_marketplace_service.py	call-arg
-apps/api/tests/unit/services/test_payment_service_dodo_reconciliation.py	attr-defined
 apps/api/tests/unit/services/test_s3_blob_store.py	union-attr
 apps/api/tests/unit/services/test_share_fetcher_compat.py	attr-defined
 apps/api/tests/unit/services/test_share_fetcher_compat.py	misc
@@ -145,8 +131,6 @@ apps/api/tests/unit/tools/test_flowchart_tool.py	attr-defined
 apps/api/tests/unit/tools/test_google_meet_tool.py	misc
 apps/api/tests/unit/tools/test_google_meet_tool.py	valid-type
 apps/api/tests/unit/tools/test_subagent_control_tool.py	arg-type
-apps/api/tests/unit/tools/test_subscription_tool.py	attr-defined
-apps/api/tests/unit/tools/test_support_tool.py	attr-defined
 apps/api/tests/unit/utils/search/providers/test_base.py	arg-type
 apps/api/tests/unit/utils/search/test_providers.py	arg-type
 apps/api/tests/unit/utils/search/test_providers.py	attr-defined

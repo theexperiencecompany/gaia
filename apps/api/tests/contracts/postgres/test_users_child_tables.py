@@ -20,7 +20,7 @@ from app.db.repositories.subscriptions import SubscriptionsRepository
 from app.db.repositories.users import UserRepository
 from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.nurture_models import NurtureState
-from app.models.payment_models import SubscriptionDocument
+from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import (
     BioStatus,
     OnboardingPhase,
@@ -163,7 +163,7 @@ class TestAccountDeletion:
                 dodo_subscription_id="sub_1",
                 user_id=user.id,
                 product_id="pdt_pro",
-                status="active",
+                status=SubscriptionStatus.ACTIVE,
                 created_at=REACHED,
             )
         )

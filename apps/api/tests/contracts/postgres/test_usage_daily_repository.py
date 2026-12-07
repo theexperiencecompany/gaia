@@ -46,7 +46,7 @@ async def _rows(engine: AsyncEngine, sql: str, **params: object) -> list[tuple[o
         return [tuple(row) for row in (await connection.execute(text(sql), params)).fetchall()]
 
 
-async def _day(engine: AsyncEngine, user: str = USER, day: str = DAY) -> tuple[object, ...]:
+async def _day(engine: AsyncEngine, user: str = USER, day: date = DAY) -> tuple[object, ...]:
     [row] = await _rows(
         engine,
         _DAY_ROW,

@@ -96,7 +96,7 @@ class TestOnboardingSubdocument:
             UserDocument.model_validate(
                 {
                     "email": "user@example.com",
-                    "_id": "user-1",
+                    "id": "user-1",
                     "onboarding": {"completed": True, "retired_wizard_step": 4},
                 }
             )
@@ -105,7 +105,7 @@ class TestOnboardingSubdocument:
         doc = UserDocument.model_validate(
             {
                 "email": "user@example.com",
-                "_id": "user-1",
+                "id": "user-1",
                 "onboarding": {
                     "phase": "getting_started",
                     "bio_status": "processing",
@@ -127,7 +127,7 @@ class TestOnboardingSubdocument:
 
     def test_a_missing_subdocument_stays_none(self) -> None:
         assert (
-            UserDocument.model_validate({"email": "user@example.com", "_id": "user-1"}).onboarding
+            UserDocument.model_validate({"email": "user@example.com", "id": "user-1"}).onboarding
             is None
         )
 

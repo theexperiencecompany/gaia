@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.models.payment_models import PlanType
 from app.models.usage_models import FeatureUsage, UsagePeriod, UserUsageSnapshot
 from app.services import usage_service as usage_service_module
 from app.services.usage_service import UsageService
@@ -34,7 +35,7 @@ def _snapshot(
 ) -> UserUsageSnapshot:
     return UserUsageSnapshot(
         user_id=user_id,
-        plan_type="pro",
+        plan_type=PlanType.PRO,
         features=features if features is not None else [_feature("messages")],
     )
 

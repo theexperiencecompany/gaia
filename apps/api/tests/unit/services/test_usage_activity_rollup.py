@@ -34,8 +34,8 @@ TODAY = date(2026, 3, 4)
 FROZEN = "2026-03-04T09:30:00+00:00"
 
 
-def _row(date: str, **fields: object) -> UsageDailyDocument:
-    return UsageDailyDocument.model_validate({"user_id": USER, "date": date, **fields})
+def _row(day: date, **fields: object) -> UsageDailyDocument:
+    return UsageDailyDocument.model_validate({"user_id": USER, "date": day, **fields})
 
 
 @pytest.fixture(autouse=True)

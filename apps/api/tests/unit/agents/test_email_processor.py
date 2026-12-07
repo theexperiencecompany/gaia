@@ -2112,11 +2112,7 @@ class TestProcessGmailToMemoryForwardingPins:
         mock_mark: AsyncMock,
         mock_log: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                email="user@example.com", id=USER_ID, email_memory_processed=False
-            )
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(email="user@example.com", id=USER_ID))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
 

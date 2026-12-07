@@ -46,7 +46,7 @@ def sample_skill():
 @pytest.fixture
 def sample_doc():
     return {
-        "_id": "skill_001",
+        "id": "skill_001",
         "user_id": "user_123",
         "name": "my-skill",
         "description": "A test skill",

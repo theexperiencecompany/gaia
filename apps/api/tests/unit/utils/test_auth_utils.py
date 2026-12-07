@@ -45,14 +45,6 @@ from tests.helpers import (
 )
 from tests.user_document_factories import user_document_sample_values
 
-
-def _as_user(db_doc: dict) -> UserDocument:
-    data = {k: v for k, v in db_doc.items() if k != "_id"}
-    if "_id" in db_doc:
-        data["id"] = str(db_doc["_id"])
-    return UserDocument.model_validate(data)
-
-
 # ---------------------------------------------------------------------------
 # Patch targets
 # ---------------------------------------------------------------------------
@@ -150,7 +142,7 @@ def _db_user_doc(
 ) -> dict[str, Any]:
     """Create a mock user row."""
     return {
-        "_id": user_id,
+        "id": user_id,
         "email": email,
         "name": name,
         "timezone": timezone,
@@ -178,7 +170,7 @@ class TestAuthenticateWorkosSession:
         db_doc = _db_user_doc()
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
@@ -187,7 +179,7 @@ class TestAuthenticateWorkosSession:
         assert user_info.auth_provider == "workos"
         assert user_info.email == "alice@example.com"
         assert user_info.name == "Alice Smith"
-        assert user_info.user_id == str(db_doc["_id"])
+        assert user_info.user_id == str(db_doc["id"])
         assert user_info.impersonator is None
         assert new_session is None
 
@@ -197,7 +189,9 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(_make_session(auth_response))
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            mock_col.get_by_email = AsyncMock(
+                return_value=UserDocument.model_validate(_db_user_doc())
+            )
             user_info, _ = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
             )
@@ -218,7 +212,9 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(session)
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            mock_col.get_by_email = AsyncMock(
+                return_value=UserDocument.model_validate(_db_user_doc())
+            )
             user_info, new_session = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
             )
@@ -242,7 +238,7 @@ class TestAuthenticateWorkosSession:
         )
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, _ = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -278,7 +274,7 @@ class TestAuthenticateWorkosSession:
             mock_settings.WORKOS_COOKIE_PASSWORD = (
                 "cookie_pass_32chars_long_enough"  # NOSONAR  # pragma: allowlist secret
             )
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="old_tok", workos_client=client
@@ -531,7 +527,7 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_LOG),
             patch(_PATCH_WORKOS_CLIENT) as mock_cls,
         ):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=client)
 
@@ -550,7 +546,7 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_LOG),
             patch(_PATCH_WORKOS_CLIENT, return_value=mock_client) as get_client,
         ):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=None)
 
@@ -582,7 +578,7 @@ class TestAuthenticateWorkosSession:
         session = _make_session(auth_response)
         client = _make_workos_client(session)
         db_doc = {
-            "_id": "user_id_abc",
+            "id": "user_id_abc",
             "email": "alice@example.com",
             "name": "Alice Smith",
             "timezone": "UTC",
@@ -592,7 +588,7 @@ class TestAuthenticateWorkosSession:
         }
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, _ = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -649,7 +645,7 @@ class TestAuthenticateWorkosSession:
             mock_settings.WORKOS_COOKIE_PASSWORD = (
                 "cookie_pass"  # NOSONAR  # pragma: allowlist secret
             )
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -669,7 +665,7 @@ class TestAuthenticateWorkosSession:
         db_doc = _db_user_doc(email="logged@example.com")
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG) as mock_log:
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=client)
 
@@ -745,7 +741,7 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_SETTINGS) as mock_settings,
         ):
             mock_settings.WORKOS_COOKIE_PASSWORD = "pw_123"  # NOSONAR  # pragma: allowlist secret
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="my_sealed_token", workos_client=client)
 
@@ -821,7 +817,9 @@ class TestBuildUserContextLocalOnboarding:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
-        user_doc = _as_user({"_id": "u1", "email": "a@b.c", "onboarding": {"completed": False}})
+        user_doc = UserDocument.model_validate(
+            {"id": "u1", "email": "a@b.c", "onboarding": {"completed": False}}
+        )
 
         context = build_user_context(user_doc, auth_provider="local")
 
@@ -831,7 +829,9 @@ class TestBuildUserContextLocalOnboarding:
     def test_workos_stays_byte_for_byte(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Hosted deployments are untouched: stored False stays False."""
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
-        user_doc = _as_user({"_id": "u1", "email": "a@b.c", "onboarding": {"completed": False}})
+        user_doc = UserDocument.model_validate(
+            {"id": "u1", "email": "a@b.c", "onboarding": {"completed": False}}
+        )
 
         context = build_user_context(user_doc, auth_provider="workos")
 

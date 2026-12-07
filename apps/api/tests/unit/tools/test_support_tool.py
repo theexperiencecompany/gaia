@@ -3,8 +3,10 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.tools import StructuredTool
 import pytest
 
+from app.agents.tools.support_tool import create_support_ticket
 from app.models.agent_models import RunUserMissingError
 from app.models.user_models import UserDocument
 
@@ -14,6 +16,12 @@ from app.models.user_models import UserDocument
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.support_tool"
+
+assert (
+    isinstance(create_support_ticket, StructuredTool)
+    and create_support_ticket.coroutine is not None
+)
+_create_support_ticket = create_support_ticket.coroutine
 
 
 def _cfg(user_id: str = FAKE_USER_ID) -> dict[str, Any]:
@@ -43,9 +51,7 @@ class TestCreateSupportTicket:
             return_value=UserDocument(email="test@example.com", name="Test User")
         )
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
+        result = await _create_support_ticket(
             config=_cfg(),
             ticket_type="support",
             title="App crashes on login",
@@ -74,9 +80,7 @@ class TestCreateSupportTicket:
             return_value=UserDocument(email="test@example.com", name="Test User")
         )
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
+        result = await _create_support_ticket(
             config=_cfg(),
             ticket_type="feature",
             title="Add dark mode",
@@ -96,9 +100,7 @@ class TestCreateSupportTicket:
             return_value=UserDocument(email="test@example.com", name="Test User")
         )
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
+        result = await _create_support_ticket(
             config=_cfg(),
             ticket_type="Feature",
             title="Add dark mode",
@@ -110,10 +112,8 @@ class TestCreateSupportTicket:
         assert result.startswith("Drafted a feature request for you."), result
 
     async def test_no_user_id_is_refused(self) -> None:
-        from app.agents.tools.support_tool import create_support_ticket
-
         with pytest.raises(RunUserMissingError):
-            await create_support_ticket.coroutine(
+            await _create_support_ticket(
                 config=_cfg_no_user(),
                 ticket_type="support",
                 title="Test",
@@ -121,10 +121,8 @@ class TestCreateSupportTicket:
             )
 
     async def test_config_without_metadata_is_refused(self) -> None:
-        from app.agents.tools.support_tool import create_support_ticket
-
         with pytest.raises(RunUserMissingError):
-            await create_support_ticket.coroutine(
+            await _create_support_ticket(
                 config={},
                 ticket_type="support",
                 title="Test",
@@ -135,9 +133,7 @@ class TestCreateSupportTicket:
     async def test_user_not_found(self, mock_user_svc: MagicMock) -> None:
         mock_user_svc.get_user_by_id = AsyncMock(return_value=None)
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
+        result = await _create_support_ticket(
             config=_cfg(),
             ticket_type="support",
             title="Test",
@@ -154,9 +150,7 @@ class TestCreateSupportTicket:
             return_value=UserDocument(email="test@example.com", name="Test User")
         )
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        await create_support_ticket.coroutine(
+        await _create_support_ticket(
             config=_cfg(),
             ticket_type="support",
             title="  Padded title  ",
@@ -171,9 +165,7 @@ class TestCreateSupportTicket:
     async def test_service_error(self, mock_user_svc: MagicMock) -> None:
         mock_user_svc.get_user_by_id = AsyncMock(side_effect=RuntimeError("DB down"))
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        result = await create_support_ticket.coroutine(
+        result = await _create_support_ticket(
             config=_cfg(),
             ticket_type="support",
             title="Test",
@@ -191,9 +183,7 @@ class TestCreateSupportTicket:
             return_value=UserDocument(email="test@example.com")
         )
 
-        from app.agents.tools.support_tool import create_support_ticket
-
-        await create_support_ticket.coroutine(
+        await _create_support_ticket(
             config=_cfg(),
             ticket_type="support",
             title="Test",

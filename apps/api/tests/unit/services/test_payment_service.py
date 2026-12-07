@@ -74,7 +74,7 @@ OTHER_USER_ID = "507f1f77bcf86cd799439012"
 # ---------------------------------------------------------------------------
 
 SAMPLE_PLAN_DOC: dict[str, Any] = {
-    "_id": new_object_id(),
+    "id": new_object_id(),
     "dodo_product_id": "prod_abc123",
     "name": "Pro Monthly",
     "plan_type": "pro",
@@ -90,7 +90,7 @@ SAMPLE_PLAN_DOC: dict[str, Any] = {
 }
 
 SAMPLE_PLAN = PlanDocument(
-    id=str(SAMPLE_PLAN_DOC["_id"]),
+    id=SAMPLE_PLAN_DOC["id"],
     dodo_product_id="prod_abc123",
     name="Pro Monthly",
     plan_type=PlanTier.PRO,
@@ -1859,7 +1859,7 @@ class TestGetUserSubscriptionStatus:
     ):
         """When subscription product_id doesn't match any plan, current_plan is None."""
         sub_doc = SubscriptionDocument(
-            id=str(SAMPLE_SUBSCRIPTION_DOC["_id"]),
+            id=SAMPLE_SUBSCRIPTION_DOC["id"],
             dodo_subscription_id="sub_xyz789",
             user_id=FAKE_USER_ID,
             product_id="prod_unknown",

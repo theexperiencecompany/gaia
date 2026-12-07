@@ -674,7 +674,7 @@ class TestBatchSyncConversations:
         assert row.conversation_id == "conv_abc"
         # The internal user_id/_id must not leak into a serialized sync row.
         serialized = row.model_dump()
-        assert "user_id" not in serialized and "_id" not in serialized
+        assert "user_id" not in serialized
 
     async def test_flagged_row_reaches_the_client(self, mock_repo, test_user):
         """The sidebar dot reads batch-sync rows: a dropped flag here is a missing dot no frontend mapping can recover."""

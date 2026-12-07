@@ -143,7 +143,7 @@ class TestCompleteOnboarding:
             patch(
                 _GET_USER,
                 new_callable=AsyncMock,
-                return_value=UserDocument(email="user@example.com", email_memory_processed=False),
+                return_value=UserDocument(email="user@example.com"),
             ),
             patch(
                 _REDIS_POOL_MANAGER + ".get_pool",

@@ -27,6 +27,7 @@ from app.constants.device_bridge import (
     REFRESH_TOKEN_RETRY_GRACE_SECONDS,
 )
 from app.db.postgresql import Base
+from app.db.repositories.integrations import integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
 from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.services.device import device_service
@@ -241,7 +242,7 @@ class TestCreateServerIntegration:
         display_name_mock = AsyncMock(return_value="My Laptop")
         with (
             patch.object(device_service, "_device_display_name", display_name_mock),
-            patch.object(device_service.integration_repository, "create", create_mock),
+            patch.object(integration_repository, "create", create_mock),
             patch.object(device_service, "add_user_integration", add_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
@@ -284,7 +285,7 @@ class TestRemoveServerCloudMirror:
         remove_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         with (
-            patch.object(device_service.integration_repository, "delete", delete_mock),
+            patch.object(integration_repository, "delete", delete_mock),
             patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
@@ -480,13 +481,12 @@ class TestRecordDeviceServerSync:
         # called with UTC, since Postgres stores what it's given and a naive stamp breaks
         # every timezone-aware comparison downstream.
         seen: list[object] = []
-        real_datetime = datetime
 
-        class SpyDateTime(real_datetime):
+        class SpyDateTime(datetime):
             @classmethod
             def now(cls, tz=None):
                 seen.append(tz)
-                return real_datetime.now(tz)
+                return datetime.now(tz)
 
         async with sqlite_session() as s:
             s.add(_server("dev1", "fs", "int-1", status=DeviceServerStatus.ERROR))
@@ -581,7 +581,7 @@ class TestDeregisterScopesToDevice:
             s.add(_server("dev2", "fs", "int-2"))
             await s.commit()
         with (
-            patch.object(device_service.integration_repository, "delete", delete_mock),
+            patch.object(integration_repository, "delete", delete_mock),
             patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
@@ -729,7 +729,7 @@ class TestTeardownRevokedDevice:
         remove_mock = AsyncMock()
         revoke_mock = AsyncMock()
         with (
-            patch.object(device_service.integration_repository, "delete", delete_mock),
+            patch.object(integration_repository, "delete", delete_mock),
             patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "request_revoke", revoke_mock),
         ):

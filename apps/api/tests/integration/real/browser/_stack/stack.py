@@ -54,7 +54,7 @@ from app.db.repositories.subscriptions import subscription_repository
 from app.db.tables.conversations import ConversationEntryRow
 from app.models.conversation_log_models import EntryKind
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.payment_models import PlanType, SubscriptionDocument
+from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
 from app.schemas.dev_schemas import SeedDevDataRequest
 from app.services.bot_service import BotService
 from app.services.dev_service import mint_dev_user, seed_dev_data
@@ -548,7 +548,7 @@ async def _make_pro(user_id: str) -> None:
         SubscriptionDocument(
             dodo_subscription_id=f"sub_browser_stack_{new_object_id()}",
             user_id=user_id,
-            status="active",
+            status=SubscriptionStatus.ACTIVE,
             created_at=now,
             updated_at=now,
         )
