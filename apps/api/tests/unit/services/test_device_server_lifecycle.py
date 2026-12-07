@@ -772,7 +772,7 @@ class TestRefreshTokenRotation:
         with self._cache() as cache:
             device_id, user_id, new_token = await device_service.rotate_refresh_token("old-token")
 
-        key = refresh_credential._refresh_retry_key(hash_refresh_token("old-token"))
+        key = f"device:refreshretry:{hash_refresh_token('old-token')}"
         assert (device_id, user_id) == ("dev1", "u1")
         assert cache.store == {
             key: RotatedCredential(credential_id="dev1", user_id="u1", refresh_token=new_token)

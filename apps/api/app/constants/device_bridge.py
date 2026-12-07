@@ -39,6 +39,8 @@ MAX_ACTIVE_DEVICES_PER_USER: Final[int] = 20
 DEVICE_PAIRING_PREFIX: Final[str] = "device:pairing:"
 # Reverse lookup so the browser approval page can resolve a typed user_code.
 DEVICE_USER_CODE_PREFIX: Final[str] = "device:usercode:"
+# A just-issued refresh token, so an in-grace retry of a lost rotation response is replayed it.
+DEVICE_REFRESH_RETRY_PREFIX: Final[str] = "device:refreshretry:"
 # Presence: which pod currently holds the device's socket (heartbeat TTL).
 DEVICE_PRESENCE_PREFIX: Final[str] = "device:presence:"
 DEVICE_PRESENCE_TTL_SECONDS: Final[int] = 90

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
+from typing import ClassVar
 
 from sqlalchemy import (
     DateTime,
@@ -15,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
+from app.constants.device_bridge import DEVICE_REFRESH_RETRY_PREFIX
 from app.db.postgresql import Base
 from app.models.refresh_credential import RefreshCredentialMixin
 
@@ -37,6 +39,7 @@ class Device(RefreshCredentialMixin, Base):
     """A user's paired machine running the ``gaia bridge`` daemon."""
 
     __tablename__ = "bridge_devices"
+    refresh_retry_prefix: ClassVar[str] = DEVICE_REFRESH_RETRY_PREFIX
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     platform: Mapped[str | None] = mapped_column(String(60), nullable=True)

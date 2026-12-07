@@ -11,7 +11,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.refresh_credential import (
-    REFRESH_RETRY_PREFIX,
     REFRESH_TOKEN_BYTES,
     REFRESH_TOKEN_RETRY_GRACE_SECONDS,
 )
@@ -50,8 +49,8 @@ def generate_refresh_token() -> str:
     return secrets.token_urlsafe(REFRESH_TOKEN_BYTES)
 
 
-def _refresh_retry_key(token_hash: str) -> str:
-    return f"{REFRESH_RETRY_PREFIX}{token_hash}"
+def _refresh_retry_key(model: type[RefreshCredentialMixin], token_hash: str) -> str:
+    return f"{model.refresh_retry_prefix}{token_hash}"
 
 
 async def _require_active(model: type[CredentialT], credential_id: str) -> None:
@@ -75,7 +74,7 @@ async def rotate_refresh_credential(
     """
     token_hash = hash_refresh_token(refresh_token)
 
-    retry = await redis_cache.get(_refresh_retry_key(token_hash), RotatedCredential)
+    retry = await redis_cache.get(_refresh_retry_key(model, token_hash), RotatedCredential)
     if retry is not None:
         await _require_active(model, retry.credential_id)
         return retry
@@ -110,6 +109,6 @@ async def rotate_refresh_credential(
         credential_id=credential_id, user_id=user_id, refresh_token=new_token
     )
     await redis_cache.set(
-        _refresh_retry_key(token_hash), rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS
+        _refresh_retry_key(model, token_hash), rotated, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS
     )
     return rotated

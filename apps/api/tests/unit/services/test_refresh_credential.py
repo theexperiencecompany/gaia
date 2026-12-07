@@ -5,6 +5,7 @@ import contextlib
 from datetime import UTC, datetime, timedelta, tzinfo
 from enum import Enum
 import hashlib
+from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
@@ -38,8 +39,12 @@ class _Status(str, Enum):
     REVOKED = "revoked"
 
 
+_RETRY_PREFIX = "test:refreshretry:"
+
+
 class _Credential(RefreshCredentialMixin, _Base):
     __tablename__ = "test_refresh_credentials"
+    refresh_retry_prefix: ClassVar[str] = _RETRY_PREFIX
 
     status: Mapped[_Status] = mapped_column(String, default=_Status.ACTIVE, nullable=False)
 
@@ -126,6 +131,18 @@ async def _row(sessions: async_sessionmaker[AsyncSession], credential_id: str) -
         ).scalar_one()
 
 
+class TestHostContract:
+    def test_a_host_without_its_own_retry_prefix_fails_at_definition(self) -> None:
+        with pytest.raises(TypeError, match="must set refresh_retry_prefix"):
+
+            class _Forgetful(RefreshCredentialMixin, _Base):
+                __tablename__ = "test_forgetful_credentials"
+
+                @property
+                def is_active(self) -> bool:
+                    return True
+
+
 class TestTokens:
     def test_hash_is_the_sha256_hex_of_the_token(self) -> None:
         assert hash_refresh_token("abc") == hashlib.sha256(b"abc").hexdigest()
@@ -176,7 +193,7 @@ class TestRotation:
 
         rotated = await rotate_refresh_credential(_Credential, "old", _Revoker())
 
-        key = refresh_credential._refresh_retry_key(hash_refresh_token("old"))
+        key = f"{_RETRY_PREFIX}{hash_refresh_token('old')}"
         assert cache.store == {
             key: RotatedCredential(
                 credential_id="c1", user_id="user-of-c1", refresh_token=rotated.refresh_token
