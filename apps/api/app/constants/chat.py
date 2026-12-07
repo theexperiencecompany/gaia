@@ -139,7 +139,6 @@ UNRENDERED_SOURCES: frozenset[ConversationSource] = frozenset(
     {ConversationSource.VOICE, ConversationSource.MCP}
 )
 
-#: The sources a user chats from; a background or workflow conversation has no reader of its own.
 USER_CHAT_SOURCES: frozenset[ConversationSource] = (
     _UI_SOURCES | BOT_CONVERSATION_SOURCES | {ConversationSource.MCP}
 )
@@ -150,7 +149,6 @@ _ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
     ConversationSource.DESKTOP: EntrySurface.DESKTOP,
     ConversationSource.VOICE: EntrySurface.VOICE,
     ConversationSource.MCP: EntrySurface.MCP,
-    # A user turn in a todo's or workflow's chat is a browser-handoff click in GAIA's app.
     ConversationSource.WORKFLOW_SYSTEM: EntrySurface.WEB,
     ConversationSource.BACKGROUND: EntrySurface.WEB,
     **dict.fromkeys(BOT_CONVERSATION_SOURCES, EntrySurface.BOT),

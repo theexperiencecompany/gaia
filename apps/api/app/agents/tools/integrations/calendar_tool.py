@@ -151,8 +151,7 @@ def _calendar_card(cal: CalendarSummary) -> CalendarListCard:
     )
 
 
-def _get_user_timezone() -> tzinfo | None:
-    """Return the run config's home timezone, or None when the config names none."""
+def _run_config_home_timezone() -> tzinfo | None:
     try:
         config = get_config()
         if read_agent_configurable(config).user_timezone:
@@ -193,7 +192,7 @@ def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime
     """Stamp naive datetimes with the user's home zone; raises ValueError when no zone is known."""
     if start_dt.tzinfo is not None and end_dt.tzinfo is not None:
         return start_dt, end_dt
-    user_tz = _get_user_timezone()
+    user_tz = _run_config_home_timezone()
     if user_tz is None:
         # Google 400s a naked wall time, and that failure used to land after
         # the user approved. Fail fast so the model adds an explicit offset.
