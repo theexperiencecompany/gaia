@@ -25,6 +25,7 @@ from app.models.hil_models import HILPreferences
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.intent import IntentDecision
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.factories import make_tool
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv-1"
@@ -45,23 +46,13 @@ def logged_work() -> Iterator[AsyncMock]:
         yield requested
 
 
-def make_tool(
-    name: str = "send_email",
-    description: str = "Send an email.",
-    metadata: dict[str, Any] | None = None,
-) -> BaseTool:
-    return StructuredTool.from_function(
-        func=lambda: None, name=name, description=description, metadata=metadata
-    )
-
-
 def resolver_returning(*tools: BaseTool) -> AsyncMock:
-    """Read a call's real tool through the resolver policy._real_tool.
+    """Read a call's real tool the way execute.resolver.find_tool does.
 
-    Stands in for execute.resolver.resolve_tool, which reaches the registry,
-    the user's MCP client AND the Composio catalog. Tests must stub THIS, not
-    just the registry: an MCP tool is never in the registry, and resolving it
-    from there alone is what dropped its destructiveHint at the gate.
+    Stands in for the resolver, which reaches the registry, the user's MCP
+    client AND the Composio catalog. Tests must stub THIS, not just the
+    registry: an MCP tool is never in the registry, and resolving it from
+    there alone is what dropped its destructiveHint at the gate.
     """
 
     async def _resolve(user_id: str, name: str) -> ResolvedTool | None:

@@ -122,7 +122,7 @@ class TestPolicyUnwrapsExecute:
         request = execute_request("GMAIL_DELETE_EMAIL", {"message_id": "m1"})
         real = make_tool(name="GMAIL_DELETE_EMAIL", description="Deletes an email permanently.")
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -146,7 +146,7 @@ class TestPolicyUnwrapsExecute:
             metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -166,7 +166,7 @@ class TestPolicyUnwrapsExecute:
             metadata={"integration_id": "custom_srv", "mcp_server_name": "delete_item"},
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -198,7 +198,7 @@ class TestPolicyUnwrapsExecute:
             },
         )
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
@@ -212,7 +212,7 @@ class TestPolicyUnwrapsExecute:
         request = execute_request("GMAIL_FETCH_EMAILS", {"max_results": 5})
         real = make_tool(name="GMAIL_FETCH_EMAILS", description="Fetch emails.")
         with (
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
+            patch(f"{MODULE}.find_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),

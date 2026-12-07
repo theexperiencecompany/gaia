@@ -20,6 +20,7 @@ from langchain_core.messages import ToolCall
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
     HIL_JUDGE_MAX_ARGS_CHARS,
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
@@ -125,6 +126,11 @@ def unpack_tool_call(request: ToolCallRequest) -> GatedCall:
         account=execute_call_note(raw.name, raw.args, "account"),
         amends=execute_call_note(raw.name, raw.args, "amends"),
     )
+
+
+def is_proxied(request: ToolCallRequest) -> bool:
+    """Whether the call rides the execute proxy, so request.tool is the proxy and not the tool it runs."""
+    return raw_tool_call(request).name == EXECUTE_TOOL_NAME
 
 
 def tool_of(request: ToolCallRequest) -> BaseTool | None:
