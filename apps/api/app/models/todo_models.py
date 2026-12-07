@@ -688,7 +688,7 @@ class TodoDocument(UserScopedDocument):
 
 
 class TodoUpdate(BaseModel):
-    """Partial ``$set`` update for a todo — every settable field, all optional."""
+    """Partial update for a todo — every settable field, all optional."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -733,7 +733,7 @@ class ProjectDocument(UserScopedDocument):
 
 
 class ProjectUpdate(BaseModel):
-    """Partial ``$set`` update for a project — user-editable fields, all optional."""
+    """Partial update for a project — user-editable fields, all optional."""
 
     model_config = ConfigDict(extra="forbid")
 

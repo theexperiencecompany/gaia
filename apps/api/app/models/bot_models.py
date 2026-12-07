@@ -247,8 +247,8 @@ class BotSettingsResponse(ResponseModel):
 
     authenticated: bool = Field(..., description="Whether user is linked")
     user_name: str | None = Field(None, description="User's display name (null if not set)")
-    account_created_at: str | None = Field(
-        None, description="Account creation date ISO string (null if not available)"
+    account_created_at: datetime | None = Field(
+        None, description="Account creation time (null if not available)"
     )
     profile_image_url: str | None = Field(
         None, description="User's profile image URL (null if not set)"

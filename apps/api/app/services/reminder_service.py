@@ -351,8 +351,7 @@ class ReminderScheduler(BaseSchedulerService):
         """Reminders that are scheduled and due (scheduled_at <= now).
 
         The due-scan lives on the repository (find_pending_before) with the same
-        $lte semantics the workflow scan uses, so the two can't diverge (reminders
-        once used $gte and silently dropped overdue tasks).
+        inclusive bound the workflow scan uses, so the two can't diverge.
         """
         pending: list[BaseScheduledTask] = []
         pending.extend(await reminder_repository.find_pending_before(current_time))

@@ -38,7 +38,7 @@ class UserInstructionsDocument(UserScopedDocument):
 
 
 class UserInstructionsUpdate(BaseModel):
-    """Typed $set fields for an instructions record."""
+    """Typed fields to set on an instructions record."""
 
     model_config = ConfigDict(extra="forbid")
 

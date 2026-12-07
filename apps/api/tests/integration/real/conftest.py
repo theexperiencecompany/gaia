@@ -288,18 +288,13 @@ async def clean_bridge_tables(
 def make_conversation(
     conversation_owners: ConversationOwners,
 ) -> Callable[..., Awaitable[str]]:
-    """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries.
-
-    A datetime passed for createdAt is normalized to the ISO string production stores.
-    """
+    """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries."""
 
     async def _make(user_id: str, conv_id: str | None = None, **overrides: object) -> str:
         await conversation_owners.own(user_id)
         conv_id = conv_id or f"conv_{new_object_id()}"
         messages = overrides.pop("messages", [])
         created_at = overrides.pop("createdAt", datetime.now(UTC))
-        if isinstance(created_at, datetime):
-            created_at = created_at.isoformat()
         doc = {
             "user_id": user_id,
             "conversation_id": conv_id,

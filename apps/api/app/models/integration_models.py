@@ -319,7 +319,7 @@ class UserIntegrationDocument(OwnedDocument):
 
 
 class UserIntegrationUpdate(BaseModel):
-    """Typed ``$set`` fields for a user-integration record (the auth transition)."""
+    """Typed fields to set on a user-integration record (the auth transition)."""
 
     model_config = ConfigDict(extra="forbid")
 

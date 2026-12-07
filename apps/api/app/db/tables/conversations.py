@@ -94,7 +94,7 @@ class ConversationRow(Base):
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     activity_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
-        comment="Last conversation activity (Mongo updatedAt); unlike updated_at, not every write",
+        comment="Last conversation activity (updatedAt); unlike updated_at, not every write",
     )
     log_head: Mapped[int | None] = mapped_column(Integer)
     state: Mapped[dict[str, object] | None] = mapped_column(

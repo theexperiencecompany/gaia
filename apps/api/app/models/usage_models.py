@@ -47,7 +47,7 @@ class UserUsageSnapshot(UserScopedDocument):
 
 
 class UsageSnapshotUpdate(BaseModel):
-    """Typed ``$set`` fields for a usage snapshot (the plan tier)."""
+    """Typed fields to set on a usage snapshot (the plan tier)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -72,6 +72,6 @@ class HistoryFeatureUsage(ResponseModel):
 class UsageHistoryEntry(ResponseModel):
     """One item in the ``GET /usage/history`` response list."""
 
-    date: str
+    date: datetime
     plan_type: str
     features: dict[str, HistoryFeatureUsage]

@@ -372,7 +372,7 @@ class WorkflowExecutionDocument(WorkflowExecution, Document):
 
 
 class WorkflowExecutionUpdate(BaseModel):
-    """Partial ``$set`` update for an execution — the completion fields."""
+    """Partial update for an execution — the completion fields."""
 
     model_config = ConfigDict(extra="forbid")
 

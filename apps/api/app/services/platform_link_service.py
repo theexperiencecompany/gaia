@@ -606,14 +606,14 @@ class PlatformLinkService:
         Owns the Photon cleanup for iMessage so every unlink path gets it — the
         settings page and the bot's own /unlink both land here.
         """
-        # Read before the $unset, or the number to release is already gone.
+        # Read before the link is removed, or the number to release is already gone.
         linked = await PlatformLinkService.get_linked_platforms(user_id)
         entry: PlatformLinkEntry | None = linked.get(platform)
         pending = await pending_platform_registration_repository.get_for_user(user_id, platform)
 
         # A session outlives nothing but its link: left in place, the next GAIA user this
         # account links to continues this user's conversation and agent thread. Ended before
-        # the $unset, because the link is the only record of which sessions are this user's.
+        # the link is removed, because the link is the only record of which sessions are this user's.
         if entry is not None:
             await bot_session_repository.delete_for_platform_user(
                 platform=platform, platform_user_id=entry["platformUserId"]

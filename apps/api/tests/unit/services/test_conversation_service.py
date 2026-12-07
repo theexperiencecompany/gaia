@@ -759,7 +759,7 @@ class TestTrackedTodoChat:
         assert created.is_system_generated is False
         # A fresh id, and a timezone-aware creation time the list sorts by.
         assert str(UUID(created.conversation_id)) == created.conversation_id
-        assert datetime.fromisoformat(created.createdAt).utcoffset() == timedelta(0)
+        assert created.createdAt.utcoffset() == timedelta(0)
 
     async def test_the_loser_of_a_creation_race_gets_the_winners_chat(self, mock_repo):
         mock_repo.find_todo_conversation_id.side_effect = [None, "conv-winner"]

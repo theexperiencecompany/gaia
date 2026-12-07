@@ -1,4 +1,4 @@
-"""Persistence-side models for the ``conversations`` collection, plus the
+"""Persistence-side models for the ``conversations`` table, plus the
 conversation endpoints' response shapes.
 
 The persistence models describe the document as it is actually stored and read
@@ -12,10 +12,10 @@ shapes above (``ConversationSummary``, ``ConversationMessageHit``) — and
 ``conversation_models`` already imports ``chat_models``, so the other direction
 would be a cycle.
 
-Timestamps are the legacy camelCase pair: ``createdAt`` is an ISO string written
-at insert time, ``updatedAt`` is a datetime read from the head's ``activity_at``, which the repository
-advances only on writes that change what the user sees. They are intentionally NOT the
-base's stamped snake_case ``created_at`` / ``updated_at``.
+Timestamps are the camelCase pair clients read: ``createdAt`` is the head's ``created_at``,
+``updatedAt`` its ``activity_at``, which the repository advances only on writes that change
+what the user sees. They are intentionally NOT the base's stamped snake_case
+``created_at`` / ``updated_at``.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ class ConversationDocument(OwnedDocument, ConversationModel):
     # A recreated doc whose registry could not be read from disk yet: the next finished
     # work records the files on disk instead of carding them. Never reaches a client.
     artifacts_unseeded: bool = Field(default=False, exclude=True)
-    createdAt: str | None = None
+    createdAt: datetime | None = None
     updatedAt: datetime | None = None
 
     @property
@@ -89,7 +89,7 @@ class ConversationSummary(ResponseModel):
     source: ConversationSource | None = None
     # Live work in the conversation awaits the user's approval: the sidebar's dot.
     awaiting_approval: bool = False
-    createdAt: str | None = None
+    createdAt: datetime | None = None
     updatedAt: datetime | None = None
 
     @computed_field
@@ -139,7 +139,7 @@ class CreateConversationResponse(BaseModel):
 
     conversation_id: str
     user_id: str
-    createdAt: str
+    createdAt: datetime
     detail: str
 
 
@@ -156,7 +156,7 @@ class SystemConversationCreated(BaseModel):
     description: str
     is_system_generated: bool
     system_purpose: SystemPurpose
-    createdAt: str
+    createdAt: datetime
     detail: str
 
 
@@ -215,7 +215,7 @@ class ConversationSyncRow(ConversationEntriesPage):
     is_system_generated: bool | None = None
     system_purpose: SystemPurpose | None = None
     is_unread: bool | None = None
-    createdAt: str | None = None
+    createdAt: datetime | None = None
     updatedAt: datetime | None = None
     # Mirrored verbatim from the document (see ConversationDocument.artifacts).
     artifacts: list[ArtifactRegistryEntry] = Field(default_factory=list)

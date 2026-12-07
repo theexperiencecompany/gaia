@@ -679,7 +679,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def add_labels(
         self, todo_id: str, *, user_id: str, labels: list[str]
     ) -> TodoDocument | None:
-        """Add labels to a todo without duplicating existing ones ($addToSet)."""
+        """Add labels to a todo without duplicating existing ones."""
         return await self._set(
             {"labels": appended_unique(Todo.labels, labels)}, *owned(todo_id, user_id)
         )
@@ -687,7 +687,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def add_references(
         self, todo_id: str, *, user_id: str, references: list[str]
     ) -> TodoDocument | None:
-        """Link related past tracked todos onto references ($addToSet)."""
+        """Link related past tracked todos onto references."""
         return await self._set(
             {"references": appended_unique(Todo.references, references)},
             *owned(todo_id, user_id),

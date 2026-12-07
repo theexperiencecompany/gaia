@@ -480,7 +480,7 @@ def upgrade() -> None:
     sa.Column('artifacts', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment="The conversation's artifact registry (ArtifactRegistryEntry list), replaced whole"),
     sa.Column('artifacts_unseeded', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='Last conversation activity (Mongo updatedAt); unlike updated_at, not every write'),
+    sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='Last conversation activity (updatedAt); unlike updated_at, not every write'),
     sa.Column('log_head', sa.Integer(), nullable=True),
     sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The log runtime's ConversationState, replaced whole under compare-and-set on log_head and state.comms; read inside only for existence (sweep, approvals)"),
     sa.Column('runner_epoch', sa.Integer(), server_default='0', nullable=False),

@@ -81,7 +81,7 @@ async def get_usage_history(
 
             formatted_history.append(
                 UsageHistoryEntry(
-                    date=snapshot.created_at.isoformat(),
+                    date=snapshot.created_at,
                     plan_type=snapshot.plan_type,
                     features=features_formatted,
                 )
