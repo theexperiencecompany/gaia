@@ -115,7 +115,7 @@ async def _call(world: World, key: str | None = None) -> ToolExecutionResult:
         user_id=world.user_id,
         tool_name="create_todo",
         data={"title": TITLE},
-        config=dispatch_config_for(world.user_id, idempotency_key=key),
+        config=await dispatch_config_for(world.user_id, idempotency_key=key),
         space=SPACE,
     )
 
