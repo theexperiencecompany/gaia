@@ -33,6 +33,7 @@ from app.services.triggers.subscription_service import (
     AccountScope,
     resync_subscriptions_for_trigger_names,
 )
+from app.services.workflow.integration_pause import pause_watches_for_expired_account
 from app.services.workflow.trigger_service import TriggerService
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
@@ -339,6 +340,10 @@ async def remove_account(
     await get_composio_service().delete_connected_account(target.connected_account_id)
     primary = pick_primary(remaining, record.primary_account_id)
     saved = await save_accounts(user_id, integration_id, remaining, primary)
+    # A watch limited to the removed account gets no more events: pause it, as its expiry would.
+    await pause_watches_for_expired_account(
+        user_id, integration_id, account_id, integration_expired=False
+    )
     capture(UserId(user_id), removed)
     if primary != record.primary_account_id:
         await resync_primary_bound_triggers(user_id, integration)
