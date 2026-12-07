@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
@@ -1156,11 +1156,14 @@ async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
 ) -> None:
     """A thread trashed after it was read reads differently now, so it is fetched again."""
     handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
-    request = _read_request(_read_then(later_tool)).override(tool=_tool_named("GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then(later_tool)).override(
+        tool=_tool_named("GMAIL_FETCH_THREAD"),
+        runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
+    )
     with (
         patch(
             "app.agents.middleware.loop_guard.find_tool", AsyncMock(side_effect=_resolve_by_name)
-        ),
+        ) as resolve,
         patch(
             "app.agents.middleware.loop_guard.tool_effect", AsyncMock(side_effect=_judge_by_name)
         ),
@@ -1169,6 +1172,10 @@ async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
 
     assert (handler.await_count == 0) is reused
     assert (result.content == "fetched again") is not reused
+    assert resolve.await_args_list == [
+        call("user-9", "GMAIL_FETCH_THREAD"),
+        call("user-9", later_tool),
+    ]
 
 
 async def _registry_down_for_labels(user_id: str | None, name: str) -> ResolvedTool:

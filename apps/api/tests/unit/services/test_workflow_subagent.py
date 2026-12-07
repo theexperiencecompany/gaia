@@ -505,6 +505,14 @@ class TestTheToolsItRegisters:
         register_workflow_subagent_tools(registry)
 
         assert WORKFLOW_SUBAGENT_CATEGORY in registry._categories
+        category = registry.get_category_by_space(WORKFLOW_SUBAGENT_CATEGORY)
+        assert category is not None
+        assert {tool.name for tool in category.tools} == {
+            "search_triggers",
+            "list_workflows",
+            "find_integrations",
+            "search_integration_tools",
+        }
         for name in ("search_triggers", "list_workflows", "find_integrations"):
             meta = registry.get_tool_meta(name)
             assert meta is not None
