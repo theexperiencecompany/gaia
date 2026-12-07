@@ -45,6 +45,8 @@ export type ServerEventName =
   | "chat:message_unpinned"
   | "chat:turn_reacted"
   | "chat:work_stopped"
+  | "connected_app:authorized"
+  | "connected_app:revoked"
   | "device:approved"
   | "device:revoked"
   | "device:self_paired"
@@ -727,6 +729,20 @@ export interface EventProperties {
     "pending_tasks": number;
     "subagents": number;
     "approvals": number;
+  };
+  "connected_app:authorized": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "registration": "dcr" | "cimd";
+    "access": "read" | "read_write";
+    "reauthorized": boolean;
+  };
+  "connected_app:revoked": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "reason": "user" | "refresh_reuse" | "idle" | "member_removed";
   };
   "cta:get_started_clicked": {
     "location"?: "chat_demo";
