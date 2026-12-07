@@ -37,7 +37,7 @@ worktree's `.env.worktree` (its ports and `MONGO_DB_NAME`) and `DEV_USER` into t
    It needs a host `mongosh` and `redis-cli` (`brew install mongosh redis`). The API reads
    `MONGO_DB_NAME`, and `GAIA` when it is unset:
 
-       mise exec -- sh -c 'mongosh --quiet "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --eval "
+       mise exec -- sh -c ': "${REDIS_URL:?export the API REDIS_URL first (apps/api/.env in the main checkout)}" && mongosh --quiet "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --eval "
          const other = db.users.findOne({\"platform_links.telegram.id\": \"6222050155\", email: {\$ne: \"$DEV_USER\"}}, {email: 1});
          if (other) throw new Error(\"Telegram 6222050155 is linked to \" + other.email + \": unlink it there first\");
          const me = db.users.findOne({email: \"$DEV_USER\"}, {platform_links: 1});
