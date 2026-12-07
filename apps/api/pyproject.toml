@@ -269,17 +269,6 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "if __name__ == .__mai
 # a module-scope one and counts both; those entries say so. Listing edges one at
 # a time rather than by wildcard is what keeps the contracts able to fail: a NEW
 # import from any of these packages is still red.
-# KNOWN HOLE, stated rather than hidden: app/services/ has no __init__.py, and
-# grimp only walks directories that are real packages — so nothing under
-# app.services is in the graph and no chain THROUGH a service is analysed.
-# "app.services" is therefore absent from the forbidden lists below (naming a
-# module grimp cannot see is an error, not a check). Adding the __init__.py
-# makes ruff's isort re-classify `mcp` as third-party for the six modules under
-# app/services/mcp/, and reformatting those files trips the PLR complexity
-# ratchet on grandfathered debt this change did not create. Worth revisiting
-# with that debt, not alongside it. Direct imports out of app.constants /
-# app.config / app.utils are all still checked, which is where the measured
-# cost actually came from.
 [tool.importlinter]
 root_packages = ["app"]
 include_external_packages = true
@@ -292,6 +281,7 @@ forbidden_modules = [
   "app.agents",
   "app.api",
   "app.db",
+  "app.services",
   "langchain_core",
   "langchain",
   "langgraph",
@@ -312,6 +302,7 @@ forbidden_modules = [
   "app.agents",
   "app.api",
   "app.db",
+  "app.services",
   "langchain_core",
   "langchain",
   "langgraph",
