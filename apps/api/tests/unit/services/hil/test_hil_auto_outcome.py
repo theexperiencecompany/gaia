@@ -32,8 +32,9 @@ from app.services.hil.intent import (
 )
 from app.services.hil.jev_judge import JevVerdict
 from app.services.hil.utils import PriorCall, unpack_tool_call
+from tests.factories import make_tool
 
-from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, make_tool
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request
 
 MODULE = "app.services.hil.intent"
 
