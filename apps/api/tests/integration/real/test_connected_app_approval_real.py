@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from bson import ObjectId
 from langchain_core.tools import StructuredTool
@@ -29,6 +29,7 @@ from app.constants.hil import (
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.chat_models import SystemPurpose
+from app.models.connected_app import ConnectedAppScope
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.execute_models import (
     AllowedEffect,
@@ -39,12 +40,14 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.services.connected_apps import grants
+from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.work_log import logged_decision
 from app.services.hil import ledger_decide
 from app.services.hil.preferences import set_tool_override
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.approvals import ApprovalOutcome
+from tests.connected_app_mcp import mcp_client_session, sandbox_scripting
 
 pytestmark = pytest.mark.service
 
@@ -356,3 +359,38 @@ async def test_narrowing_an_apps_grant_to_read_withdraws_only_its_waiting_write_
     assert await _standing(world, write) is ApprovalOutcome.WITHDRAWN
     assert await _standing(world, read) is None
     assert await _standing(world, other_apps) is None
+
+
+async def test_a_run_code_scripts_call_waits_in_gaia_with_the_link_and_runs_nothing(
+    world: World,
+) -> None:
+    principal = ConnectedAppPrincipal(
+        grant_id=APP.grant_id,
+        user_id=world.user_id,
+        client_id="client-claude",
+        scopes=frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE}),
+    )
+    app_client = MagicMock(client_metadata=MagicMock(client_name=APP.name, redirect_uris=[]))
+    with (
+        patch("app.api.mcp_server.get_client", AsyncMock(return_value=app_client)),
+        sandbox_scripting({"tool_name": "create_todo", "data": {"title": TITLE}}) as answers,
+    ):
+        async with mcp_client_session(principal) as session:
+            await session.call_tool("run_code", {"script": "python todo.py"})
+
+    assert world.runs == []
+    [answer] = answers
+    assert answer.error is not None
+    assert answer.error.kind is DispatchErrorKind.APPROVAL_PENDING
+    [row] = await approval_ledger_repository.list_pending_for_user(world.user_id)
+    assert (row.owner_run_type, row.owner_id, row.args) == (
+        CONNECTED_APP_OWNER,
+        APP.grant_id,
+        {"title": TITLE},
+    )
+    chat = await conversation_repository.find_system_conversation(
+        world.user_id, SystemPurpose.CONNECTED_APPS
+    )
+    assert chat is not None
+    assert FILE_LINKS.conversation_page(chat.conversation_id) in answer.error.hint
+    world.pushed.assert_awaited_once()
