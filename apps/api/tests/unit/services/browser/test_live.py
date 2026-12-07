@@ -35,6 +35,7 @@ from app.constants.browser import (
     BrowserSessionStatus,
     EngineFailure,
     HandoffDecision,
+    IrreversibleKind,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
@@ -71,7 +72,9 @@ from app.services.browser.session import BrowserHostSession, chrome_host_url
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
     BrowserRecord,
+    FinalStep,
     PendingHandoff,
+    StoppedStep,
     UserStep,
     load_record,
     save_record,
@@ -696,10 +699,19 @@ async def test_a_browser_this_process_no_longer_holds_is_not_checked(
 # --- pausing and reopening -----------------------------------------------------------
 
 
+#: The step the run stopped on for the user's approval before the browser paused.
+_STOPPED = StoppedStep(
+    refusal_id="r1",
+    session_id="s1",
+    step=FinalStep(final=IrreversibleKind.PAY, summary="Click Pay", site="shop.test"),
+)
+
+
 def _waiting(saved: BrowserRecord) -> None:
     saved.awaiting_user = True
     saved.user_step = UserStep(url="https://accounts.shop.test/login")
     saved.secret_names = ["pw"]
+    saved.stopped = _STOPPED
 
 
 async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what_reopens_it(
@@ -739,6 +751,7 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
         ],
         secret_names=["pw"],
         user_step=UserStep(url="https://accounts.shop.test/login"),
+        stopped=_STOPPED,
     )
 
 
@@ -781,10 +794,13 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
             ],
             secret_names=["pw"],
             user_step=UserStep(url="https://accounts.shop.test/login"),
+            stopped=_STOPPED,
         ),
     )
     browser = await attached_browser(_OWNER)
     assert browser is not None
+    # The stop it waited on is kept, so the user's approval of it carries to the reopened page.
+    assert browser.record.stopped == _STOPPED
     # Reopened, it still names the step it waited on, so its release frees that site.
     assert browser.record.user_step == UserStep(url="https://accounts.shop.test/login")
     assert host.opened[0]["start_url"] == "https://shop.test/apply"

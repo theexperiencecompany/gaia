@@ -35,7 +35,7 @@ from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
-from app.services.browser.store import load_record
+from app.services.browser.store import FinalStep, StoppedStep, load_record
 from app.utils.multimodal import ContentBlock, text_content_block
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
@@ -448,6 +448,22 @@ class TestBrowserTools:
 
         assert answer == SUBMIT_APPROVED
         assert service.host.permitted == ["r1"]
+
+    async def test_an_approval_that_lands_after_the_pause_carries_to_the_reopened_page(
+        self, service: _BrowserService
+    ) -> None:
+        """Approving after a 30-minute pause asked the user a second time on the reopened page."""
+        step = FinalStep(final=IrreversibleKind.PAY, summary="Click Pay", site="shop.test")
+        service.browser.record.stopped = StoppedStep(refusal_id="r1", session_id="s0", step=step)
+
+        answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
+
+        assert answer == SUBMIT_APPROVED
+        assert service.host.permitted == []
+        kept = await load_record("c1")
+        assert kept is not None
+        assert kept.stopped is None
+        assert kept.carried is not None and kept.carried.step == step
 
     async def test_submit_of_a_step_only_the_user_may_take_lets_nothing_through(
         self, service: _BrowserService

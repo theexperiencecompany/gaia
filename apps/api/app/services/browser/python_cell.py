@@ -27,6 +27,7 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
+    BROWSER_APPROVAL_CARRIED,
     BROWSER_HARMLESS_KEPT,
     BROWSER_STEP_REFUSED,
     BROWSER_STOPPED_FOR_APPROVAL,
@@ -43,6 +44,7 @@ from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_page_change
 from app.services.browser.sandbox_runner import CellResult, run_cell
+from app.services.browser.store import FinalStep, StoppedStep
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 from app.utils.sites import host_of
 from shared.py.wide_events import log
@@ -110,10 +112,25 @@ async def _stop_said(browser: LiveBrowser, refusal_id: str) -> str:
             await browser.met_user_step(step, refusal.url)
             return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
         case RefusalKind.NEEDS_APPROVAL, _:
-            submit = SUBMIT_CALL.format(refusal_id=refusal_id)
-            return BROWSER_STOPPED_FOR_APPROVAL.format(summary=refusal.summary, submit=submit)
+            return await _stopped_for_approval(browser, refusal_id, refusal)
         case _:
             return BROWSER_STEP_REFUSED.format(summary=refusal.summary)
+
+
+async def _stopped_for_approval(browser: LiveBrowser, refusal_id: str, refusal: RefusalInfo) -> str:
+    """Keep the step stopped for approval, or let it through on the approval a pause carried for it."""
+    record = browser.record
+    step = FinalStep(final=refusal.final, summary=refusal.summary, site=host_of(refusal.url))
+    carried, record.carried = record.carried, None
+    if carried is not None and carried.lets_through(step):
+        await host_client.permit_refusal(browser.host, refusal_id)
+        record.stopped = None
+        return BROWSER_APPROVAL_CARRIED.format(summary=refusal.summary)
+    record.stopped = StoppedStep(
+        refusal_id=refusal_id, session_id=browser.host.session_id, step=step
+    )
+    submit = SUBMIT_CALL.format(refusal_id=refusal_id)
+    return BROWSER_STOPPED_FOR_APPROVAL.format(summary=refusal.summary, submit=submit)
 
 
 def _page_said(page: Page) -> list[str]:

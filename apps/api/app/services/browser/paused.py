@@ -15,7 +15,7 @@ from app.browser_host.wire import FieldValue
 from app.constants.browser import BROWSER_PAUSED_PREFIX, BROWSER_PAUSED_SECONDS
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
-from app.services.browser.store import UserStep
+from app.services.browser.store import StoppedStep, UserStep
 
 
 class PausedBrowser(BaseModel):
@@ -29,6 +29,8 @@ class PausedBrowser(BaseModel):
     secret_names: list[str] = Field(default_factory=list)
     #: The record's user_step, kept so a reopened browser still names the step it waited on.
     user_step: UserStep | None = None
+    #: The step the run stopped on for approval, so the user's approval carries to the reopened page.
+    stopped: StoppedStep | None = None
 
 
 def _key(conversation_id: str) -> str:

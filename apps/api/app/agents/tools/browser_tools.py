@@ -204,6 +204,8 @@ async def browser_submit(
 ) -> str | list[ContentBlock]:
     del why  # what the user read in the approval; the permit itself needs only the refusal
     async with _driving(config) as browser:
+        if browser.record.carry_approval(refusal_id):
+            return _said(BrowserTool.SUBMIT, browser, SUBMIT_APPROVED)
         host = browser.host
         try:
             await host_client.permit_refusal(host, refusal_id)

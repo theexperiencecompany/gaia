@@ -386,6 +386,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     """Take a newly opened browser to the paused page and put its fields back."""
     browser.record.secret_names = list(paused.secret_names)
     browser.record.user_step = paused.user_step
+    browser.record.stopped = paused.stopped
     owner, host = browser.owner, browser.host
     navigated = await run_cell(
         owner.user_id,
@@ -592,6 +593,7 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
         fields=[_kept(field, secrets) for field in fields],
         secret_names=record.secret_names,
         user_step=record.user_step,
+        stopped=record.stopped,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.
     await save_paused(conversation_id, paused)

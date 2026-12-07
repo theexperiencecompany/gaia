@@ -20,6 +20,7 @@ from redis.exceptions import WatchError
 
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
+    BROWSER_CARRIED_APPROVAL_SECONDS,
     BROWSER_IDLE_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
@@ -29,6 +30,7 @@ from app.constants.browser import (
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
+    IrreversibleKind,
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
@@ -60,6 +62,34 @@ class UserStep(BaseModel):
     met_by: str | None = None
     #: Whether the user has yet to take it.
     waiting: bool = True
+
+
+class FinalStep(BaseModel):
+    """A final step as the host worded it: what it commits, its words, and its site."""
+
+    final: IrreversibleKind | None
+    summary: str
+    site: str
+
+
+class StoppedStep(BaseModel):
+    """The step a run stopped on for the user's approval, and the host session that refused it."""
+
+    refusal_id: str
+    session_id: str
+    step: FinalStep
+
+
+class CarriedApproval(BaseModel):
+    """The user's approval of a step refused on a session a pause released: good once on the reopened page."""
+
+    step: FinalStep
+    #: Epoch seconds it lapses at.
+    until: float
+
+    def lets_through(self, step: FinalStep) -> bool:
+        """Whether it approves this step: the same one, before it lapses."""
+        return step == self.step and time.time() < self.until
 
 
 class BrowserToolCall(BaseModel):
@@ -115,6 +145,10 @@ class BrowserRecord(BaseModel):
     awaiting_user: bool = False
     #: The last step only the user could take here; kept once taken, so its history row frees the site.
     user_step: UserStep | None = None
+    #: The step the newest run stopped on for the user's approval.
+    stopped: StoppedStep | None = None
+    #: An approval the user gave for a step on a session a pause released.
+    carried: CarriedApproval | None = None
 
     def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
         """Clear the waiting hand-off as the user decided; a sign-in they carried on from is marked held for its site.
@@ -132,6 +166,19 @@ class BrowserRecord(BaseModel):
         self.handoff = None
         self.answered_by_user()
         return HANDOFF_DECISION_STATUS[decision]
+
+    def carry_approval(self, refusal_id: str) -> bool:
+        """Carry the user's approval of a step a pause released to the reopened page; False when it is this session's."""
+        stopped = self.stopped
+        if stopped is None or stopped.refusal_id != refusal_id:
+            return False
+        if stopped.session_id == self.host.session_id:
+            return False
+        self.stopped = None
+        self.carried = CarriedApproval(
+            step=stopped.step, until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS
+        )
+        return True
 
     def answered_by_user(self) -> None:
         """Mark the step only the user could take as taken: they answered, so its site waits on nothing."""

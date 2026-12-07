@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from app.browser_host.sandbox_wire import (
@@ -17,6 +19,7 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.wire import ConflictReason, RefusalInfo
 from app.constants.browser import (
+    BROWSER_APPROVAL_CARRIED,
     BROWSER_STEP_REFUSED,
     BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
@@ -38,6 +41,7 @@ from app.services.browser.sandbox_runner import (
 )
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import CarriedApproval, FinalStep, StoppedStep
 from app.utils.multimodal import image_content_block
 from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
@@ -438,3 +442,74 @@ async def test_an_untitled_page_is_said_as_untitled(cell: _Cell) -> None:
     said = await python_cell.run_python(_browser(), "x", "Reading")
 
     assert said == "Page: (untitled) — https://shop.test/a"
+
+
+_PAID = FinalStep(final=IrreversibleKind.PAY, summary=_SUMMARY, site="shop.test")
+
+
+def _stopped_for_approval(cell: _Cell, leases: FakeHostClient, refusal: RefusalInfo) -> None:
+    leases.refusals[refusal.refusal_id] = refusal
+    cell.result = CellResult(
+        error="Stopped",
+        page=_NO_PAGE,
+        refusal=RefusalNote(refusal_id=refusal.refusal_id, kind=refusal.kind, summary="note"),
+    )
+
+
+async def test_a_step_stopped_for_approval_is_kept_with_the_session_that_refused_it(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    _stopped_for_approval(cell, leases, _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY))
+
+    await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
+
+    assert browser.record.stopped == StoppedStep(
+        refusal_id="r1", session_id=browser.host.session_id, step=_PAID
+    )
+
+
+async def test_a_step_the_user_approved_before_the_pause_goes_through_without_asking_again(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    browser.record.carried = CarriedApproval(step=_PAID, until=time.time() + 60)
+    _stopped_for_approval(
+        cell, leases, _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, refusal_id="r2")
+    )
+
+    said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
+
+    assert said == BROWSER_APPROVAL_CARRIED.format(summary=_SUMMARY)
+    assert leases.permitted == ["r2"]
+    assert browser.record.carried is None
+    assert browser.record.stopped is None
+
+
+@pytest.mark.parametrize(
+    "carried",
+    [
+        CarriedApproval(step=_PAID.model_copy(update={"summary": "Click Delete"}), until=2**40),
+        CarriedApproval(step=_PAID.model_copy(update={"site": "other.test"}), until=2**40),
+        CarriedApproval(
+            step=_PAID.model_copy(update={"final": IrreversibleKind.DELETE}), until=2**40
+        ),
+        CarriedApproval(step=_PAID, until=0.0),
+    ],
+    ids=["other-step", "other-site", "other-kind", "lapsed"],
+)
+async def test_a_carried_approval_lets_through_only_the_same_step_while_it_stands(
+    cell: _Cell, leases: FakeHostClient, carried: CarriedApproval
+) -> None:
+    browser = _browser()
+    browser.record.carried = carried
+    _stopped_for_approval(
+        cell, leases, _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, refusal_id="r2")
+    )
+
+    said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
+
+    assert said == BROWSER_STOPPED_FOR_APPROVAL.format(
+        summary=_SUMMARY, submit="browser_submit(refusal_id='r2')"
+    )
+    assert leases.permitted == []

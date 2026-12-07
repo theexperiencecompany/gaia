@@ -320,6 +320,8 @@ BROWSER_AWAIT_USER_SECONDS = 30 * 60
 #: How long the sandbox's runner outlives its last cell: the longest a live browser waits
 #: untouched, so a cell after an approval still finds the executor's variables.
 BROWSER_RUNNER_IDLE_SECONDS = max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECONDS)
+#: How long the user's approval of a step a pause released stands on the reopened page.
+BROWSER_CARRIED_APPROVAL_SECONDS = 5 * 60
 #: How long a paused browser can still be reopened where it was.
 BROWSER_PAUSED_SECONDS = 24 * 3600
 #: Redis key of a conversation's paused browser.
@@ -432,6 +434,11 @@ BROWSER_APPROVAL_STOP = "Stopped before a final step"
 BROWSER_STOPPED_FOR_APPROVAL = (
     BROWSER_APPROVAL_STOP + ": {summary}. It needs the user's approval: call {submit}, "
     "then repeat exactly this step."
+)
+#: What the executor reads when the step stopped is one the user approved before the browser paused.
+BROWSER_APPROVAL_CARRIED = (
+    BROWSER_APPROVAL_STOP + ": {summary}. The user approved it before the browser paused, so "
+    "it is let through now: repeat exactly this step."
 )
 #: What the executor reads when the gate refused a step outright.
 BROWSER_STEP_REFUSED = "Refused: {summary}"
