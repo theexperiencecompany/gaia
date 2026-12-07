@@ -10,7 +10,16 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from app.browser_host.sandbox_wire import BATCH_METHOD, CALL_FUNCTION_METHOD, EVALUATE_METHOD
+from app.browser_host.sandbox_wire import (
+    BATCH_METHOD,
+    CALL_FUNCTION_METHOD,
+    DIALOG_METHOD,
+    EVALUATE_METHOD,
+    FOCUS_METHOD,
+    INSERT_TEXT_METHOD,
+    KEY_METHOD,
+    MOUSE_METHOD,
+)
 
 
 class CdpRule(StrEnum):
@@ -38,10 +47,6 @@ class CdpRule(StrEnum):
     REFUSE = "refuse"
 
 
-MOUSE_METHOD = "Input.dispatchMouseEvent"
-KEY_METHOD = "Input.dispatchKeyEvent"
-INSERT_TEXT_METHOD = "Input.insertText"
-DIALOG_METHOD = "Page.handleJavaScriptDialog"
 RELOAD_METHOD = "Page.reload"
 NAVIGATE_METHOD = "Page.navigate"
 
@@ -68,7 +73,7 @@ _FORWARDED = frozenset(
         "DOM.getNodeForLocation",
         "DOM.getOuterHTML",
         "DOM.getFrameOwner",
-        "DOM.focus",
+        FOCUS_METHOD,
         "DOM.scrollIntoViewIfNeeded",
         "Emulation.setEmulatedMedia",
         "Input.synthesizeScrollGesture",
@@ -106,7 +111,7 @@ BATCHABLE = frozenset(
         MOUSE_METHOD,
         KEY_METHOD,
         INSERT_TEXT_METHOD,
-        "DOM.focus",
+        FOCUS_METHOD,
         "DOM.scrollIntoViewIfNeeded",
         "DOM.getBoxModel",
         EVALUATE_METHOD,

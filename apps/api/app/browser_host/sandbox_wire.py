@@ -8,7 +8,6 @@ library: the sandbox has neither GAIA nor its dependencies.
 from __future__ import annotations
 
 from enum import StrEnum
-import re
 from typing import Literal, TypedDict
 
 
@@ -114,10 +113,15 @@ class Page(TypedDict):
 REFUSAL_KEY = "gaia_refusal"
 #: GAIA's own CDP method: input commands run in order on the host, one round trip.
 BATCH_METHOD = "Gaia.batch"
+#: The commands the sandbox's helpers send, which the gate inspects before they reach the page.
+MOUSE_METHOD = "Input.dispatchMouseEvent"
+KEY_METHOD = "Input.dispatchKeyEvent"
+INSERT_TEXT_METHOD = "Input.insertText"
+FOCUS_METHOD = "DOM.focus"
+DIALOG_METHOD = "Page.handleJavaScriptDialog"
 EVALUATE_METHOD = "Runtime.evaluate"
 CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
 #: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
 PAGE_JS_METHODS = frozenset({EVALUATE_METHOD, CALL_FUNCTION_METHOD})
-#: How a cell names the stopped step the executor asks the user about, and how to read it back.
+#: How a cell names the stopped step the executor asks the user about.
 SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"
-SUBMIT_CALL_PATTERN = re.compile(r"browser_submit\(refusal_id='([^']+)'\)")

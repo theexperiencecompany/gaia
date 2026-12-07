@@ -136,7 +136,7 @@ def _key(key: str, modifiers: int = 0) -> list[dict]:
     if printable:
         events.append(base | {"type": "char", "text": text})
     events.append(base | {"type": "keyUp"})
-    return [{"method": "Input.dispatchKeyEvent", "params": params} for params in events]
+    return [{"method": _wire.KEY_METHOD, "params": params} for params in events]
 
 
 def _select_all() -> list[dict]:
@@ -144,17 +144,17 @@ def _select_all() -> list[dict]:
     keys["windowsVirtualKeyCode"] = 65
     return [
         {
-            "method": "Input.dispatchKeyEvent",
+            "method": _wire.KEY_METHOD,
             "params": keys | {"type": "rawKeyDown", "commands": ["SelectAll"]},
         },
-        {"method": "Input.dispatchKeyEvent", "params": keys | {"type": "keyUp"}},
+        {"method": _wire.KEY_METHOD, "params": keys | {"type": "keyUp"}},
     ]
 
 
 def _object_id(selector: str) -> str | None:
     """The element a selector finds, as a remote object id; None when nothing matches."""
     found = _harness.cdp(
-        "Runtime.evaluate", expression=f"document.querySelector({json.dumps(selector)})"
+        _wire.EVALUATE_METHOD, expression=f"document.querySelector({json.dumps(selector)})"
     )["result"]
     return found.get("objectId")
 
@@ -175,7 +175,7 @@ def fill_input(selector, text, clear_first=True, timeout=0.0):
     object_id = _object_id(selector)
     if object_id is None:
         raise RuntimeError(f"fill_input: element not found: {selector!r}")
-    commands = [{"method": "DOM.focus", "params": {"objectId": object_id}}]
+    commands = [{"method": _wire.FOCUS_METHOD, "params": {"objectId": object_id}}]
     if clear_first:
         commands += [*_select_all(), *_key("Backspace")]
     for char in text:
@@ -193,15 +193,15 @@ def click_at_xy(x, y, button="left", clicks=1):
     mouse = {"x": x, "y": y, "button": button, "clickCount": clicks}
     _batch(
         [
-            {"method": "Input.dispatchMouseEvent", "params": mouse | {"type": "mousePressed"}},
-            {"method": "Input.dispatchMouseEvent", "params": mouse | {"type": "mouseReleased"}},
+            {"method": _wire.MOUSE_METHOD, "params": mouse | {"type": "mousePressed"}},
+            {"method": _wire.MOUSE_METHOD, "params": mouse | {"type": "mouseReleased"}},
         ]
     )
 
 
 def type_text(text):
     """Insert text into the focused field."""
-    _batch([{"method": "Input.insertText", "params": {"text": text}}])
+    _batch([{"method": _wire.INSERT_TEXT_METHOD, "params": {"text": text}}])
 
 
 def gaia_type_secret(name, selector=None):
@@ -210,7 +210,7 @@ def gaia_type_secret(name, selector=None):
         object_id = _object_id(selector)
         if object_id is None:
             raise RuntimeError(f"type_secret: element not found: {selector!r}")
-        _batch([{"method": "DOM.focus", "params": {"objectId": object_id}}])
+        _batch([{"method": _wire.FOCUS_METHOD, "params": {"objectId": object_id}}])
     answer = _ask(_wire.TypeSecretQuestion(type=_wire.Question.TYPE_SECRET, name=name))
     if "error" in answer:
         raise RuntimeError(f"type_secret({name!r}): {answer['error']}")

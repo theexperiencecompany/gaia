@@ -10,12 +10,6 @@ import pytest
 
 from app.browser_host import page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
-from app.browser_host.cdp_policy import (
-    DIALOG_METHOD,
-    INSERT_TEXT_METHOD,
-    KEY_METHOD,
-    MOUSE_METHOD,
-)
 from app.browser_host.cdp_shapes import OpenDialog
 from app.browser_host.gate_records import (
     GateRecord,
@@ -33,8 +27,16 @@ from app.browser_host.proxy_gate import (
     is_side_effect_reply,
     refusal_reply,
 )
-from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD, RefusalKind
-from app.constants.browser import IrreversibleKind, UserOnlyStep
+from app.browser_host.sandbox_wire import (
+    CALL_FUNCTION_METHOD,
+    DIALOG_METHOD,
+    EVALUATE_METHOD,
+    INSERT_TEXT_METHOD,
+    KEY_METHOD,
+    MOUSE_METHOD,
+    RefusalKind,
+)
+from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
 from app.services.browser.elements import PAGE_ELEMENT
 from tests.browser_factories import element, form
 from tests.unit.browser_host.conftest import FakeMux
@@ -625,6 +627,17 @@ async def test_an_approved_click_that_opened_no_confirm_leaves_no_permit_for_a_l
     gate.note_event(_opened("confirm"))
 
     assert await _decided(gate, _dialog()) is not None
+
+
+async def test_a_page_question_of_any_length_is_kept_to_one_bounded_summary() -> None:
+    gate, _ = _gate(_Engine())
+    gate.note_event(_opened("confirm", "Delete this? " + "x" * 5000))
+
+    refusal = await _decided(gate, _dialog())
+
+    assert refusal is not None
+    assert len(refusal.summary) <= BROWSER_REFUSAL_SUMMARY_MAX_CHARS
+    assert refusal.summary.startswith("Answer OK to the page's question \"Delete this?")
 
 
 async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreadable() -> None:

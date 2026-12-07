@@ -26,7 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from app.browser_host.sandbox_wire import SUBMIT_CALL_PATTERN
+from app.browser_host.sandbox_wire import SUBMIT_CALL
 from app.constants.hil import (
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
@@ -48,8 +48,8 @@ _directives = load_llm_stub_module("directives")
 _wire = load_llm_stub_module("wire")
 _background = load_llm_stub_module("background")
 
-_COMPACTION_SYSTEM = "You are summarizing an agent run for prompt compaction."
-_KEY_TERMS_PROMPT = "Extract 3-5 key search terms from this goal"
+#: How the executor reads a stopped step's refusal id back out of a cell's answer.
+_SUBMIT_CALL = re.compile(re.escape(SUBMIT_CALL.format(refusal_id="ID")).replace("ID", "([^']+)"))
 #: The tool that marks a request as a browser executor's, and what its results carry.
 _BROWSER_OPEN = "browser_open"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
@@ -228,19 +228,11 @@ class FakeModels:
             return JSONResponse(status_code=500, content={"error": {"message": repr(exc)}})
 
     async def _answer_chat(self, body: dict[str, Any]) -> Response:
-        messages: list[dict[str, Any]] = body.get("messages") or []
-        system = _directives.message_text(messages[0]) if messages else ""
         tools = body.get("tools") or []
         if not body.get("stream") and len(tools) == 1:
             return self._structured_one_shot(body, tools[0])
         if body.get("stream") or tools:
             return self._agent_tier(body)
-        if system.startswith(_COMPACTION_SYSTEM):
-            self.calls.append(ModelCall("compaction", None))
-            return self._plain("The run so far, compacted.", messages)
-        if system.startswith(_KEY_TERMS_PROMPT):
-            self.calls.append(ModelCall("key_terms", None))
-            return self._plain("page text", messages)
         self._errors.append(
             ModelError(None, f"a model request nothing here answers: {json.dumps(body)[:400]}")
         )
@@ -308,7 +300,7 @@ class FakeModels:
         planned = script.turns[made]
         if isinstance(planned, str):
             return _directives.SayResponse(text=planned)
-        refusal = _newest(SUBMIT_CALL_PATTERN, texts)
+        refusal = _newest(_SUBMIT_CALL, texts)
         ticket = _newest(_TICKET, texts)
         args = self._resolve_executor_args(found, planned.args, refusal, ticket)
         return _directives.ToolCallResponse(name=planned.name, args=args)
@@ -360,16 +352,6 @@ class FakeModels:
             )
         self._errors.append(ModelError(None, f"a Gemini call nothing here answers: {call}"))
         return JSONResponse(status_code=500, content={"error": {"message": "unscripted"}})
-
-    # --- wire ---------------------------------------------------------------
-
-    @staticmethod
-    def _plain(text: str, messages: list[dict[str, Any]]) -> JSONResponse:
-        return JSONResponse(
-            content=_wire.build_chat_completion(
-                "fake", _directives.SayResponse(text), _wire.prompt_tokens(messages)
-            )
-        )
 
 
 def _content_text(content: dict[str, Any]) -> str:

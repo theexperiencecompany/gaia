@@ -435,6 +435,8 @@ BROWSER_STOPPED_FOR_APPROVAL = (
 )
 #: What the executor reads when the gate refused a step outright.
 BROWSER_STEP_REFUSED = "Refused: {summary}"
+#: The longest stop summary the gate keeps: page text names the step, it never carries the page.
+BROWSER_REFUSAL_SUMMARY_MAX_CHARS = 200
 
 USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
     UserOnlyStep.HUMAN_CHECK: (

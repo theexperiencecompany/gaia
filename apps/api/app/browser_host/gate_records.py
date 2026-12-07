@@ -12,11 +12,12 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 import hashlib
 import secrets
+import textwrap
 import time
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
-from app.constants.browser import IrreversibleKind, UserOnlyStep
+from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
 
 #: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
 _REFUSALS_KEPT = 32
@@ -116,7 +117,7 @@ class GateRecord:
         refusal = Refusal(
             refusal_id=secrets.token_urlsafe(9),
             kind=kind,
-            summary=summary,
+            summary=_bounded(summary),
             url=url,
             final=step if isinstance(step, IrreversibleKind) else None,
             user_only=step if isinstance(step, UserOnlyStep) else None,
@@ -136,7 +137,9 @@ class GateRecord:
         held = self.refusals[refusal_id]
         if held.kind is not RefusalKind.NEEDS_CHECK:
             raise KeyError(refusal_id)
-        judged = replace(held, kind=RefusalKind.NEEDS_APPROVAL, final=final, summary=summary)
+        judged = replace(
+            held, kind=RefusalKind.NEEDS_APPROVAL, final=final, summary=_bounded(summary)
+        )
         self.refusals[refusal_id] = judged
         return judged
 
@@ -165,6 +168,10 @@ class GateRecord:
     def end_dialog_follow(self, page: str) -> None:
         """Close what follow_with_dialog opened once the step's dispatch is over: a later confirm asks again."""
         self.permits.pop(dialog_permit(page), None)
+
+
+def _bounded(summary: str) -> str:
+    return textwrap.shorten(summary, BROWSER_REFUSAL_SUMMARY_MAX_CHARS, placeholder="…")
 
 
 def dialog_permit(page: str) -> PermitKey:
