@@ -58,6 +58,8 @@ class SpecCounts:
     quarantined: int = 0
     deduped: int = 0
     superseded: int = 0
+    #: Batches the database refused whole, so each of their documents went in on its own.
+    retried_batches: int = 0
     seconds: float = 0.0
 
 
@@ -227,6 +229,7 @@ async def _flush(
         async with connection.begin_nested():
             loaded = await _copy_rows(connection, spec, held, run)
     except IntegrityConstraintViolationError:
+        run.counts[spec.name].retried_batches += 1
         loaded = []
         for document, rows in held:
             try:
@@ -315,7 +318,8 @@ async def transfer(
         print(
             f"{spec.name}: {counts.source} read, {counts.moved} moved, "
             f"{counts.quarantined} quarantined, {counts.deduped + counts.superseded} dropped "
-            f"by decision, {counts.seconds:.1f}s",
+            f"by decision, {counts.retried_batches} batches retried one by one, "
+            f"{sum(run.timings[t].seconds for t in spec.tables):.1f}s writing of {counts.seconds:.1f}s",
             flush=True,
         )
     async with engine.begin() as connection:
