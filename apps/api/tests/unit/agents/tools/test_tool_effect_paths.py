@@ -172,6 +172,8 @@ def _seams(probe: Probe) -> Iterator[None]:
         patch(f"{DISPATCH}.choose_account", AsyncMock(return_value=None)),
         patch(f"{DISPATCH}.capture"),
         patch(f"{DISPATCH}.spawn_logged_task", MagicMock()),
+        # An off-graph caller's dispatch config reads the home zone from the profile.
+        patch(f"{DISPATCH}.stored_home_timezone", AsyncMock(return_value=None)),
         patch("app.api.v1.endpoints.sandbox_execute.enforce_token_budget", AsyncMock()),
         patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
     ):

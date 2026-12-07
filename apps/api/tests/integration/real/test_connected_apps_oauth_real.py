@@ -245,7 +245,9 @@ class TestDynamicRegistrationJourney:
             f"/api/v1/connected-apps/consent/{request_id}", headers=_signed_in(pro_user)
         )
         assert prompt.status_code == 200, prompt.text
-        assert prompt.json() == {
+        shown = prompt.json()
+        assert [level["access"] for level in shown.pop("access_levels")] == ["read", "read_write"]
+        assert shown == {
             "app": {
                 "name": "Cursor",
                 "identity_host": "127.0.0.1",
