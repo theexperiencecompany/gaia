@@ -1263,12 +1263,14 @@ class TestTheInlineEmailCard:
         assert row["time"]
 
     @pytest.mark.regression
-    def test_a_sandbox_dispatched_fetch_returns_its_messages_without_a_card(
+    async def test_a_sandbox_dispatched_fetch_returns_its_messages_without_a_card(
         self, mock_proxy: MagicMock
     ) -> None:
         """Regression for GAIA-BACKEND-433: the sandbox route's run config carries no graph runtime."""
         mock_proxy.side_effect = _one_message_mailbox()
         fetch = _register_and_get_tools()["FETCH_MESSAGES"]
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)):
+            config = await dispatch_config_for(AUTH_CREDS["user_id"])
 
         result = RunnableLambda(
             lambda _: fetch(
@@ -1276,7 +1278,7 @@ class TestTheInlineEmailCard:
                 execute_request=MagicMock(),
                 auth_credentials=AUTH_CREDS,
             )
-        ).invoke(None, config=dispatch_config_for(AUTH_CREDS["user_id"]))
+        ).invoke(None, config=config)
 
         assert [message["id"] for message in result["messages"]] == ["msg-1"]
 
