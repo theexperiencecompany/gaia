@@ -699,7 +699,7 @@ async def test_a_function_call_is_permitted_only_on_the_element_and_arguments_it
     refusal = await gate.refuse_side_effect(_call_on("menu"))
     record.permit(refusal.refusal_id)
 
-    assert "this.click()" in refusal.code
+    assert refusal.code == '(function() { this.click(); }).apply(...["menu", []])'
     assert gate.prepare_evaluation(_call_on("pay"))[1] is True
     assert gate.prepare_evaluation(_call_on("menu", "x"))[1] is True
     assert gate.prepare_evaluation(_call_on("menu"))[1] is False

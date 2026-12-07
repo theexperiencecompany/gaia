@@ -987,6 +987,15 @@ def test_a_request_body_never_reaches_the_sandbox() -> None:
     assert request["url"] == "https://x.test/login"
 
 
+def test_a_request_with_no_body_reaches_the_sandbox_whole() -> None:
+    event = {
+        "method": "Network.requestWillBeSent",
+        "params": {"request": {"url": "https://x.test/", "method": "GET"}},
+    }
+
+    assert _filter_downstream(copy.deepcopy(event), _OWN, set()) == event
+
+
 def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> None:
     """Sessionless, it reaches every tenant's new page: paused there, nobody would resume it."""
     browser_wide = {

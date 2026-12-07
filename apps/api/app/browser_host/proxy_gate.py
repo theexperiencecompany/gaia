@@ -138,10 +138,7 @@ def _code_of(message: CdpFrame) -> str:
         code = params.get("expression")
         return code if isinstance(code, str) else ""
     declaration = params.get("functionDeclaration")
-    binding = json.dumps(
-        {"this": params.get("objectId"), "arguments": params.get("arguments", [])},
-        sort_keys=True,
-    )
+    binding = json.dumps([params.get("objectId"), params.get("arguments")])
     return f"({declaration if isinstance(declaration, str) else ''}).apply(...{binding})"
 
 

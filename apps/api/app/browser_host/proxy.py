@@ -223,10 +223,9 @@ def _filter_downstream(
     if method in WITHHELD_EVENTS:
         return None
     if method == REQUEST_WILL_BE_SENT:
-        request = message.get("params", {}).get("request")
-        if isinstance(request, dict):
-            for field in WITHHELD_REQUEST_FIELDS:
-                request.pop(field, None)
+        request = message["params"]["request"]
+        for field in WITHHELD_REQUEST_FIELDS:
+            request.pop(field, None)
     if method in _CONTEXT_SCOPED_EVENTS:
         event_ctx = _event_context_id(message.get("params", {}))
         if event_ctx is not None and event_ctx != context_id:
