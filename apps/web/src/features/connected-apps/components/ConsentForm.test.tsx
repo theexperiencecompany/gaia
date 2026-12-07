@@ -33,6 +33,10 @@ const CLAUDE_PROMPT = {
   offered: "read_write",
   current_access: null,
   requires_upgrade: false,
+  access_levels: [
+    { access: "read", allows: ["Your todos", "Weather"] },
+    { access: "read_write", allows: ["Your todos", "Support requests"] },
+  ],
 } satisfies ConsentPromptResponse;
 
 const REDIRECT = { redirect_url: "https://claude.ai/callback?code=abc" };
@@ -71,6 +75,22 @@ describe("ConsentForm", () => {
       body: { request_id: "req_1", access: "read_write" },
       errorMessage: expect.any(String),
     });
+  });
+
+  it("lists what the app can see, and separately what it can change", async () => {
+    renderWith(CLAUDE_PROMPT);
+
+    expect(await screen.findByText("Weather")).toBeTruthy();
+    expect(screen.getAllByText("Your todos")).toHaveLength(2);
+    expect(screen.getByText("Support requests")).toBeTruthy();
+  });
+
+  it("shows no change list when the app asked only to read", async () => {
+    renderWith({ ...CLAUDE_PROMPT, offered: "read" });
+
+    expect(await screen.findByText("Weather")).toBeTruthy();
+    expect(screen.getAllByText("Your todos")).toHaveLength(1);
+    expect(screen.queryByText("Support requests")).toBeNull();
   });
 
   it("approves read only once changes are unchecked", async () => {

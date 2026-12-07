@@ -7,6 +7,8 @@ import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ACCESS_LABELS } from "../constants";
 import type { ConsentDecision } from "../types";
+import { allowsFor } from "../utils";
+import { AllowedAreas } from "./AllowedAreas";
 import { AppIdentityHeader } from "./AppIdentityHeader";
 import { ProRequirement } from "./ProRequirement";
 
@@ -45,6 +47,10 @@ export function ConsentCard({
           <p className="text-xs text-zinc-400">
             Search and read what GAIA can see for you. Always included.
           </p>
+          <AllowedAreas areas={allowsFor(prompt, "read")} />
+          <p className="pt-1 text-xs text-zinc-500">
+            Plus the apps you&apos;ve connected to GAIA.
+          </p>
         </div>
 
         {canOfferWrite && (
@@ -64,6 +70,7 @@ export function ConsentCard({
             <p className="text-xs text-zinc-400">
               Let {app.name} create, edit and send things for you.
             </p>
+            <AllowedAreas areas={allowsFor(prompt, "read_write")} />
           </div>
         )}
 
