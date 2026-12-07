@@ -24836,6 +24836,18 @@
             "title": "Data",
             "type": "object"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "tool_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",

@@ -10,7 +10,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import (
     ExecuteGrant,
@@ -41,6 +41,7 @@ class TestExecuteToken:
                 stream_id="s7",
                 workflow_id="wf7",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -57,6 +58,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -79,6 +81,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -88,6 +91,7 @@ class TestExecuteToken:
                 user_id="attacker",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -102,6 +106,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=-1,
         )
@@ -117,6 +122,7 @@ class TestExecuteToken:
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
+                    app=None,
                 ),
                 ttl_seconds=60,
             )
@@ -144,6 +150,7 @@ class TestExecuteToken:
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
+                    app=None,
                 ),
                 ttl_seconds=60,
             )
@@ -164,7 +171,11 @@ class TestEffectClaim:
     def test_the_round_trip_preserves_the_effect(self) -> None:
         token = mint_execute_token(
             ExecuteGrant(
-                user_id="u1", run_id="run-9", scoped_tool_names=None, effect=AllowedEffect.READ_ONLY
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_ONLY,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -173,7 +184,13 @@ class TestEffectClaim:
     def test_a_signed_payload_without_an_effect_is_rejected(self) -> None:
         """A token minted before the claim existed must never read as read-write."""
         token = signed_sandbox_token(
-            {"user_id": "u1", "run_id": "run-9", "scoped_tool_names": None, "exp": _FAR_FUTURE}
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "app": None,
+                "exp": _FAR_FUTURE,
+            }
         )
         with pytest.raises(AppError) as err:
             verify_sandbox_token(token, SandboxExecuteClaims)
@@ -186,8 +203,41 @@ class TestEffectClaim:
                 "run_id": "run-9",
                 "scoped_tool_names": None,
                 "effect": "read_only",
+                "app": None,
                 "exp": _FAR_FUTURE,
                 "admin": True,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
+
+@pytest.mark.unit
+class TestAppClaim:
+    def test_the_round_trip_preserves_the_app_a_run_code_token_was_minted_for(self) -> None:
+        app = ConnectedApp(grant_id="grant-claude", name="Claude")
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_WRITE,
+                app=app,
+            ),
+            ttl_seconds=60,
+        )
+        assert verify_sandbox_token(token, SandboxExecuteClaims).app == app
+
+    def test_a_signed_payload_without_an_app_claim_is_rejected(self) -> None:
+        """An app's token must never read as GAIA's own."""
+        token = signed_sandbox_token(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_write",
+                "exp": _FAR_FUTURE,
             }
         )
         with pytest.raises(AppError) as err:

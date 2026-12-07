@@ -551,7 +551,10 @@ async def test_a_run_code_scripts_retry_under_the_same_idempotency_key_runs_once
 @pytest.mark.usefixtures("fake_redis")
 async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> None:
     read = probe(ToolEffect.READ)
-    with _seams(read):
+    with (
+        _seams(read),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+    ):
         await _run_code(WRITE_APP, _query(read))
 
     assert [context and context.attribution for context in read.contexts] == [
