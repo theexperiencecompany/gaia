@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from app.constants.chat import UNRENDERED_SOURCES
 from app.constants.notifications import PRESENCE_ACTIVE_WINDOW_SECONDS
 from app.models.agent_config import ExecutionMode
 from app.models.chat_models import ConversationSource, SourceCategory
@@ -100,7 +101,7 @@ def is_live_chat(source: str | None, execution_mode: ExecutionMode) -> bool:
     )
 
 
-_UNMESSAGEABLE_SURFACES = frozenset({EntrySurface.VOICE, EntrySurface.MCP})
+_UNMESSAGEABLE_SURFACES = frozenset(source.entry_surface for source in UNRENDERED_SOURCES)
 
 
 def is_presence_surface(entry_surface: EntrySurface) -> bool:
