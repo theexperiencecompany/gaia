@@ -735,13 +735,13 @@ export interface EventProperties {
   "connected_app:access_narrowed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "registration": "dcr" | "cimd";
   };
   "connected_app:authorized": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "registration": "dcr" | "cimd";
     "access": "read" | "read_write";
     "reauthorized": boolean;
@@ -749,13 +749,13 @@ export interface EventProperties {
   "connected_app:consent_declined": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "registration": "dcr" | "cimd";
   };
   "connected_app:revoked": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "reason": "user" | "refresh_reuse" | "idle" | "member_removed" | "client";
   };
   "cta:get_started_clicked": {
