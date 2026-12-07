@@ -235,6 +235,12 @@ async def prepare_sandbox(user_id: str) -> None:
         await _install(_e2b(sbx))
 
 
+async def start_cell_runner(user_id: str, conversation_id: str, host: BrowserHostSession) -> None:
+    """Start the conversation's runner on host's session, so its first cell finds it serving."""
+    async with acquire_sandbox(user_id) as sbx:
+        await _start_runner(_e2b(sbx), conversation_id, host)
+
+
 async def run_cell(
     user_id: str, conversation_id: str, host: BrowserHostSession, code: str, answer: Answerer
 ) -> CellResult:

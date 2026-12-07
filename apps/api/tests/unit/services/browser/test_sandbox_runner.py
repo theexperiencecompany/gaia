@@ -226,6 +226,22 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
     assert [cmd for cmd, _, _ in fake.handles].count(fake.handles[0][0]) == 2
 
 
+async def test_a_runner_started_ahead_serves_the_first_cell_without_a_restart(
+    sandbox: Any,
+) -> None:
+    fake = sandbox([[_line(_RESULT)]])
+
+    await sandbox_runner.start_cell_runner("u1", "c1", host_session())
+    result = await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+    assert result.output == "42"
+    serve_cmd, _, serve = fake.handles[0]
+    assert " serve c1 s1 " in serve_cmd
+    assert serve.disconnected
+    assert len(fake.handles) == 2
+    assert SANDBOX_BROWSER_INSTALL_COMMAND not in fake.foreground
+
+
 async def test_the_runner_cleanup_matches_runners_but_not_its_own_shell(sandbox: Any) -> None:
     fake = sandbox([[_line({"down": True})], [_line(_RESULT)]])
 

@@ -31,6 +31,7 @@ from app.services.browser import cards, live
 from app.services.browser.ending import Ending
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.live import BrowserOwner, LiveBrowser
+from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import load_record
 from app.utils.multimodal import ContentBlock, text_content_block
@@ -62,6 +63,7 @@ class _BrowserService:
     charges: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
     charged: list[tuple[str, str]] = field(default_factory=list)
     prepared: list[str] = field(default_factory=list)
+    runners: list[tuple[str, str, str]] = field(default_factory=list)
     cells: list[tuple[str, str]] = field(default_factory=list)
     said: str | list[ContentBlock] = _PAGE
     handed: list[tuple[str, HandoffKind, HandoffMode]] = field(default_factory=list)
@@ -107,6 +109,11 @@ def service(
     async def prepare_sandbox(user_id: str) -> None:
         seen.prepared.append(user_id)
 
+    async def start_cell_runner(
+        user_id: str, conversation_id: str, host: BrowserHostSession
+    ) -> None:
+        seen.runners.append((user_id, conversation_id, host.session_id))
+
     async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[ContentBlock]:
         assert browser is seen.browser
         seen.cells.append((code, goal))
@@ -138,6 +145,7 @@ def service(
         "attached_browser": attached_browser,
         "enforce_tiered_limit": enforce_tiered_limit,
         "prepare_sandbox": prepare_sandbox,
+        "start_cell_runner": start_cell_runner,
         "run_python": run_python,
         "hand_over": hand_over,
         "end_browser": end_browser,
@@ -272,6 +280,17 @@ class TestBrowserOpen:
 
         assert answer == ALREADY_ON_PAGE.format(url=_SAFE_URL)
         assert service.cells == []
+
+    @pytest.mark.parametrize("created", [True, False], ids=["opened-now", "reattached"])
+    async def test_only_a_browser_opened_now_starts_its_cell_runner_before_the_first_cell(
+        self, service: _BrowserService, created: bool
+    ) -> None:
+        service.created = created
+
+        await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
+
+        session = service.browser.host.session_id
+        assert service.runners == ([(_USER, "c1", session)] if created else [])
 
     async def test_opening_charges_the_users_browser_quota(self, service: _BrowserService) -> None:
         await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})

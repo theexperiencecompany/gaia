@@ -53,7 +53,7 @@ from app.services.browser.live import (
 )
 from app.services.browser.python_cell import run_python
 from app.services.browser.run_rules import as_written, unreachable, users_site
-from app.services.browser.sandbox_runner import prepare_sandbox
+from app.services.browser.sandbox_runner import prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
 from app.templates.docstrings.browser_docs import (
@@ -173,7 +173,13 @@ async def browser_open(
         }
     )
     async with browser.in_use():
-        await cards.show_session(browser, task)
+        shown = cards.show_session(browser, task)
+        if created:
+            await asyncio.gather(
+                shown, start_cell_runner(owner.user_id, owner.conversation_id, browser.host)
+            )
+        else:
+            await shown
         if (await browser.url()).removesuffix("/") == url.removesuffix("/"):
             return _said(BrowserTool.OPEN, browser, ALREADY_ON_PAGE.format(url=url))
         opened = await _open_page(browser, url)
