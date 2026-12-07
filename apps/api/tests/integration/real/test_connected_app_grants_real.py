@@ -1,5 +1,6 @@
 """What only real Postgres and Redis can prove about connected-app grants."""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 import subprocess
 import sys
@@ -180,6 +181,21 @@ class TestRotationInRealRedis:
             f"{CONNECTED_APP_REFRESH_RETRY_PREFIX}{hash_refresh_token(issued.refresh_token)}"
         ]
         assert await grants.rotate(issued.refresh_token) == first
+
+    async def test_two_concurrent_rotations_of_one_token_both_get_the_one_replacement(
+        self, user_id: str, captured: MagicMock
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        captured.reset_mock()
+
+        first, second = await asyncio.gather(
+            grants.rotate(issued.refresh_token), grants.rotate(issued.refresh_token)
+        )
+
+        assert first == second
+        assert (await grants.rotate(first.refresh_token)).credential_id == issued.grant_id
+        assert (await _row(issued.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
+        captured.assert_not_called()
 
     async def test_a_replay_after_the_grace_revokes_the_grant(
         self, user_id: str, real_redis: Redis
