@@ -72,9 +72,9 @@ async def rotate_refresh_credential(
 ) -> RotatedCredential:
     """Exchange a refresh token for its replacement.
 
-    A rotation holds the row lock until its replacement is recorded, so a concurrent or
-    lost-response retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS gets that same replacement.
-    A replayed, already-rotated token past the grace has on_replay revoke the credential.
+    A concurrent or lost-response retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS gets the
+    same replacement; a replayed, already-rotated token past the grace has on_replay revoke
+    the credential.
     """
     token_hash = hash_refresh_token(refresh_token)
     retry_key = _refresh_retry_key(model, token_hash)

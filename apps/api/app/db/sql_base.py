@@ -1,4 +1,4 @@
-"""The declarative base every SQLAlchemy model maps its table onto."""
+"""The declarative base, in a leaf module so app.db.postgresql can import every model."""
 
 from sqlalchemy.orm import declarative_base
 

@@ -92,7 +92,7 @@ class TestSchema:
 async def one_pooled_connection(
     pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncEngine]:
-    """Production's pooled engine, cut to one connection so every statement reuses its prepared plans."""
+    """One pooled connection, so asyncpg reuses each statement past Postgres's five custom plans."""
     url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
     engine = create_async_engine(url, pool_size=1, max_overflow=0, connect_args=connect_args)
 
