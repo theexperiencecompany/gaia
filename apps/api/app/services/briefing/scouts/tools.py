@@ -2,8 +2,7 @@
 
 Native and custom MCP integrations resolve the way the agent reaches them: a registry
 category for Composio and built-in providers, the user's MCP client for every MCP server.
-A tool is a scout's only when is_read_only says so; Composio's tags are not on the
-LangChain tool, so they are read from Composio's tool list and stamped on scout-local copies.
+A tool is a scout's only when is_read_only says so.
 """
 
 import asyncio
@@ -14,8 +13,7 @@ from langchain_core.tools import BaseTool
 
 from app.agents.core.subagents.provider_subagents import register_composio_subagent_tools
 from app.agents.core.subagents.registry import get_subagent_by_id
-from app.agents.tools.core.registry import get_composio_service, get_tool_registry
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
+from app.agents.tools.core.registry import get_tool_registry
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import (
     ACCOUNT_PERSON_KEYS,
@@ -26,7 +24,6 @@ from app.constants.scouts import (
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.vector.catalog_store import get_catalog_store
 from app.helpers.namespace_utils import derive_integration_namespace
-from app.models.subagent_models import Subagent
 from app.services.hil.read_only import is_read_only
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integrations import (
@@ -110,28 +107,6 @@ def _is_external(integration_id: str) -> bool:
     return subagent is None or subagent.managed_by != "internal"
 
 
-async def _composio_tools(subagent: Subagent) -> list[BaseTool]:
-    """Return a Composio toolkit's tools as scout-local copies carrying their Composio tags."""
-    registry = await get_tool_registry()
-    toolkit = await register_composio_subagent_tools(subagent, registry)
-    category = registry.get_category_by_space(subagent.config.tool_space)
-    tools = category.get_tool_objects() if category else []
-    raw = await get_composio_service().get_raw_tools_metadata(
-        tool_kit=toolkit, specific_tools=subagent.config.specific_tools
-    )
-    tags = {entry.slug: list(entry.tags) for entry in raw}
-    return [
-        tool.model_copy(
-            update={
-                "metadata": {**(tool.metadata or {}), COMPOSIO_TAGS_METADATA_KEY: tags[tool.name]}
-            }
-        )
-        if tool.name in tags
-        else tool
-        for tool in tools
-    ]
-
-
 async def integration_tools(user_id: str, integration_id: str) -> list[BaseTool]:
     """Return every tool the integration exposes to this user; raise when none can be reached.
 
@@ -139,11 +114,11 @@ async def integration_tools(user_id: str, integration_id: str) -> list[BaseTool]
     """
     subagent = get_subagent_by_id(integration_id)
     if subagent is not None and subagent.mcp_config is None:
+        registry = await get_tool_registry()
         if subagent.managed_by == "composio":
-            tools = await _composio_tools(subagent)
-        else:
-            category = (await get_tool_registry()).get_category_by_space(subagent.config.tool_space)
-            tools = category.get_tool_objects() if category else []
+            await register_composio_subagent_tools(subagent, registry)
+        category = registry.get_category_by_space(subagent.config.tool_space)
+        tools = category.get_tool_objects() if category else []
     else:
         client = await get_mcp_client(user_id=user_id)
         tools = await client.ensure_connected(integration_id)
