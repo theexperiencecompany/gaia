@@ -12,6 +12,7 @@
 
 import { join } from "node:path";
 import { BrowserWindow, systemPreferences } from "electron";
+import { updateDesktopSettings } from "../settings";
 import { loadAppRoute } from "./load-url";
 
 /** Reference to the listener window (if created). */
@@ -44,6 +45,7 @@ function requestMicrophoneAccess(): void {
  * `/wake-listener` route in the background.
  */
 export async function createWakeListenerWindow(): Promise<void> {
+  if (listenerWindow && !listenerWindow.isDestroyed()) return;
   requestMicrophoneAccess();
 
   listenerWindow = new BrowserWindow({
@@ -68,10 +70,17 @@ export async function createWakeListenerWindow(): Promise<void> {
   await loadAppRoute(listenerWindow, "/wake-listener");
 }
 
-/** Destroy the listener window (app shutdown). */
+/** Destroy the listener window (wake word turned off, or app shutdown). */
 export function destroyWakeListenerWindow(): void {
   if (listenerWindow && !listenerWindow.isDestroyed()) {
     listenerWindow.destroy();
     listenerWindow = null;
   }
+}
+
+/** Persist the wake-word preference and start or stop the listener to match. */
+export async function setWakeWordEnabled(enabled: boolean): Promise<void> {
+  updateDesktopSettings({ wakeWordEnabled: enabled });
+  if (enabled) await createWakeListenerWindow();
+  else destroyWakeListenerWindow();
 }

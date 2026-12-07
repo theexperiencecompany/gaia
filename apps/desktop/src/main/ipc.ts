@@ -41,6 +41,7 @@ import {
   showAssistantPopup,
 } from "./windows/assistant-popup";
 import { getMainWindow } from "./windows/main";
+import { setWakeWordEnabled } from "./windows/wake-listener";
 
 function isCloudAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return event.senderFrame?.origin === getCloudOrigin();
@@ -135,6 +136,10 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
 
   ipcMain.handle(IPC.desktopSettingsSetIcon, (_event, id: string) =>
     setAppIcon(String(id)),
+  );
+
+  ipcMain.handle(IPC.desktopSettingsSetWakeWord, (_event, enabled: unknown) =>
+    setWakeWordEnabled(enabled === true),
   );
 
   // Only GAIA Cloud's web app may change servers, so a page served by a

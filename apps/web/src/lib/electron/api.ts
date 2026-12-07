@@ -67,6 +67,8 @@ export interface ElectronAPI {
     callback: (state: DesktopUpdateState) => void,
   ) => () => void;
   restartToUpdate?: () => Promise<void>;
+  /** Optional: desktop builds before 0.10 always run the wake word and lack it. */
+  setWakeWordEnabled?: (enabled: boolean) => Promise<void>;
   /** Device bridge control surface (pair, tunnel run/stop, MCP servers). Every
    * call resolves to a {@link BridgeInvokeResult} envelope; the device refresh
    * token never crosses this boundary. */

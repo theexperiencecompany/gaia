@@ -234,6 +234,10 @@ const api = {
   setAppIcon: (id: string): Promise<boolean> =>
     ipcRenderer.invoke(IPC.desktopSettingsSetIcon, id),
 
+  /** Turn the "Hey GAIA" wake word on or off; persists and starts or stops the listener. */
+  setWakeWordEnabled: (enabled: boolean): Promise<void> =>
+    ipcRenderer.invoke(IPC.desktopSettingsSetWakeWord, enabled),
+
   /** Validate a self-hosted server address; on success the app relaunches
    * against it. Accepted only from the bundled web app. */
   connectSelfHostServer: (

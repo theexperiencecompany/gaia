@@ -10,10 +10,14 @@
  */
 
 import { join } from "node:path";
-import { BrowserWindow, type Event, screen, shell } from "electron";
+import { BrowserWindow, type Event, screen, session, shell } from "electron";
 import { getApiOrigin } from "../api-origin";
 import { resourcePath } from "../resources";
-import { getAppOrigin, getCloudOrigin } from "../server-config";
+import {
+  getAppOrigin,
+  getCloudOrigin,
+  getSessionCookieName,
+} from "../server-config";
 import { loadServerForm } from "../server-switch";
 import { getDesktopSettings } from "../settings";
 import { loadAppRoute } from "./load-url";
@@ -54,13 +58,20 @@ function guardNavigation(event: Event, url: string): void {
 /** Argument the updater relaunches with, so the app reopens where it was. */
 export const OPEN_PATH_ARG = "--open-path=";
 
-/** The first route to load: the pre-update page after an update, else the login gate. */
-function initialRoute(): string {
+/**
+ * The first route to load: the pre-update page after an update, else straight
+ * to chat when a session cookie is stored (skipping the login gate's page load
+ * and session check), else the login gate.
+ */
+async function initialRoute(): Promise<string> {
   const arg = process.argv.find((a) => a.startsWith(OPEN_PATH_ARG));
   const path = arg?.slice(OPEN_PATH_ARG.length);
-  return path?.startsWith("/") && !path.startsWith("//")
-    ? path
-    : "/desktop-login";
+  if (path?.startsWith("/") && !path.startsWith("//")) return path;
+  const cookies = await session.defaultSession.cookies.get({
+    url: getApiOrigin(),
+    name: getSessionCookieName(),
+  });
+  return cookies.length > 0 ? "/c" : "/desktop-login";
 }
 
 /** Reference to the current main window (if any). */
@@ -193,7 +204,7 @@ export async function createMainWindow(): Promise<void> {
     },
   );
 
-  loadAppRoute(mainWindow, initialRoute()).catch(console.error);
+  await loadAppRoute(win, await initialRoute());
 }
 
 /**

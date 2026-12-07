@@ -10,6 +10,7 @@ import {
   useLoginModalActions,
 } from "@/features/auth/hooks/useLoginModal";
 import { useSetupStatus } from "@/features/settings/hooks/useSetupStatus";
+import { useElectron } from "@/hooks/useElectron";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { isSelfhostWeb } from "@/lib/selfhost";
@@ -64,10 +65,13 @@ export default function LoginModal() {
                 </div>
                 {isSelfhostWeb() ? (
                   <InstanceSignIn
-                    onLocalSignIn={() => setLoginModalOpen(false)}
+                    onInAppSignIn={() => setLoginModalOpen(false)}
                   />
                 ) : (
-                  <SignInButton isLocalAuth={false} />
+                  <SignInButton
+                    isLocalAuth={false}
+                    onInAppSignIn={() => setLoginModalOpen(false)}
+                  />
                 )}
               </div>
             </Modal.Body>
@@ -83,14 +87,14 @@ export default function LoginModal() {
  * no WorkOS routes, so Sign in goes to /login. Read only while the modal is
  * open; an unreadable status offers a retry, never a WorkOS button.
  */
-function InstanceSignIn({ onLocalSignIn }: { onLocalSignIn: () => void }) {
+function InstanceSignIn({ onInAppSignIn }: { onInAppSignIn: () => void }) {
   const { data, isError, isFetching, refetch } = useSetupStatus();
 
   if (data) {
     return (
       <SignInButton
         isLocalAuth={data.auth_mode === "local"}
-        onLocalSignIn={onLocalSignIn}
+        onInAppSignIn={onInAppSignIn}
       />
     );
   }
@@ -116,11 +120,12 @@ function InstanceSignIn({ onLocalSignIn }: { onLocalSignIn: () => void }) {
 
 interface SignInButtonProps {
   isLocalAuth: boolean;
-  onLocalSignIn?: () => void;
+  onInAppSignIn?: () => void;
 }
 
-function SignInButton({ isLocalAuth, onLocalSignIn }: SignInButtonProps) {
+function SignInButton({ isLocalAuth, onInAppSignIn }: SignInButtonProps) {
   const router = useRouter();
+  const { isElectron } = useElectron();
   return (
     <RaisedButton
       color="#00bbff"
@@ -130,8 +135,12 @@ function SignInButton({ isLocalAuth, onLocalSignIn }: SignInButtonProps) {
           location: "login_modal",
           destination: isLocalAuth ? "/login" : "workos_oauth",
         });
-        if (isLocalAuth) {
-          onLocalSignIn?.();
+        // The desktop app signs in through the browser and its gaia:// callback.
+        if (isElectron) {
+          onInAppSignIn?.();
+          router.push("/desktop-login");
+        } else if (isLocalAuth) {
+          onInAppSignIn?.();
           router.push("/login");
         } else {
           handleAuthLogin();

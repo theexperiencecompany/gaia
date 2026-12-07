@@ -5,6 +5,10 @@
  * @module server-config
  */
 
+import {
+  LOCAL_SESSION_COOKIE,
+  WOS_SESSION_COOKIE,
+} from "@gaia/shared/utils/sessionCookies";
 import { app } from "electron";
 import { getDesktopSettings } from "./settings";
 
@@ -42,4 +46,11 @@ export function getCloudOrigin(): string {
 /** The web origin every app window loads: the self-hosted server when one is chosen. */
 export function getAppOrigin(): string {
   return getDesktopSettings().selfHostOrigin ?? getCloudOrigin();
+}
+
+/** The session cookie the loaded server sets: WorkOS on GAIA Cloud, local on a self-hosted server. */
+export function getSessionCookieName(): string {
+  return getDesktopSettings().selfHostOrigin
+    ? LOCAL_SESSION_COOKIE
+    : WOS_SESSION_COOKIE;
 }

@@ -15,6 +15,7 @@
 @source "../../../config/appConfig.tsx";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
+@source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useGitHubStars.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../i18n/config.ts";

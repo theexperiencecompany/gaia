@@ -21,7 +21,8 @@
  */
 
 import { electronApp, optimizer } from "@electron-toolkit/utils";
-import { app, globalShortcut } from "electron";
+import { app, globalShortcut, session } from "electron";
+import { getApiOrigin } from "./api-origin";
 import { applyPersistedAppIcon } from "./app-icon";
 import { getBridgeHost } from "./bridge/host";
 import { applyLaunchAtLogin, launchedHidden } from "./bridge/launch-at-login";
@@ -31,6 +32,7 @@ import { handleDeepLink } from "./deep-link";
 import { registerIpcHandlers } from "./ipc";
 import { registerPopupShortcut } from "./popup-shortcut";
 import { registerLinuxDevProtocol, registerProtocol } from "./protocol";
+import { getAppOrigin } from "./server-config";
 import { loadServerForm } from "./server-switch";
 import { getDesktopSettings } from "./settings";
 import { setupUpdater } from "./updater";
@@ -85,6 +87,10 @@ let backgroundSurfacesCreated = false;
  * booted. A `--hidden` login launch defers this until the user opens GAIA. */
 let mainSurfaceBooted = false;
 
+/** Set on before-quit. The deferred popup must not be created after it: its
+ * close handler dismisses instead of closing, which would cancel the quit. */
+let quitting = false;
+
 /** Grace period before the splash is force-swapped if the renderer never
  * signals ready (covers page load + hydration). */
 const FALLBACK_SHOW_TIMEOUT_MS = 10_000;
@@ -97,11 +103,13 @@ const FALLBACK_SHOW_TIMEOUT_MS = 10_000;
  * — directly extending how long the splash stays visible.
  */
 function createBackgroundSurfaces(): void {
-  if (backgroundSurfacesCreated) return;
+  if (backgroundSurfacesCreated || quitting) return;
 
   try {
     createAssistantPopup();
-    createWakeListenerWindow().catch(console.error);
+    if (getDesktopSettings().wakeWordEnabled) {
+      createWakeListenerWindow().catch(console.error);
+    }
     // Mark created only after construction succeeds — otherwise a synchronous
     // failure would latch the flag and leave the popup permanently absent,
     // turning the global shortcut into a silent no-op for the whole session.
@@ -138,10 +146,13 @@ function bootMainSurface(): void {
   // is coming.
   if (process.platform === "darwin") app.dock?.show();
 
-  createSplashWindow();
-  applyPersistedAppIcon();
+  // The window's first requests go to these two; open the connections now.
+  session.defaultSession.preconnect({ url: getAppOrigin() });
+  session.defaultSession.preconnect({ url: getApiOrigin() });
 
+  createSplashWindow();
   createMainWindow().catch(console.error);
+  applyPersistedAppIcon();
 
   // Safe before the popup windows exist — toggling is a guarded no-op until
   // createBackgroundSurfaces() runs.
@@ -300,6 +311,7 @@ if (!gotTheLock) {
   });
 
   app.on("before-quit", () => {
+    quitting = true;
     destroyAssistantPopup();
     destroyWakeListenerWindow();
     // Drop the device offline so the backend sees a clean disconnect.

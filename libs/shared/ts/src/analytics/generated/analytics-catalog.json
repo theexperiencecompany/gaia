@@ -7179,7 +7179,8 @@
           "setting": {
             "enum": [
               "popup_shortcut",
-              "app_icon"
+              "app_icon",
+              "wake_word"
             ],
             "title": "Setting",
             "type": "string"
@@ -7196,6 +7197,18 @@
             ],
             "default": null,
             "title": "App Icon Id"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
           }
         },
         "required": [

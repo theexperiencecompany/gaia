@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS: DesktopSettings = {
   bridgeAutoStart: true,
   launchAtLogin: false,
   selfHostOrigin: null,
+  wakeWordEnabled: false,
 };
 
 let cached: DesktopSettings | null = null;
@@ -62,6 +63,10 @@ export function getDesktopSettings(): DesktopSettings {
           ? raw.launchAtLogin
           : DEFAULT_SETTINGS.launchAtLogin,
       selfHostOrigin: parseSelfHostOrigin(raw.selfHostOrigin),
+      wakeWordEnabled:
+        typeof raw.wakeWordEnabled === "boolean"
+          ? raw.wakeWordEnabled
+          : DEFAULT_SETTINGS.wakeWordEnabled,
     };
   } catch {
     cached = { ...DEFAULT_SETTINGS };

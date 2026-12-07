@@ -97,6 +97,9 @@ export interface DesktopSettings {
   launchAtLogin: boolean;
   /** Origin of the self-hosted GAIA server the app loads, or null for GAIA Cloud. */
   selfHostOrigin: string | null;
+  /** Listen for "Hey GAIA" in a hidden window. Off by default: it keeps the
+   * microphone open and a renderer (~65 MB) running. */
+  wakeWordEnabled: boolean;
 }
 
 /** Query param on the bundled /desktop-login that opens the self-hosted server

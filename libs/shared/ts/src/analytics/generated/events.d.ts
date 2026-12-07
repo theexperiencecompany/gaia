@@ -1381,8 +1381,9 @@ export interface EventProperties {
     "count": number;
   };
   "settings:desktop_preference_changed": {
-    "setting": "popup_shortcut" | "app_icon";
+    "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
+    "enabled"?: boolean;
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";

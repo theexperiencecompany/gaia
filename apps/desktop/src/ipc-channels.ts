@@ -29,6 +29,7 @@ export const IPC = {
   desktopSettingsGet: "desktop-settings:get",
   desktopSettingsSetShortcut: "desktop-settings:set-shortcut",
   desktopSettingsSetIcon: "desktop-settings:set-icon",
+  desktopSettingsSetWakeWord: "desktop-settings:set-wake-word",
   desktopServerConnect: "desktop-server:connect",
   desktopServerUseCloud: "desktop-server:use-cloud",
   updateGetState: "update:get-state",
