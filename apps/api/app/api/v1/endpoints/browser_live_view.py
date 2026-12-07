@@ -31,7 +31,7 @@ from app.browser_host.pumps import is_closed, pump_until_first_close
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
-    BROWSER_WS_SESSION_GONE,
+    LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
 from app.schemas.browser import HandoffDecisionRequest, HandoffDecisionResponse
@@ -174,7 +174,7 @@ async def live_view_ws(
         log.warning(
             f"{LogTag.BROWSER} browser live view has no host stream", reason="no_host_stream"
         )
-        await websocket.close(code=BROWSER_WS_SESSION_GONE)
+        await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
         return
 
     await websocket.accept()
@@ -193,8 +193,8 @@ async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _Connec
                 ends(),
                 sockets=(client_ws,),
             )
-            if host_ws.close_code == BROWSER_WS_SESSION_GONE:
-                close_code = BROWSER_WS_SESSION_GONE
+            if host_ws.close_code == LiveViewCloseCode.SESSION_GONE:
+                close_code = LiveViewCloseCode.SESSION_GONE
     except (OSError, websockets.exceptions.WebSocketException) as exc:
         log.warning(
             f"{LogTag.BROWSER} browser live view host unreachable", error_type=type(exc).__name__

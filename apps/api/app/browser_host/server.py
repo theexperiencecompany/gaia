@@ -63,8 +63,8 @@ from app.config.deployment import DeploymentKind
 from app.constants.browser import (
     BROWSER_HOST_DEADLINE_HEADER,
     BROWSER_HOST_KEY_HEADER,
-    BROWSER_WS_SESSION_GONE,
     HostRequestFailure,
+    LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log, log_context
@@ -406,7 +406,7 @@ async def _admit_ws(
     session = _host.get(session_id)
     if session is None:
         log.fail(HostRequestFailure.SESSION_NOT_FOUND)
-        await websocket.close(code=BROWSER_WS_SESSION_GONE)
+        await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
         return None
     token = websocket.query_params.get(_WS_TOKEN_PARAM)
     if token is None or not secrets.compare_digest(token, token_of(session)):
@@ -444,5 +444,5 @@ async def live_endpoint(websocket: WebSocket, session_id: str) -> None:
             # Teardown unregisters the session before its page goes: say so, or the viewer redials.
             ended = _host.get(session_id) is not session
             await websocket.close(
-                code=BROWSER_WS_SESSION_GONE if ended else status.WS_1000_NORMAL_CLOSURE
+                code=LiveViewCloseCode.SESSION_GONE if ended else status.WS_1000_NORMAL_CLOSURE
             )

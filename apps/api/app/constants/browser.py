@@ -11,7 +11,7 @@ tool. A sign-in, code, payment or CAPTCHA the user does themselves goes through
 browser_handoff.
 """
 
-from enum import Enum, StrEnum
+from enum import Enum, IntEnum, StrEnum
 
 # ---------------------------------------------------------------------------
 # Tool identity
@@ -186,8 +186,13 @@ SECRET_MASK = "[hidden]"  # nosec B105 -- the placeholder shown in place of a ty
 BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS = 3.0
 BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 
-#: Live-view and CDP socket close code: the session is gone, so a viewer must not redial it.
-BROWSER_WS_SESSION_GONE = 4404
+
+class LiveViewCloseCode(IntEnum):
+    """Live-view and CDP socket close codes GAIA sends; the web reads them from the API types."""
+
+    #: The session is gone, so a viewer must not redial it.
+    SESSION_GONE = 4404
+
 
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.

@@ -23,7 +23,7 @@ from websockets.frames import Close
 
 from app.api.v1.endpoints import browser_live_view as blv
 from app.config.settings import settings
-from app.constants.browser import BROWSER_WS_SESSION_GONE, BrowserEngine
+from app.constants.browser import BrowserEngine, LiveViewCloseCode
 from app.constants.http import API_V1_PREFIX
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
@@ -414,7 +414,7 @@ async def test_a_web_socket_ends_when_its_token_lapses(
 @pytest.mark.parametrize(
     ("host_code", "viewer_code"),
     [
-        (BROWSER_WS_SESSION_GONE, BROWSER_WS_SESSION_GONE),
+        (LiveViewCloseCode.SESSION_GONE, LiveViewCloseCode.SESSION_GONE),
         # Any other close is a drop the viewer redials.
         (status.WS_1011_INTERNAL_ERROR, status.WS_1000_NORMAL_CLOSURE),
     ],

@@ -1,13 +1,14 @@
+import type { LiveViewCloseCode } from "@shared/api/generated";
 import { SITE_URL } from "@/config/site";
 
 /** Mirrors `BROWSER_PROFILE_TTL_DAYS` in apps/api/app/constants/browser.py —
  * saved-site session data auto-expires this long after its last use. */
 export const SAVED_LOGIN_TTL_DAYS = 90;
 
-/** Mirrors `BROWSER_WS_SESSION_GONE` in apps/api/app/constants/browser.py — the
- * live-view socket closes with it when the session has ended, so a viewer stops
- * instead of minting a new link for a session that no longer exists. */
-export const LIVE_VIEW_SESSION_GONE_CLOSE_CODE = 4404;
+/** The live-view socket closes with it when the session has ended, so a viewer
+ * stops instead of minting a new link for a session that no longer exists. Typed
+ * against the API's `LiveViewCloseCode`, so a changed code fails to compile. */
+export const LIVE_VIEW_SESSION_GONE_CLOSE_CODE: LiveViewCloseCode = 4404;
 
 /** The API the `gaia connect` tool talks to unless told otherwise — mirrors the
  * `--api` default in tools/gaia-connect/flags.go. The modal only spells out
