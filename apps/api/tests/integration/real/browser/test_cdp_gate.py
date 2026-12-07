@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+import contextlib
 from dataclasses import dataclass
 import itertools
 import json
+import os
+from pathlib import Path
+import tempfile
 import time
 from typing import Any
 
@@ -24,6 +28,10 @@ import websockets
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, SECRET_MASK, BrowserEngine
+from app.constants.browser_sandbox import (
+    BROWSER_CELL_COMMAND_MARGIN_SECONDS,
+    SANDBOX_BROWSER_QUIET_ENV,
+)
 from app.services.browser.irreversible import Gesture
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
@@ -40,6 +48,12 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 _KEY = "gate-test-key"
 _WAIT_SECONDS = 10.0
 _POLL_SECONDS = 0.05
+#: The runner starts browser-use's daemon and REPL worker before it says ready.
+_RUNNER_START_SECONDS = 120.0
+#: The runner checks its host each idle tick (15 s), so it is gone within two.
+_RUNNER_EXIT_SECONDS = 40.0
+#: A cell's timeout, and the API's margin past it for the runner's tab read and the answer.
+_CELL_SECONDS, _CELL_ANSWER_SLACK_SECONDS = 8.0, BROWSER_CELL_COMMAND_MARGIN_SECONDS
 
 
 @dataclass
@@ -493,3 +507,93 @@ async def test_a_press_on_a_form_s_blank_space_reaches_no_control_and_is_not_hel
     pressed = await sandbox.press(*blank)
 
     assert "error" not in pressed
+
+
+@dataclass
+class _ServingRunner:
+    process: asyncio.subprocess.Process
+    session_id: str
+    http: httpx.AsyncClient
+    command: list[str]
+    env: dict[str, str]
+
+
+@contextlib.asynccontextmanager
+async def _serving_runner(
+    gated: _Gated, sandbox_venv: Path, home: Path
+) -> AsyncIterator[_ServingRunner]:
+    """Start the real sandbox runner on a fresh host session and wait for it to serve."""
+    script = Path(__file__).parents[4] / "scripts" / "sandbox_browser" / "gaia_browser.py"
+    command = [str(sandbox_venv / "bin" / "python"), str(script)]
+    async with httpx.AsyncClient(
+        base_url=gated.host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=30
+    ) as http:
+        created = (await http.post("/sessions", json={})).json()
+        env = {
+            **os.environ,
+            "HOME": str(home),
+            # pytest's temp dir is past macOS's 103-byte socket path limit.
+            "BH_RUNTIME_DIR": tempfile.mkdtemp(prefix="bh-"),
+            "BU_CDP_WS": created["cdp_ws"],
+            **SANDBOX_BROWSER_QUIET_ENV,
+        }
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            "serve",
+            "conversation",
+            created["session_id"],
+            "--idle-seconds",
+            "3600",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+        try:
+            assert process.stdout is not None and process.stderr is not None
+            async with asyncio.timeout(_RUNNER_START_SECONDS):
+                said = await process.stdout.readline()
+            assert b'"ready"' in said, (await process.stderr.read()).decode()[-2000:]
+            yield _ServingRunner(process, created["session_id"], http, command, env)
+        finally:
+            if process.returncode is None:
+                process.kill()
+
+
+async def test_the_sandbox_runner_lives_as_long_as_its_host_session(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """It keeps the executor's variables while the host serves, and never outlives the browser."""
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(_RUNNER_EXIT_SECONDS):
+                await runner.process.wait()
+        await runner.http.delete(f"/sessions/{runner.session_id}")
+
+        async with asyncio.timeout(_RUNNER_EXIT_SECONDS):
+            await runner.process.wait()
+
+
+async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        cell = await asyncio.create_subprocess_exec(
+            *runner.command,
+            "cell",
+            runner.session_id,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            env=runner.env,
+        )
+        out, _ = await asyncio.wait_for(
+            cell.communicate(
+                json.dumps(
+                    {"code": "import time\ntime.sleep(60)", "timeout": _CELL_SECONDS}
+                ).encode()
+                + b"\n"
+            ),
+            _CELL_SECONDS + _CELL_ANSWER_SLACK_SECONDS,
+        )
+
+    result = json.loads(out.decode().strip().splitlines()[-1])["result"]
+    assert result["error"]

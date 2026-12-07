@@ -15,7 +15,7 @@ from e2b import CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 import pytest
 
-from app.constants.browser import BROWSER_IDLE_SECONDS
+from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     BROWSER_CELL_TIMEOUT_SECONDS,
@@ -217,7 +217,7 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
     serve_cmd, serve_kw, serve = fake.handles[1]
     assert serve_cmd == (
         f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve c1 s1 "
-        f"--idle-seconds {BROWSER_IDLE_SECONDS} 2>>{SANDBOX_BROWSER_LOG_DIR / 's1.log'}"
+        f"--idle-seconds {BROWSER_RUNNER_IDLE_SECONDS} 2>>{SANDBOX_BROWSER_LOG_DIR / 's1.log'}"
     )
     assert serve_kw["envs"] == {"BU_CDP_WS": "ws://host/cdp/s1", **SANDBOX_BROWSER_QUIET_ENV}
     assert serve_kw["timeout"] == 0
@@ -342,7 +342,7 @@ async def test_a_cell_that_never_answers_is_ended_at_its_budget(
     monkeypatch.setattr(sandbox_runner, "BROWSER_CELL_COMMAND_MARGIN_SECONDS", 0.01)
     fake = sandbox([[]])
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(BrowserUnavailableError, match="did not answer"):
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert fake.handles[0][2].killed

@@ -2,11 +2,12 @@
 
 serve CONVERSATION SESSION: started by the API when the browser opens, with BU_CDP_WS (the
 host's gated CDP URL for that host session). It holds the browser-harness daemon and the
-REPL worker, listens on the session's unix socket, and exits once no cell came for
---idle-seconds (the host session is gone by then).
+REPL worker, listens on the session's unix socket, and exits once the host session is
+gone (its CDP connection answers no command) or no cell came for --idle-seconds.
 
 cell SESSION: one browser_python call. Reads {"code", "timeout"} from stdin and runs it
-through serve. A question the cell asks GAIA (a page-JavaScript check, a secret to type)
+through serve, a worker's start counted inside the timeout and the tab read after it
+bounded on its own. A question the cell asks GAIA (a page-JavaScript check, a secret to type)
 is printed as one {"ask": ...} line, and its answer is read back from stdin. The last
 line printed is {"result": ...}, or {"down": true} when no runner serves the session.
 """
@@ -40,6 +41,10 @@ _ASK, _RESULT, _DOWN = "ask", "result", "down"
 #: A question that needs no answer from the API: the runner keeps it for the cell's result.
 _REFUSED = "refused"
 _IDLE_CHECK_SECONDS = 15.0
+#: How long the tab read after a cell may take; the API's cell margin covers it.
+_PAGE_READ_SECONDS = 5.0
+#: What a cell's code still gets when its worker's start took nearly all of its timeout.
+_MIN_CELL_SECONDS = 1.0
 
 
 class _Runner:
@@ -82,18 +87,29 @@ class _Runner:
         self.client, self.refusal = (reader, writer), None
         self.last_used = time.monotonic()
         try:
-            await self._set_up_worker()
-            result = await self.repl.call("exec", request["code"], request["timeout"])
+            result = await self._run(request["code"], self.last_used + request["timeout"])
         finally:
             self.client = None
             self.last_used = time.monotonic()
         try:
-            result["page"] = await asyncio.to_thread(self._page)
-        except (RuntimeError, OSError) as exc:
+            async with asyncio.timeout(_PAGE_READ_SECONDS):
+                result["page"] = await asyncio.to_thread(self._page)
+        except (RuntimeError, OSError, TimeoutError) as exc:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
-            result["page"] = {"attached": None, "tabs": [], "unread": str(exc)}
+            result["page"] = {"attached": None, "tabs": [], "unread": repr(exc)}
         result["refusal"] = self.refusal
         writer.write(json.dumps({_RESULT: result}).encode() + b"\n")
+
+    async def _run(self, code: str, deadline: float) -> dict:
+        """Run code in a set-up worker, the worker's start and setup counted against the cell's own deadline."""
+        try:
+            async with asyncio.timeout(deadline - time.monotonic()):
+                await self._set_up_worker()
+        except TimeoutError:
+            return {"error": "The browser worker did not start in time; run the cell again"}
+        return await self.repl.call(
+            "exec", code, max(deadline - time.monotonic(), _MIN_CELL_SECONDS)
+        )
 
     async def _set_up_worker(self) -> None:
         """Rebind type_secret in a worker started since the last cell (the first, or one a timeout replaced)."""
@@ -121,13 +137,24 @@ def _socket(session: str) -> Path:
     return SOCKET_DIR / f"{session}.sock"
 
 
-async def _exit_when_idle(runner: _Runner, idle_seconds: float) -> None:
-    """Return once no cell has run for idle_seconds; each cell pushes the deadline back."""
+def _host_gone(runner: _Runner) -> bool:
+    """Whether the host ended the session: its CDP connection then fails every live command."""
+    try:
+        _daemon_cdp(runner.browser.name, "Target.getTargets")
+    except (RuntimeError, OSError):
+        return True
+    return False
+
+
+async def _exit_when_done(runner: _Runner, idle_seconds: float) -> None:
+    """Return between cells once the host session is gone or no cell has run for idle_seconds."""
     while True:
+        await asyncio.sleep(_IDLE_CHECK_SECONDS)
+        if runner.client is not None:
+            continue
         idle_for = time.monotonic() - runner.last_used
-        if runner.client is None and idle_for >= idle_seconds:
+        if idle_for >= idle_seconds or await asyncio.to_thread(_host_gone, runner):
             return
-        await asyncio.sleep(max(idle_seconds - idle_for, _IDLE_CHECK_SECONDS))
 
 
 async def serve(session: str, idle_seconds: float) -> None:
@@ -148,7 +175,7 @@ async def serve(session: str, idle_seconds: float) -> None:
     print(json.dumps({"ready": True}), flush=True)
     try:
         async with server:
-            await _exit_when_idle(runner, idle_seconds)
+            await _exit_when_done(runner, idle_seconds)
     finally:
         socket_path.unlink(missing_ok=True)
         await repl.close()

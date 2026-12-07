@@ -13,7 +13,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import json
-from typing import Any
+from typing import Any, NamedTuple
+
+from pydantic import ValidationError
 
 from app.browser_host.cdp_mux import (
     CdpCommandError,
@@ -37,14 +39,25 @@ from app.browser_host.gate_records import (
     SecretDocument,
     code_hash,
 )
+from app.constants.browser import UserOnlyStep
 from app.services.browser.elements import (
     ELEMENT_FACTS_FUNCTION,
+    FIELD_FACTS_SCRIPT,
     PAGE_ELEMENT,
+    PAGE_FIELDS,
     PageElement,
 )
-from app.services.browser.irreversible import FRAME_TAGS, Gesture, accepted_terms, final_kind
+from app.services.browser.irreversible import (
+    FRAME_TAGS,
+    Gesture,
+    accepted_terms,
+    final_kind,
+    label_kind,
+)
 from app.services.browser.user_only import typed_by_gaia_only, user_only_step
 
+#: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
+JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
 #: How long one of the gate's own reads may take; the engine is on this host.
 _GATE_READ_TIMEOUT_SECONDS = 5.0
 #: CDP's implementation-defined server-error code, used for a refused command.
@@ -282,6 +295,16 @@ class PageInspector:
         frame = (await self._call("Page.getFrameTree", {}, session))["frameTree"]["frame"]
         return SecretDocument(frame["id"], frame["loaderId"])
 
+    async def typed_only_field(self, session: str) -> UserOnlyStep | None:
+        """Return why only GAIA may type on the session's document (a password or code field); None without one."""
+        reply = await self._call(
+            "Runtime.evaluate",
+            {"expression": FIELD_FACTS_SCRIPT, "returnByValue": True, "throwOnSideEffect": True},
+            session,
+        )
+        fields = PAGE_FIELDS.validate_python(reply["result"].get("value"))
+        return next((step for field in fields if (step := typed_by_gaia_only(field))), None)
+
     async def url(self, session: str) -> str:
         """Return the URL of the document the session drives."""
         reply = await self._call(
@@ -291,6 +314,14 @@ class PageInspector:
         )
         value = reply["result"].get("value")
         return value if isinstance(value, str) else ""
+
+
+class OpenDialog(NamedTuple):
+    """A JavaScript dialog the engine opened: its type, its question and the page that asked it."""
+
+    type: str
+    message: str
+    url: str
 
 
 class CdpGate:
@@ -303,10 +334,10 @@ class CdpGate:
         self._record = record
         self._secret_documents = secret_documents
         # CDP session -> (dialog type, its message) while a JavaScript dialog is open there.
-        self._dialogs: dict[str, tuple[str, str]] = {}
+        self._dialogs: dict[str, OpenDialog] = {}
         # CDP session -> the page target it drives, from the engine's attach events.
         self._pages: dict[str, str] = {}
-        self._dialog_waiters: list[asyncio.Future[tuple[str, str]]] = []
+        self._dialog_waiters: list[asyncio.Future[OpenDialog]] = []
 
     async def close(self) -> None:
         """Release what the gate attached to read the page."""
@@ -324,7 +355,11 @@ class CdpGate:
                 self._pages[attached] = target
         elif method == _DIALOG_OPENING:
             params = _params(frame)
-            opened = (str(params.get("type", "")), str(params.get("message", "")))
+            opened = OpenDialog(
+                str(params.get("type", "")),
+                str(params.get("message", "")),
+                str(params.get("url", "")),
+            )
             self._dialogs[session] = opened
             waiters, self._dialog_waiters = self._dialog_waiters, []
             for waiter in waiters:
@@ -337,9 +372,9 @@ class CdpGate:
         """Return the page a session drives; one attached before this connection keys by itself."""
         return self._pages.get(session, session)
 
-    def next_dialog(self) -> asyncio.Future[tuple[str, str]]:
-        """Resolve with (type, message) of the next JavaScript dialog the engine opens."""
-        waiter: asyncio.Future[tuple[str, str]] = asyncio.get_running_loop().create_future()
+    def next_dialog(self) -> asyncio.Future[OpenDialog]:
+        """Resolve with the next JavaScript dialog the engine opens."""
+        waiter: asyncio.Future[OpenDialog] = asyncio.get_running_loop().create_future()
         self._dialog_waiters.append(waiter)
         return waiter
 
@@ -364,13 +399,7 @@ class CdpGate:
         key = PermitKey(self._page(session), _SECRET_READ, code_hash(code))
         if document not in self._secret_documents or self._record.holds(key):
             return None
-        return self._record.refuse(
-            RefusalKind.NEEDS_CHECK,
-            SECRET_PAGE_READ,
-            url=await self._safe_url(session),
-            code=code,
-            permit=key,
-        )
+        return await self._hold_code(session, SECRET_PAGE_READ, code, key)
 
     def prepare_evaluation(self, message: CdpFrame) -> tuple[CdpFrame, bool]:
         """Return the evaluation to send and whether it runs side-effect free (no permit for its code)."""
@@ -386,12 +415,18 @@ class CdpGate:
         """Keep the refusal of an evaluation V8 stopped for a side effect: the classifier decides it."""
         session = _session_of(message)
         code = _code_of(message)
-        return self._record.refuse(
-            RefusalKind.NEEDS_CHECK,
-            "Run page JavaScript that changes the page",
-            url=await self._safe_url(session),
-            code=code,
-            permit=PermitKey(self._page(session), "code", code_hash(code)),
+        key = PermitKey(self._page(session), "code", code_hash(code))
+        try:
+            typed_only = await self._inspect.typed_only_field(session)
+        except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
+            return self._refuse_unreadable(exc)
+        if typed_only is not None:
+            # Page JavaScript could fill a field only a secret may: the user decides, never the judge.
+            return await self._hold_code(
+                session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
+            )
+        return await self._hold_code(
+            session, "Run page JavaScript that changes the page", code, key
         )
 
     async def check(self, message: CdpFrame) -> Refusal | None:
@@ -499,21 +534,32 @@ class CdpGate:
             return None
         session = _session_of(message)
         opened = self._dialogs.get(session)
-        if opened is None or opened[0] not in _COMMITTING_DIALOGS:
+        if opened is None or opened.type not in _COMMITTING_DIALOGS:
             return None
-        dialog_type, text = opened
         key = PermitKey(self._page(session), "dialog", "")
         if self._record.take(key):
             return None
+        kind = label_kind(opened.message)
         return self._record.refuse(
             RefusalKind.NEEDS_APPROVAL,
-            f'Answer OK to the page\'s question "{text}"',
-            category=dialog_type,
+            f'Answer OK to the page\'s question "{opened.message}"',
+            url=opened.url,
+            # A question whose words name no final step is one the user reads every time.
+            category=kind.value if kind else "",
             permit=key,
         )
 
-    async def _safe_url(self, session: str) -> str:
+    async def _hold_code(
+        self,
+        session: str,
+        summary: str,
+        code: str,
+        key: PermitKey,
+        kind: RefusalKind = RefusalKind.NEEDS_CHECK,
+    ) -> Refusal:
+        """Hold page JavaScript on the page it would run on; refuse it when that page is unreadable."""
         try:
-            return await self._inspect.url(session)
-        except (CdpCommandError, CDPTimeoutError):
-            return ""
+            url = await self._inspect.url(session)
+        except (CdpCommandError, CDPTimeoutError) as exc:
+            return self._refuse_unreadable(exc)
+        return self._record.refuse(kind, summary, url=url, code=code, permit=key)

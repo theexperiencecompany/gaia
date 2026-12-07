@@ -33,7 +33,7 @@ from app.browser_host.cdp_policy import (
     CdpRule,
     rule_for,
 )
-from app.browser_host.proxy_gate import CdpGate, is_side_effect_reply, refusal_reply
+from app.browser_host.proxy_gate import CdpGate, OpenDialog, is_side_effect_reply, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.log_tags import LogTag
@@ -329,7 +329,7 @@ class _Bridge:
             if guarded and is_side_effect_reply(reply):
                 refusal = await self.gate.refuse_side_effect(message)
                 self._log_refusal(message, refusal.summary)
-                return refusal_reply(None, f"{refusal.summary}: needs a check", refusal)
+                return refusal_reply(None, f"{refusal.summary}: {refusal.kind.value}", refusal)
             return reply
         refusal = await self.gate.check(message)
         if refusal is not None:
@@ -364,7 +364,7 @@ class _Bridge:
         """Run a batch command; answer with the dialog instead when one opens while Chrome holds its reply."""
         opened = self.gate.next_dialog()
         running = asyncio.ensure_future(self._run_gated(command))
-        racing: list[asyncio.Task[CdpFrame] | asyncio.Future[tuple[str, str]]] = [running, opened]
+        racing: list[asyncio.Task[CdpFrame] | asyncio.Future[OpenDialog]] = [running, opened]
         await asyncio.wait(racing, return_when=asyncio.FIRST_COMPLETED)
         if running.done():
             opened.cancel()
@@ -372,8 +372,8 @@ class _Bridge:
         # Chrome answers the command once the dialog is handled; that late reply has no one to go to.
         self.gated.add(running)
         running.add_done_callback(self.gated.discard)
-        dialog_type, text = opened.result()
-        return {"dialog": {"type": dialog_type, "message": text}}
+        dialog = opened.result()
+        return {"dialog": {"type": dialog.type, "message": dialog.message}}
 
     async def engine_to_client(self) -> None:
         """Forward each queued engine frame this context may see back to the client."""

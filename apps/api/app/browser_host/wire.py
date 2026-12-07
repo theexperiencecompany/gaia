@@ -89,7 +89,7 @@ class TypedSecret(BaseModel):
 
 
 class HostConflict(BaseModel):
-    """A 409's body: why the host can never take the step (not_permittable, field_not_on_site)."""
+    """A 409's body: why the host can never take the step (not_permittable, refusal_not_found, field_not_on_site)."""
 
     detail: str
 

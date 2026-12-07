@@ -169,7 +169,8 @@ def _is_safe(label: str, form: PageForm | None = None) -> bool:
     )
 
 
-def _label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
+def label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
+    """Return the final step a control's (or a page question's) words name, if any."""
     normalised = _normalise(label)
     # A consent outranks a safe prefix: "Continue and agree to the terms" accepts them.
     weighed = _is_consent(label) or not _is_safe(label, form)
@@ -245,7 +246,7 @@ def _classify_click(element: PageElement) -> IrreversibleKind | None:
 
 
 def _control_kind(element: PageElement) -> IrreversibleKind | None:
-    kind = _label_kind(element.label, element.form)
+    kind = label_kind(element.label, element.form)
     if kind is not None or _is_safe(element.label, element.form):
         return kind
     if element.tag == LINK_TAG:
@@ -272,7 +273,7 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
     if _is_safe(element.label, form):
         return None
     # Not safe even on its form, so the form can make it no safer: the label alone weighs it.
-    return _label_kind(element.label) or IrreversibleKind.SUBMIT
+    return label_kind(element.label) or IrreversibleKind.SUBMIT
 
 
 def _gesture_kind(element: PageElement, gesture: Gesture) -> IrreversibleKind | None:

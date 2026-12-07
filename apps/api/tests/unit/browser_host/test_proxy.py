@@ -40,6 +40,7 @@ from app.browser_host.proxy_gate import SECRET_PAGE_READ
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
+from app.services.browser.elements import FIELD_FACTS_SCRIPT
 from tests.helpers import captured_wide_event
 
 
@@ -443,7 +444,8 @@ class _FakeMux:
         #: What the gate sent the engine itself, and the replies it gets, by method.
         self.exchanged: list[dict[str, Any]] = []
         self.exchange_reply: dict[str, Any] = {"result": {"result": {"value": 1}}}
-        self.reads: dict[str, dict[str, Any]] = {}
+        #: The gate's own reads, by method or by an evaluation's expression; a page with no fields by default.
+        self.reads: dict[str, dict[str, Any]] = {FIELD_FACTS_SCRIPT: {"result": {"value": []}}}
         #: Replies for the next exchanges, in order, before exchange_reply.
         self.exchange_replies: list[dict[str, Any]] = []
         #: Set to hold every exchange until the engine is told to answer.
@@ -465,6 +467,9 @@ class _FakeMux:
     async def send_raw(
         self, method: str, params: dict[str, Any] | None = None, session_id: str | None = None
     ) -> dict[str, Any]:
+        expression = (params or {}).get("expression")
+        if expression in self.reads:
+            return self.reads[expression]
         return self.reads[method]
 
     def subscribe(self, sink: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
@@ -810,7 +815,7 @@ async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record
     assert refusal.kind.value == "needs_check"
     assert refusal.url == "https://shop.test/"
     assert refusal.permit.page == "page-1"
-    assert reply["error"]["message"] == f"{refusal.summary}: needs a check"
+    assert reply["error"]["message"] == f"{refusal.summary}: needs_check"
     assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
 
 

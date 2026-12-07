@@ -283,12 +283,12 @@ async def get_session(request: Request, session_id: str) -> SessionInfo:
 
 @app.get("/sessions/{session_id}/refusals/{refusal_id}")
 async def read_refusal(request: Request, session_id: str, refusal_id: str) -> RefusalInfo:
-    """Return what the CDP gate stopped, from the host's own record; 404 when unknown."""
+    """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
     _require_host_key(request)
     log.set(browser={"session_id": session_id, "operation": "read_refusal"})
     refusal = _host_session(session_id).gate.refusals.get(refusal_id)
     if refusal is None:
-        raise HTTPException(status_code=404, detail="refusal_not_found")
+        raise HTTPException(status_code=409, detail="refusal_not_found")
     return RefusalInfo(
         refusal_id=refusal.refusal_id,
         kind=refusal.kind,

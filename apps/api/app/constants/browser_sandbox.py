@@ -24,7 +24,7 @@ SANDBOX_BROWSER_QUIET_ENV = {"ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UP
 SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS = 240.0
 #: How long the runner may take to start browser-use and attach to the host's browser.
 SANDBOX_BROWSER_START_TIMEOUT_SECONDS = 60.0
-#: A cell's own deadline; the command around it gets a margin to report the timeout.
+#: A cell's deadline in the runner, its worker's start included; the margin covers the runner's 5 s tab read after it and the answer's way back.
 BROWSER_CELL_TIMEOUT_SECONDS = 120.0
 BROWSER_CELL_COMMAND_MARGIN_SECONDS = 15.0
 #: Installs the pinned browser-use unless the venv already has it; the template's run is the same command.

@@ -132,7 +132,7 @@ async def get_session(
 
 
 async def read_refusal(session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
-    """Read what the host's CDP gate stopped, from its own record; BrowserSessionGone when unknown."""
+    """Read what the host's CDP gate stopped, from its own record; BrowserHostConflict when it holds no such refusal."""
     response = await _request(
         HTTPMethod.GET, f"/sessions/{session_id}/refusals/{refusal_id}", host_url
     )

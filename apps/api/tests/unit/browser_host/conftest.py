@@ -78,7 +78,7 @@ class FakeMux:
         "Target.createTarget": {"targetId": "t-low"},
         "Target.getTargets": {"targetInfos": []},
         "Storage.getCookies": {"cookies": []},
-        "Runtime.evaluate": {"result": {"value": None}},
+        "Runtime.evaluate": {"result": {"value": []}},
     }
 
     #: The params a command is refused without, as alternatives: one set must all be present.

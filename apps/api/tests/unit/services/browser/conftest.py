@@ -131,7 +131,7 @@ class FakeHostClient:
     async def read_refusal(self, session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
         self._alive(session_id, host_url)
         if refusal_id not in self.refusals:
-            raise BrowserSessionGone(f"no refusal {refusal_id}")
+            raise BrowserHostConflict(f"no refusal {refusal_id}")
         return self.refusals[refusal_id]
 
     async def permit_refusal(self, session_id: str, refusal_id: str, host_url: str) -> None:

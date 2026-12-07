@@ -21,7 +21,7 @@ from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from pydantic import BaseModel, Field
 
-from app.constants.browser import BROWSER_IDLE_SECONDS
+from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     BROWSER_CELL_TIMEOUT_SECONDS,
@@ -143,7 +143,7 @@ async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHo
             "serve",
             shlex.quote(conversation_id),
             shlex.quote(host.session_id),
-            f"--idle-seconds {BROWSER_IDLE_SECONDS}",
+            f"--idle-seconds {BROWSER_RUNNER_IDLE_SECONDS}",
             f"2>>{log_file}",
         ]
     )
@@ -211,12 +211,15 @@ async def _cell(
     )
     exited = asyncio.ensure_future(_stderr_at_exit(handle))
     await _send(handle, {"code": code, "timeout": BROWSER_CELL_TIMEOUT_SECONDS})
+    deadline = BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
     try:
-        async with asyncio.timeout(
-            BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
-        ):
+        async with asyncio.timeout(deadline):
             while _ASK in (line := await _next_line(lines, exited)):
                 await _send(handle, await answer(CellQuestion.model_validate(line[_ASK])))
+    except TimeoutError as exc:
+        raise BrowserUnavailableError(
+            f"The browser runner did not answer the cell within {deadline:g}s"
+        ) from exc
     finally:
         exited.cancel()
         await handle.kill()

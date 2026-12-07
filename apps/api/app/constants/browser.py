@@ -312,6 +312,9 @@ BROWSER_IDLE_SECONDS = 15 * 60
 #: While the executor waits on the user (an approval, an ask, a handoff) the browser
 #: holds its context this long; then it is paused, to be reopened where it was.
 BROWSER_AWAIT_USER_SECONDS = 30 * 60
+#: How long the sandbox's runner outlives its last cell: the longest a live browser waits
+#: untouched, so a cell after an approval still finds the executor's variables.
+BROWSER_RUNNER_IDLE_SECONDS = max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECONDS)
 #: How long a paused browser can still be reopened where it was.
 BROWSER_PAUSED_SECONDS = 24 * 3600
 #: Redis key of a conversation's paused browser.

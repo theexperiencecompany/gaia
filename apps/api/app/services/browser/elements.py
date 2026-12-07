@@ -66,6 +66,8 @@ FACTS = """const facts = (e, withDefault = true) => {
 };"""
 #: Facts of the element a CDP Runtime.callFunctionOn runs on.
 ELEMENT_FACTS_FUNCTION = f"function() {{ {FACTS} return facts(this); }}"
+#: Facts of every field of the document a CDP Runtime.evaluate runs in.
+FIELD_FACTS_SCRIPT = f"(() => {{ {FACTS} return [...document.querySelectorAll('input, textarea')].map(e => facts(e)); }})()"
 #: The type attribute of a password <input>.
 PASSWORD_INPUT_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 
@@ -131,3 +133,4 @@ class PageElement(BaseModel):
 
 
 PAGE_ELEMENT: TypeAdapter[PageElement | None] = TypeAdapter(PageElement | None)
+PAGE_FIELDS: TypeAdapter[list[PageElement]] = TypeAdapter(list[PageElement])

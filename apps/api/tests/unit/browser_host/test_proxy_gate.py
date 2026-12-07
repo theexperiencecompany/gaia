@@ -29,6 +29,7 @@ from app.browser_host.proxy_gate import (
     CDP_REFUSED_CODE,
     SECRET_PAGE_READ,
     CdpGate,
+    OpenDialog,
     PageInspector,
     is_side_effect_reply,
     refusal_reply,
@@ -139,6 +140,10 @@ def _key(key: str = "", text: str = "", event: str = "keyDown") -> dict[str, Any
         "sessionId": _PAGE,
         "params": {"type": event, "key": key, "text": text},
     }
+
+
+#: The engine's answer to the gate's read of a page's fields when it has none.
+_NO_FIELDS: dict[str, Any] = {"result": {"value": []}}
 
 
 def _eval(code: str = "document.title = 'x'") -> dict[str, Any]:
@@ -548,7 +553,7 @@ def _opened(kind: str, message: str = "Delete this?") -> dict[str, Any]:
     return {
         "method": "Page.javascriptDialogOpening",
         "sessionId": _PAGE,
-        "params": {"type": kind, "message": message},
+        "params": {"type": kind, "message": message, "url": "https://shop.test/cart"},
     }
 
 
@@ -562,11 +567,21 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Answer OK to the page\'s question "Delete this?"'
-    assert refusal.category == kind
+    assert (refusal.category, refusal.url) == ("delete", "https://shop.test/cart")
     assert refusal.permit == PermitKey(_PAGE, "dialog", "")
     record.permit(refusal.refusal_id)
     assert await gate.check(_dialog()) is None
     assert await gate.check(_dialog()) is not None
+
+
+async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreadable() -> None:
+    gate, _ = _gate(_Engine())
+    gate.note_event(_opened("confirm", "Are you sure?"))
+
+    refusal = await gate.check(_dialog())
+
+    assert refusal is not None
+    assert (refusal.kind, refusal.category) == (RefusalKind.NEEDS_APPROVAL, "")
 
 
 async def test_an_alert_a_dismissal_and_a_closed_dialog_go_through() -> None:
@@ -596,7 +611,7 @@ async def test_the_next_dialog_resolves_with_its_type_and_message() -> None:
 
     gate.note_event(_opened("confirm", "Sure?"))
 
-    assert waiter.result() == ("confirm", "Sure?")
+    assert waiter.result() == OpenDialog("confirm", "Sure?", "https://shop.test/cart")
     later = gate.next_dialog()
     assert not later.done()
 
@@ -607,7 +622,7 @@ async def test_a_dialog_named_without_its_type_or_message_reads_as_empty() -> No
 
     gate.note_event({"method": "Page.javascriptDialogOpening", "sessionId": _PAGE, "params": {}})
 
-    assert waiter.result() == ("", "")
+    assert waiter.result() == OpenDialog("", "", "")
 
 
 async def test_a_dialog_closing_where_none_was_open_is_ignored() -> None:
@@ -627,7 +642,10 @@ async def test_an_ungated_command_is_let_through_unread() -> None:
 
 
 async def test_an_evaluation_runs_side_effect_free_until_its_code_is_permitted_once() -> None:
-    engine = _Engine(responses={EVALUATE_METHOD: {"result": {"value": _URL}}})
+    engine = _Engine(
+        responses={EVALUATE_METHOD: {"result": {"value": _URL}}},
+        queues={EVALUATE_METHOD: [_NO_FIELDS]},
+    )
     gate, record = _gate(engine)
     message = _eval()
 
@@ -656,7 +674,10 @@ def _attached(session: str, target: str = "page-1") -> dict[str, Any]:
 
 
 async def test_a_permit_outlives_the_connection_that_was_refused() -> None:
-    engine = _Engine(responses={EVALUATE_METHOD: {"result": {"value": _URL}}})
+    engine = _Engine(
+        responses={EVALUATE_METHOD: {"result": {"value": _URL}}},
+        queues={EVALUATE_METHOD: [_NO_FIELDS]},
+    )
     _at_point(engine, (42, _submit()), (42, _submit()))
     first, record = _gate(engine)
     first.note_event(_attached(_PAGE))
@@ -730,8 +751,50 @@ async def test_a_refusal_whose_page_url_cannot_be_read_names_none() -> None:
     assert refusal.code == ""
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("field", "named"),
+    [
+        ({"input_type": "password"}, "a password field"),
+        ({"autocomplete": "one-time-code"}, "a one-time-code field"),
+    ],
+)
+async def test_changing_page_javascript_on_a_page_with_a_secret_field_waits_for_the_user(
+    field: dict[str, Any], named: str
+) -> None:
+    fields = {"result": {"value": [_facts("Email"), _facts("Secret", **field)]}}
+    engine = _Engine(
+        responses={EVALUATE_METHOD: {"result": {"value": _URL}}},
+        queues={EVALUATE_METHOD: [fields]},
+    )
+    gate, record = _gate(engine)
+    message = _eval("document.querySelector('#pw').value = 'guess'")
+
+    refusal = await gate.refuse_side_effect(message)
+
+    assert (refusal.kind, refusal.summary, refusal.url) == (
+        RefusalKind.NEEDS_APPROVAL,
+        proxy_gate.JS_ON_TYPED_ONLY_PAGE,
+        _URL,
+    ), named
+    record.permit(refusal.refusal_id)
+    assert gate.prepare_evaluation(message) == (message, False)
+
+
+async def test_a_page_whose_fields_cannot_be_read_refuses_its_changing_javascript() -> None:
+    engine = _Engine(queues={EVALUATE_METHOD: [{"result": {"value": "not a list"}}]})
+    gate, _ = _gate(engine)
+
+    refusal = await gate.refuse_side_effect(_eval())
+
+    assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+
+
 async def test_a_page_url_that_is_not_text_reads_as_none() -> None:
-    engine = _Engine(responses={EVALUATE_METHOD: {"result": {"value": 3}}})
+    engine = _Engine(
+        responses={EVALUATE_METHOD: {"result": {"value": 3}}},
+        queues={EVALUATE_METHOD: [_NO_FIELDS]},
+    )
     gate, _ = _gate(engine)
 
     assert (await gate.refuse_side_effect(_eval())).url == ""
@@ -807,19 +870,30 @@ async def test_a_page_whose_document_cannot_be_read_refuses_its_javascript(
     assert named in refusal.summary
 
 
-async def test_a_wedged_engine_refuses_a_gated_step_and_names_no_url() -> None:
+async def test_a_wedged_engine_refuses_a_gated_step() -> None:
     engine = _Engine()
     engine.errors["DOM.getNodeForLocation"] = TimeoutError()
-    engine.errors[EVALUATE_METHOD] = TimeoutError()
     gate, _ = _gate(engine)
 
     refusal = await gate.check(_press())
-    side_effect = await gate.refuse_side_effect(_eval())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
     assert "CDPTimeoutError" in refusal.summary
-    assert side_effect.url == ""
+
+
+@pytest.mark.regression
+async def test_held_page_javascript_on_a_page_whose_address_cannot_be_read_is_refused_not_held_siteless() -> (
+    None
+):
+    engine = _Engine()
+    engine.errors[EVALUATE_METHOD] = TimeoutError()
+    gate, _ = _gate(engine)
+
+    refusal = await gate.refuse_side_effect(_eval())
+
+    assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+    assert "CDPTimeoutError" in refusal.summary
 
 
 async def test_a_frame_tree_without_its_frame_refuses_the_javascript() -> None:

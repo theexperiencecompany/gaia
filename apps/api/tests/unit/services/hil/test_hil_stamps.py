@@ -121,6 +121,21 @@ async def test_held_page_javascript_not_yet_checked_still_names_its_step_and_sit
     assert (stamped_args["step"], stamped_args["site"]) == ("Click Pay $20", "shop.test")
 
 
+async def test_a_stop_whose_words_name_no_kind_still_names_its_step_and_site(
+    host: FakeHostClient,
+) -> None:
+    await _open()
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL)
+
+    stamped_args = await _stamped()
+
+    assert (stamped_args["kind"], stamped_args["step"], stamped_args["site"]) == (
+        None,
+        "Click Pay $20",
+        "shop.test",
+    )
+
+
 async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None:
     await save_record(CONVERSATION_ID, record(user_id="65a1b2c3d4e5f6a7b8c9d0ff"))
     host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT.value)

@@ -56,7 +56,9 @@ async def _submit_stamps(
         refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
         step = refusal.summary
         if refusal.kind is RefusalKind.NEEDS_APPROVAL:
-            kind: IrreversibleKind | None = IrreversibleKind(refusal.category)
+            kind: IrreversibleKind | None = (
+                IrreversibleKind(refusal.category) if refusal.category else None
+            )
         elif refusal.kind is RefusalKind.NEEDS_CHECK and refusal_id in record.judged:
             judged = record.judged[refusal_id]
             kind, step = judged.kind, judged.step
