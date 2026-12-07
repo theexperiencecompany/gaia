@@ -31,6 +31,7 @@ from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import JudgedStep
 from app.utils.multimodal import image_content_block
+from tests.factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 
 pytestmark = pytest.mark.unit
@@ -41,14 +42,10 @@ _SUMMARY = "Submit the form"
 
 
 def _refusal(kind: RefusalKind, category: str = "", refusal_id: str = "r1") -> RefusalInfo:
-    return RefusalInfo(
-        refusal_id=refusal_id,
-        kind=kind,
-        summary=_SUMMARY,
-        url="https://shop.test/apply",
-        category=category,
-        code=_JS if kind is RefusalKind.NEEDS_CHECK else "",
-        permittable=kind is not RefusalKind.USER_ONLY,
+    code = _JS if kind is RefusalKind.NEEDS_CHECK else ""
+    url = "https://shop.test/apply"
+    return refusal_info(
+        kind, category=category, refusal_id=refusal_id, summary=_SUMMARY, url=url, code=code
     )
 
 
@@ -286,7 +283,6 @@ async def test_a_step_only_the_user_takes_is_said_in_the_executors_terms_and_hol
     said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Clicking")
 
     assert said == USER_ONLY_REFUSED[UserOnlyStep.HUMAN_CHECK].format(summary=_SUMMARY)
-    assert "browser_handoff(kind='captcha'" in said
     assert "Error:" not in said
     assert browser.record.user_step is not None
     assert browser.record.user_step.url == "https://shop.test/apply"

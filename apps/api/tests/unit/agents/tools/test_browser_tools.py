@@ -11,7 +11,7 @@ import pytest
 
 from app.agents.tools import browser_tools as tools
 from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import PageLoad, RefusalInfo
+from app.browser_host.wire import PageLoad
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     BROWSER_CLOSED,
@@ -37,6 +37,7 @@ from app.services.browser.store import load_record
 from app.utils.multimodal import ContentBlock, text_content_block
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
+from tests.factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 pytestmark = pytest.mark.unit
@@ -437,14 +438,8 @@ class TestBrowserTools:
     async def test_submit_lets_the_stopped_step_through_once(
         self, service: _BrowserService
     ) -> None:
-        service.host.refusals["r1"] = RefusalInfo(
-            refusal_id="r1",
-            kind=RefusalKind.NEEDS_APPROVAL,
-            summary='Click "Pay"',
-            url=_SAFE_URL,
-            category="pay",
-            code="",
-            permittable=True,
+        service.host.refusals["r1"] = refusal_info(
+            RefusalKind.NEEDS_APPROVAL, category="pay", url=_SAFE_URL
         )
 
         answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
@@ -455,14 +450,11 @@ class TestBrowserTools:
     async def test_submit_of_a_step_only_the_user_may_take_lets_nothing_through(
         self, service: _BrowserService
     ) -> None:
-        service.host.refusals["r1"] = RefusalInfo(
-            refusal_id="r1",
-            kind=RefusalKind.USER_ONLY,
+        service.host.refusals["r1"] = refusal_info(
+            RefusalKind.USER_ONLY,
+            category="human_check",
             summary="Click the CAPTCHA",
             url=_SAFE_URL,
-            category="human_check",
-            code="",
-            permittable=False,
         )
 
         answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "Solve it."})

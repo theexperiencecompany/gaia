@@ -8,6 +8,7 @@ library: the sandbox has neither GAIA nor its dependencies.
 from __future__ import annotations
 
 from enum import StrEnum
+import re
 
 
 class RefusalKind(StrEnum):
@@ -50,3 +51,6 @@ EVALUATE_METHOD = "Runtime.evaluate"
 CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
 #: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
 PAGE_JS_METHODS = frozenset({EVALUATE_METHOD, CALL_FUNCTION_METHOD})
+#: How a cell names the stopped step the executor asks the user about, and how to read it back.
+SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"
+SUBMIT_CALL_PATTERN = re.compile(r"browser_submit\(refusal_id='([^']+)'\)")

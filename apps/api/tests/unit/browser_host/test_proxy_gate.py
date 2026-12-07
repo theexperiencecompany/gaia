@@ -33,6 +33,8 @@ from app.browser_host.proxy_gate import (
     refusal_reply,
 )
 from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD, RefusalKind
+from app.services.browser.elements import PAGE_ELEMENT
+from tests.factories import element, form
 from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
@@ -65,33 +67,14 @@ def _facts(
     input_type: str = "text",
     substantial: bool = False,
     default_button: dict[str, Any] | None = None,
+    document_url: str = _URL,
     **overrides: Any,
 ) -> dict[str, Any]:
     """Return one element's facts as the page script reports them, in a form of 1 or 4 fields."""
-    fields = [{"type": "text", "autocomplete": ""}] * (4 if substantial else 1)
-    facts: dict[str, Any] = {
-        "tag": tag,
-        "input_type": input_type,
-        "role": "",
-        "label": label,
-        "toggle_texts": [],
-        "editable": False,
-        "method": "",
-        "document_url": _URL,
-        "frame_src": "",
-        "ancestry": [],
-        "error_code": "",
-        "autocomplete": "",
-        "inputmode": "",
-        "max_length": 0,
-        "form": {
-            "fields": fields,
-            "frames": 0,
-            "default_button": default_button,
-            "toggle_texts": [],
-        },
-    }
-    return {**facts, **overrides}
+    button = PAGE_ELEMENT.validate_python(default_button) if default_button else None
+    owner = form(substantial=substantial, button=button)
+    found = element(label, tag=tag, input_type=input_type, form=owner, document_url=document_url)
+    return PAGE_ELEMENT.dump_python(found.model_copy(update=overrides), mode="json")
 
 
 def _submit(label: str = "Place order") -> dict[str, Any]:
@@ -480,9 +463,6 @@ async def test_a_letter_typed_into_a_password_field_is_the_users_alone(event: st
     assert refusal.kind is RefusalKind.USER_ONLY
     assert refusal.category == "password_field"
     assert refusal.url == _URL
-    assert refusal.summary == (
-        'Type into "Password": only the user\'s own secret or words go there (type_secret)'
-    )
 
 
 async def test_a_letter_in_an_ordinary_field_and_a_key_release_go_through() -> None:

@@ -25,6 +25,7 @@ from app.constants.browser import (
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_USER_PREFIX,
     HANDOFF_DECISION_STATUS,
+    BrowserTool,
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
@@ -72,7 +73,7 @@ class UserStep(BaseModel):
 class BrowserToolCall(BaseModel):
     """One browser tool call of a run, as its wide event names it: never the page's text."""
 
-    tool: str
+    tool: BrowserTool
     #: How long the answer the executor read was.
     chars: int
 

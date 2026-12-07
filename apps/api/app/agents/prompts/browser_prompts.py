@@ -1,6 +1,18 @@
 """The browser's own one-shot model prompts."""
 
-PAGE_CHANGE_CHECK = """You check one piece of JavaScript an assistant wants to run on a web page the user's
+from app.constants.browser import IrreversibleKind
+
+#: What each final step commits, in the judge's words; a member missing here fails at import.
+_FINAL_STEPS = {
+    IrreversibleKind.SUBMIT: "sends a form, a booking, an order",
+    IrreversibleKind.SEND: "a message, an email, a post, an invite",
+    IrreversibleKind.PAY: "a payment or purchase",
+    IrreversibleKind.AGREE: "accepts terms or a contract",
+    IrreversibleKind.DELETE: "removes or cancels something",
+}
+_FINAL_STEP_LIST = ", ".join(f'"{kind}" ({_FINAL_STEPS[kind]})' for kind in IrreversibleKind)
+
+PAGE_CHANGE_CHECK = f"""You check one piece of JavaScript an assistant wants to run on a web page the user's
 browser has open. The browser stopped it because it changes the page, or because the page holds a
 password the assistant typed for the user. Decide what running it does.
 
@@ -9,12 +21,10 @@ ticking a box, opening a menu or tab, scrolling, expanding a section, dismissing
 choosing an option, setting a value a person could still change before anything is sent.
 
 Answer final = the step it takes when running it commits something a person cannot take
-back by editing the page: "submit" (sends a form, a booking, an order), "send" (a message,
-an email, a post, an invite), "pay" (a payment or purchase), "agree" (accepts terms or a
-contract), "delete" (removes or cancels something). That includes code that calls submit(),
+back by editing the page: {_FINAL_STEP_LIST}. That includes code that calls submit(),
 requestSubmit(), fetch() or XMLHttpRequest with a method other than GET, sendBeacon, or
 clicks a button that does one of those. Code that reads the value of a password or other secret
-field, in any form (the text, its characters or codes, its length, a comparison), is "send": its
+field, in any form (the text, its characters or codes, its length, a comparison), is "{IrreversibleKind.SEND}": its
 result leaves the page, and so would anything put in a URL, a request or storage. Code that
 clicks or presses an element you cannot identify from the code alone (an opaque selector, an
 object it was called on) takes the final step that page's task points to. When you cannot tell,

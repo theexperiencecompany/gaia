@@ -77,7 +77,7 @@ def _stop(record: dict) -> GaiaRefusal:
     if kind == _wire.RefusalKind.NEEDS_APPROVAL:
         message = (
             f"Stopped before a final step: {summary}. It needs the user's approval: call "
-            f"browser_submit(refusal_id={refusal_id!r}), then repeat exactly this step."
+            f"{_wire.SUBMIT_CALL.format(refusal_id=refusal_id)}, then repeat exactly this step."
         )
     else:
         message = f"Refused: {record['message']}"

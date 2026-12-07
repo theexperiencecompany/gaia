@@ -26,6 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from app.browser_host.sandbox_wire import SUBMIT_CALL_PATTERN
 from app.constants.hil import (
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
@@ -52,8 +53,6 @@ _KEY_TERMS_PROMPT = "Extract 3-5 key search terms from this goal"
 #: The tool that marks a request as a browser executor's, and what its results carry.
 _BROWSER_OPEN = "browser_open"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
-#: How a cell's result names the step the gate stopped: browser_submit(refusal_id='...').
-_REFUSAL = re.compile(r"refusal_id='([^']+)'")
 #: The tools and triggers stores are built for vectors this long.
 _EMBEDDING_DIMS = 768
 
@@ -309,7 +308,7 @@ class FakeModels:
         planned = script.turns[made]
         if isinstance(planned, str):
             return _directives.SayResponse(text=planned)
-        refusal = _newest(_REFUSAL, texts)
+        refusal = _newest(SUBMIT_CALL_PATTERN, texts)
         ticket = _newest(_TICKET, texts)
         args = self._resolve_executor_args(found, planned.args, refusal, ticket)
         return _directives.ToolCallResponse(name=planned.name, args=args)

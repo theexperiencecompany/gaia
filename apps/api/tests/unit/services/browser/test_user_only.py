@@ -5,7 +5,7 @@ import pytest
 from app.constants.browser import UserOnlyStep
 from app.services.browser.elements import FormField, PageElement, PageForm
 from app.services.browser.user_only import typed_by_gaia_only, user_only_step
-from tests.unit.services.browser.conftest import element
+from tests.factories import element
 
 _SIGN_IN = PageForm(
     fields=(FormField(type="text", autocomplete=""), FormField(type="password", autocomplete="")),

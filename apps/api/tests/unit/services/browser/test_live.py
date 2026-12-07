@@ -25,6 +25,7 @@ from app.constants.browser import (
     BROWSER_OPENING_WAIT_SECONDS,
     BROWSER_PAUSED_PREFIX,
     BROWSER_PAUSED_SECONDS,
+    BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_RESUMED,
     OPENING_BUSY,
@@ -362,7 +363,7 @@ async def test_touch_saves_the_secret_names_never_their_values_and_ends_a_wait(
     browser.secrets.add({"pw": _SECRET})
     browser.record.awaiting_user = True
     await browser.touch()
-    raw = await fake_redis.get("browser:live:c1")
+    raw = await fake_redis.get(f"{BROWSER_RECORD_PREFIX}c1")
     assert raw is not None and "hunter22" not in raw
     saved = await load_record("c1")
     assert saved is not None
@@ -602,7 +603,7 @@ class _Renewals:
             await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
 
 
-_KEY = "browser:live:c1"
+_KEY = f"{BROWSER_RECORD_PREFIX}c1"
 
 
 @pytest.fixture

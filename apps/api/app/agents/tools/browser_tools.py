@@ -104,7 +104,7 @@ def _said(
         )
     run = browser.this_run()
     chars = len(extract_text_content(said))
-    called = BrowserToolCall(tool=tool.value, chars=chars)
+    called = BrowserToolCall(tool=tool, chars=chars)
     run.tool_calls = [*run.tool_calls, called][-BROWSER_LOGGED_RESULTS:]
     log.set_ns("browser", tool_results=[call.model_dump(mode="json") for call in run.tool_calls])
     return said

@@ -11,6 +11,8 @@ from app.browser_host import typing as typing_mod, typing as typing_module
 from app.browser_host.cdp_mux import CDPTimeoutError
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.typing import FieldNotOnSiteError, type_into_focus
+from app.services.browser.elements import PAGE_ELEMENT
+from tests.factories import element
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
 
 pytestmark = pytest.mark.unit
@@ -20,23 +22,8 @@ _FRAME_TREE = {"frameTree": {"frame": {"id": "frame-1", "loaderId": "loader-1"}}
 
 
 def _field(document_url: str) -> dict[str, Any]:
-    return {
-        "tag": "input",
-        "input_type": "password",
-        "role": "",
-        "label": "Password",
-        "toggle_texts": [],
-        "editable": False,
-        "method": "",
-        "document_url": document_url,
-        "frame_src": "",
-        "ancestry": [],
-        "error_code": "",
-        "autocomplete": "",
-        "inputmode": "",
-        "max_length": 0,
-        "form": None,
-    }
+    password = element("Password", input_type="password", document_url=document_url)
+    return PAGE_ELEMENT.dump_python(password, mode="json")
 
 
 def _engine(focused: dict[str, Any] | None) -> FakeMux:

@@ -18,7 +18,6 @@ from app.browser_host.wire import (
 from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
 from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
-from app.services.browser.elements import FormField, PageElement, PageForm
 from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
@@ -174,48 +173,6 @@ def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     for module in (live_mod, cards, python_cell):
         monkeypatch.setattr(module, "host_client", fake)
     return fake
-
-
-_next_id = iter(range(1, 100_000))
-
-
-def form(*, substantial: bool, button: PageElement | None = None) -> PageForm:
-    """Return a form of one search box, or of four plain fields (substantial), whose Enter presses button."""
-    count = 4 if substantial else 1
-    fields = tuple(FormField(type="text", autocomplete="") for _ in range(count))
-    return PageForm(fields=fields, frames=0, default_button=button, toggle_texts=())
-
-
-def element(
-    label: str = "Name",
-    *,
-    tag: str = "input",
-    input_type: str = "text",
-    form: PageForm | None = None,
-) -> PageElement:
-    """Return an element with no role, toggle texts or link method; vary those with model_copy."""
-    return PageElement(
-        tag=tag,
-        input_type=input_type,
-        role="",
-        label=label,
-        toggle_texts=(),
-        editable=False,
-        method="",
-        document_url="https://shop.test/cart",
-        frame_src="",
-        ancestry=(),
-        error_code="",
-        autocomplete="",
-        inputmode="",
-        max_length=0,
-        form=form,
-    )
-
-
-def button(label: str, *, substantial: bool = False) -> PageElement:
-    """Return a submit button labelled label in a form, substantial or not."""
-    return element(label, tag="button", input_type="submit", form=form(substantial=substantial))
 
 
 def host_session(session_id: str = "s1") -> BrowserHostSession:

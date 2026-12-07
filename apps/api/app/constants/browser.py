@@ -338,7 +338,8 @@ BROWSER_SESSION_LEASE_MAX_SECONDS = BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE
 #: The origin of the notice that says a browser closed while no run was reporting.
 BROWSER_NOTICE_ORIGIN = "browser"
 #: Redis key of a conversation's live browser record.
-BROWSER_RECORD_PREFIX = "browser:live:"
+#: v2: a record from before browser-use 1.0 names tools it no longer has; it lapses unread.
+BROWSER_RECORD_PREFIX = "browser:live:v2:"
 
 #: Step photos go out at this width (CSS pixels scaled) and JPEG quality. Measured on 1280x800 pages:
 #: 33-46% fewer bytes than full width at q70 (Wikipedia 151 KB to 89 KB), body text still legible.

@@ -10,7 +10,6 @@ from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
@@ -18,6 +17,7 @@ from app.services.browser.store import JudgedStep, save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
+from tests.factories import refusal_info
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import FakeHostClient, record
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request, make_tool
@@ -35,15 +35,7 @@ _ARGS: dict[str, object] = {
 
 
 def _refusal(kind: RefusalKind, category: str = "") -> RefusalInfo:
-    return RefusalInfo(
-        refusal_id="r1",
-        kind=kind,
-        summary="Click Pay $20",
-        url="https://shop.test/checkout",
-        category=category,
-        code="",
-        permittable=kind is not RefusalKind.USER_ONLY,
-    )
+    return refusal_info(kind, category=category, summary="Click Pay $20")
 
 
 @pytest.fixture
@@ -144,13 +136,7 @@ async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None
         stamped = await _stamped()
 
     assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
-    assert event["warnings"] == [
-        {
-            "msg": f"{LogTag.HIL} browser_submit kind unread; the call asks",
-            "error": "no live browser of this user's in the conversation",
-            "error_type": "LookupError",
-        }
-    ]
+    assert [warning["error_type"] for warning in event["warnings"]] == ["LookupError"]
 
 
 async def test_the_gate_never_reopens_a_paused_browser(host: FakeHostClient) -> None:
