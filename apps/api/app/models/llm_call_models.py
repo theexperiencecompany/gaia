@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
+from app.constants.llm import CostChannel
 from app.models.document_models import StoredDocument
 
 CostSource = Literal["provider", "table"]
@@ -103,7 +104,7 @@ class LLMCallDocument(StoredDocument):
     #: The originating surface ("web", "discord", "telegram", "whatsapp", "slack",
     #: "voice"), or a BackgroundCostChannel for a run no surface started; threaded
     #: from the request, never inferred from agent name (comms serves every surface).
-    channel: str | None = None
+    channel: CostChannel | None = None
 
     # --- how long it took ---
     #: Wall time of the provider call. ``None`` where the seam cannot measure it

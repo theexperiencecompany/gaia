@@ -68,7 +68,8 @@ function TaskThumb({
 
 function TaskMeta({ task }: { task: BrowserTask }) {
   const meta = BROWSER_STATUS_META[task.status];
-  const platform = isBotPlatform(task.source) ? task.source : null;
+  const platform =
+    task.source !== null && isBotPlatform(task.source) ? task.source : null;
   return (
     <div className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
       <span className={`size-1.5 rounded-full ${meta.dot}`} />
@@ -117,7 +118,9 @@ function TaskActions({
 }) {
   const router = useRouter();
   const canOpenChat =
-    IN_APP_SOURCES.has(task.source) && task.conversation_id.length > 0;
+    task.source !== null &&
+    IN_APP_SOURCES.has(task.source) &&
+    task.conversation_id.length > 0;
   return (
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
       {canOpenChat && (

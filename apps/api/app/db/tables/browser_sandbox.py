@@ -6,7 +6,8 @@ from sqlalchemy import Boolean, DateTime, Index, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.browser import BrowserEnd, BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserLoginSource, BrowserSessionStatus
+from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
@@ -38,6 +39,7 @@ class BrowserProfileRow(Base):
 
     __table_args__ = (
         object_id(),
+        one_of("source", members(BrowserLoginSource)),
         UniqueConstraint("user_id", "domain"),
         Index("ix_browser_profiles_updated_at", "updated_at"),
     )
@@ -67,7 +69,7 @@ class BrowserTaskRow(Base):
     step_screenshots: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
     )
-    source: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    source: Mapped[str | None] = mapped_column(Text)
     replay_url: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
@@ -79,6 +81,7 @@ class BrowserTaskRow(Base):
         object_id(),
         one_of("status", members(BrowserSessionStatus)),
         one_of("end", members(BrowserEnd)),
+        one_of("source", members(ConversationSource)),
         Index("ix_browser_tasks_user_id_conversation_id", "user_id", "conversation_id"),
         Index("ix_browser_tasks_user_id_created_at", "user_id", "created_at"),
         Index(

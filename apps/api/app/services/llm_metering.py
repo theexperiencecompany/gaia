@@ -43,12 +43,14 @@ from openrouter.errors import (
 
 from app.agents.llm.exceptions import LLMStreamStallError
 from app.config.model_pricing import calculate_audio_cost, calculate_token_cost
+from app.constants.chat import ConversationSource
 from app.constants.llm import (
     OPENROUTER_BYOK_KEY,
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
     BackgroundCostChannel,
+    CostChannel,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
@@ -166,7 +168,7 @@ class LLMCallContext:
     #: The surface this call originated from. Threaded from the request or bot
     #: adapter that started the run — never inferred from the agent name, which
     #: is the same on every surface.
-    channel: str | None = None
+    channel: CostChannel | None = None
     #: Which model step of its run this call was, where an agent graph counts its steps.
     step_index: int | None = None
 
@@ -602,7 +604,9 @@ def extract_generation_id(message: AIMessage) -> str | None:
     return str(resp_meta.get("id") or "") or None
 
 
-def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False) -> str | None:
+def resolve_channel(
+    configurable: Mapping[str, Any], *, background: bool = False
+) -> CostChannel | None:
     """Which surface originated this call, from the run's own configurable.
 
     conversation_source comes from the entry point, inherited by every child agent. A run
@@ -611,13 +615,13 @@ def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False
     """
     source = configurable.get("conversation_source")
     if source:
-        return str(source)
+        return ConversationSource(source)
     # Enclosing run's boundary, for calls with a bare config (an auxiliary
     # one-shot inside an executor run) — without it a user's web turn records
     # as "system", undercounting exactly where executor COGS-by-channel matters.
     ambient = log.get().get("conversation_source")
     if ambient:
-        return str(ambient)
+        return ConversationSource(ambient)
     if configurable.get("workflow_id"):
         return BackgroundCostChannel.WORKFLOW
     if configurable.get("active_todo_id"):

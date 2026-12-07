@@ -27,6 +27,7 @@ from openrouter.errors import (
 from pydantic import ValidationError
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.constants.llm import (
     AUDIO_TRANSCRIPTION_LABEL,
     PROVIDER_NAME_METADATA_KEY,
@@ -65,7 +66,7 @@ CONTEXT = LLMCallContext(
     workflow_id="wf-1",
     duration_ms=1843.5,
     finish_reason="stop",
-    channel="web",
+    channel=ConversationSource.WEB,
 )
 
 

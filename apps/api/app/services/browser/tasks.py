@@ -44,7 +44,7 @@ async def record_browser_task(
             actions=record.actions,
             step_goals=[frame.caption or "" for frame in record.frames],
             step_screenshots=[frame.url for frame in record.frames],
-            source=record.source.value if record.source else "",
+            source=record.source,
             replay_url=result.replay_url,
         )
     )

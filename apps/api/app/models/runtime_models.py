@@ -15,6 +15,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.constants.providers import CredentialProviderName
 from app.models.document_models import Document
 
 
@@ -42,7 +43,7 @@ class ProviderCredentialDocument(Document):
 
     model_config = ConfigDict(extra="ignore")
 
-    provider: str
+    provider: CredentialProviderName
     data_encrypted: str
     updated_at: datetime | None = None
 

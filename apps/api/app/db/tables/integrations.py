@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
@@ -227,7 +228,10 @@ class ProviderCredentialRow(Base):
     data_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (PrimaryKeyConstraint("provider"),)
+    __table_args__ = (
+        PrimaryKeyConstraint("provider"),
+        one_of("provider", members(CredentialProviderName)),
+    )
 
 
 class ComposioToolkitRow(Base):

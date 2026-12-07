@@ -108,7 +108,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
 
 
 @pytest.mark.unit
-async def test_a_browser_with_no_photos_and_no_surface_records_empty_lists_and_source(
+async def test_a_browser_with_no_photos_and_no_surface_records_empty_lists_and_no_source(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mock_create = AsyncMock(return_value=_doc())
@@ -117,7 +117,7 @@ async def test_a_browser_with_no_photos_and_no_surface_records_empty_lists_and_s
     await record_browser_task("c1", record("sess1"), _result(), BrowserEnd.CLOSED)
 
     saved = mock_create.await_args.args[0]
-    assert (saved.step_goals, saved.step_screenshots, saved.source) == ([], [], "")
+    assert (saved.step_goals, saved.step_screenshots, saved.source) == ([], [], None)
     assert saved.handoff_domain is None
 
 

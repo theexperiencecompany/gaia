@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.constants.browser import BrowserLoginSource
 from app.models.document_models import UserScopedDocument
 
 
@@ -23,7 +24,7 @@ class BrowserProfileDocument(UserScopedDocument):
     updated_at: datetime | None = None
     # Provenance — only set on the CLI import path; None for logins GAIA acquired
     # by browsing. ``source`` is a ``BrowserLoginSource`` value ("import").
-    source: str | None = None
+    source: BrowserLoginSource | None = None
     source_browser: str | None = None
     source_ip: str | None = None
 
@@ -35,7 +36,7 @@ class BrowserLoginProvenance(BaseModel):
     (which never sets it) can't clobber a previously-imported doc's provenance.
     """
 
-    source: str
+    source: BrowserLoginSource
     source_browser: str | None = None
     source_ip: str | None = None
 

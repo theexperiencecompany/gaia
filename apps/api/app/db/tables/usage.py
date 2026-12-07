@@ -19,6 +19,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.constants.chat import ConversationSource
+from app.constants.llm import BackgroundCostChannel
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
@@ -75,6 +77,7 @@ class LLMCallRow(Base):
         object_id(),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
+        one_of("channel", (*members(ConversationSource), *members(BackgroundCostChannel))),
         Index(
             "ix_llm_calls_user_id_created_at",
             "user_id",

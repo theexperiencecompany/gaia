@@ -26,7 +26,7 @@ from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.models.llm_call_models import carries_usage
 from gaia_db_migration.build import Rules, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, SHORT_LINKS, USERS
-from gaia_db_migration.normalise import drop_fields, iso_dates
+from gaia_db_migration.normalise import drop_fields, iso_dates, null_empty
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Quarantined, Reference
 
@@ -131,7 +131,12 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         "browser_tasks",
         browser_task_repository,
         # The deleted Browser-Use run path's failure reason; #2088 removed it from the record.
-        Rules(references=(OWNED, OF_CONVERSATION), dropped=frozenset({"failure"})),
+        Rules(
+            references=(OWNED, OF_CONVERSATION),
+            dropped=frozenset({"failure"}),
+            # A task no surface started stored "" before source was typed.
+            normalisers=(null_empty("source"),),
+        ),
     ),
     collection("e2b_sandboxes", e2b_sandbox_repository, Rules(references=(OWNED,))),
     collection(

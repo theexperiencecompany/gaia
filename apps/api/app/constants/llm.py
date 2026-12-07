@@ -5,6 +5,7 @@ from typing import Final, Literal
 from typing_extensions import TypedDict
 
 from app.constants.browser import BrowserTool
+from app.constants.chat import ConversationSource
 from app.constants.general import RUN_ENDING_TOOLS
 
 
@@ -48,6 +49,10 @@ class BackgroundCostChannel(StrEnum):
     #: A tracked todo GAIA works on by itself, in the todo's own chat.
     TODO = "todo"
     SYSTEM = "system"
+
+
+#: The surface a metered call books under: a user surface, or a background channel.
+CostChannel = ConversationSource | BackgroundCostChannel
 
 
 class ModelUse(StrEnum):

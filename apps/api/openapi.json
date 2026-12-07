@@ -4543,13 +4543,12 @@
           "source": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/BrowserLoginSource"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Source"
+            ]
           },
           "source_browser": {
             "anyOf": [
@@ -4596,6 +4595,14 @@
         ],
         "title": "BrowserLoginResponse",
         "type": "object"
+      },
+      "BrowserLoginSource": {
+        "description": "Where a saved login came from.\n\nAbsent for logins acquired by browsing; stamped on the per-host docs the\ngaia connect CLI import writes.",
+        "enum": [
+          "import"
+        ],
+        "title": "BrowserLoginSource",
+        "type": "string"
       },
       "BrowserResultSnapshot": {
         "description": "Immutable snapshot of the final result for the task record.",
@@ -5019,8 +5026,14 @@
             "type": "string"
           },
           "source": {
-            "title": "Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/BrowserSessionStatus"

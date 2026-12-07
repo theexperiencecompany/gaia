@@ -13,7 +13,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 
 from app.config.settings import settings
-from app.constants.browser import BrowserEnd, BrowserSessionStatus
+from app.constants.browser import BrowserEnd, BrowserLoginSource, BrowserSessionStatus
 from app.db.repositories.browser_profiles import BrowserProfilesRepository
 from app.db.repositories.browser_tasks import BrowserTasksRepository
 from app.db.repositories.e2b_sandboxes import E2bSandboxesRepository
@@ -25,7 +25,9 @@ from app.services.browser import storage_persistence
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 THIRD = "6812f0b3c9a14e2b7d5a91ce"
-IMPORTED = BrowserLoginProvenance(source="import", source_browser="Arc", source_ip="203.0.113.7")
+IMPORTED = BrowserLoginProvenance(
+    source=BrowserLoginSource.IMPORT, source_browser="Arc", source_ip="203.0.113.7"
+)
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 

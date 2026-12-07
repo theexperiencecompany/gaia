@@ -268,6 +268,7 @@ def upgrade() -> None:
     sa.Column('provider', sa.Text(), nullable=False),
     sa.Column('data_encrypted', sa.Text(), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("provider IN ('brave', 'cloudflare', 'cloudinary', 'composio', 'custom', 'e2b', 'exa', 'firecrawl', 'gemini', 'github', 'llamaparse', 'ollama', 'openai', 'openrouter', 'openweather', 'resend', 'searxng', 'tavily')", name=op.f('provider_credentials_provider_check')),
     sa.PrimaryKeyConstraint('provider', name=op.f('provider_credentials_pkey'))
     )
     op.create_table('row_tombstones',
@@ -473,6 +474,7 @@ def upgrade() -> None:
     sa.Column('source_ip', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('browser_profiles_id_object_id_check')),
+    sa.CheckConstraint("source IN ('import')", name=op.f('browser_profiles_source_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('browser_profiles_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('browser_profiles_pkey')),
     sa.UniqueConstraint('user_id', 'domain', name=op.f('browser_profiles_user_id_domain_key'))
@@ -493,11 +495,12 @@ def upgrade() -> None:
     sa.Column('actions', sa.Integer(), server_default='0', nullable=False),
     sa.Column('step_goals', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('step_screenshots', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
-    sa.Column('source', sa.Text(), server_default='', nullable=False),
+    sa.Column('source', sa.Text(), nullable=True),
     sa.Column('replay_url', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint(""""end" IN ('capped', 'closed', 'going_in_circles', 'host_gone', 'idle', 'out_of_time', 'paused', 'run_failed', 'stopped', 'unreachable')""", name=op.f('browser_tasks_end_check')),
+    sa.CheckConstraint("source IN ('background', 'desktop', 'discord', 'imessage', 'mobile', 'slack', 'telegram', 'voice', 'web', 'whatsapp', 'workflow_system')", name=op.f('browser_tasks_source_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('browser_tasks_id_object_id_check')),
     sa.CheckConstraint("status IN ('awaiting_user', 'cancelled', 'completed', 'failed', 'running')", name=op.f('browser_tasks_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('browser_tasks_user_id_fkey'), ondelete='CASCADE'),
@@ -707,6 +710,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("cost_source IN ('provider', 'table')", name=op.f('llm_calls_cost_source_check')),
     sa.CheckConstraint("error_family IN ('invalid_request', 'no_usage', 'other', 'provider_unavailable', 'rate_limit', 'timeout')", name=op.f('llm_calls_error_family_check')),
+    sa.CheckConstraint("channel IN ('background', 'desktop', 'discord', 'imessage', 'mobile', 'slack', 'system', 'telegram', 'todo', 'voice', 'web', 'whatsapp', 'workflow', 'workflow_system')", name=op.f('llm_calls_channel_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('llm_calls_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('llm_calls_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('llm_calls_pkey'))

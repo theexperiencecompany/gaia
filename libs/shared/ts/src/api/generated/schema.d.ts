@@ -8214,8 +8214,7 @@ export interface components {
             domain: string;
             /** Expires At */
             expires_at: string | null;
-            /** Source */
-            source: string | null;
+            source: components["schemas"]["BrowserLoginSource"] | null;
             /** Source Browser */
             source_browser: string | null;
             /** Source Ip */
@@ -8223,6 +8222,15 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /**
+         * BrowserLoginSource
+         * @description Where a saved login came from.
+         *
+         *     Absent for logins acquired by browsing; stamped on the per-host docs the
+         *     gaia connect CLI import writes.
+         * @enum {string}
+         */
+        BrowserLoginSource: "import";
         /**
          * BrowserResultSnapshot
          * @description Immutable snapshot of the final result for the task record.
@@ -8401,8 +8409,7 @@ export interface components {
             frames: components["schemas"]["BrowserTaskFrame"][];
             /** Id */
             id: string;
-            /** Source */
-            source: string;
+            source: components["schemas"]["ConversationSource"] | null;
             status: components["schemas"]["BrowserSessionStatus"];
             /** Steps */
             steps: number;
@@ -22307,6 +22314,7 @@ export type BrowserHandoffSnapshot = components['schemas']['BrowserHandoffSnapsh
 export type BrowserImportRequest = components['schemas']['BrowserImportRequest'];
 export type BrowserImportResponse = components['schemas']['BrowserImportResponse'];
 export type BrowserLoginResponse = components['schemas']['BrowserLoginResponse'];
+export type BrowserLoginSource = components['schemas']['BrowserLoginSource'];
 export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot'];
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
