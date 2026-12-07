@@ -19,14 +19,17 @@ import uuid
 
 import pytest
 
+from app.browser_host.page_reads import PASSWORD_SET
 from app.constants.browser import (
     BROWSER_END_SUMMARY,
     BROWSER_PAUSED_PREFIX,
     BROWSER_RECORD_PREFIX,
     BROWSER_SESSION_LEASE_SECONDS,
+    SECRET_MASK,
     BrowserEnd,
 )
 from app.services.browser.irreversible import Gesture
+from app.services.browser.paused import PausedBrowser
 from app.services.browser.registry import get_session_entry
 from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
@@ -44,8 +47,8 @@ from tests.integration.real.browser._stack.transcript import wait_for
 pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
 
 
-#: A page script reading the Full name field's value back.
-_FULL_NAME_VALUE = "document.querySelector('input[name=name]').value"
+#: A page script reading the sign-up form's password back.
+_PASSWORD_VALUE = "document.querySelector('input[name=password]').value"
 #: The handoff message's live-view line; the link is the page whose Done a person presses.
 _LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
 
@@ -174,10 +177,10 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     """A1: a reattached browser held no secret values, so its snapshot and its pause kept a typed one."""
     user = await stack.new_user()
     dm = stack.watch(user.telegram_id)
-    apply = stack.site.url("/apply")
-    # A name the user typed as a secret: the test reads where its words end up.
-    given = "Ada Lovelace Fixture"
-    question = "Which city should go on the application?"
+    signup = stack.site.url("/signup")
+    # A password the user gave as a secret: the test reads where its words end up.
+    given = "correct-horse-fixture"
+    question = "Which email should the account use?"
     ask = ExecutorCall(
         "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
     )
@@ -188,37 +191,38 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
             ExecutorCall(
                 "browser_open",
                 {
-                    "task": "Apply for the engineer role",
-                    "url": apply,
-                    "secrets": {"key": {"value": given, "site": host_of(apply)}},
+                    "task": "Create an account",
+                    "url": signup,
+                    "secrets": {"key": {"value": given, "site": host_of(signup)}},
                 },
             ),
             cell(
-                "Typing your name",
-                "type_secret('key', 'input[name=name]')",
+                "Typing your password",
+                "type_secret('key', 'input[name=password]')",
                 # A page script can read the field back: what the sandbox reads must not hold it.
-                f"print(js({json.dumps(_FULL_NAME_VALUE)}))",
+                f"print(js({json.dumps(_PASSWORD_VALUE)}))",
             ),
             ask,
             question,
         ],
     )
-    reply = await stack.say(user, _ask("Apply for the engineer role", apply, typed))
+    reply = await stack.say(user, _ask("Create an account", signup, typed))
     await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     # The process that was given the secret is gone: the next one reattaches without its value.
     await stack.restart_api()
     looked = _marker()
-    read_back = cell("Reading the form", f"print(js({json.dumps(_FULL_NAME_VALUE)}))")
+    read_back = cell("Reading the form", f"print(js({json.dumps(_PASSWORD_VALUE)}))")
     stack.models.script_executor(looked, [read_back, ask, question])
-    await stack.say(user, f"Which city? [[tool:browser_python {{}}]] {looked}")
+    await stack.say(user, f"Which email? [[tool:browser_python {{}}]] {looked}")
     await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
     [typed_read] = stack.models.executor_results[typed][1:2]
     [reattached_read] = stack.models.executor_results[looked][:1]
     assert given not in typed_read and given not in reattached_read, reattached_read
-    assert "(secret)" in reattached_read, reattached_read
+    assert SECRET_MASK in typed_read, typed_read
+    assert SECRET_MASK in reattached_read, reattached_read
 
     waiting = await load_record(reply.conversation_id)
     assert waiting is not None and waiting.waiting_on_user()
@@ -229,7 +233,9 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
     )
     await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
     paused = await stack.redis.get(f"{BROWSER_PAUSED_PREFIX}{reply.conversation_id}")
-    assert paused is not None and "Full name" in paused and given not in paused
+    assert paused is not None and given not in paused
+    kept = PausedBrowser.model_validate_json(paused).fields
+    assert [(field.label, field.value) for field in kept] == [("Password", PASSWORD_SET)]
     assert stack.models.errors == []
 
 
