@@ -405,7 +405,16 @@ class FakeEngine(FakeMux):
         page = self.pages.get(params["targetId"])
         if page is None:
             raise CdpCommandError({"message": "No target with given id found"})
-        return {"targetInfo": {"url": page["url"], "title": page["title"]}}
+        target_id = params["targetId"]
+        return {
+            "targetInfo": {
+                "targetId": target_id,
+                "type": "page",
+                "url": page["url"],
+                "title": page["title"],
+                "browserContextId": page["context"],
+            }
+        }
 
     def _Page_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
         self._page_for(session_id)

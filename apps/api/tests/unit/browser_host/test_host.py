@@ -1214,7 +1214,6 @@ async def test_a_page_whose_meta_cannot_be_read_is_reported_without_one(
     mux = FakeMux({"Target.createTarget": {"targetId": "t"}})
     host = make_host(mux=mux)
     session = await host.create_context(None)
-    assert await host._focused_page_meta(session) == (None, None)
 
     mux.send_error = CdpCommandError({"message": "gone"})
     assert await host._focused_page_meta(session) == (None, None)

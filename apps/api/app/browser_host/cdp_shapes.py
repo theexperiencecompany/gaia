@@ -105,13 +105,43 @@ class EventHead(CdpModel):
     session_id: str = ""
 
 
-class _TargetInfo(CdpModel):
+class TargetInfo(CdpModel):
+    """One target the engine holds: a page, a worker, an iframe."""
+
     target_id: str
+    type: str = ""
+    browser_context_id: str | None = None
+    url: str | None = None
+    title: str | None = None
+
+
+class TargetInfoReply(CdpModel):
+    """Target.getTargetInfo's reply."""
+
+    target_info: TargetInfo
+
+
+class TargetList(CdpModel):
+    """Target.getTargets' reply."""
+
+    target_infos: list[TargetInfo]
+
+
+class CreatedTarget(CdpModel):
+    """Target.createTarget's reply."""
+
+    target_id: str
+
+
+class CreatedContext(CdpModel):
+    """Target.createBrowserContext's reply."""
+
+    browser_context_id: str
 
 
 class _Attached(CdpModel):
     session_id: str | None = None
-    target_info: _TargetInfo | None = None
+    target_info: TargetInfo | None = None
 
 
 class AttachedEvent(CdpModel):

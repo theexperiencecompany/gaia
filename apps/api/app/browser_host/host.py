@@ -30,6 +30,7 @@ from app.browser_host.cdp_mux import (
     cdp_attach,
     cdp_call,
 )
+from app.browser_host.cdp_shapes import CreatedContext, CreatedTarget, TargetInfoReply, TargetList
 from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
 from app.browser_host.engine import (
     ChromiumBinary,
@@ -268,16 +269,18 @@ class BrowserHost:
     async def _open_session(
         self, mux: CdpMux, engine: Engine, storage_state: StorageState | None
     ) -> HostSession:
-        ctx = await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
-        context_id = str(ctx["browserContextId"])
+        context_id = CreatedContext.model_validate(
+            await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
+        ).browser_context_id
         # Downloads are refused before the context can navigate, scoped to it alone.
         await cdp_call(
             mux, "Browser.setDownloadBehavior", {"behavior": "deny", "browserContextId": context_id}
         )
-        target = await cdp_call(
-            mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
-        )
-        target_id = str(target["targetId"])
+        target_id = CreatedTarget.model_validate(
+            await cdp_call(
+                mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
+            )
+        ).target_id
         page_session = await cdp_attach(
             mux, target_id, _ignore_host_page_events, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
         )
@@ -370,11 +373,11 @@ class BrowserHost:
 
     async def focused_target_id(self, session: HostSession) -> str | None:
         """Return the page to stream: the focused one, else the session's own, else the newest; None when none is open."""
-        targets = await cdp_call(session.mux, "Target.getTargets")
+        targets = TargetList.model_validate(await cdp_call(session.mux, "Target.getTargets"))
         pages = [
-            str(ti["targetId"])
-            for ti in targets["targetInfos"]
-            if ti["type"] == "page" and ti.get("browserContextId") == session.context_id
+            target.target_id
+            for target in targets.target_infos
+            if target.type == "page" and target.browser_context_id == session.context_id
         ]
         for preferred in (session.focused_target_id, session.target_id):
             if preferred in pages:
@@ -655,8 +658,8 @@ class BrowserHost:
             # A heavy page holds its connection, or the focused tab just closed.
             log.warning(f"{LogTag.BROWSER} browser page meta unread", error_type=type(exc).__name__)
             return None, None
-        target_info = info.get("targetInfo", {})
-        return target_info.get("url"), target_info.get("title")
+        target = TargetInfoReply.model_validate(info).target_info
+        return target.url, target.title
 
 
 def _ignore_host_page_events(_frame: CdpFrame) -> None:
