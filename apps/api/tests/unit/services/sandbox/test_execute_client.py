@@ -146,6 +146,36 @@ class TestSandboxSchemaLookup:
 
 
 @pytest.mark.unit
+class TestSandboxExecuteCall:
+    def _posted(self, tmp_path, *args: object, **kwargs: object) -> dict:
+        gaia = _load_client(tmp_path)
+        sent: list[dict] = []
+
+        def fake_post(url_env: str, payload: dict) -> dict:
+            sent.append(payload)
+            return {"ok": True, "output": {"id": "todo-1"}}
+
+        gaia._post = fake_post
+        gaia.execute(*args, **kwargs)
+        [payload] = sent
+        return payload
+
+    def test_a_retry_sends_the_idempotency_key_it_was_given(self, tmp_path) -> None:
+        payload = self._posted(tmp_path, "create_todo", {"title": "a"}, idempotency_key="k-1")
+
+        assert payload == {
+            "tool_name": "create_todo",
+            "data": {"title": "a"},
+            "idempotency_key": "k-1",
+        }
+
+    def test_a_call_without_a_key_sends_none(self, tmp_path) -> None:
+        payload = self._posted(tmp_path, "create_todo", {"title": "a"})
+
+        assert payload == {"tool_name": "create_todo", "data": {"title": "a"}}
+
+
+@pytest.mark.unit
 class TestClientTimeoutOutlivesTheHost:
     def test_the_client_waits_longer_than_the_host_bound(self, tmp_path) -> None:
         """The host must always be the one that gives up."""
