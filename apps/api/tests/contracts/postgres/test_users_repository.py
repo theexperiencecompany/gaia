@@ -358,7 +358,6 @@ class TestOnboardingWrites:
                 personality_phrase="Creative",
                 user_bio="Bio",
                 bio_status=BioStatus.COMPLETED,
-                account_number=42,
                 overlay_color="#ff0000",
                 overlay_opacity=80,
             ),
@@ -367,7 +366,6 @@ class TestOnboardingWrites:
         assert onboarding is not None
         assert onboarding.house == "explorer"
         assert onboarding.phase == OnboardingPhase.PERSONALIZATION_COMPLETE
-        assert onboarding.account_number == 42
 
     async def test_mark_gmail_personalization_done_stamps_marker_and_conversation(
         self, repo, new_user, pg_engine

@@ -67,7 +67,6 @@ from app.services.onboarding.social_profile_service import (
 from app.services.onboarding.writing_style_service import learn_writing_style
 from app.utils.background_tasks import spawn_background_task
 from app.utils.profile_card import (
-    account_number_of,
     generate_holo_card_content,
     generate_profile_card_design,
 )
@@ -458,9 +457,6 @@ async def _run_holo_card(
             context_parts.append(f"{kind.capitalize()}: {value}")
         context_summary = "\n".join(context_parts)
 
-        t_meta = time.monotonic()
-        account_number = account_number_of(ctx.user_id)
-        meta_duration_s = round(time.monotonic() - t_meta, 2)
         card_design = generate_profile_card_design()
         t_phrase_bio = time.monotonic()
         phrase, user_bio, bio_status = await generate_holo_card_content(
@@ -475,7 +471,6 @@ async def _run_holo_card(
                 personality_phrase=phrase,
                 user_bio=user_bio,
                 bio_status=bio_status,
-                account_number=account_number,
                 overlay_color=card_design.overlay_color,
                 overlay_opacity=card_design.overlay_opacity,
             ),
@@ -489,7 +484,6 @@ async def _run_holo_card(
             house=card_design.house,
             bio_status=str(bio_status),
             context_chars=len(context_summary),
-            meta_duration_s=meta_duration_s,
             phrase_bio_duration_s=phrase_bio_duration_s,
             save_duration_s=round(time.monotonic() - t_save, 2),
             duration_s=round(time.monotonic() - t0, 2),

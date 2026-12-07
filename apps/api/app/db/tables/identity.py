@@ -104,6 +104,8 @@ class UserRow(Base):
             name="quiet_hours_hours",
         ),
         UniqueConstraint("email"),
+        # The holo card's account number counts the users who signed up earlier.
+        Index("ix_users_created_at", "created_at"),
         Index("ix_users_last_active_at_created_at", "last_active_at", "created_at"),
         Index(
             "ix_users_last_inactive_email_sent",
@@ -163,7 +165,6 @@ class UserOnboardingRow(Base):
     house: Mapped[str | None] = mapped_column(Text)
     personality_phrase: Mapped[str | None] = mapped_column(Text)
     user_bio: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    account_number: Mapped[int | None] = mapped_column(Integer)
     overlay_color: Mapped[str] = mapped_column(Text, nullable=False)
     overlay_opacity: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

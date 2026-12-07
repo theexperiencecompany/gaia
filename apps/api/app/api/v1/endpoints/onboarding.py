@@ -61,7 +61,7 @@ from app.services.onboarding.writing_style_service import (
     save_generated_example,
     save_user_edited_summary,
 )
-from app.utils.profile_card import member_since, shown_account_number
+from app.utils.profile_card import account_number, member_since
 from app.utils.user_preferences_utils import WritingStylePromptFields
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import (
@@ -378,7 +378,6 @@ async def get_onboarding_personalization(
             bio_status=onboarding.bio_status,
         )
 
-        account_number = await shown_account_number(user_doc)
         display_bio = await _resolve_display_bio(onboarding, user_id)
         workflows = await _load_suggested_workflows(onboarding.suggested_workflows)
         onboarding_todos = await _load_onboarding_todos(user_id)
@@ -392,7 +391,7 @@ async def get_onboarding_personalization(
             house=onboarding.house or "Bluehaven",
             personality_phrase=onboarding.personality_phrase or "Curious Adventurer",
             user_bio=display_bio,
-            account_number=account_number,
+            account_number=await account_number(user_doc),
             member_since=member_since(user_doc),
             overlay_color=onboarding.overlay_color,
             overlay_opacity=onboarding.overlay_opacity,

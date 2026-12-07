@@ -98,17 +98,9 @@ def member_since(user: UserDocument) -> str:
     return user.created_at.strftime(MEMBER_SINCE_FORMAT)
 
 
-async def shown_account_number(user: UserDocument) -> int:
-    """Return the card's account number: the stored one, else the user's rank by sign-up."""
-    onboarding = user.onboarding
-    if onboarding is not None and onboarding.account_number:
-        return onboarding.account_number
+async def account_number(user: UserDocument) -> int:
+    """Return the card's account number: the user's rank by sign-up, the first user being 1."""
     return await user_repository.count_created_before(user.created_at) + 1
-
-
-def account_number_of(user_id: str) -> int:
-    """Return the stable account number derived from when the user id was minted."""
-    return int(user_repository.id_created_at(user_id).timestamp()) % 1_000_000
 
 
 def _phrase_fallback(profession: str) -> str:

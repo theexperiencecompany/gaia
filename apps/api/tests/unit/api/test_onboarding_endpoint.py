@@ -111,7 +111,6 @@ def _make_user_doc(**overrides) -> UserDocument:
             "suggested_workflows": [],
             "overlay_color": "rgba(0,0,0,0)",
             "overlay_opacity": 40,
-            "account_number": 42,
         },
         "created_at": datetime(2025, 1, 1, tzinfo=UTC),
     }
@@ -818,7 +817,6 @@ class TestGetPersonalizationPins:
                 "user_bio": "Stored bio.",
                 "overlay_color": "#101010",
                 "overlay_opacity": 77,
-                "account_number": 7,
                 "suggested_workflows": ["wf-2", "wf-1"],
                 "social_profiles": [{"platform": "github", "url": "https://github.com/me"}],
                 "triage_summary": {
@@ -849,6 +847,7 @@ class TestGetPersonalizationPins:
             patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc) as get_user,
             patch(_WF_FIND_BY_IDS, new_callable=AsyncMock, return_value=wf_docs) as find_wf,
             patch(_TODO_LIST, new_callable=AsyncMock, return_value=todos) as list_todos,
+            patch(_COUNT_BEFORE, new_callable=AsyncMock, return_value=6) as rank,
         ):
             response = await client.get(PERSONALIZATION_URL)
 
@@ -895,6 +894,7 @@ class TestGetPersonalizationPins:
             "onboarding_todos": [{"id": "t-1", "title": "Todo one", "description": "Do it"}],
         }
         get_user.assert_awaited_once_with(uid)
+        rank.assert_awaited_once_with(datetime(2024, 2, 2, tzinfo=UTC))
         find_wf.assert_awaited_once_with(["wf-2", "wf-1"])
         list_todos.assert_awaited_once_with(uid, limit=ONBOARDING_TODO_LIMIT)
         log.set.assert_called_once_with(

@@ -16,19 +16,13 @@ from app.models.user_models import (
     UserDocument,
 )
 from app.utils.profile_card import (
-    account_number_of,
+    account_number,
     assign_random_house,
     generate_holo_card_content,
     generate_profile_card_design,
     generate_random_color,
     member_since,
-    shown_account_number,
 )
-
-# The account_number is now derived from the ObjectId creation timestamp,
-# not from a count_documents query. Pre-compute for the test ObjectId.
-_TEST_OID = "507f1f77bcf86cd799439011"  # pragma: allowlist secret
-_EXPECTED_ACCOUNT_NUMBER = int(_TEST_OID[:8], 16) % 1_000_000
 
 
 def _today() -> str:
@@ -175,25 +169,14 @@ class TestMemberSince:
 
 
 class TestAccountNumber:
-    def test_derived_from_the_creation_second_the_id_carries(self) -> None:
-        assert account_number_of(_TEST_OID) == _EXPECTED_ACCOUNT_NUMBER
-
-    async def test_a_stored_number_wins(self) -> None:
-        user = UserDocument(onboarding=OnboardingSubdocument(account_number=42))
-        with patch(
-            "app.utils.profile_card.user_repository.count_created_before", new_callable=AsyncMock
-        ) as rank:
-            assert await shown_account_number(user) == 42
-        rank.assert_not_awaited()
-
-    async def test_without_one_the_user_is_ranked_by_sign_up(self) -> None:
+    async def test_the_user_is_ranked_by_sign_up(self) -> None:
         signed_up = datetime(2025, 3, 10, tzinfo=UTC)
         with patch(
             "app.utils.profile_card.user_repository.count_created_before",
             new_callable=AsyncMock,
             return_value=6,
         ) as rank:
-            assert await shown_account_number(UserDocument(created_at=signed_up)) == 7
+            assert await account_number(UserDocument(created_at=signed_up)) == 7
         rank.assert_awaited_once_with(signed_up)
 
 

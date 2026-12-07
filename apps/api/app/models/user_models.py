@@ -418,7 +418,6 @@ class OnboardingSubdocument(BaseModel):
     house: str | None = None
     personality_phrase: str | None = None
     user_bio: str = ""
-    account_number: int | None = None
     overlay_color: str = "rgba(0,0,0,0)"
     overlay_opacity: int = 40
 
@@ -677,7 +676,6 @@ class PersonalizationBundle(BaseModel):
     personality_phrase: str
     user_bio: str
     bio_status: BioStatus
-    account_number: int
     overlay_color: str
     overlay_opacity: int
 

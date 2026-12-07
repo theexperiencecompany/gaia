@@ -376,6 +376,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('users_pkey')),
     sa.UniqueConstraint('email', name=op.f('users_email_key'))
     )
+    op.create_index('ix_users_created_at', 'users', ['created_at'], unique=False)
     op.create_index('ix_users_last_active_at_created_at', 'users', ['last_active_at', 'created_at'], unique=False)
     op.create_index('ix_users_last_inactive_email_sent', 'users', ['last_inactive_email_sent'], unique=False, postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
     op.create_table('auth_credentials',
@@ -1512,7 +1513,6 @@ def upgrade() -> None:
     sa.Column('house', sa.Text(), nullable=True),
     sa.Column('personality_phrase', sa.Text(), nullable=True),
     sa.Column('user_bio', sa.Text(), server_default='', nullable=False),
-    sa.Column('account_number', sa.Integer(), nullable=True),
     sa.Column('overlay_color', sa.Text(), nullable=False),
     sa.Column('overlay_opacity', sa.Integer(), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -1913,6 +1913,7 @@ def downgrade() -> None:
     op.drop_table('auth_credentials')
     op.drop_index('ix_users_last_inactive_email_sent', table_name='users', postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
     op.drop_index('ix_users_last_active_at_created_at', table_name='users')
+    op.drop_index('ix_users_created_at', table_name='users')
     op.drop_table('users')
     op.drop_index('ix_tool_read_only_verdicts_classified_at', table_name='tool_read_only_verdicts')
     op.drop_table('tool_read_only_verdicts')

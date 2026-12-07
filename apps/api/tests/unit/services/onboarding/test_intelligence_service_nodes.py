@@ -529,7 +529,6 @@ class TestPersistProfiles:
 @pytest.fixture
 def holo_stack() -> Any:
     with (
-        patch(f"{MODULE}.account_number_of", return_value=1),
         patch(
             f"{MODULE}.generate_profile_card_design",
             return_value=ProfileCardDesign(
@@ -549,19 +548,16 @@ class TestRunHoloCard:
     async def test_saves_the_generated_card(self, holo_stack: Any) -> None:
         _, save = holo_stack
         user = UserDocument(id=USER)
-        with patch(f"{MODULE}.account_number_of", return_value=1) as account_number:
-            assert await _run_holo_card(_ctx(), user, []) is True
+        assert await _run_holo_card(_ctx(), user, []) is True
 
         args = save.await_args.args
         assert args[0] == USER
         assert args[1].house == "mistgrove"
         assert args[1].personality_phrase == "a phrase"
-        assert args[1].account_number == 1
-        account_number.assert_called_once_with(USER)
 
     async def test_done_line_reports_each_phase_duration(self, holo_stack: Any) -> None:
         """Each duration is the rounded difference of its own bracket, the only trace of where time goes."""
-        clock = [0.0, 10.0, 10.5, 20.0, 21.2345, 30.0, 30.75, 31.0]
+        clock = [0.0, 20.0, 21.2345, 30.0, 30.75, 31.0]
         with (
             patch(f"{MODULE}.time.monotonic", side_effect=clock),
             patch(f"{MODULE}.log") as log,
@@ -571,7 +567,6 @@ class TestRunHoloCard:
         done = [c for c in log.info.call_args_list if "holo_card done" in c.args[0]]
         assert len(done) == 1
         kwargs = done[0].kwargs
-        assert kwargs["meta_duration_s"] == 0.5
         assert kwargs["phrase_bio_duration_s"] == 1.23
         assert kwargs["save_duration_s"] == 0.75
         assert kwargs["duration_s"] == 31.0
@@ -651,7 +646,7 @@ class TestRunHoloCard:
     async def test_a_failed_card_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The caller links the public card page off this; a card that never got
         # persisted 404s there.
-        with patch(f"{MODULE}.account_number_of", side_effect=ValueError("not an object id")):
+        with patch(f"{MODULE}.generate_profile_card_design", side_effect=ValueError("bad design")):
             assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
 
     async def test_a_failed_save_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:

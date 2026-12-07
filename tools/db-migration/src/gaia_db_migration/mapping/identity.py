@@ -54,14 +54,15 @@ DEAD_USER_FIELDS = (
     "selected_model",
     "sub",
 )
-#: Onboarding keys no model field holds: retired wizard versions, and member_since, which the
-#: card now derives from users.created_at.
+#: Onboarding keys no model field holds: retired wizard versions, and member_since and
+#: account_number, which the card now derives from users.created_at.
 RETIRED_ONBOARDING_KEYS = (
     "focus",
     "pipeline_mode",
     "selected_integrations",
     "early_intelligence_done_at",
     "member_since",
+    "account_number",
 )
 #: preferences.country was never read; custom_instructions moved to user_instructions.
 RETIRED_PREFERENCE_KEYS = ("country", "custom_instructions")

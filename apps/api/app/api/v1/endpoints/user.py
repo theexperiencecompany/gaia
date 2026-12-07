@@ -50,7 +50,7 @@ from app.services.user_timezone import set_user_timezone
 from app.utils.auth_utils import clear_session_cookie
 from app.utils.errors import AppError
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
-from app.utils.profile_card import member_since, shown_account_number
+from app.utils.profile_card import account_number, member_since
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
@@ -274,14 +274,12 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
         if not onboarding.house:
             raise HTTPException(status_code=404, detail="Card not found")
 
-        account_number = await shown_account_number(user_doc)
-
         log.set(outcome="success")
         return PublicHoloCardResponse(
             house=onboarding.house,
             personality_phrase=onboarding.personality_phrase,
             user_bio=onboarding.user_bio,
-            account_number=account_number,
+            account_number=await account_number(user_doc),
             member_since=member_since(user_doc),
             name=user_doc.name,
             overlay_color=onboarding.overlay_color,

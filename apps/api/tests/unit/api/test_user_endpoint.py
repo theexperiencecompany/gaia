@@ -574,8 +574,15 @@ class TestUpdateTimezone:
 class TestGetPublicHoloCard:
     """GET /api/v1/user/holo-card/{card_id}."""
 
+    @patch(
+        "app.api.v1.endpoints.user.user_repository.count_created_before",
+        new_callable=AsyncMock,
+        return_value=41,
+    )
     @patch("app.api.v1.endpoints.user.user_repository.get", new_callable=AsyncMock)
-    async def test_holo_card_success(self, mock_get: AsyncMock, client: AsyncClient):
+    async def test_holo_card_success(
+        self, mock_get: AsyncMock, _rank: AsyncMock, client: AsyncClient
+    ):
         mock_get.return_value = UserDocument(
             id="507f1f77bcf86cd799439011",
             name="Alice",
@@ -584,7 +591,6 @@ class TestGetPublicHoloCard:
                     "house": "phoenix",
                     "personality_phrase": "creative",
                     "user_bio": "Hello",
-                    "account_number": 42,
                 }
             ),
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
@@ -594,6 +600,7 @@ class TestGetPublicHoloCard:
         data = response.json()
         assert data["house"] == "phoenix"
         assert data["name"] == "Alice"
+        assert data["account_number"] == 42
 
     async def test_holo_card_invalid_id(self, client: AsyncClient):
         response = await client.get(f"{USER_BASE}/holo-card/not-a-valid-id")
