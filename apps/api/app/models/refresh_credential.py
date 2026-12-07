@@ -19,9 +19,9 @@ class RefreshCredentialMixin:
     refresh_retry_prefix: ClassVar[str]
 
     def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
         if not hasattr(cls, "refresh_retry_prefix"):
             raise TypeError(f"{cls.__name__} must set refresh_retry_prefix")
+        super().__init_subclass__()
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)

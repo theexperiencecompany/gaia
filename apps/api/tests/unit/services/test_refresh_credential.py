@@ -132,15 +132,37 @@ async def _row(sessions: async_sessionmaker[AsyncSession], credential_id: str) -
 
 
 class TestHostContract:
-    def test_a_host_without_its_own_retry_prefix_fails_at_definition(self) -> None:
+    def test_a_host_without_its_own_retry_prefix_fails_at_definition_and_is_never_mapped(
+        self,
+    ) -> None:
+        class _IsolatedBase(DeclarativeBase):
+            pass
+
         with pytest.raises(TypeError, match="must set refresh_retry_prefix"):
 
-            class _Forgetful(RefreshCredentialMixin, _Base):
+            class _Forgetful(RefreshCredentialMixin, _IsolatedBase):
                 __tablename__ = "test_forgetful_credentials"
 
                 @property
                 def is_active(self) -> bool:
                     return True
+
+        assert "test_forgetful_credentials" not in _IsolatedBase.metadata.tables
+
+    def test_a_host_that_sets_its_retry_prefix_is_mapped(self) -> None:
+        class _IsolatedBase(DeclarativeBase):
+            pass
+
+        class _Complete(RefreshCredentialMixin, _IsolatedBase):
+            __tablename__ = "test_complete_credentials"
+            refresh_retry_prefix: ClassVar[str] = _RETRY_PREFIX
+
+            @property
+            def is_active(self) -> bool:
+                return True
+
+        assert _Complete.refresh_retry_prefix == _RETRY_PREFIX
+        assert "test_complete_credentials" in _IsolatedBase.metadata.tables
 
 
 class TestTokens:
