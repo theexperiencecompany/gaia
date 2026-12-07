@@ -264,15 +264,7 @@ class TestWrites:
         got = await repo.get(iid)
         assert got is not None and got.mcp_config is not None
         assert (got.mcp_config.requires_auth, got.mcp_config.auth_type) == (True, "oauth")
-
-    async def test_heal_top_level_auth(self) -> None:
-        iid = _iid("heal")
-        await repo.create(_integration(iid, "Heal"))
-
-        await repo.heal_top_level_auth(iid, True, "oauth")
-
-        got = await repo.get(iid)
-        assert got is not None and (got.requires_auth, got.auth_type) == (True, "oauth")
+        assert (got.requires_auth, got.auth_type) == (True, "oauth")
 
     async def test_ensure_unique_slug_appends_a_suffix(self) -> None:
         token = uuid.uuid4().hex

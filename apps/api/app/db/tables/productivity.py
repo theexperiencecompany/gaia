@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -15,7 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.todos import TodoCompleter, WaitingOn
@@ -122,12 +121,6 @@ class TodoRow(Base):
         DateTime(timezone=True),
         comment="When the user or GAIA last acted on the todo; a note repair leaves it",
     )
-    search_tsv: Mapped[str | None] = mapped_column(
-        TSVECTOR,
-        Computed(
-            "to_tsvector('english', title || ' ' || coalesce(description, ''))", persisted=True
-        ),
-    )
 
     __table_args__ = (
         owner_key(),
@@ -183,7 +176,6 @@ class TodoRow(Base):
             "gaia_retry_count",
             postgresql_where=text("completed = false AND pause_reason IS NULL"),
         ),
-        Index("ix_todos_search_tsv", "search_tsv", postgresql_using="gin"),
         Index(
             "ix_todos_workflow_id",
             "workflow_id",
@@ -323,15 +315,11 @@ class NoteRow(Base):
     needs_reindex: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
-    search_tsv: Mapped[str | None] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('english', plaintext)", persisted=True)
-    )
 
     __table_args__ = (
         object_id(),
         Index("ix_notes_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_notes_user_id_auto_created", "user_id", "auto_created"),
-        Index("ix_notes_search_tsv", "search_tsv", postgresql_using="gin"),
     )
 
 

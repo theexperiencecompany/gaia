@@ -17,7 +17,7 @@ from app.models.integration_models import (
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
 from gaia_db_migration.mapping.keys import USERS
-from gaia_db_migration.normalise import default_fields
+from gaia_db_migration.normalise import default_fields, drop_fields
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
@@ -143,13 +143,20 @@ async def _read_stubs(keys: Sequence[str]) -> Mapping[str, object]:
     return {key: canonical(as_stored(await integration_repository.get_tools(key))) for key in keys}
 
 
+#: The top-level copy of mcp_config's auth flags; the model now reads them off mcp_config.
+AUTH_MIRROR_FIELDS = ("requires_auth", "auth_type")
+
 INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "integrations",
         integration_repository,
         Rules(
             selects=FULL,
-            normalisers=(default_fields(clone_count=0), refuse_public_without_slug),
+            normalisers=(
+                drop_fields(*AUTH_MIRROR_FIELDS),
+                default_fields(clone_count=0),
+                refuse_public_without_slug,
+            ),
             context=server_url_dedup_keys,
             references=(Reference(("created_by",), USERS, OnMissing.NULL),),
         ),

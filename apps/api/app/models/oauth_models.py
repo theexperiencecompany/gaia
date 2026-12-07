@@ -80,7 +80,30 @@ ManagedBy = Literal["composio", "mcp", "internal"]
 IntegrationOrigin = Literal["code", "instance", "user"]
 
 
-class OAuthIntegration(BaseModel):
+class ConnectionAuth:
+    """How connecting an integration authenticates, read off its MCP or Composio config."""
+
+    mcp_config: MCPConfig | None
+    composio_config: object | None
+
+    @property
+    def requires_auth(self) -> bool:
+        """Whether connecting this integration makes the user authenticate."""
+        if self.mcp_config:
+            return self.mcp_config.requires_auth
+        return self.composio_config is not None
+
+    @property
+    def auth_type(self) -> AuthType | None:
+        """How a connection authenticates; None when there is nothing to connect."""
+        if self.mcp_config:
+            return self.mcp_config.auth_type or (
+                "oauth" if self.mcp_config.requires_auth else "none"
+            )
+        return "oauth" if self.composio_config else None
+
+
+class OAuthIntegration(ConnectionAuth, BaseModel):
     """OAuth integration configuration."""
 
     id: str
@@ -141,22 +164,6 @@ class OAuthIntegration(BaseModel):
                 "set it from the Composio dashboard or keep available=False."
             )
         return self
-
-    @property
-    def requires_auth(self) -> bool:
-        """Whether connecting this integration makes the user authenticate."""
-        if self.mcp_config:
-            return self.mcp_config.requires_auth
-        return self.composio_config is not None
-
-    @property
-    def auth_type(self) -> AuthType | None:
-        """How a connection authenticates; None when there is nothing to connect."""
-        if self.mcp_config:
-            return self.mcp_config.auth_type or (
-                "oauth" if self.mcp_config.requires_auth else "none"
-            )
-        return "oauth" if self.composio_config else None
 
 
 class MobileLoginUrlResponse(BaseModel):

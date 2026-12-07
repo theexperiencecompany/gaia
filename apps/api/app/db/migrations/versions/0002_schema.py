@@ -650,16 +650,12 @@ def upgrade() -> None:
     sa.Column('mcp_oauth_metadata', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The MCP server's OAuth metadata endpoints by name, read and written whole"),
     sa.Column('composio_auth_config_id', sa.Text(), nullable=True),
     sa.Column('composio_toolkit', sa.Text(), nullable=True),
-    sa.Column('requires_auth', sa.Boolean(), server_default='false', nullable=False),
-    sa.Column('auth_type', sa.Text(), nullable=True),
     sa.Column('icon_url', sa.Text(), nullable=True),
     sa.Column('display_priority', sa.Integer(), server_default='0', nullable=False),
     sa.Column('is_featured', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('content', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='LLM-written marketplace copy (use cases, how it works, FAQs), written whole at publish'),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('search_tsv', postgresql.TSVECTOR(), sa.Computed("to_tsvector('english', name || ' ' || description)", persisted=True), nullable=False),
-    sa.CheckConstraint("auth_type IN ('bearer', 'none', 'oauth')", name=op.f('integrations_auth_type_check')),
     sa.CheckConstraint("managed_by IN ('composio', 'internal', 'mcp')", name=op.f('integrations_managed_by_check')),
     sa.CheckConstraint("mcp_auth_type IN ('bearer', 'none', 'oauth')", name=op.f('integrations_mcp_auth_type_check')),
     sa.CheckConstraint("source IN ('custom', 'platform')", name=op.f('integrations_source_check')),
@@ -672,7 +668,6 @@ def upgrade() -> None:
     op.create_index('ix_integrations_created_by', 'integrations', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_integrations_created_by_mcp_server_url_normalized', 'integrations', ['created_by', 'mcp_server_url_normalized'], unique=True, postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
     op.create_index('ix_integrations_is_public_clone_count_published_at', 'integrations', ['is_public', 'clone_count', 'published_at'], unique=False)
-    op.create_index('ix_integrations_search_tsv', 'integrations', ['search_tsv'], unique=False, postgresql_using='gin')
     op.create_index('ix_integrations_slug', 'integrations', ['slug'], unique=False, postgresql_where=sa.text('slug IS NOT NULL'))
     op.create_index('ix_integrations_source_is_public_created_at', 'integrations', ['source', 'is_public', 'created_at'], unique=False)
     op.create_table('llm_calls',
@@ -726,12 +721,10 @@ def upgrade() -> None:
     sa.Column('needs_reindex', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('search_tsv', postgresql.TSVECTOR(), sa.Computed("to_tsvector('english', plaintext)", persisted=True), nullable=True),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('notes_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('notes_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('notes_pkey'))
     )
-    op.create_index('ix_notes_search_tsv', 'notes', ['search_tsv'], unique=False, postgresql_using='gin')
     op.create_index('ix_notes_user_id_auto_created', 'notes', ['user_id', 'auto_created'], unique=False)
     op.create_index('ix_notes_user_id_created_at', 'notes', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_table('pending_platform_registrations',
@@ -1077,7 +1070,6 @@ def upgrade() -> None:
     sa.Column('use_case_categories', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('search_tsv', postgresql.TSVECTOR(), sa.Computed("to_tsvector('english', title || ' ' || description)", persisted=True), nullable=True),
     sa.CheckConstraint("deactivated_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('workflows_deactivated_reason_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflows_delivery_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('workflows_status_check')),
@@ -1090,7 +1082,6 @@ def upgrade() -> None:
     op.create_index('ix_workflows_activated_trigger_type_trigger_enabled_next_run', 'workflows', ['activated', 'trigger_type', 'trigger_enabled', 'trigger_next_run'], unique=False)
     op.create_index('ix_workflows_created_by', 'workflows', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_workflows_is_public_created_at', 'workflows', ['is_public', sa.literal_column('created_at DESC')], unique=False)
-    op.create_index('ix_workflows_search_tsv', 'workflows', ['search_tsv'], unique=False, postgresql_using='gin')
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
     op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
@@ -1432,7 +1423,6 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='When the user or GAIA last acted on the todo; a note repair leaves it'),
-    sa.Column('search_tsv', postgresql.TSVECTOR(), sa.Computed("to_tsvector('english', title || ' ' || coalesce(description, ''))", persisted=True), nullable=True),
     sa.CheckConstraint("completed_by IN ('gaia', 'system', 'trigger', 'user')", name=op.f('todos_completed_by_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('todos_delivery_check')),
     sa.CheckConstraint("external_ref_id <> ''", name=op.f('todos_external_ref_id_not_empty_check')),
@@ -1455,7 +1445,6 @@ def upgrade() -> None:
     op.create_index('ix_todos_project_id_completed', 'todos', ['project_id', 'completed'], unique=False)
     op.create_index('ix_todos_project_id_due_date', 'todos', ['project_id', 'due_date'], unique=False)
     op.create_index('ix_todos_scheduled_at_gaia_retry_count', 'todos', ['scheduled_at', 'gaia_retry_count'], unique=False, postgresql_where=sa.text('completed = false AND pause_reason IS NULL'))
-    op.create_index('ix_todos_search_tsv', 'todos', ['search_tsv'], unique=False, postgresql_using='gin')
     op.create_index('ix_todos_source_conversation_id', 'todos', ['source_conversation_id'], unique=False, postgresql_where=sa.text('source_conversation_id IS NOT NULL'))
     op.create_index('ix_todos_user_id_completed_completed_at', 'todos', ['user_id', 'completed', 'completed_at'], unique=False)
     op.create_index('ix_todos_user_id_completed_created_at', 'todos', ['user_id', 'completed', sa.literal_column('created_at DESC')], unique=False)
@@ -1752,7 +1741,6 @@ def downgrade() -> None:
     op.drop_index('ix_todos_user_id_completed_created_at', table_name='todos')
     op.drop_index('ix_todos_user_id_completed_completed_at', table_name='todos')
     op.drop_index('ix_todos_source_conversation_id', table_name='todos', postgresql_where=sa.text('source_conversation_id IS NOT NULL'))
-    op.drop_index('ix_todos_search_tsv', table_name='todos', postgresql_using='gin')
     op.drop_index('ix_todos_scheduled_at_gaia_retry_count', table_name='todos', postgresql_where=sa.text('completed = false AND pause_reason IS NULL'))
     op.drop_index('ix_todos_project_id_due_date', table_name='todos')
     op.drop_index('ix_todos_project_id_completed', table_name='todos')
@@ -1817,7 +1805,6 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_trigger_composio_trigger_ids', table_name='workflows', postgresql_using='gin')
     op.drop_index('ix_workflows_source_todo_id', table_name='workflows', postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.drop_index('ix_workflows_slug', table_name='workflows', postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
-    op.drop_index('ix_workflows_search_tsv', table_name='workflows', postgresql_using='gin')
     op.drop_index('ix_workflows_is_public_created_at', table_name='workflows')
     op.drop_index('ix_workflows_created_by', table_name='workflows', postgresql_where=sa.text('created_by IS NOT NULL'))
     op.drop_index('ix_workflows_activated_trigger_type_trigger_enabled_next_run', table_name='workflows')
@@ -1862,7 +1849,6 @@ def downgrade() -> None:
     op.drop_table('pending_platform_registrations')
     op.drop_index('ix_notes_user_id_created_at', table_name='notes')
     op.drop_index('ix_notes_user_id_auto_created', table_name='notes')
-    op.drop_index('ix_notes_search_tsv', table_name='notes', postgresql_using='gin')
     op.drop_table('notes')
     op.drop_index('ix_llm_calls_workflow_execution_id', table_name='llm_calls', postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
     op.drop_index('ix_llm_calls_user_id_created_at', table_name='llm_calls')
@@ -1871,7 +1857,6 @@ def downgrade() -> None:
     op.drop_table('llm_calls')
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')
     op.drop_index('ix_integrations_slug', table_name='integrations', postgresql_where=sa.text('slug IS NOT NULL'))
-    op.drop_index('ix_integrations_search_tsv', table_name='integrations', postgresql_using='gin')
     op.drop_index('ix_integrations_is_public_clone_count_published_at', table_name='integrations')
     op.drop_index('ix_integrations_created_by_mcp_server_url_normalized', table_name='integrations', postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
     op.drop_index('ix_integrations_created_by', table_name='integrations', postgresql_where=sa.text('created_by IS NOT NULL'))

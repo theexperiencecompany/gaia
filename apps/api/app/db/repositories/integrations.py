@@ -436,15 +436,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ---- publish / connection-status writes ----
 
-    async def heal_top_level_auth(
-        self, integration_id: str, requires_auth: bool, auth_type: str
-    ) -> None:
-        """Sync the legacy top-level auth mirror to the authoritative mcp_config."""
-        await self._set(
-            {"requires_auth": requires_auth, "auth_type": auth_type},
-            self._identity_is(integration_id),
-        )
-
     async def increment_clone_count(self, integration_id: str) -> None:
         """Bump the clone counter when a user adds a public integration."""
         await self._set(

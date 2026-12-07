@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -16,7 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.integrations import IntegrationStatus, ToolsSetup
@@ -79,9 +78,6 @@ class IntegrationRow(Base):
     )
     composio_auth_config_id: Mapped[str | None] = mapped_column(Text)
     composio_toolkit: Mapped[str | None] = mapped_column(Text)
-    # The legacy top-level mirror of mcp_config's auth flags that IntegrationResolver heals.
-    requires_auth: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    auth_type: Mapped[str | None] = mapped_column(Text)
     icon_url: Mapped[str | None] = mapped_column(Text)
     display_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -91,14 +87,10 @@ class IntegrationRow(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
-    search_tsv: Mapped[str] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('english', name || ' ' || description)", persisted=True)
-    )
 
     __table_args__ = (
         one_of("managed_by", literal_members(Integration, "managed_by")),
         one_of("source", literal_members(Integration, "source")),
-        one_of("auth_type", literal_members(Integration, "auth_type")),
         one_of("mcp_auth_type", literal_members(MCPConfig, "auth_type")),
         CheckConstraint(
             "(mcp_server_url IS NULL) = (mcp_requires_auth IS NULL)"
@@ -131,7 +123,6 @@ class IntegrationRow(Base):
             unique=True,
             postgresql_where=text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"),
         ),
-        Index("ix_integrations_search_tsv", "search_tsv", postgresql_using="gin"),
     )
 
 

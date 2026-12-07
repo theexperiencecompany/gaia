@@ -160,8 +160,6 @@ def _make_custom_doc(
         "source": "custom",
         "is_public": is_public,
         "created_by": created_by,
-        "requires_auth": requires_auth,
-        "auth_type": "none",
         "mcp_config": {
             "server_url": server_url,
             "requires_auth": requires_auth,
@@ -277,36 +275,17 @@ class TestIntegrationResolverResolve:
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_with_auth_mismatch_syncs(self, mock_get_by_id, mock_repo):
-        """When mcp_config.requires_auth differs from doc-level, mcp_config wins and syncs."""
+    async def test_resolve_custom_reads_auth_off_mcp_config(self, mock_get_by_id, mock_repo):
         mock_get_by_id.return_value = None
-        doc = _make_custom_doc(requires_auth=False)
+        doc = _make_custom_doc()
         doc["mcp_config"]["requires_auth"] = True
-        doc["mcp_config"]["auth_type"] = "oauth"
+        doc["mcp_config"]["auth_type"] = "bearer"
         mock_repo.get_custom = AsyncMock(return_value=Integration.model_validate(doc))
-        mock_repo.heal_top_level_auth = AsyncMock()
 
         result = await IntegrationResolver.resolve(CUSTOM_INTEGRATION_ID)
 
         assert result is not None
-        assert result.requires_auth is True
-        assert result.auth_type == "oauth"
-        mock_repo.heal_top_level_auth.assert_awaited_once()
-
-    @patch("app.services.integrations.integration_resolver.integration_repository")
-    @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_sync_failure_is_non_fatal(self, mock_get_by_id, mock_repo):
-        """If syncing auth mismatch fails, resolve still returns correct data."""
-        mock_get_by_id.return_value = None
-        doc = _make_custom_doc(requires_auth=False)
-        doc["mcp_config"]["requires_auth"] = True
-        mock_repo.get_custom = AsyncMock(return_value=Integration.model_validate(doc))
-        mock_repo.heal_top_level_auth = AsyncMock(side_effect=Exception("DB write failed"))
-
-        result = await IntegrationResolver.resolve(CUSTOM_INTEGRATION_ID)
-
-        assert result is not None
-        assert result.requires_auth is True
+        assert (result.requires_auth, result.auth_type) == (True, "bearer")
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")

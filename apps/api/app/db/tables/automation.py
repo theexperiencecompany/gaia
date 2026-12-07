@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    Computed,
     DateTime,
     Float,
     ForeignKey,
@@ -16,7 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, MappedColumn, mapped_column
 
 from app.agents.skills.models import SkillSource
@@ -120,10 +119,6 @@ class WorkflowRow(Base):
     use_case_categories: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
-    search_tsv: Mapped[str | None] = mapped_column(
-        TSVECTOR,
-        Computed("to_tsvector('english', title || ' ' || description)", persisted=True),
-    )
 
     __table_args__ = (
         owner_key(),
@@ -163,7 +158,6 @@ class WorkflowRow(Base):
             "trigger_composio_trigger_ids",
             postgresql_using="gin",
         ),
-        Index("ix_workflows_search_tsv", "search_tsv", postgresql_using="gin"),
         Index(
             "ix_workflows_created_by",
             "created_by",

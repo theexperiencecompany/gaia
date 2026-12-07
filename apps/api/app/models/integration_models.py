@@ -24,7 +24,12 @@ from app.constants.integrations import (
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.document_models import Document, OwnedDocument
 from app.models.mcp_config import AuthType, MCPConfig
-from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
+from app.models.oauth_models import (
+    ConnectionAuth,
+    IntegrationContent,
+    ManagedBy,
+    OAuthIntegration,
+)
 
 # One account is live or signed out; only a whole integration can be never signed in.
 IntegrationAccountStatus = Literal[IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED]
@@ -141,7 +146,7 @@ class ComposioConfigDoc(BaseModel):
     toolkit: str
 
 
-class Integration(Document):
+class Integration(ConnectionAuth, Document):
     """A row of the integrations table: a custom or published integration, addressed by integration_id.
 
     Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.
@@ -176,12 +181,6 @@ class Integration(Document):
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
     composio_config: ComposioConfigDoc | None = None
-
-    # Legacy top-level auth mirror: mcp_config is authoritative, these duplicate
-    # its flags for older documents (IntegrationResolver reconciles and self-heals
-    # drift). Defaults match the historical .get("requires_auth"/"auth_type") reads.
-    requires_auth: bool = False
-    auth_type: AuthType | None = None
 
     # Frontend display metadata
     tools: list[StoredIntegrationTool] = Field(
