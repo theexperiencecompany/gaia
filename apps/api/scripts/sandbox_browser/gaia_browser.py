@@ -27,7 +27,25 @@ import time
 from browser_use import Browser
 from browser_use.browser.browser import _daemon_cdp, _daemon_request
 from browser_use.repl.session import Repl
-from sandbox_wire import Answer, AnswerError, Page, Question, RefusalNote, RunnerLine, Tab
+from sandbox_wire import (
+    Answer,
+    AnswerError,
+    AskLine,
+    AskOp,
+    CellOp,
+    CellRequest,
+    CheckQuestion,
+    DownLine,
+    Page,
+    Question,
+    ReadyLine,
+    RefusalNote,
+    RefusedQuestion,
+    ResultLine,
+    RunnerOp,
+    Tab,
+    TypeSecretQuestion,
+)
 
 #: Where serve listens, one socket per host session; the worker reaches it through
 #: BU_GAIA_SOCKET (a BU_ name crosses its env allowlist).
@@ -57,8 +75,8 @@ class _Runner:
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            request = json.loads(await reader.readline())
-            if request["op"] == "cell":
+            request: CellOp | AskOp = json.loads(await reader.readline())
+            if request["op"] == RunnerOp.CELL:
                 await self._cell(request, reader, writer)
             else:
                 writer.write(json.dumps(await self._answer(request["ask"])).encode() + b"\n")
@@ -67,7 +85,9 @@ class _Runner:
                 await writer.drain()
             writer.close()
 
-    async def _answer(self, question: dict) -> Answer | None:
+    async def _answer(
+        self, question: CheckQuestion | TypeSecretQuestion | RefusedQuestion
+    ) -> Answer | None:
         """Answer a cell's question through its client; a refused step is kept here and needs no answer."""
         if question["type"] == Question.REFUSED:
             self.refusal = question["refusal"]
@@ -75,12 +95,12 @@ class _Runner:
         if self.client is None:
             return AnswerError(error="no cell is running")
         reader, writer = self.client
-        writer.write(json.dumps({RunnerLine.ASK: question}).encode() + b"\n")
+        writer.write(json.dumps(AskLine(ask=question)).encode() + b"\n")
         await writer.drain()
         return json.loads(await reader.readline())
 
     async def _cell(
-        self, request: dict, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        self, request: CellOp, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         self.client, self.refusal = (reader, writer), None
         self.last_used = time.monotonic()
@@ -96,7 +116,7 @@ class _Runner:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
         result["refusal"] = self.refusal
-        writer.write(json.dumps({RunnerLine.RESULT: result}).encode() + b"\n")
+        writer.write(json.dumps(ResultLine(result=result)).encode() + b"\n")
 
     async def _run(self, code: str, deadline: float) -> dict:
         """Run code in a set-up worker, the worker's start and setup counted against the cell's own deadline."""
@@ -172,7 +192,7 @@ async def serve(session: str, idle_seconds: float) -> None:
     SOCKET_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     socket_path.unlink(missing_ok=True)
     server = await asyncio.start_unix_server(runner.handle, socket_path, limit=_STREAM_LIMIT)
-    print(json.dumps({RunnerLine.READY: True}), flush=True)
+    print(json.dumps(ReadyLine(ready=True)), flush=True)
     try:
         async with server:
             await _exit_when_done(runner, idle_seconds)
@@ -183,18 +203,18 @@ async def serve(session: str, idle_seconds: float) -> None:
 
 
 async def cell(session: str) -> None:
-    request = json.loads(sys.stdin.readline())
+    request: CellRequest = json.loads(sys.stdin.readline())
     try:
         reader, writer = await asyncio.open_unix_connection(_socket(session), limit=_STREAM_LIMIT)
     except (FileNotFoundError, ConnectionRefusedError):
-        print(json.dumps({RunnerLine.DOWN: True}), flush=True)
+        print(json.dumps(DownLine(down=True)), flush=True)
         return
-    writer.write(json.dumps({"op": "cell", **request}).encode() + b"\n")
+    writer.write(json.dumps(CellOp(op=RunnerOp.CELL, **request)).encode() + b"\n")
     await writer.drain()
     while line := await reader.readline():
         sys.stdout.write(line.decode())
         sys.stdout.flush()
-        if RunnerLine.RESULT in json.loads(line):
+        if "result" in json.loads(line):
             return
         answer = await asyncio.to_thread(sys.stdin.readline)
         writer.write(answer.encode())

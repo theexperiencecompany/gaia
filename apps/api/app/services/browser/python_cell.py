@@ -16,6 +16,7 @@ from app.browser_host.sandbox_wire import (
     SUBMIT_CALL,
     Answer,
     AnswerError,
+    Asked,
     CheckAnswer,
     Page,
     Question,
@@ -41,7 +42,7 @@ from app.services.browser.cards import show_step
 from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_page_change
-from app.services.browser.sandbox_runner import CellQuestion, CellResult, run_cell
+from app.services.browser.sandbox_runner import CellResult, run_cell
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 from app.utils.sites import host_of
 from shared.py.wide_events import log
@@ -94,7 +95,7 @@ async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerE
     return {"typed": typed_on}
 
 
-async def _answer(browser: LiveBrowser, question: CellQuestion) -> Answer:
+async def _answer(browser: LiveBrowser, question: Asked) -> Answer:
     if question["type"] is Question.CHECK:
         return await _check(browser, question["refusal_id"])
     return await _type_secret(browser, question["name"])

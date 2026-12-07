@@ -8,7 +8,7 @@ library: the sandbox has neither GAIA nor its dependencies.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, final
 
 
 class RefusalKind(StrEnum):
@@ -24,14 +24,11 @@ class RefusalKind(StrEnum):
     FORBIDDEN = "forbidden"
 
 
-class RunnerLine(StrEnum):
-    """The one key of each JSON line the runner prints for the API."""
+class RunnerOp(StrEnum):
+    """What a client of the serving runner sends it: a cell to run, or a running cell's question."""
 
-    READY = "ready"
+    CELL = "cell"
     ASK = "ask"
-    RESULT = "result"
-    #: No runner serves the session: the API starts one and sends the cell again.
-    DOWN = "down"
 
 
 class Question(StrEnum):
@@ -92,6 +89,56 @@ class AnswerError(TypedDict):
 
 #: What GAIA answers a cell's question with: one JSON line back to the cell.
 Answer = CheckAnswer | TypedAnswer | AnswerError
+
+
+#: A question the API answers for a running cell.
+Asked = CheckQuestion | TypeSecretQuestion
+
+
+class CellRequest(TypedDict):
+    """One cell the API sends: its code, and how long it may run."""
+
+    code: str
+    timeout: float
+
+
+class CellOp(CellRequest):
+    op: Literal[RunnerOp.CELL]
+
+
+class AskOp(TypedDict):
+    op: Literal[RunnerOp.ASK]
+    ask: CheckQuestion | TypeSecretQuestion | RefusedQuestion
+
+
+@final
+class ReadyLine(TypedDict):
+    """The runner serves its session."""
+
+    ready: Literal[True]
+
+
+@final
+class AskLine(TypedDict):
+    ask: Asked
+
+
+@final
+class ResultLine(TypedDict):
+    """What the cell did: browser-use's open REPL result, plus the page and any refusal."""
+
+    result: dict[str, object]
+
+
+@final
+class DownLine(TypedDict):
+    """No runner serves the session: the API starts one and sends the cell again."""
+
+    down: Literal[True]
+
+
+#: One JSON line a cell's command prints for the API.
+RunnerOutput = ReadyLine | AskLine | ResultLine | DownLine
 
 
 class Tab(TypedDict):

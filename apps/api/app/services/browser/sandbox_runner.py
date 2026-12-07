@@ -17,7 +17,6 @@ from pathlib import Path
 import re
 import shlex
 import time
-from typing import Annotated
 
 from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
@@ -26,11 +25,11 @@ from pydantic import BaseModel, Field, TypeAdapter
 from app.browser_host import sandbox_wire
 from app.browser_host.sandbox_wire import (
     Answer,
-    CheckQuestion,
+    Asked,
+    CellRequest,
     Page,
     RefusalNote,
-    RunnerLine,
-    TypeSecretQuestion,
+    RunnerOutput,
 )
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
@@ -62,12 +61,10 @@ _LOG_TAIL_LINES = 20
 _STDERR_TAIL_CHARS = 2000
 
 
-#: A question a running cell asks GAIA, told apart by its type.
-CellQuestion = Annotated[CheckQuestion | TypeSecretQuestion, Field(discriminator="type")]
-_QUESTION: TypeAdapter[CellQuestion] = TypeAdapter(CellQuestion)
+_OUTPUT: TypeAdapter[RunnerOutput] = TypeAdapter(RunnerOutput)
 
 #: Answers a cell's question; the answer goes back to the cell as one JSON line.
-Answerer = Callable[[CellQuestion], Awaitable[Answer]]
+Answerer = Callable[[Asked], Awaitable[Answer]]
 
 
 class CellImage(BaseModel):
@@ -143,16 +140,19 @@ async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHo
         on_stdout=lines.feed,
         timeout=0,
     )
+    exited = asyncio.ensure_future(_stderr_at_exit(handle))
     try:
         async with asyncio.timeout(SANDBOX_BROWSER_START_TIMEOUT_SECONDS):
-            while RunnerLine.READY not in await lines.queue.get():
+            while "ready" not in await _next_line(lines, exited):
                 pass
-    except TimeoutError as exc:
+    except (TimeoutError, BrowserUnavailableError) as exc:
         await handle.kill()
         tail = await sbx.commands.run(f"tail -n {_LOG_TAIL_LINES} {log_file} || true")
         raise BrowserUnavailableError(
             f"The browser runner did not start in the sandbox: {tail.stdout.strip()}"
         ) from exc
+    finally:
+        exited.cancel()
     await handle.disconnect()
 
 
@@ -168,26 +168,24 @@ async def _stderr_at_exit(handle: AsyncCommandHandle) -> str:
         return exc.stderr
 
 
-async def _next_line(lines: _Lines, exited: asyncio.Task[str]) -> dict[str, object]:
-    """Return the cell's next line; raise once its command exits without one."""
+async def _next_line(lines: _Lines, exited: asyncio.Task[str]) -> RunnerOutput:
+    """Return the command's next line, validated; raise once it exits without one."""
     get = asyncio.ensure_future(lines.queue.get())
     try:
         await asyncio.wait({get, exited}, return_when=asyncio.FIRST_COMPLETED)
     finally:
         get.cancel()
     if get.done() and not get.cancelled():
-        return get.result()
+        return _OUTPUT.validate_python(get.result())
     # Every stdout callback runs before the exit is reported, so a last line is queued by now.
     if not lines.queue.empty():
-        return lines.queue.get_nowait()
+        return _OUTPUT.validate_python(lines.queue.get_nowait())
     raise BrowserUnavailableError(
         f"The browser runner ended the cell without an answer: {exited.result()[-_STDERR_TAIL_CHARS:]}"
     )
 
 
-async def _cell(
-    sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer
-) -> dict[str, object]:
+async def _cell(sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer) -> RunnerOutput:
     """Run one cell through the session's runner; return its last line, a result or down."""
     lines = _Lines()
     handle = await sbx.commands.run(
@@ -199,12 +197,14 @@ async def _cell(
         timeout=BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     )
     exited = asyncio.ensure_future(_stderr_at_exit(handle))
-    await _send(handle, {"code": code, "timeout": BROWSER_CELL_TIMEOUT_SECONDS})
+    await _send(handle, CellRequest(code=code, timeout=BROWSER_CELL_TIMEOUT_SECONDS))
     deadline = BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
     try:
         async with asyncio.timeout(deadline):
-            while RunnerLine.ASK in (line := await _next_line(lines, exited)):
-                await _send(handle, await answer(_QUESTION.validate_python(line[RunnerLine.ASK])))
+            line: RunnerOutput = await _next_line(lines, exited)
+            while "ask" in line:
+                await _send(handle, await answer(line["ask"]))
+                line = await _next_line(lines, exited)
     except TimeoutError as exc:
         raise BrowserUnavailableError(
             f"The browser runner did not answer the cell within {deadline:g}s"
@@ -239,15 +239,15 @@ async def run_cell(
     started = time.monotonic()
     async with acquire_sandbox(user_id) as sbx:
         sandbox = _e2b(sbx)
-        line = await _cell(sandbox, host.session_id, code, answer)
-        restarted = RunnerLine.DOWN in line
+        line: RunnerOutput = await _cell(sandbox, host.session_id, code, answer)
+        restarted = "down" in line
         if restarted:
             await _install(sandbox)
             await _start_runner(sandbox, conversation_id, host)
             line = await _cell(sandbox, host.session_id, code, answer)
-        if RunnerLine.RESULT not in line:
+        if "result" not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
-        result = CellResult.model_validate(line[RunnerLine.RESULT])
+        result = CellResult.model_validate(line["result"])
     refusal: RefusalNote | None = result.refusal
     page: Page = result.page
     log.set_ns(

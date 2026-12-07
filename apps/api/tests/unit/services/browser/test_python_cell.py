@@ -6,6 +6,7 @@ import pytest
 
 from app.browser_host.sandbox_wire import (
     Answer,
+    Asked,
     CheckQuestion,
     Page,
     Question,
@@ -33,7 +34,6 @@ from app.services.browser.page_check import PageCheck
 from app.services.browser.sandbox_runner import (
     Answerer,
     CellImage,
-    CellQuestion,
     CellResult,
 )
 from app.services.browser.secrets import RunSecrets
@@ -75,7 +75,7 @@ class _Cell:
 
     def __init__(self) -> None:
         self.result = CellResult(page=_NO_PAGE)
-        self.questions: list[CellQuestion] = []
+        self.questions: list[Asked] = []
         self.answers: list[Answer] = []
         self.codes: list[str] = []
         self.ran_for: list[tuple[str, str, str]] = []

@@ -47,7 +47,7 @@ def _ask(question: _wire.CheckQuestion | _wire.TypeSecretQuestion | _wire.Refuse
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(_ANSWER_TIMEOUT_SECONDS)
         conn.connect(_RUNNER_SOCKET)
-        conn.sendall(json.dumps({"op": "ask", "ask": question}).encode() + b"\n")
+        conn.sendall(json.dumps(_wire.AskOp(op=_wire.RunnerOp.ASK, ask=question)).encode() + b"\n")
         line = conn.makefile("rb").readline()
     if not line:
         raise ConnectionError("GAIA's browser runner closed without answering")

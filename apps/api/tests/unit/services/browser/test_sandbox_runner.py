@@ -16,7 +16,7 @@ from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from pydantic import ValidationError
 import pytest
 
-from app.browser_host.sandbox_wire import Answer, CheckQuestion, Question
+from app.browser_host.sandbox_wire import Answer, Asked, CheckQuestion, Question
 from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
@@ -34,7 +34,6 @@ from app.services.browser import sandbox_runner
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.sandbox_runner import (
     RUNNER_SOURCES,
-    CellQuestion,
     prepare_sandbox,
     run_cell,
 )
@@ -102,9 +101,17 @@ class _Handle:
 class _Sandbox:
     """The e2b surface the runner uses: files.write and commands.run."""
 
-    def __init__(self, cells: list[list[_Step]], *, ready: bool = True, stderr: str = "") -> None:
+    def __init__(
+        self,
+        cells: list[list[_Step]],
+        *,
+        ready: bool = True,
+        serve_dies: bool = False,
+        stderr: str = "",
+    ) -> None:
         self.cells = cells
         self.ready = ready
+        self.serve_dies = serve_dies
         self.stderr = stderr
         self.written: dict[str, str] = {}
         self.foreground: list[str] = []
@@ -127,6 +134,8 @@ class _Sandbox:
             handle = _Handle(kw.get("on_stdout"), [])
             if self.ready:
                 handle.say(_line({"ready": True}))
+            if self.serve_dies:
+                handle.exit()
         else:
             handle = _Handle(kw.get("on_stdout"), self.cells.pop(0), stderr=self.stderr)
         self.handles.append((cmd, kw, handle))
@@ -149,7 +158,7 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Sandbox]:
     return _install
 
 
-async def _no_questions(question: CellQuestion) -> Answer:
+async def _no_questions(question: Asked) -> Answer:
     raise AssertionError(f"the cell asked {question}")
 
 
@@ -173,9 +182,9 @@ async def test_a_cell_runs_on_the_serving_runner_and_its_result_comes_back(sandb
 async def test_a_cell_s_questions_are_answered_on_its_stdin(sandbox: Any) -> None:
     ask = _line({"ask": {"type": "check", "refusal_id": "r1"}})
     fake = sandbox([[ask, _line(_RESULT)]])
-    asked: list[CellQuestion] = []
+    asked: list[Asked] = []
 
-    async def answer(question: CellQuestion) -> Answer:
+    async def answer(question: Asked) -> Answer:
         asked.append(question)
         return {"permitted": True}
 
@@ -218,9 +227,9 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
 ) -> None:
     ask = _line({"ask": {"type": "check", "refusal_id": "r1"}})
     fake = sandbox([[_line({"down": True})], [ask, _line(_RESULT)]])
-    asked: list[CellQuestion] = []
+    asked: list[Asked] = []
 
-    async def answer(question: CellQuestion) -> Answer:
+    async def answer(question: Asked) -> Answer:
         asked.append(question)
         return {"permitted": True}
 
@@ -297,6 +306,16 @@ async def test_a_runner_that_never_becomes_ready_fails_with_its_log(
     assert next(handle for cmd, _, handle in fake.handles if " serve " in cmd).killed
 
 
+async def test_a_runner_that_dies_while_starting_fails_at_once_with_its_log(sandbox: Any) -> None:
+    sandbox([[_line({"down": True})]], ready=False, serve_dies=True)
+
+    async with asyncio.timeout(1):
+        with pytest.raises(
+            BrowserUnavailableError, match="did not start in the sandbox: runner log tail"
+        ):
+            await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+
 async def test_a_cell_whose_command_exits_without_an_answer_fails_at_once_with_its_stderr(
     sandbox: Any,
 ) -> None:
@@ -319,12 +338,19 @@ async def test_a_last_line_written_as_the_cell_exits_is_still_read(sandbox: Any)
     assert result.output == "42"
 
 
-async def test_a_cell_that_answers_neither_a_result_nor_down_is_unavailable(sandbox: Any) -> None:
-    sandbox([[_line({"something": "else"})]])
+async def test_a_runner_still_down_after_its_restart_is_unavailable(sandbox: Any) -> None:
+    sandbox([[_line({"down": True})], [_line({"down": True})]])
 
     with pytest.raises(
         BrowserUnavailableError, match=r"^The browser runner in the sandbox did not answer\.$"
     ):
+        await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+
+async def test_a_line_the_runner_never_prints_fails_the_cell(sandbox: Any) -> None:
+    sandbox([[_line({"something": "else"})]])
+
+    with pytest.raises(ValidationError):
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
 
