@@ -104,6 +104,22 @@ class TestOpenuiVariants:
         assert "## Approvals in the app" in prompt
 
 
+class TestMcpPrompt:
+    def test_an_outside_apps_reply_is_plain_text_for_another_model(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert PLATFORM_MARKER in prompt
+        assert "outside AI app" in prompt
+        assert OPENUI_INSTRUCTIONS not in prompt
+        assert "NEW_MESSAGE_BREAKER" not in prompt
+
+    def test_an_approval_is_never_explained_as_a_card_the_app_cannot_show(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert "never tell them how to approve or what to reply" in prompt
+        assert "## Approvals in the app" not in prompt
+
+
 class TestExecutorPrompt:
     def test_teaches_activation(self) -> None:
         prompt = get_executor_prompt()
@@ -125,7 +141,10 @@ class TestExecutorPrompt:
 
 MESSAGING_SOURCES = tuple(sorted(BOT_CONVERSATION_SOURCES))
 # Everything read in the app, a call included, decides approvals on a card.
-UI_SOURCES = tuple(sorted(set(COMMS_PROMPT_BY_SOURCE) - BOT_CONVERSATION_SOURCES))
+OUTSIDE_APP_SOURCES = (ConversationSource.MCP,)
+UI_SOURCES = tuple(
+    sorted(set(COMMS_PROMPT_BY_SOURCE) - BOT_CONVERSATION_SOURCES - set(OUTSIDE_APP_SOURCES))
+)
 
 
 class TestApprovalMessagingWording:
@@ -138,7 +157,9 @@ class TestApprovalMessagingWording:
     """
 
     def test_every_channel_is_classified(self) -> None:
-        assert set(COMMS_PROMPT_BY_SOURCE) == set(MESSAGING_SOURCES) | set(UI_SOURCES)
+        assert set(COMMS_PROMPT_BY_SOURCE) == (
+            set(MESSAGING_SOURCES) | set(UI_SOURCES) | set(OUTSIDE_APP_SOURCES)
+        )
 
     def test_messaging_channels_leave_the_asking_to_gaia(self) -> None:
         for source in MESSAGING_SOURCES:
