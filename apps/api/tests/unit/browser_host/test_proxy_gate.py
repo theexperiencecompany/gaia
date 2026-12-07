@@ -16,6 +16,7 @@ from app.browser_host.cdp_policy import (
     KEY_METHOD,
     MOUSE_METHOD,
 )
+from app.browser_host.cdp_shapes import OpenDialog
 from app.browser_host.gate_records import (
     GateRecord,
     PermitAction,
@@ -28,7 +29,6 @@ from app.browser_host.proxy_gate import (
     CDP_REFUSED_CODE,
     SECRET_PAGE_READ,
     CdpGate,
-    OpenDialog,
     is_side_effect_reply,
     refusal_reply,
 )
@@ -296,7 +296,7 @@ async def test_a_press_into_a_cross_origin_frame_is_decided_on_the_button_inside
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [100, 50, 300, 50, 300, 250, 100, 250]}},
-            "DOM.describeNode": {"node": {"frameId": "pay-frame"}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1, "frameId": "pay-frame"}},
         }
     )
     _at_point(engine, (7, _facts("", tag="iframe")), (9, _submit("Pay now")))
@@ -322,7 +322,7 @@ async def test_a_frame_session_is_attached_once_and_a_failed_detach_does_not_sto
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
-            "DOM.describeNode": {"node": {"frameId": "f"}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1, "frameId": "f"}},
         }
     )
     _at_point(
@@ -349,7 +349,7 @@ async def test_a_frame_element_naming_no_frame_is_refused() -> None:
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
-            "DOM.describeNode": {"node": {}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1}},
         }
     )
     _at_point(engine, (7, _facts("", tag="frame")))
@@ -366,7 +366,7 @@ async def test_frames_nested_past_the_limit_are_refused() -> None:
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
-            "DOM.describeNode": {"node": {"frameId": "f"}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1, "frameId": "f"}},
         }
     )
     _at_point(engine, *[(n, _facts("", tag="iframe")) for n in range(4)])
@@ -496,7 +496,7 @@ async def test_focus_inside_a_cross_origin_frame_is_followed_to_its_field() -> N
     ]
     engine.queues["DOM.describeNode"] = [
         {"node": {"backendNodeId": 7}},
-        {"node": {"frameId": "login-frame"}},
+        {"node": {"backendNodeId": 7, "frameId": "login-frame"}},
         {"node": {"backendNodeId": 8}},
     ]
     engine.queues[CALL_FUNCTION_METHOD] = [
@@ -639,7 +639,9 @@ async def test_the_next_dialog_resolves_with_its_type_and_message() -> None:
 
     gate.note_event(_opened("confirm", "Sure?"))
 
-    assert waiter.result() == OpenDialog("confirm", "Sure?", "https://shop.test/cart")
+    assert waiter.result() == OpenDialog(
+        type="confirm", message="Sure?", url="https://shop.test/cart"
+    )
     later = gate.next_dialog()
     assert not later.done()
 
@@ -650,7 +652,7 @@ async def test_a_dialog_named_without_its_type_or_message_reads_as_empty() -> No
 
     gate.note_event({"method": "Page.javascriptDialogOpening", "sessionId": _PAGE, "params": {}})
 
-    assert waiter.result() == OpenDialog("", "", "")
+    assert waiter.result() == OpenDialog()
 
 
 async def test_a_dialog_closing_where_none_was_open_is_ignored() -> None:
@@ -932,7 +934,7 @@ async def test_a_frame_tree_without_its_frame_refuses_the_javascript() -> None:
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
-    assert "KeyError" in refusal.summary
+    assert "ValidationError" in refusal.summary
 
 
 async def test_a_press_sent_on_the_browser_connection_is_refused_as_unreadable() -> None:
@@ -951,7 +953,10 @@ async def test_a_press_sent_on_the_browser_connection_is_refused_as_unreadable()
 
 async def test_one_frame_session_failing_to_detach_does_not_keep_the_next_attached() -> None:
     engine = _Engine(responses={"DOM.getBoxModel": {"model": {"content": [0, 0]}}})
-    engine.queues["DOM.describeNode"] = [{"node": {"frameId": "f1"}}, {"node": {"frameId": "f2"}}]
+    engine.queues["DOM.describeNode"] = [
+        {"node": {"backendNodeId": 1, "frameId": "f1"}},
+        {"node": {"backendNodeId": 1, "frameId": "f2"}},
+    ]
     _at_point(
         engine,
         (7, _facts("", tag="iframe")),
@@ -977,7 +982,7 @@ async def test_a_read_the_engine_never_answers_refuses_at_the_gate_s_timeout(
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
-            "DOM.describeNode": {"node": {"frameId": "f"}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1, "frameId": "f"}},
         },
         hang_on=wedged,
     )
@@ -999,7 +1004,7 @@ async def test_closing_with_a_wedged_engine_returns_at_the_gate_s_timeout(
     engine = _Engine(
         responses={
             "DOM.getBoxModel": {"model": {"content": [0, 0]}},
-            "DOM.describeNode": {"node": {"frameId": "f"}},
+            "DOM.describeNode": {"node": {"backendNodeId": 1, "frameId": "f"}},
         },
         hang_on="Target.detachFromTarget",
     )
@@ -1055,3 +1060,21 @@ async def test_the_inspector_reads_the_url_and_document_without_side_effects() -
         {"expression": "location.href", "returnByValue": True, "throwOnSideEffect": True}
     ]
     assert engine.params_for("Page.getFrameTree") == [{}]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"type": "mousePressed", "x": "left"}, {"type": ["mousePressed"]}],
+    ids=["point-not-a-number", "type-not-a-string"],
+)
+async def test_a_command_whose_params_the_gate_cannot_read_is_refused(
+    params: dict[str, Any],
+) -> None:
+    engine = _Engine()
+    gate, _ = _gate(engine)
+
+    refusal = await gate.check({**_press(), "params": params})
+
+    assert refusal is not None
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert engine.calls == []

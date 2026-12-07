@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, NamedTuple
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -25,6 +25,15 @@ from app.browser_host.cdp_policy import (
     NAVIGATE_METHOD,
     CdpRule,
     rule_for,
+)
+from app.browser_host.cdp_shapes import (
+    AttachedEvent,
+    CommandParams,
+    DialogOpeningEvent,
+    EvaluationReply,
+    EventHead,
+    GatedCommand,
+    OpenDialog,
 )
 from app.browser_host.gate_records import (
     GateRecord,
@@ -79,57 +88,37 @@ def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None =
     return {"id": message_id, "error": error}
 
 
-def _params(message: CdpFrame) -> dict[str, Any]:
-    params = message.get("params")
-    return params if isinstance(params, dict) else {}
-
-
-def _session_of(message: CdpFrame) -> str:
-    session = message.get("sessionId")
-    return session if isinstance(session, str) else ""
-
-
-def _code_of(message: CdpFrame) -> str:
+def _code_of(command: GatedCommand) -> str:
     """Return the JavaScript a command runs; a function call names the object and arguments it runs on."""
-    params = _params(message)
-    if message.get("method") != CALL_FUNCTION_METHOD:
-        code = params.get("expression")
-        return code if isinstance(code, str) else ""
-    declaration = params.get("functionDeclaration")
-    binding = json.dumps([params.get("objectId"), params.get("arguments")])
-    return f"({declaration if isinstance(declaration, str) else ''}).apply(...{binding})"
+    params = command.params
+    if command.method != CALL_FUNCTION_METHOD:
+        return params.expression
+    binding = json.dumps([params.object_id, params.arguments])
+    return f"({params.function_declaration}).apply(...{binding})"
 
 
-def _key_gestures(params: dict[str, Any]) -> tuple[Gesture, ...]:
-    key = params.get("key")
-    text = params.get("text")
+def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:
     # Any line break in the text is an Enter to the engine, wherever it sits ("a\r", "\r\r").
-    if key in _ENTER_KEYS or (isinstance(text, str) and any(c in text for c in _LINE_BREAKS)):
+    if params.key in _ENTER_KEYS or any(c in params.text for c in _LINE_BREAKS):
         return (Gesture.ENTER,)
-    if key in _SPACE_KEYS or text == " ":
+    if params.key in _SPACE_KEYS or params.text == " ":
         return (Gesture.CLICK,)
     return ()
 
 
-def _types_text(params: dict[str, Any]) -> bool:
-    text = params.get("text")
-    return isinstance(text, str) and bool(text) and text.isprintable()
+def _types_text(params: CommandParams) -> bool:
+    return bool(params.text) and params.text.isprintable()
 
 
 def is_side_effect_reply(reply: CdpFrame) -> bool:
     """Whether an evaluation's reply is V8 refusing it for a side effect."""
-    result = reply.get("result")
-    remote = result.get("result") if isinstance(result, dict) else None
-    description = remote.get("description") if isinstance(remote, dict) else None
-    return isinstance(description, str) and description.startswith(_SIDE_EFFECT_ERROR)
-
-
-class OpenDialog(NamedTuple):
-    """A JavaScript dialog the engine opened: its type, its question and the page that asked it."""
-
-    type: str
-    message: str
-    url: str
+    try:
+        evaluation = EvaluationReply.model_validate(reply).result
+    except ValidationError:
+        # A reply of another shape is not V8's refusal: the client gets it as the engine sent it.
+        return False
+    description = evaluation.result.description if evaluation is not None else None
+    return description is not None and description.startswith(_SIDE_EFFECT_ERROR)
 
 
 class CdpGate:
@@ -153,28 +142,20 @@ class CdpGate:
 
     def note_event(self, frame: CdpFrame) -> None:
         """Track the dialogs the engine opens and closes, so answering one is decided by its type."""
-        method = frame.get("method")
-        session = _session_of(frame)
-        if method == _ATTACHED:
-            params = _params(frame)
-            attached, info = params.get("sessionId"), params.get("targetInfo")
-            target = info.get("targetId") if isinstance(info, dict) else None
-            if isinstance(attached, str) and isinstance(target, str):
-                self._pages[attached] = target
-        elif method == _DIALOG_OPENING:
-            params = _params(frame)
-            opened = OpenDialog(
-                str(params.get("type", "")),
-                str(params.get("message", "")),
-                str(params.get("url", "")),
-            )
-            self._dialogs[session] = opened
+        head = EventHead.model_validate(frame)
+        if head.method == _ATTACHED:
+            attached = AttachedEvent.model_validate(frame).params
+            if attached.session_id is not None and attached.target_info is not None:
+                self._pages[attached.session_id] = attached.target_info.target_id
+        elif head.method == _DIALOG_OPENING:
+            opened = DialogOpeningEvent.model_validate(frame).params
+            self._dialogs[head.session_id] = opened
             waiters, self._dialog_waiters = self._dialog_waiters, []
             for waiter in waiters:
                 if not waiter.done():
                     waiter.set_result(opened)
-        elif method == _DIALOG_CLOSED:
-            self._dialogs.pop(session, None)
+        elif head.method == _DIALOG_CLOSED:
+            self._dialogs.pop(head.session_id, None)
 
     def _page(self, session: str) -> str:
         """Return the page a session drives; one attached before this connection keys by itself."""
@@ -196,14 +177,18 @@ class CdpGate:
 
     async def hold_secret_read(self, message: CdpFrame) -> Refusal | None:
         """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
+        try:
+            command = GatedCommand.model_validate(message)
+        except ValidationError as exc:
+            return self._refuse_unreadable(exc)
         if not self._secret_documents:
             return None
-        session = _session_of(message)
+        session = command.session_id
         try:
             document = await self._inspect.document(session)
-        except (CdpCommandError, KeyError, CDPTimeoutError) as exc:
+        except (CdpCommandError, ValidationError, CDPTimeoutError) as exc:
             return self._refuse_unreadable(exc)
-        code = _code_of(message)
+        code = _code_of(command)
         key = PermitKey(self._page(session), PermitAction.SECRET_READ, code_hash(code))
         if document not in self._secret_documents or self._record.holds(key):
             return None
@@ -211,20 +196,21 @@ class CdpGate:
 
     def prepare_evaluation(self, message: CdpFrame) -> tuple[CdpFrame, bool]:
         """Return the evaluation to send and whether it runs side-effect free (no permit for its code)."""
-        code = _code_of(message)
-        key = PermitKey(self._page(_session_of(message)), PermitAction.CODE, code_hash(code))
+        command = GatedCommand.model_validate(message)
+        code = _code_of(command)
+        key = PermitKey(self._page(command.session_id), PermitAction.CODE, code_hash(code))
         if self._record.take(key):
             return message, False
-        guarded = dict(message)
-        guarded["params"] = {**_params(message), "throwOnSideEffect": True}
-        return guarded, True
+        params = command.params.model_dump(by_alias=True, exclude_unset=True)
+        return {**message, "params": {**params, "throwOnSideEffect": True}}, True
 
     async def refuse_side_effect(self, message: CdpFrame) -> Refusal:
         """Keep the refusal of an evaluation V8 stopped for a side effect: the classifier decides it."""
-        session = _session_of(message)
-        code = _code_of(message)
-        key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
         try:
+            command = GatedCommand.model_validate(message)
+            session = command.session_id
+            code = _code_of(command)
+            key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
             typed_only = await self._inspect.typed_only_field(session)
         except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
             return self._refuse_unreadable(exc)
@@ -239,10 +225,9 @@ class CdpGate:
 
     async def as_fresh_load(self, message: CdpFrame) -> CdpFrame | Refusal:
         """Return a reload as a load of the page's address, which never re-posts a form; refused when unreadable."""
-        session = _session_of(message)
         try:
-            url = await self._inspect.url(session)
-        except (CdpCommandError, CDPTimeoutError) as exc:
+            url = await self._inspect.url(GatedCommand.model_validate(message).session_id)
+        except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
             return self._refuse_unreadable(exc)
         return {**message, "method": NAVIGATE_METHOD, "params": {"url": url}}
 
@@ -252,48 +237,47 @@ class CdpGate:
         A click's confirm opens on its release, and Chrome holds the release's reply until
         the dialog closes: a press (or key down) leaves the permit for the release that follows.
         """
-        if _params(message).get("type") in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
+        command = GatedCommand.model_validate(message)
+        if command.params.type in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
             return
-        self._record.end_dialog_follow(self._page(_session_of(message)))
+        self._record.end_dialog_follow(self._page(command.session_id))
 
     async def check(self, message: CdpFrame) -> Refusal | None:
         """Return the refusal for a gated, non-evaluation command, or None to let it through."""
-        rule = rule_for(message.get("method"))
         try:
-            match rule:
+            command = GatedCommand.model_validate(message)
+            match rule_for(command.method):
                 case CdpRule.POINTER:
-                    return await self._check_pointer(message)
+                    return await self._check_pointer(command)
                 case CdpRule.KEY:
-                    return await self._check_key(message)
+                    return await self._check_key(command)
                 case CdpRule.TYPE:
-                    return await self._check_typing(message)
+                    return await self._check_typing(command)
                 case CdpRule.DIALOG:
-                    return self._check_dialog(message)
-        except (CdpCommandError, GateUnreadable, KeyError, CDPTimeoutError) as exc:
+                    return self._check_dialog(command)
+        except (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError) as exc:
             return self._refuse_unreadable(exc)
         # A batch's focus, scroll and box reads come here too: nothing the gate decides.
         return None
 
-    async def _check_pointer(self, message: CdpFrame) -> Refusal | None:
-        params = _params(message)
-        if params.get("type") not in _PRESS_EVENTS:
+    async def _check_pointer(self, command: GatedCommand) -> Refusal | None:
+        params = command.params
+        if params.type not in _PRESS_EVENTS:
             return None
-        session = _session_of(message)
-        located = await self._inspect.element_at(
-            session, float(params.get("x", 0)), float(params.get("y", 0))
-        )
+        session = command.session_id
+        located = await self._inspect.element_at(session, params.x, params.y)
         if located is None:
             return None
         return self._decide(session, PermitAction.CLICK, located, (Gesture.CLICK,), verb="Click")
 
-    async def _check_key(self, message: CdpFrame) -> Refusal | None:
-        params = _params(message)
-        if params.get("type") not in _TYPING_KEY_EVENTS:
+    async def _check_key(self, command: GatedCommand) -> Refusal | None:
+        params = command.params
+        if params.type not in _TYPING_KEY_EVENTS:
             return None
         gestures = _key_gestures(params)
         if not gestures and not _types_text(params):
             return None
-        session = _session_of(message)
+        session = command.session_id
         located = await self._inspect.focused(session)
         if located is None:
             return None
@@ -303,8 +287,8 @@ class CdpGate:
             return self._decide(session, action, located, gestures, verb=verb)
         return self._typing_refusal(located)
 
-    async def _check_typing(self, message: CdpFrame) -> Refusal | None:
-        located = await self._inspect.focused(_session_of(message))
+    async def _check_typing(self, command: GatedCommand) -> Refusal | None:
+        located = await self._inspect.focused(command.session_id)
         return self._typing_refusal(located) if located is not None else None
 
     def _typing_refusal(self, located: Located) -> Refusal | None:
@@ -355,11 +339,10 @@ class CdpGate:
             permit=key,
         )
 
-    def _check_dialog(self, message: CdpFrame) -> Refusal | None:
-        params = _params(message)
-        if not params.get("accept"):
+    def _check_dialog(self, command: GatedCommand) -> Refusal | None:
+        if not command.params.accept:
             return None
-        session = _session_of(message)
+        session = command.session_id
         opened = self._dialogs.get(session)
         if opened is None or opened.type not in _COMMITTING_DIALOGS:
             return None

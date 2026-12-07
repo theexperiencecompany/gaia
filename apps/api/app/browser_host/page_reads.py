@@ -11,6 +11,7 @@ import base64
 from pydantic import TypeAdapter
 
 from app.browser_host.cdp_mux import cdp_call
+from app.browser_host.cdp_shapes import Evaluation, LayoutMetrics, Screenshot
 from app.browser_host.focused_page import focused_page
 from app.browser_host.host import BrowserHost, HostSession
 from app.browser_host.wire import FieldValue, PageLoad
@@ -87,9 +88,10 @@ async def _evaluate(session: HostSession, page_session: str, expression: str) ->
         session_id=page_session,
         timeout=_READ_TIMEOUT_SECONDS,
     )
-    if "exceptionDetails" in reply:
-        raise PageScriptError(str(reply["exceptionDetails"].get("text", "script failed")))
-    return reply["result"].get("value")
+    evaluation = Evaluation.model_validate(reply)
+    if evaluation.exception_details is not None:
+        raise PageScriptError(evaluation.exception_details.text)
+    return evaluation.result.value
 
 
 async def read_fields(host: BrowserHost, session: HostSession) -> list[FieldValue]:
@@ -116,13 +118,13 @@ async def read_load(host: BrowserHost, session: HostSession) -> PageLoad:
 async def photograph(host: BrowserHost, session: HostSession) -> bytes:
     """Capture the focused page's visible area at the step-photo width, as JPEG."""
     async with focused_page(host, session, timeout=_READ_TIMEOUT_SECONDS) as page_session:
-        metrics = await cdp_call(
+        metrics_reply = await cdp_call(
             session.mux,
             "Page.getLayoutMetrics",
             session_id=page_session,
             timeout=_READ_TIMEOUT_SECONDS,
         )
-        viewport = metrics["cssVisualViewport"]
+        viewport = LayoutMetrics.model_validate(metrics_reply).css_visual_viewport
         shot = await cdp_call(
             session.mux,
             "Page.captureScreenshot",
@@ -130,14 +132,14 @@ async def photograph(host: BrowserHost, session: HostSession) -> bytes:
                 "format": "jpeg",
                 "quality": BROWSER_SHOT_QUALITY,
                 "clip": {
-                    "x": viewport["pageX"],
-                    "y": viewport["pageY"],
-                    "width": viewport["clientWidth"],
-                    "height": viewport["clientHeight"],
-                    "scale": BROWSER_SHOT_WIDTH / max(viewport["clientWidth"], 1),
+                    "x": viewport.page_x,
+                    "y": viewport.page_y,
+                    "width": viewport.client_width,
+                    "height": viewport.client_height,
+                    "scale": BROWSER_SHOT_WIDTH / max(viewport.client_width, 1),
                 },
             },
             session_id=page_session,
             timeout=_READ_TIMEOUT_SECONDS,
         )
-    return base64.b64decode(shot["data"])
+    return base64.b64decode(Screenshot.model_validate(shot).data)

@@ -8,6 +8,7 @@ payment or sign-in frame is decided on what it reaches.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypeVar
 
 from app.browser_host.cdp_mux import (
     CdpCommandError,
@@ -17,6 +18,15 @@ from app.browser_host.cdp_mux import (
     cdp_attach,
     cdp_call,
     cdp_detach,
+)
+from app.browser_host.cdp_shapes import (
+    BoxModel,
+    CdpModel,
+    DescribedNode,
+    Evaluation,
+    FrameTree,
+    NodeAtLocation,
+    ResolvedNode,
 )
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.sandbox_wire import CALL_FUNCTION_METHOD, EVALUATE_METHOD
@@ -63,6 +73,9 @@ FOCUSED_ELEMENT_SCRIPT = """(() => {
 })()"""
 
 
+_Reply = TypeVar("_Reply", bound=CdpModel)
+
+
 class GateUnreadable(RuntimeError):
     """Raised when the gate cannot read the page it must decide from."""
 
@@ -103,28 +116,34 @@ class PageInspector:
             except (CdpCommandError, CDPTimeoutError):
                 continue
 
-    async def _call(self, method: str, params: CdpFrame, session: str) -> CdpFrame:
-        return await cdp_call(
+    async def _call(
+        self, method: str, params: CdpFrame, session: str, shape: type[_Reply]
+    ) -> _Reply:
+        reply = await cdp_call(
             self._mux,
             method,
             params,
             session_id=session or None,
             timeout=_GATE_READ_TIMEOUT_SECONDS,
         )
+        return shape.model_validate(reply)
 
     async def _facts_of(self, object_id: str, function: str, session: str) -> PageElement | None:
         reply = await self._call(
             CALL_FUNCTION_METHOD,
             {"functionDeclaration": function, "objectId": object_id, "returnByValue": True},
             session,
+            Evaluation,
         )
-        return PAGE_ELEMENT.validate_python(reply["result"].get("value"))
+        return PAGE_ELEMENT.validate_python(reply.result.value)
 
     async def _inner_session(self, session: str, backend_node_id: int) -> str:
         """Return the gate's session on the cross-origin frame a frame element holds."""
-        node = await self._call("DOM.describeNode", {"backendNodeId": backend_node_id}, session)
-        frame_id = node["node"].get("frameId")
-        if not isinstance(frame_id, str):
+        described = await self._call(
+            "DOM.describeNode", {"backendNodeId": backend_node_id}, session, DescribedNode
+        )
+        frame_id = described.node.frame_id
+        if frame_id is None:
             raise GateUnreadable("a frame element named no frame")
         if frame_id not in self._frames:
             self._frames[frame_id] = await cdp_attach(
@@ -138,18 +157,19 @@ class PageInspector:
                 "DOM.getNodeForLocation",
                 {"x": int(x), "y": int(y), "includeUserAgentShadowDOM": True},
                 session,
+                NodeAtLocation,
             )
         except CdpCommandError as exc:
             if _NO_NODE_AT_LOCATION in str(exc):
                 return None
             raise
-        backend = hit.get("backendNodeId")
-        if not isinstance(backend, int):
+        backend = hit.backend_node_id
+        if backend is None:
             return None
-        resolved = await self._call("DOM.resolveNode", {"backendNodeId": backend}, session)
-        facts = await self._facts_of(
-            resolved["object"]["objectId"], CLICKED_FACTS_FUNCTION, session
+        resolved = await self._call(
+            "DOM.resolveNode", {"backendNodeId": backend}, session, ResolvedNode
         )
+        facts = await self._facts_of(resolved.object.object_id, CLICKED_FACTS_FUNCTION, session)
         return Located(backend, facts, session) if facts is not None else None
 
     async def element_at(self, session: str, x: float, y: float) -> Located | None:
@@ -159,9 +179,9 @@ class PageInspector:
             if located is None or located.element.tag not in FRAME_TAGS:
                 return located
             box = await self._call(
-                "DOM.getBoxModel", {"backendNodeId": located.backend_node_id}, session
+                "DOM.getBoxModel", {"backendNodeId": located.backend_node_id}, session, BoxModel
             )
-            content = box["model"]["content"]
+            content = box.model.content
             session = await self._inner_session(session, located.backend_node_id)
             x, y = x - float(content[0]), y - float(content[1])
         raise GateUnreadable("frames nested too deep")
@@ -171,13 +191,18 @@ class PageInspector:
             EVALUATE_METHOD,
             {"expression": FOCUSED_ELEMENT_SCRIPT, "throwOnSideEffect": True},
             session,
+            Evaluation,
         )
-        object_id = reply["result"].get("objectId")
-        if not isinstance(object_id, str):
+        object_id = reply.result.object_id
+        if object_id is None:
             return None
-        node = await self._call("DOM.describeNode", {"objectId": object_id}, session)
+        described = await self._call(
+            "DOM.describeNode", {"objectId": object_id}, session, DescribedNode
+        )
         facts = await self._facts_of(object_id, ELEMENT_FACTS_FUNCTION, session)
-        return Located(node["node"]["backendNodeId"], facts, session) if facts is not None else None
+        return (
+            Located(described.node.backend_node_id, facts, session) if facts is not None else None
+        )
 
     async def focused(self, session: str) -> Located | None:
         """Return the element with focus, inside any cross-origin frame; None when only the page has it."""
@@ -190,8 +215,8 @@ class PageInspector:
 
     async def document(self, session: str) -> SecretDocument:
         """Return the document the session drives, as CDP names it: a navigation makes a new one."""
-        frame = (await self._call("Page.getFrameTree", {}, session))["frameTree"]["frame"]
-        return SecretDocument(frame["id"], frame["loaderId"])
+        tree = await self._call("Page.getFrameTree", {}, session, FrameTree)
+        return SecretDocument(tree.frame_tree.frame.id, tree.frame_tree.frame.loader_id)
 
     async def typed_only_field(self, session: str) -> UserOnlyStep | None:
         """Return why only GAIA may type on the session's document (a password or code field); None without one."""
@@ -200,8 +225,9 @@ class PageInspector:
             # The gate's own read: innerText lays the page out, which V8 counts as a side effect.
             {"expression": FIELD_FACTS_SCRIPT, "returnByValue": True},
             session,
+            Evaluation,
         )
-        fields = PAGE_FIELDS.validate_python(reply["result"].get("value"))
+        fields = PAGE_FIELDS.validate_python(reply.result.value)
         return next((step for field in fields if (step := typed_by_gaia_only(field))), None)
 
     async def url(self, session: str) -> str:
@@ -210,6 +236,7 @@ class PageInspector:
             EVALUATE_METHOD,
             {"expression": URL_SCRIPT, "returnByValue": True, "throwOnSideEffect": True},
             session,
+            Evaluation,
         )
-        value = reply["result"].get("value")
+        value = reply.result.value
         return value if isinstance(value, str) else ""

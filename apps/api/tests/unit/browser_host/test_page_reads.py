@@ -73,19 +73,16 @@ async def test_the_load_reads_the_page_s_url_error_code_and_status() -> None:
     assert load == PageLoad(url="chrome-error://x", error_code="ERR_X", status=0)
 
 
-@pytest.mark.parametrize(
-    ("details", "message"),
-    [({"text": "Uncaught ReferenceError"}, "Uncaught ReferenceError"), ({}, "script failed")],
-)
-async def test_a_script_that_throws_on_the_page_is_a_page_script_error(
-    details: dict[str, Any], message: str
-) -> None:
-    engine = _engine({"exceptionDetails": details})
+async def test_a_script_that_throws_on_the_page_is_a_page_script_error() -> None:
+    engine = _engine(
+        {
+            "result": {"type": "object", "subtype": "error"},
+            "exceptionDetails": {"text": "Uncaught ReferenceError"},
+        }
+    )
 
-    with pytest.raises(PageScriptError) as raised:
+    with pytest.raises(PageScriptError, match="^Uncaught ReferenceError$"):
         await read_load(make_host(mux=engine), make_session(mux=engine))
-
-    assert str(raised.value) == message
 
 
 async def test_the_photo_is_the_visible_area_at_the_step_photo_width() -> None:

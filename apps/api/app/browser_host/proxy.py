@@ -34,8 +34,9 @@ from app.browser_host.cdp_policy import (
     CdpRule,
     rule_for,
 )
+from app.browser_host.cdp_shapes import OpenDialog
 from app.browser_host.gate_records import Refusal
-from app.browser_host.proxy_gate import CdpGate, OpenDialog, is_side_effect_reply, refusal_reply
+from app.browser_host.proxy_gate import CdpGate, is_side_effect_reply, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
 from app.browser_host.sandbox_wire import BATCH_METHOD
 from app.config.browser_host_settings import browser_host_settings
