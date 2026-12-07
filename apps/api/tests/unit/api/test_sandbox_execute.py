@@ -30,6 +30,8 @@ from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 MODULE = "app.api.v1.endpoints.sandbox_execute"
 BUDGET = "app.services.sandbox.token_budget"
 DISPATCH = "app.agents.tools.execute.dispatch"
