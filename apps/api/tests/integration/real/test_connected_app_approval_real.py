@@ -144,7 +144,7 @@ async def _call(
         user_id=world.user_id,
         tool_name=READ_TOOL if reads else "create_todo",
         data={} if reads else {"title": TITLE},
-        config=dispatch_config_for(world.user_id, idempotency_key=key),
+        config=await dispatch_config_for(world.user_id, idempotency_key=key),
         space=space,
     )
 
