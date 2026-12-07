@@ -68,6 +68,13 @@ def account_record() -> Iterator[AsyncMock]:
         yield lookup
 
 
+@pytest.fixture(autouse=True)
+def no_profile() -> Iterator[None]:
+    """Leave the user with no profile on record, where a dispatch config reads the home timezone."""
+    with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)):
+        yield
+
+
 RECONNECT_PROMPT = "A reconnect button has been shown to the user."
 
 
@@ -324,7 +331,7 @@ class TestAccountChoice:
                 user_id=USER_ID,
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
-                config=dispatch_config_for(USER_ID),
+                config=await dispatch_config_for(USER_ID),
                 account="Personal",
                 space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
@@ -1528,11 +1535,22 @@ def test_a_stored_effect_keeps_its_account_and_writes_an_opaque_output_as_text()
 
 
 class TestDispatchConfigTimezone:
-    """A call outside any graph run has no run config, so the user's home zone must come from their profile."""
+    """A call outside any graph run has no run config, so its home zone comes from the profile."""
 
-    def test_a_dispatch_outside_any_run_reads_the_users_home_timezone(self) -> None:
+    async def test_a_dispatch_outside_any_run_reads_the_users_home_timezone(self) -> None:
         user = MagicMock(timezone="Asia/Kolkata")
-        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
-            config = dispatch_config_for(USER_ID)
+        with patch(
+            "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)
+        ) as profile:
+            config = await dispatch_config_for(USER_ID)
 
         assert home_timezone_from_config(config).value == "Asia/Kolkata"
+        profile.assert_awaited_once_with(USER_ID)
+
+    async def test_a_run_that_carries_its_timezone_keeps_it_and_reads_no_profile(self) -> None:
+        run: RunnableConfig = {"configurable": {"user_timezone": "America/New_York"}}
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock()) as profile:
+            config = await dispatch_config_for(USER_ID, run)
+
+        assert home_timezone_from_config(config).value == "America/New_York"
+        profile.assert_not_awaited()
