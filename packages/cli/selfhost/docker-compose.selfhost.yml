@@ -155,7 +155,7 @@ services:
       start_period: 10m
       start_interval: 5s
 
-  # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end before
+  # The release step (apps/api/scripts/post_deploy.py: schema, then data migrations), run to the end before
   # this image's API starts; a failed step fails the start and the next one retries.
   migrate:
     logging: *default_logging

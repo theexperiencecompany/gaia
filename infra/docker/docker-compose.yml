@@ -249,7 +249,7 @@ services:
     networks:
       - gaia_network
 
-  # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end
+  # The release step (apps/api/scripts/post_deploy.py: schema, then data migrations), run to the end
   # before the dockered API starts, as in production. Natively, `nx dev api` runs
   # them first through the api:migrate target.
   migrate:

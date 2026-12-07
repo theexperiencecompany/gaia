@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 import app.db.postgresql as postgresql_module
+from app.db.schema_migrations import upgrade_to_head
 from tests.helpers import worker_redis_url
 
 _migrated: set[str] = set()
@@ -58,7 +59,7 @@ async def pg_engine(
     engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
     if postgres_url not in _migrated:
         async with engine.begin() as connection:
-            await postgresql_module.bootstrap_schema(connection)
+            await connection.run_sync(upgrade_to_head)
         _migrated.add(postgres_url)
 
     async def engine_accessor() -> AsyncEngine:

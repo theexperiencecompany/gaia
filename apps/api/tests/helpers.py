@@ -76,6 +76,7 @@ import app.db.postgresql as postgresql_module
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.schema_migrations import upgrade_to_head
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
@@ -310,7 +311,7 @@ async def ensure_migrated_database(url: str) -> None:
     adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
     engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
     async with engine.begin() as connection:
-        await postgresql_module.bootstrap_schema(connection)
+        await connection.run_sync(upgrade_to_head)
     await engine.dispose()
     _migrated_databases.add(url)
 

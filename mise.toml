@@ -508,7 +508,7 @@ env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
 run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-archive"
 
 [tasks."db:upgrade"]
-description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (the app does the same on startup)"
+description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (development also does it on startup; elsewhere the release step, scripts/post_deploy.py, owns it)"
 dir = "apps/api"
 env = { LOG_LEVEL = "ERROR" }
 run = "uv run --frozen --group backend alembic upgrade head"

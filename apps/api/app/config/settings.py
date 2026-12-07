@@ -122,6 +122,9 @@ class Settings(BrowserHostSettings):
     # Database Connections
     # ----------------------------------------------
     POSTGRES_URL: str
+    # The role the release step runs DDL as (scripts/post_deploy.py), so the app's own
+    # role needs only reads and writes. Unset where one role does both (development, self-host).
+    POSTGRES_MIGRATION_URL: str | None = None
     REDIS_URL: str
 
     # WorkOS credentials only required in workos mode (see the AUTH_MODE

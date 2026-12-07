@@ -16,7 +16,7 @@ from sqlalchemy.orm import DeclarativeBase
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
-from app.db.schema_migrations import upgrade_to_head
+from app.db.schema_migrations import require_schema_at_head, upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
 
@@ -65,8 +65,10 @@ def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, bool]]:
 
 
 async def bootstrap_schema(conn: AsyncConnection) -> None:
-    """Migrate the schema to the newest revision before the engine serves a query."""
-    await conn.run_sync(upgrade_to_head)
+    """Before the engine serves a query: migrate to head in development, elsewhere refuse a schema behind it."""
+    await conn.run_sync(
+        upgrade_to_head if settings.deployment.migrates_on_boot else require_schema_at_head
+    )
 
 
 @lazy_provider(

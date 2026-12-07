@@ -16,7 +16,6 @@ from uuid import uuid4
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.checkpoint.base import empty_checkpoint
 import psycopg
-import psycopg.conninfo
 import pytest
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
@@ -259,19 +258,6 @@ class TestCheckpointStorageStaysBounded:
             f"thread stored {total_bytes} bytes after {runs} runs "
             f"(budget {budget}); checkpoint growth is super-linear again"
         )
-
-
-@pytest.fixture
-async def fresh_database(postgres_url: str) -> AsyncIterator[str]:
-    """Create a database no checkpointer has set up yet, as a first deploy or a fresh CI service has."""
-    name = f"checkpointer_setup_{uuid4().hex[:12]}"
-    admin = await psycopg.AsyncConnection.connect(postgres_url, autocommit=True)
-    try:
-        await admin.execute(f'CREATE DATABASE "{name}"')
-        yield str(psycopg.conninfo.make_conninfo(postgres_url, dbname=name))
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-    finally:
-        await admin.close()
 
 
 @pytest.mark.service

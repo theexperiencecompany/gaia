@@ -1,10 +1,12 @@
-"""The release step: every data migration a release needs, in order, each exactly once.
+"""The release step: the schema migrations, then every data migration a release needs, in order, each once.
 
 A one-off process of the new image that finishes before that image serves: GAIA Cloud runs
 it as a Swarm job before the stack rolls (scripts/ci/deploy.sh migrate); the self-host
 compose runs it before the API and worker start.
 
-Dry run unless --apply. With --apply the run holds the release lock (app/db/deploy_steps.py),
+With --apply it first brings Alembic's schema and LangGraph's tables to this release; it is the
+only process that runs DDL outside development, so only it needs a role that may. Dry run unless
+--apply. With --apply the data steps hold the release lock (app/db/deploy_steps.py),
 so a second runner waits and then finds the steps applied; each finished step is recorded in
 deploy_steps and never re-runs. A failed step records nothing and stops the sequence loudly;
 the next run retries it.
@@ -16,12 +18,17 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.agents.core.graph_builder.checkpointer_manager import migrate_langgraph_tables
+from app.config.settings import settings
 from app.core.provider_registration import boot_process
 from app.db.deploy_steps import release_lock
-from app.db.postgresql import run_with_postgres
+from app.db.postgresql import _adapt_url_for_asyncpg, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
+from app.db.schema_migrations import upgrade_to_head
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import MemoryRecord
@@ -103,8 +110,23 @@ async def run_post_deploy(apply: bool) -> list[str]:
     return applied
 
 
+async def migrate_schema() -> None:
+    """Bring Alembic's schema and LangGraph's tables to this release before any step or server reads them."""
+    migrator = settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
+    url, connect_args = _adapt_url_for_asyncpg(migrator)
+    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(upgrade_to_head)
+    finally:
+        await engine.dispose()
+    await migrate_langgraph_tables(migrator)
+
+
 async def release(apply: bool) -> list[str]:
-    """Run the release with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
+    """Migrate the schema, then run the steps with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
+    if apply:
+        await migrate_schema()
     # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
     boot_process()
     await workflow_scheduler.initialize()

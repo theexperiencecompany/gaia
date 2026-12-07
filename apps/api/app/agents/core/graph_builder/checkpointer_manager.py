@@ -74,17 +74,8 @@ class CheckpointerManager:
         self.checkpointer = AsyncPostgresSaver(
             conn=cast(AsyncConnectionPool[AsyncConnection[DictRow]], self.pool)
         )
-        # Session-level lock on an autocommit connection, held across both setups so
-        # concurrent starters (API replicas, xdist workers) run the DDL one at a time.
-        async with self.pool.connection() as conn:
-            await _take_setup_lock(conn)
-            try:
-                await self.checkpointer.setup()
-                async with AsyncPostgresStore.from_conn_string(self.conninfo) as store:
-                    await store.setup()
-            finally:
-                await conn.execute("SELECT pg_advisory_unlock(%s)", (LANGGRAPH_SETUP_LOCK_ID,))
-
+        if settings.deployment.migrates_on_boot:
+            await migrate_langgraph_tables(self.conninfo)
         return self
 
     async def close(self) -> None:
@@ -97,6 +88,23 @@ class CheckpointerManager:
         if not self.checkpointer:
             raise RuntimeError("Checkpointer has not been initialized. Call setup() first.")
         return self.checkpointer
+
+
+async def migrate_langgraph_tables(conninfo: str) -> None:
+    """Create or migrate the checkpointer's and the store's tables, one starter at a time."""
+    # A session lock on an autocommit connection, held across both setups, so concurrent
+    # starters (dev API replicas, xdist workers, two release runners) run the DDL in turn.
+    async with await AsyncConnection.connect(
+        conninfo, autocommit=True, prepare_threshold=0
+    ) as conn:
+        await _take_setup_lock(conn)
+        try:
+            # The saver sets dict rows on every cursor it opens, as on the pool.
+            await AsyncPostgresSaver(conn=cast(AsyncConnection[DictRow], conn)).setup()
+            async with AsyncPostgresStore.from_conn_string(conninfo) as store:
+                await store.setup()
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock(%s)", (LANGGRAPH_SETUP_LOCK_ID,))
 
 
 async def _take_setup_lock(conn: AsyncConnection[TupleRow]) -> None:

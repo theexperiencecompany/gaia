@@ -22,10 +22,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 from arq.connections import ArqRedis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import psycopg
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
@@ -331,7 +334,7 @@ async def make_pro_subscription(real_redis: Redis):
             SubscriptionDocument(
                 dodo_subscription_id=f"sub_test_{new_object_id()}",
                 user_id=user_id,
-                status=SubscriptionStatus.ACTIVE.value,
+                status=SubscriptionStatus.ACTIVE,
             )
         )
         seeded.append(user_id)
@@ -396,3 +399,16 @@ async def manager(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
     await mgr.setup()
     yield mgr
     await mgr.close()
+
+
+@pytest.fixture
+async def fresh_database(postgres_url: str) -> AsyncIterator[str]:
+    """Create an empty database, as a first deploy or a fresh CI service has, and drop it after."""
+    name = f"fresh_{uuid4().hex[:12]}"
+    admin = await psycopg.AsyncConnection.connect(postgres_url, autocommit=True)
+    try:
+        await admin.execute(f'CREATE DATABASE "{name}"')
+        yield urlunsplit(urlsplit(postgres_url)._replace(path=f"/{name}"))
+        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+    finally:
+        await admin.close()

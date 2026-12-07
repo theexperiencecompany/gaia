@@ -20,6 +20,8 @@ from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_no
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.ask_user_tool import asks_user
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import Settings
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
@@ -101,6 +103,17 @@ def _mock_pool() -> AsyncMock:
 
 class TestCheckpointerManager:
     """Tests for CheckpointerManager lifecycle."""
+
+    @pytest.fixture(autouse=True)
+    def lock_connection(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """Stand in for the connection migrate_langgraph_tables locks and runs the saver's DDL on."""
+        conn = AsyncMock()
+        opened = AsyncMock()
+        opened.__aenter__ = AsyncMock(return_value=conn)
+        opened.__aexit__ = AsyncMock(return_value=False)
+        monkeypatch.setattr(f"{_CM_MOD}.AsyncConnection.connect", AsyncMock(return_value=opened))
+        self.lock_conn = conn
+        return conn
 
     def _make_manager(self, conninfo: str = _TEST_DB_URL):
         from app.agents.core.graph_builder.checkpointer_manager import (
@@ -203,6 +216,25 @@ class TestCheckpointerManager:
         assert conn_kwargs["autocommit"] is True
         assert conn_kwargs["prepare_threshold"] == 0
 
+    @patch(f"{_CM_MOD}.AsyncPostgresStore")
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_outside_development_setup_runs_no_ddl(
+        self, mock_pool_cls, mock_saver_cls, mock_store_cls, monkeypatch
+    ):
+        """The release step owns LangGraph's tables there; the app's role may not create them."""
+        monkeypatch.setattr(
+            Settings, "deployment", property(lambda _: baseline_profile(DeploymentKind.PRODUCTION))
+        )
+        mock_pool_cls.return_value = _mock_pool()
+
+        mgr = await self._make_manager().setup()
+
+        assert mgr.checkpointer is mock_saver_cls.return_value
+        mock_saver_cls.return_value.setup.assert_not_called()
+        mock_store_cls.from_conn_string.assert_not_called()
+        self.lock_conn.execute.assert_not_called()
+
     async def test_close_closes_pool(self):
         mgr = self._make_manager()
         mock_pool = AsyncMock()
@@ -216,8 +248,8 @@ class TestCheckpointerManager:
         # Should not raise
         await mgr.close()
 
-    @staticmethod
     def _record_setup_order(
+        self,
         mock_pool_cls,
         mock_saver_cls,
         mock_store_cls,
@@ -228,7 +260,7 @@ class TestCheckpointerManager:
         """Record setup's statements in order; pg_try_advisory_lock answers lock_answers in turn, then True."""
         order = MagicMock()
         pool = _mock_pool()
-        conn = pool.connection.return_value.__aenter__.return_value
+        conn = self.lock_conn
         answers = iter(lock_answers)
 
         def execute(sql: str, params: tuple[int, ...]) -> MagicMock:
