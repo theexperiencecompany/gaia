@@ -89,7 +89,8 @@ def fresh(server_url: str) -> str:
         conn.execute(f"CREATE DATABASE {SCRATCH_DB}")
     scratch = _with_database(server_url, SCRATCH_DB)
     subprocess.run(
-        ["alembic", "upgrade", "head"],
+        # Under the suite's hermetic settings, so no deployment secret is needed to migrate.
+        [sys.executable, "scripts/alembic_offline.py", "upgrade", "head"],
         cwd=API_DIR,
         env={**os.environ, "POSTGRES_URL": scratch},
         check=True,
