@@ -36,8 +36,8 @@ async def check_page_change(user_id: str, refusal: RefusalInfo) -> PageCheck:
         [
             SystemMessage(content=PAGE_CHANGE_CHECK),
             HumanMessage(
-                content=f"Page: {refusal.url}\nHeld because: {refusal.summary}\n\n"
-                f"JavaScript:\n{refusal.code}"
+                content=f"<page>{refusal.url}</page>\n<held_because>{refusal.summary}</held_because>\n"
+                f"<javascript>\n{refusal.code}\n</javascript>"
             ),
         ],
         label=BROWSER_PAGE_CHECK_LABEL,

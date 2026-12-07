@@ -41,8 +41,9 @@ Browser helpers (one attached tab at a time):
     click_at_xy(sum(q[0::2]) / 4, sum(q[1::2]) / 4)
 - fill_input(selector, text) focuses, clears and types a field in one round trip;
   type_text(text) types into the focused field; press_key('Enter'); scroll(x, y, dy=600).
-- click_at_xy(x, y) clicks what is visible there: inspect overlays and disabled
-  controls first. IDs expire after navigation. Verify the outcome after each change.
+- click_at_xy(x, y) clicks what is visible there: only a point you measured in the same
+  cell (a box model or getBoundingClientRect), never a guess. Inspect overlays and
+  disabled controls first. IDs expire after navigation. Verify the outcome after each change.
 - screenshot() shows you the viewport as an image; use it for visual questions.
 - wait_for_element(selector), wait_for_network_idle().
 - type_secret(name, selector=None) types a secret the user gave into the field (or the

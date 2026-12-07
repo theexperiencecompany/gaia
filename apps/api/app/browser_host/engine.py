@@ -99,7 +99,7 @@ class ChromiumBinary:
     """The Chromium build every launch runs, and whether it is Fortress, which owns its fingerprint."""
 
     path: str
-    #: Fortress spoofs in C++ with one pinned persona: no page stealth script, no learned User-Agent.
+    #: Fortress spoofs in C++ with one pinned persona: GAIA adds no fingerprint of its own.
     fortress: bool
 
 
@@ -226,7 +226,7 @@ class Engine:
     sampler: ProcessSampler | None
     # Engine-tree RSS with no session open: what the per-session estimate subtracts.
     base_rss_mb: float
-    #: Whether the engine is Fortress, which fingerprints itself: its pages get no stealth script.
+    #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
 
     @classmethod

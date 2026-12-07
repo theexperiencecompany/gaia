@@ -14,7 +14,7 @@ from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
-from app.services.browser.store import save_record
+from app.services.browser.store import JudgedStep, save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
@@ -53,7 +53,7 @@ def host(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     return fake
 
 
-async def _open(judged: dict[str, IrreversibleKind] | None = None) -> None:
+async def _open(judged: dict[str, JudgedStep] | None = None) -> None:
     browser = record(user_id=USER_ID)
     browser.judged = judged or {}
     await save_record(CONVERSATION_ID, browser)
@@ -80,13 +80,15 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
     }
 
 
-async def test_held_page_javascript_is_stamped_with_the_kind_its_check_found(
+async def test_held_page_javascript_is_stamped_with_the_step_its_check_found(
     host: FakeHostClient,
 ) -> None:
-    await _open({"r1": IrreversibleKind.DELETE})
+    await _open({"r1": JudgedStep(kind=IrreversibleKind.DELETE, step="Deletes the saved card")})
     host.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
 
-    assert (await _stamped())["kind"] == "delete"
+    stamped_args = await _stamped()
+
+    assert (stamped_args["kind"], stamped_args["step"]) == ("delete", "Deletes the saved card")
 
 
 @pytest.mark.parametrize(

@@ -29,6 +29,7 @@ from app.services.browser.sandbox_runner import (
 )
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import JudgedStep
 from app.utils.multimodal import image_content_block
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 
@@ -124,7 +125,22 @@ async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_t
     assert browser.record.judged == {}
 
 
-async def test_held_page_javascript_that_submits_stays_held_and_its_kind_is_kept_for_the_gate(
+@pytest.mark.parametrize("kind", [RefusalKind.NEEDS_APPROVAL, RefusalKind.USER_ONLY])
+async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient, kind: RefusalKind
+) -> None:
+    leases.refusals["r1"] = _refusal(kind, category="submit")
+    verdict.append(PageCheck(final=None, summary="Looks harmless"))
+    cell.questions = [CellQuestion(type="check", refusal_id="r1")]
+
+    await python_cell.run_python(_browser(), "js(...)", "Submitting")
+
+    assert cell.answers == [{"permitted": False, "summary": _SUMMARY}]
+    assert leases.permitted == []
+    assert verdict, "the judge was asked about a step it has no say over"
+
+
+async def test_held_page_javascript_that_submits_stays_held_and_its_step_is_kept_masked_for_the_gate(
     cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
@@ -136,7 +152,9 @@ async def test_held_page_javascript_that_submits_stays_held_and_its_kind_is_kept
 
     assert cell.answers == [{"permitted": False, "summary": "Submits <secret>pw</secret>"}]
     assert leases.permitted == []
-    assert browser.record.judged == {"r1": IrreversibleKind.SUBMIT}
+    assert browser.record.judged == {
+        "r1": JudgedStep(kind=IrreversibleKind.SUBMIT, step="Submits <secret>pw</secret>")
+    }
 
 
 async def test_a_secret_is_typed_by_the_host_bound_to_its_own_site(
@@ -212,6 +230,16 @@ async def test_the_executor_reads_the_output_the_page_and_other_tabs_with_every_
         "Page: Apply — https://shop.test/apply\n"
         'Other tabs: [{"title": "Help", "url": "https://help.test/"}]'
     )
+
+
+async def test_a_cell_whose_page_could_not_be_read_still_answers_with_what_it_did(
+    cell: _Cell,
+) -> None:
+    cell.result = CellResult(output="clicked", page=CellPage(unread="target closed"))
+
+    said = await python_cell.run_python(_browser(), "x", "Closing")
+
+    assert said == "clicked\nPage: not read after the cell (target closed)"
 
 
 async def test_a_cell_that_showed_a_screenshot_answers_with_its_image(cell: _Cell) -> None:

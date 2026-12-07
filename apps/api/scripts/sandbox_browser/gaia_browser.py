@@ -87,7 +87,11 @@ class _Runner:
         finally:
             self.client = None
             self.last_used = time.monotonic()
-        result["page"] = await asyncio.to_thread(self._page)
+        try:
+            result["page"] = await asyncio.to_thread(self._page)
+        except (RuntimeError, OSError) as exc:
+            # The cell already ran (and may have acted): its result must reach GAIA regardless.
+            result["page"] = {"attached": None, "tabs": [], "unread": str(exc)}
         result["refusal"] = self.refusal
         writer.write(json.dumps({_RESULT: result}).encode() + b"\n")
 

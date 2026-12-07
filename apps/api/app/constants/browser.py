@@ -12,7 +12,6 @@ browser_handoff.
 """
 
 from enum import Enum, StrEnum
-from typing import Literal
 
 # ---------------------------------------------------------------------------
 # Tool identity
@@ -169,10 +168,6 @@ BROWSER_PROFILE_TTL_SECONDS = BROWSER_PROFILE_TTL_DAYS * 24 * 3600
 BROWSER_HANDOFF_NOT_OWNED_DETAIL = "Not authorized to resolve this handoff"
 BROWSER_HANDOFF_GONE_DETAIL = "Handoff not found or expired"
 BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL = "This live view is no longer waiting"
-
-
-#: The reasoning efforts the browser's own model can be sent.
-BrowserModelEffort = Literal["none", "minimal", "low", "medium", "high"]
 
 
 # Desktop viewport (the ~800x600 CDP default collapses sites to mobile layout). The live
@@ -458,13 +453,13 @@ SITE_WAITS_ON_USER = (
     "were asked when that run stopped. Call finish_task with nothing_for_user true, its result "
     "noting that this waits on them finishing that step on {site}."
 )
-#: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
 #: What a page that showed the browser's own error page with no code is said to have hit.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
 #: The HTTP status from which a page that loaded is the server failing (5xx): not reached.
 SERVER_ERROR_STATUS = 500
 #: What a run answers once the user's own site failed its open and its retry; it ends there.
 UNREACHABLE = "I couldn't reach {host}: {error}"
+#: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
 ALREADY_ON_PAGE = (
     "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."
 )

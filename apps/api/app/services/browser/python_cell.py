@@ -25,6 +25,7 @@ from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_page_change
 from app.services.browser.sandbox_runner import CellQuestion, CellResult, run_cell
+from app.services.browser.store import JudgedStep
 from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 
 _CHECK, _TYPE_SECRET = "check", "type_secret"
@@ -34,12 +35,16 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     """Judge held page JavaScript: permit a harmless change on the host, hold a final step for approval."""
     host = browser.host
     refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+    if refusal.kind is not RefusalKind.NEEDS_CHECK:
+        # The judge only weighs held page JavaScript: a final click waits for the user.
+        return {"permitted": False, "summary": browser.secrets.mask(refusal.summary)}
     verdict = await check_page_change(browser.owner.user_id, refusal)
     if verdict.final is None:
         await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
         return {"permitted": True}
-    browser.record.judged[refusal_id] = verdict.final
-    return {"permitted": False, "summary": browser.secrets.mask(verdict.summary)}
+    summary = browser.secrets.mask(verdict.summary)
+    browser.record.judged[refusal_id] = JudgedStep(kind=verdict.final, step=summary)
+    return {"permitted": False, "summary": summary}
 
 
 async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
@@ -86,6 +91,8 @@ async def _said(browser: LiveBrowser, result: CellResult) -> str:
     page = result.page.attached
     if page is not None:
         lines.append(f"Page: {page.title or '(untitled)'} — {page.url}")
+    elif result.page.unread:
+        lines.append(f"Page: not read after the cell ({result.page.unread})")
     others = [tab for tab in result.page.tabs if page is None or tab.id != page.id]
     if others:
         lines.append(

@@ -26,7 +26,6 @@ from app.browser_host import proxy
 from app.browser_host.cdp_policy import BATCH_METHOD
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.proxy import (
-    SECRET_MASK,
     _filter_downstream,
     _navigation_url,
     _refusal_reason,
@@ -39,6 +38,7 @@ from app.browser_host.proxy import (
 )
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
 from app.config.browser_host_settings import browser_host_settings
+from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event
 
@@ -953,3 +953,48 @@ async def test_a_dialog_a_batch_command_opens_answers_the_batch_and_stops_it(
     reply = next(frame for frame in frames if frame.get("id") == 50)
     assert reply["result"] == {"replies": [{"dialog": {"type": "alert", "message": "Saved"}}]}
     assert len(running.mux.exchanged) == 1
+
+
+def test_a_secret_gaia_typed_is_masked_in_the_url_encoded_form_a_request_carries() -> None:
+    frame: JsonValue = {"params": {"request": {"url": "https://x.test/in?pw=p%40ss+w0rd"}}}
+
+    masked = json.dumps(without_secrets(frame, {"p@ss w0rd"}))
+
+    assert "p%40ss" not in masked
+
+
+def test_a_request_body_never_reaches_the_sandbox() -> None:
+    """A sign-in posts the typed password in its body, in encodings no mask can list (base64)."""
+    event = {
+        "method": "Network.requestWillBeSent",
+        "params": {
+            "request": {
+                "url": "https://x.test/login",
+                "method": "POST",
+                "hasPostData": True,
+                "postData": "pw=hunter2",
+                "postDataEntries": [{"bytes": "cHc9aHVudGVyMg=="}],
+            }
+        },
+    }
+
+    forwarded = _filter_downstream(copy.deepcopy(event), _OWN, set())
+
+    assert forwarded is not None
+    request = forwarded["params"]["request"]
+    assert "postData" not in request
+    assert "postDataEntries" not in request
+    assert request["url"] == "https://x.test/login"
+
+
+def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> None:
+    """Sessionless, it reaches every tenant's new page: paused there, nobody would resume it."""
+    browser_wide = {
+        "id": 6,
+        "method": "Target.setAutoAttach",
+        "params": {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True},
+    }
+    on_page = {**copy.deepcopy(browser_wide), "sessionId": "page-1"}
+
+    assert _rewrite_upstream(browser_wide, _OWN, set())["params"]["waitForDebuggerOnStart"] is False
+    assert _rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True

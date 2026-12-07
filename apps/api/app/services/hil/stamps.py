@@ -54,10 +54,12 @@ async def _submit_stamps(
             raise LookupError("no live browser of this user's in the conversation")
         host = record.host
         refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+        step = refusal.summary
         if refusal.kind is RefusalKind.NEEDS_APPROVAL:
             kind: IrreversibleKind | None = IrreversibleKind(refusal.category)
-        elif refusal.kind is RefusalKind.NEEDS_CHECK:
-            kind = record.judged.get(refusal_id)
+        elif refusal.kind is RefusalKind.NEEDS_CHECK and refusal_id in record.judged:
+            judged = record.judged[refusal_id]
+            kind, step = judged.kind, judged.step
         else:
             kind = None
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
@@ -69,7 +71,7 @@ async def _submit_stamps(
         return dict.fromkeys(_SUBMIT_STAMPED)
     return {
         SUBMIT_KIND_ARGUMENT: kind.value if kind else None,
-        SUBMIT_STEP_ARGUMENT: refusal.summary,
+        SUBMIT_STEP_ARGUMENT: step,
         SUBMIT_SITE_ARGUMENT: host_of(refusal.url),
         SUBMIT_SESSION_ARGUMENT: host.session_id,
     }

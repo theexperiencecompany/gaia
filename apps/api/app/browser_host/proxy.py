@@ -17,6 +17,7 @@ sessions on the mux, so their frames never reach this client.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import json
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -26,7 +27,9 @@ from pydantic import JsonValue
 from app.browser_host.cdp_mux import CdpFrame
 from app.browser_host.cdp_policy import (
     BATCH_METHOD,
+    REQUEST_WILL_BE_SENT,
     WITHHELD_EVENTS,
+    WITHHELD_REQUEST_FIELDS,
     CdpRule,
     rule_for,
 )
@@ -34,6 +37,7 @@ from app.browser_host.proxy_gate import CdpGate, is_side_effect_reply, refusal_r
 from app.browser_host.pumps import pump_until_first_close
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.log_tags import LogTag
+from app.services.browser.secrets import value_masker
 from app.utils.background_tasks import spawn_background_task
 from app.utils.url_safety import assert_public_http_url, http_origin
 from shared.py.wide_events import log
@@ -78,15 +82,13 @@ _BATCHABLE = frozenset(
 _CONTEXT_PARAM = "browserContextId"
 _TARGET_INFOS = "targetInfos"
 _ACTIVATE_TARGET_METHOD = "Target.activateTarget"
+_SET_AUTO_ATTACH_METHOD = "Target.setAutoAttach"
 # Frames the engine may get ahead of a slow client by before the proxy gives up on
 # it: the mux sink cannot block, and a dropped frame desynchronises the client for good.
 _DOWNSTREAM_BACKLOG_LIMIT = 10_000
 
 _CONTEXT_LIFECYCLE_REFUSAL = "the host owns context lifecycle (one context per session)"
 _BROWSER_WIDE_REFUSAL = "it reaches past this session's browser context"
-#: What a frame to the sandbox carries in place of a secret GAIA typed: a page script can read
-#: a field's value back, and the sandbox never holds a secret.
-SECRET_MASK = "(secret)"  # nosec B105 -- the stand-in a frame shows, not a credential
 # Every method this proxy refuses outright, keyed to the reason the client is
 # told: one table, so a method can never be refused without one.
 _REFUSAL_REASONS: dict[str, str] = {
@@ -195,6 +197,11 @@ def _rewrite_upstream(
         # foreign context would act inside a jar another tenant shares.
         if isinstance(params, dict):
             params[_CONTEXT_PARAM] = context_id
+    elif method == _SET_AUTO_ATTACH_METHOD and "sessionId" not in message:
+        params = message.get("params")
+        # Browser-wide it reaches other sessions' new pages too, and a page paused there never resumes.
+        if isinstance(params, dict):
+            params["waitForDebuggerOnStart"] = False
     return message
 
 
@@ -215,6 +222,11 @@ def _filter_downstream(
     method = message.get("method")
     if method in WITHHELD_EVENTS:
         return None
+    if method == REQUEST_WILL_BE_SENT:
+        request = message.get("params", {}).get("request")
+        if isinstance(request, dict):
+            for field in WITHHELD_REQUEST_FIELDS:
+                request.pop(field, None)
     if method in _CONTEXT_SCOPED_EVENTS:
         event_ctx = _event_context_id(message.get("params", {}))
         if event_ctx is not None and event_ctx != context_id:
@@ -223,15 +235,20 @@ def _filter_downstream(
 
 
 def without_secrets(value: JsonValue, secrets: set[str]) -> JsonValue:
-    """Return value with every secret masked in its strings, its JSON shape untouched."""
+    """Return value with every secret masked in its strings, its JSON shape untouched.
+
+    A page script can read a field's value back, and the sandbox never holds a secret.
+    """
+    return _masked_json(value, value_masker(frozenset(secrets)))
+
+
+def _masked_json(value: JsonValue, mask: Callable[[str], str]) -> JsonValue:
     if isinstance(value, str):
-        for secret in secrets:
-            value = value.replace(secret, SECRET_MASK)
-        return value
+        return mask(value)
     if isinstance(value, dict):
-        return {key: without_secrets(item, secrets) for key, item in value.items()}
+        return {key: _masked_json(item, mask) for key, item in value.items()}
     if isinstance(value, list):
-        return [without_secrets(item, secrets) for item in value]
+        return [_masked_json(item, mask) for item in value]
     return value
 
 

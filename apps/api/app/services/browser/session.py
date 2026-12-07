@@ -82,8 +82,8 @@ class BrowserHostSession(BaseModel):
 async def engine_failure(session: BrowserHostSession) -> EngineFailure | None:
     """Ask the host whether the engine under session still serves it; None when it does.
 
-    The host is the one witness a run can trust here: Browser-Use reports a
-    crashed, dropped or wedged engine only as step failures it ends the run on.
+    The host is the one witness a run can trust here: the sandbox sees a
+    crashed, dropped or wedged engine only as a failed cell.
     """
     try:
         info = await host_client.get_session(

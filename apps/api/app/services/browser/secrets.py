@@ -7,7 +7,8 @@ the secret was given for. Every value is masked out of what people and models re
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from functools import lru_cache
 import re
 from urllib.parse import quote, quote_plus
 
@@ -59,6 +60,12 @@ def _masked_by_name(values: dict[str, str]) -> _Replacer:
 
 def _masked(values: Iterable[str]) -> _Replacer:
     return _Replacer(dict.fromkeys(_forms({value: value for value in values}), SECRET_MASK))
+
+
+@lru_cache(maxsize=64)
+def value_masker(values: frozenset[str]) -> Callable[[str], str]:
+    """Return what masks each of these values, in every form it takes, with SECRET_MASK."""
+    return _masked(values)
 
 
 class RunSecrets:

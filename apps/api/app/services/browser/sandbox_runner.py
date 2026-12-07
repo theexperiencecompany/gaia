@@ -69,6 +69,8 @@ class CellPage(BaseModel):
 
     attached: CellTab | None = None
     tabs: list[CellTab] = Field(default_factory=list)
+    #: Why the page could not be read after the cell (the tab closed, the route dropped).
+    unread: str | None = None
 
 
 class CellRefusal(BaseModel):

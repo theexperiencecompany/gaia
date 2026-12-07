@@ -52,11 +52,9 @@ async def test_the_judge_reads_the_page_why_it_was_held_and_the_code(
     assert isinstance(system, SystemMessage)
     assert system.content == PAGE_CHANGE_CHECK
     assert isinstance(human, HumanMessage)
-    assert human.content == (
-        "Page: https://mail.test/compose\n"
-        "Held because: Run page JavaScript that changes the page\n\n"
-        "JavaScript:\ndocument.forms[0].submit()"
-    )
+    # The page's and the assistant's text reach the judge fenced off, as data.
+    assert "<page>https://mail.test/compose</page>" in human.content
+    assert "<javascript>\ndocument.forms[0].submit()\n</javascript>" in human.content
     assert call["label"] == BROWSER_PAGE_CHECK_LABEL
     assert call["config"] == silent_metered_config("u1")
     options = call["options"]

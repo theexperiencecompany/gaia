@@ -22,9 +22,8 @@ import pytest_asyncio
 import websockets
 
 from app.browser_host.page_reads import PASSWORD_SET
-from app.browser_host.proxy import SECRET_MASK
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
-from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
+from app.constants.browser import BROWSER_HOST_KEY_HEADER, SECRET_MASK, BrowserEngine
 from app.services.browser.irreversible import Gesture
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
@@ -475,3 +474,22 @@ async def test_the_sandbox_token_never_opens_the_live_view(
     with pytest.raises(websockets.exceptions.InvalidStatus):
         async with websockets.connect(live):
             pass
+
+
+async def test_a_press_on_a_form_s_blank_space_reaches_no_control_and_is_not_held(
+    gated: _Gated, sandbox: _Sandbox
+) -> None:
+    gated.site.begin_scenario()
+    await sandbox.open(gated.site.url("/apply"))
+    await sandbox.navigate(gated.site.url("/apply/3"))
+    # The submit row, right of the button: inside the form, over none of its controls.
+    blank = await sandbox.read(
+        "(() => { const f = document.querySelector('form').getBoundingClientRect();"
+        " const b = document.querySelector('button[type=submit]').getBoundingClientRect();"
+        " return [f.right - 2, b.top + b.height / 2]; })()"
+    )
+    assert blank[0] > 0
+
+    pressed = await sandbox.press(*blank)
+
+    assert "error" not in pressed

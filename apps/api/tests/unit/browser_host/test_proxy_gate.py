@@ -409,7 +409,16 @@ async def test_a_click_on_the_browser_s_own_warning_page_is_the_users_alone() ->
 
 
 @pytest.mark.parametrize(
-    ("key", "text"), [("Enter", ""), ("NumpadEnter", ""), ("", "\r"), ("", "\n"), ("", "\r\n")]
+    ("key", "text"),
+    [
+        ("Enter", ""),
+        ("NumpadEnter", ""),
+        ("", "\r"),
+        ("", "\n"),
+        ("", "\r\n"),
+        ("", "\r\r"),
+        ("", "a\r"),
+    ],
 )
 async def test_enter_in_a_form_whose_enter_submits_is_its_submit(key: str, text: str) -> None:
     engine = _Engine()
@@ -668,20 +677,32 @@ async def test_a_permit_outlives_the_connection_that_was_refused() -> None:
     assert await second.check({**_press(), "sessionId": "client-2"}) is None
 
 
-async def test_a_function_call_is_keyed_by_its_declaration() -> None:
-    gate, record = _gate(_Engine())
-    message = {
+def _call_on(object_id: str, *arguments: object) -> dict[str, Any]:
+    return {
         "id": 9,
         "method": CALL_FUNCTION_METHOD,
         "sessionId": _PAGE,
-        "params": {"functionDeclaration": "function() { this.click(); }", "objectId": "o"},
+        "params": {
+            "functionDeclaration": "function() { this.click(); }",
+            "objectId": object_id,
+            "arguments": [{"value": a} for a in arguments],
+        },
     }
 
-    refusal = await gate.refuse_side_effect(message)
 
-    assert refusal.code == "function() { this.click(); }"
+async def test_a_function_call_is_permitted_only_on_the_element_and_arguments_it_was_judged_on() -> (
+    None
+):
+    """this.click() judged harmless on a menu must not then click the Pay button."""
+    gate, record = _gate(_Engine())
+
+    refusal = await gate.refuse_side_effect(_call_on("menu"))
     record.permit(refusal.refusal_id)
-    assert gate.prepare_evaluation(message)[1] is False
+
+    assert "this.click()" in refusal.code
+    assert gate.prepare_evaluation(_call_on("pay"))[1] is True
+    assert gate.prepare_evaluation(_call_on("menu", "x"))[1] is True
+    assert gate.prepare_evaluation(_call_on("menu"))[1] is False
 
 
 async def test_a_refusal_whose_page_url_cannot_be_read_names_none() -> None:

@@ -125,6 +125,9 @@ WITHHELD_EVENTS = frozenset(
         "Network.responseReceivedExtraInfo",
     }
 )
+#: A request's body: a sign-in posts the typed password there, in encodings no mask can list.
+REQUEST_WILL_BE_SENT = "Network.requestWillBeSent"
+WITHHELD_REQUEST_FIELDS = ("postData", "postDataEntries")
 
 
 def rule_for(method: object) -> CdpRule:

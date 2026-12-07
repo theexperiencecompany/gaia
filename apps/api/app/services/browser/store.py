@@ -39,6 +39,13 @@ from app.services.browser.registry import SessionRegistryEntry, handoff_key, reg
 from app.services.browser.session import BrowserHostSession
 
 
+class JudgedStep(BaseModel):
+    """The final step the page check found held page JavaScript takes, as the user reads it."""
+
+    kind: IrreversibleKind
+    step: str
+
+
 class PendingHandoff(BaseModel):
     """A step the executor handed the user, waiting until they say they are done."""
 
@@ -106,8 +113,8 @@ class BrowserRecord(BaseModel):
     run: BrowserRun = Field(default_factory=BrowserRun)
     #: The executor task whose run drove it last, read off the busy lock; a Stop covering it closes it.
     task_id: str | None = None
-    #: Final step each page-JavaScript refusal was judged to take, by refusal id: browser_submit asks about it.
-    judged: dict[str, IrreversibleKind] = Field(default_factory=dict)
+    #: What each page-JavaScript refusal was judged to do, by refusal id: browser_submit asks about it.
+    judged: dict[str, JudgedStep] = Field(default_factory=dict)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None

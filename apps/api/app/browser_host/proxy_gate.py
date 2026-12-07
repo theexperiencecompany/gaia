@@ -58,7 +58,7 @@ _FRAME_DEPTH_LIMIT = 4
 _PRESS_EVENTS = frozenset({"mousePressed"})
 _TYPING_KEY_EVENTS = frozenset({"keyDown", "rawKeyDown", "char"})
 _ENTER_KEYS = frozenset({"Enter", "NumpadEnter"})
-_ENTER_TEXTS = frozenset({"\r", "\n", "\r\n"})
+_LINE_BREAKS = "\r\n"
 _SPACE_KEYS = frozenset({" ", "Space", "Spacebar"})
 #: Dialogs whose OK commits something; an alert's OK only closes it.
 _COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
@@ -69,12 +69,15 @@ _ATTACHED = "Target.attachedToTarget"
 _SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
 #: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
 SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
-#: The element a click lands on, climbed to the control that owns it (a span inside a button is the button).
+#: The element a click lands on, climbed to the control that owns it (a span inside a button is the button);
+#: null for the blank space of a container holding form controls, which a press reaches none of.
 CLICKED_FACTS_FUNCTION = (
     "function() { const owner = this.closest && this.closest("
     "'button, a, input, select, textarea, summary, label, [role=button], [role=link], "
     "[role=checkbox], [role=switch], [role=radio], [role=menuitem], [role=option], [role=tab], "
     "[onclick]'); "
+    "if (!owner && this.querySelector && this.querySelector('button, input, select, textarea')) "
+    "return null; "
     f"return ({ELEMENT_FACTS_FUNCTION}).call(owner || this); }}"
 )
 #: The element with focus, down through open shadow roots and same-origin frames, as an object.
@@ -129,16 +132,24 @@ def _session_of(message: CdpFrame) -> str:
 
 
 def _code_of(message: CdpFrame) -> str:
+    """Return the JavaScript a command runs; a function call names the object and arguments it runs on."""
     params = _params(message)
-    key = "functionDeclaration" if message.get("method") == CALL_FUNCTION_METHOD else "expression"
-    code = params.get(key)
-    return code if isinstance(code, str) else ""
+    if message.get("method") != CALL_FUNCTION_METHOD:
+        code = params.get("expression")
+        return code if isinstance(code, str) else ""
+    declaration = params.get("functionDeclaration")
+    binding = json.dumps(
+        {"this": params.get("objectId"), "arguments": params.get("arguments", [])},
+        sort_keys=True,
+    )
+    return f"({declaration if isinstance(declaration, str) else ''}).apply(...{binding})"
 
 
 def _key_gestures(params: dict[str, Any]) -> tuple[Gesture, ...]:
     key = params.get("key")
     text = params.get("text")
-    if key in _ENTER_KEYS or text in _ENTER_TEXTS:
+    # Any line break in the text is an Enter to the engine, wherever it sits ("a\r", "\r\r").
+    if key in _ENTER_KEYS or (isinstance(text, str) and any(c in text for c in _LINE_BREAKS)):
         return (Gesture.ENTER,)
     if key in _SPACE_KEYS or text == " ":
         return (Gesture.CLICK,)
