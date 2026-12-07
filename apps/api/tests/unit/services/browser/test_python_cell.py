@@ -139,6 +139,58 @@ async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again
     assert leases.permitted == ["r1", "r2"]
 
 
+async def test_the_same_held_code_on_another_site_is_judged_again(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+) -> None:
+    leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    leases.refusals["r2"] = refusal_info(
+        RefusalKind.NEEDS_CHECK,
+        refusal_id="r2",
+        summary=_SUMMARY,
+        url="https://other.test/apply",
+        code=_JS,
+    )
+    verdict.extend([PageCheck(final=None, summary="Opens a menu")] * 2)
+    cell.questions = [
+        CellQuestion(type=Question.CHECK, refusal_id="r1"),
+        CellQuestion(type=Question.CHECK, refusal_id="r2"),
+    ]
+
+    await python_cell.run_python(_browser(), "js(...)", "Opening a menu on two sites")
+
+    assert verdict == []
+    assert leases.permitted == ["r1", "r2"]
+
+
+async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_through(
+    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+) -> None:
+    leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
+    leases.refusals["r2"] = refusal_info(
+        RefusalKind.NEEDS_CHECK,
+        refusal_id="r2",
+        summary="Pay now",
+        url="https://shop.test/apply",
+        code=_JS,
+    )
+    verdict.extend(
+        [
+            PageCheck(final=None, summary="Opens a menu"),
+            PageCheck(final=IrreversibleKind.SUBMIT, summary="Pays"),
+        ]
+    )
+    cell.questions = [
+        CellQuestion(type=Question.CHECK, refusal_id="r1"),
+        CellQuestion(type=Question.CHECK, refusal_id="r2"),
+    ]
+
+    await python_cell.run_python(_browser(), "js(...)", "Opening a menu, then paying")
+
+    assert verdict == []
+    assert cell.answers == [{"permitted": True}, {"permitted": False, "summary": "Pays"}]
+    assert leases.permitted == ["r1"]
+
+
 @pytest.mark.parametrize("kind", [RefusalKind.NEEDS_APPROVAL, RefusalKind.USER_ONLY])
 async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
     cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient, kind: RefusalKind

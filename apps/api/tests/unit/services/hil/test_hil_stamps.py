@@ -15,7 +15,7 @@ from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.store import JudgedStep, save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
-from app.services.hil.stamps import stamped, stamped_request
+from app.services.hil.stamps import NO_LIVE_BROWSER, stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
 from tests.factories import refusal_info
 from tests.helpers import captured_wide_event
@@ -136,7 +136,9 @@ async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None
         stamped = await _stamped()
 
     assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
-    assert [warning["error_type"] for warning in event["warnings"]] == ["LookupError"]
+    assert [(warning["error_type"], warning["error"]) for warning in event["warnings"]] == [
+        ("LookupError", NO_LIVE_BROWSER)
+    ]
 
 
 async def test_the_gate_never_reopens_a_paused_browser(host: FakeHostClient) -> None:

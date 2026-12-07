@@ -20,8 +20,10 @@ import pytest
 
 from app.browser_host import server as server_mod
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
+from app.browser_host.gate_records import PermitAction, PermitKey, Refusal
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
-from app.browser_host.wire import HealthResponse, SessionInfo
+from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.wire import HealthResponse, RefusalInfo, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
     BROWSER_SESSION_LEASE_MAX_SECONDS,
@@ -250,6 +252,46 @@ def test_an_unknown_refusal_of_a_live_session_is_a_conflict_not_a_gone_session(
     resp = client.get("/sessions/s1/refusals/nope")
 
     assert (resp.status_code, resp.json()) == (409, {"detail": "refusal_not_found"})
+
+
+@pytest.mark.parametrize(
+    "permit", [PermitKey("page", PermitAction.CLICK, "42"), None], ids=["permittable", "never"]
+)
+def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
+    client: TestClient, host: _HostStub, permit: PermitKey | None
+) -> None:
+    held = Refusal(
+        refusal_id="r1",
+        kind=RefusalKind.NEEDS_APPROVAL,
+        summary='Click "Pay"',
+        url="https://shop.test/pay",
+        category="pay",
+        code="pay()",
+        permit=permit,
+    )
+    host.get.side_effect = lambda session_id: (
+        MagicMock(gate=MagicMock(refusals={"r1": held})) if session_id == "s1" else None
+    )
+
+    resp = client.get("/sessions/s1/refusals/r1")
+
+    assert RefusalInfo.model_validate(resp.json()) == RefusalInfo(
+        refusal_id="r1",
+        kind=RefusalKind.NEEDS_APPROVAL,
+        summary='Click "Pay"',
+        url="https://shop.test/pay",
+        category="pay",
+        code="pay()",
+        permittable=permit is not None,
+    )
+
+
+def test_a_refusal_of_a_gone_session_is_a_404(client: TestClient, host: _HostStub) -> None:
+    host.get.return_value = None
+
+    resp = client.get("/sessions/gone/refusals/r1")
+
+    assert (resp.status_code, resp.json()) == (404, {"detail": "session_not_found"})
 
 
 def test_healthz_is_503_when_the_engine_does_not_answer(

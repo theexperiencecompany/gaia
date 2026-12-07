@@ -23,6 +23,7 @@ import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import proxy
+from app.browser_host.cdp_mux import CdpCommandError
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.page_inspector import URL_SCRIPT
 from app.browser_host.proxy import (
@@ -37,7 +38,7 @@ from app.browser_host.proxy import (
     without_secrets,
 )
 from app.browser_host.proxy_gate import SECRET_PAGE_READ
-from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY
+from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
@@ -743,6 +744,22 @@ async def test_a_reload_is_a_fresh_load_of_the_pages_address_never_a_form_re_pos
         "page-1",
         {"url": "https://shop.test/thanks"},
     )
+
+
+async def test_a_reload_of_a_page_whose_address_cannot_be_read_is_refused_never_sent(
+    running: _Proxy,
+) -> None:
+    running.mux.send_error = CdpCommandError({"message": "gone"})
+    running.client.send({"id": 7, "method": "Page.reload", "sessionId": "page-1", "params": {}})
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 7
+    refusal = running.session.gate.refusals[json.loads(reply["error"]["data"])[REFUSAL_KEY]]
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert reply["error"]["message"] == f"{refusal.summary}: forbidden"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+    assert running.mux.exchanged == []
 
 
 async def test_page_javascript_runs_side_effect_free_and_its_reply_comes_back_on_the_clients_id(

@@ -35,6 +35,8 @@ from app.utils.sites import host_of
 from shared.py.wide_events import log
 
 #: Compute a call's gate-computed arguments from its args, its user and its conversation.
+NO_LIVE_BROWSER = "no live browser of this user's in the conversation"
+
 _Stamp = Callable[[Mapping[str, object], str, str], Awaitable[dict[str, object]]]
 _SUBMIT_STAMPED = (
     SUBMIT_KIND_ARGUMENT,
@@ -51,7 +53,7 @@ async def _submit_stamps(
         refusal_id = str(args[SUBMIT_REFUSAL_ARGUMENT])
         record = await load_record(conversation_id)
         if record is None or record.user_id != user_id:
-            raise LookupError("no live browser of this user's in the conversation")
+            raise LookupError(NO_LIVE_BROWSER)
         host = record.host
         refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
         step = refusal.summary

@@ -70,6 +70,10 @@ _COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
 _DIALOG_OPENING = "Page.javascriptDialogOpening"
 _DIALOG_CLOSED = "Page.javascriptDialogClosed"
 _ATTACHED = "Target.attachedToTarget"
+#: Why typing into a field only the user's own secret or words may fill was refused; names the tool.
+TYPED_ONLY_SUMMARY = (
+    'Type into "{label}": only the user\'s own secret or words go there (type_secret)'
+)
 #: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
 SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
 
@@ -297,8 +301,7 @@ class CdpGate:
             return None
         return self._record.refuse(
             RefusalKind.USER_ONLY,
-            f'Type into "{located.element.label}": only the user\'s own secret or words go there '
-            "(type_secret)",
+            TYPED_ONLY_SUMMARY.format(label=located.element.label),
             url=located.element.document_url,
             category=step.value,
         )

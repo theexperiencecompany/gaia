@@ -21,6 +21,7 @@ from app.browser_host.gate_records import (
     GateRecord,
     PermitAction,
     PermitKey,
+    Refusal,
     SecretDocument,
     code_hash,
 )
@@ -463,6 +464,7 @@ async def test_a_letter_typed_into_a_password_field_is_the_users_alone(event: st
     assert refusal.kind is RefusalKind.USER_ONLY
     assert refusal.category == "password_field"
     assert refusal.url == _URL
+    assert refusal.summary == proxy_gate.TYPED_ONLY_SUMMARY.format(label="Password")
 
 
 async def test_a_letter_in_an_ordinary_field_and_a_key_release_go_through() -> None:
@@ -802,10 +804,11 @@ async def test_changing_page_javascript_on_a_page_with_a_secret_field_waits_for_
 
     refusal = await gate.refuse_side_effect(message)
 
-    assert (refusal.kind, refusal.summary, refusal.url) == (
+    assert (refusal.kind, refusal.summary, refusal.url, refusal.code) == (
         RefusalKind.NEEDS_APPROVAL,
         proxy_gate.JS_ON_TYPED_ONLY_PAGE,
         _URL,
+        "document.querySelector('#pw').value = 'guess'",
     ), named
     record.permit(refusal.refusal_id)
     assert gate.prepare_evaluation(message) == (message, False)
@@ -818,6 +821,7 @@ async def test_a_page_whose_fields_cannot_be_read_refuses_its_changing_javascrip
     refusal = await gate.refuse_side_effect(_eval())
 
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+    assert "ValidationError" in refusal.summary
 
 
 async def test_a_page_url_that_is_not_text_reads_as_none() -> None:
@@ -865,6 +869,44 @@ async def test_page_javascript_on_a_document_holding_a_secret_waits_for_a_check(
     assert await gate.hold_secret_read(read) is None
     assert await gate.hold_secret_read(read) is None
     assert await gate.hold_secret_read(_eval("other()")) is not None
+
+
+async def test_a_read_on_a_secret_s_document_whose_address_cannot_be_read_is_refused() -> None:
+    engine = _Engine(
+        responses={
+            "Page.getFrameTree": {"frameTree": {"frame": {"id": "frame-1", "loaderId": "loader-1"}}}
+        }
+    )
+    engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "gone"})
+    gate, _ = _gate(engine, secrets={_DOC})
+
+    refusal = await gate.hold_secret_read(_eval())
+
+    assert refusal is not None
+    assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+    assert "CdpCommandError" in refusal.summary
+
+
+async def test_a_reload_of_a_page_whose_address_cannot_be_read_is_refused_naming_why() -> None:
+    engine = _Engine()
+    engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "gone"})
+    gate, _ = _gate(engine)
+
+    load = await gate.as_fresh_load({"id": 3, "method": "Page.reload", "sessionId": _PAGE})
+
+    assert isinstance(load, Refusal)
+    assert (load.kind, load.permit) == (RefusalKind.FORBIDDEN, None)
+    assert "CdpCommandError" in load.summary
+
+
+async def test_a_held_function_call_runs_side_effect_free_with_its_params_as_sent() -> None:
+    gate, _ = _gate(_Engine())
+    call = _call_on("menu", "x")
+
+    guarded, free = gate.prepare_evaluation(call)
+
+    assert free is True
+    assert guarded == {**call, "params": {**call["params"], "throwOnSideEffect": True}}
 
 
 async def test_after_a_navigation_the_new_document_reads_freely() -> None:
@@ -1077,4 +1119,17 @@ async def test_a_command_whose_params_the_gate_cannot_read_is_refused(
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
+    assert "ValidationError" in refusal.summary
+    assert engine.calls == []
+
+
+async def test_page_javascript_whose_params_the_gate_cannot_read_is_refused() -> None:
+    engine = _Engine()
+    gate, _ = _gate(engine, secrets={_DOC})
+
+    refusal = await gate.hold_secret_read({**_eval(), "params": {"expression": ["x"]}})
+
+    assert refusal is not None
+    assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+    assert "ValidationError" in refusal.summary
     assert engine.calls == []

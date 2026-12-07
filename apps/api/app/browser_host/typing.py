@@ -19,6 +19,7 @@ from app.utils.sites import on_site
 
 _TYPING_TIMEOUT_SECONDS = 10.0
 _SECURE_SCHEME = "https"
+NOT_A_SECRET_FIELD = "the focused field is not a password or code field"
 
 
 class FieldNotOnSiteError(RuntimeError):
@@ -44,7 +45,7 @@ async def type_into_focus(host: BrowserHost, session: HostSession, text: str, si
             ):
                 raise FieldNotOnSiteError(f"the focused field is not on {site}")
             if typed_by_gaia_only(located.element) is None:
-                raise FieldNotForSecretError("the focused field is not a password or code field")
+                raise FieldNotForSecretError(NOT_A_SECRET_FIELD)
             await cdp_call(
                 session.mux,
                 "Input.insertText",

@@ -17,11 +17,13 @@ from pydantic import ValidationError
 import pytest
 
 from app.browser_host.sandbox_wire import Question
+from app.constants.browser import BROWSER_RUNNER_IDLE_SECONDS
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     BROWSER_CELL_TIMEOUT_SECONDS,
     SANDBOX_BROWSER_INSTALL_COMMAND,
     SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS,
+    SANDBOX_BROWSER_LOG_DIR,
     SANDBOX_BROWSER_PYTHON,
     SANDBOX_BROWSER_QUIET_ENV,
     SANDBOX_BROWSER_RUNNER,
@@ -117,7 +119,9 @@ class _Sandbox:
         if not kw.get("background"):
             self.foreground.append(cmd)
             self.foreground_timeouts[cmd] = kw.get("timeout")
-            return SimpleNamespace(stdout="runner log tail\n")
+            log = SANDBOX_BROWSER_LOG_DIR / "s1.log"
+            tail = cmd == f"tail -n {sandbox_runner._LOG_TAIL_LINES} {log} || true"
+            return SimpleNamespace(stdout="runner log tail\n" if tail else "")
         if " serve " in cmd:
             handle = _Handle(kw.get("on_stdout"), [])
             if self.ready:
@@ -218,10 +222,24 @@ async def test_a_runner_that_is_not_serving_is_installed_started_and_the_cell_se
     assert fake.foreground_timeouts[SANDBOX_BROWSER_INSTALL_COMMAND] == (
         SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
     )
-    _, serve_kw, serve = next(handle for handle in fake.handles if " serve " in handle[0])
+    serve_cmd, serve_kw, serve = next(handle for handle in fake.handles if " serve " in handle[0])
+    assert shlex.split(serve_cmd) == [
+        str(SANDBOX_BROWSER_PYTHON),
+        str(SANDBOX_BROWSER_RUNNER),
+        "serve",
+        "c1",
+        "s1",
+        "--idle-seconds",
+        str(BROWSER_RUNNER_IDLE_SECONDS),
+        f"2>>{SANDBOX_BROWSER_LOG_DIR / 's1.log'}",
+    ]
+    # e2b stops a command at its timeout; 0 lets the runner outlive this call.
+    assert serve_kw["timeout"] == 0
     assert serve_kw["envs"]["BU_CDP_WS"] == "ws://host/cdp/s1"
     assert serve.disconnected
     assert not serve.killed
+    cells = [(cmd, handle.stdin[0]["code"]) for cmd, _, handle in fake.handles if " cell " in cmd]
+    assert [(cmd.split()[-1], code) for cmd, code in cells] == [("s1", "1"), ("s1", "1")]
 
 
 async def test_a_runner_started_ahead_serves_the_first_cell_without_a_restart(
@@ -233,7 +251,8 @@ async def test_a_runner_started_ahead_serves_the_first_cell_without_a_restart(
     result = await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert result.output == "42"
-    assert [cmd for cmd, _, _ in fake.handles if " serve " in cmd] != []
+    [serve_cmd] = [cmd for cmd, _, _ in fake.handles if " serve " in cmd]
+    assert " serve c1 s1 " in serve_cmd
     assert SANDBOX_BROWSER_INSTALL_COMMAND not in fake.foreground
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from app.browser_host import typing as typing_mod, typing as typing_module
 from app.browser_host.cdp_mux import CDPTimeoutError
 from app.browser_host.gate_records import SecretDocument
-from app.browser_host.typing import FieldNotOnSiteError, type_into_focus
+from app.browser_host.typing import NOT_A_SECRET_FIELD, FieldNotOnSiteError, type_into_focus
 from app.services.browser.elements import PAGE_ELEMENT
 from tests.factories import element
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
@@ -84,7 +85,9 @@ async def test_a_secret_is_never_typed_into_a_field_that_shows_it(field: dict[st
     engine = _engine({**_field("https://github.com/search"), **field})
     session = make_session(mux=engine)
 
-    with pytest.raises(typing_module.FieldNotForSecretError):
+    with pytest.raises(
+        typing_module.FieldNotForSecretError, match=f"^{re.escape(NOT_A_SECRET_FIELD)}$"
+    ):
         await type_into_focus(make_host(mux=engine), session, "hunter2", "github.com")
 
     assert "Input.insertText" not in engine.methods
