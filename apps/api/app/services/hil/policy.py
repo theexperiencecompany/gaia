@@ -16,14 +16,14 @@ from typing import Final, Literal
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.execute.resolver import resolve_tool
+from app.agents.tools.execute.resolver import find_tool
 from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
-from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from app.services.hil.utils import is_proxied, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
 # What the gate does with one call: allow it, ask (pause for the user), or auto
@@ -92,28 +92,9 @@ async def gated_tool_object(
     resolver. Registry-only resolution missed MCP tools and un-materialized
     catalog slugs, letting the classifier guess from a bare name and un-gate it.
     """
-    if raw_tool_call(request).name == tool_name:
+    if not is_proxied(request):
         return tool_of(request)
-    return await _real_tool(user_id, tool_name)
-
-
-async def _real_tool(user_id: str, tool_name: str) -> BaseTool | None:
-    """Return the live tool behind a name, or None when it cannot be resolved.
-
-    Same resilience contract as _stamp_registry: a resolver failure means "no
-    tool object read", and classification still decides by name and fails closed.
-    decide_tool_call denies the call outright on any exception.
-    """
-    try:
-        resolved = await resolve_tool(user_id, tool_name)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.HIL} tool resolution failed; classifying by name alone",
-            tool_name=tool_name,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        return None
+    resolved = await find_tool(user_id, tool_name)
     return resolved.tool if resolved else None
 
 
@@ -125,8 +106,8 @@ async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str)
 
 async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
     """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
-    tool = await _real_tool(user_id, tool_name)
-    return hil_call_key(tool_name, mcp_tool_identity(tool), args)
+    resolved = await find_tool(user_id, tool_name)
+    return hil_call_key(tool_name, mcp_tool_identity(resolved.tool if resolved else None), args)
 
 
 async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
