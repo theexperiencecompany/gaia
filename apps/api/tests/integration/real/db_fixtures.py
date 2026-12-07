@@ -18,6 +18,7 @@ import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC
+import importlib
 import os
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
@@ -131,6 +132,7 @@ async def real_redis(redis_url: str, monkeypatch):
     await client.aclose()
 
 
+_MODULE_THAT_REGISTERS_EVERY_MODEL = "app.main"
 _schema_ready = False
 
 
@@ -143,6 +145,7 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngi
     engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
 
     if not _schema_ready:
+        importlib.import_module(_MODULE_THAT_REGISTERS_EVERY_MODEL)
         async with engine.begin() as conn:
             await postgresql_module.bootstrap_schema(conn)
         _schema_ready = True
