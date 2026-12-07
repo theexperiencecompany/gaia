@@ -1532,9 +1532,7 @@ async def _record_success(
         workflow_id, workflow.user_id, trace, healing=not close.checks_fresh_playbook
     )
 
-    # The run-now endpoint captures manual executions at queue time
-    # (workflows.py); background-origin runs only flow through this task, so
-    # completion is captured here — trigger_type folds unstamped integration fires in.
+    # Manual runs are counted when queued, so only background-origin runs are counted here.
     if trigger_type != TriggerType.MANUAL.value:
         capture(
             UserId(workflow.user_id),
