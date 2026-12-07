@@ -71,18 +71,26 @@ def entry_outcome(
     finished = tuple(
         e.entry for e in entries if isinstance(e.entry, WorkFinished) and e.entry.task_id in tasks
     )
+    settled, reply = last_answer(entry_id, entries)
+    return EntryOutcome(settled=settled, reply=reply, work=finished)
+
+
+def last_answer(
+    entry_id: str, entries: Sequence[LoggedEntry]
+) -> tuple[ReplySettled | None, Reply | None]:
+    """Return the last settle in entries that answered the entry, and that settle's reply."""
     settles = [
         e.entry
         for e in entries
         if isinstance(e.entry, ReplySettled) and entry_id in e.entry.answers
     ]
     if not settles:
-        return EntryOutcome(settled=None, reply=None, work=finished)
+        return None, None
     last = settles[-1]
     replies = [
         e.entry for e in entries if isinstance(e.entry, Reply) and e.entry.reply_id == last.reply_id
     ]
-    return EntryOutcome(settled=last, reply=replies[-1] if replies else None, work=finished)
+    return last, replies[-1] if replies else None
 
 
 async def await_outcome(
