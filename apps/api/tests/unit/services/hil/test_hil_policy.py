@@ -30,13 +30,9 @@ from app.services.hil.policy import (
     resolve_policy,
 )
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import (
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.policy"
 RESOLVER = "app.agents.tools.execute.resolver"

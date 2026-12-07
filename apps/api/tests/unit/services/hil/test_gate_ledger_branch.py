@@ -46,6 +46,7 @@ from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
+from tests.factories import make_tool
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -65,7 +66,6 @@ from .conftest import (
     account_gated_request,
     gated_request,
     make_request,
-    make_tool,
 )
 
 MODULE = "app.services.hil.gate"
