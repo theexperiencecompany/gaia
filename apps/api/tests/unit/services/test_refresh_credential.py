@@ -2,7 +2,6 @@
 
 from collections.abc import AsyncIterator, Iterator
 import contextlib
-from datetime import UTC, datetime, timedelta, tzinfo
 from enum import Enum
 import hashlib
 from typing import ClassVar
@@ -25,7 +24,7 @@ from app.services.refresh_credential import (
     hash_refresh_token,
     rotate_refresh_credential,
 )
-from tests.refresh_credential_fakes import RotationRetryCache
+from tests.refresh_credential_fakes import NOON_UTC, ClockAtUtcPlusThree, RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
@@ -51,19 +50,6 @@ class _Credential(RefreshCredentialMixin, _Base):
     @property
     def is_active(self) -> bool:
         return self.status == _Status.ACTIVE
-
-
-_NOON_UTC = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
-
-
-class _ClockAtUtcPlusThree:
-    """A host clock three hours ahead of UTC: only an explicit timezone yields real UTC."""
-
-    @staticmethod
-    def now(tz: tzinfo | None = None) -> datetime:
-        if tz is None:
-            return (_NOON_UTC + timedelta(hours=3)).replace(tzinfo=None)
-        return _NOON_UTC.astimezone(tz)
 
 
 class _Revoker:
@@ -203,10 +189,10 @@ class TestRotation:
     ) -> None:
         await _seed(sessions, "c1", "old")
 
-        with patch.object(refresh_credential, "datetime", _ClockAtUtcPlusThree):
+        with patch.object(refresh_credential, "datetime", ClockAtUtcPlusThree):
             await rotate_refresh_credential(_Credential, "old", _Revoker())
 
-        assert (await _row(sessions, "c1")).last_seen_at == _NOON_UTC.replace(tzinfo=None)
+        assert (await _row(sessions, "c1")).last_seen_at == NOON_UTC.replace(tzinfo=None)
 
     async def test_a_rotation_records_its_replacement_for_the_grace_window(
         self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache

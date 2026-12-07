@@ -1,6 +1,18 @@
-"""In-memory stand-in for the Redis cache that holds a rotation's lost-response retry record."""
+"""Doubles for the hosts of a rotating refresh credential: the retry cache and a skewed clock."""
+
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from app.services.refresh_credential import RotatedCredential
+
+NOON_UTC = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+
+
+class ClockAtUtcPlusThree:
+    @staticmethod
+    def now(tz: tzinfo | None = None) -> datetime:
+        if tz is None:
+            return (NOON_UTC + timedelta(hours=3)).replace(tzinfo=None)
+        return NOON_UTC.astimezone(tz)
 
 
 class RotationRetryCache:
